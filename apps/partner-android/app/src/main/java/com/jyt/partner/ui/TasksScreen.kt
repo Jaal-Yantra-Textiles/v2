@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Timeline
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,14 +66,7 @@ fun TasksScreen(onOpenTask: (String) -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         // The tab's own header — this screen sits inside MainScaffold.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-        ) {
-            Text("Tasks", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
+        JytPageHeading("Tasks") {
             FilterChip(
                 selected = showDone,
                 onClick = { showDone = !showDone },
@@ -137,9 +129,8 @@ internal fun taskStatusLabel(status: String): String =
 
 @Composable
 private fun TaskRow(task: PartnerTask, onClick: () -> Unit) {
-    Card(
+    JytCard(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp),

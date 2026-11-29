@@ -23,11 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -99,7 +95,7 @@ fun IncomingDeliveryDetailScreen(
     val current = delivery
     androidx.compose.material3.Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text("Incoming delivery") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -260,7 +256,7 @@ fun IncomingDeliveryDetailScreen(
             onDismissRequest = { actionError = null },
             title = { Text("Couldn't record the receipt") },
             text = { Text(actionError ?: "") },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }
@@ -332,7 +328,7 @@ private fun ReceiveIncomingSheet(delivery: IncomingDelivery, onDone: (Boolean) -
                             IconButton(onClick = { step(line.id, line.outstanding, -1.0) }) {
                                 Icon(Icons.Filled.Remove, contentDescription = "Less")
                             }
-                            OutlinedTextField(
+                            JytTextField(
                                 value = quantityText[line.id] ?: "",
                                 onValueChange = { raw ->
                                     quantityText = quantityText + (line.id to raw)
@@ -357,7 +353,7 @@ private fun ReceiveIncomingSheet(delivery: IncomingDelivery, onDone: (Boolean) -
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                OutlinedTextField(
+                JytTextField(
                     value = notes,
                     onValueChange = { notes = it },
                     label = {
@@ -374,7 +370,7 @@ private fun ReceiveIncomingSheet(delivery: IncomingDelivery, onDone: (Boolean) -
             if (sending) {
                 CircularProgressIndicator(Modifier.size(20.dp))
             } else {
-                TextButton(
+                JytTextButton(
                     onClick = {
                         sending = true
                         scope.launch {
@@ -403,7 +399,7 @@ private fun ReceiveIncomingSheet(delivery: IncomingDelivery, onDone: (Boolean) -
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = { if (!sending) onDone(false) }) { Text("Cancel") }
+            JytSecondaryButton(onClick = { if (!sending) onDone(false) }) { Text("Cancel") }
         },
     )
 }

@@ -1,6 +1,14 @@
 package com.jyt.partner.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import com.jyt.partner.ui.theme.JytShape
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,13 +30,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,27 +80,40 @@ fun LoginScreen(auth: AuthViewModel) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-            modifier = Modifier.size(96.dp),
+      // Partner web's login: a narrow centred column on bg-subtle — avatar
+      // box, h1 heading, one subtle line, then the form.
+      Column(
+        modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        // AvatarBox: the mark on its own dark tile with the card shadow.
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .shadow(2.dp, JytShape.modal)
+                .clip(JytShape.modal),
         ) {
+            Image(
+                painter = painterResource(R.drawable.ic_launcher_background),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
             Image(
                 painter = painterResource(R.drawable.ic_launcher_foreground),
                 contentDescription = null,
-                modifier = Modifier.padding(6.dp),
+                modifier = Modifier.fillMaxSize(),
             )
         }
-        Spacer(Modifier.height(12.dp))
-        Text(text = "Luna", fontSize = 34.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(16.dp))
+        Text(text = "Luna", style = JytText.h1, color = JytTheme.colors.fgBase)
         Spacer(Modifier.height(4.dp))
         Text(
             text = "Sign in to manage your design orders and production work.",
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = JytText.small,
+            color = JytTheme.colors.fgSubtle,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
@@ -113,46 +130,42 @@ fun LoginScreen(auth: AuthViewModel) {
         }
         Spacer(Modifier.height(12.dp))
 
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-        ) {
+        run {
             Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (usePhone) {
-                    OutlinedTextField(
+                    JytTextField(
                         value = phone,
                         onValueChange = { phone = it },
-                        label = { Text("Phone number") },
-                        placeholder = { Text("98765 43210") },
+                        placeholder = { Text("Phone number") },
                         singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Phone),
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                     )
-                    OutlinedTextField(
+                    JytTextField(
                         value = pin,
                         onValueChange = { v -> pin = v.filter(Char::isDigit).take(6) },
-                        label = { Text("6-digit PIN") },
+                        placeholder = { Text("6-digit PIN") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                     )
                 } else {
-                    OutlinedTextField(
+                    JytTextField(
                         value = email,
                         onValueChange = { email = it },
-                        label = { Text("Email") },
+                        placeholder = { Text("Email") },
                         singleLine = true,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Email),
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
                     )
-                    OutlinedTextField(
+                    JytTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("Password") },
+                        placeholder = { Text("Password") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus(),
@@ -161,11 +174,11 @@ fun LoginScreen(auth: AuthViewModel) {
                 if (error != null) {
                     Text(
                         text = error ?: "",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.error,
+                        style = JytText.compactSmall,
+                        color = JytTheme.colors.fgError,
                     )
                 }
-                Button(
+                JytPrimaryButton(
                     onClick = {
                         if (usePhone) {
                             if (phone.isBlank() || pin.length != 6) {
@@ -187,35 +200,42 @@ fun LoginScreen(auth: AuthViewModel) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                            color = JytTheme.colors.contrastFgPrimary,
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(text = "Signing in…", fontWeight = FontWeight.SemiBold)
+                        Text(text = "Signing in…")
                     } else {
-                        Text(text = "Sign in", fontWeight = FontWeight.SemiBold)
+                        Text(text = "Sign in")
                     }
                 }
                 if (usePhone) {
                     Text(
                         text = "Set your phone number and PIN in your profile on the partner dashboard first. Forgot your PIN? Sign in with email and set a new one.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = JytText.xsmall,
+                        color = JytTheme.colors.fgMuted,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
         }
+      }
     }
 }
 
-/** One option of the Email / Phone switch — the chosen one is filled. */
+/** One option of the Email / Phone switch — partner web's small
+ *  secondary (chosen) / transparent (other) button pair. */
 @Composable
 private fun MethodButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    val small = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
     if (selected) {
-        FilledTonalButton(onClick = onClick) { Text(label, fontWeight = FontWeight.SemiBold) }
+        JytSecondaryButton(onClick = onClick, contentPadding = small, modifier = Modifier.height(32.dp)) {
+            Text(label, style = JytText.compactSmallPlus)
+        }
     } else {
-        TextButton(onClick = onClick) { Text(label) }
+        JytTextButton(onClick = onClick, contentPadding = small, modifier = Modifier.height(32.dp)) {
+            Text(label, style = JytText.compactSmallPlus, color = JytTheme.colors.fgSubtle)
+        }
     }
 }
 

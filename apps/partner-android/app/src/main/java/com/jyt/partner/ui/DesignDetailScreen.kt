@@ -105,7 +105,7 @@ fun DesignDetailScreen(
 
     // No Scaffold here: TopAppBar pads the status bar, this pads the navigation bar.
     Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-        TopAppBar(
+        JytTopBar(
             title = { Text(design?.name ?: "Design") },
             navigationIcon = {
                 IconButton(onClick = onBack) {

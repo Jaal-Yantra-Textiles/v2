@@ -29,6 +29,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItemDefaults
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -268,6 +271,7 @@ private fun RestoringGate(onRetry: (() -> Unit)?) {
             Spacer(Modifier.height(18.dp))
             Button(
                 onClick = onRetry,
+                shape = com.jyt.partner.ui.theme.JytShape.control,
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                     containerColor = LunaSilver,
                     contentColor = LunaSky,
@@ -314,24 +318,47 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                tabs.forEach { tab ->
-                    NavigationBarItem(
-                        selected = tab == selectedTab,
-                        onClick = { selectedTab = tab },
-                        icon = {
-                            Icon(
-                                imageVector = if (tab == selectedTab) tab.filled else tab.outlined,
-                                contentDescription = tab.label,
-                            )
-                        },
-                        label = { Text(tab.label) },
-                    )
+            // Partner web's sidebar in a phone's shape: white bar, a top
+            // hairline, the selected tab in fg-base on a neutral tag fill.
+            androidx.compose.foundation.layout.Column {
+                JytDivider()
+                NavigationBar(
+                    containerColor = JytTheme.colors.bgBase,
+                    tonalElevation = 0.dp,
+                ) {
+                    tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = tab == selectedTab,
+                            onClick = { selectedTab = tab },
+                            icon = {
+                                Icon(
+                                    imageVector = if (tab == selectedTab) tab.filled else tab.outlined,
+                                    contentDescription = tab.label,
+                                )
+                            },
+                            label = { Text(tab.label, style = JytText.compactXsmallPlus) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = JytTheme.colors.fgBase,
+                                selectedTextColor = JytTheme.colors.fgBase,
+                                indicatorColor = JytTheme.colors.tagNeutral.bg,
+                                unselectedIconColor = JytTheme.colors.fgMuted,
+                                unselectedTextColor = JytTheme.colors.fgMuted,
+                            ),
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
-        androidx.compose.foundation.layout.Box(modifier = Modifier.padding(padding)) {
+        androidx.compose.foundation.layout.Column(modifier = Modifier.padding(padding)) {
+            // Partner web titles every page; these tabs had no heading of
+            // their own (Tasks, Folders and Settings draw theirs).
+            when (selectedTab) {
+                Tab.ORDERS -> JytPageHeading("Design orders")
+                Tab.DESIGNS -> JytPageHeading("Designs")
+                Tab.INVENTORY -> JytPageHeading("Inventory orders")
+                else -> Unit
+            }
             when (selectedTab) {
                 Tab.TASKS -> TasksScreen(
                     onOpenTask = { id -> navController.navigate(Routes.task(id)) },

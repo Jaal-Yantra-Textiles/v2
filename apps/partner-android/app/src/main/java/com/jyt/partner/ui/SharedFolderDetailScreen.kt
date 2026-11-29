@@ -34,12 +34,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -138,7 +134,7 @@ fun SharedFolderDetailScreen(folderId: String, onBack: () -> Unit) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text(current?.name ?: "Folder") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -188,7 +184,7 @@ fun SharedFolderDetailScreen(folderId: String, onBack: () -> Unit) {
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                OutlinedButton(
+                                JytSecondaryButton(
                                     onClick = { showMediaSource = true },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -248,10 +244,10 @@ fun SharedFolderDetailScreen(folderId: String, onBack: () -> Unit) {
                                                 color = MaterialTheme.colorScheme.error,
                                             )
                                             Row {
-                                                TextButton(onClick = { FolderUploadManager.retry(upload.id) }) {
+                                                JytTextButton(onClick = { FolderUploadManager.retry(upload.id) }) {
                                                     Text("Retry")
                                                 }
-                                                TextButton(onClick = { FolderUploadManager.remove(upload.id) }) {
+                                                JytTextButton(onClick = { FolderUploadManager.remove(upload.id) }) {
                                                     Text("Remove")
                                                 }
                                             }
@@ -342,7 +338,7 @@ fun SharedFolderDetailScreen(folderId: String, onBack: () -> Unit) {
             onDismissRequest = { actionError = null },
             title = { Text("Couldn't do that") },
             text = { Text(actionError ?: "") },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }
@@ -484,7 +480,7 @@ private fun MediaCommentsSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(
+                JytTextField(
                     value = newComment,
                     onValueChange = { newComment = it },
                     placeholder = { Text("Add a comment") },

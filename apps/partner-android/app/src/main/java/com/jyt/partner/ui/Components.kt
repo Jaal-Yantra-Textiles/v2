@@ -46,14 +46,18 @@ import com.jyt.partner.models.InventoryOrderStatus
 import com.jyt.partner.models.WorkStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.jyt.partner.ui.theme.JytShape
+import com.jyt.partner.ui.theme.JytSpacing
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
+import androidx.compose.ui.text.style.TextAlign
 import kotlin.math.roundToInt
 
 // Shared status badges + thumbnails — the DesignComponents/StatusBadges
-// counterpart, in black and white: see BadgeTone.
+// counterpart, drawn as Medusa UI StatusBadges (DesignSystem.kt).
 
-/** Black-and-white badges still have to tell states apart at a glance, so
- *  the TONE carries it instead of a hue: filled = waiting on you, outlined =
- *  under way, grey = done, faint = stopped. */
+/** What a status means for the partner; StatusBadge turns it into partner
+ *  web's dot colour: waiting on you, under way, done, stopped. */
 enum class BadgeTone { ACTION, ACTIVE, DONE, MUTED }
 
 /** Plain "2.5" / "3" text for editable quantity fields — never
@@ -109,29 +113,15 @@ fun PaymentStatusBadge(status: String) {
 
 @Composable
 fun StatusBadge(label: String, tone: BadgeTone) {
-    val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(50)
-    val (bg, fg) = when (tone) {
-        BadgeTone.ACTION -> scheme.onSurface to scheme.surface
-        BadgeTone.ACTIVE -> Color.Transparent to scheme.onSurface
-        BadgeTone.DONE -> scheme.surfaceVariant to scheme.onSurface
-        BadgeTone.MUTED -> Color.Transparent to scheme.onSurfaceVariant
+    // Partner web's StatusBadge dot colours: orange = waiting on you,
+    // blue = under way, green = done, grey = stopped.
+    val color = when (tone) {
+        BadgeTone.ACTION -> JytBadgeColor.ORANGE
+        BadgeTone.ACTIVE -> JytBadgeColor.BLUE
+        BadgeTone.DONE -> JytBadgeColor.GREEN
+        BadgeTone.MUTED -> JytBadgeColor.NEUTRAL
     }
-    val border = when (tone) {
-        BadgeTone.ACTIVE -> scheme.onSurface
-        BadgeTone.MUTED -> scheme.outlineVariant
-        else -> null
-    }
-    Text(
-        text = label,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = fg,
-        modifier = Modifier
-            .background(bg, shape)
-            .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+    JytStatusBadge(label, color)
 }
 
 /** The design's picture — flagged thumbnail resolved server-side, initial
@@ -142,7 +132,9 @@ fun DesignThumb(name: String?, thumbnail: String?, size: Int = 44) {
     Box(
         modifier = Modifier
             .size(dpSize)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
+            .clip(JytShape.control)
+            .background(JytTheme.colors.bgComponent)
+            .border(1.dp, JytTheme.colors.borderBase, JytShape.control),
         contentAlignment = Alignment.Center,
     ) {
         val url = thumbnail?.takeIf { it.isNotBlank() }
@@ -156,9 +148,8 @@ fun DesignThumb(name: String?, thumbnail: String?, size: Int = 44) {
         } else {
             Text(
                 text = (name ?: "D").take(1).uppercase(),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = JytText.h2,
+                color = JytTheme.colors.fgMuted,
             )
         }
     }
@@ -170,17 +161,17 @@ fun StatPair(caption: String, value: String, modifier: Modifier = Modifier, alig
     Column(
         modifier = modifier,
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         Text(
-            text = caption.uppercase(),
-            fontSize = 10.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = caption,
+            style = JytText.compactXsmall,
+            color = JytTheme.colors.fgMuted,
         )
         Text(
             text = value,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            style = JytText.compactSmallPlus,
+            color = JytTheme.colors.fgBase,
             // Bounded rows (weights) plus ellipsis — a long amount or date
             // truncates instead of pushing its neighbours off-screen.
             maxLines = 1,
@@ -197,18 +188,20 @@ fun EmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Str
             .fillMaxWidth()
             .padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         androidx.compose.material3.Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = JytTheme.colors.fgMuted,
         )
-        Text(text = title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = title, style = JytText.h3, color = JytTheme.colors.fgBase)
         Text(
             text = subtitle,
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = JytText.small,
+            color = JytTheme.colors.fgSubtle,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = JytSpacing.xl),
         )
     }
 }
@@ -228,7 +221,7 @@ fun SlideToConfirmBar(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
-    val knobSize = 48.dp
+    val knobSize = 44.dp
     val trackInset = 6.dp
     var trackWidthPx by remember { mutableStateOf(0) }
     val knobPx = with(density) { knobSize.toPx() }
@@ -243,15 +236,16 @@ fun SlideToConfirmBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
-            .height(60.dp)
-            .clip(RoundedCornerShape(30.dp))
+            .height(56.dp)
+            .clip(JytShape.container)
             .background(
                 if (enabled) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f + 0.5f * progress)
+                    JytTheme.colors.buttonInverted.copy(alpha = 0.08f + 0.5f * progress)
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                    JytTheme.colors.bgDisabled
                 }
             )
+            .border(1.dp, JytTheme.colors.borderBase, JytShape.container)
             .onGloballyPositioned { trackWidthPx = it.size.width }
             .pointerInput(enabled, maxDrag) {
                 detectHorizontalDragGestures(
@@ -283,9 +277,8 @@ fun SlideToConfirmBar(
     ) {
         Text(
             text = text,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = JytText.compactMediumPlus,
+            color = if (enabled) JytTheme.colors.fgBase else JytTheme.colors.fgDisabled,
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 24.dp),
@@ -296,17 +289,17 @@ fun SlideToConfirmBar(
                 .padding(start = trackInset)
                 .offset { IntOffset(dragX.value.roundToInt(), 0) }
                 .size(knobSize)
-                .clip(CircleShape)
+                .clip(JytShape.control)
                 .background(
-                    if (enabled) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outline
+                    if (enabled) JytTheme.colors.buttonInverted
+                    else JytTheme.colors.fgDisabled
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.surface,
+                tint = if (enabled) JytTheme.colors.contrastFgPrimary else JytTheme.colors.bgBase,
             )
         }
     }
