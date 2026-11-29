@@ -274,7 +274,11 @@ const ShipmentActions = ({ orderId, shipment }: { orderId: string; shipment: Rec
   const [time, setTime] = useState("14:00")
   const status = String(shipment.status || "").toLowerCase()
   if (!shipment.awb || status === "cancelled" || status === "booking_pending") return null
-  const canBook = status === "created" || !shipment.pickup_scheduled_date
+  // The backend says when a pickup cannot be booked for this carrier (DTDC has
+  // no pickup API; India Post is booked by hand). Absent = old behaviour.
+  const canBook =
+    (shipment as any).pickup_supported !== false &&
+    (status === "created" || !shipment.pickup_scheduled_date)
 
   const openLabel = async () => {
     try {

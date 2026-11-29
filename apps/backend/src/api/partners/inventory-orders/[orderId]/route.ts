@@ -143,6 +143,7 @@ import { getPartnerFromAuthContext } from "../../helpers";
 import { workOrderForInventoryOrder, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders";
 import { FULLFILLED_ORDERS_MODULE } from "../../../../modules/fullfilled_orders";
 import { lineLedger, sumDispatchedByLine } from "../../../../workflows/inventory_orders/lib/dispatch-ledger";
+import { carrierSupportsPickup } from "../../../../workflows/inventory_orders/lib/manual-carriers";
 
 export async function GET(
     req: AuthenticatedMedusaRequest,
@@ -322,9 +323,12 @@ export async function GET(
                     String(b.created_at || "").localeCompare(String(a.created_at || ""))
                 )
                 // last_webhook is the raw carrier payload kept for admin debugging (#888) — never ship it to the partner.
-                .map((s: any) =>
-                    ({ ...s, metadata: s?.metadata ? { ...s.metadata, last_webhook: undefined } : s?.metadata })
-                )
+                .map((s: any) => ({
+                    ...s,
+                    metadata: s?.metadata ? { ...s.metadata, last_webhook: undefined } : s?.metadata,
+                    // Whether "Book pickup" can work for this carrier (DTDC / India Post: no).
+                    pickup_supported: carrierSupportsPickup(s?.carrier),
+                }))
         })(),
         // #342 — submitted payments for the Payments section (newest first).
         payments: (() => {
