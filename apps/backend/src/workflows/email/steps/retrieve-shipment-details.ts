@@ -1,5 +1,6 @@
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { resolvePickupPoint } from "../lib/pickup-point"
 
 export const retrieveShipmentDetailsStep = createStep(
   { name: "retrieve-shipment-details", store: true },
@@ -11,6 +12,7 @@ export const retrieveShipmentDetailsStep = createStep(
       fields: [
         "id",
         "delivered_at",
+        "shipping_option_id",
         "labels.tracking_number",
         "labels.tracking_url",
         "labels.label_url",
@@ -83,7 +85,11 @@ export const retrieveShipmentDetailsStep = createStep(
       })
       .filter(Boolean)
 
+    // In person (a pickup option): the senders swap "delivered" for "handed over".
+    const pickup = await resolvePickupPoint(container, [fulfillment.shipping_option_id])
+
     return new StepResponse({
+      pickup,
       fulfillment,
       order,
       shippingAddress,

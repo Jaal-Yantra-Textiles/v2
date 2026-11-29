@@ -172,9 +172,17 @@ export type ConfirmationDelivery = {
   address_lines: string[]
   /** Every line is made for this buyer (a design), so it ships after making. */
   made_to_order: boolean
+  /**
+   * Set when the order is handed over in person (a pickup option): no courier,
+   * no tracking, no shipping address. The template swaps its copy on it.
+   */
+  pickup: { name: string | null; place: string | null } | null
 }
 
-export const confirmationDelivery = (order: any): ConfirmationDelivery => {
+export const confirmationDelivery = (
+  order: any,
+  pickup: { name: string | null; place: string | null } | null = null
+): ConfirmationDelivery => {
   const methods: any[] = Array.isArray(order?.shipping_methods) ? order.shipping_methods : []
   const method = String(methods[0]?.name || "").trim() || null
   const a = order?.shipping_address || {}
@@ -188,7 +196,9 @@ export const confirmationDelivery = (order: any): ConfirmationDelivery => {
   const items: any[] = Array.isArray(order?.items) ? order.items : []
   const made_to_order =
     items.length > 0 && items.every((li) => Boolean(li?.metadata?.design_id))
-  return { method, address_lines, made_to_order }
+  // In person: whatever address the cart carried is not where it goes.
+  if (pickup) return { method, address_lines: [], made_to_order, pickup }
+  return { method, address_lines, made_to_order, pickup: null }
 }
 
 /**
