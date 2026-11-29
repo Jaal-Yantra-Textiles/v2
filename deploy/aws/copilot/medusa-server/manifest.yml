@@ -215,6 +215,11 @@ secrets:
   # are sent from subscribers and jobs (worker) as well as routes (server).
   FCM_SERVICE_ACCOUNT_JSON: /jyt/prod/FCM_SERVICE_ACCOUNT_JSON
   ADMIN_CORS: /jyt/prod/ADMIN_CORS
+  # India Post booking bot (indiapost-automation, https://ip.jaalyantra.com).
+  # Both set → partner India Post requests are booked by the bot in the
+  # background (subscriber, so the WORKER needs them too); unset → staff book.
+  INDIA_POST_PROXY_URL: /jyt/prod/INDIA_POST_PROXY_URL
+  INDIA_POST_PROXY_API_KEY: /jyt/prod/INDIA_POST_PROXY_API_KEY
   # #1092 — retire the legacy V4 admin chat (routes 410 → new MCP assistant).
   ADMIN_V4_CHAT_DEPRECATED: /jyt/prod/ADMIN_V4_CHAT_DEPRECATED
   # #1092 — expose the platform-destructive admin MCP tools (delete_product).

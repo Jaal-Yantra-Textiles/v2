@@ -49,3 +49,23 @@ export function carrierSupportsPickup(carrier?: string | null): boolean {
   const known = PARTNER_SHIPMENT_CARRIERS.find((x) => x.id === c)
   return known ? known.pickup : true
 }
+
+/**
+ * Where a manual-carrier request is, in words a partner may see. The bot's
+ * internals (job ids, errors, booking reference, payment) stay staff-only:
+ * a failed bot attempt reads the same as "the team is booking it".
+ *
+ *   booking         the India Post bot is booking it now (~1 minute)
+ *   awaiting_label  booked; the team is paying and fetching the label
+ *   requested       the team is booking it by hand
+ *   null            not a waiting request
+ */
+export type PartnerBookingStage = "booking" | "awaiting_label" | "requested" | null
+
+export function partnerBookingStage(shipment: { status?: string | null; metadata?: any } | null | undefined): PartnerBookingStage {
+  if (String(shipment?.status || "").toLowerCase() !== "booking_pending") return null
+  const auto = shipment?.metadata?.auto_booking?.status
+  if (auto === "running") return "booking"
+  if (auto === "booked") return "awaiting_label"
+  return "requested"
+}

@@ -76,7 +76,7 @@ describe("requestManualInventoryShipment", () => {
       notes: "fragile",
       actingEmail: "p@x.com",
     })
-    expect(out).toEqual({ id: "ishp_new", carrier: "india_post", status: "booking_pending", awb: null, pending: true })
+    expect(out).toEqual({ id: "ishp_new", carrier: "india_post", status: "booking_pending", awb: null, pending: true, booking_stage: "requested" })
     expect(t.created[0]).toMatchObject({ carrier: "india_post", status: "booking_pending", awb: null, pickup_stock_location_id: "sloc_a", weight_grams: 900 })
     expect(t.created[0].metadata.manual_booking).toMatchObject({ requested_by: "p@x.com", notes: "fragile" })
     expect(t.orderUpdates).toHaveLength(0)
