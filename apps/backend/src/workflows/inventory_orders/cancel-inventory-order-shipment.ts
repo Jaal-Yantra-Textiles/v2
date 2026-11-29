@@ -162,9 +162,12 @@ export async function cancelInventoryOrderShipment(
       ...(Array.isArray(meta.cancelled_shipments) ? meta.cancelled_shipments : []),
       { ...meta.shipment, ...cancellation, carrier_response: undefined },
     ]
-    delete meta.shipment
+    // NULL, not `delete`: Medusa MERGES metadata on update, so a deleted key
+    // survives the write. (DTDC test 2026-11-29: AWB 7X118428138 was archived
+    // into cancelled_shipments yet stayed in metadata.shipment.)
+    meta.shipment = null
     if (meta.partner_tracking_number === shipment.awb) {
-      delete meta.partner_tracking_number
+      meta.partner_tracking_number = null
     }
     await inventoryOrders.updateInventoryOrders({ id: order.id, metadata: meta })
   }

@@ -21,6 +21,7 @@ import { carrierPickupMetadataKey, ensureCarrierPickup } from "../../modules/shi
 import { DEFAULT_SHIPMENT_PICKUP_TIME } from "./lib/inventory-shipment-actions"
 import { isInlineOriginCarrier } from "./lib/manual-carriers"
 import { labelBase64, storeLabelPdf } from "./lib/store-label-pdf"
+import { resolveExternalTrackingUrl } from "../orders/external-awb"
 import {
   originAddressFromLocation,
   resolveOriginAddress,
@@ -365,6 +366,12 @@ export async function createInventoryOrderShipment(
     }
   }
 
+  // Our own public tracking link wins where we keep one: the DTDC plugin
+  // (0.3.1) returns dtdc.com/tracking.asp, which 404s (DTDC test, 2026-11-29).
+  const trackingUrl =
+    resolveExternalTrackingUrl(carrier, String(result.awb || "")) || result.tracking_url || null
+  result.tracking_url = trackingUrl ?? undefined
+
   // Persist the shipment as a first-class record linked to the order, so
   // multiple consignments coexist, the resolved pickup identity is auditable,
   // and both admin/partner UIs can list shipments. Best-effort: the carrier
@@ -376,7 +383,7 @@ export async function createInventoryOrderShipment(
       carrier,
       awb: result.awb ?? null,
       tracking_number: result.tracking_number ?? null,
-      tracking_url: result.tracking_url ?? null,
+      tracking_url: trackingUrl,
       label_url: result.label_url ?? null,
       pickup_location_name: pickupLocationName,
       pickup_stock_location_id: pickupStockLocationId ?? null,
@@ -438,7 +445,7 @@ export async function createInventoryOrderShipment(
         carrier,
         awb: result.awb,
         tracking_number: result.tracking_number,
-        tracking_url: result.tracking_url,
+        tracking_url: trackingUrl,
         label_url: result.label_url,
         provider_refs: result.provider_refs,
         pickup_location_name: pickupLocationName,
