@@ -226,6 +226,8 @@ export async function POST(
                     // (partner.email is undefined), so pull the first admin's
                     // email — else it silently falls back to the account email.
                     actingEmail: (partner as any)?.admins?.[0]?.email || undefined,
+                    actorType: "partner",
+                    partnerId: partner.id,
                 },
                 throwOnError: false,
             });

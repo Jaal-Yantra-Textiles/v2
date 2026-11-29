@@ -83,6 +83,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       // Record the acting admin's email as the Shiprocket pickup contact
       // rather than falling back to the generic account email.
       actingEmail: await resolveActorEmail(req),
+      actorType: "admin",
     },
     throwOnError: false,
   });

@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
+import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activity"
 
 /**
  * Attach a waybill we did NOT book through POST .../shipment to an inventory
@@ -127,24 +128,17 @@ export async function attachInventoryOrderExternalAwb(
   })
 
   // 3) Timeline. Best-effort: the shipment row already exists.
-  try {
-    await inventoryOrders.createInventoryOrderActivities({
-      inventory_order_id: order.id,
-      activity_type: "lifecycle_event",
-      kind: "shipment_attached",
-      actor_type: "admin",
-      actor_id: input.actingEmail ?? null,
-      summary:
-        `${carrier.toUpperCase()} AWB ${awb} attached (booked outside the system)` +
-        (input.notes ? `: ${input.notes}` : ""),
-      payload: { shipment_id: record.id, awb, carrier, ...attachment },
-    })
-  } catch (e) {
-    const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
-    logger.warn(
-      `AWB ${awb} attached to ${order.id} but the activity row failed: ${(e as Error)?.message}`
-    )
-  }
+  await recordInventoryOrderActivity(container, {
+    inventory_order_id: order.id,
+    activity_type: "lifecycle_event",
+    kind: "shipment_attached",
+    actor_type: "admin",
+    actor_id: input.actingEmail ?? null,
+    summary:
+      `${carrier.toUpperCase()} AWB ${awb} attached (booked outside the system)` +
+      (input.notes ? `: ${input.notes}` : ""),
+    payload: { shipment_id: record.id, awb, carrier, ...attachment },
+  })
 
   return {
     id: record.id,

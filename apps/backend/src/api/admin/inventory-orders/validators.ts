@@ -7,6 +7,19 @@ import {
 } from "../../../modules/inventory_orders/constants";
 import { PAYMENT_TERMS } from "../../../modules/inventory_orders/lib/payment-terms";
 
+/** Mirrors the `inventory_shipment.status` enum (fullfilled_orders module). */
+export const INVENTORY_SHIPMENT_STATUS_FILTER = [
+  "booking_pending",
+  "created",
+  "pickup_scheduled",
+  "picked_up",
+  "in_transit",
+  "out_for_delivery",
+  "delivered",
+  "rto",
+  "cancelled",
+] as const;
+
 // Input schema for inventory order lines
 export const inventoryOrderLineInputSchema = z.object({
   // #1662 — a line names EITHER an existing inventory item or, for a partner's
@@ -228,6 +241,9 @@ const dateFilterSchema = z.union([
 // Query schema for listing inventory orders
 export const listInventoryOrdersQuerySchema = z.object({
   status: z.enum(INVENTORY_ORDER_STATUS).optional(),
+  // Orders with at least one shipment in this state, e.g. `booking_pending`
+  // (an India Post request waiting for staff to book it).
+  shipment_status: z.enum(INVENTORY_SHIPMENT_STATUS_FILTER).optional(),
   q: z.string().optional(),
   // Allow decimal filter for quantity in queries as well
   quantity: z.preprocess(

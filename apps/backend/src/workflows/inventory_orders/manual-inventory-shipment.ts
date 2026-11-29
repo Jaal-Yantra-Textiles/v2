@@ -7,6 +7,8 @@ import InventoryOrdersStockLocationsLink from "../../links/inventory-orders-stoc
 import { resolveExternalTrackingUrl } from "../orders/external-awb"
 import { isManualBookingCarrier } from "./lib/manual-carriers"
 import { INVENTORY_SHIPMENT_STATUS_CHANGED_EVENT } from "./sync-inventory-shipment-tracking"
+import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activity"
+import { sendManualBookingAlert } from "./lib/manual-booking-alert"
 
 /**
  * Manual-carrier shipments for inventory orders (India Post, until its API is
@@ -126,23 +128,32 @@ export async function requestManualInventoryShipment(
 
   // Timeline. Deliberately NOT the metadata.shipment mirror: a request is not
   // a shipment, and must not overwrite a real earlier AWB there.
-  try {
-    const inventoryOrders: any = container.resolve(ORDER_INVENTORY_MODULE)
-    await inventoryOrders.createInventoryOrderActivities({
-      inventory_order_id: order.id,
-      activity_type: "lifecycle_event",
-      kind: "shipment_booking_requested",
-      actor_type: "partner",
-      actor_id: input.actingEmail ?? input.partnerId ?? null,
-      summary:
-        `${carrierLabel(carrier)} booking requested: waiting for the team to book it` +
-        (input.notes ? ` (${input.notes})` : ""),
-      payload: { shipment_id: record.id, carrier, ...manualBooking },
-    })
-  } catch (e) {
-    const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
-    logger.warn(`Manual booking ${record.id} saved but the activity row failed: ${(e as Error)?.message}`)
-  }
+  await recordInventoryOrderActivity(container, {
+    inventory_order_id: order.id,
+    activity_type: "lifecycle_event",
+    kind: "shipment_booking_requested",
+    actor_type: "partner",
+    actor_id: input.actingEmail ?? input.partnerId ?? null,
+    partner_id: input.partnerId ?? null,
+    summary:
+      `${carrierLabel(carrier)} booking requested: waiting for the team to book it` +
+      (input.notes ? ` (${input.notes})` : ""),
+    payload: { shipment_id: record.id, carrier, ...manualBooking },
+  })
+
+  // Tell the team someone has to book it by hand. Best-effort.
+  await sendManualBookingAlert(container, "requested", {
+    orderId: order.id,
+    shipmentId: record.id,
+    carrier,
+    partnerId: input.partnerId ?? null,
+    weightGrams: input.weightGrams ?? null,
+    dimensionsCm: input.dimensionsCm ?? null,
+    pickupDate: input.pickupDate ?? null,
+    notes: input.notes ?? null,
+    requestedAt,
+    requestedBy: input.actingEmail ?? null,
+  })
 
   return { id: record.id, carrier, status: "booking_pending", awb: null, pending: true }
 }
@@ -240,19 +251,35 @@ export async function completeManualInventoryShipment(
     },
   })
 
-  try {
-    await inventoryOrders.createInventoryOrderActivities({
-      inventory_order_id: order.id,
-      activity_type: "lifecycle_event",
-      kind: "shipment_booked_manually",
-      actor_type: "admin",
-      actor_id: input.actingEmail ?? null,
-      summary: `${carrierLabel(carrier)} booked by the team: AWB ${awb}`,
-      payload: { shipment_id: shipment.id, awb, carrier, tracking_url: trackingUrl, label_url: input.labelUrl ?? null },
-    })
-  } catch {
-    /* best-effort */
-  }
+  await recordInventoryOrderActivity(container, {
+    inventory_order_id: order.id,
+    activity_type: "lifecycle_event",
+    kind: "shipment_booked_manually",
+    actor_type: "admin",
+    actor_id: input.actingEmail ?? null,
+    summary: `${carrierLabel(carrier)} booked by the team: AWB ${awb}`,
+    payload: { shipment_id: shipment.id, awb, carrier, tracking_url: trackingUrl, label_url: input.labelUrl ?? null },
+  })
+
+  // Tell the team it is booked (closes the loop on the request email).
+  await sendManualBookingAlert(container, "booked", {
+    orderId: order.id,
+    shipmentId: shipment.id,
+    carrier,
+    partnerId: manualBooking.requested_by_partner_id ?? null,
+    weightGrams: shipment.weight_grams ?? null,
+    dimensionsCm: shipment.dimensions_cm ?? null,
+    pickupDate: manualBooking.pickup_date ?? null,
+    notes: manualBooking.notes ?? null,
+    requestedAt: manualBooking.requested_at ?? null,
+    requestedBy: manualBooking.requested_by ?? null,
+    awb,
+    trackingUrl,
+    labelUrl: input.labelUrl ?? null,
+    bookedBy: input.actingEmail ?? null,
+    bookedAt,
+    bookingNotes: input.notes ?? null,
+  })
 
   // Tell the partner's side the shipment moved (visual flows, notifications).
   try {
