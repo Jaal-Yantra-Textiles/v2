@@ -226,3 +226,15 @@ describe("autoBookIndiaPostShipment", () => {
     expect(start).not.toHaveBeenCalled()
   })
 })
+
+import { partnerBookingStage } from "../lib/manual-carriers"
+
+describe("partnerBookingStage (what a partner may see)", () => {
+  it("maps the bot's record to partner words, and a failed bot reads as the team booking", () => {
+    expect(partnerBookingStage({ status: "booking_pending", metadata: { auto_booking: { status: "running" } } })).toBe("booking")
+    expect(partnerBookingStage({ status: "booking_pending", metadata: { auto_booking: { status: "booked" } } })).toBe("awaiting_label")
+    expect(partnerBookingStage({ status: "booking_pending", metadata: { auto_booking: { status: "unknown" } } })).toBe("requested")
+    expect(partnerBookingStage({ status: "booking_pending", metadata: {} })).toBe("requested")
+    expect(partnerBookingStage({ status: "created", metadata: { auto_booking: { status: "booked" } } })).toBeNull()
+  })
+})

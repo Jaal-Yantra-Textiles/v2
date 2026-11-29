@@ -143,7 +143,7 @@ import { getPartnerFromAuthContext } from "../../helpers";
 import { workOrderForInventoryOrder, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders";
 import { FULLFILLED_ORDERS_MODULE } from "../../../../modules/fullfilled_orders";
 import { lineLedger, sumDispatchedByLine } from "../../../../workflows/inventory_orders/lib/dispatch-ledger";
-import { carrierSupportsPickup } from "../../../../workflows/inventory_orders/lib/manual-carriers";
+import { carrierSupportsPickup, partnerBookingStage } from "../../../../workflows/inventory_orders/lib/manual-carriers";
 
 export async function GET(
     req: AuthenticatedMedusaRequest,
@@ -325,7 +325,12 @@ export async function GET(
                 // last_webhook is the raw carrier payload kept for admin debugging (#888) — never ship it to the partner.
                 .map((s: any) => ({
                     ...s,
-                    metadata: s?.metadata ? { ...s.metadata, last_webhook: undefined } : s?.metadata,
+                    // auto_booking is the India Post bot's staff-only record (booking ref, payment, errors).
+                    metadata: s?.metadata
+                        ? { ...s.metadata, last_webhook: undefined, auto_booking: undefined }
+                        : s?.metadata,
+                    // Partner-safe progress of a waiting India Post request.
+                    booking_stage: partnerBookingStage(s),
                     // Whether "Book pickup" can work for this carrier (DTDC / India Post: no).
                     pickup_supported: carrierSupportsPickup(s?.carrier),
                 }))

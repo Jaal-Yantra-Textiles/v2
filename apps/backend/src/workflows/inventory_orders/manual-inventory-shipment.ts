@@ -45,6 +45,8 @@ export type PendingInventoryShipment = {
   status: "booking_pending"
   awb: null
   pending: true
+  /** "booking" when the India Post bot took it, else "requested" (the team books). */
+  booking_stage: "booking" | "requested"
 }
 
 export async function requestManualInventoryShipment(
@@ -152,7 +154,7 @@ export async function requestManualInventoryShipment(
         name: INDIA_POST_AUTO_BOOK_EVENT,
         data: { order_id: order.id, shipment_id: record.id },
       })
-      return { id: record.id, carrier, status: "booking_pending", awb: null, pending: true }
+      return { id: record.id, carrier, status: "booking_pending", awb: null, pending: true, booking_stage: "booking" }
     } catch {
       // No event bus: fall through and ask the team to book it by hand.
     }
@@ -172,7 +174,7 @@ export async function requestManualInventoryShipment(
     requestedBy: input.actingEmail ?? null,
   })
 
-  return { id: record.id, carrier, status: "booking_pending", awb: null, pending: true }
+  return { id: record.id, carrier, status: "booking_pending", awb: null, pending: true, booking_stage: "requested" }
 }
 
 export type CompleteManualInventoryShipmentInput = {
