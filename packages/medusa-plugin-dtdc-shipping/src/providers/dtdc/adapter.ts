@@ -141,7 +141,7 @@ export class DtdcProviderAdapter implements ShippingProviderClient {
       awb,
       tracking_number: awb,
       tracking_url: awb
-        ? `https://www.dtdc.com/tracking.asp?awb=${awb}`
+        ? `https://www.dtdc.com/track-your-shipment/?awb=${encodeURIComponent(awb)}`
         : undefined,
       provider_refs: { awb },
       raw: result,
