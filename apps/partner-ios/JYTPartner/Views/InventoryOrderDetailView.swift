@@ -280,9 +280,64 @@ struct InventoryOrderDetailView: View {
   private func shipmentsSection(_ shipments: [InventoryShipment]) -> some View {
     Section("Shipments") {
       ForEach(shipments) { shipment in
+        if shipment.isBookingPending {
+          bookingPendingRow(shipment)
+        } else {
+          shipmentRow(shipment)
+        }
+      }
+    }
+  }
+
+  /// A manual-carrier request (India Post) our team hasn't booked yet: no
+  /// AWB, label, pickup or cancel — just who, when, and what happens next.
+  private func bookingPendingRow(_ shipment: InventoryShipment) -> some View {
+    let name = carrierLabel(shipment.carrier).isEmpty
+      ? carrierLabel("india_post") : carrierLabel(shipment.carrier)
+    return VStack(alignment: .leading, spacing: 4) {
+      HStack {
+        Text(name).font(.body.weight(.medium))
+        Spacer()
+        Text("Booking requested")
+          .font(.caption2.weight(.semibold))
+          .padding(.horizontal, 8)
+          .padding(.vertical, 3)
+          .background(Color.orange.opacity(0.15), in: Capsule())
+          .foregroundStyle(Color.orange)
+      }
+      if let requested = Self.displayDate(shipment.bookingRequestedAt) {
+        Text("Requested \(requested)").font(.caption).foregroundStyle(.secondary)
+      }
+      Text("We're booking this with \(name). The AWB and label will appear here.")
+        .font(.caption).foregroundStyle(.secondary)
+    }
+    .padding(.vertical, 2)
+  }
+
+  /// An ISO timestamp as "29 Nov 2026 at 2:05 PM"; the raw string if it
+  /// doesn't parse, nil if empty.
+  private static func displayDate(_ raw: String?) -> String? {
+    guard let raw, !raw.isEmpty else { return nil }
+    for formatter in isoFormatters {
+      if let date = formatter.date(from: raw) {
+        return date.formatted(date: .abbreviated, time: .shortened)
+      }
+    }
+    return raw
+  }
+
+  private static let isoFormatters: [ISO8601DateFormatter] = {
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let standard = ISO8601DateFormatter()
+    standard.formatOptions = [.withInternetDateTime]
+    return [fractional, standard]
+  }()
+
+  private func shipmentRow(_ shipment: InventoryShipment) -> some View {
         VStack(alignment: .leading, spacing: 4) {
           HStack {
-            Text((shipment.carrier ?? "Carrier").capitalized)
+            Text(carrierLabel(shipment.carrier).isEmpty ? "Carrier" : carrierLabel(shipment.carrier))
               .font(.body.weight(.medium))
             Spacer()
             if let status = shipment.status {
@@ -307,12 +362,11 @@ struct InventoryOrderDetailView: View {
             InventoryShipmentActions(
               orderID: orderID,
               shipmentID: shipment.id,
-              hasPickup: !(shipment.pickup_scheduled_date ?? "").isEmpty)
+              hasPickup: !(shipment.pickup_scheduled_date ?? "").isEmpty,
+              canBookPickup: shipment.pickup_supported != false)
           }
         }
         .padding(.vertical, 2)
-      }
-    }
   }
 
   private func linesSection(_ lines: [InventoryOrderLine]) -> some View {

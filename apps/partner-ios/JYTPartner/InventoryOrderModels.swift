@@ -236,6 +236,98 @@ struct InventoryShipment: Codable, Identifiable, Hashable {
   var status: String?
   /// "YYYY-MM-DD".
   var pickup_scheduled_date: String?
+  /// Backend: false when "Book pickup" cannot work for this carrier (DTDC,
+  /// India Post). Missing on older servers = allowed.
+  var pickup_supported: Bool?
+  var created_at: String?
+  /// Only `manual_booking.requested_at` is read; the rest is ignored.
+  var metadata: InventoryShipmentMetadata?
+
+  /// A manual-carrier request (India Post) our team has yet to book — no
+  /// AWB, no label, no pickup. Staff fill those in and it becomes `created`.
+  var isBookingPending: Bool { (status ?? "").lowercased() == "booking_pending" }
+
+  /// When the booking was requested: `metadata.manual_booking.requested_at`,
+  /// else the row's `created_at`.
+  var bookingRequestedAt: String? {
+    let requested = metadata?.manual_booking?.requested_at
+    if let requested, !requested.isEmpty { return requested }
+    return created_at
+  }
+}
+
+/// The slice of a shipment's free-form `metadata` the app reads. Decoded
+/// leniently: an unexpected shape yields nil instead of failing the whole
+/// order detail.
+struct InventoryShipmentMetadata: Codable, Hashable {
+  struct ManualBooking: Codable, Hashable {
+    var requested_at: String?
+
+    init(requested_at: String? = nil) { self.requested_at = requested_at }
+
+    init(from decoder: Decoder) throws {
+      let c = try? decoder.container(keyedBy: CodingKeys.self)
+      requested_at = (try? c?.decodeIfPresent(String.self, forKey: .requested_at)) ?? nil
+    }
+  }
+
+  var manual_booking: ManualBooking?
+
+  init(manual_booking: ManualBooking? = nil) { self.manual_booking = manual_booking }
+
+  init(from decoder: Decoder) throws {
+    let c = try? decoder.container(keyedBy: CodingKeys.self)
+    manual_booking = (try? c?.decodeIfPresent(ManualBooking.self, forKey: .manual_booking)) ?? nil
+  }
+}
+
+/// Human name for a carrier id stored on a shipment row ("india_post" →
+/// "India Post"); unknown ids are title-cased so a new backend carrier never
+/// shows as a raw snake_case id. Mirrors partner-ui `lib/carrier-label.ts`.
+func carrierLabel(_ id: String?) -> String {
+  let key = (id ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+  if key.isEmpty { return "" }
+  let known = [
+    "shiprocket": "Shiprocket",
+    "delhivery": "Delhivery",
+    "dtdc": "DTDC",
+    "india_post": "India Post",
+  ]
+  if let label = known[key] { return label }
+  return key
+    .split(whereSeparator: { $0 == "_" || $0 == "-" || $0 == " " })
+    .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+    .joined(separator: " ")
+}
+
+/// One carrier from `GET .../shipment-carriers`. `booking` is "api" (booked
+/// by the server, AWB returned) or "manual" (our team books it, e.g. India
+/// Post); `rates` / `pickup` say whether "Get rates" and a pickup date apply.
+struct InventoryShipmentCarrier: Codable, Hashable, Identifiable {
+  let id: String
+  var label: String?
+  var booking: String?
+  var rates: Bool?
+  var pickup: Bool?
+
+  var displayName: String {
+    if let label, !label.isEmpty { return label }
+    return carrierLabel(id)
+  }
+  var isManual: Bool { booking == "manual" }
+  var supportsRates: Bool { rates == true }
+  var supportsPickup: Bool { pickup == true }
+
+  /// Offered while the list loads or if it fails — the two carriers this
+  /// screen had before the list came from the server.
+  static let fallback: [InventoryShipmentCarrier] = [
+    InventoryShipmentCarrier(id: "shiprocket", label: "Shiprocket", booking: "api", rates: true, pickup: true),
+    InventoryShipmentCarrier(id: "delhivery", label: "Delhivery", booking: "api", rates: false, pickup: true),
+  ]
+}
+
+struct InventoryShipmentCarriersResponse: Codable {
+  var carriers: [InventoryShipmentCarrier]
 }
 
 /// A string or a number in JSON — Shiprocket courier ids arrive as either.
@@ -302,6 +394,8 @@ struct CreateInventoryShipmentBody: Codable {
   var pickup_date: String?
   /// "HH:mm" — Delhivery won't book a pickup without one (server default 14:00).
   var pickup_time: String?
+  /// For manual carriers (India Post): anything our team should know. Max 500.
+  var notes: String?
 }
 
 /// The workflow's result (create-inventory-order-shipment.ts): the
@@ -319,6 +413,12 @@ struct CreatedInventoryShipment: Codable, Hashable {
   var shipment_id: String?
   /// Why the requested pickup was NOT booked, in the carrier's words.
   var pickup_error: String?
+  /// Manual carriers (India Post) return the requested row instead:
+  /// `{ id, carrier, status: "booking_pending", awb: null, pending: true }`.
+  var id: String?
+  var carrier: String?
+  var status: String?
+  var pending: Bool?
 }
 
 /// GET …/shipments/:id/label — a fresh link (Delhivery's PDF lasts 24 hours).

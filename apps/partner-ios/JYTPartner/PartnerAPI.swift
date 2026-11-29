@@ -349,7 +349,17 @@ actor PartnerAPI {
     return try await get(path: path)
   }
 
+  /// The carriers the partner can book for this order — which ones take
+  /// rates, a pickup date, or are booked manually by our team.
+  func inventoryOrderShipmentCarriers(id: String) async throws -> [InventoryShipmentCarrier] {
+    let response: InventoryShipmentCarriersResponse = try await get(
+      path: "partners/inventory-orders/\(id)/shipment-carriers")
+    return response.carriers
+  }
+
   /// Book a carrier shipment (AWB + label, optional pickup) for the order.
+  /// For a manual carrier (India Post) nothing is booked: the response is
+  /// the `booking_pending` request row.
   func createInventoryOrderShipment(
     id: String,
     body: CreateInventoryShipmentBody

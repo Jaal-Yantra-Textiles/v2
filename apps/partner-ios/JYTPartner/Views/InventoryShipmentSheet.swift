@@ -6,25 +6,24 @@ import SwiftUI
 /// order's defaults); "Get rates" lets the partner pick the courier instead
 /// of leaving it to the carrier. On success the AWB/tracking is shown here
 /// and the order reloads.
+///
+/// The carrier list comes from the server (falling back to Shiprocket and
+/// Delhivery if it fails): "Get rates" shows only for carriers that quote,
+/// the pickup date only for those that book a pickup. A manual carrier
+/// (India Post) books nothing — the partner sends a request with optional
+/// notes, our team books it, and the AWB and label appear on the order.
 struct CreateInventoryShipmentSheet: View {
   let orderID: String
   var onDone: () -> Void
 
   @Environment(\.dismiss) private var dismiss
 
-  private enum Carrier: String, CaseIterable, Identifiable {
-    case shiprocket
-    case delhivery
-    var id: String { rawValue }
-    var label: String {
-      switch self {
-      case .shiprocket: return "Shiprocket"
-      case .delhivery: return "Delhivery"
-      }
-    }
-  }
+  private static let notesMax = 500
 
-  @State private var carrier: Carrier = .shiprocket
+  @State private var carriers: [InventoryShipmentCarrier] = InventoryShipmentCarrier.fallback
+  @State private var carrier = "shiprocket"
+  @State private var notes = ""
+  @State private var showRequestedAlert = false
   @State private var weightKg = ""
   @State private var length = ""
   @State private var breadth = ""
@@ -40,6 +39,12 @@ struct CreateInventoryShipmentSheet: View {
   @State private var submitting = false
   @State private var submitError: String?
   @State private var created: CreatedInventoryShipment?
+
+  private var selected: InventoryShipmentCarrier {
+    carriers.first { $0.id == carrier }
+      ?? InventoryShipmentCarrier.fallback.first { $0.id == carrier }
+      ?? InventoryShipmentCarrier(id: carrier, label: nil, booking: "api", rates: false, pickup: false)
+  }
 
   var body: some View {
     NavigationStack {
@@ -66,12 +71,18 @@ struct CreateInventoryShipmentSheet: View {
             if submitting {
               ProgressView()
             } else {
-              Button("Create") { Task { await submit() } }
-                .fontWeight(.semibold)
-                .disabled(fetchingRates)
+              Button(selected.isManual ? "Request booking" : "Create") {
+                Task { await submit() }
+              }
+              .fontWeight(.semibold)
+              .disabled(fetchingRates)
             }
           }
         }
+      }
+      .task { await loadCarriers() }
+      .alert("Booking requested — we'll add the AWB here", isPresented: $showRequestedAlert) {
+        Button("OK") { dismiss() }
       }
     }
   }
@@ -82,13 +93,26 @@ struct CreateInventoryShipmentSheet: View {
     Form {
       Section {
         Picker("Carrier", selection: $carrier) {
-          ForEach(Carrier.allCases) { Text($0.label).tag($0) }
+          ForEach(carriers) { Text($0.displayName).tag($0.id) }
         }
-        .pickerStyle(.segmented)
+        .pickerStyle(.menu)
         .onChange(of: carrier) { _ in
+          // A different carrier: the courier, its rates and the pickup date
+          // belonged to the old one.
           rates = nil
           selectedCourierID = nil
           ratesError = nil
+          pickupDate = Self.tomorrow
+          submitError = nil
+        }
+        if selected.isManual {
+          Label {
+            Text("\(selected.displayName) is booked by our team. Send the details and we'll book it; the AWB and label will appear on this order, usually within a day.")
+          } icon: {
+            Image(systemName: "info.circle")
+          }
+          .font(.footnote)
+          .foregroundStyle(.secondary)
         }
       } header: {
         Text("Carrier")
@@ -103,6 +127,51 @@ struct CreateInventoryShipmentSheet: View {
         LabeledContent("Height (cm)") { numberField("10", text: $height) }
       }
 
+      if selected.supportsRates {
+        courierSection
+      }
+
+      if selected.supportsPickup {
+        Section("Pickup") {
+          DatePicker(
+            "Pickup date",
+            selection: $pickupDate,
+            in: Calendar.current.startOfDay(for: Date())...,
+            displayedComponents: .date
+          )
+          Picker("Pickup time", selection: $pickupTime) {
+            ForEach(inventoryPickupTimes, id: \.self) { Text($0).tag($0) }
+          }
+          .pickerStyle(.segmented)
+        }
+      }
+
+      if selected.isManual {
+        Section {
+          TextField(
+            "Optional — anything our team should know (parcel contents, timing…)",
+            text: $notes, axis: .vertical
+          )
+          .lineLimit(3...6)
+          .onChange(of: notes) { value in
+            if value.count > Self.notesMax { notes = String(value.prefix(Self.notesMax)) }
+          }
+        } header: {
+          Text("Notes")
+        }
+      }
+
+      if let submitError {
+        Section {
+          Label(submitError, systemImage: "exclamationmark.triangle")
+            .font(.footnote)
+            .foregroundStyle(.red)
+        }
+      }
+    }
+  }
+
+  private var courierSection: some View {
       Section {
         Button {
           Task { await fetchRates() }
@@ -133,28 +202,6 @@ struct CreateInventoryShipmentSheet: View {
       } footer: {
         Text("Optional — get rates to choose a courier, or leave it for the carrier to assign.")
       }
-
-      Section("Pickup") {
-        DatePicker(
-          "Pickup date",
-          selection: $pickupDate,
-          in: Calendar.current.startOfDay(for: Date())...,
-          displayedComponents: .date
-        )
-        Picker("Pickup time", selection: $pickupTime) {
-          ForEach(inventoryPickupTimes, id: \.self) { Text($0).tag($0) }
-        }
-        .pickerStyle(.segmented)
-      }
-
-      if let submitError {
-        Section {
-          Label(submitError, systemImage: "exclamationmark.triangle")
-            .font(.footnote)
-            .foregroundStyle(.red)
-        }
-      }
-    }
   }
 
   private func numberField(_ placeholder: String, text: Binding<String>) -> some View {
@@ -235,7 +282,8 @@ struct CreateInventoryShipmentSheet: View {
           InventoryShipmentActions(
             orderID: orderID,
             shipmentID: shipmentID,
-            hasPickup: !(shipment.pickup?.scheduled_date ?? "").isEmpty)
+            hasPickup: !(shipment.pickup?.scheduled_date ?? "").isEmpty,
+            canBookPickup: selected.supportsPickup)
         }
       }
     }
@@ -258,6 +306,18 @@ struct CreateInventoryShipmentSheet: View {
     return dims.isEmpty ? nil : dims
   }
 
+  /// The server's carrier list; on failure (or an empty list) the fallback
+  /// stays, so the sheet still works against an older backend.
+  @MainActor
+  private func loadCarriers() async {
+    guard let list = try? await PartnerAPI.shared.inventoryOrderShipmentCarriers(id: orderID),
+          !list.isEmpty else { return }
+    carriers = list
+    if !list.contains(where: { $0.id == carrier }), let first = list.first {
+      carrier = first.id
+    }
+  }
+
   @MainActor
   private func fetchRates() async {
     fetchingRates = true
@@ -265,7 +325,7 @@ struct CreateInventoryShipmentSheet: View {
     defer { fetchingRates = false }
     do {
       let response = try await PartnerAPI.shared.inventoryOrderShippingRates(
-        id: orderID, carrier: carrier.rawValue,
+        id: orderID, carrier: carrier,
         weightGrams: weightGrams, dimensions: dimensions)
       let sorted = response.rates.sorted { $0.amount < $1.amount }
       rates = sorted
@@ -284,22 +344,37 @@ struct CreateInventoryShipmentSheet: View {
     submitting = true
     submitError = nil
     defer { submitting = false }
+    let carrier = selected
+    let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
     do {
-      let shipment = try await PartnerAPI.shared.createInventoryOrderShipment(
-        id: orderID,
-        body: CreateInventoryShipmentBody(
-          carrier: carrier.rawValue,
+      let body: CreateInventoryShipmentBody
+      if carrier.isManual {
+        body = CreateInventoryShipmentBody(
+          carrier: carrier.id,
           weight_grams: weightGrams,
           dimensions_cm: dimensions,
-          preferred_courier_id: selectedCourierID,
-          pickup_date: Self.ymd.string(from: pickupDate),
-          pickup_time: pickupTime))
-      created = shipment
+          notes: trimmedNotes.isEmpty ? nil : String(trimmedNotes.prefix(Self.notesMax)))
+      } else {
+        body = CreateInventoryShipmentBody(
+          carrier: carrier.id,
+          weight_grams: weightGrams,
+          dimensions_cm: dimensions,
+          preferred_courier_id: carrier.supportsRates ? selectedCourierID : nil,
+          pickup_date: carrier.supportsPickup ? Self.ymd.string(from: pickupDate) : nil,
+          pickup_time: carrier.supportsPickup ? pickupTime : nil)
+      }
+      let shipment = try await PartnerAPI.shared.createInventoryOrderShipment(id: orderID, body: body)
       NotificationCenter.default.post(name: .inventoryOrderDidMutate, object: nil)
       onDone()
+      if carrier.isManual || shipment.pending == true || shipment.status == "booking_pending" {
+        // Nothing is booked yet, so there is no AWB or label to show.
+        showRequestedAlert = true
+      } else {
+        created = shipment
+      }
     } catch {
       // The backend's message as is — it names what to fix (no pickup
-      // registered, no pincode, …).
+      // registered, no pincode, an India Post request already open, …).
       submitError = (error as? LocalizedError)?.errorDescription
         ?? "Couldn't create the shipment."
     }
