@@ -236,6 +236,9 @@ struct InventoryShipment: Codable, Identifiable, Hashable {
   var status: String?
   /// "YYYY-MM-DD".
   var pickup_scheduled_date: String?
+  /// Backend: false when "Book pickup" cannot work for this carrier (DTDC,
+  /// India Post). Missing on older servers = allowed.
+  var pickup_supported: Bool?
   var created_at: String?
   /// Only `manual_booking.requested_at` is read; the rest is ignored.
   var metadata: InventoryShipmentMetadata?

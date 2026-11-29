@@ -362,7 +362,8 @@ struct InventoryOrderDetailView: View {
             InventoryShipmentActions(
               orderID: orderID,
               shipmentID: shipment.id,
-              hasPickup: !(shipment.pickup_scheduled_date ?? "").isEmpty)
+              hasPickup: !(shipment.pickup_scheduled_date ?? "").isEmpty,
+              canBookPickup: shipment.pickup_supported != false)
           }
         }
         .padding(.vertical, 2)
