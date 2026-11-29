@@ -27,18 +27,27 @@ const CTA_CLASS = "w-full h-12 text-base"
 type PaymentButtonProps = {
   cart: HttpTypes.StoreCart
   selectedPaymentMethod?: string
+  /** Pickup carts are not held back for a billing address. */
+  isPickup?: boolean
   "data-testid": string
 }
 
 const PaymentButton: React.FC<PaymentButtonProps> = ({
   cart,
   selectedPaymentMethod,
+  isPickup = false,
   "data-testid": dataTestId,
 }) => {
+  /**
+   * A pickup still needs `shipping_address` — the buy link and the shipping
+   * section give it the country alone, which tax and the order-confirmed
+   * redirect read — but not a billing address: no provider on a pickup needs
+   * one (see `CheckoutPaymentSection`'s `isPickup`). Courier carts unchanged.
+   */
   const notReady =
     !cart ||
     !cart.shipping_address ||
-    !cart.billing_address ||
+    (!isPickup && !cart.billing_address) ||
     !cart.email ||
     (cart.shipping_methods?.length ?? 0) < 1
 
