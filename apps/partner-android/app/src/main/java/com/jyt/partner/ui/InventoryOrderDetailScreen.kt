@@ -1,6 +1,7 @@
 package com.jyt.partner.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -38,23 +39,17 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -75,6 +70,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jyt.partner.ui.theme.JytShape
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
 import com.jyt.partner.api.PartnerApi
 import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.formatDate
@@ -166,7 +164,7 @@ fun InventoryOrderDetailScreen(
 
     // No Scaffold here: TopAppBar pads the status bar, this pads the navigation bar.
     Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-        TopAppBar(
+        JytTopBar(
             title = { Text("Inventory order") },
             navigationIcon = {
                 IconButton(onClick = onBack) {
@@ -441,10 +439,10 @@ fun InventoryOrderDetailScreen(
                 ) {
                     if (hasEdits) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button(
+                            JytPrimaryButton(
                                 onClick = {
-                                    val e = edits ?: return@Button
-                                    e.problem()?.let { actionError = it; return@Button }
+                                    val e = edits ?: return@JytPrimaryButton
+                                    e.problem()?.let { actionError = it; return@JytPrimaryButton }
                                     scope.launch {
                                         sendingEdits = true
                                         try {
@@ -479,11 +477,11 @@ fun InventoryOrderDetailScreen(
                         val modifier = Modifier.fillMaxWidth()
                         // The first step leads, unless unsent edits do.
                         if (index == 0 && !hasEdits) {
-                            Button(onClick = onClick, enabled = !acting, modifier = modifier) {
+                            JytPrimaryButton(onClick = onClick, enabled = !acting, modifier = modifier) {
                                 Text(step.label, fontWeight = FontWeight.SemiBold)
                             }
                         } else {
-                            OutlinedButton(onClick = onClick, enabled = !acting, modifier = modifier) {
+                            JytSecondaryButton(onClick = onClick, enabled = !acting, modifier = modifier) {
                                 Text(step.label)
                             }
                         }
@@ -499,7 +497,7 @@ fun InventoryOrderDetailScreen(
             title = { Text("Start this order?") },
             text = { Text("Confirm you'll supply the goods on this order?") },
             confirmButton = {
-                TextButton(
+                JytTextButton(
                     onClick = {
                         showStartConfirm = false
                         scope.launch {
@@ -515,7 +513,7 @@ fun InventoryOrderDetailScreen(
                     },
                 ) { Text("Start") }
             },
-            dismissButton = { TextButton(onClick = { showStartConfirm = false }) { Text("Cancel") } },
+            dismissButton = { JytTextButton(onClick = { showStartConfirm = false }) { Text("Cancel") } },
         )
     }
 
@@ -525,7 +523,7 @@ fun InventoryOrderDetailScreen(
             title = { Text("Ready for delivery?") },
             text = { Text("Confirm the goods are packed and ready to hand to the carrier.") },
             confirmButton = {
-                TextButton(
+                JytTextButton(
                     onClick = {
                         showReadyConfirm = false
                         scope.launch {
@@ -541,7 +539,7 @@ fun InventoryOrderDetailScreen(
                     },
                 ) { Text("Mark ready") }
             },
-            dismissButton = { TextButton(onClick = { showReadyConfirm = false }) { Text("Cancel") } },
+            dismissButton = { JytTextButton(onClick = { showReadyConfirm = false }) { Text("Cancel") } },
         )
     }
 
@@ -599,7 +597,7 @@ fun InventoryOrderDetailScreen(
             onDismissRequest = { actionError = null },
             title = { Text("Action failed") },
             text = { Text(actionError ?: "") },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }
@@ -706,34 +704,36 @@ internal fun GoodsLineCard(
  *  that need attention at a glance (the badge-tone rule, applied to stats). */
 private enum class LineStatTone { MUTED, SENT, OUTSTANDING, AWAITING, SHORT }
 
+/** Medusa tag colours per tone: neutral, green (sent), orange
+ *  (outstanding), blue (awaiting), red (short). */
 @Composable
-private fun lineStatColor(tone: LineStatTone): Color {
-    val dark = isSystemInDarkTheme()
+private fun lineStatTag(tone: LineStatTone): com.jyt.partner.ui.theme.TagColors {
+    val c = JytTheme.colors
     return when (tone) {
-        LineStatTone.MUTED -> MaterialTheme.colorScheme.onSurfaceVariant
-        LineStatTone.SENT -> if (dark) Color(0xFF5EEAD4) else Color(0xFF0F766E)
-        LineStatTone.OUTSTANDING -> if (dark) Color(0xFFFDBA74) else Color(0xFFB45309)
-        LineStatTone.AWAITING -> if (dark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
-        LineStatTone.SHORT -> MaterialTheme.colorScheme.error
+        LineStatTone.MUTED -> c.tagNeutral
+        LineStatTone.SENT -> c.tagGreen
+        LineStatTone.OUTSTANDING -> c.tagOrange
+        LineStatTone.AWAITING -> c.tagBlue
+        LineStatTone.SHORT -> c.tagRed
     }
 }
 
 @Composable
 private fun LineStatChip(label: String, tone: LineStatTone) {
-    val color = lineStatColor(tone)
+    val tag = lineStatTag(tone)
     Text(
         text = label,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
-        color = color,
+        style = JytText.compactXsmallPlus,
+        color = tag.text,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .background(color.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+            .background(tag.bg, JytShape.control)
+            .border(1.dp, tag.border, JytShape.control)
             // One chip can never be wider than the card — FlowRow wraps but
             // does not clip an oversized child.
             .widthIn(max = 200.dp)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }
 
@@ -805,18 +805,7 @@ private fun BookingPendingShipmentRow(shipment: InventoryShipment) {
 
 @Composable
 private fun BookingRequestedChip() {
-    val dark = isSystemInDarkTheme()
-    val bg = if (dark) Color(0xFF4A3500) else Color(0xFFFFF1D6)
-    val fg = if (dark) Color(0xFFFFD480) else Color(0xFF8A5300)
-    Text(
-        "Booking requested",
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = fg,
-        modifier = Modifier
-            .background(bg, RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+    JytBadge("Booking requested", JytBadgeColor.ORANGE)
 }
 
 private fun shipmentStatusLabel(raw: String): String = when (raw) {
@@ -921,7 +910,7 @@ internal fun DeliveryReceiptSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("Record delivery", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("Record delivery", style = JytText.h1)
                 Text(
                     summary,
                     fontSize = 13.sp,
@@ -931,7 +920,7 @@ internal fun DeliveryReceiptSheet(
                 // The common case in one tap — fill every line with what's
                 // outstanding. The steppers stay for partial deliveries.
                 if (hasOutstanding) {
-                    FilledTonalButton(
+                    JytSecondaryButton(
                         onClick = { lines.forEach { if (it.outstanding > 0.0) setLine(it, it.outstanding) } },
                         enabled = !everythingEntered,
                         modifier = Modifier.fillMaxWidth(),
@@ -951,11 +940,8 @@ internal fun DeliveryReceiptSheet(
                 }
 
                 if (lines.isNotEmpty()) {
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        ),
+                    JytCard(
+                        containerColor = JytTheme.colors.bgSubtle,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp)) {
@@ -1002,7 +988,7 @@ internal fun DeliveryReceiptSheet(
                                             IconButton(onClick = { step(line, -1.0) }) {
                                                 Icon(Icons.Filled.Remove, contentDescription = "Less")
                                             }
-                                            OutlinedTextField(
+                                            JytTextField(
                                                 value = quantityText[line.id] ?: "",
                                                 onValueChange = { raw ->
                                                     val clean = sanitize(raw)
@@ -1101,14 +1087,14 @@ internal fun DeliveryReceiptSheet(
                             Icon(Icons.Filled.Add, contentDescription = "Later")
                         }
                     }
-                    OutlinedTextField(
+                    JytTextField(
                         value = trackingNumber,
                         onValueChange = { trackingNumber = it },
                         label = { Text("Tracking number (optional)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    JytTextField(
                         value = notes,
                         onValueChange = { notes = it },
                         label = {
@@ -1143,11 +1129,11 @@ internal fun DeliveryReceiptSheet(
                         .padding(bottom = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedButton(
+                    JytSecondaryButton(
                         onClick = { onDismiss() },
                         modifier = Modifier.weight(1f),
                     ) { Text("Cancel") }
-                    Button(
+                    JytPrimaryButton(
                         onClick = {
                             val entries = order.orderLines.orEmpty().mapNotNull { line ->
                                 val quantity = quantities[line.id] ?: 0.0
@@ -1157,14 +1143,14 @@ internal fun DeliveryReceiptSheet(
                             }
                             if (entries.isEmpty()) {
                                 sendError = "Record at least one line's delivered quantity."
-                                return@Button
+                                return@JytPrimaryButton
                             }
                             if (isPartial && notes.isBlank()) {
                                 // Bring the note field into view instead of
                                 // making the partner hunt for it.
                                 detailsExpanded = true
                                 sendError = "Add a note when delivering less than what's outstanding."
-                                return@Button
+                                return@JytPrimaryButton
                             }
                             sending = true
                             scope.launch {

@@ -22,8 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -159,7 +157,7 @@ fun RunDetailScreen(
     val isSample = currentRun?.runType == "sample"
     androidx.compose.material3.Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text("Run") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -320,7 +318,7 @@ fun RunDetailScreen(
                                             fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        TextButton(
+                                        JytTextButton(
                                             onClick = { scope.launch { loadDesign(designId) } },
                                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
                                         ) { Text("Retry", fontSize = 12.sp) }
@@ -430,7 +428,7 @@ fun RunDetailScreen(
             onDismissRequest = { actionError = null },
             title = { Text("Action failed") },
             text = { Text(actionError ?: "") },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }

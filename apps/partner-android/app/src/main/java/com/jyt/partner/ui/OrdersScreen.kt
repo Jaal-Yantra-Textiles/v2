@@ -25,12 +25,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -144,7 +141,7 @@ fun OrdersScreen(onOpenOrder: (String) -> Unit) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        JytTextField(
             value = search,
             onValueChange = { search = it },
             placeholder = { Text("Search orders…") },
@@ -242,23 +239,14 @@ private const val PAGE_SIZE = 50
 private const val MAX_ORDERS = 1000
 
 @Composable
-private fun SectionHeader(text: String) {
-    Text(
-        text = text,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
-    )
-}
+private fun SectionHeader(text: String) = JytGroupLabel(text)
 
 /** A big card for work in hand: the design picture leads. */
 @Composable
 private fun OngoingCard(order: PartnerOrder, onClick: () -> Unit) {
     val first = order.designs?.firstOrNull()
-    Card(
+    JytCard(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
         modifier = Modifier.width(220.dp),
     ) {
         Box(
@@ -321,22 +309,21 @@ fun ErrorState(title: String, message: String, retry: () -> Unit) {
             Icons.Filled.Warning,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.error,
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.size(32.dp),
         )
         Spacer(Modifier.height(10.dp))
-        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
-        Text(message, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = com.jyt.partner.ui.theme.JytText.h3)
+        Spacer(Modifier.height(4.dp))
+        Text(message, style = com.jyt.partner.ui.theme.JytText.small, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
-        Button(onClick = retry) { Text("Retry") }
+        JytPrimaryButton(onClick = retry) { Text("Retry") }
     }
 }
 
 @Composable
 private fun OrderRow(order: PartnerOrder, onClick: () -> Unit) {
-    Card(
+    JytCard(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp),

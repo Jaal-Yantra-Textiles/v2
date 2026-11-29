@@ -19,16 +19,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -259,20 +255,20 @@ internal fun LineEditSheet(
                 fontSize = 18.sp,
             )
             if (draft.isNew) {
-                OutlinedTextField(draft.name, { draft.name = it }, label = { Text("Name (e.g. Matty Cotton)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(draft.color, { draft.color = it }, label = { Text("Colour") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(draft.composition, { draft.composition = it }, label = { Text("Composition (optional)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(draft.unit, { draft.unit = it }, label = { Text("Unit") }, modifier = Modifier.fillMaxWidth())
+                JytTextField(draft.name, { draft.name = it }, label = { Text("Name (e.g. Matty Cotton)") }, modifier = Modifier.fillMaxWidth())
+                JytTextField(draft.color, { draft.color = it }, label = { Text("Colour") }, modifier = Modifier.fillMaxWidth())
+                JytTextField(draft.composition, { draft.composition = it }, label = { Text("Composition (optional)") }, modifier = Modifier.fillMaxWidth())
+                JytTextField(draft.unit, { draft.unit = it }, label = { Text("Unit") }, modifier = Modifier.fillMaxWidth())
             }
             if (!draft.remove) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    JytTextField(
                         draft.quantity, { draft.quantity = it },
                         label = { Text("Quantity") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
+                    JytTextField(
                         draft.price, { draft.price = it },
                         label = { Text("Price / unit") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -288,7 +284,7 @@ internal fun LineEditSheet(
                         draft.newPhotos.forEach { Thumb(it) }
                     }
                 }
-                OutlinedButton(onClick = { showMediaSource = true }) {
+                JytSecondaryButton(onClick = { showMediaSource = true }) {
                     Icon(Icons.Filled.PhotoCamera, contentDescription = null)
                     Text("Add photo", modifier = Modifier.padding(start = 6.dp))
                 }
@@ -302,12 +298,12 @@ internal fun LineEditSheet(
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onRemoveNew != null) {
-                    TextButton(onClick = onRemoveNew) {
+                    JytTextButton(onClick = onRemoveNew) {
                         Text("Remove item", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                Button(
+                JytTextButton(onClick = onDismiss) { Text("Cancel") }
+                JytPrimaryButton(
                     onClick = {
                         val qty = parseEditNumber(draft.quantity)
                         val price = parseEditNumber(draft.price)
