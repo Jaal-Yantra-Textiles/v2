@@ -262,6 +262,9 @@ data class InventoryShipment(
      *  a manual carrier (India Post) our team still has to book: no AWB yet. */
     val status: String? = null,
     @SerialName("pickup_scheduled_date") val pickupScheduledDate: String? = null,
+    /** Backend: false when "Book pickup" cannot work for this carrier (DTDC,
+     *  India Post). Missing on older servers = allowed. */
+    @SerialName("pickup_supported") val pickupSupported: Boolean? = null,
     @SerialName("created_at") val createdAt: String? = null,
     /** Free-form; only `manual_booking.requested_at` is read. Kept raw so an
      *  unexpected shape never fails the whole order's decode. */

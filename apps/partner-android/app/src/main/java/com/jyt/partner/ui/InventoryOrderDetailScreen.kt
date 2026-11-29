@@ -362,6 +362,7 @@ fun InventoryOrderDetailScreen(
                                         orderId = orderId,
                                         shipmentId = shipmentId,
                                         hasPickup = !shipment.pickupScheduledDate.isNullOrBlank(),
+                                        canBookPickup = shipment.pickupSupported != false,
                                         onPickupBooked = { scope.launch { load() } },
                                     )
                                 }
