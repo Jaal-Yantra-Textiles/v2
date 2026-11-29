@@ -308,7 +308,7 @@ struct InventoryOrderDetailView: View {
       if let requested = Self.displayDate(shipment.bookingRequestedAt) {
         Text("Requested \(requested)").font(.caption).foregroundStyle(.secondary)
       }
-      Text("We're booking this with \(name). The AWB and label will appear here.")
+      Text(bookingPendingNote(stage: shipment.booking_stage, carrierName: name))
         .font(.caption).foregroundStyle(.secondary)
     }
     .padding(.vertical, 2)
@@ -348,6 +348,9 @@ struct InventoryOrderDetailView: View {
           if let awb = shipment.awb ?? shipment.tracking_number, !awb.isEmpty {
             Text("AWB \(awb)").font(.footnote).monospaced()
               .textSelection(.enabled)
+          }
+          if shipment.isBookedIndiaPost {
+            Text(indiaPostDropOffHint).font(.caption).foregroundStyle(.secondary)
           }
           if let pickup = shipment.pickup_scheduled_date, !pickup.isEmpty {
             Text("Pickup \(pickup)").font(.caption).foregroundStyle(.secondary)

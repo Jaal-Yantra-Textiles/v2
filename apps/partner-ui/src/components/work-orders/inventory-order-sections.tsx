@@ -7,7 +7,12 @@ import {
   useBookInventoryShipmentPickup,
   useInventoryShipmentLabel,
 } from "../../hooks/api/partner-inventory-orders"
-import { carrierLabel, isBookingPending } from "../../lib/carrier-label"
+import {
+  bookingPendingNoteKey,
+  carrierLabel,
+  isBookedIndiaPost,
+  isBookingPending,
+} from "../../lib/carrier-label"
 import { getStatusBadgeColor } from "../../lib/status-badge"
 import { getStylizedAmount } from "../../lib/money-amount-helpers"
 
@@ -379,7 +384,8 @@ export const InventoryShipmentsSection = ({
                     </Text>
                   )}
                   <Text size="xsmall" className="text-ui-fg-subtle mt-1">
-                    {t("partner.workOrders.bookingPendingNote", { carrier: carrierName })}
+                    {/* booking_stage is the only bot detail partners see: never payment or errors. */}
+                    {t(bookingPendingNoteKey(s.booking_stage), { carrier: carrierName })}
                   </Text>
                 </div>
                 <div className="flex items-center gap-x-3">
@@ -419,6 +425,11 @@ export const InventoryShipmentsSection = ({
                     ? ` · ${getFullDate({ date: s.created_at, includeTime: true })}`
                     : ""}
                 </Text>
+                {isBookedIndiaPost(s) && (
+                  <Text size="xsmall" className="text-ui-fg-subtle mt-1">
+                    {t("partner.workOrders.indiaPostDropOffHint")}
+                  </Text>
+                )}
                 <ShipmentTrackingHistory shipment={s} />
                 {orderId && (
                   <div className="mt-2">

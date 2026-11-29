@@ -13,6 +13,7 @@ import {
   type PartnerShiprocketRateOption,
 } from "../../../hooks/api/partner-inventory-orders"
 import { useInventoryActionTarget } from "../../../hooks/use-inventory-action-target"
+import { normalizeBookingStage } from "../../../lib/carrier-label"
 
 /** DatePicker works in Date objects; the API wants "YYYY-MM-DD" (local). */
 const toYMD = (d: Date) =>
@@ -131,9 +132,14 @@ const InventoryOrderCreateShipmentContent = () => {
         ...(trimmed ? { notes: trimmed.slice(0, NOTES_MAX) } : {}),
       },
       {
-        onSuccess: () => {
-          // Nothing is booked yet, so there is no label to open.
-          toast.success("Booking requested — we'll add the AWB here")
+        onSuccess: (res) => {
+          // Nothing is booked yet, so there is no label to open. When our
+          // India Post bot has picked it up, say so; otherwise the team books it.
+          toast.success(
+            normalizeBookingStage(res?.shipment?.booking_stage) === "booking"
+              ? "Booking with India Post — the AWB and label will appear here"
+              : "Booking requested — we'll add the AWB here"
+          )
           invalidateOrder()
           handleSuccess()
         },
@@ -346,6 +352,11 @@ const InventoryOrderCreateShipmentContent = () => {
               When the courier should come. Delhivery needs a time.
             </Text>
           </div>
+        )}
+        {carrier === "india_post" && (
+          <Text size="small" className="text-ui-fg-subtle">
+            {"We book India Post for you (Speed Post). You'll drop the parcel at your post office once the label is ready."}
+          </Text>
         )}
         {isManual && (
           <div className="flex flex-col gap-y-1">

@@ -61,6 +61,7 @@ import com.jyt.partner.models.FALLBACK_SHIPMENT_CARRIERS
 import com.jyt.partner.models.ShipmentCarrierOption
 import com.jyt.partner.models.ShippingRate
 import com.jyt.partner.models.carrierLabel
+import com.jyt.partner.models.INDIA_POST_CREATE_HELPER
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -111,7 +112,8 @@ fun CreateShipmentSheet(
     orderId: String,
     onDismiss: () -> Unit,
     onCreated: () -> Unit,
-    onBookingRequested: () -> Unit,
+    /** Called with the response's `booking_stage` ("booking" / "requested" / null). */
+    onBookingRequested: (bookingStage: String?) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -262,7 +264,8 @@ fun CreateShipmentSheet(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                "${carrier.displayLabel} is booked by our team. Send the details and we'll book it; the AWB and label will appear on this order, usually within a day.",
+                                if (carrier.id == "india_post") INDIA_POST_CREATE_HELPER
+                                else "${carrier.displayLabel} is booked by our team. Send the details and we'll book it; the AWB and label will appear on this order, usually within a day.",
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -474,7 +477,7 @@ fun CreateShipmentSheet(
                                     if (manual || result.isBookingPending) {
                                         // Nothing is booked yet, so there is no AWB or label to show.
                                         submitting = false
-                                        onBookingRequested()
+                                        onBookingRequested(result.bookingStage)
                                         return@launch
                                     }
                                     created = result

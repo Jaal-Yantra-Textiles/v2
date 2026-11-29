@@ -24,6 +24,7 @@ struct CreateInventoryShipmentSheet: View {
   @State private var carrier = "shiprocket"
   @State private var notes = ""
   @State private var showRequestedAlert = false
+  @State private var requestedAlertTitle = "Booking requested — we'll add the AWB here"
   @State private var weightKg = ""
   @State private var length = ""
   @State private var breadth = ""
@@ -81,7 +82,7 @@ struct CreateInventoryShipmentSheet: View {
         }
       }
       .task { await loadCarriers() }
-      .alert("Booking requested — we'll add the AWB here", isPresented: $showRequestedAlert) {
+      .alert(requestedAlertTitle, isPresented: $showRequestedAlert) {
         Button("OK") { dismiss() }
       }
     }
@@ -105,7 +106,15 @@ struct CreateInventoryShipmentSheet: View {
           pickupDate = Self.tomorrow
           submitError = nil
         }
-        if selected.isManual {
+        if selected.id == "india_post" {
+          Label {
+            Text("We book India Post for you (Speed Post). You'll drop the parcel at your post office once the label is ready.")
+          } icon: {
+            Image(systemName: "info.circle")
+          }
+          .font(.footnote)
+          .foregroundStyle(.secondary)
+        } else if selected.isManual {
           Label {
             Text("\(selected.displayName) is booked by our team. Send the details and we'll book it; the AWB and label will appear on this order, usually within a day.")
           } icon: {
@@ -368,6 +377,9 @@ struct CreateInventoryShipmentSheet: View {
       onDone()
       if carrier.isManual || shipment.pending == true || shipment.status == "booking_pending" {
         // Nothing is booked yet, so there is no AWB or label to show.
+        requestedAlertTitle = shipment.booking_stage == "booking"
+          ? "Booking with India Post — the AWB and label will appear here"
+          : "Booking requested — we'll add the AWB here"
         showRequestedAlert = true
       } else {
         created = shipment

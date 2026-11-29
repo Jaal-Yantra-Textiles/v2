@@ -84,6 +84,9 @@ import com.jyt.partner.models.InventoryOrderStatus
 import com.jyt.partner.models.InventoryShipment
 import com.jyt.partner.models.PartnerInventoryOrder
 import com.jyt.partner.models.carrierLabel
+import com.jyt.partner.models.INDIA_POST_DROP_OFF_HINT
+import com.jyt.partner.models.bookingPendingNote
+import com.jyt.partner.models.bookingRequestedMessage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
@@ -351,6 +354,13 @@ fun InventoryOrderDetailScreen(
                                 (shipment.awb ?: shipment.trackingNumber)?.takeIf { it.isNotBlank() }?.let {
                                     StatRow("AWB", it)
                                 }
+                                if (shipment.isBookedIndiaPost) {
+                                    Text(
+                                        INDIA_POST_DROP_OFF_HINT,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 shipment.pickupScheduledDate?.takeIf { it.isNotBlank() }?.let {
                                     StatRow("Pickup", formatYmd(it))
                                 }
@@ -576,10 +586,10 @@ fun InventoryOrderDetailScreen(
             onCreated = { scope.launch { load() } },
             // India Post: nothing booked yet, no label to open — close the
             // sheet, list the pending row, say what happens next.
-            onBookingRequested = {
+            onBookingRequested = { stage ->
                 showShipment = false
                 scope.launch { load() }
-                scope.launch { snackbarHostState.showSnackbar("Booking requested — we'll add the AWB here") }
+                scope.launch { snackbarHostState.showSnackbar(bookingRequestedMessage(stage)) }
             },
         )
     }
@@ -786,7 +796,7 @@ private fun BookingPendingShipmentRow(shipment: InventoryShipment) {
             )
         }
         Text(
-            "We're booking this with $name. The AWB and label will appear here.",
+            bookingPendingNote(shipment.bookingStage, name),
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
