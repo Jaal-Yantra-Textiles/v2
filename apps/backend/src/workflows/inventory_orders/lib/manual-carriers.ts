@@ -37,3 +37,15 @@ export function isManualBookingCarrier(carrier?: string | null): boolean {
 export function isInlineOriginCarrier(carrier?: string | null): boolean {
   return (INLINE_ORIGIN_CARRIERS as readonly string[]).includes(norm(carrier))
 }
+
+/**
+ * Can a pickup be booked for this carrier's shipment through our API?
+ * Shiprocket and Delhivery: yes. DTDC (no pickup API) and India Post (booked
+ * by hand): no. An unknown carrier keeps the old behaviour (true), so the apps
+ * only hide "Book pickup" where we KNOW it would fail.
+ */
+export function carrierSupportsPickup(carrier?: string | null): boolean {
+  const c = String(carrier || "").trim().toLowerCase()
+  const known = PARTNER_SHIPMENT_CARRIERS.find((x) => x.id === c)
+  return known ? known.pickup : true
+}
