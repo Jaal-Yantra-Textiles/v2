@@ -56,6 +56,7 @@ fun ShipmentActions(
     orderId: String,
     shipmentId: String,
     hasPickup: Boolean,
+    canBookPickup: Boolean = true,
     onPickupBooked: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -99,12 +100,12 @@ fun ShipmentActions(
                 if (labelLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 else Text("Download label")
             }
-            if (!booked && !showForm) {
+            if (canBookPickup && !booked && !showForm) {
                 OutlinedButton(onClick = { showForm = true }) { Text("Book pickup") }
             }
         }
 
-        if (showForm && !booked) {
+        if (canBookPickup && showForm && !booked) {
             OutlinedButton(onClick = { showDate = true }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
