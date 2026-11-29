@@ -106,10 +106,12 @@
  * }
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { getPartnerFromAuthContext, assertPartnerOwnsInventoryOrder } from "../../../helpers";
 import { partnerCompleteInventoryOrderWorkflow } from "../../../../../workflows/inventory_orders/partner-complete-inventory-order";
 import { createInventoryOrderShipmentWorkflow } from "../../../../../workflows/inventory_orders/create-inventory-order-shipment";
+import { findOpenBooking, openBookingMessage } from "../../../../../workflows/inventory_orders/lib/manual-carriers";
 
 // Accept both snake_case and camelCase for backward compatibility, then normalize
 const requestBodySchema = z.object({
@@ -201,7 +203,28 @@ export async function POST(
         // rather than 500-ing.
         let shipment: any = undefined;
         let shipment_error: string | undefined = undefined;
+        // One open booking at a time (same rule as POST .../shipment): the
+        // completion stands, only the extra booking is skipped.
+        let openBooking: ReturnType<typeof findOpenBooking> = null;
         if (generate_shipment) {
+            const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY);
+            const { data: shipRows } = await query.graph({
+                entity: "inventory_orders",
+                fields: [
+                    "id",
+                    "inventory_shipments.id",
+                    "inventory_shipments.carrier",
+                    "inventory_shipments.awb",
+                    "inventory_shipments.status",
+                    "inventory_shipments.created_at",
+                ],
+                filters: { id: orderId },
+            });
+            const raw = (shipRows?.[0] as any)?.inventory_shipments;
+            openBooking = findOpenBooking(!raw ? [] : Array.isArray(raw) ? raw : [raw]);
+            if (openBooking) shipment_error = openBookingMessage(openBooking);
+        }
+        if (generate_shipment && !openBooking) {
             const deliveredQuantities = lines.reduce(
                 (acc: Record<string, number>, l) => {
                     acc[l.order_line_id] = (acc[l.order_line_id] || 0) + l.quantity;

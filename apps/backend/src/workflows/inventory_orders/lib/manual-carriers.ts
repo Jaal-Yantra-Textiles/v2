@@ -69,3 +69,45 @@ export function partnerBookingStage(shipment: { status?: string | null; metadata
   if (auto === "booked") return "awaiting_label"
   return "requested"
 }
+
+/**
+ * One open booking at a time (partner side).
+ *
+ * A booking is "open" from the moment it is requested until the carrier picks
+ * it up: an India Post request waiting for the team, or an API booking whose
+ * pickup has not happened yet. While one is open the partner cannot book
+ * another — that is how a second, accidental courier booking happened on
+ * inv_order_01M8DGBJ81JBJ04C7A3ATPR0TV. Once the open booking is cancelled, or
+ * the goods are moving (picked up / in transit / delivered / returned), a new
+ * booking is allowed again (a later part-shipment, or a rebook after RTO).
+ *
+ * Admins are not bound by this; only partner routes and apps use it.
+ */
+export const OPEN_BOOKING_STATUSES = ["booking_pending", "created", "pickup_scheduled"] as const
+
+export type OpenBooking = {
+  id: string
+  carrier: string | null
+  awb: string | null
+  status: string
+}
+
+export function findOpenBooking(
+  shipments: Array<{ id?: string; carrier?: string | null; awb?: string | null; status?: string | null; created_at?: any } | null | undefined> | null | undefined
+): OpenBooking | null {
+  const open = (shipments || [])
+    .filter((s): s is NonNullable<typeof s> => !!s)
+    .filter((s) => (OPEN_BOOKING_STATUSES as readonly string[]).includes(String(s.status || "").toLowerCase()))
+    .sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))
+  const s = open[0]
+  if (!s) return null
+  return { id: String(s.id), carrier: s.carrier ?? null, awb: s.awb ?? null, status: String(s.status) }
+}
+
+/** The sentence the partner sees when a second booking is refused. */
+export function openBookingMessage(open: OpenBooking): string {
+  const known = PARTNER_SHIPMENT_CARRIERS.find((c) => c.id === norm(open.carrier))
+  const name = known?.label || open.carrier || "a courier"
+  const ref = open.awb ? ` (AWB ${open.awb})` : ""
+  return `This order already has an open ${name} booking${ref}. Cancel it before booking another shipment.`
+}

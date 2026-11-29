@@ -112,6 +112,9 @@ struct PartnerInventoryOrder: Codable, Identifiable, Hashable {
   var partner_info: InventoryOrderPartnerInfo?
   /// Carrier shipments, newest first — detail read only.
   var shipments: [InventoryShipment]?
+  /// The booking (not cancelled, not yet picked up) that stops another
+  /// booking; nil when the partner may book. Detail read only.
+  var open_booking: InventoryOpenBooking?
   /// #1752/#2659 — the partner's own proposal awaiting admin approval, if any.
   var pending_change: InventoryOrderPendingChange?
   var created_at: Date?
@@ -357,8 +360,32 @@ struct InventoryShipmentCarrier: Codable, Hashable, Identifiable {
   ]
 }
 
+/// A booking on the order that is not cancelled and not yet picked up. While
+/// one exists the partner cannot book another (the server answers 409).
+struct InventoryOpenBooking: Codable, Hashable {
+  var id: String
+  var carrier: String?
+  var awb: String?
+  var status: String?
+
+  /// Fallback wording when the server sends no message.
+  var message: String {
+    let name = carrierLabel(carrier ?? "")
+    let ref = (awb?.isEmpty == false) ? " (AWB \(awb!))" : ""
+    return "This order already has an open \(name.isEmpty ? "courier" : name) booking\(ref). Cancel it before booking another shipment."
+  }
+}
+
 struct InventoryShipmentCarriersResponse: Codable {
   var carriers: [InventoryShipmentCarrier]
+  var open_booking: InventoryOpenBooking?
+  var open_booking_message: String?
+
+  /// What to show instead of the form, or nil when booking is allowed.
+  var blockedMessage: String? {
+    guard let open_booking else { return nil }
+    return open_booking_message ?? open_booking.message
+  }
 }
 
 /// A string or a number in JSON — Shiprocket courier ids arrive as either.

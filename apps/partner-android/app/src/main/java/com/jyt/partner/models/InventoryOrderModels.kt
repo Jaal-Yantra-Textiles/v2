@@ -131,6 +131,9 @@ data class PartnerInventoryOrder(
     @SerialName("partner_info") val partnerInfo: InventoryOrderPartnerInfo? = null,
     /** Carrier shipments, newest first (the partner GET detail route). */
     val shipments: List<InventoryShipment>? = null,
+    /** The booking (not cancelled, not yet picked up) that stops another
+     *  booking; null when the partner may book. */
+    @SerialName("open_booking") val openBooking: OpenBooking? = null,
     /** #1752/#2659 — the partner's own proposal awaiting admin approval. */
     @SerialName("pending_change") val pendingChange: InventoryOrderPendingChange? = null,
     @SerialName("created_at") val createdAt: String? = null,

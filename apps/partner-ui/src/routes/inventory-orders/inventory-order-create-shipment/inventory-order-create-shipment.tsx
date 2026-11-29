@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Button, DatePicker, Heading, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
+import { Alert, Button, DatePicker, Heading, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
 
 import { useQueryClient } from "@tanstack/react-query"
 
@@ -63,7 +63,12 @@ const InventoryOrderCreateShipmentContent = () => {
   const [rates, setRates] = useState<PartnerShiprocketRateOption[] | null>(null)
   const [notes, setNotes] = useState("")
 
-  const { carriers: serverCarriers } = usePartnerInventoryOrderShipmentCarriers(id || "")
+  const {
+    carriers: serverCarriers,
+    openBooking,
+    openBookingMessage,
+    isLoading: carriersLoading,
+  } = usePartnerInventoryOrderShipmentCarriers(id || "")
   const carriers =
     serverCarriers && serverCarriers.length > 0 ? serverCarriers : FALLBACK_CARRIERS
   const selected: PartnerShipmentCarrier =
@@ -187,6 +192,31 @@ const InventoryOrderCreateShipmentContent = () => {
           toast.error(e.message)
         },
       }
+    )
+  }
+
+  // One open booking at a time: until it is cancelled or picked up, show why
+  // instead of the form (the server refuses a second booking with 409 anyway).
+  if (openBooking) {
+    return (
+      <>
+        <RouteDrawer.Body className="flex flex-col gap-y-4">
+          <Alert variant="warning">
+            {openBookingMessage ||
+              "This order already has an open booking. Cancel it before booking another shipment."}
+          </Alert>
+          <Text size="small" className="text-ui-fg-subtle">
+            Its AWB, label and pickup are in the Shipments section of this order.
+          </Text>
+        </RouteDrawer.Body>
+        <RouteDrawer.Footer>
+          <RouteDrawer.Close asChild>
+            <Button size="small" variant="secondary">
+              Close
+            </Button>
+          </RouteDrawer.Close>
+        </RouteDrawer.Footer>
+      </>
     )
   }
 
@@ -389,7 +419,7 @@ const InventoryOrderCreateShipmentContent = () => {
             size="small"
             isLoading={isPending}
             onClick={handleConfirm}
-            disabled={!id}
+            disabled={!id || carriersLoading}
           >
             {isManual ? "Request booking" : "Create shipment"}
           </Button>

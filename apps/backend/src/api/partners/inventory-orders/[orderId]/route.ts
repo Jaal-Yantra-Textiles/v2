@@ -143,7 +143,7 @@ import { getPartnerFromAuthContext } from "../../helpers";
 import { workOrderForInventoryOrder, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders";
 import { FULLFILLED_ORDERS_MODULE } from "../../../../modules/fullfilled_orders";
 import { lineLedger, sumDispatchedByLine } from "../../../../workflows/inventory_orders/lib/dispatch-ledger";
-import { carrierSupportsPickup, partnerBookingStage } from "../../../../workflows/inventory_orders/lib/manual-carriers";
+import { carrierSupportsPickup, findOpenBooking, partnerBookingStage } from "../../../../workflows/inventory_orders/lib/manual-carriers";
 
 export async function GET(
     req: AuthenticatedMedusaRequest,
@@ -313,6 +313,12 @@ export async function GET(
             ledger: lineLedger(line, dispatchedByLine, shortfalls),
         })),
         stock_locations: order.stock_locations,
+        // The booking (not cancelled, not yet picked up) that stops the
+        // partner booking another shipment; null when they may book.
+        open_booking: (() => {
+            const raw = (order as any).inventory_shipments
+            return findOpenBooking(!raw ? [] : Array.isArray(raw) ? raw : [raw])
+        })(),
         // Carrier shipments, newest first (#772 follow-up).
         shipments: (() => {
             const raw = (order as any).inventory_shipments

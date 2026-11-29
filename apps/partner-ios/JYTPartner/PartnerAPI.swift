@@ -352,9 +352,13 @@ actor PartnerAPI {
   /// The carriers the partner can book for this order — which ones take
   /// rates, a pickup date, or are booked manually by our team.
   func inventoryOrderShipmentCarriers(id: String) async throws -> [InventoryShipmentCarrier] {
-    let response: InventoryShipmentCarriersResponse = try await get(
-      path: "partners/inventory-orders/\(id)/shipment-carriers")
-    return response.carriers
+    try await inventoryOrderShipmentOptions(id: id).carriers
+  }
+
+  /// The carriers plus `open_booking`: set when the order already has a
+  /// booking that is not cancelled and not yet picked up.
+  func inventoryOrderShipmentOptions(id: String) async throws -> InventoryShipmentCarriersResponse {
+    try await get(path: "partners/inventory-orders/\(id)/shipment-carriers")
   }
 
   /// Book a carrier shipment (AWB + label, optional pickup) for the order.
