@@ -2,14 +2,15 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import {
-  autoBookIndiaPostShipment,
   INDIA_POST_AUTO_BOOK_EVENT,
+  indiaPostAutoBookWorkflow,
 } from "../workflows/inventory_orders/india-post-auto-booking"
 
 /**
- * Books an India Post request through the booking bot, off the partner's
- * request (a booking takes ~75 s). The bot's own failures are recorded on the
- * shipment and emailed to the team inside `autoBookIndiaPostShipment`.
+ * Starts the long-running India Post booking workflow: it queues the booking
+ * with the bot, then a background step checks the bot's job every 30 s until
+ * it is booked, failed or given up (15 min). Outcomes are recorded on the
+ * shipment and emailed to the team inside the workflow.
  */
 export default async function indiaPostAutoBook({
   event,
@@ -20,19 +21,17 @@ export default async function indiaPostAutoBook({
   const shipmentId = event.data?.shipment_id
   if (!orderId || !shipmentId) return
   try {
-    const outcome = await autoBookIndiaPostShipment(container as any, {
-      orderId: String(orderId),
-      shipmentId: String(shipmentId),
-      retry: !!event.data?.retry,
-      actingEmail: event.data?.acting_email,
+    const { transaction } = await indiaPostAutoBookWorkflow(container).run({
+      input: {
+        orderId: String(orderId),
+        shipmentId: String(shipmentId),
+        retry: !!event.data?.retry,
+        actingEmail: event.data?.acting_email,
+      },
     })
-    const detail =
-      outcome.status === "booked"
-        ? `AWB ${outcome.awb}, ref ${outcome.bookingRef ?? "?"}`
-        : outcome.status === "skipped"
-          ? outcome.reason
-          : outcome.error
-    logger.info(`[india-post-bot] ${shipmentId} on ${orderId}: ${outcome.status} (${detail})`)
+    logger.info(
+      `[india-post-bot] started for ${shipmentId} on ${orderId} (workflow ${transaction?.transactionId ?? "?"})`
+    )
   } catch (e: any) {
     logger.error(`[india-post-bot] ${shipmentId} on ${orderId} errored: ${e?.message || e}`)
   }

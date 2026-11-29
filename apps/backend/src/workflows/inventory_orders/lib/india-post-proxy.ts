@@ -9,6 +9,8 @@ import type { ShipmentAddress } from "../../../modules/shipping-providers/provid
  * It does NOT pay. Every booking it makes is UNPAID until someone pays the
  * reference in the portal (Pending booking references → ref → Pay Now).
  *
+ * Async: `startIndiaPostBooking` queues a job, `getIndiaPostJob` reads it.
+ *
  * Every call allocates a real article number, and the portal blocks an IP after
  * bursts. So: one attempt per request, never an automatic retry, and an
  * ambiguous outcome (timeout, cut connection) is reported as "unknown" so a
@@ -184,47 +186,61 @@ export function parseIndiaPostJob(job: any): IndiaPostBooking {
   throw new IndiaPostProxyError(reason, reachedCart(job?.activities) ? "unknown" : "failed", jobId)
 }
 
+export type IndiaPostJobTicket = { jobId: string; runId: string | null }
+
 /**
- * Book one parcel through the bot. Blocks until the bot finishes (`?wait=1`:
- * the bot runs on Cloud Run, which freezes background work between requests).
- * A booking takes ~75 s.
+ * Queue a booking and return straight away (`202 { jobId, runId }`). The
+ * result is read later with `getIndiaPostJob`. Nothing here waits on the
+ * portal, so no request of ours is held open for the ~75 s booking.
  */
-export async function bookViaIndiaPostProxy(
+export async function startIndiaPostBooking(
   config: IndiaPostProxyConfig,
   body: IndiaPostBookingRequest,
   opts: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}
-): Promise<IndiaPostBooking> {
+): Promise<IndiaPostJobTicket> {
   const fetchImpl = opts.fetchImpl ?? fetch
   let res: Response
   try {
-    res = await fetchImpl(`${config.url}/bookings?wait=1`, {
+    res = await fetchImpl(`${config.url}/bookings`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-api-key": config.apiKey },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 240_000),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
     })
   } catch (e: any) {
+    // The request may have reached the bot and been queued.
     throw new IndiaPostProxyError(
-      `No answer from the India Post bot (${e?.name === "TimeoutError" ? "timed out" : e?.message || "network error"})`,
+      `No answer from the India Post bot when queuing (${e?.name === "TimeoutError" ? "timed out" : e?.message || "network error"})`,
       "unknown"
     )
   }
-  if (res.status === 401) {
-    throw new IndiaPostProxyError("The India Post bot refused our API key", "failed")
+  if (res.status === 401) throw new IndiaPostProxyError("The India Post bot refused our API key", "failed")
+  const data: any = await res.json().catch(() => null)
+  if (res.status === 202 && data?.jobId) {
+    return { jobId: String(data.jobId), runId: data.runId ? String(data.runId) : null }
   }
-  let job: any
-  try {
-    job = await res.json()
-  } catch {
-    // e.g. a Cloudflare 502/524 page: the bot may still be booking.
-    throw new IndiaPostProxyError(`The India Post bot answered HTTP ${res.status} with no job`, "unknown")
-  }
-  if (!job?.id && !job?.status) {
-    throw new IndiaPostProxyError(
-      `The India Post bot answered HTTP ${res.status}: ${String(job?.error || "no job").slice(0, 300)}`,
-      // A 400 from its body parser means nothing was queued.
-      res.status === 400 ? "failed" : "unknown"
-    )
-  }
-  return parseIndiaPostJob(job)
+  throw new IndiaPostProxyError(
+    `The India Post bot did not queue the booking (HTTP ${res.status}${data?.error ? `: ${String(data.error).slice(0, 300)}` : ""})`,
+    // A 4xx answer with an error body means nothing was queued.
+    res.status >= 400 && res.status < 500 ? "failed" : "unknown"
+  )
+}
+
+/**
+ * The bot's job, or null when the bot no longer knows it (its jobs live in
+ * memory, so a restart loses them). Throws only when the bot cannot be asked.
+ */
+export async function getIndiaPostJob(
+  config: IndiaPostProxyConfig,
+  jobId: string,
+  opts: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}
+): Promise<any | null> {
+  const fetchImpl = opts.fetchImpl ?? fetch
+  const res = await fetchImpl(`${config.url}/jobs/${encodeURIComponent(jobId)}`, {
+    headers: { "x-api-key": config.apiKey },
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
+  })
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`India Post bot answered HTTP ${res.status} for job ${jobId}`)
+  return res.json()
 }
