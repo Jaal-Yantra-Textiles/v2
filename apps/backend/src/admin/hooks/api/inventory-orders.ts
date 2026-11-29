@@ -303,6 +303,10 @@ export interface CreateInventoryOrderShipmentPayload {
   delivered_quantities?: Record<string, number>;
   /** Requested carrier pickup date ("YYYY-MM-DD"). */
   pickup_date?: string;
+  /** Declared value for this parcel (₹); replaces the order total. */
+  declared_value?: number;
+  /** GST e-way bill number (12 digits); required above ₹50,000 declared. */
+  eway_bill?: string;
 }
 
 export interface CreateInventoryOrderShipmentResponse {

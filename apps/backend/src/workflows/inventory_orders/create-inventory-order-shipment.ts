@@ -33,7 +33,9 @@ import type {
   ShipmentResult,
 } from "../../modules/shipping-providers/provider-interface"
 import {
+  assertEwayBillForShipment,
   buildInventoryOrderShipmentInput,
+  shipmentDeclaredValue,
   missingDestinationAddressFields,
   normalizeDimensionsCm,
   resolveInventoryDestinationAddress,
@@ -104,6 +106,13 @@ export type CreateInventoryOrderShipmentInput = {
   actorType?: "admin" | "partner" | "system"
   /** The booking partner, for the timeline row. */
   partnerId?: string
+  /**
+   * Declared value for this parcel, typed by the admin or partner. Replaces the
+   * order total on the label; the way to keep a parcel at or under ₹50,000.
+   */
+  declaredValue?: number
+  /** GST e-way bill number (12 digits). Required above ₹50,000 declared. */
+  ewayBill?: string
 }
 
 export async function createInventoryOrderShipment(
@@ -315,7 +324,13 @@ export async function createInventoryOrderShipment(
     // compiled-in DEFAULT_SAMPLE_DECLARED_VALUE, which is deliberately the same
     // figure; this exists so the number can be changed without a deploy.
     defaultSampleDeclaredValue: readEnvDeclaredValue(),
+    declaredValue: input.declaredValue,
+    ewayBill: input.ewayBill,
   })
+  // Above ₹50,000 the parcel needs an e-way bill (GST). Refuse here, before any
+  // carrier booking, with the two ways through: the number, or a lower value.
+  assertEwayBillForShipment(shipmentInput)
+  const declaredValueForRecord = shipmentDeclaredValue(shipmentInput)
   // The ship-from address. Shiprocket and Delhivery derive the origin from the
   // registered pickup name, but DTDC and Blue Dart read `from` inline — left
   // empty, DTDC refuses the booking ("Origin Address Line 1 should be present").
@@ -402,6 +417,11 @@ export async function createInventoryOrderShipment(
       weight_grams: input.weightGrams ?? null,
       dimensions_cm: input.dimensionsCm ?? null,
       provider_refs: result.provider_refs ?? null,
+      metadata: {
+        declared_value: declaredValueForRecord,
+        ...(input.declaredValue != null ? { declared_value_entered: true } : {}),
+        ...(shipmentInput.eway_bill ? { eway_bill: shipmentInput.eway_bill } : {}),
+      },
     })
     shipmentRecordId = record.id
     const remoteLink: any = container.resolve(ContainerRegistrationKeys.LINK)
@@ -484,6 +504,8 @@ export async function createInventoryOrderShipment(
         label_url: result.label_url,
         provider_refs: result.provider_refs,
         pickup_location_name: pickupLocationName,
+        declared_value: declaredValueForRecord,
+        ...(shipmentInput.eway_bill ? { eway_bill: shipmentInput.eway_bill } : {}),
         ...(shipmentRecordId ? { shipment_id: shipmentRecordId } : {}),
         created_at: new Date().toISOString(),
         ...(pickup ? { pickup } : {}),

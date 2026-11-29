@@ -48,6 +48,11 @@ const bodySchema = z.object({
   pickup_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   // "HH:mm". Delhivery will not book a pickup without one (default 14:00).
   pickup_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).optional(),
+  // Declared value for this parcel (₹). Replaces the order total; at or under
+  // ₹50,000 no e-way bill is needed.
+  declared_value: z.number().positive().optional(),
+  // GST e-way bill number (12 digits); required above ₹50,000 declared.
+  eway_bill: z.string().trim().max(20).optional(),
 });
 
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
@@ -80,6 +85,8 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       deliveredQuantities: parsed.data.delivered_quantities,
       pickupDate: parsed.data.pickup_date,
       pickupTime: parsed.data.pickup_time,
+      declaredValue: parsed.data.declared_value,
+      ewayBill: parsed.data.eway_bill,
       // Record the acting admin's email as the Shiprocket pickup contact
       // rather than falling back to the generic account email.
       actingEmail: await resolveActorEmail(req),
