@@ -51,6 +51,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -79,7 +81,9 @@ import com.jyt.partner.models.formatDate
 import com.jyt.partner.models.CompleteInventoryOrderBody
 import com.jyt.partner.models.InventoryOrderLine
 import com.jyt.partner.models.InventoryOrderStatus
+import com.jyt.partner.models.InventoryShipment
 import com.jyt.partner.models.PartnerInventoryOrder
+import com.jyt.partner.models.carrierLabel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
@@ -114,6 +118,7 @@ fun InventoryOrderDetailScreen(
     var showReadyConfirm by remember { mutableStateOf(false) }
     var showReceipt by remember { mutableStateOf(false) }
     var showShipment by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
     // #2659 — per-line edits, kept on the phone until sent as one proposal.
     var editingRow by remember { mutableStateOf<EditableLine?>(null) }
     var sendingEdits by remember { mutableStateOf(false) }
@@ -321,12 +326,18 @@ fun InventoryOrderDetailScreen(
                                 if (index > 0) {
                                     androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
                                 }
+                                // India Post waiting on our team: no AWB, label,
+                                // pickup or cancel yet — its own row.
+                                if (shipment.isBookingPending) {
+                                    BookingPendingShipmentRow(shipment)
+                                    return@forEachIndexed
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        shipment.carrier?.replaceFirstChar { it.uppercase() } ?: "Carrier",
+                                        carrierLabel(shipment.carrier).ifEmpty { "Carrier" },
                                         fontWeight = FontWeight.Medium,
                                     )
                                     shipment.status?.let {
@@ -344,7 +355,7 @@ fun InventoryOrderDetailScreen(
                                     StatRow("Pickup", formatYmd(it))
                                 }
                                 val shipmentId = shipment.id
-                                if (shipmentId != null && shipment.status != "cancelled" &&
+                                if (shipmentId != null && shipment.status != "cancelled" && !shipment.isBookingPending &&
                                     !(shipment.awb ?: shipment.trackingNumber).isNullOrBlank()
                                 ) {
                                     ShipmentActions(
@@ -405,6 +416,7 @@ fun InventoryOrderDetailScreen(
             }
             }
         }
+        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
         }
 
         // Pinned actions: they never scroll away. The list above ends where
@@ -561,6 +573,13 @@ fun InventoryOrderDetailScreen(
             // Reload behind the sheet so the new shipment is listed by the
             // time the partner closes the confirmation.
             onCreated = { scope.launch { load() } },
+            // India Post: nothing booked yet, no label to open — close the
+            // sheet, list the pending row, say what happens next.
+            onBookingRequested = {
+                showShipment = false
+                scope.launch { load() }
+                scope.launch { snackbarHostState.showSnackbar("Booking requested — we'll add the AWB here") }
+            },
         )
     }
 
@@ -744,7 +763,53 @@ private fun nextStepHint(status: InventoryOrderStatus?): String = when (status) 
     else -> ""
 }
 
+/** A shipment our team still has to book (India Post): carrier, an amber
+ *  "Booking requested" chip, when it was asked for, and what happens next. */
+@Composable
+private fun BookingPendingShipmentRow(shipment: InventoryShipment) {
+    val name = carrierLabel(shipment.carrier).ifEmpty { carrierLabel("india_post") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(name, fontWeight = FontWeight.Medium)
+            BookingRequestedChip()
+        }
+        shipment.bookingRequestedAt?.let { ApiDate.parse(it) }?.let {
+            Text(
+                "Requested ${formatDate(it)}",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            "We're booking this with $name. The AWB and label will appear here.",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun BookingRequestedChip() {
+    val dark = isSystemInDarkTheme()
+    val bg = if (dark) Color(0xFF4A3500) else Color(0xFFFFF1D6)
+    val fg = if (dark) Color(0xFFFFD480) else Color(0xFF8A5300)
+    Text(
+        "Booking requested",
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = fg,
+        modifier = Modifier
+            .background(bg, RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
+}
+
 private fun shipmentStatusLabel(raw: String): String = when (raw) {
+    "booking_pending" -> "Booking requested"
     "created" -> "Created"
     "pickup_scheduled" -> "Pickup scheduled"
     "picked_up" -> "Picked up"

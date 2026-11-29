@@ -21,6 +21,7 @@ import com.jyt.partner.models.CompleteInventoryOrderBody
 import com.jyt.partner.models.CreateShipmentBody
 import com.jyt.partner.models.CreateShipmentResponse
 import com.jyt.partner.models.CreatedShipment
+import com.jyt.partner.models.ShipmentCarriersResponse
 import com.jyt.partner.models.DesignDetail
 import com.jyt.partner.models.DesignDetailResponse
 import com.jyt.partner.models.IncomingDeliveriesResponse
@@ -597,7 +598,14 @@ class PartnerApi private constructor(
         return get(path)
     }
 
-    /** Book the carrier shipment (AWB + label, pickup on the given date). */
+    /** The carriers this order can ship with, and what each supports
+     *  (live rates, pickup, or booked by our team). */
+    suspend fun inventoryOrderShipmentCarriers(orderId: String): ShipmentCarriersResponse =
+        get("partners/inventory-orders/$orderId/shipment-carriers")
+
+    /** Book the carrier shipment (AWB + label, pickup on the given date). For
+     *  a manual carrier (India Post) nothing is booked: the row comes back
+     *  `booking_pending` with no AWB, and a second open request is a 409. */
     suspend fun createInventoryOrderShipment(
         orderId: String,
         body: CreateShipmentBody,
