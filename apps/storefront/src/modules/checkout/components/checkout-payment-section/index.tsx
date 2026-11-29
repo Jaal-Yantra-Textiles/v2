@@ -39,6 +39,13 @@ import { useRouter, useSearchParams } from "next/navigation"
 interface CheckoutPaymentSectionProps {
   cart: HttpTypes.StoreCart
   availablePaymentMethods: { id: string }[]
+  /**
+   * The cart's delivery is an in-person pickup. No billing address is asked
+   * for then: Stripe's PaymentElement collects the billing details it needs
+   * itself, PayU signs only the customer name (else "Customer") and email,
+   * and cash needs nothing.
+   */
+  isPickup?: boolean
 }
 
 function providerSubLabel(id: string) {
@@ -54,6 +61,7 @@ function providerSubLabel(id: string) {
 export default function CheckoutPaymentSection({
   cart,
   availablePaymentMethods,
+  isPickup = false,
 }: CheckoutPaymentSectionProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -272,8 +280,8 @@ export default function CheckoutPaymentSection({
         </div>
       )}
 
-      {/* Billing address */}
-      {billingSameAsShipping && !showBillingDetails ? (
+      {/* Billing address — not asked for on a pickup (see `isPickup`). */}
+      {isPickup ? null : billingSameAsShipping && !showBillingDetails ? (
         <label className="flex items-center gap-x-2 cursor-pointer">
           <input
             type="checkbox"
@@ -321,6 +329,7 @@ export default function CheckoutPaymentSection({
         <PaymentButton
           cart={cart}
           selectedPaymentMethod={selectedPaymentMethod}
+          isPickup={isPickup}
           data-testid="submit-order-button"
         />
         <p className="txt-compact-xsmall text-ui-fg-subtle text-center px-2">
