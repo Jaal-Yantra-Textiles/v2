@@ -242,6 +242,20 @@ struct InventoryShipment: Codable, Identifiable, Hashable {
   var created_at: String?
   /// Only `manual_booking.requested_at` is read; the rest is ignored.
   var metadata: InventoryShipmentMetadata?
+  /// Where a waiting India Post request stands: "booking" (our bot is
+  /// booking it now), "awaiting_label" (booked; the team is fetching the
+  /// label) or "requested" (the team books it by hand). Nil when not
+  /// waiting, or from an older server. The only bot detail partners see.
+  var booking_stage: String?
+
+  /// A booked India Post parcel (AWB in hand, not cancelled). India Post
+  /// does not collect, so the partner drops it at a post office.
+  var isBookedIndiaPost: Bool {
+    guard (carrier ?? "").lowercased() == "india_post" else { return false }
+    let s = (status ?? "").lowercased()
+    if s == "booking_pending" || s == "cancelled" { return false }
+    return !((awb ?? tracking_number) ?? "").isEmpty
+  }
 
   /// A manual-carrier request (India Post) our team has yet to book — no
   /// AWB, no label, no pickup. Staff fill those in and it becomes `created`.
@@ -278,6 +292,23 @@ struct InventoryShipmentMetadata: Codable, Hashable {
   init(from decoder: Decoder) throws {
     let c = try? decoder.container(keyedBy: CodingKeys.self)
     manual_booking = (try? c?.decodeIfPresent(ManualBooking.self, forKey: .manual_booking)) ?? nil
+  }
+}
+
+/// Shown under a booked India Post shipment.
+let indiaPostDropOffHint = "Print the label and drop the parcel at your post office. India Post doesn't pick up."
+
+/// The note under a "Booking requested" row, chosen by `booking_stage`.
+/// A missing or unknown stage (older servers) reads as "requested".
+/// Mirrors partner-ui `bookingPendingNoteKey` in `lib/carrier-label.ts`.
+func bookingPendingNote(stage: String?, carrierName: String) -> String {
+  switch (stage ?? "").lowercased() {
+  case "booking":
+    return "Booking with India Post. This takes about a minute."
+  case "awaiting_label":
+    return "Booked with India Post. The AWB and label will appear here soon."
+  default:
+    return "We're booking this with \(carrierName). The AWB and label will appear here."
   }
 }
 
@@ -419,6 +450,8 @@ struct CreatedInventoryShipment: Codable, Hashable {
   var carrier: String?
   var status: String?
   var pending: Bool?
+  /// "booking" when our India Post bot took the request, else "requested".
+  var booking_stage: String?
 }
 
 /// GET …/shipments/:id/label — a fresh link (Delhivery's PDF lasts 24 hours).

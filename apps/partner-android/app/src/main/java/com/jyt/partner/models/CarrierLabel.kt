@@ -30,6 +30,42 @@ fun carrierLabel(id: String?): String {
 fun isBookingPendingStatus(status: String?): Boolean =
     status.orEmpty().trim().lowercase() == "booking_pending"
 
+/** Shown under a booked India Post shipment: India Post does not collect. */
+const val INDIA_POST_DROP_OFF_HINT =
+    "Print the label and drop the parcel at your post office. India Post doesn't pick up."
+
+/** Shown on the create-shipment sheet when India Post is selected. */
+const val INDIA_POST_CREATE_HELPER =
+    "We book India Post for you (Speed Post). You'll drop the parcel at your post office once the label is ready."
+
+/** The note under a "Booking requested" row, chosen by the backend's
+ *  `booking_stage`: "booking" (our bot is booking it now), "awaiting_label"
+ *  (booked; the team is fetching the label), else "requested" — the team books
+ *  it by hand. Missing/unknown (older servers) reads as "requested".
+ *  Web: partner-ui `bookingPendingNoteKey` in `lib/carrier-label.ts`. */
+fun bookingPendingNote(stage: String?, carrierName: String): String =
+    when (stage.orEmpty().trim().lowercase()) {
+        "booking" -> "Booking with India Post. This takes about a minute."
+        "awaiting_label" -> "Booked with India Post. The AWB and label will appear here soon."
+        else -> "We're booking this with $carrierName. The AWB and label will appear here."
+    }
+
+/** The confirmation after a manual booking request, by the response's `booking_stage`. */
+fun bookingRequestedMessage(stage: String?): String =
+    if (stage.orEmpty().trim().lowercase() == "booking") {
+        "Booking with India Post — the AWB and label will appear here"
+    } else {
+        "Booking requested — we'll add the AWB here"
+    }
+
+/** A booked India Post parcel: AWB in hand, not waiting, not cancelled. */
+fun isBookedIndiaPost(carrier: String?, status: String?, awb: String?): Boolean {
+    if (carrier.orEmpty().trim().lowercase() != "india_post") return false
+    val s = status.orEmpty().trim().lowercase()
+    if (s == "booking_pending" || s == "cancelled") return false
+    return !awb.isNullOrBlank()
+}
+
 /** A nested string in a raw metadata blob, or null for any other shape. */
 internal fun metadataString(root: JsonElement?, vararg path: String): String? {
     var node: JsonElement? = root

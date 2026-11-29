@@ -13251,6 +13251,15 @@
             "bookingPendingNote": {
               "type": "string"
             },
+            "bookingStageBookingNote": {
+              "type": "string"
+            },
+            "bookingStageAwaitingLabelNote": {
+              "type": "string"
+            },
+            "indiaPostDropOffHint": {
+              "type": "string"
+            },
             "payments": {
               "type": "string"
             },
@@ -13496,6 +13505,9 @@
             "bookingRequested",
             "bookingRequestedOn",
             "bookingPendingNote",
+            "bookingStageBookingNote",
+            "bookingStageAwaitingLabelNote",
+            "indiaPostDropOffHint",
             "payments",
             "noPayments",
             "delivered",

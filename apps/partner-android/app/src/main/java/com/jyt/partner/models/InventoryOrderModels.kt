@@ -269,8 +269,16 @@ data class InventoryShipment(
     /** Free-form; only `manual_booking.requested_at` is read. Kept raw so an
      *  unexpected shape never fails the whole order's decode. */
     val metadata: JsonElement? = null,
+    /** Where a waiting India Post request stands: "booking" | "awaiting_label"
+     *  | "requested"; null when not waiting or from an older server. The only
+     *  bot detail partners see (never payment status or errors). */
+    @SerialName("booking_stage") val bookingStage: String? = null,
 ) {
     val isBookingPending: Boolean get() = isBookingPendingStatus(status)
+
+    /** Booked India Post parcel — the partner drops it at a post office. */
+    val isBookedIndiaPost: Boolean
+        get() = isBookedIndiaPost(carrier, status, awb ?: trackingNumber)
 
     /** When the partner asked our team to book it, else when the row was made. */
     val bookingRequestedAt: String?
@@ -345,6 +353,8 @@ data class CreatedShipment(
     @SerialName("shipment_id") val shipmentId: String? = null,
     /** Why the requested pickup was NOT booked, in the carrier's words. */
     @SerialName("pickup_error") val pickupError: String? = null,
+    /** Manual request: "booking" when our India Post bot took it, else "requested". */
+    @SerialName("booking_stage") val bookingStage: String? = null,
 ) {
     @Serializable
     data class Pickup(@SerialName("scheduled_date") val scheduledDate: String? = null)

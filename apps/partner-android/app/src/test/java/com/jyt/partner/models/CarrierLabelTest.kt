@@ -83,4 +83,53 @@ class CarrierLabelTest {
         assertEquals("Blue Dart", unknown.displayLabel)
         assertFalse(unknown.isManual || unknown.rates || unknown.pickup)
     }
+
+    @Test
+    fun `booking_stage decodes on a shipment row and on the create response`() {
+        val row = json.decodeFromString<InventoryShipment>(
+            """{"id":"ishp_3","carrier":"india_post","status":"booking_pending","awb":null,"booking_stage":"awaiting_label"}"""
+        )
+        assertEquals("awaiting_label", row.bookingStage)
+        val old = json.decodeFromString<InventoryShipment>(
+            """{"id":"ishp_4","carrier":"india_post","status":"booking_pending"}"""
+        )
+        assertNull(old.bookingStage)
+        val res = json.decodeFromString<CreateShipmentResponse>(
+            """{"shipment":{"id":"ishp_5","carrier":"india_post","status":"booking_pending","awb":null,"pending":true,"booking_stage":"booking"}}"""
+        )
+        assertEquals("booking", res.shipment.bookingStage)
+    }
+
+    @Test
+    fun `the waiting note follows booking_stage, missing or unknown reads as requested`() {
+        assertEquals("Booking with India Post. This takes about a minute.", bookingPendingNote("booking", "India Post"))
+        assertEquals(
+            "Booked with India Post. The AWB and label will appear here soon.",
+            bookingPendingNote("awaiting_label", "India Post"),
+        )
+        val requested = "We're booking this with India Post. The AWB and label will appear here."
+        assertEquals(requested, bookingPendingNote("requested", "India Post"))
+        assertEquals(requested, bookingPendingNote(null, "India Post"))
+        assertEquals(requested, bookingPendingNote("paid", "India Post"))
+    }
+
+    @Test
+    fun `the request confirmation says when our bot is booking`() {
+        assertEquals("Booking with India Post — the AWB and label will appear here", bookingRequestedMessage("booking"))
+        assertEquals("Booking requested — we'll add the AWB here", bookingRequestedMessage("requested"))
+        assertEquals("Booking requested — we'll add the AWB here", bookingRequestedMessage(null))
+    }
+
+    @Test
+    fun `only a booked India Post parcel gets the post-office hint`() {
+        assertTrue(isBookedIndiaPost("india_post", "created", "EE123456789IN"))
+        assertFalse(isBookedIndiaPost("india_post", "booking_pending", null))
+        assertFalse(isBookedIndiaPost("india_post", "cancelled", "EE123456789IN"))
+        assertFalse(isBookedIndiaPost("india_post", "created", null))
+        assertFalse(isBookedIndiaPost("delhivery", "created", "123"))
+        val row = json.decodeFromString<InventoryShipment>(
+            """{"id":"ishp_6","carrier":"india_post","status":"created","tracking_number":"EE1IN"}"""
+        )
+        assertTrue(row.isBookedIndiaPost)
+    }
 }
