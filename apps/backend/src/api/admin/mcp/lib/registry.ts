@@ -9106,6 +9106,38 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_order_balance", "get_order"],
   },
   {
+    name: "send_order_payment_link",
+    description:
+      "Email the buyer the link to pay what an order still owes, through the 'order-payment-link' template. For a STAFF-BUILT order with nothing (or not enough) paid: a converted draft order, an in-person sale. Sensitive: requires confirm:true. " +
+      "🔑 Run with preview:true FIRST: it returns the recipient, the amount due and the link (if one exists) and writes nothing. " +
+      "Reuses an open payment collection for exactly the outstanding amount (the same one the admin's 'Copy payment link' uses), else creates one, so a resend keeps the SAME link. On a pickup order the email says it is handed over in person. Refuses an order with a deposit schedule (use send_order_invoice) or with nothing owed.",
+    method: "POST",
+    path: "/admin/orders/:id/payment-link",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    // The route refuses a send without confirm:true, so the rail's confirm is
+    // forwarded rather than consumed.
+    bodyParams: ["preview", "confirm"],
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        preview: {
+          type: "boolean",
+          description: "Return recipient, amount and link without creating anything or sending. Do this first.",
+        },
+        confirm: {
+          type: "boolean",
+          description: "Must be true to send: it emails the buyer a live pay link. Forwarded to the route.",
+        },
+      },
+      ["id"]
+    ),
+    sideEffects:
+      "May create a payment collection for the outstanding amount, and emails the buyer a live pay link.",
+    nextSteps: ["get_order"],
+  },
+  {
     name: "send_order_refund_email",
     description:
       "Email the buyer that they were refunded, through the 'order-refunded' template: the refund amount, an optional note from you explaining why, what they have paid so far, and any balance still owed with when it will be asked for (from the payment schedule). Sensitive: requires confirm:true. " +

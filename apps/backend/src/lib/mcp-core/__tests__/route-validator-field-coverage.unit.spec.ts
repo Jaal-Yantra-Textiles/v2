@@ -106,6 +106,8 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    * refuses a send without `confirm: true`; nothing else is accepted.
    */
   "admin:send_order_invoice",
+  /** Same shape as the invoice route: `preview` + `confirm` read off the body. */
+  "admin:send_order_payment_link",
   /**
    * #1970 PR10 — the three design-order mutations validate INSIDE the handler,
    * so `middlewares.ts` binds nothing for this file to match against. Read, not
