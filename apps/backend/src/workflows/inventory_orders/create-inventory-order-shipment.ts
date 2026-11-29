@@ -22,6 +22,7 @@ import { DEFAULT_SHIPMENT_PICKUP_TIME } from "./lib/inventory-shipment-actions"
 import { isInlineOriginCarrier } from "./lib/manual-carriers"
 import { labelBase64, storeLabelPdf } from "./lib/store-label-pdf"
 import { resolveExternalTrackingUrl } from "../orders/external-awb"
+import { pickDtdcService } from "./lib/dtdc-service"
 import {
   originAddressFromLocation,
   resolveOriginAddress,
@@ -296,7 +297,11 @@ export async function createInventoryOrderShipment(
     // Map breadth → width so the operator-entered breadth reaches the courier
     // (the client reads dimensions_cm.width); undefined dims still default.
     dimensionsCm: normalizeDimensionsCm(input.dimensionsCm as any),
-    preferredCourierId: input.preferredCourierId,
+    // DTDC: B2C SMART EXPRESS (cheapest) unless someone chose a service.
+    preferredCourierId: pickDtdcService({
+      carrier,
+      preferred: input.preferredCourierId,
+    }) as any,
     taxId,
     deliveredQuantities: input.deliveredQuantities,
     sampleDeclaredValue: input.sampleDeclaredValue,
