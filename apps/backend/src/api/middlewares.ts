@@ -4018,6 +4018,44 @@ export default defineMiddlewares({
       ],
     },
     {
+      // The courier list on "Create shipment" (#2694) shipped without a
+      // matcher: authenticate("partner") never ran, the route answered 401,
+      // and the mobile apps signed the partner out (same defect as #2618).
+      // Guarded by partner-routes-authenticated.unit.spec.ts.
+      matcher: "/partners/inventory-orders/:orderId/shipment-carriers",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // Same gap: these read req.auth_context but had no matcher, so every
+      // call was a 401.
+      matcher: "/partners/:id/fees",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/shipping-profiles/:id",
+      method: ["GET", "POST", "DELETE"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/dns",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       /**
        * The printable proforma for an assigned order. GET still needs the
        * matcher or `req.auth_context` is undefined and the ownership check
