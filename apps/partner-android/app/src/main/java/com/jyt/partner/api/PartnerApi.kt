@@ -918,6 +918,171 @@ class PartnerApi private constructor(
         execute(request)
     }
 
+    // ── Assistant (chat) ────────────────────────────────────────────────
+    // The partner web assistant's endpoints, all registered with
+    // authenticate("partner", ["session", "bearer"]) in the backend's
+    // middlewares.ts. Wire format and approval flow: assistant/AssistantProtocol.
+
+    /** Long enough for a slow model's first token or a slow approved tool
+     *  (a courier booking); the chat stream also gets a keep-alive every 15 s. */
+    private val streamClient: OkHttpClient by lazy {
+        client.newBuilder().readTimeout(120, TimeUnit.SECONDS).build()
+    }
+
+    /**
+     * Opens POST /partners/assistant/chat and returns the live 2xx response;
+     * the caller reads it with UiMessageStream.read and closes it. [onCall]
+     * gets each OkHttp call as it starts so the caller can cancel it (Stop,
+     * leaving the screen). A 401 is handled exactly like [execute]: refresh
+     * once, retry once, otherwise [sessionExpired] fires.
+     */
+    suspend fun openAssistantChat(body: String, onCall: (okhttp3.Call) -> Unit): okhttp3.Response {
+        val request = baseRequest("partners/assistant/chat")
+            .header("Accept", "text/event-stream")
+            .post(body.toRequestBody("application/json".toMediaType()))
+            .build()
+        val first = openStreaming(request, onCall)
+        if (first.isSuccessful) return first
+        val status = first.code
+        val text = first.use { it.body?.string().orEmpty() }
+
+        val sentToken = request.header("Authorization")?.removePrefix("Bearer ")
+        if (status != 401 || sentToken.isNullOrBlank()) throw httpError(status, text)
+        val token = when (val recovery = recoverFrom401(sentToken)) {
+            is Recovery.Retry -> recovery.token
+            Recovery.Expired -> {
+                _sessionExpired.tryEmit(Unit)
+                throw PartnerException.SessionExpired
+            }
+            Recovery.Unavailable -> throw httpError(status, text)
+        }
+        val retry = openStreaming(
+            request.newBuilder().header("Authorization", "Bearer $token").build(),
+            onCall,
+        )
+        if (retry.isSuccessful) return retry
+        val retryStatus = retry.code
+        val retryText = retry.use { it.body?.string().orEmpty() }
+        if (retryStatus == 401) {
+            _sessionExpired.tryEmit(Unit)
+            throw PartnerException.SessionExpired
+        }
+        throw httpError(retryStatus, retryText)
+    }
+
+    private suspend fun openStreaming(request: Request, onCall: (okhttp3.Call) -> Unit): okhttp3.Response =
+        withContext(Dispatchers.IO) {
+            val call = streamClient.newCall(request)
+            onCall(call)
+            call.execute()
+        }
+
+    /**
+     * Run an APPROVED sensitive tool: POST /partners/mcp, JSON-RPC
+     * `tools/call` with the model's exact arguments plus `confirm: true` —
+     * the same single sanctioned path partner web uses. Returns the tool's
+     * own result object (`{ok, tool, data?, error?, …}`).
+     */
+    suspend fun runAssistantTool(name: String, args: JsonObject?): JsonObject {
+        val request = baseRequest("partners/mcp")
+            .header("Accept", "application/json, text/event-stream")
+            .post(
+                com.jyt.partner.assistant.AssistantProtocol.mcpToolCallBody(name, args)
+                    .toRequestBody("application/json".toMediaType())
+            ).build()
+        // A 401 is refreshed and retried like any call (nothing ran on a 401);
+        // any other failure is thrown, never re-sent — the tool may have run.
+        val bytes = execute(request, http = streamClient)
+        return com.jyt.partner.assistant.AssistantProtocol.parseMcpResult(String(bytes))
+    }
+
+    /** Photos for the next chat turn → the partner's assistant media folder
+     *  (POST /partners/assistant/attachments, multipart `files` +
+     *  `conversation_id` = the thread key, as the web sends). */
+    suspend fun uploadAssistantAttachments(
+        parts: List<MediaPart>,
+        threadKey: String,
+    ): List<com.jyt.partner.assistant.AssistantAttachment> {
+        val form = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+        for (part in parts) {
+            form.addFormDataPart("files", part.filename, part.bytes.toRequestBody(part.mimeType.toMediaType()))
+        }
+        form.addFormDataPart("conversation_id", threadKey)
+        val request = baseRequest("partners/assistant/attachments").post(form.build()).build()
+        val obj = runCatching { Json.parseToJsonElement(String(execute(request))).jsonObject }
+            .getOrNull() ?: throw PartnerException.InvalidResponse
+        val list = (obj["attachments"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+            .mapNotNull { com.jyt.partner.assistant.AssistantAttachment.fromUploadJson(it) }
+        if (list.isEmpty()) throw PartnerException.Http(500, "Upload succeeded but returned no file")
+        return list
+    }
+
+    suspend fun assistantConversations(): List<com.jyt.partner.assistant.ConversationSummary> {
+        val obj = jsonObjectOf(execute(baseRequest("partners/assistant/conversations").get().build()))
+        return (obj["conversations"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { row ->
+            val o = row as? JsonObject ?: return@mapNotNull null
+            val id = o.stringOrNull("id") ?: return@mapNotNull null
+            com.jyt.partner.assistant.ConversationSummary(
+                id = id,
+                title = o.stringOrNull("title") ?: "New chat",
+                updatedAt = o.stringOrNull("updated_at"),
+            )
+        }
+    }
+
+    suspend fun assistantConversation(id: String): com.jyt.partner.assistant.StoredConversation {
+        val obj = jsonObjectOf(execute(baseRequest("partners/assistant/conversations/$id").get().build()))
+        val conv = obj["conversation"] as? JsonObject ?: throw PartnerException.InvalidResponse
+        var n = 0
+        val messages = (conv["messages"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull {
+            com.jyt.partner.assistant.ChatMessage.fromJson(it) { "stored-${n++}" }
+        }
+        return com.jyt.partner.assistant.StoredConversation(
+            id = conv.stringOrNull("id") ?: id,
+            title = conv.stringOrNull("title") ?: "New chat",
+            messages = messages,
+            threadKey = (conv["metadata"] as? JsonObject)?.stringOrNull("thread_key"),
+        )
+    }
+
+    /** Create-on-first-turn, carrying the thread key so a reopened chat
+     *  still finds the photos shared in it. Returns the new id. */
+    suspend fun createAssistantConversation(
+        title: String,
+        messages: List<com.jyt.partner.assistant.ChatMessage>,
+        threadKey: String,
+    ): String {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("title", JsonPrimitive(title))
+            put("messages", kotlinx.serialization.json.JsonArray(messages.map { it.toJson() }))
+            put("metadata", kotlinx.serialization.json.buildJsonObject { put("thread_key", JsonPrimitive(threadKey)) })
+        }.toString()
+        val request = baseRequest("partners/assistant/conversations")
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        val conv = jsonObjectOf(execute(request))["conversation"] as? JsonObject
+        return conv?.stringOrNull("id") ?: throw PartnerException.InvalidResponse
+    }
+
+    suspend fun updateAssistantConversation(id: String, messages: List<com.jyt.partner.assistant.ChatMessage>) {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("messages", kotlinx.serialization.json.JsonArray(messages.map { it.toJson() }))
+        }.toString()
+        val request = baseRequest("partners/assistant/conversations/$id")
+            .patch(body.toRequestBody("application/json".toMediaType())).build()
+        execute(request)
+    }
+
+    suspend fun deleteAssistantConversation(id: String) {
+        execute(baseRequest("partners/assistant/conversations/$id").delete().build())
+    }
+
+    private fun jsonObjectOf(data: ByteArray): JsonObject =
+        runCatching { Json.parseToJsonElement(String(data)).jsonObject }.getOrNull()
+            ?: throw PartnerException.InvalidResponse
+
+    private fun JsonObject.stringOrNull(key: String): String? =
+        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
     // ── Plumbing ────────────────────────────────────────────────────────
 
     /** Build a request URL from "path" or "path?query" against the
@@ -949,9 +1114,9 @@ class PartnerApi private constructor(
     }
 
     /** One round trip — status and body, no error mapping. */
-    private suspend fun send(request: Request): Pair<Int, ByteArray> =
+    private suspend fun send(request: Request, http: OkHttpClient = client): Pair<Int, ByteArray> =
         withContext(Dispatchers.IO) {
-            client.newCall(request).execute().use { response ->
+            http.newCall(request).execute().use { response ->
                 response.code to (response.body?.bytes() ?: ByteArray(0))
             }
         }
@@ -963,8 +1128,12 @@ class PartnerApi private constructor(
      * The login endpoints pass [retryOn401] = false: a 401 there is a wrong
      * password, not an expired session.
      */
-    private suspend fun execute(request: Request, retryOn401: Boolean = true): ByteArray {
-        val (status, data) = send(request)
+    private suspend fun execute(
+        request: Request,
+        retryOn401: Boolean = true,
+        http: OkHttpClient = client,
+    ): ByteArray {
+        val (status, data) = send(request, http)
         if (status in 200..299) return data
 
         val sentToken = request.header("Authorization")?.removePrefix("Bearer ")
@@ -982,7 +1151,8 @@ class PartnerApi private constructor(
         }
 
         val (retryStatus, retryData) = send(
-            request.newBuilder().header("Authorization", "Bearer $token").build()
+            request.newBuilder().header("Authorization", "Bearer $token").build(),
+            http,
         )
         if (retryStatus in 200..299) return retryData
         if (retryStatus == 401) {

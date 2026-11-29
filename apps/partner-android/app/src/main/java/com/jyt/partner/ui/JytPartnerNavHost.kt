@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Inventory2
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Checkroom
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Inventory2
@@ -292,6 +295,7 @@ private enum class Tab(val label: String, val filled: androidx.compose.ui.graphi
     INVENTORY("Inventory", Icons.Filled.Inventory2, Icons.Outlined.Inventory2),
     TASKS("Tasks", Icons.Filled.Timeline, Icons.Outlined.Timeline),
     FOLDERS("Folders", Icons.Filled.FolderOpen, Icons.Outlined.FolderOpen),
+    ASSISTANT("Assistant", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
     SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
 }
 
@@ -304,9 +308,9 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
     // buildCoreRoutes routes on: an "individual" (model, freelancer…) gets
     // their assigned tasks and media folders instead of the commerce tabs.
     val tabs = if (me?.workspaceType == "individual") {
-        listOf(Tab.TASKS, Tab.FOLDERS, Tab.SETTINGS)
+        listOf(Tab.TASKS, Tab.FOLDERS, Tab.ASSISTANT, Tab.SETTINGS)
     } else {
-        listOf(Tab.ORDERS, Tab.DESIGNS, Tab.INVENTORY, Tab.SETTINGS)
+        listOf(Tab.ORDERS, Tab.DESIGNS, Tab.INVENTORY, Tab.ASSISTANT, Tab.SETTINGS)
     }
 
     var selectedTab by rememberSaveable {
@@ -350,7 +354,11 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
             }
         },
     ) { padding ->
-        androidx.compose.foundation.layout.Column(modifier = Modifier.padding(padding)) {
+        // consumeWindowInsets: the bottom bar's height is already padded here,
+        // so a screen's imePadding (the assistant composer) only adds the rest.
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+        ) {
             // Partner web titles every page; these tabs had no heading of
             // their own (Tasks, Folders and Settings draw theirs).
             when (selectedTab) {
@@ -375,6 +383,7 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                 Tab.INVENTORY -> InventoryOrdersScreen(
                     onOpenOrder = { id -> navController.navigate(Routes.inventoryOrder(id)) },
                 )
+                Tab.ASSISTANT -> AssistantScreen()
                 Tab.SETTINGS -> SettingsScreen(
                     auth = auth,
                     onOpenIncoming = { navController.navigate(Routes.INCOMING) },
