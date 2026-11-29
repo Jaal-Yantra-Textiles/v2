@@ -9,6 +9,7 @@ import { isManualBookingCarrier } from "./lib/manual-carriers"
 import { INVENTORY_SHIPMENT_STATUS_CHANGED_EVENT } from "./sync-inventory-shipment-tracking"
 import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activity"
 import { sendManualBookingAlert } from "./lib/manual-booking-alert"
+import { INDIA_POST_AUTO_BOOK_EVENT, readIndiaPostProxyConfig } from "./lib/india-post-proxy"
 
 /**
  * Manual-carrier shipments for inventory orders (India Post, until its API is
@@ -140,6 +141,22 @@ export async function requestManualInventoryShipment(
       (input.notes ? ` (${input.notes})` : ""),
     payload: { shipment_id: record.id, carrier, ...manualBooking },
   })
+
+  // India Post with the bot configured: the bot books it in the background
+  // (~75 s, too long for this request). The team is emailed only if the bot
+  // fails, or when it has booked (with the reference to pay).
+  if (carrier === "india_post" && readIndiaPostProxyConfig()) {
+    try {
+      const eventBus: any = container.resolve(Modules.EVENT_BUS)
+      await eventBus.emit({
+        name: INDIA_POST_AUTO_BOOK_EVENT,
+        data: { order_id: order.id, shipment_id: record.id },
+      })
+      return { id: record.id, carrier, status: "booking_pending", awb: null, pending: true }
+    } catch {
+      // No event bus: fall through and ask the team to book it by hand.
+    }
+  }
 
   // Tell the team someone has to book it by hand. Best-effort.
   await sendManualBookingAlert(container, "requested", {

@@ -64,13 +64,38 @@ const ManualBookingPanel = ({
   inventoryOrderId: string;
 }) => {
   const queryClient = useQueryClient();
-  const [awb, setAwb] = useState("");
+  const botBooking = s?.metadata?.auto_booking;
+  // A bot booking already has its AWB; the team only adds the label.
+  const [awb, setAwb] = useState<string>(
+    botBooking?.status === "booked" ? String(botBooking.article_number || "") : ""
+  );
   const [trackingUrl, setTrackingUrl] = useState("");
   const [notes, setNotes] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = useState(0);
 
   const request = s?.metadata?.manual_booking || {};
+  const auto = s?.metadata?.auto_booking || null;
+
+  // Hand the request to the India Post bot (or retry it). A retry is a NEW real
+  // booking, so after an "unknown" attempt the admin checks the portal first.
+  const { mutate: sendToBot, isPending: isSendingToBot } = useMutation({
+    mutationFn: async () => {
+      const base = VITE_MEDUSA_BACKEND_URL?.replace(/\/$/, "") || "";
+      const res = await fetch(
+        `${base}/admin/inventory-orders/${inventoryOrderId}/shipments/${s.id}/india-post-bot`,
+        { method: "POST", credentials: "include" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.message || `Failed with status ${res.status}`);
+      return data;
+    },
+    onSuccess: () => {
+      toast.success("Sent to the India Post bot. It takes about a minute; refresh to see the result.");
+      queryClient.invalidateQueries({ queryKey: inventoryOrderQueryKeys.detail(inventoryOrderId) });
+    },
+    onError: (error: any) => toast.error(error?.message || "Could not reach the India Post bot"),
+  });
   const dims = s.dimensions_cm || {};
   const dimText = [dims.length, dims.width ?? dims.breadth, dims.height]
     .filter((v: any) => v != null)
@@ -182,6 +207,39 @@ const ManualBookingPanel = ({
           </Text>
         )}
       </div>
+      {s.carrier === "india_post" && (
+        <div className="flex flex-col gap-y-1 rounded-md border border-ui-border-base p-2">
+          <Text size="small" leading="compact" weight="plus">
+            India Post bot
+          </Text>
+          <Text
+            size="xsmall"
+            className={auto?.status === "failed" || auto?.status === "unknown" ? "text-ui-fg-error" : "text-ui-fg-subtle"}
+          >
+            {!auto && "Not tried. Send it to the bot, or book it by hand below."}
+            {auto?.status === "running" && "Booking now (about a minute). Refresh to see the result."}
+            {auto?.status === "failed" && `Failed, nothing was booked: ${auto.error}. Retry, or book it by hand below.`}
+            {auto?.status === "booked" &&
+              `Booked: AWB ${auto.article_number}${auto.booking_ref ? `, booking reference ${auto.booking_ref}` : ""}. ` +
+                `Pay it in the India Post portal (Pending booking references), download the label, then complete the booking below.`}
+            {auto?.status === "unknown" &&
+              `Unclear: ${auto.error}. A booking may exist. Check "Pending booking references" in the India Post portal before retrying or booking by hand.`}
+          </Text>
+          {auto?.status !== "running" && auto?.status !== "booked" && (
+            <div>
+              <Button
+                size="small"
+                variant="secondary"
+                type="button"
+                isLoading={isSendingToBot}
+                onClick={() => sendToBot()}
+              >
+                {auto ? "Retry with the bot" : "Book with the bot"}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="flex flex-col gap-y-2">
         <Text size="small" leading="compact" weight="plus">
           Complete booking
