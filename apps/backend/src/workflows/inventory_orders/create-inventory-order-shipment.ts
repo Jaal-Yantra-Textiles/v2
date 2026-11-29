@@ -23,6 +23,7 @@ import { isInlineOriginCarrier } from "./lib/manual-carriers"
 import { labelBase64, storeLabelPdf } from "./lib/store-label-pdf"
 import { resolveExternalTrackingUrl } from "../orders/external-awb"
 import { pickDtdcService } from "./lib/dtdc-service"
+import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activity"
 import {
   originAddressFromLocation,
   resolveOriginAddress,
@@ -99,6 +100,10 @@ export type CreateInventoryOrderShipmentInput = {
    * to `DEFAULT_SAMPLE_DECLARED_VALUE`.
    */
   sampleDeclaredValue?: number
+  /** Who booked it, for the order timeline. Defaults to "system". */
+  actorType?: "admin" | "partner" | "system"
+  /** The booking partner, for the timeline row. */
+  partnerId?: string
 }
 
 export async function createInventoryOrderShipment(
@@ -436,6 +441,31 @@ export async function createInventoryOrderShipment(
       e as Error
     )
   }
+
+  // Timeline. Until now a carrier booking left no entry at all.
+  await recordInventoryOrderActivity(container, {
+    inventory_order_id: order.id,
+    activity_type: "lifecycle_event",
+    kind: "shipment_created",
+    actor_type: input.actorType ?? "system",
+    actor_id: input.actingEmail ?? null,
+    partner_id: input.partnerId ?? null,
+    summary:
+      `${String(carrier).toUpperCase()} shipment booked: AWB ${result.awb ?? "(none)"}` +
+      (pickup ? `, pickup ${pickup.scheduled_date ?? "scheduled"}` : "") +
+      (pickupError ? ` (pickup not booked: ${pickupError})` : ""),
+    payload: {
+      shipment_id: shipmentRecordId ?? null,
+      awb: result.awb ?? null,
+      carrier,
+      tracking_url: result.tracking_url ?? null,
+      label_url: result.label_url ?? null,
+      pickup_location_name: pickupLocationName ?? null,
+      pickup_scheduled_date: pickup?.scheduled_date ?? null,
+      pickup_error: pickupError ?? null,
+      weight_grams: input.weightGrams ?? null,
+    },
+  })
 
   // Metadata mirror kept for back-compat readers (older UI surfaces read
   // metadata.shipment; free-text tracking number becomes the real AWB). Spread

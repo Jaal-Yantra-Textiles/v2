@@ -108,6 +108,8 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       // pull the first admin's email — else the Shiprocket pickup registers
       // under the generic account email instead of the partner's contact.
       actingEmail: (partner as any)?.admins?.[0]?.email || undefined,
+      actorType: "partner",
+      partnerId: partner.id,
     },
     throwOnError: false,
   });

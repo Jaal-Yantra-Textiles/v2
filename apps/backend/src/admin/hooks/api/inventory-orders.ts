@@ -122,6 +122,9 @@ export interface AdminInventoryOrdersQuery {
   order_date?: string;
   expected_delivery_date?: string;
   q?: string;
+  // Only orders with a shipment in this status, e.g. "booking_pending" (an
+  // India Post request waiting for the team to book it).
+  shipment_status?: string;
   // Sort directive, e.g. "order_date:DESC" — parsed server-side by
   // parseOrderParam. Drives the table's default recent-first ordering and
   // column-header sorting (#784).
