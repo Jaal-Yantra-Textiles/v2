@@ -62,6 +62,8 @@ const InventoryOrderCreateShipmentContent = () => {
   const [pickupTime, setPickupTime] = useState("14:00")
   const [rates, setRates] = useState<PartnerShiprocketRateOption[] | null>(null)
   const [notes, setNotes] = useState("")
+  const [declaredValue, setDeclaredValue] = useState("")
+  const [ewayBill, setEwayBill] = useState("")
 
   const {
     carriers: serverCarriers,
@@ -172,6 +174,8 @@ const InventoryOrderCreateShipmentContent = () => {
         ...(pickupDate && selected.pickup
           ? { pickup_date: pickupDate, pickup_time: pickupTime || "14:00" }
           : {}),
+        ...(declaredValue ? { declared_value: Number(declaredValue) } : {}),
+        ...(ewayBill.trim() ? { eway_bill: ewayBill.trim() } : {}),
       },
       {
         onSuccess: (data) => {
@@ -387,6 +391,42 @@ const InventoryOrderCreateShipmentContent = () => {
           <Text size="small" className="text-ui-fg-subtle">
             {"We book India Post for you (Speed Post). You'll drop the parcel at your post office once the label is ready."}
           </Text>
+        )}
+        {!isManual && (
+          <div className="flex flex-col gap-y-1">
+            <Label size="small" htmlFor="declared_value">
+              Declared value (₹)
+            </Label>
+            <Input
+              id="declared_value"
+              type="number"
+              min={1}
+              value={declaredValue}
+              onChange={(e) => setDeclaredValue(e.target.value)}
+              placeholder="Order total"
+            />
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              Optional. Leave blank to declare the order total.
+            </Text>
+          </div>
+        )}
+        {!isManual && (
+          <div className="flex flex-col gap-y-1">
+            <Label size="small" htmlFor="eway_bill">
+              E-way bill number
+            </Label>
+            <Input
+              id="eway_bill"
+              inputMode="numeric"
+              value={ewayBill}
+              onChange={(e) => setEwayBill(e.target.value)}
+              placeholder="12 digits"
+            />
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              Needed when the parcel is worth more than ₹50,000. Or lower the
+              declared value to ₹50,000 or less.
+            </Text>
+          </div>
         )}
         {isManual && (
           <div className="flex flex-col gap-y-1">

@@ -305,6 +305,10 @@ export type PartnerCreateShipmentPayload = {
   pickup_time?: string
   /** Free-text notes for a manually booked carrier (India Post). Max 500. */
   notes?: string
+  /** Declared value for this parcel (₹); replaces the order total. */
+  declared_value?: number
+  /** GST e-way bill number (12 digits); required above ₹50,000 declared. */
+  eway_bill?: string
 }
 
 /**

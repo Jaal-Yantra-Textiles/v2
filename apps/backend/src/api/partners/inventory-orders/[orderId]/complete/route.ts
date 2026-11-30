@@ -138,6 +138,9 @@ const requestBodySchema = z.object({
         height: z.number().positive(),
     }).partial().optional(),
     preferred_courier_id: z.union([z.string(), z.number()]).optional(),
+    // Shipment only: declared value (₹) and GST e-way bill (above ₹50,000).
+    declared_value: z.number().positive().optional(),
+    eway_bill: z.string().trim().max(20).optional(),
 });
 
 export async function POST(
@@ -155,7 +158,7 @@ export async function POST(
         });
     }
     
-    const { notes, deliveryDate, delivery_date, trackingNumber, tracking_number, stock_location_id, stockLocationId, lines, generate_shipment, pickup_stock_location_id, weight_grams, dimensions_cm, preferred_courier_id } = validation.data;
+    const { notes, deliveryDate, delivery_date, trackingNumber, tracking_number, stock_location_id, stockLocationId, lines, generate_shipment, pickup_stock_location_id, weight_grams, dimensions_cm, preferred_courier_id, declared_value, eway_bill } = validation.data;
     const normalizedDeliveryDate = deliveryDate || delivery_date;
     const normalizedTrackingNumber = trackingNumber || tracking_number;
     const normalizedStockLocationId = stock_location_id || stockLocationId;
@@ -243,6 +246,8 @@ export async function POST(
                     weightGrams: weight_grams,
                     dimensionsCm: dimensions_cm as any,
                     preferredCourierId: preferred_courier_id,
+                    declaredValue: declared_value,
+                    ewayBill: eway_bill,
                     deliveredQuantities,
                     // Contact email recorded on the Shiprocket pickup. The email
                     // lives on the partner's admin(s), not the partner org row

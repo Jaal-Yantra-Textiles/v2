@@ -189,6 +189,7 @@ export class DelhiveryProviderAdapter implements ShippingProviderClient {
       // adapter (inventory orders, transfers) showed ₹0.00 on Delhivery's label
       // and dashboard. Same defect #83 fixed for the sales-order fulfillment path.
       total_amount: delhiveryDeclaredValue(input),
+      ...(input.eway_bill ? { ewbn: input.eway_bill } : {}),
       weight: input.weight_grams,
       quantity: input.items.reduce((s, i) => s + i.quantity, 0),
       length: input.dimensions_cm?.length,

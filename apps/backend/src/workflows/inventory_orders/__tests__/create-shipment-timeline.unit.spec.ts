@@ -70,6 +70,8 @@ describe("carrier shipment creation writes a timeline row", () => {
     const t = container()
     const out: any = await createInventoryOrderShipment(t.container, {
       orderId: "inv_order_1",
+      // ₹70,000 declared: above the e-way bill threshold (#2705).
+      ewayBill: "123456789012",
       carrier: "dtdc",
       weightGrams: 2600,
       actingEmail: "partner@x.com",
@@ -92,7 +94,7 @@ describe("carrier shipment creation writes a timeline row", () => {
 
   it("a refused timeline row does not fail the booking, and the reason is logged", async () => {
     const t = container({ activityFails: true })
-    const out: any = await createInventoryOrderShipment(t.container, { orderId: "inv_order_1", carrier: "dtdc", weightGrams: 2600 })
+    const out: any = await createInventoryOrderShipment(t.container, { orderId: "inv_order_1", carrier: "dtdc", weightGrams: 2600, ewayBill: "123456789012" })
     expect(out.awb).toBe("7X118428138")
     expect(t.warn).toHaveBeenCalledWith(expect.stringContaining("shipment_created on inv_order_1 NOT recorded: db refused the row"))
   })
