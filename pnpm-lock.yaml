@@ -159,8 +159,8 @@ importers:
         specifier: ^5.0.1
         version: 5.2.2(react-hook-form@7.71.2(react@18.3.1))
       '@jytextiles/medusa-plugin-dtdc-shipping':
-        specifier: ^0.3.1
-        version: 0.3.1(@medusajs/framework@2.22.2(@medusajs/cli@2.22.2(@types/node@20.19.34))(@types/node@20.19.34)(ioredis@5.11.1)(vite@7.3.7(@types/node@20.19.34)(jiti@2.6.1)(sass-embedded@1.97.3)(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))(zod@4.2.0))(@medusajs/medusa@2.22.2)(@medusajs/types@2.22.2(ioredis@5.11.1)(vite@7.3.7(@types/node@20.19.34)(jiti@2.6.1)(sass-embedded@1.97.3)(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1)))
+        specifier: ^0.3.3
+        version: 0.3.3(@medusajs/framework@2.22.2(@medusajs/cli@2.22.2(@types/node@20.19.34))(@types/node@20.19.34)(ioredis@5.11.1)(vite@7.3.7(@types/node@20.19.34)(jiti@2.6.1)(sass-embedded@1.97.3)(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))(zod@4.2.0))(@medusajs/medusa@2.22.2)(@medusajs/types@2.22.2(ioredis@5.11.1)(vite@7.3.7(@types/node@20.19.34)(jiti@2.6.1)(sass-embedded@1.97.3)(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1)))
       '@jytextiles/medusa-plugin-etsy-sync':
         specifier: ^0.1.6
         version: 0.1.6(7ff988b5f808dbf400b72fdbcfec06ab)
@@ -5311,12 +5311,12 @@ packages:
     peerDependencies:
       tslib: '2'
 
-  '@jytextiles/medusa-plugin-dtdc-shipping@0.3.1':
-    resolution: {integrity: sha512-e6SCXBLs8LZgOKlSoJZqgVdqrqbNvl0HTLzMND13fo7+/obkau/hUrwGA60SYJO1LWRn0RDct4thA++phRhPTA==}
+  '@jytextiles/medusa-plugin-dtdc-shipping@0.3.3':
+    resolution: {integrity: sha512-vOpUk/3b6H7nIYcQhD5a5eu95bcUCnH89kiNSmXtWkVLHqPd53RDA5hJQHAzLJVkAiHzl4rZEKhAyB/9zxzwWw==}
     peerDependencies:
-      '@medusajs/framework': 2.21.1
-      '@medusajs/medusa': 2.21.1
-      '@medusajs/types': 2.21.1
+      '@medusajs/framework': 2.22.2
+      '@medusajs/medusa': 2.22.2
+      '@medusajs/types': 2.22.2
 
   '@jytextiles/medusa-plugin-etsy-sync@0.1.6':
     resolution: {integrity: sha512-lh1YdMjUMmYByArhqy4PvrAIFgctw1Xg5zNBwbA03OPQ/kpr0ftj4aEfnUlZSF4k9v3ZHAbKL4QZnVT9ujoIvA==}
@@ -24229,7 +24229,7 @@ snapshots:
       '@babel/preset-env': 7.29.5(@babel/core@7.29.7)
       '@babel/preset-react': 7.28.5(@babel/core@7.29.7)
       '@babel/preset-typescript': 7.28.5(@babel/core@7.29.7)
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.14
       '@babel/runtime-corejs3': 7.29.2
       '@babel/traverse': 7.29.7
       '@docusaurus/logger': 3.9.2
@@ -26515,7 +26515,7 @@ snapshots:
       '@jsonjoy.com/codegen': 17.67.0(tslib@2.8.1)
       tslib: 2.8.1
 
-  '@jytextiles/medusa-plugin-dtdc-shipping@0.3.1(@medusajs/framework@2.22.2(@medusajs/cli@2.22.2(@types/node@20.19.34))(@types/node@20.19.34)(ioredis@5.11.1)(vite@7.3.7(@types/node@20.19.34)(jiti@2.6.1)(sass-embedded@1.97.3)(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))(zod@4.2.0))(@medusajs/medusa@2.22.2)(@medusajs/types@2.22.2(ioredis@5.11.1)(vite@7.3.7(@types/node@20.19.34)(jiti@2.6.1)(sass-embedded@1.97.3)(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1)))':
+  '@jytextiles/medusa-plugin-dtdc-shipping@0.3.3(@medusajs/framework@2.22.2(@medusajs/cli@2.22.2(@types/node@20.19.34))(@types/node@20.19.34)(ioredis@5.11.1)(vite@7.3.7(@types/node@20.19.34)(jiti@2.6.1)(sass-embedded@1.97.3)(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))(zod@4.2.0))(@medusajs/medusa@2.22.2)(@medusajs/types@2.22.2(ioredis@5.11.1)(vite@7.3.7(@types/node@20.19.34)(jiti@2.6.1)(sass-embedded@1.97.3)(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1)))':
     dependencies:
       '@medusajs/framework': 2.22.2(@medusajs/cli@2.22.2(@types/node@20.19.34))(@types/node@20.19.34)(ioredis@5.11.1)(vite@7.3.7(@types/node@20.19.34)(jiti@2.6.1)(sass-embedded@1.97.3)(sass@1.97.3)(terser@5.46.0)(tsx@4.21.0)(yaml@2.9.1))(zod@4.2.0)
       '@medusajs/medusa': 2.22.2(b36084ce9df2f45eaebe7f6a3d7dbd14)
@@ -41963,8 +41963,8 @@ snapshots:
       '@typescript-eslint/parser': 8.62.1(eslint@8.10.0)(typescript@5.9.3)
       eslint: 8.10.0
       eslint-import-resolver-node: 0.3.9
-      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint@8.10.0))(eslint@8.10.0)
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint@8.10.0))(eslint@8.10.0))(eslint@8.10.0)
+      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0)(eslint@8.10.0)
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@8.10.0)
       eslint-plugin-jsx-a11y: 6.10.2(eslint@8.10.0)
       eslint-plugin-react: 7.37.5(eslint@8.10.0)
       eslint-plugin-react-hooks: 5.2.0(eslint@8.10.0)
@@ -41980,8 +41980,8 @@ snapshots:
       '@next/eslint-plugin-next': 16.2.9
       eslint: 8.10.0
       eslint-import-resolver-node: 0.3.9
-      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint@8.10.0))(eslint@8.10.0)
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint@8.10.0))(eslint@8.10.0))(eslint@8.10.0)
+      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0)(eslint@8.10.0)
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@8.10.0)
       eslint-plugin-jsx-a11y: 6.10.2(eslint@8.10.0)
       eslint-plugin-react: 7.37.5(eslint@8.10.0)
       eslint-plugin-react-hooks: 7.1.1(eslint@8.10.0)
@@ -42003,7 +42003,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint@8.10.0))(eslint@8.10.0):
+  eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0)(eslint@8.10.0):
     dependencies:
       '@nolyfill/is-core-module': 1.0.39
       debug: 4.4.3(supports-color@8.1.1)
@@ -42014,22 +42014,22 @@ snapshots:
       tinyglobby: 0.2.17
       unrs-resolver: 1.11.1
     optionalDependencies:
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint@8.10.0))(eslint@8.10.0))(eslint@8.10.0)
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@8.10.0)
     transitivePeerDependencies:
       - supports-color
 
-  eslint-module-utils@2.12.1(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint@8.10.0))(eslint@8.10.0))(eslint@8.10.0):
+  eslint-module-utils@2.12.1(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1)(eslint@8.10.0):
     dependencies:
       debug: 3.2.7
     optionalDependencies:
       '@typescript-eslint/parser': 8.62.1(eslint@8.10.0)(typescript@5.9.3)
       eslint: 8.10.0
       eslint-import-resolver-node: 0.3.9
-      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint@8.10.0))(eslint@8.10.0)
+      eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0)(eslint@8.10.0)
     transitivePeerDependencies:
       - supports-color
 
-  eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint@8.10.0))(eslint@8.10.0))(eslint@8.10.0):
+  eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@8.10.0):
     dependencies:
       '@rtsao/scc': 1.1.0
       array-includes: 3.1.9
@@ -42040,7 +42040,7 @@ snapshots:
       doctrine: 2.1.0
       eslint: 8.10.0
       eslint-import-resolver-node: 0.3.9
-      eslint-module-utils: 2.12.1(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint@8.10.0))(eslint@8.10.0))(eslint@8.10.0)
+      eslint-module-utils: 2.12.1(@typescript-eslint/parser@8.62.1(eslint@8.10.0)(typescript@5.9.3))(eslint-import-resolver-node@0.3.9)(eslint-import-resolver-typescript@3.10.1)(eslint@8.10.0)
       hasown: 2.0.4
       is-core-module: 2.16.2
       is-glob: 4.0.3
@@ -48549,7 +48549,7 @@ snapshots:
 
   react-loadable-ssr-addon-v5-slorber@1.0.3(@docusaurus/react-loadable@6.0.0(react@18.3.1))(webpack@5.105.4):
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.14
       react-loadable: '@docusaurus/react-loadable@6.0.0(react@18.3.1)'
       webpack: 5.105.4
 
@@ -48694,13 +48694,13 @@ snapshots:
 
   react-router-config@5.1.1(react-router@5.3.4(react@18.3.1))(react@18.3.1):
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.14
       react: 18.3.1
       react-router: 5.3.4(react@18.3.1)
 
   react-router-dom@5.3.4(react@18.3.1):
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.14
       history: 4.10.1
       loose-envify: 1.4.0
       prop-types: 15.8.1
@@ -48724,7 +48724,7 @@ snapshots:
 
   react-router@5.3.4(react@18.3.1):
     dependencies:
-      '@babel/runtime': 7.29.7
+      '@babel/runtime': 7.29.14
       history: 4.10.1
       hoist-non-react-statics: 3.3.2
       loose-envify: 1.4.0
