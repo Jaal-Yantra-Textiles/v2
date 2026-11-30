@@ -459,7 +459,7 @@ fun CreateShipmentSheet(
                     }
 
                     if (!carrier.isManual) {
-                        OutlinedTextField(
+                        JytTextField(
                             value = declaredValueText,
                             onValueChange = { declaredValueText = decimal(it) },
                             label = { Text("Declared value (₹)") },
@@ -469,7 +469,7 @@ fun CreateShipmentSheet(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        OutlinedTextField(
+                        JytTextField(
                             value = ewayBill,
                             onValueChange = { ewayBill = it },
                             label = { Text("E-way bill number") },
