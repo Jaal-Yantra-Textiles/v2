@@ -9178,6 +9178,50 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_order_balance", "get_order"],
   },
   {
+    name: "apply_order_credit",
+    description:
+      "Take money the buyer paid OUTSIDE the system (bank transfer, cash) off what they still owe on an order: books a credit line on the order, lowers the payment schedule's unpaid balance by the same amount so a later balance request asks for the right figure, and emails the buyer ('order-credit-applied' template) unless notify_customer:false. Sensitive: requires confirm:true. " +
+      "🔑 Run with preview:true FIRST: it changes nothing and returns what is owed now, the credit, what will be owed after, the schedule change, the recipient and the rendered email. " +
+      "Refused when the credit is more than the order still owes (never makes an order overpaid), more than the schedule's unpaid balance, or when the balance link is already out (handle that link first). Not a refund: no money moves.",
+    method: "POST",
+    path: "/admin/orders/:id/apply-credit",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    // The route refuses an apply without confirm:true, so confirm is forwarded.
+    // `preview` is the passthrough twin of the dispatcher's own dry_run.
+    bodyParams: ["amount", "reason", "notify_customer", "note", "preview", "confirm"],
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        amount: {
+          type: "number",
+          description: "The credit in major units of the order's currency (30 for A$30). Must be more than 0 and no more than what is still owed.",
+        },
+        reason: STR(
+          "Short reason, shown to the buyer, e.g. 'Paid A$30 directly by bank transfer'."
+        ),
+        notify_customer: {
+          type: "boolean",
+          description: "Email the buyer about the credit. Defaults to true.",
+        },
+        note: STR("Optional longer note shown to the buyer in the email."),
+        preview: {
+          type: "boolean",
+          description: "Change nothing; return amounts before/after, the schedule change and the rendered email. Do this first.",
+        },
+        confirm: {
+          type: "boolean",
+          description: "Must be true to apply: it changes what the buyer owes and emails them. Forwarded to the route.",
+        },
+      },
+      ["id", "amount", "reason"]
+    ),
+    sideEffects:
+      "Adds a credit line that lowers the order total and what the buyer owes; lowers the payment schedule's balance_amount and total_due by the credit; emails the buyer (unless notify_customer:false) and stamps order.metadata.credit_emails_sent; records the reason on order.metadata.credits_applied. Moves no money.",
+    nextSteps: ["get_order_balance", "get_order"],
+  },
+  {
     name: "issue_order_tax_invoice",
     description:
       "Issue the GST tax invoice for an order: a numbered (JYT/2026-27/0001), frozen PDF bill with HSN, CGST+SGST or IGST and paid/balance. Only orders on our own store. Asking again for an unchanged order returns the SAME invoice; a changed order needs reissue:true, which cancels the old one. Sends nothing to the customer. Sensitive: requires confirm:true. " +

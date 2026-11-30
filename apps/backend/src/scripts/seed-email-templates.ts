@@ -6,6 +6,12 @@ import {
   ORDER_REFUNDED_SUBJECT,
   ORDER_REFUNDED_VARIABLES,
 } from "../lib/payments/order-refunded-template";
+import {
+  ORDER_CREDIT_APPLIED_FROM,
+  ORDER_CREDIT_APPLIED_HTML,
+  ORDER_CREDIT_APPLIED_SUBJECT,
+  ORDER_CREDIT_APPLIED_VARIABLES,
+} from "../lib/payments/order-credit-applied-template";
 
 export const emailTemplatesData = [
   {
@@ -1392,6 +1398,19 @@ export const emailTemplatesData = [
     subject: ORDER_REFUNDED_SUBJECT,
     html_content: ORDER_REFUNDED_HTML,
     variables: ORDER_REFUNDED_VARIABLES,
+    template_type: "transactional",
+    is_active: true
+  },
+  {
+    // #176: the buyer-facing "we've taken a credit off your order" email, sent
+    // by POST /admin/orders/:id/apply-credit (MCP apply_order_credit). House
+    // style of the order-refunded template.
+    name: "Order Credit Applied",
+    template_key: "order-credit-applied",
+    from: ORDER_CREDIT_APPLIED_FROM,
+    subject: ORDER_CREDIT_APPLIED_SUBJECT,
+    html_content: ORDER_CREDIT_APPLIED_HTML,
+    variables: ORDER_CREDIT_APPLIED_VARIABLES,
     template_type: "transactional",
     is_active: true
   },
