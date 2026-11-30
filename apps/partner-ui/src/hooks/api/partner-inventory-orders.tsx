@@ -320,8 +320,21 @@ export type PartnerShipmentCarrier = {
   pickup: boolean
 }
 
+/**
+ * A booking on this order that is not cancelled and not yet picked up. While
+ * one exists the partner cannot book another (the server answers 409).
+ */
+export type PartnerOpenBooking = {
+  id: string
+  carrier: string | null
+  awb: string | null
+  status: string
+}
+
 export type PartnerShipmentCarriersResponse = {
   carriers: PartnerShipmentCarrier[]
+  open_booking?: PartnerOpenBooking | null
+  open_booking_message?: string | null
 }
 
 export const usePartnerInventoryOrderShipmentCarriers = (
@@ -350,6 +363,8 @@ export const usePartnerInventoryOrderShipmentCarriers = (
 
   return {
     carriers: data?.carriers,
+    openBooking: data?.open_booking ?? null,
+    openBookingMessage: data?.open_booking_message ?? null,
     ...rest,
   }
 }

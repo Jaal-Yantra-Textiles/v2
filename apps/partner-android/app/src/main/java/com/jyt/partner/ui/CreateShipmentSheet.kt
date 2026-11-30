@@ -54,6 +54,7 @@ import com.jyt.partner.models.CreateShipmentBody
 import com.jyt.partner.models.CreatedShipment
 import com.jyt.partner.models.FALLBACK_SHIPMENT_CARRIERS
 import com.jyt.partner.models.ShipmentCarrierOption
+import com.jyt.partner.models.openBookingMessage
 import com.jyt.partner.models.ShippingRate
 import com.jyt.partner.models.carrierLabel
 import com.jyt.partner.models.INDIA_POST_CREATE_HELPER
@@ -114,9 +115,14 @@ fun CreateShipmentSheet(
     val scope = rememberCoroutineScope()
 
     var carriers by remember { mutableStateOf(FALLBACK_SHIPMENT_CARRIERS) }
+    // Set when the order already has an open booking: the sheet explains
+    // instead of offering a second booking.
+    var blockedBy by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(orderId) {
         try {
-            val fromServer = PartnerApi.get(context).inventoryOrderShipmentCarriers(orderId).carriers
+            val res = PartnerApi.get(context).inventoryOrderShipmentCarriers(orderId)
+            res.openBooking?.let { blockedBy = res.openBookingMessage ?: openBookingMessage(it) }
+            val fromServer = res.carriers
             if (fromServer.isNotEmpty()) carriers = fromServer
         } catch (e: CancellationException) {
             throw e
@@ -197,6 +203,25 @@ fun CreateShipmentSheet(
                         onDone = onDismiss,
                         onPickupBooked = onCreated,
                     )
+                    return@Column
+                }
+
+                val blocked = blockedBy
+                if (blocked != null) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(blocked, fontWeight = FontWeight.Medium)
+                        Text(
+                            "Its AWB, label and pickup are in the Shipments section of this order.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        JytSecondaryButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                            Text("Close")
+                        }
+                    }
                     return@Column
                 }
 

@@ -1,5 +1,6 @@
 package com.jyt.partner.models
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -90,8 +91,30 @@ data class ShipmentCarrierOption(
     val displayLabel: String get() = label?.takeIf { it.isNotBlank() } ?: carrierLabel(id)
 }
 
+/** A booking on the order that is not cancelled and not yet picked up. While
+ *  one exists the partner cannot book another (the server answers 409). */
 @Serializable
-data class ShipmentCarriersResponse(val carriers: List<ShipmentCarrierOption> = emptyList())
+data class OpenBooking(
+    val id: String,
+    val carrier: String? = null,
+    val awb: String? = null,
+    val status: String? = null,
+)
+
+/** The sentence shown when a second booking is blocked (the server sends its
+ *  own; this is the fallback for an older server or a missing message). */
+fun openBookingMessage(open: OpenBooking): String {
+    val name = carrierLabel(open.carrier).ifEmpty { "courier" }
+    val ref = open.awb?.takeIf { it.isNotBlank() }?.let { " (AWB $it)" } ?: ""
+    return "This order already has an open $name booking$ref. Cancel it before booking another shipment."
+}
+
+@Serializable
+data class ShipmentCarriersResponse(
+    val carriers: List<ShipmentCarrierOption> = emptyList(),
+    @SerialName("open_booking") val openBooking: OpenBooking? = null,
+    @SerialName("open_booking_message") val openBookingMessage: String? = null,
+)
 
 /** Used while the list loads, or if it fails — the two carriers the sheet
  *  offered before the list came from the server. */

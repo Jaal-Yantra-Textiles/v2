@@ -40,6 +40,9 @@ struct CreateInventoryShipmentSheet: View {
   @State private var submitting = false
   @State private var submitError: String?
   @State private var created: CreatedInventoryShipment?
+  /// Set when the order already has an open booking: the sheet explains
+  /// instead of offering a second booking.
+  @State private var blockedMessage: String?
 
   private var selected: InventoryShipmentCarrier {
     carriers.first { $0.id == carrier }
@@ -52,6 +55,14 @@ struct CreateInventoryShipmentSheet: View {
       Group {
         if let created {
           successView(created)
+        } else if let blockedMessage {
+          Form {
+            Section {
+              Text(blockedMessage).font(.body.weight(.medium))
+              Text("Its AWB, label and pickup are in the Shipments section of this order.")
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+          }
         } else {
           form
         }
@@ -60,9 +71,9 @@ struct CreateInventoryShipmentSheet: View {
       .navigationBarTitleDisplayMode(.inline)
       .interactiveDismissDisabled(submitting)
       .toolbar {
-        if created != nil {
+        if created != nil || blockedMessage != nil {
           ToolbarItem(placement: .confirmationAction) {
-            Button("Done") { dismiss() }.fontWeight(.semibold)
+            Button(created != nil ? "Done" : "Close") { dismiss() }.fontWeight(.semibold)
           }
         } else {
           ToolbarItem(placement: .cancellationAction) {
@@ -319,8 +330,10 @@ struct CreateInventoryShipmentSheet: View {
   /// stays, so the sheet still works against an older backend.
   @MainActor
   private func loadCarriers() async {
-    guard let list = try? await PartnerAPI.shared.inventoryOrderShipmentCarriers(id: orderID),
-          !list.isEmpty else { return }
+    guard let options = try? await PartnerAPI.shared.inventoryOrderShipmentOptions(id: orderID) else { return }
+    blockedMessage = options.blockedMessage
+    let list = options.carriers
+    guard !list.isEmpty else { return }
     carriers = list
     if !list.contains(where: { $0.id == carrier }), let first = list.first {
       carrier = first.id

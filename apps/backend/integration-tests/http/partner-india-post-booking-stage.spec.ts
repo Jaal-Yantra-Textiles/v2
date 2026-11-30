@@ -13,7 +13,8 @@ import { FULLFILLED_ORDERS_MODULE } from "../../src/modules/fullfilled_orders"
 
 const PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60 * 1000)
+// App boot alone can pass 60 s on a CI runner (both tests timed out in setup on #2713).
+jest.setTimeout(180 * 1000)
 
 const TEMPLATES = [
   { name: "partner-order-sent", step: "sent", type: "partner_assignment", priority: "medium" },
@@ -173,6 +174,65 @@ setupSharedTestSuite(() => {
       }
       // What the partner asked for is still theirs to see.
       expect(row2.metadata?.manual_booking?.notes).toBe("fragile")
+    })
+    it("refuses a second booking while one is open; allows it after cancel or once moving", async () => {
+      delete process.env.INDIA_POST_PROXY_URL
+      delete process.env.INDIA_POST_PROXY_API_KEY
+
+      const start = await api.post(`/partners/inventory-orders/${inventoryOrderId}/start`, {}, { headers: ownerHeaders })
+      expect(start.status).toBe(200)
+
+      const carriers0 = await api.get(`/partners/inventory-orders/${inventoryOrderId}/shipment-carriers`, { headers: ownerHeaders })
+      expect(carriers0.status).toBe(200)
+      expect(carriers0.data.open_booking).toBeNull()
+
+      const first = await api.post(
+        `/partners/inventory-orders/${inventoryOrderId}/shipment`,
+        { carrier: "india_post", weight_grams: 800 },
+        { headers: ownerHeaders }
+      )
+      expect(first.status).toBe(200)
+      const firstId = first.data.shipment.id
+
+      // Any carrier is refused while it is open — this is how the accidental
+      // second (Delhivery) booking happened.
+      for (const carrier of ["india_post", "delhivery"]) {
+        const again = await api
+          .post(`/partners/inventory-orders/${inventoryOrderId}/shipment`, { carrier, weight_grams: 800 }, { headers: ownerHeaders })
+          .catch((e: any) => e.response)
+        expect(again.status).toBe(409)
+        expect(again.data.open_booking).toMatchObject({ id: firstId, carrier: "india_post", status: "booking_pending" })
+        expect(again.data.message).toContain("open India Post booking")
+      }
+
+      const carriers1 = await api.get(`/partners/inventory-orders/${inventoryOrderId}/shipment-carriers`, { headers: ownerHeaders })
+      expect(carriers1.data.open_booking).toMatchObject({ id: firstId })
+      expect(carriers1.data.open_booking_message).toContain("Cancel it before booking another shipment")
+      const view1 = await api.get(`/partners/inventory-orders/${inventoryOrderId}`, { headers: ownerHeaders })
+      expect(view1.data.inventoryOrder.open_booking).toMatchObject({ id: firstId })
+
+      // Cancelled → a new booking is allowed.
+      const fulfilled: any = getContainer().resolve(FULLFILLED_ORDERS_MODULE)
+      await fulfilled.updateInventoryShipments({ id: firstId, status: "cancelled" })
+      const carriers2 = await api.get(`/partners/inventory-orders/${inventoryOrderId}/shipment-carriers`, { headers: ownerHeaders })
+      expect(carriers2.data.open_booking).toBeNull()
+      const second = await api.post(
+        `/partners/inventory-orders/${inventoryOrderId}/shipment`,
+        { carrier: "india_post", weight_grams: 800 },
+        { headers: ownerHeaders }
+      )
+      expect(second.status).toBe(200)
+
+      // In transit → the goods are moving; a further part-shipment is allowed.
+      await fulfilled.updateInventoryShipments({ id: second.data.shipment.id, status: "in_transit" })
+      const view2 = await api.get(`/partners/inventory-orders/${inventoryOrderId}`, { headers: ownerHeaders })
+      expect(view2.data.inventoryOrder.open_booking).toBeNull()
+      const third = await api.post(
+        `/partners/inventory-orders/${inventoryOrderId}/shipment`,
+        { carrier: "india_post", weight_grams: 800 },
+        { headers: ownerHeaders }
+      )
+      expect(third.status).toBe(200)
     })
   })
 })

@@ -64,7 +64,15 @@ struct InventoryOrderDetailView: View {
     case createShipment
   }
 
+  /// One open booking at a time: "Create shipment" is hidden while a booking
+  /// is neither cancelled nor picked up (the server refuses it too).
   private var nextSteps: [NextStep] {
+    let steps = stepsByStatus
+    guard detail?.open_booking != nil else { return steps }
+    return steps.filter { $0 != .createShipment }
+  }
+
+  private var stepsByStatus: [NextStep] {
     switch display.statusEnum {
     case .pending: return [.start]
     case .processing: return [.recordDelivery, .createShipment]
@@ -220,13 +228,21 @@ struct InventoryOrderDetailView: View {
   @ViewBuilder
   private var nextStepSection: some View {
     let steps = nextSteps
-    if !steps.isEmpty {
+    let openBooking = detail?.open_booking
+    if !steps.isEmpty || openBooking != nil {
       Section {
         VStack(alignment: .leading, spacing: 8) {
           Text("Your next step").font(.body.weight(.semibold))
           // The buttons live in the bar pinned to the bottom.
-          Text(nextStepHint(steps))
-            .font(.footnote).foregroundStyle(.secondary)
+          if !steps.isEmpty {
+            Text(nextStepHint(steps))
+              .font(.footnote).foregroundStyle(.secondary)
+          }
+          // Say why "Create shipment" is gone.
+          if let openBooking {
+            Text(openBooking.message)
+              .font(.footnote).foregroundStyle(.secondary)
+          }
         }
       }
     }

@@ -74,6 +74,7 @@ import com.jyt.partner.ui.theme.JytShape
 import com.jyt.partner.ui.theme.JytText
 import com.jyt.partner.ui.theme.JytTheme
 import com.jyt.partner.api.PartnerApi
+import com.jyt.partner.models.openBookingMessage
 import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.formatDate
 import com.jyt.partner.models.CompleteInventoryOrderBody
@@ -160,7 +161,7 @@ fun InventoryOrderDetailScreen(
         }
     }
 
-    val steps: List<OrderStep> = orderSteps(detail?.statusEnum)
+    val steps: List<OrderStep> = orderSteps(detail?.statusEnum, hasOpenBooking = detail?.openBooking != null)
 
     // No Scaffold here: TopAppBar pads the status bar, this pads the navigation bar.
     Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -226,15 +227,26 @@ fun InventoryOrderDetailScreen(
                     }
                 }
 
-                if (steps.isNotEmpty()) {
+                val openBooking = current.openBooking
+                if (steps.isNotEmpty() || openBooking != null) {
                     item {
                         SectionCard("Your next step") {
                             // The buttons live in the bar pinned to the bottom.
-                            Text(
-                                nextStepHint(current.statusEnum),
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            if (steps.isNotEmpty()) {
+                                Text(
+                                    nextStepHint(current.statusEnum),
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            // One open booking at a time — say why "Create shipment" is gone.
+                            if (openBooking != null) {
+                                Text(
+                                    openBookingMessage(openBooking),
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -747,7 +759,12 @@ internal enum class OrderStep(val label: String) {
 /** What the partner can do next, by status — the backend's own gates:
  *  ready-for-delivery only from Partial; a carrier shipment from
  *  Processing, Partial, Ready for Delivery or Shipped (shipment-guard). */
-internal fun orderSteps(status: InventoryOrderStatus?): List<OrderStep> = when (status) {
+internal fun orderSteps(status: InventoryOrderStatus?, hasOpenBooking: Boolean = false): List<OrderStep> =
+    stepsByStatus(status).filter { !(hasOpenBooking && it == OrderStep.CREATE_SHIPMENT) }
+
+/** One open booking at a time: [orderSteps] drops CREATE_SHIPMENT while a
+ *  booking is neither cancelled nor picked up (the server refuses it too). */
+private fun stepsByStatus(status: InventoryOrderStatus?): List<OrderStep> = when (status) {
     InventoryOrderStatus.PENDING -> listOf(OrderStep.START)
     InventoryOrderStatus.PROCESSING -> listOf(OrderStep.RECORD_DELIVERY, OrderStep.CREATE_SHIPMENT)
     InventoryOrderStatus.PARTIAL -> listOf(

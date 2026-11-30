@@ -10,6 +10,8 @@
  * Body: { carrier?, pickup_stock_location_id?, weight_grams?, dimensions_cm?,
  *         preferred_courier_id?, delivered_quantities? }
  * Success: 200 -> { shipment }
+ * 409:     the order already has an open booking (not cancelled, not yet
+ *          picked up) -> { message, open_booking }
  * Errors:  surfaced from the workflow's clean MedusaError (no pickup configured,
  *          provider missing, …) as a proper 4xx with the actionable message.
  */
@@ -19,7 +21,7 @@ import { z } from "@medusajs/framework/zod";
 import { getPartnerFromAuthContext, assertPartnerOwnsInventoryOrder } from "../../../helpers";
 import { createInventoryOrderShipmentWorkflow } from "../../../../../workflows/inventory_orders/create-inventory-order-shipment";
 import { assertShipmentAllowed } from "../../../../../workflows/inventory_orders/lib/shipment-guard";
-import { isManualBookingCarrier } from "../../../../../workflows/inventory_orders/lib/manual-carriers";
+import { findOpenBooking, isManualBookingCarrier, openBookingMessage } from "../../../../../workflows/inventory_orders/lib/manual-carriers";
 import { requestManualInventoryShipment } from "../../../../../workflows/inventory_orders/manual-inventory-shipment";
 
 const bodySchema = z.object({
@@ -64,10 +66,28 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY);
   const { data } = await query.graph({
     entity: "inventory_orders",
-    fields: ["id", "status"],
+    fields: [
+      "id",
+      "status",
+      "inventory_shipments.id",
+      "inventory_shipments.carrier",
+      "inventory_shipments.awb",
+      "inventory_shipments.status",
+      "inventory_shipments.created_at",
+    ],
     filters: { id: orderId },
   });
   assertShipmentAllowed((data?.[0] as any)?.status);
+
+  // One open booking at a time: a booking that is not cancelled and not yet
+  // picked up blocks a second one (any carrier).
+  const rawShipments = (data?.[0] as any)?.inventory_shipments;
+  const openBooking = findOpenBooking(
+    !rawShipments ? [] : Array.isArray(rawShipments) ? rawShipments : [rawShipments]
+  );
+  if (openBooking) {
+    return res.status(409).json({ message: openBookingMessage(openBooking), open_booking: openBooking });
+  }
 
   // India Post (manual): no carrier API. The request waits as
   // `booking_pending` until the team books it and fills in the AWB + label.
