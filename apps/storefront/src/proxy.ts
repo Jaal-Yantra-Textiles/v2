@@ -6,6 +6,7 @@ import {
   isUnconfiguredRegionsError,
   pickCountryCode,
 } from "./lib/util/region-routing"
+import { trackRouteFor } from "./lib/util/public-tracking"
 
 const BACKEND_URL = process.env.MEDUSA_BACKEND_URL
 const PUBLISHABLE_API_KEY = process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY
@@ -240,6 +241,20 @@ export async function proxy(request: NextRequest) {
   const isCartCheckout = pathname.includes("/checkout/cart/")
 
   console.log(`[Middleware] ${request.method} ${pathname}${isCartCheckout ? " [CART CHECKOUT]" : ""}`)
+
+  // Public shipment tracking (/track/<awb>) lives OUTSIDE [countryCode], so it
+  // must skip the region redirect; and the track.cicilabel.com host serves only
+  // that page. Decided before the region map so a backend outage can't touch it.
+  const track = trackRouteFor(request.headers.get("host"), pathname)
+  if (track) {
+    if (track.action === "next") return NextResponse.next()
+    const url = request.nextUrl.clone()
+    url.pathname = track.pathname
+    url.search = ""
+    return track.action === "rewrite"
+      ? NextResponse.rewrite(url)
+      : NextResponse.redirect(url, 307)
+  }
 
   let redirectUrl = request.nextUrl.href
 

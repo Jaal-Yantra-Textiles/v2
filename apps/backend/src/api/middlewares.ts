@@ -6230,6 +6230,14 @@ export default defineMiddlewares({
       middlewares: [createRateLimitMiddleware({ key: "guide-visit", max: 120 })],
     },
     {
+      // Public AWB tracking page backend. Per-IP limit stops AWB enumeration
+      // and keeps a refresh-happy client from becoming carrier API calls (the
+      // live answer is also cached 10 min per AWB in lib/public-tracking.ts).
+      matcher: "/web/shipments/track/:awb",
+      method: "GET",
+      middlewares: [createRateLimitMiddleware({ key: "public-track", max: 60 })],
+    },
+    {
       matcher: "/web/tour-visits/:token/share",
       method: "POST",
       middlewares: [createRateLimitMiddleware({ key: "share-mint", max: 10 })],
