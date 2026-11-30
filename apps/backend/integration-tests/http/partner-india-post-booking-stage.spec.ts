@@ -13,7 +13,8 @@ import { FULLFILLED_ORDERS_MODULE } from "../../src/modules/fullfilled_orders"
 
 const PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60 * 1000)
+// App boot alone can pass 60 s on a CI runner (both tests timed out in setup on #2713).
+jest.setTimeout(180 * 1000)
 
 const TEMPLATES = [
   { name: "partner-order-sent", step: "sent", type: "partner_assignment", priority: "medium" },
