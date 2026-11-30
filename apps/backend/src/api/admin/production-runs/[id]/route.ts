@@ -99,6 +99,10 @@ import {
   setRunAllocation,
 } from "../../../../lib/production-run-allocation"
 import {
+  syncRunMaterialReservationsSafely,
+  type RunMaterialSyncResult,
+} from "../../../../lib/run-material-reservations"
+import {
   checkAllocationEdit,
   normalizeRunMaterials,
 } from "../../../../workflows/production-runs/lib/run-materials"
@@ -576,6 +580,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   // The allocation lives in link rows, not columns, so it is applied
   // separately — and gated BEFORE anything is written, not after.
   const touchesMaterials = body.materials !== undefined
+  let materialHold: RunMaterialSyncResult | null = null
   if (touchesMaterials) {
     /**
      * #2111 — the freeze is ADD-ONLY, not absolute.
@@ -630,6 +635,13 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       design_id: run.design_id ?? null,
       materials: body.materials,
     })
+    // The allocation is what the run is promised; set it aside on the shelf
+    // now, so the location stops showing it as free (or frees what was dropped).
+    materialHold = await syncRunMaterialReservationsSafely(
+      req.scope,
+      id,
+      "allocation-edit"
+    )
   }
 
   if (Object.keys(update).length === 0) {
@@ -638,6 +650,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       return res.json({
         production_run: refreshed,
         materials: await readRunAllocation(req.scope, id),
+        ...(materialHold ? { material_hold: materialHold.summary } : {}),
       })
     }
     return res.json({ production_run: run, message: "No changes" })
@@ -898,6 +911,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     ...(touchesMaterials
       ? { materials: await readRunAllocation(req.scope, id) }
       : {}),
+    /** What the allocation edit set aside or released on the shelf. */
+    ...(materialHold ? { material_hold: materialHold.summary } : {}),
     /**
      * What attaching the dependency DID, when one was attached (#2214). Null
      * when this request did not touch `depends_on_inventory_order_ids`, or
