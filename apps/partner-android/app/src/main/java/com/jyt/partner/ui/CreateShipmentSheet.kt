@@ -137,6 +137,8 @@ fun CreateShipmentSheet(
     var length by rememberSaveable { mutableStateOf("") }
     var breadth by rememberSaveable { mutableStateOf("") }
     var height by rememberSaveable { mutableStateOf("") }
+    var declaredValueText by rememberSaveable { mutableStateOf("") }
+    var ewayBill by rememberSaveable { mutableStateOf("") }
     val todayEpochDay = remember { LocalDate.now().toEpochDay() }
     // Optional pickup (web parity) — null lets the courier pick the earliest slot.
     var pickupEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -456,6 +458,31 @@ fun CreateShipmentSheet(
                         }
                     }
 
+                    if (!carrier.isManual) {
+                        JytTextField(
+                            value = declaredValueText,
+                            onValueChange = { declaredValueText = decimal(it) },
+                            label = { Text("Declared value (₹)") },
+                            placeholder = { Text("Order total") },
+                            supportingText = { Text("Optional. Leave blank to declare the order total.") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        JytTextField(
+                            value = ewayBill,
+                            onValueChange = { ewayBill = it },
+                            label = { Text("E-way bill number") },
+                            placeholder = { Text("12 digits") },
+                            supportingText = {
+                                Text("Needed when the parcel is worth more than ₹50,000. Or lower the declared value to ₹50,000 or less.")
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
                     if (carrier.isManual) {
                         JytTextField(
                             value = notes,
@@ -490,6 +517,8 @@ fun CreateShipmentSheet(
                                 pickupDate = pickupDate?.takeIf { !manual },
                                 pickupTime = if (pickupDate != null && !manual) pickupTime else null,
                                 notes = notes.trim().take(NOTES_MAX).takeIf { manual && it.isNotEmpty() },
+                                declaredValue = positive(declaredValueText)?.takeIf { !manual },
+                                ewayBill = ewayBill.trim().takeIf { !manual && it.isNotEmpty() },
                             )
                             scope.launch {
                                 try {
@@ -505,7 +534,8 @@ fun CreateShipmentSheet(
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    // The server's words — incl. the 409 for a second open India Post request.
+                                    // The server's words — incl. the 409 for a second open India Post
+                                    // request and the 400 for a parcel above ₹50,000 with no e-way bill.
                                     submitError = e.message ?: if (manual) "Couldn't request the booking." else "Couldn't create the shipment."
                                 }
                                 submitting = false

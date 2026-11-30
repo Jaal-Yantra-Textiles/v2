@@ -454,6 +454,11 @@ struct CreateInventoryShipmentBody: Codable {
   var pickup_time: String?
   /// For manual carriers (India Post): anything our team should know. Max 500.
   var notes: String?
+  /// Rupees, > 0. Left out, the server declares the order total.
+  var declared_value: Double?
+  /// 12 digits (spaces/dashes stripped server-side). Required by the server
+  /// when the parcel is declared above ₹50,000.
+  var eway_bill: String?
 }
 
 /// The workflow's result (create-inventory-order-shipment.ts): the

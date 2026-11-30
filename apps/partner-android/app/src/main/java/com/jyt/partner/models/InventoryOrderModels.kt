@@ -326,6 +326,10 @@ data class CreateShipmentBody(
     @SerialName("pickup_time") val pickupTime: String? = null,
     /** Manual carriers only (India Post): a note for our team, max 500. */
     val notes: String? = null,
+    /** Rupees, > 0. Left out, the server declares the order total. */
+    @SerialName("declared_value") val declaredValue: Double? = null,
+    /** 12 digits (spaces/dashes stripped server-side). The server requires it above ₹50,000. */
+    @SerialName("eway_bill") val ewayBill: String? = null,
 ) {
     @Serializable
     data class Dimensions(

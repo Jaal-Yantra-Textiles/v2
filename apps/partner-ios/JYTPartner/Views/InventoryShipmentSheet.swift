@@ -31,6 +31,8 @@ struct CreateInventoryShipmentSheet: View {
   @State private var height = ""
   @State private var pickupDate = Self.tomorrow
   @State private var pickupTime = "14:00"
+  @State private var declaredValue = ""
+  @State private var ewayBill = ""
 
   @State private var rates: [InventoryShippingRate]?
   @State private var selectedCourierID: String?
@@ -163,6 +165,24 @@ struct CreateInventoryShipmentSheet: View {
             ForEach(inventoryPickupTimes, id: \.self) { Text($0).tag($0) }
           }
           .pickerStyle(.segmented)
+        }
+      }
+
+      if !selected.isManual {
+        Section {
+          LabeledContent("Declared value (₹)") { numberField("Order total", text: $declaredValue) }
+        } footer: {
+          Text("Optional. Leave blank to declare the order total.")
+        }
+        Section {
+          LabeledContent("E-way bill number") {
+            TextField("12 digits", text: $ewayBill)
+              .keyboardType(.numberPad)
+              .multilineTextAlignment(.trailing)
+              .frame(maxWidth: 160)
+          }
+        } footer: {
+          Text("Needed when the parcel is worth more than ₹50,000. Or lower the declared value to ₹50,000 or less.")
         }
       }
 
@@ -368,6 +388,7 @@ struct CreateInventoryShipmentSheet: View {
     defer { submitting = false }
     let carrier = selected
     let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+    let trimmedEwayBill = ewayBill.trimmingCharacters(in: .whitespacesAndNewlines)
     do {
       let body: CreateInventoryShipmentBody
       if carrier.isManual {
@@ -383,7 +404,9 @@ struct CreateInventoryShipmentSheet: View {
           dimensions_cm: dimensions,
           preferred_courier_id: carrier.supportsRates ? selectedCourierID : nil,
           pickup_date: carrier.supportsPickup ? Self.ymd.string(from: pickupDate) : nil,
-          pickup_time: carrier.supportsPickup ? pickupTime : nil)
+          pickup_time: carrier.supportsPickup ? pickupTime : nil,
+          declared_value: positive(declaredValue),
+          eway_bill: trimmedEwayBill.isEmpty ? nil : trimmedEwayBill)
       }
       let shipment = try await PartnerAPI.shared.createInventoryOrderShipment(id: orderID, body: body)
       NotificationCenter.default.post(name: .inventoryOrderDidMutate, object: nil)
@@ -399,7 +422,8 @@ struct CreateInventoryShipmentSheet: View {
       }
     } catch {
       // The backend's message as is — it names what to fix (no pickup
-      // registered, no pincode, an India Post request already open, …).
+      // registered, no pincode, an India Post request already open, a
+      // declared value above ₹50,000 with no e-way bill, …).
       submitError = (error as? LocalizedError)?.errorDescription
         ?? "Couldn't create the shipment."
     }
