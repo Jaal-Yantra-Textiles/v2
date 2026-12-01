@@ -144,19 +144,36 @@ const readKeys = async (
   const locationIds = Array.from(
     new Set(runLocations.map((r) => r.location_id).filter(Boolean))
   ) as string[]
-  if (!locationIds.length) {
-    return {}
-  }
-
   const transferService: any = container.resolve(FULLFILLED_ORDERS_MODULE)
-  const transfers = (await transferService.listGoodsTransfers(
+  const transfers = locationIds.length
+    ? ((await transferService.listGoodsTransfers(
+        {
+          inventory_item_id: inventoryItemIds,
+          to_location_id: locationIds,
+          status: "delivered",
+        },
+        { select: ["inventory_item_id", "to_location_id", "status"], take: null }
+      )) as MaterialTransferRow[])
+    : []
+
+  const byPartnerLocation = transferredMaterialKeysByRun(runLocations, transfers)
+
+  // A LOAN names its run outright, so it licenses its own shelf for that run
+  // even where the partner's location cannot be resolved (none, or several).
+  const loans = (await transferService.listGoodsTransfers(
     {
+      for_production_run_id: runIds,
       inventory_item_id: inventoryItemIds,
-      to_location_id: locationIds,
       status: "delivered",
     },
-    { select: ["inventory_item_id", "to_location_id", "status"], take: null }
-  )) as MaterialTransferRow[]
-
-  return transferredMaterialKeysByRun(runLocations, transfers)
+    { select: ["for_production_run_id", "inventory_item_id", "to_location_id"], take: null }
+  )) as Array<{ for_production_run_id: string; inventory_item_id: string; to_location_id: string | null }>
+  const byLoan: Record<string, Set<string>> = {}
+  for (const l of loans) {
+    if (!l.to_location_id || !l.inventory_item_id) continue
+    const keys = byLoan[l.for_production_run_id] ?? new Set<string>()
+    keys.add(levelKey(l.inventory_item_id, l.to_location_id))
+    byLoan[l.for_production_run_id] = keys
+  }
+  return mergeIssuedKeys(byPartnerLocation, byLoan)
 }

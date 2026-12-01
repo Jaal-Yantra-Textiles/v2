@@ -37,6 +37,8 @@ import { MedusaError } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
+import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
+import { syncRunMaterialReservationsSafely } from "../../lib/run-material-reservations"
 import {
   assertReceivableMaterialTransfer,
   materialTransferItemId,
@@ -59,6 +61,13 @@ export type CreateMaterialTransferInput = {
   sourceInventoryOrderId?: string | null
   notes?: string | null
   actingUserId?: string | null
+  /**
+   * Material ON LOAN to this run: it goes to be used by the run, and is
+   * reserved for it once counted in. See `lib/material-loans.ts`.
+   */
+  forProductionRunId?: string | null
+  /** Whatever the run leaves unused comes back here when the run is done. */
+  returnToOrigin?: boolean
 }
 
 export type MaterialTransfer = {
@@ -92,6 +101,32 @@ export async function createMaterialTransfer(
     throw new MedusaError(MedusaError.Types.INVALID_DATA, validation.message)
   }
 
+  if (input.returnToOrigin && !input.forProductionRunId) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "return_to_origin needs for_production_run_id: the leftover is worked out from what that run used."
+    )
+  }
+  if (input.forProductionRunId) {
+    const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
+    const [run] = await runService.listProductionRuns(
+      { id: input.forProductionRunId },
+      { take: 1 }
+    )
+    if (!run) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_FOUND,
+        `Production run ${input.forProductionRunId} not found`
+      )
+    }
+    if (run.status === "completed" || run.status === "cancelled") {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `Run ${run.id} is ${run.status}; it can use no more material, so nothing can be lent to it.`
+      )
+    }
+  }
+
   const service: any = container.resolve(FULLFILLED_ORDERS_MODULE)
 
   const row = await service.createGoodsTransfers({
@@ -108,6 +143,8 @@ export async function createMaterialTransfer(
     status: "in_transit",
     shipped_at: new Date(),
     notes: input.notes ?? null,
+    for_production_run_id: input.forProductionRunId ?? null,
+    return_to_origin: Boolean(input.returnToOrigin),
     metadata: {
       kind: "material",
       source_inventory_order_id: input.sourceInventoryOrderId ?? null,
@@ -221,6 +258,15 @@ export async function receiveMaterialTransfer(
     ...(plan.move ? { inventory_posted_at: new Date() } : {}),
     ...(input.notes ? { notes: mergeReceiptNotes(transfer.notes, input.notes) } : {}),
   })
+
+  // A loan counted in is now on the run's shelf: set it aside for that run.
+  if (plan.move && transfer.for_production_run_id) {
+    await syncRunMaterialReservationsSafely(
+      container,
+      transfer.for_production_run_id,
+      "loan-received"
+    )
+  }
 
   return {
     transfer_id: input.transferId,

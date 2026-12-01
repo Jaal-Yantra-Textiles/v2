@@ -2376,6 +2376,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "reason",
       "source_inventory_order_id",
       "notes",
+      "for_production_run_id",
+      "return_to_origin",
     ],
     previewPath: "/admin/inventory-transfers",
     write: true,
@@ -2389,10 +2391,43 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         reason: STR("Why it is moving: 'finishing', 'qc', 'packaging', 'stock' (parking it there, the default) or 'other'."),
         source_inventory_order_id: STR("The inventory order this material originally arrived on, kept for the trail."),
         notes: STR("Free-text note recorded against the transfer."),
+        for_production_run_id: STR("LOAN the material to this run (prod_run_...): once counted in at the destination it is RESERVED for that run, and the run may use it there. Refused for a completed or cancelled run."),
+        return_to_origin: BOOL("With for_production_run_id: whatever the run leaves unused comes back to from_location_id. When the run completes or is cancelled a DRAFT return transfer is created for the leftover (received minus what the run's applied consumption took off). Nothing moves and nobody is messaged until the return is received at the origin with receive_material_transfer."),
       },
       ["inventory_item_id", "from_location_id", "to_location_id", "quantity"]
     ),
     nextSteps: ["receive_material_transfer", "list_inventory_levels", "list_stock_locations"],
+  },
+  {
+    name: "list_material_transfers",
+    description:
+      "List MATERIAL transfers (material we own moving between locations), newest first. Read. " +
+      "🔑 Loans: a row with `for_production_run_id` is material lent to that run; `return_to_origin: true` means its leftover comes back. A row with `returns_transfer_id` IS such a return — drafted automatically (status `draft`) when the run completed or was cancelled, for the quantity the run did not use. Nothing has moved on a draft: receive it at the origin with receive_material_transfer once it is counted there. " +
+      "Run output transfers live in the same table and are deliberately left out.",
+    method: "GET",
+    path: "/admin/inventory-transfers",
+    queryParams: [
+      "inventory_item_id",
+      "from_location_id",
+      "to_location_id",
+      "status",
+      "for_production_run_id",
+      "limit",
+      "offset",
+    ],
+    inputSchema: obj(
+      {
+        inventory_item_id: STR("Only this material (iitem_...)."),
+        from_location_id: STR("Only transfers leaving this location."),
+        to_location_id: STR("Only transfers arriving at this location."),
+        status: STR("'draft' (e.g. a loan return nobody has packed yet), 'in_transit', 'delivered' or 'cancelled'."),
+        for_production_run_id: STR("Only material lent to this run (prod_run_...)."),
+        limit: NUM("Max rows scanned (default 50)."),
+        offset: NUM("Pagination offset."),
+      },
+      []
+    ),
+    nextSteps: ["receive_material_transfer", "list_inventory_levels"],
   },
   {
     name: "receive_material_transfer",

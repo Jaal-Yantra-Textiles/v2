@@ -37,6 +37,11 @@ export const HOLDING_STATUSES = new Set([
 export const materialKey = (inventoryItemId: string, locationId: string) =>
   `${inventoryItemId}@${locationId}`
 
+const splitKey = (key: string): [string, string] => {
+  const at = key.indexOf("@")
+  return [key.slice(0, at), key.slice(at + 1)]
+}
+
 export type AllocationRowInput = {
   inventory_item_id: string
   planned_quantity: number | null
@@ -89,6 +94,12 @@ export const planRunMaterialReservations = (input: {
   existing: ExistingReservation[]
   appliedKeys: ReadonlySet<string>
   availableByKey: Record<string, number>
+  /**
+   * Material ON LOAN to this run that has been counted in and not yet used,
+   * per `item@location` (see `loanHoldsByKey`). Already net of use, so it is
+   * NOT cut off by `appliedKeys` the way an allocation row is.
+   */
+  loanHoldsByKey?: Record<string, number>
 }): ReservationPlan => {
   const plan: ReservationPlan = {
     create: [],
@@ -130,6 +141,18 @@ export const planRunMaterialReservations = (input: {
         location_id: row.location_id,
         quantity: qty,
       })
+    }
+
+    // A loan and an allocation for the same shelf describe the same scarves
+    // (the plan, and the supply that meets it), so the larger one wins rather
+    // than the two being added.
+    for (const [key, left] of Object.entries(input.loanHoldsByKey ?? {})) {
+      if (!(left > 0)) continue
+      const [itemId, locationId] = splitKey(key)
+      const was = desired.get(key)
+      if (!was || was.quantity < left) {
+        desired.set(key, { inventory_item_id: itemId, location_id: locationId, quantity: left })
+      }
     }
   }
 

@@ -1,13 +1,13 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
-import { CONSUMPTION_LOG_MODULE } from "../modules/consumption_log"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { readRunAllocation } from "./production-run-allocation"
+import { readRunAppliedUse, readRunLoans } from "./material-loans"
 import {
-  APPLIED_AT_KEY,
-  APPLIED_LOCATION_KEY,
-} from "../workflows/consumption-logs/lib/apply-to-inventory"
+  loanBalances,
+  loanHoldsByKey,
+} from "../workflows/inventory-transfers/lib/material-loan"
 import {
   RUN_MATERIAL_SOURCE,
   describeReservationPlan,
@@ -42,7 +42,6 @@ export const syncRunMaterialReservations = async (
 ): Promise<RunMaterialSyncResult> => {
   const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
   const inventoryService: any = container.resolve(Modules.INVENTORY)
-  const consumptionService: any = container.resolve(CONSUMPTION_LOG_MODULE)
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
 
   const run = await runService.retrieveProductionRun(productionRunId)
@@ -70,25 +69,21 @@ export const syncRunMaterialReservations = async (
       quantity: Number(r.quantity ?? 0),
     }))
 
-  // Material whose consumption has already come off stock at that location.
-  const [logs] = await consumptionService.listAndCountConsumptionLogs(
-    { production_run_id: productionRunId, is_committed: true },
-    { take: null }
-  )
-  const appliedKeys = new Set<string>()
-  for (const l of (logs || []) as any[]) {
-    const at = l.inventory_applied_at ?? l.metadata?.[APPLIED_AT_KEY]
-    const loc =
-      l.inventory_applied_location_id ?? l.metadata?.[APPLIED_LOCATION_KEY]
-    if (at && loc && l.inventory_item_id) {
-      appliedKeys.add(materialKey(l.inventory_item_id, loc))
-    }
-  }
+  // Material whose consumption has already come off stock at that location,
+  // and how much of any loan to this run is still unused.
+  const { usedByKey, appliedKeys } = await readRunAppliedUse(container, productionRunId)
+  const { loans } = await readRunLoans(container, productionRunId)
+  const loanHolds = loanHoldsByKey(loanBalances(loans, usedByKey))
 
   // Free stock at each allocated shelf, with our own hold added back.
   const availableByKey: Record<string, number> = {}
   const itemIds = Array.from(
-    new Set(allocation.map((a) => a.inventory_item_id).filter(Boolean))
+    new Set(
+      [
+        ...allocation.map((a) => a.inventory_item_id),
+        ...loans.map((l) => l.inventory_item_id),
+      ].filter(Boolean) as string[]
+    )
   )
   if (itemIds.length) {
     const { data: levels } = await query.graph({
@@ -124,6 +119,7 @@ export const syncRunMaterialReservations = async (
     existing,
     appliedKeys,
     availableByKey,
+    loanHoldsByKey: loanHolds,
   })
 
   // Release first so a resize at a full shelf has the room it needs.
