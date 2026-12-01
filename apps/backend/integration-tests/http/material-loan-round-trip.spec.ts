@@ -196,6 +196,19 @@ setupSharedTestSuite(() => {
         [loanId, returns[0].id].sort()
       )
 
+      // The run page reads the same story in one call.
+      const page = await api.get(`/admin/production-runs/${runId}/material-loans`, adminHeaders)
+      expect(page.data.suggested_to_location_id).toBe(bench)
+      expect(page.data.material_loans).toHaveLength(1)
+      expect(page.data.material_loans[0]).toMatchObject({
+        id: loanId,
+        status: "delivered",
+        return_to_origin: true,
+        balance: { received: 10, used: 6, left: 4 },
+        inventory_item: { id: item, title: "Indigo dye" },
+      })
+      expect(page.data.material_loans[0].returns.map((r: any) => r.id)).toEqual([returns[0].id])
+
       // Counted in at home: the stock is back where it came from.
       await post(`/admin/inventory-transfers/${returns[0].id}/receive`, {})
       expect(await levelAt(item, home)).toEqual({ stocked: 4, reserved: 0 })
