@@ -161,3 +161,31 @@ export const useReceiveMaterialTransfer = (
     },
   })
 }
+
+/**
+ * Cancel a loan still on its way, or a drafted return the partner will keep.
+ * Moves no stock. A cancelled return is final — it is not drafted again.
+ */
+export const useCancelMaterialTransfer = (
+  productionRunId: string,
+  options?: UseMutationOptions<
+    { material_transfer: AdminMaterialTransfer },
+    FetchError,
+    { transferId: string; reason: string }
+  >
+) => {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ transferId, reason }) =>
+      sdk.client.fetch<{ material_transfer: AdminMaterialTransfer }>(
+        `/admin/inventory-transfers/${transferId}/cancel`,
+        { method: "POST", body: { reason } }
+      ),
+    ...options,
+    onSuccess: (data, variables, _mutateResult, context) => {
+      invalidate(queryClient, productionRunId)
+      options?.onSuccess?.(data, variables, _mutateResult, context)
+    },
+  })
+}

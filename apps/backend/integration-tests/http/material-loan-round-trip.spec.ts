@@ -8,6 +8,7 @@
  */
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { PARTNER_MODULE } from "../../src/modules/partner"
+import { syncLoanReturns } from "../../src/lib/material-loans"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
@@ -241,6 +242,62 @@ setupSharedTestSuite(() => {
           (v) => v.reserved === 0
         )
       ).toEqual({ stocked: 10, reserved: 0 })
+    })
+
+    it("cancel: a loan on its way moves nothing; a cancelled return is final; a counted-in loan is refused", async () => {
+      const { home, bench, item, runId } = await seed()
+
+      // A loan cancelled on its way: the stock never left home.
+      const wrong = await post("/admin/inventory-transfers", {
+        inventory_item_id: item,
+        from_location_id: home,
+        to_location_id: bench,
+        quantity: 3,
+        for_production_run_id: runId,
+        return_to_origin: true,
+      })
+      const wrongId = wrong.data.material_transfer.id as string
+      const cancelled = await post(`/admin/inventory-transfers/${wrongId}/cancel`, {
+        reason: "sent the wrong colour",
+      })
+      expect(cancelled.data.material_transfer.status).toBe("cancelled")
+      expect(cancelled.data.material_transfer.notes).toMatch(/wrong colour/)
+      expect(await levelAt(item, home)).toEqual({ stocked: 10, reserved: 0 })
+      await expect(post(`/admin/inventory-transfers/${wrongId}/receive`, {})).rejects.toThrow(
+        /cancelled/
+      )
+
+      // A real loan, counted in, then the run is cancelled → return drafted.
+      const loan = await post("/admin/inventory-transfers", {
+        inventory_item_id: item,
+        from_location_id: home,
+        to_location_id: bench,
+        quantity: 10,
+        for_production_run_id: runId,
+        return_to_origin: true,
+      })
+      const loanId = loan.data.material_transfer.id as string
+      await post(`/admin/inventory-transfers/${loanId}/receive`, {})
+      await expect(
+        post(`/admin/inventory-transfers/${loanId}/cancel`, { reason: "too late" })
+      ).rejects.toThrow(/already counted in/)
+
+      await post(`/admin/production-runs/${runId}/cancel`, { reason: "test" })
+      const [draft] = await until(
+        () => returnsFor(loanId),
+        (rows) => rows.length === 1
+      )
+      await post(`/admin/inventory-transfers/${draft.id}/cancel`, {
+        reason: "partner keeps the leftover",
+      })
+
+      // Re-running the reconciler must NOT draft it again.
+      const again = await syncLoanReturns(getContainer() as any, runId)
+      expect(again.plan.create).toEqual([])
+      const rows = await returnsFor(loanId)
+      expect(rows.map((r: any) => r.status)).toEqual(["cancelled"])
+      // The partner keeps it: still on the bench, no longer set aside.
+      expect(await levelAt(item, bench)).toEqual({ stocked: 10, reserved: 0 })
     })
 
     it("refuses a loan to a finished run, and a return with no run to measure it by", async () => {

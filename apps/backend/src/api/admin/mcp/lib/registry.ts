@@ -2430,6 +2430,27 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["receive_material_transfer", "list_inventory_levels"],
   },
   {
+    name: "cancel_material_transfer",
+    description:
+      "Cancel a MATERIAL transfer that has not been counted in: a loan still on its way, or a drafted loan return (status `draft`) the partner will keep. Sensitive: requires confirm:true. " +
+      "Moves NO stock — nothing had moved yet — and messages nobody. 🔴 Cancelling a drafted loan return is FINAL: it is not drafted again, the partner keeps the leftover. A transfer already received (`delivered`) is refused; undo that with a new create_material_transfer back. Find ids with list_material_transfers.",
+    method: "POST",
+    path: "/admin/inventory-transfers/:id/cancel",
+    pathParams: ["id"],
+    bodyParams: ["reason"],
+    previewPath: "/admin/inventory-transfers",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The material transfer id (gtrf_...)."),
+        reason: STR("Why it is cancelled, e.g. 'partner keeps the leftover dye'. Kept on the transfer."),
+      },
+      ["id", "reason"]
+    ),
+    nextSteps: ["list_material_transfers", "list_inventory_levels"],
+  },
+  {
     name: "receive_material_transfer",
     description:
       "Record that material sent on a transfer was COUNTED at the destination, and move the stock. Sensitive: requires confirm:true. " +

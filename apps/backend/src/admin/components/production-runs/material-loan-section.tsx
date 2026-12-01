@@ -1,10 +1,11 @@
 import { Badge, Heading, Input, Label, Prompt, Text, Textarea, toast } from "@medusajs/ui"
-import { ArrowUturnLeft, Check, Plus } from "@medusajs/icons"
+import { ArrowUturnLeft, Check, Plus, XCircle } from "@medusajs/icons"
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 
 import { ActionMenu, type Action } from "../common/action-menu"
 import {
+  useCancelMaterialTransfer,
   useMaterialLoans,
   useReceiveMaterialTransfer,
   type AdminMaterialLoan,
@@ -43,12 +44,15 @@ const errorMessage = (e: any): string =>
   e?.message || e?.response?.data?.message || "Something went wrong"
 
 type Receiving = { transfer: AdminMaterialTransfer; itemLabel: string; leg: "loan" | "return" }
+type Cancelling = Receiving
 
 export const MaterialLoanSection = ({ runId }: { runId: string }) => {
   const navigate = useNavigate()
   const [receiving, setReceiving] = useState<Receiving | null>(null)
   const [receivedQty, setReceivedQty] = useState("")
   const [receiveNotes, setReceiveNotes] = useState("")
+  const [cancelling, setCancelling] = useState<Cancelling | null>(null)
+  const [cancelReason, setCancelReason] = useState("")
 
   const { material_loans: loans = [], isLoading } = useMaterialLoans(runId)
   // Loaded on mount, not when a prompt opens: every row names its locations.
@@ -56,6 +60,27 @@ export const MaterialLoanSection = ({ runId }: { runId: string }) => {
     enabled: !!runId,
   } as any)
   const { mutateAsync: receive, isPending: isReceiving } = useReceiveMaterialTransfer(runId)
+  const { mutateAsync: cancel, isPending: isCancelling } = useCancelMaterialTransfer(runId)
+
+  const openCancel = (c: Cancelling) => {
+    setCancelling(c)
+    setCancelReason("")
+  }
+
+  const handleCancel = async () => {
+    if (!cancelling || !cancelReason.trim()) return
+    try {
+      await cancel({ transferId: cancelling.transfer.id, reason: cancelReason.trim() })
+      toast.success(
+        cancelling.leg === "return"
+          ? "Return cancelled — the partner keeps the leftover"
+          : "Loan cancelled — the material stays where it was"
+      )
+      setCancelling(null)
+    } catch (e) {
+      toast.error(errorMessage(e))
+    }
+  }
 
   const locationName = (id?: string | null) =>
     locations.find((l: any) => l.id === id)?.name || id || "—"
@@ -134,6 +159,11 @@ export const MaterialLoanSection = ({ runId }: { runId: string }) => {
                 label: `Count in at ${locationName(l.to_location_id)}`,
                 onClick: () => openReceive({ transfer: l, itemLabel: label, leg: "loan" }),
               })
+              loanActions.push({
+                icon: <XCircle />,
+                label: "Cancel this loan",
+                onClick: () => openCancel({ transfer: l, itemLabel: label, leg: "loan" }),
+              })
             }
 
             return (
@@ -155,14 +185,23 @@ export const MaterialLoanSection = ({ runId }: { runId: string }) => {
                 </div>
 
                 <Text size="xsmall" leading="compact" className="text-ui-fg-subtle">
-                  {l.balance
-                    ? `Received ${fmt(l.balance.received)} · used ${fmt(l.balance.used)} · ${fmt(
-                        l.balance.left
-                      )} left`
-                    : "Not counted in yet — still on the books at the origin"}
-                  {l.return_to_origin
-                    ? " · leftover comes back when the run is done"
-                    : " · stays with the partner"}
+                  {l.status === "cancelled"
+                    ? `Cancelled before it was counted in — nothing moved${
+                        (l as any).metadata?.cancel_reason
+                          ? ` · ${(l as any).metadata.cancel_reason}`
+                          : ""
+                      }`
+                    : `${
+                        l.balance
+                          ? `Received ${fmt(l.balance.received)} · used ${fmt(
+                              l.balance.used
+                            )} · ${fmt(l.balance.left)} left`
+                          : "Not counted in yet — still on the books at the origin"
+                      }${
+                        l.return_to_origin
+                          ? " · leftover comes back when the run is done"
+                          : " · stays with the partner"
+                      }`}
                 </Text>
 
                 {l.returns.map((r) => {
@@ -174,6 +213,12 @@ export const MaterialLoanSection = ({ runId }: { runId: string }) => {
                             label: `Count in at ${locationName(r.to_location_id)}`,
                             onClick: () =>
                               openReceive({ transfer: r, itemLabel: label, leg: "return" }),
+                          },
+                          {
+                            icon: <XCircle />,
+                            label: "Cancel — partner keeps it",
+                            onClick: () =>
+                              openCancel({ transfer: r, itemLabel: label, leg: "return" }),
                           },
                         ]
                       : []
@@ -206,7 +251,12 @@ export const MaterialLoanSection = ({ runId }: { runId: string }) => {
         </div>
       )}
 
-      <Prompt open={!!receiving} onOpenChange={(o) => !o && setReceiving(null)}>
+      {/* Counting in is the normal path, not a destructive one. */}
+      <Prompt
+        variant="confirmation"
+        open={!!receiving}
+        onOpenChange={(o) => !o && setReceiving(null)}
+      >
         <Prompt.Content>
           <Prompt.Header>
             <Prompt.Title>
@@ -250,6 +300,45 @@ export const MaterialLoanSection = ({ runId }: { runId: string }) => {
             <Prompt.Cancel disabled={isReceiving}>Cancel</Prompt.Cancel>
             <Prompt.Action onClick={handleReceive} disabled={isReceiving}>
               Count in
+            </Prompt.Action>
+          </Prompt.Footer>
+        </Prompt.Content>
+      </Prompt>
+
+      <Prompt open={!!cancelling} onOpenChange={(o) => !o && setCancelling(null)}>
+        <Prompt.Content>
+          <Prompt.Header>
+            <Prompt.Title>
+              {cancelling?.leg === "return" ? "Cancel this return?" : "Cancel this loan?"}
+            </Prompt.Title>
+            <Prompt.Description>
+              {cancelling?.leg === "return"
+                ? `The leftover ${cancelling?.itemLabel} stays with the partner and is not drafted back again. No stock moves.`
+                : `The ${cancelling?.itemLabel} was never counted in, so it is still on the books at ${locationName(
+                    cancelling?.transfer.from_location_id
+                  )}. No stock moves.`}
+            </Prompt.Description>
+          </Prompt.Header>
+          <div className="flex flex-col gap-y-1 px-6 pb-4">
+            <Label size="xsmall" weight="plus">
+              Reason
+            </Label>
+            <Textarea
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              rows={2}
+              placeholder={
+                cancelling?.leg === "return" ? "e.g. partner keeps the leftover dye" : "e.g. sent the wrong colour"
+              }
+            />
+          </div>
+          <Prompt.Footer>
+            <Prompt.Cancel disabled={isCancelling}>Keep it</Prompt.Cancel>
+            <Prompt.Action
+              onClick={handleCancel}
+              disabled={isCancelling || !cancelReason.trim()}
+            >
+              Cancel it
             </Prompt.Action>
           </Prompt.Footer>
         </Prompt.Content>
