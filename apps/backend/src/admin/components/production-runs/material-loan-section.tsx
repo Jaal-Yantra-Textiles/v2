@@ -185,14 +185,23 @@ export const MaterialLoanSection = ({ runId }: { runId: string }) => {
                 </div>
 
                 <Text size="xsmall" leading="compact" className="text-ui-fg-subtle">
-                  {l.balance
-                    ? `Received ${fmt(l.balance.received)} · used ${fmt(l.balance.used)} · ${fmt(
-                        l.balance.left
-                      )} left`
-                    : "Not counted in yet — still on the books at the origin"}
-                  {l.return_to_origin
-                    ? " · leftover comes back when the run is done"
-                    : " · stays with the partner"}
+                  {l.status === "cancelled"
+                    ? `Cancelled before it was counted in — nothing moved${
+                        (l as any).metadata?.cancel_reason
+                          ? ` · ${(l as any).metadata.cancel_reason}`
+                          : ""
+                      }`
+                    : `${
+                        l.balance
+                          ? `Received ${fmt(l.balance.received)} · used ${fmt(
+                              l.balance.used
+                            )} · ${fmt(l.balance.left)} left`
+                          : "Not counted in yet — still on the books at the origin"
+                      }${
+                        l.return_to_origin
+                          ? " · leftover comes back when the run is done"
+                          : " · stays with the partner"
+                      }`}
                 </Text>
 
                 {l.returns.map((r) => {
@@ -242,7 +251,12 @@ export const MaterialLoanSection = ({ runId }: { runId: string }) => {
         </div>
       )}
 
-      <Prompt open={!!receiving} onOpenChange={(o) => !o && setReceiving(null)}>
+      {/* Counting in is the normal path, not a destructive one. */}
+      <Prompt
+        variant="confirmation"
+        open={!!receiving}
+        onOpenChange={(o) => !o && setReceiving(null)}
+      >
         <Prompt.Content>
           <Prompt.Header>
             <Prompt.Title>
