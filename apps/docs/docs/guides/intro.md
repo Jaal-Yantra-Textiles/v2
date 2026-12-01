@@ -10,12 +10,9 @@ Step-by-step instructions for setting up and using JYT Commerce features. Writte
 
 ## Categories
 
-- **[Ad Planning](/docs/guides/ad-planning/usage-guide)** - Using the ad planning dashboard, metrics, and attribution features
-- **[Analytics](/docs/guides/analytics/setup-summary)** - Setting up website analytics and tracking
-- **[Designs](/docs/guides/designs/design-to-product-minting)** - How a design becomes a sellable product, and what minting guarantees
-- **[Inventory](/docs/guides/inventory/receiving-and-moving-material)** - Receiving material onto our books, and moving it between locations once it is here
-- **[Deployment](/docs/guides/deployment/railway)** - Deploying to Railway, Render, and configuring email
-- **[Social Platforms](/docs/guides/social-platforms/facebook-login)** - OAuth setup, Facebook/Instagram/X publishing, webhooks
-- **[AI & Search](/docs/guides/ai/incremental-indexing)** - Contextual indexing and AI features
-- **[Testing](/docs/guides/testing/ui-testing-checklist)** - UI testing checklists and verification
-- **[Migration](/docs/guides/migration/migration-guide)** - Upgrading between versions
+- **[Partner portal](/docs/guides/partner-portal/getting-paid)**: getting paid, quick-add a product, theme editor, submitting payments, subscription plans, troubleshooting
+- **[Inventory](/docs/guides/inventory/receiving-and-moving-material)**: receiving material, moving it, and lending it to a production run
+- **[Inbound emails](/docs/guides/inbound-emails/usage)**: supplier emails that update orders
+- **[Design to product](/docs/guides/media/design-to-product)**: a design and its photoshoot becoming a draft product
+- **[Virtual try-on](/docs/guides/ai/virtual-try-on)**: customers trying a design on
+- **[Ad planning](/docs/guides/ad-planning/usage-guide)**: the ad planning dashboard and troubleshooting

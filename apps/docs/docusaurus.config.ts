@@ -40,25 +40,6 @@ const config: Config = {
     // ALLOWLIST (default-deny): only the grounded module behaviour analyses are
     // public — internal handoffs / daemon runbooks / infra & root-cause notes
     // stay private. Add a filename here to publish another analysis/reference doc.
-    [
-      "@docusaurus/plugin-content-docs",
-      {
-        id: "notes",
-        path: "notes",
-        routeBasePath: "notes",
-        sidebarPath: "./sidebarsNotes.ts",
-        showLastUpdateTime: true,
-        include: [
-          "568_AD_PLANNING_MODULE_ANALYSIS.md",
-          "589_SOCIALS_AI_PROVIDER_ANALYSIS.md",
-          "559_ANALYTICS_MODULE_ANALYSIS.md",
-          "404_SHIPPING_PROVIDERS_ANALYSIS.md",
-          "342_ORDERS_UNIFICATION_ANALYSIS.md",
-          "457_OPS_MAINTENANCE_JOBS_ANALYSIS.md",
-          "1970_DESIGN_ORDER_MUTATION_SURFACE.md",
-        ],
-      },
-    ],
   ],
 
   presets: [
@@ -69,6 +50,26 @@ const config: Config = {
           sidebarPath: "./sidebars.ts",
           routeBasePath: "docs",
           showLastUpdateTime: true,
+          /**
+           * #2722 — PUBLIC ALLOWLIST. This site is public, and until 2026-12-01
+           * it published everything under docs/: implementation notes,
+           * platform references and prod debugging with real ids. Only
+           * user-facing guides that were checked are built now. Everything
+           * else stays in the repo as plain markdown for the team.
+           *
+           * 🔴 New pages are NOT public by default: add a path here only after
+           * checking it has no ids, emails, keys or internal notes.
+           */
+          include: [
+            "intro.md",
+            "guides/intro.md",
+            "guides/partner-portal/**/*.md",
+            "guides/inventory/**/*.md",
+            "guides/inbound-emails/usage.md",
+            "guides/media/design-to-product.md",
+            "guides/ai/virtual-try-on.md",
+            "guides/ad-planning/**/*.md",
+          ],
         },
         blog: false,
         theme: {
@@ -95,31 +96,6 @@ const config: Config = {
           position: "left",
           label: "Guides",
         },
-        {
-          type: "docSidebar",
-          sidebarId: "implementationSidebar",
-          position: "left",
-          label: "Implementation",
-        },
-        {
-          type: "docSidebar",
-          sidebarId: "referenceSidebar",
-          position: "left",
-          label: "Reference",
-        },
-        {
-          type: "docSidebar",
-          sidebarId: "protocolSidebar",
-          position: "left",
-          label: "Protocol",
-        },
-        {
-          type: "docSidebar",
-          sidebarId: "notesSidebar",
-          docsPluginId: "notes",
-          position: "left",
-          label: "Analyses",
-        },
       ],
     },
     footer: {
@@ -129,9 +105,6 @@ const config: Config = {
           title: "Docs",
           items: [
             { label: "Guides", to: "/docs/guides/intro" },
-            { label: "Implementation", to: "/docs/implementation/intro" },
-            { label: "Reference", to: "/docs/reference/intro" },
-            { label: "Protocol", to: "/docs/protocol/intro" },
           ],
         },
       ],
