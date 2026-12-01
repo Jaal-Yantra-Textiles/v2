@@ -160,16 +160,31 @@ const readKeys = async (
 
   // A LOAN names its run outright, so it licenses its own shelf for that run
   // even where the partner's location cannot be resolved (none, or several).
-  const loans = (await transferService.listGoodsTransfers(
-    {
-      for_production_run_id: runIds,
-      inventory_item_id: inventoryItemIds,
-      status: "delivered",
-    },
-    { select: ["for_production_run_id", "inventory_item_id", "to_location_id"], take: null }
-  )) as Array<{ for_production_run_id: string; inventory_item_id: string; to_location_id: string | null }>
+  //
+  // Isolated: a failure reading loans must not throw away the partner-location
+  // licence above, which worked before loans existed.
+  let loans: Array<{
+    for_production_run_id: string
+    inventory_item_id: string
+    to_location_id: string | null
+  }> = []
+  try {
+    loans = await transferService.listGoodsTransfers(
+      {
+        for_production_run_id: runIds,
+        inventory_item_id: inventoryItemIds,
+        status: "delivered",
+      },
+      { select: ["for_production_run_id", "inventory_item_id", "to_location_id"], take: null }
+    )
+  } catch (e: any) {
+    const logger: any = (container as any).resolve?.("logger")
+    logger?.warn?.(
+      `[consumption-apply] could not read material loans for runs ${runIds.join(", ")}: ${e?.message ?? e}`
+    )
+  }
   const byLoan: Record<string, Set<string>> = {}
-  for (const l of loans) {
+  for (const l of loans || []) {
     if (!l.to_location_id || !l.inventory_item_id) continue
     const keys = byLoan[l.for_production_run_id] ?? new Set<string>()
     keys.add(levelKey(l.inventory_item_id, l.to_location_id))
