@@ -1,5 +1,6 @@
 import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 
+import { syncLoanReturnsSafely } from "../lib/material-loans"
 import { syncRunMaterialReservationsSafely } from "../lib/run-material-reservations"
 
 /**
@@ -20,6 +21,9 @@ export default async function productionRunMaterialReservations({
     return
   }
   await syncRunMaterialReservationsSafely(container, String(runId), event.name)
+  // A completed or cancelled run drafts the trip home for any material on
+  // loan to it (a no-op for a live run, or one with no loans).
+  await syncLoanReturnsSafely(container, String(runId), event.name)
 }
 
 export const config: SubscriberConfig = {

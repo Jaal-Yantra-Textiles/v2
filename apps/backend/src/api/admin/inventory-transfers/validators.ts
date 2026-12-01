@@ -18,6 +18,10 @@ export const createMaterialTransferSchema = z.object({
   /** The inventory order this material arrived on, kept for the trail. */
   source_inventory_order_id: z.string().min(1).optional(),
   notes: z.string().optional(),
+  /** Material ON LOAN to this run: reserved for it on arrival. */
+  for_production_run_id: z.string().min(1).optional(),
+  /** Leftover comes back to the origin, drafted when the run is done. */
+  return_to_origin: z.boolean().optional(),
 })
 
 export const receiveMaterialTransferSchema = z.object({

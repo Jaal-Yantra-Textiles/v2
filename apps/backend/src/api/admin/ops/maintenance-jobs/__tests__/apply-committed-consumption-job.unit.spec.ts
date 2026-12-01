@@ -101,9 +101,11 @@ const makeContainer = (opts: {
         return {
           listGoodsTransfers: jest.fn(async (f: any) =>
             (opts.transfers ?? []).filter(
-              (t) =>
-                f.inventory_item_id.includes(t.inventory_item_id) &&
-                f.to_location_id.includes(t.to_location_id) &&
+              (t: any) =>
+                (!f.inventory_item_id || f.inventory_item_id.includes(t.inventory_item_id)) &&
+                (!f.to_location_id || f.to_location_id.includes(t.to_location_id)) &&
+                (!f.for_production_run_id ||
+                  f.for_production_run_id.includes(t.for_production_run_id)) &&
                 t.status === f.status
             )
           ),

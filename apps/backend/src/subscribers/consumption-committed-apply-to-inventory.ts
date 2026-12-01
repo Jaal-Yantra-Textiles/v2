@@ -2,6 +2,7 @@ import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { Logger } from "@medusajs/types"
 
+import { syncLoanReturnsSafely } from "../lib/material-loans"
 import { syncRunMaterialReservationsSafely } from "../lib/run-material-reservations"
 import { applyCommittedConsumptionJob } from "../api/admin/ops/maintenance-jobs/apply-committed-consumption-job"
 import { CONSUMPTION_LOG_MODULE } from "../modules/consumption_log"
@@ -55,6 +56,8 @@ export default async function consumptionCommittedApplyToInventoryHandler({
       // once reserved) and the shelf reads emptier than it is.
       for (const runId of runIds) {
         await syncRunMaterialReservationsSafely(container, runId, "consumption-applied")
+        // Use can land after the completion event; resize the return draft.
+        await syncLoanReturnsSafely(container, runId, "consumption-applied")
       }
     } catch (e: any) {
       logger.error(

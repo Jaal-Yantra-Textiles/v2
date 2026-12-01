@@ -44,6 +44,8 @@ export const POST = async (
     sourceInventoryOrderId: body.source_inventory_order_id ?? null,
     notes: body.notes ?? null,
     actingUserId: (req as any).auth_context?.actor_id ?? null,
+    forProductionRunId: body.for_production_run_id ?? null,
+    returnToOrigin: body.return_to_origin ?? false,
   })
 
   res.status(200).json({ material_transfer: transfer })
@@ -61,6 +63,7 @@ export const GET = async (
   if (q.from_location_id) filters.from_location_id = q.from_location_id
   if (q.to_location_id) filters.to_location_id = q.to_location_id
   if (q.status) filters.status = q.status
+  if (q.for_production_run_id) filters.for_production_run_id = q.for_production_run_id
 
   const [rows, count] = await service.listAndCountGoodsTransfers(filters, {
     take: Number(q.limit ?? 50),

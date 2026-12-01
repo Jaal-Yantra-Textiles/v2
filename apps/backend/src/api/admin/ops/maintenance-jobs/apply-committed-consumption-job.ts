@@ -400,6 +400,9 @@ export const applyCommittedConsumptionJob: MaintenanceJob = {
           // The columns are now the authority — readers check them first.
           inventory_applied_at: appliedAt,
           inventory_applied_location_id: d.location_id,
+          // What actually came off (the planner floors at 0), not what was
+          // logged. A loan's leftover is computed from this.
+          inventory_applied_quantity: Math.max(0, Number(d.before) - Number(d.after)),
           /**
            * 🔴 The legacy metadata keys are STILL written, deliberately.
            *
