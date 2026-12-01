@@ -122,6 +122,10 @@ export type LoanReturnPlan = {
  *   is cancelled — there is nothing to bring back.
  * - A return already in transit or counted in is never touched: somebody has
  *   physically acted on it.
+ * - A CANCELLED return is final. Either a person cancelled it (the partner
+ *   keeps the leftover) or it was cancelled here because everything was used —
+ *   and use only grows, so nothing can be left later. Re-drafting it would
+ *   overrule the person who said no.
  * - Nothing here moves stock or messages anyone. The return is received at
  *   the origin like any transfer, and only that count moves the material.
  */
@@ -138,13 +142,13 @@ export const planLoanReturns = (input: {
   for (const b of input.balances) {
     if (!b.return_to_origin) continue
 
-    const live = input.existingReturns.filter(
-      (r) => r.returns_transfer_id === b.loan_id && r.status !== "cancelled"
+    const mine = input.existingReturns.filter((r) => r.returns_transfer_id === b.loan_id)
+    const draft = mine.find((r) => r.status === "draft")
+    const settled = mine.some(
+      (r) => r.status === "in_transit" || r.status === "delivered" || r.status === "cancelled"
     )
-    const draft = live.find((r) => r.status === "draft")
-    const acted = live.some((r) => r.status === "in_transit" || r.status === "delivered")
 
-    if (acted) continue
+    if (settled && !draft) continue
 
     if (!draft) {
       if (b.left > 0) {

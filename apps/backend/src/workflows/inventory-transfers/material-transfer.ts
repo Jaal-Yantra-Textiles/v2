@@ -279,3 +279,69 @@ export async function receiveMaterialTransfer(
     shortfall,
   }
 }
+
+export type CancelMaterialTransferInput = {
+  transferId: string
+  reason: string
+  actingUserId?: string | null
+}
+
+/**
+ * PURE: may this material transfer be cancelled?
+ *
+ * Only while nothing has moved. A `draft` (e.g. a loan return nobody packed)
+ * or `in_transit` hop still has its stock counted at the origin, so cancelling
+ * it changes no level. A `delivered` one HAS moved stock; undoing it is a new
+ * transfer the other way, never an edit of the record of what happened.
+ */
+export function cancelRefusal(
+  transfer: { status?: string | null; inventory_item_id?: string | null; production_run_id?: string | null } | null,
+  id: string
+): string | null {
+  if (!transfer) return `Material transfer ${id} not found.`
+  if (transfer.production_run_id || !transfer.inventory_item_id) {
+    return `Transfer ${id} is not a material transfer — cancel a run's output on the run.`
+  }
+  if (transfer.status === "delivered") {
+    return `Transfer ${id} was already counted in and its stock moved. To undo it, send the material back with a new transfer.`
+  }
+  if (transfer.status === "cancelled") {
+    return `Transfer ${id} is already cancelled.`
+  }
+  return null
+}
+
+/**
+ * Cancel a material transfer that has not been counted in. Moves no stock and
+ * messages nobody. Cancelling a drafted loan RETURN is final: it means the
+ * partner keeps the leftover, and the return is not drafted again.
+ */
+export async function cancelMaterialTransfer(
+  container: MedusaContainer,
+  input: CancelMaterialTransferInput
+): Promise<MaterialTransfer> {
+  const service: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+  const [transfer] = await service.listGoodsTransfers({ id: input.transferId }, { take: 1 })
+
+  const refusal = cancelRefusal(transfer ?? null, input.transferId)
+  if (refusal) {
+    throw new MedusaError(
+      transfer ? MedusaError.Types.NOT_ALLOWED : MedusaError.Types.NOT_FOUND,
+      refusal
+    )
+  }
+
+  const reason = input.reason.trim()
+  const updated = await service.updateGoodsTransfers({
+    id: input.transferId,
+    status: "cancelled",
+    notes: transfer.notes ? `${String(transfer.notes).trim()}\nCancelled: ${reason}` : `Cancelled: ${reason}`,
+    metadata: {
+      ...(transfer.metadata || {}),
+      cancelled_at: new Date().toISOString(),
+      cancelled_by: input.actingUserId ?? null,
+      cancel_reason: reason,
+    },
+  })
+  return (Array.isArray(updated) ? updated[0] : updated) as MaterialTransfer
+}

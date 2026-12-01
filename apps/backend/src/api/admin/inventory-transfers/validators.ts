@@ -36,5 +36,10 @@ export const receiveMaterialTransferSchema = z.object({
   notes: z.string().optional(),
 })
 
+export const cancelMaterialTransferSchema = z.object({
+  /** Why it is not happening — kept on the transfer's notes. */
+  reason: z.string().trim().min(1, "Say why it is cancelled"),
+})
+
 export type CreateMaterialTransferReq = z.infer<typeof createMaterialTransferSchema>
 export type ReceiveMaterialTransferReq = z.infer<typeof receiveMaterialTransferSchema>
