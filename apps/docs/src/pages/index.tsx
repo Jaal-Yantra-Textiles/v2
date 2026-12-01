@@ -5,8 +5,6 @@ import Layout from "@theme/Layout"
 import { Badge, Text, Heading as MedusaHeading } from "@medusajs/ui"
 import {
   BookOpen,
-  CogSixTooth,
-  DocumentText,
   ArrowRight,
 } from "@medusajs/icons"
 
@@ -14,38 +12,11 @@ const sections = [
   {
     title: "Guides",
     description:
-      "Step-by-step instructions for ad planning, social media, analytics, deployment, and more.",
+      "Step-by-step instructions for partners and our team: the partner portal, inventory, designs and more.",
     href: "/docs/guides/intro",
     icon: BookOpen,
     badge: "End Users",
     badgeColor: "green" as const,
-  },
-  {
-    title: "Implementation",
-    description:
-      "Architecture decisions, module internals, AI integration, and workflow documentation.",
-    href: "/docs/implementation/intro",
-    icon: CogSixTooth,
-    badge: "Dev Team",
-    badgeColor: "blue" as const,
-  },
-  {
-    title: "Reference",
-    description:
-      "API references, platform configs, troubleshooting guides, and status reports.",
-    href: "/docs/reference/intro",
-    icon: DocumentText,
-    badge: "Both",
-    badgeColor: "purple" as const,
-  },
-  {
-    title: "Protocol",
-    description:
-      "Contracts, transaction, references on working with people and artisans and partners.",
-    href: "/docs/protocol/intro",
-    icon: DocumentText,
-    badge: "Both",
-    badgeColor: "purple" as const,
   },
 ]
 
