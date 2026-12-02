@@ -120,6 +120,7 @@ import { purgeAbandonedCartsJob } from "./purge-abandoned-carts-job"
 import { cloneAiPlatformRoleJob } from "./clone-ai-platform-role-job"
 import { restoreOrphanStoreJob } from "./restore-orphan-store-job"
 import { backfillPartnerEmailVerifiedJob } from "./backfill-partner-email-verified-job"
+import { sealPartnerPaymentSecretsJob } from "./seal-partner-payment-secrets-job"
 import { backfillPartnerAdminPhoneLoginJob } from "./backfill-partner-admin-phone-login-job"
 import { backfillPartnerHostingProviderJob } from "./backfill-partner-hosting-provider-job"
 import { repointPartnerStorefrontSharedJob } from "./repoint-partner-storefront-shared-job"
@@ -6637,6 +6638,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   deleteOrphanStoreJob,
   restoreOrphanStoreJob,
   backfillPartnerEmailVerifiedJob,
+  sealPartnerPaymentSecretsJob,
   backfillPartnerAdminPhoneLoginJob,
   backfillPartnerHostingProviderJob,
   repointPartnerStorefrontSharedJob,
