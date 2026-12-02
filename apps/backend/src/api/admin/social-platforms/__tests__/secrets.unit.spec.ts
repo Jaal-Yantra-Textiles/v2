@@ -179,3 +179,49 @@ describe("isSecretRevealAllowed (#32A MFA gate)", () => {
     ).toBe(false)
   })
 })
+
+describe("nested secrets — cached Facebook pages (2026-12-02)", () => {
+  const fbConfig = {
+    provider: "facebook",
+    page_id: "747",
+    access_token: "USER-TOKEN",
+    metadata: {
+      pages: [
+        { id: "747", name: "Cici Label", access_token: "PAGE-TOKEN-747" },
+        { id: "900", name: "Other", access_token: "PAGE-TOKEN-900" },
+      ],
+      ig_accounts: [{ id: "178", page_id: "747", username: "cici_label" }],
+    },
+  }
+
+  it("strips page access tokens at any depth and leaves a presence hint", () => {
+    const out = redactApiConfig(fbConfig) as any
+    expect(JSON.stringify(out)).not.toContain("PAGE-TOKEN")
+    expect(out.metadata.pages[0]).toEqual({ id: "747", name: "Cici Label", access_token_present: true })
+    expect(out.metadata.ig_accounts[0].username).toBe("cici_label")
+  })
+
+  it("a save of the redacted config puts each page's own token back", () => {
+    const redacted = redactApiConfig(fbConfig) as any
+    // the form sends the pages back reordered
+    redacted.metadata.pages.reverse()
+    const saved = preserveExistingSecrets(redacted, fbConfig) as any
+    expect(saved.metadata.pages.find((p: any) => p.id === "747").access_token).toBe("PAGE-TOKEN-747")
+    expect(saved.metadata.pages.find((p: any) => p.id === "900").access_token).toBe("PAGE-TOKEN-900")
+    expect(JSON.stringify(saved)).not.toContain("_present")
+    expect(saved.access_token).toBe("USER-TOKEN")
+  })
+
+  it("pages sent back with no token get their own stored one (matched by id)", () => {
+    const incoming = { metadata: { pages: [{ id: "900", name: "Other" }, { id: "747", name: "Cici Label", access_token_present: true }] } }
+    const saved = preserveExistingSecrets(incoming, fbConfig) as any
+    expect(saved.metadata.pages[0]).toEqual({ id: "900", name: "Other", access_token: "PAGE-TOKEN-900" })
+    expect(saved.metadata.pages[1]).toEqual({ id: "747", name: "Cici Label", access_token: "PAGE-TOKEN-747" })
+  })
+
+  it("a new token typed into a nested field wins over the stored one", () => {
+    const incoming = { metadata: { pages: [{ id: "747", access_token: "NEW" }] } }
+    const saved = preserveExistingSecrets(incoming, fbConfig) as any
+    expect(saved.metadata.pages[0].access_token).toBe("NEW")
+  })
+})
