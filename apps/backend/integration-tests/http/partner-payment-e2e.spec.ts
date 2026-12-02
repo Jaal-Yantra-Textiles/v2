@@ -1,5 +1,6 @@
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { readPayuSalt } from "../../src/modules/partner-payment-config/lib/credentials"
 
 const TEST_PARTNER_PASSWORD = "supersecret"
 
@@ -193,7 +194,9 @@ setupSharedTestSuite(() => {
       })
       expect(configs.length).toBe(1)
       expect(configs[0].credentials.merchant_key).toBe("e2e_merchant_key_123")
-      expect(configs[0].credentials.merchant_salt).toBe("e2e_merchant_salt_456")
+      // #2717 — stored sealed; only the server can open it
+      expect(configs[0].credentials.merchant_salt).toBeUndefined()
+      expect(readPayuSalt(configs[0].credentials)).toBe("e2e_merchant_salt_456")
     })
 
     it("full flow: partner credentials stored and resolution chain verified end-to-end", async () => {
@@ -252,7 +255,8 @@ setupSharedTestSuite(() => {
       })
       expect(configs.length).toBe(1)
       expect(configs[0].credentials.merchant_key).toBe("partner_key_for_payment")
-      expect(configs[0].credentials.merchant_salt).toBe("partner_salt_for_payment")
+      expect(configs[0].credentials.merchant_salt).toBeUndefined()
+      expect(readPayuSalt(configs[0].credentials)).toBe("partner_salt_for_payment")
       expect(configs[0].credentials.mode).toBe("test")
 
       // Step 3: Verify the full chain works in one shot
@@ -273,7 +277,7 @@ setupSharedTestSuite(() => {
 
       // The PayU service would use these credentials instead of global
       const resolvedKey = finalConfigs[0].credentials.merchant_key
-      const resolvedSalt = finalConfigs[0].credentials.merchant_salt
+      const resolvedSalt = readPayuSalt(finalConfigs[0].credentials)
 
       expect(resolvedKey).toBe("partner_key_for_payment")
       expect(resolvedSalt).toBe("partner_salt_for_payment")
@@ -330,8 +334,7 @@ setupSharedTestSuite(() => {
       expect(activeConfigs.length).toBe(0)
     })
 
-    it("should support multiple providers per partner", async () => {
-      // Add PayU config
+    it("a pasted Stripe key is refused; PayU stays the only own-account config (#2717)", async () => {
       await api.post(
         "/partners/payment-config",
         {
@@ -345,35 +348,26 @@ setupSharedTestSuite(() => {
         { headers: partnerHeaders }
       )
 
-      // Add Stripe config
-      await api.post(
-        "/partners/payment-config",
-        {
-          provider_id: "pp_stripe_stripe",
-          credentials: {
-            api_key: "sk_test_stripe_key_123",
+      // Stripe connects through Stripe Connect; a pasted secret key was never
+      // used by checkout and is now refused.
+      const stripe = await api
+        .post(
+          "/partners/payment-config",
+          {
+            provider_id: "pp_stripe_stripe",
+            credentials: { api_key: "sk_test_stripe_key_123" },
           },
-        },
-        { headers: partnerHeaders }
-      )
+          { headers: partnerHeaders }
+        )
+        .catch((e) => e.response)
+      expect(stripe.status).toBe(400)
 
-      // Both should exist
       const list = await api.get("/partners/payment-config", {
         headers: partnerHeaders,
       })
-      expect(list.data.payment_configs.length).toBe(2)
-
-      const providerIds = list.data.payment_configs.map((c: any) => c.provider_id)
-      expect(providerIds).toContain("pp_payu_payu")
-      expect(providerIds).toContain("pp_stripe_stripe")
-
-      // Verify via service directly
-      const container = getContainer()
-      const configService = container.resolve("partner_payment_config") as any
-      const allConfigs = await configService.listPartnerPaymentConfigs({
-        partner_id: partnerId,
-      })
-      expect(allConfigs.length).toBe(2)
+      expect(list.data.payment_configs.map((c: any) => c.provider_id)).toEqual([
+        "pp_payu_payu",
+      ])
     })
 
     it("should update partner credentials without creating duplicate", async () => {
@@ -414,7 +408,8 @@ setupSharedTestSuite(() => {
       })
       expect(configs.length).toBe(1)
       expect(configs[0].credentials.merchant_key).toBe("new_key")
-      expect(configs[0].credentials.merchant_salt).toBe("new_salt")
+      expect(configs[0].credentials.merchant_salt).toBeUndefined()
+      expect(readPayuSalt(configs[0].credentials)).toBe("new_salt")
       expect(configs[0].credentials.mode).toBe("live")
     })
   })
