@@ -55,8 +55,6 @@ apps/**/.yarn/*
 apps/**/.turbo/
 
 # Docusaurus
-apps/docs/.docusaurus/
-apps/docs/build/
 
 .vscode/
 
