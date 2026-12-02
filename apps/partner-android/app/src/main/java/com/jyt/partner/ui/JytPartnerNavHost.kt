@@ -64,6 +64,7 @@ import com.jyt.partner.push.PushManager
 /** Top-level routes — login vs the tabbed partner area, plus detail pushes. */
 object Routes {
     const val LOGIN = "login"
+    const val SIGNUP = "signup"
     const val MAIN = "main"
     const val ORDER = "order/{orderId}"
     const val RUN = "run/{runId}"
@@ -127,10 +128,19 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                     startDestination = if (startSignedIn) Routes.MAIN else Routes.LOGIN,
                 ) {
                     composable(Routes.LOGIN) {
-                        LoginScreen(auth = auth)
+                        LoginScreen(
+                            auth = auth,
+                            onCreateAccount = { navController.navigate(Routes.SIGNUP) },
+                        )
+                    }
+                    composable(Routes.SIGNUP) {
+                        SignUpScreen(auth = auth, onBack = { navController.popBackStack() })
                     }
                     composable(Routes.MAIN) {
-                        MainScaffold(auth = auth, navController = navController)
+                        // #2717 — first-run onboarding before the tabs.
+                        OnboardingGate(auth = auth) {
+                            MainScaffold(auth = auth, navController = navController)
+                        }
                     }
                     composable(Routes.ORDER) { entry ->
                         val orderId = entry.arguments?.getString("orderId").orEmpty()

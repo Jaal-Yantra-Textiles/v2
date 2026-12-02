@@ -55,7 +55,7 @@ import com.jyt.partner.R
 
 /** Sign-in — the LoginView counterpart. */
 @Composable
-fun LoginScreen(auth: AuthViewModel) {
+fun LoginScreen(auth: AuthViewModel, onCreateAccount: () -> Unit = {}) {
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     // Phone number + PIN (#2320).
@@ -207,6 +207,13 @@ fun LoginScreen(auth: AuthViewModel) {
                     } else {
                         Text(text = "Sign in")
                     }
+                }
+                // #2717 — new partners sign up in the app.
+                JytTextButton(onClick = {
+                    auth.loginError.value = null
+                    onCreateAccount()
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Text("New to Luna? Create an account", color = JytTheme.colors.fgSubtle)
                 }
                 if (usePhone) {
                     Text(

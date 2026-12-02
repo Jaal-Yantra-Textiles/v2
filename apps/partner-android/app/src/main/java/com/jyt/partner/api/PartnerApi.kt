@@ -33,6 +33,14 @@ import com.jyt.partner.models.PartnerInventoryOrder
 import com.jyt.partner.models.PartnerInventoryOrderDetailResponse
 import com.jyt.partner.models.PartnerInventoryOrderListResponse
 import com.jyt.partner.models.PartnerMe
+import com.jyt.partner.models.CreatePartnerBody
+import com.jyt.partner.models.CreateStoreBody
+import com.jyt.partner.models.EssentialsBody
+import com.jyt.partner.models.PartnerDetails
+import com.jyt.partner.models.PartnerDetailsResponse
+import com.jyt.partner.models.PartnerStoresResponse
+import com.jyt.partner.models.VerificationRequestBody
+import com.jyt.partner.models.WorkspaceChoice
 import com.jyt.partner.models.PartnerOrder
 import com.jyt.partner.models.PartnerOrderDetailResponse
 import com.jyt.partner.models.PartnerOrderListResponse
@@ -212,6 +220,141 @@ class PartnerApi private constructor(
     }
 
     suspend fun me(): PartnerMe = get("partners/me")
+
+    // ── Sign-up + onboarding (#2717) ────────────────────────────────────
+
+    /** What a new account needs next: verify the email, or it is signed in. */
+    data class SignUpOutcome(val verificationRequired: Boolean)
+
+    /**
+     * Create a partner account — partner-ui's useRegisterPartner, in order:
+     * 1. POST /auth/partner/emailpass/register (the login identity)
+     * 2. POST /auth/partner/emailpass for a token with no partner yet
+     * 3. POST /partners with that token (handle derived server-side)
+     * 4. email verification on → request the code; else log in for real.
+     * The interim token is never stored: it carries no partner.
+     */
+    suspend fun signUp(
+        email: String,
+        password: String,
+        businessName: String,
+        firstName: String?,
+        lastName: String?,
+    ): SignUpOutcome {
+        val creds = json.encodeToString(LoginBody.serializer(), LoginBody(email, password))
+        try {
+            postObjectWith(null, "auth/partner/emailpass/register", creds)
+        } catch (e: PartnerException.Http) {
+            // A retry after a half-finished sign-up: the login exists already.
+            // Carry on — the login below checks the password.
+            if (!e.serverMessage.contains("already exists", ignoreCase = true)) throw e
+        }
+
+        val login = postObjectWith(null, "auth/partner/emailpass", creds)
+        val interim = login["token"] as? String ?: login["access_token"] as? String
+            ?: throw PartnerException.InvalidResponse
+        val verificationRequired = login["verification_required"] as? Boolean == true
+
+        try {
+            postObjectWith(
+                interim,
+                "partners",
+                json.encodeToString(
+                    CreatePartnerBody.serializer(),
+                    CreatePartnerBody(
+                        name = businessName,
+                        admin = CreatePartnerBody.Admin(email, firstName, lastName),
+                    ),
+                ),
+            )
+        } catch (e: PartnerException.Http) {
+            // This login already has a partner (an earlier attempt got this far).
+            if (!e.serverMessage.contains("already authenticated as a partner", ignoreCase = true)) throw e
+        }
+
+        if (verificationRequired) {
+            // Non-fatal: the "check your email" screen has a resend.
+            runCatching { requestVerification(interim, email) }
+            return SignUpOutcome(verificationRequired = true)
+        }
+        // No verification gate: the next login's token carries the partner.
+        login(email, password)
+        return SignUpOutcome(verificationRequired = false)
+    }
+
+    /** Resend the verification email: log in for a fresh interim token
+     *  (the login itself answers verification_required), then ask for a code.
+     *  Returns false when the email is already verified. */
+    suspend fun resendVerification(email: String, password: String): Boolean {
+        val creds = json.encodeToString(LoginBody.serializer(), LoginBody(email, password))
+        val login = postObjectWith(null, "auth/partner/emailpass", creds)
+        if (login["verification_required"] as? Boolean != true) return false
+        val interim = login["token"] as? String ?: throw PartnerException.InvalidResponse
+        requestVerification(interim, email)
+        return true
+    }
+
+    private suspend fun requestVerification(token: String, email: String) {
+        postObjectWith(
+            token,
+            "auth/verification/request",
+            json.encodeToString(VerificationRequestBody.serializer(), VerificationRequestBody(email)),
+        )
+    }
+
+    suspend fun partnerDetails(): PartnerDetails =
+        get<PartnerDetailsResponse>("partners/details").partner
+
+    suspend fun partnerStores(): List<PartnerStoresResponse.StoreSummary> =
+        get<PartnerStoresResponse>("partners/stores").stores
+
+    /** The essentials step: who you are + your business name, and the flag
+     *  that ends onboarding. Metadata merges server-side. */
+    suspend fun saveEssentials(choice: WorkspaceChoice, businessName: String) {
+        val body = EssentialsBody(
+            workspaceType = choice.value,
+            name = businessName,
+            metadata = mapOf(
+                "business_name" to JsonPrimitive(businessName),
+                "onboarding_essentials_done" to JsonPrimitive(true),
+            ),
+        )
+        val request = baseRequest("partners/update")
+            .put(
+                json.encodeToString(EssentialsBody.serializer(), body)
+                    .toRequestBody("application/json".toMediaType())
+            ).build()
+        execute(request)
+    }
+
+    suspend fun createStore(body: CreateStoreBody) {
+        post("partners/stores", json.encodeToString(CreateStoreBody.serializer(), body))
+    }
+
+    /** POST with an explicit token (or none) instead of the stored session —
+     *  sign-up's interim token must never become the session, and a 401
+     *  here is an answer, not an expired session. */
+    private suspend fun postObjectWith(
+        token: String?,
+        path: String,
+        body: String,
+    ): Map<String, Any?> {
+        val builder = Request.Builder().url(url(path))
+            .post(body.toRequestBody("application/json".toMediaType()))
+        token?.let { builder.header("Authorization", "Bearer $it") }
+        val data = execute(builder.build(), retryOn401 = false)
+        val obj = runCatching { Json.parseToJsonElement(String(data)) }.getOrNull() as? JsonObject
+            ?: return emptyMap()
+        return obj.mapValues { (_, v) ->
+            (v as? JsonPrimitive)?.let { p ->
+                when {
+                    p.isString -> p.content
+                    p.booleanOrNull != null -> p.booleanOrNull
+                    else -> null
+                }
+            }
+        }
+    }
 
     // ── Session refresh ─────────────────────────────────────────────────
 
