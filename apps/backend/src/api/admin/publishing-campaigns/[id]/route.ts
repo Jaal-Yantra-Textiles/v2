@@ -218,6 +218,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     failed: items.filter((i: any) => i.status === "failed").length,
     pending: items.filter((i: any) => i.status === "pending").length,
     skipped: items.filter((i: any) => i.status === "skipped").length,
+    removed: items.filter((i: any) => i.status === "removed").length,
   }
   
   // Find next scheduled item

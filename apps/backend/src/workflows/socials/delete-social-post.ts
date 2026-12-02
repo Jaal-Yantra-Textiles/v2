@@ -6,9 +6,12 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { SOCIALS_MODULE } from "../../modules/socials";
 import SocialPostService from "../../modules/socials/service";
+import { markCampaignItemsRemovedForPost } from "../../modules/socials/lib/campaign-item-removal";
 
 export type DeleteSocialPostStepInput = {
   id: string;
+  /** Why it went (e.g. taken down on the model's request). Kept on the campaign item. */
+  reason?: string | null;
 };
 
 export const deleteSocialPostStep = createStep(
@@ -19,7 +22,14 @@ export const deleteSocialPostStep = createStep(
 
     await service.deleteSocialPosts(input.id);
 
-    return new StepResponse({ success: true }, original);
+    // The campaign that published it must not keep reading "published" (2026-12-02).
+    const campaign_items = await markCampaignItemsRemovedForPost(
+      service as any,
+      input.id,
+      input.reason
+    );
+
+    return new StepResponse({ success: true, campaign_items }, original);
   },
   async (original: any, { container }) => {
     const service: SocialPostService = container.resolve(SOCIALS_MODULE);
