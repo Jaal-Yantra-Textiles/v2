@@ -18,7 +18,7 @@ const fakeSocials = (campaigns: any[]) => {
   } as any
 }
 
-const campaign = () => ({
+const campaign = (): { id: string; items: any[] } => ({
   id: "camp_1",
   items: [
     { position: 0, status: "published", social_post_id: "post_a" },
