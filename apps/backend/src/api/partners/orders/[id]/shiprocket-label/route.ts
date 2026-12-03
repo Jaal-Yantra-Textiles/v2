@@ -7,6 +7,7 @@ import {
 } from "../../../helpers"
 import { ensureOrderFulfillment } from "../../../../../workflows/orders/fulfillment-context"
 import { createShiprocketShipmentForFulfillment } from "../../../../../workflows/orders/shiprocket-shipment"
+import { orderShipFrom } from "../../../../../lib/dropship-order"
 
 /**
  * POST /partners/orders/:id/shiprocket-label
@@ -63,16 +64,17 @@ export const POST = async (
   const dimensionsCm =
     length && width && height ? { length, width, height } : undefined
 
-  const { partner, locationId } = await resolvePartnerShipFromLocation(
+  const { partner, locationId: ownLocationId } = await resolvePartnerShipFromLocation(
     req.auth_context,
     req.scope
   )
-  if (!locationId) {
-    throw new MedusaError(
-      MedusaError.Types.INVALID_DATA,
-      "No stock location is linked to your sales channel to ship from. Add a location (with phone + pincode) to your store before generating a label."
-    )
+  // #2745: a drop-shipped order books its label from the supplier's point,
+  // and an existing fulfilment always decides (it holds the stock move).
+  const shipFrom = await orderShipFrom(req.scope, orderId, ownLocationId)
+  if ("error" in shipFrom) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, shipFrom.error)
   }
+  const locationId = shipFrom.location_id
 
   const fulfillmentId = await ensureOrderFulfillment(req.scope, orderId, {
     locationId,
