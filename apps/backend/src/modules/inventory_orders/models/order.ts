@@ -2,6 +2,7 @@ import { model } from "@medusajs/framework/utils";
 import OrderLine from "./orderline";
 import OrderCharge from "./order-charge";
 import OrderChange from "./order-change";
+import PurchaseBill from "./purchase-bill";
 
 const InventoryOrder = model.define("inventory_orders", {
   id: model.id({prefix: 'inv_order'}).primaryKey(),
@@ -82,6 +83,11 @@ const InventoryOrder = model.define("inventory_orders", {
    * send must match this.
    */
   supplier_partner_id: model.text().nullable(),
+  /**
+   * #2732 S1b — the bill the producer pays this purchase on. Null for every
+   * order we buy, and for a purchase not yet put on a bill.
+   */
+  bill: model.belongsTo(() => PurchaseBill, { mappedBy: "orders" }).nullable(),
 }).cascades({
   delete: ['orderlines']
 });

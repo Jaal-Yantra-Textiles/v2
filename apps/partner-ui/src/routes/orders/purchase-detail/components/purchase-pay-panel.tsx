@@ -1,0 +1,131 @@
+import { Badge, Button, Text, toast } from "@medusajs/ui"
+import { useState } from "react"
+
+import {
+  Purchase,
+  PurchaseBill,
+  useCreatePurchaseBill,
+  usePayPurchaseBill,
+  usePurchaseBill,
+} from "../../../../hooks/api/partner-purchases"
+import { formatMoney } from "../../common/purchase-format"
+
+/**
+ * #2732 S1b — pay for a purchase through JYT.
+ *
+ * Before a bill exists: choose full or a 50% deposit, which creates the bill
+ * and opens PayU. After: what has been paid and what is due now. The order
+ * goes to the supplier once PayU confirms the payment — not when the button is
+ * pressed — so the panel says "we'll send it once your payment is confirmed".
+ */
+const openLink = (bill: PurchaseBill) => {
+  if (bill.pay_link) {
+    window.open(bill.pay_link, "_blank", "noopener,noreferrer")
+    return true
+  }
+  toast.error(bill.pay_link_reason ?? "We could not create the payment link. Please try again.")
+  return false
+}
+
+const stepLabel = (kind: string) => (kind === "deposit" ? "deposit" : kind === "balance" ? "balance" : "full amount")
+
+export const PurchasePayPanel = ({ purchase }: { purchase: Purchase }) => {
+  if (purchase.status === "Cancelled") return null
+  return purchase.bill ? (
+    <BillPanel billId={purchase.bill.id} sent={purchase.sent_to_supplier} />
+  ) : purchase.status === "Pending" ? (
+    <StartPayment purchase={purchase} />
+  ) : null
+}
+
+const StartPayment = ({ purchase }: { purchase: Purchase }) => {
+  const [mode, setMode] = useState<"full" | "deposit">("full")
+  const { mutateAsync, isPending } = useCreatePurchaseBill()
+  const deposit = Math.max(1, Math.round(Math.round(purchase.total_price) / 2))
+  const due = mode === "full" ? Math.round(purchase.total_price) : deposit
+
+  const pay = async () => {
+    await mutateAsync(
+      { purchase_ids: [purchase.id], payment_mode: mode },
+      { onSuccess: ({ bill }) => openLink(bill), onError: (e) => toast.error(e.message) }
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-y-3 bg-ui-bg-subtle px-6 py-4">
+      <div>
+        <Text size="small" weight="plus">Pay through JYT</Text>
+        <Text size="small" className="text-ui-fg-subtle">
+          We hold your payment and pay the supplier after the materials arrive and pass our quality check. The order is
+          sent to the supplier once your payment is confirmed.
+        </Text>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {(["full", "deposit"] as const).map((m) => (
+          <Button
+            key={m}
+            size="small"
+            variant={mode === m ? "primary" : "secondary"}
+            onClick={() => setMode(m)}
+            type="button"
+          >
+            {m === "full"
+              ? `Pay in full · ${formatMoney(Math.round(purchase.total_price), purchase.currency_code)}`
+              : `50% deposit · ${formatMoney(deposit, purchase.currency_code)}`}
+          </Button>
+        ))}
+      </div>
+      <div>
+        <Button size="small" isLoading={isPending} onClick={pay}>
+          Pay {formatMoney(due, purchase.currency_code)}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
+  const { bill, isPending } = usePurchaseBill(billId)
+  const { mutateAsync, isPending: isPaying } = usePayPurchaseBill(billId)
+  if (isPending || !bill) return null
+
+  const pay = async () => {
+    // An open link for the right amount is reused; otherwise /pay mints one.
+    if (bill.pay_link && bill.due_now) {
+      openLink(bill)
+      return
+    }
+    await mutateAsync(undefined, { onSuccess: ({ bill: b }) => openLink(b), onError: (e) => toast.error(e.message) })
+  }
+
+  return (
+    <div className="flex flex-col gap-y-3 bg-ui-bg-subtle px-6 py-4">
+      <div className="flex items-center gap-x-2">
+        <Text size="small" weight="plus">Payment</Text>
+        {bill.status === "paid" ? (
+          <Badge color="green" size="2xsmall">Paid</Badge>
+        ) : bill.status === "deposit_paid" ? (
+          <Badge color="orange" size="2xsmall">Deposit paid</Badge>
+        ) : (
+          <Badge color="grey" size="2xsmall">Waiting for payment</Badge>
+        )}
+      </div>
+      <Text size="small" className="text-ui-fg-subtle">
+        Paid {formatMoney(bill.paid, bill.currency_code)} of {formatMoney(bill.total, bill.currency_code)}
+        {bill.orders.length > 1 ? ` · this bill covers ${bill.orders.length} purchases` : ""}.
+        {bill.status === "awaiting_payment"
+          ? " The order goes to the supplier once your payment is confirmed."
+          : sent
+            ? " The supplier has your order."
+            : " We have your payment and are sending the order to the supplier."}
+      </Text>
+      {bill.due_now && (
+        <div>
+          <Button size="small" isLoading={isPaying} onClick={pay}>
+            Pay {stepLabel(bill.due_now.kind)} · {formatMoney(bill.due_now.amount, bill.currency_code)}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}

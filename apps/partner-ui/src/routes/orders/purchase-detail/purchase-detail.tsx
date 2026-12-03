@@ -5,10 +5,11 @@ import { SingleColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
 import { usePartnerPurchase } from "../../../hooks/api/partner-purchases"
 import { formatMoney, formatQty, purchaseStatusBadge } from "../common/purchase-format"
+import { PurchasePayPanel } from "./components/purchase-pay-panel"
 
 /**
  * One purchase (#2732): what was ordered, at what price, and how much has
- * arrived. Paying for it (which sends it to the supplier) arrives with S1b.
+ * arrived, and paying for it through JYT (#2732 S1b).
  */
 export const PurchaseDetail = () => {
   const { getWidgets } = useExtension()
@@ -47,14 +48,7 @@ export const PurchaseDetail = () => {
               <Text size="large" weight="plus">{formatMoney(purchase.total_price, purchase.currency_code)}</Text>
             </div>
 
-            {purchase.status === "Pending" && (
-              <div className="bg-ui-bg-subtle px-6 py-4">
-                <Text size="small" weight="plus">Waiting for payment</Text>
-                <Text size="small" className="text-ui-fg-subtle">
-                  This order has not been sent to the supplier yet. Once you pay through JYT, it goes to them.
-                </Text>
-              </div>
-            )}
+            <PurchasePayPanel purchase={purchase} />
 
             <div className="px-6 py-4">
               <div className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-6 gap-y-1">

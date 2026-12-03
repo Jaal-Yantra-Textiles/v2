@@ -42,6 +42,10 @@ export type Purchase = {
   expected_delivery_date: string | null
   created_at: string
   notes: string | null
+  /** #2732 S1b — the bill this purchase is paid on, once one exists. */
+  bill: { id: string; status: string } | null
+  /** True only once the order has actually reached the supplier (not merely paid). */
+  sent_to_supplier: boolean
   supplier: { id: string; name: string | null } | null
   lines: PurchaseLine[]
 }
@@ -153,3 +157,68 @@ export const useCreatePartnerPurchase = (
     ...options,
   })
 }
+
+/** #2732 S1b — a bill groups purchases; the producer pays the bill once through JYT. */
+export const purchaseBillsQueryKeys = queryKeysFactory("partner-purchase-bills" as const)
+
+export type PurchaseBill = {
+  id: string
+  status: "awaiting_payment" | "deposit_paid" | "paid" | "cancelled"
+  currency_code: string
+  total: number
+  payment_mode: "full" | "deposit"
+  deposit_pct: number | null
+  paid: number
+  due_now: { kind: "full" | "deposit" | "balance"; amount: number } | null
+  pay_link: string | null
+  pay_link_reason: string | null
+  orders: { id: string; status: string; total_price: number; supplier: { id: string; name: string | null } | null }[]
+  payments: { id: string; kind: string; amount: number; status: string; paid_at: string | null }[]
+  created_at: string
+}
+
+export const usePurchaseBill = (id: string | undefined, options?: QOpts<{ bill: PurchaseBill }>) => {
+  const { data, ...rest } = useQuery({
+    queryKey: purchaseBillsQueryKeys.detail(id ?? ""),
+    queryFn: async () => sdk.client.fetch<{ bill: PurchaseBill }>(`/partners/purchase-bills/${id}`, { method: "GET" }),
+    enabled: !!id,
+    ...options,
+  })
+  return { ...rest, bill: data?.bill }
+}
+
+const invalidateBillAndPurchases = () => {
+  queryClient.invalidateQueries({ queryKey: purchaseBillsQueryKeys.all })
+  queryClient.invalidateQueries({ queryKey: partnerPurchasesQueryKeys.all })
+}
+
+export const useCreatePurchaseBill = (
+  options?: UseMutationOptions<
+    { bill: PurchaseBill },
+    FetchError,
+    { purchase_ids: string[]; payment_mode: "full" | "deposit"; deposit_pct?: number }
+  >
+) =>
+  useMutation({
+    mutationFn: async (payload) =>
+      sdk.client.fetch<{ bill: PurchaseBill }>(`/partners/purchase-bills`, { method: "POST", body: payload }),
+    onSuccess: (data, variables, onMutateResult, context) => {
+      invalidateBillAndPurchases()
+      options?.onSuccess?.(data, variables, onMutateResult, context)
+    },
+    ...options,
+  })
+
+export const usePayPurchaseBill = (
+  billId: string,
+  options?: UseMutationOptions<{ bill: PurchaseBill }, FetchError, void>
+) =>
+  useMutation({
+    mutationFn: async () =>
+      sdk.client.fetch<{ bill: PurchaseBill }>(`/partners/purchase-bills/${billId}/pay`, { method: "POST" }),
+    onSuccess: (data, variables, onMutateResult, context) => {
+      invalidateBillAndPurchases()
+      options?.onSuccess?.(data, variables, onMutateResult, context)
+    },
+    ...options,
+  })

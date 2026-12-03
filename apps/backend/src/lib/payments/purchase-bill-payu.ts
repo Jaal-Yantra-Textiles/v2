@@ -1,0 +1,215 @@
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+
+import { createPayuLink } from "../../api/admin/lib/create-payu-link"
+import { verifyPayuTransaction, type VerifyResult } from "../../api/store/payu/lib/verify-payment"
+import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
+import { sendInventoryOrderToPartnerWorkflow } from "../../workflows/inventory_orders/send-to-partner"
+import { verifyBalanceLinkViaOneApi } from "./payu-balance"
+
+/**
+ * #2732 S1b — a producer pays a purchase bill over PayU.
+ *
+ * The link carries `pbill:<payment id>` in `udf1` (a cart link carries the cart
+ * id, a balance link `balance:<schedule id>`), and the shared link webhook
+ * branches on the prefix.
+ *
+ * 🔴 The webhook is never trusted on its own. The transaction is re-verified
+ * with PayU (classic verify_payment, then the link's own transactions by
+ * invoice) for at least the amount asked, exactly as the balance rail does.
+ * Only then is the payment recorded and the bill's orders sent to suppliers.
+ */
+export const PURCHASE_BILL_LINK_PREFIX = "pbill:"
+
+export const purchaseBillLinkRef = (paymentId: string) => `${PURCHASE_BILL_LINK_PREFIX}${paymentId}`
+
+/** The payment id a webhook's `udf1` points at, or null when it is not a purchase-bill link. */
+export const billPaymentIdFromLinkRef = (udf1: unknown): string | null => {
+  const s = String(udf1 ?? "")
+  if (!s.startsWith(PURCHASE_BILL_LINK_PREFIX)) return null
+  const id = s.slice(PURCHASE_BILL_LINK_PREFIX.length).trim()
+  return id || null
+}
+
+/** Never throws: a missing link is a returned reason, and the payment row still exists. */
+export async function createPurchaseBillPayuLink(
+  container: any,
+  input: { payment_id: string; bill_id: string; buyer_partner_id: string; amount: number; kind: string }
+): Promise<{ url: string | null; invoice_number: string | null; reason: string | null }> {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  let customer: { name?: string; email?: string; mobileNumber?: string } | undefined
+  try {
+    const { data } = await query.graph({
+      entity: "partners",
+      fields: ["id", "name", "admins.email", "admins.phone"],
+      filters: { id: input.buyer_partner_id },
+    })
+    const p = data?.[0]
+    const admin = (p?.admins ?? [])[0]
+    customer = { name: p?.name || undefined, email: admin?.email || undefined, mobileNumber: admin?.phone || undefined }
+  } catch {
+    /* a link without customer details is still a link */
+  }
+  const label = input.kind === "deposit" ? "Deposit" : input.kind === "balance" ? "Balance" : "Payment"
+  const created = await createPayuLink(
+    {
+      amount: input.amount,
+      description: `${label} for materials (bill ${input.bill_id})`,
+      customer,
+      reference: purchaseBillLinkRef(input.payment_id),
+    },
+    logger
+  )
+  if (!created.payment_link) {
+    logger?.warn?.(`[purchase-bill] PayU link not created for payment=${input.payment_id}: ${created.error ?? "no link"}`)
+    return {
+      url: null,
+      invoice_number: null,
+      reason: "We could not create the payment link just now. Please try again in a minute or contact JYT.",
+    }
+  }
+  return { url: created.payment_link, invoice_number: created.invoice_number, reason: null }
+}
+
+/**
+ * Money is in and something did not follow: say so where a human looks (the
+ * admin feed), not only in a log line nobody reads. Never throws.
+ */
+async function alertAdmin(container: any, title: string, description: string) {
+  try {
+    const notifications: any = container.resolve(Modules.NOTIFICATION)
+    await notifications.createNotifications([
+      { to: "", channel: "feed", template: "admin-ui", data: { title, description } },
+    ])
+  } catch (e: any) {
+    container.resolve(ContainerRegistrationKeys.LOGGER)?.warn?.(`[purchase-bill] admin feed post failed: ${e?.message ?? e}`)
+  }
+}
+
+export type SettleDeps = {
+  verifyTransaction?: (txnid: string, minAmount?: number) => Promise<VerifyResult | null>
+  verifyInvoice?: (invoice: string, minAmount?: number) => Promise<{ paid: boolean } | null>
+}
+
+export type SettleResult = {
+  settled: boolean
+  payment_id: string
+  bill_id: string | null
+  reason: string
+  sent_order_ids: string[]
+}
+
+/**
+ * Send every order on the bill that has not gone to its supplier yet. Each
+ * order on its own: one failure must not hold back the others, and the money
+ * is already real. A repeat run sends nothing twice — send-to-partner refuses
+ * an order that is no longer Pending or already claimed.
+ */
+export async function sendBillOrdersToSuppliers(container: any, billId: string): Promise<string[]> {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "inventory_orders",
+    fields: ["id", "status", "supplier_partner_id", "partner_assignment_id", "metadata", "partner.id"],
+    filters: { bill_id: billId },
+  })
+  const sent: string[] = []
+  for (const o of data ?? []) {
+    const linked = Array.isArray(o.partner) ? o.partner.length > 0 : !!o.partner
+    if (o.status !== "Pending" || linked || o.partner_assignment_id || !o.supplier_partner_id) continue
+    try {
+      await sendInventoryOrderToPartnerWorkflow(container).run({
+        input: {
+          inventoryOrderId: o.id,
+          partnerId: o.supplier_partner_id,
+          notes: o.metadata?.buyer_notes ?? undefined,
+        },
+      })
+      sent.push(o.id)
+    } catch (e: any) {
+      logger?.error?.(`[purchase-bill] bill=${billId} paid but order=${o.id} could not be sent: ${e?.message ?? e}`)
+      await alertAdmin(
+        container,
+        "Paid purchase not sent to supplier",
+        `Bill ${billId} is paid but order ${o.id} could not be sent to its supplier: ${e?.message ?? e}. Send it from the admin (send to partner), or a repeat PayU webhook will retry.`
+      )
+    }
+  }
+  return sent
+}
+
+export async function settlePurchaseBillPayment(
+  container: any,
+  paymentId: string,
+  payload: Record<string, any>,
+  deps: SettleDeps = {}
+): Promise<SettleResult> {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+  const txnid = String(payload.txnid || "")
+
+  const payment = await svc.retrievePurchaseBillPayment(paymentId).catch(() => null)
+  if (!payment) {
+    return { settled: false, payment_id: paymentId, bill_id: null, reason: "payment_not_found", sent_order_ids: [] }
+  }
+  const billId: string = payment.bill_id
+
+  if (payment.status === "paid") {
+    // PayU sends the webhook twice. Recording again would double the money;
+    // re-trying the send is harmless and heals an order whose first send failed.
+    const sent = await sendBillOrdersToSuppliers(container, billId)
+    return { settled: true, payment_id: paymentId, bill_id: billId, reason: "already_paid", sent_order_ids: sent }
+  }
+  if (payment.status === "cancelled") {
+    logger?.warn?.(`[purchase-bill] PayU webhook for CANCELLED payment=${paymentId} (txn ${txnid}) — needs a look`)
+    await alertAdmin(
+      container,
+      "PayU payment on a replaced purchase link",
+      `A PayU webhook arrived for payment ${paymentId} (txn ${txnid}) on bill ${billId}, but that link had been replaced. If PayU took the money, record it on the bill by hand.`
+    )
+    return { settled: false, payment_id: paymentId, bill_id: billId, reason: "payment_cancelled", sent_order_ids: [] }
+  }
+
+  const expected = Number(payment.amount)
+  const verify =
+    deps.verifyTransaction ??
+    (async (id: string, min?: number) => {
+      const key = process.env.PAYU_MERCHANT_KEY
+      const salt = process.env.PAYU_MERCHANT_SALT
+      if (!key || !salt || !id) return null
+      return verifyPayuTransaction({ key, salt, mode: process.env.PAYU_MODE, txnid: id, minAmount: min })
+    })
+
+  let paid = false
+  try {
+    const v = await verify(txnid, expected)
+    paid = !!v?.paid
+  } catch (e: any) {
+    logger?.warn?.(`[purchase-bill] PayU verify error for txn ${txnid}: ${e?.message ?? e}`)
+  }
+  if (!paid && payment.payu_invoice) {
+    try {
+      const byInvoice = await (deps.verifyInvoice ?? verifyBalanceLinkViaOneApi)(String(payment.payu_invoice), expected)
+      paid = !!byInvoice?.paid
+    } catch (e: any) {
+      logger?.warn?.(`[purchase-bill] PayU OneAPI check error for invoice ${payment.payu_invoice}: ${e?.message ?? e}`)
+    }
+  }
+  if (!paid) {
+    return { settled: false, payment_id: paymentId, bill_id: billId, reason: "not_verified", sent_order_ids: [] }
+  }
+
+  await svc.updatePurchaseBillPayments({
+    id: paymentId,
+    status: "paid",
+    payu_txnid: txnid || null,
+    paid_at: new Date(),
+  })
+  const bill = await svc.retrievePurchaseBill(billId, { relations: ["payments"] })
+  await svc.updatePurchaseBills({ id: billId, status: nextBillStatus(bill, bill.payments ?? []) })
+  logger?.info?.(`[purchase-bill] payment=${paymentId} bill=${billId} PAID over PayU — txn ${txnid}, ${expected}`)
+
+  const sent = await sendBillOrdersToSuppliers(container, billId)
+  return { settled: true, payment_id: paymentId, bill_id: billId, reason: "paid", sent_order_ids: sent }
+}

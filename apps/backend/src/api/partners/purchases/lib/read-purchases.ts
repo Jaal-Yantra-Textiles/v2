@@ -16,6 +16,10 @@ const PURCHASE_FIELDS = [
   "metadata",
   "buyer_partner_id",
   "supplier_partner_id",
+  "bill.id",
+  "bill.status",
+  // Sent = the supplier link exists (written only by send-to-partner).
+  "partner.id",
   "orderlines.id",
   "orderlines.quantity",
   "orderlines.price",
@@ -37,6 +41,8 @@ function shape(o: any, supplierNames: Map<string, string>) {
     expected_delivery_date: o.expected_delivery_date,
     created_at: o.created_at,
     notes: o.metadata?.buyer_notes ?? null,
+    bill: o.bill?.id ? { id: o.bill.id, status: o.bill.status } : null,
+    sent_to_supplier: Array.isArray(o.partner) ? o.partner.length > 0 : !!o.partner?.id,
     supplier: o.supplier_partner_id
       ? { id: o.supplier_partner_id, name: supplierNames.get(o.supplier_partner_id) ?? null }
       : null,
