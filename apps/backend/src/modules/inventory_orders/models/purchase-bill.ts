@@ -1,6 +1,7 @@
 import { model } from "@medusajs/framework/utils";
 import InventoryOrder from "./order";
 import PurchaseBillPayment from "./purchase-bill-payment";
+import PurchaseBillAdjustment from "./purchase-bill-adjustment";
 
 /**
  * #2732 S1b — what a producer partner pays US for one or more purchases.
@@ -36,6 +37,8 @@ const PurchaseBill = model.define("inventory_purchase_bill", {
     .default("awaiting_payment"),
   orders: model.hasMany(() => InventoryOrder, { mappedBy: "bill" }),
   payments: model.hasMany(() => PurchaseBillPayment, { mappedBy: "bill" }),
+  /** #2732 S1c-b — credits (lower what is owed) and refunds (money sent back). */
+  adjustments: model.hasMany(() => PurchaseBillAdjustment, { mappedBy: "bill" }),
   metadata: model.json().nullable(),
 });
 

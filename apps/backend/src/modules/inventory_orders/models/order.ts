@@ -94,6 +94,12 @@ const InventoryOrder = model.define("inventory_orders", {
    * order we buy, and for a purchase not yet put on a bill.
    */
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "orders" }).nullable(),
+  /**
+   * #2732 S1c-b — set on a replacement: the purchase that failed our quality
+   * check and that this one replaces (same bill, same money, another supplier).
+   * Following it back gives the try number; we stop after two.
+   */
+  replaces_order_id: model.text().nullable(),
 }).cascades({
   delete: ['orderlines']
 });

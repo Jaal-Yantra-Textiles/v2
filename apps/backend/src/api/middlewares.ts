@@ -213,6 +213,9 @@ import { partnerReceiveIncomingSchema } from "./partners/incoming-deliveries/val
 import { partnerCreatePurchaseSchema, partnerListPurchasesQuerySchema } from "./partners/purchases/validators";
 import { partnerCreatePurchaseBillSchema } from "./partners/purchase-bills/validators";
 import { recordQualityCheckSchema } from "./admin/inventory-orders/[id]/quality-checks/validators";
+import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/replacements/validators";
+import { returnPurchaseMoneySchema } from "./admin/inventory-orders/[id]/return-to-producer/validators";
+import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
 import { AdminGetPartnersParamsSchema } from "./admin/persons/partner/validators";
 import { createInventoryOrdersSchema, listInventoryOrdersQuerySchema, ReadSingleInventoryOrderQuerySchema, updateInventoryOrdersSchema, updateInventoryOrderLinesSchema, createInventoryOrderChargeSchema, updateInventoryOrderChargeSchema, assignInventoryOrderPartnerSchema, rejectInventoryOrderChangeSchema, reviseProposedNewLineSchema } from "./admin/inventory-orders/validators";
@@ -5147,6 +5150,22 @@ export default defineMiddlewares({
       matcher: "/admin/inventory-orders/:id/quality-checks",
       method: 'POST',
       middlewares: [validateAndTransformBody(wrapSchema(recordQualityCheckSchema))],
+    },
+    // #2732 S1c-b — replace a failed producer purchase, or return its money.
+    {
+      matcher: "/admin/inventory-orders/:id/replacements",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(replaceProducerPurchaseSchema))],
+    },
+    {
+      matcher: "/admin/inventory-orders/:id/return-to-producer",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(returnPurchaseMoneySchema))],
+    },
+    {
+      matcher: "/admin/purchase-bills/:id/refunds",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(recordBillRefundSchema))],
     },
     // #2289 S3 — close a short delivery with what was done about it.
     {

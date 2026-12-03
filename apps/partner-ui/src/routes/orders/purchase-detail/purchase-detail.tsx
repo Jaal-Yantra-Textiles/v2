@@ -1,5 +1,5 @@
 import { Badge, Container, Heading, Text } from "@medusajs/ui"
-import { useParams } from "react-router-dom"
+import { Link, useParams } from "react-router-dom"
 
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
@@ -91,11 +91,14 @@ export const PurchaseDetail = () => {
 /**
  * #2732 S1c — JYT's quality check on the goods. Shown once the goods are in:
  * "we're checking" until a decision, then the result, our note and photos.
+ * S1c-b: links a failed purchase to its replacement, and back.
  */
 const QualityCheckPanel = ({ purchase }: { purchase: Purchase }) => {
   const received = purchase.lines.some((l) => l.received > 0)
   const qc = purchase.quality_check
-  if (!qc && !received) return null
+  if (!qc && !received) {
+    return purchase.replaces_order_id ? <ReplacesNote id={purchase.replaces_order_id} /> : null
+  }
 
   const label = !qc
     ? { text: "Checking quality", color: "grey" as const }
@@ -120,9 +123,21 @@ const QualityCheckPanel = ({ purchase }: { purchase: Purchase }) => {
               ? `Some of it was not right. The weaver is paid ${formatMoney(
                   qc.credit_amount ?? 0,
                   purchase.currency_code
-                )} less, and that amount comes back to you.`
-              : "The materials did not pass. They go back to the weaver, and JYT will find you another supplier with the same money."}
+                )} less, and that amount comes off your bill. If you have already paid it, JYT sends it back to you.`
+              : purchase.replaced_by
+                ? "The materials did not pass. They go back to the weaver, and JYT has ordered them from another supplier with the money you already paid."
+                : "The materials did not pass. They go back to the weaver. JYT is finding you another supplier with the same money; after two tries that fail, the money comes back to you."}
       </Text>
+      {purchase.replaced_by && (
+        <Link to={`/orders/purchases/${purchase.replaced_by.id}`} className="txt-small text-ui-fg-interactive">
+          See the replacement order
+        </Link>
+      )}
+      {purchase.replaces_order_id && (
+        <Link to={`/orders/purchases/${purchase.replaces_order_id}`} className="txt-small text-ui-fg-interactive">
+          This replaces an earlier order — see it
+        </Link>
+      )}
       {qc?.notes && <Text size="small">{qc.notes}</Text>}
       {!!qc?.photos?.length && (
         <div className="flex flex-wrap gap-2">
@@ -136,3 +151,14 @@ const QualityCheckPanel = ({ purchase }: { purchase: Purchase }) => {
     </div>
   )
 }
+
+const ReplacesNote = ({ id }: { id: string }) => (
+  <div className="px-6 py-4">
+    <Text size="small" className="text-ui-fg-subtle">
+      This order replaces one that failed JYT's quality check. It is paid from the same bill — nothing more to pay.{" "}
+      <Link to={`/orders/purchases/${id}`} className="text-ui-fg-interactive">
+        See the earlier order
+      </Link>
+    </Text>
+  </div>
+)

@@ -180,12 +180,12 @@ export const openPurchaseBillPaymentStep = createStep(
   "open-purchase-bill-payment-step",
   async (input: { bill_id: string; buyer_partner_id: string }, { container }) => {
     const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
-    const bill = await svc.retrievePurchaseBill(input.bill_id, { relations: ["payments"] }).catch(() => null)
+    const bill = await svc.retrievePurchaseBill(input.bill_id, { relations: ["payments", "adjustments"] }).catch(() => null)
     if (!bill || bill.buyer_partner_id !== input.buyer_partner_id) {
       throw new MedusaError(MedusaError.Types.NOT_FOUND, "Bill not found.")
     }
     const payments = (bill.payments ?? []).filter((p: any) => !p.deleted_at)
-    const step = nextBillStep(bill, payments)
+    const step = nextBillStep(bill, payments, bill.adjustments ?? [])
     if (!step) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This bill is already paid.")
     }

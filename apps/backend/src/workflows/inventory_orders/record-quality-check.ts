@@ -8,6 +8,7 @@ import {
 
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { orderPayableCeiling } from "../../modules/inventory_orders/lib/order-charges"
+import { assertOrderCheckable, bookCreditForCheck, undoCreditForCheck } from "./producer-purchase-remedy"
 
 /**
  * #2732 S1c — we record our quality check on goods a producer bought.
@@ -85,12 +86,15 @@ export const recordQualityCheckStep = createStep(
     const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
     const { data } = await query.graph({
       entity: "inventory_orders",
-      fields: ["id", "status", "buyer_partner_id", "supplier_partner_id", "total_price", "charges.type", "charges.amount"],
+      fields: ["id", "status", "buyer_partner_id", "supplier_partner_id", "total_price", "bill.id", "charges.type", "charges.amount"],
       filters: { id: input.inventory_order_id },
     })
     const order = data?.[0] ?? null
     const ceiling = order ? orderPayableCeiling(order, order.charges ?? []) : 0
     assertQualityCheck(order, ceiling, input)
+    // #2732 S1c-b — once a replacement was bought or money returned, a new
+    // check would leave that with nothing behind it.
+    await assertOrderCheckable(container, order)
 
     const check = await svc.createQualityChecks({
       inventory_orders_id: input.inventory_order_id,
@@ -122,12 +126,23 @@ export const recordQualityCheckStep = createStep(
       })
       .catch(() => null) // the timeline line must never cost the decision
 
-    return new StepResponse({ check_id: check.id as string }, check.id)
+    // #2732 S1c-b — a partial credit, or a third failure in a row, comes off
+    // the producer's bill. Inside the step so a failure undoes the check too.
+    let money: Awaited<ReturnType<typeof bookCreditForCheck>> = { cancelled: [], created: null, bill_id: null }
+    try {
+      money = await bookCreditForCheck(container, { order, check: input, decided_by: input.decided_by ?? null })
+    } catch (e) {
+      await svc.deleteQualityChecks(check.id).catch(() => null)
+      throw e
+    }
+
+    return new StepResponse({ check_id: check.id as string, credit_id: money.created }, { check_id: check.id as string, money })
   },
-  async (checkId, { container }) => {
-    if (!checkId) return
+  async (comp, { container }) => {
+    if (!comp) return
     const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
-    await svc.deleteQualityChecks(checkId).catch(() => null)
+    await undoCreditForCheck(container, comp.money).catch(() => null)
+    await svc.deleteQualityChecks(comp.check_id).catch(() => null)
   }
 )
 
