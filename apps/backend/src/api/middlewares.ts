@@ -211,6 +211,7 @@ import { partnerUpdateOrderLinesSchema, partnerAddOrderChargeSchema } from "./pa
 import { registerDeviceTokenSchema, unregisterDeviceTokenSchema } from "./partners/device-tokens/validators";
 import { partnerReceiveIncomingSchema } from "./partners/incoming-deliveries/validators";
 import { partnerCreatePurchaseSchema, partnerListPurchasesQuerySchema } from "./partners/purchases/validators";
+import { partnerCreatePurchaseBillSchema } from "./partners/purchase-bills/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
 import { AdminGetPartnersParamsSchema } from "./admin/persons/partner/validators";
 import { createInventoryOrdersSchema, listInventoryOrdersQuerySchema, ReadSingleInventoryOrderQuerySchema, updateInventoryOrdersSchema, updateInventoryOrderLinesSchema, createInventoryOrderChargeSchema, updateInventoryOrderChargeSchema, assignInventoryOrderPartnerSchema, rejectInventoryOrderChangeSchema, reviseProposedNewLineSchema } from "./admin/inventory-orders/validators";
@@ -3960,6 +3961,32 @@ export default defineMiddlewares({
     {
       matcher: "/partners/purchases/:id",
       method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2732 S1b — put purchases on one bill and get its payment link.
+      matcher: "/partners/purchase-bills",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerCreatePurchaseBillSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/purchase-bills/:id",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/purchase-bills/:id/pay",
+      method: "POST",
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),

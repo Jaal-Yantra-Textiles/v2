@@ -2077,6 +2077,7 @@
     "file": "modules/inventory_orders/models/order.ts",
     "fields": [
       "advance_percent",
+      "bill",
       "buyer_partner_id",
       "cancellation_reason",
       "cancelled_at",
@@ -2100,6 +2101,44 @@
       "status",
       "supplier_partner_id",
       "total_price",
+      "updated_at"
+    ]
+  },
+  "InventoryPurchaseBill (modules/inventory_orders/models/purchase-bill.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill.ts",
+    "fields": [
+      "buyer_partner_id",
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "deposit_pct",
+      "id",
+      "metadata",
+      "orders",
+      "payment_mode",
+      "payments",
+      "raw_total",
+      "status",
+      "total",
+      "updated_at"
+    ]
+  },
+  "InventoryPurchaseBillPayment (modules/inventory_orders/models/purchase-bill-payment.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill-payment.ts",
+    "fields": [
+      "amount",
+      "bill",
+      "created_at",
+      "deleted_at",
+      "id",
+      "kind",
+      "metadata",
+      "paid_at",
+      "payu_invoice",
+      "payu_link",
+      "payu_txnid",
+      "raw_amount",
+      "status",
       "updated_at"
     ]
   },

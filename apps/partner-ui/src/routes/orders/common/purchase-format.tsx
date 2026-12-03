@@ -26,6 +26,9 @@ export const purchaseStatusBadge = (p: Purchase) => {
   if (p.status === "Cancelled") return <Badge color="red" size="2xsmall">Cancelled</Badge>
   if (ordered > 0 && received >= ordered) return <Badge color="green" size="2xsmall">Received</Badge>
   if (received > 0) return <Badge color="orange" size="2xsmall">Partly received</Badge>
+  const paidLabel = p.bill?.status === "paid" ? "Paid" : p.bill?.status === "deposit_paid" ? "Deposit paid" : null
+  if (paidLabel && p.sent_to_supplier) return <Badge color="blue" size="2xsmall">{paidLabel} · with supplier</Badge>
+  if (paidLabel) return <Badge color="orange" size="2xsmall">{paidLabel} · sending to supplier</Badge>
   if (p.status === "Pending") return <Badge color="grey" size="2xsmall">Waiting for payment</Badge>
   return <Badge color="blue" size="2xsmall">{p.status}</Badge>
 }

@@ -17,6 +17,10 @@ import {
   oneapiLinkTxnsUrl,
 } from "../payment-link/lib"
 import { completeCartFromExternalPayment } from "./complete-from-external"
+import {
+  billPaymentIdFromLinkRef,
+  settlePurchaseBillPayment,
+} from "../../../../lib/payments/purchase-bill-payu"
 import { verifyPayuTransaction, type VerifyResult } from "./verify-payment"
 import { scheduleIdFromLinkRef, settlePayuBalance } from "../../../../lib/payments/payu-balance"
 import { planCartCollection } from "../../../../lib/payments/deposit-collection"
@@ -55,6 +59,16 @@ export async function processPayuLinkWebhook(
   const query = scope.resolve(ContainerRegistrationKeys.QUERY)
   const cartId = String(payload.udf1 || "")
   const txnid = String(payload.txnid || "")
+
+  // #2732 — a producer's PURCHASE BILL link carries `pbill:<payment id>`:
+  // no cart either; the bill's supplier orders are sent once it is verified.
+  const billPaymentId = billPaymentIdFromLinkRef(payload.udf1)
+  if (billPaymentId) {
+    const settled = await settlePurchaseBillPayment(scope, billPaymentId, payload, {
+      verifyTransaction: deps.verifyTransaction,
+    })
+    return { completed: settled.settled, order_id: null, reason: settled.reason }
+  }
 
   // A BALANCE link carries `balance:<schedule id>`, not a cart id: there is no
   // cart to complete, only an order's outstanding balance to settle.

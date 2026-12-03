@@ -1,0 +1,42 @@
+import { model } from "@medusajs/framework/utils";
+import InventoryOrder from "./order";
+import PurchaseBillPayment from "./purchase-bill-payment";
+
+/**
+ * #2732 S1b — what a producer partner pays US for one or more purchases.
+ *
+ * A producer buys materials from several suppliers for one design; the founder
+ * wants ONE bill and ONE payment that sends every order out together. So the
+ * money attaches here, never to an order:
+ *
+ * - `orders` — the purchases on this bill (inventory orders whose buyer is
+ *   `buyer_partner_id`). A plain purchase is a bill with one order.
+ * - `total` — the sum of each order's payable ceiling (goods + charges) when
+ *   the bill was made. Frozen: a later order edit does not silently change what
+ *   the producer was asked to pay.
+ * - `payment_mode` — `full`, or `deposit` (`deposit_pct` now, the balance later).
+ *
+ * The suppliers are credited per ORDER, after receipt and our quality check
+ * (S1c) — never from here directly.
+ */
+const PurchaseBill = model.define("inventory_purchase_bill", {
+  id: model.id({ prefix: "pbill" }).primaryKey(),
+  buyer_partner_id: model.text(),
+  currency_code: model.text().default("inr"),
+  total: model.bigNumber(),
+  payment_mode: model.enum(["full", "deposit"]),
+  /** 1–99. Read only when `payment_mode` is `deposit`. */
+  deposit_pct: model.number().nullable(),
+  /**
+   * `awaiting_payment` → `deposit_paid` (deposit mode) → `paid`.
+   * Derived from the payments by `nextBillStatus`; never set by hand.
+   */
+  status: model
+    .enum(["awaiting_payment", "deposit_paid", "paid", "cancelled"])
+    .default("awaiting_payment"),
+  orders: model.hasMany(() => InventoryOrder, { mappedBy: "bill" }),
+  payments: model.hasMany(() => PurchaseBillPayment, { mappedBy: "bill" }),
+  metadata: model.json().nullable(),
+});
+
+export default PurchaseBill;
