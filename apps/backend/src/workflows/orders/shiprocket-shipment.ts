@@ -36,6 +36,10 @@ import {
   isShiprocketSupportedCurrency,
 } from "../../modules/shipping-providers/shiprocket/currency"
 import { FX_RATES_MODULE } from "../../modules/fx_rates"
+import { isInlineOriginCarrier } from "../inventory_orders/lib/manual-carriers"
+import { labelBase64, storeLabelPdf } from "../inventory_orders/lib/store-label-pdf"
+import { pickDtdcService } from "../inventory_orders/lib/dtdc-service"
+import { resolveExternalTrackingUrl } from "./external-awb"
 import { PARTNER_BILLING_MODULE } from "../../modules/partner_billing"
 import {
   nonEmptyCode,
@@ -412,7 +416,16 @@ export async function createShiprocketShipmentForFulfillment(
   // (registered on the fly, no fallback past it) → the fulfillment's
   // stock-location Shiprocket nickname → (registered-pickup fallback, #638).
   let pickupLocationName = input.pickupLocationName
-  if (!pickupLocationName && input.pickupStockLocationId) {
+  // DTDC / Blue Dart read the ship-from ADDRESS inline (originAddress below,
+  // from the fulfillment's own location). There is no carrier pickup to
+  // register, and every branch below registers a SHIPROCKET pickup — a needless
+  // external call that can fail the booking (the inventory-order flow learnt
+  // this first). The name is kept only for the record.
+  const inlineOrigin = isInlineOriginCarrier(input.carrier)
+  if (inlineOrigin && !pickupLocationName) {
+    pickupLocationName = fulfillment.location_id || "inline-origin"
+  }
+  if (!inlineOrigin && !pickupLocationName && input.pickupStockLocationId) {
     try {
       const reg = await registerShiprocketPickup(
         container,
@@ -586,7 +599,11 @@ export async function createShiprocketShipmentForFulfillment(
     pickupLocationName,
     weightGrams: input.weightGrams,
     dimensionsCm: input.dimensionsCm,
-    preferredCourierId: input.preferredCourierId,
+    // DTDC: its cheapest B2C service unless someone chose one (as inventory orders do).
+    preferredCourierId: pickDtdcService({
+      carrier: input.carrier || "shiprocket",
+      preferred: input.preferredCourierId,
+    }) as any,
     taxId,
     fulfillmentItems,
     customs,
@@ -658,6 +675,27 @@ export async function createShiprocketShipmentForFulfillment(
       )
     }
     throw e
+  }
+
+  // DTDC hands its label back as base64 PDF bytes from getLabel, not a link.
+  // Store it, or the shipment has an AWB and nothing to print.
+  if (result && !result.label_url && (provider as any).getLabel && result.awb) {
+    try {
+      const label = await (provider as any).getLabel({ awb: result.awb, provider_refs: result.provider_refs })
+      if (label?.label_url && label.format !== "tracking_page") {
+        result.label_url = label.label_url
+      } else {
+        const bytes = labelBase64(label)
+        if (bytes) result.label_url = await storeLabelPdf(container, { awb: String(result.awb), base64: bytes })
+      }
+    } catch {
+      // the label route can fetch it later
+    }
+  }
+  if (result?.awb) {
+    // Our own public tracking link wins where we keep one (DTDC's own 404s).
+    result.tracking_url =
+      resolveExternalTrackingUrl(carrier, String(result.awb)) || result.tracking_url || undefined
   }
 
   // Persist the carrier refs onto fulfillment.data (what label/tracking read),
