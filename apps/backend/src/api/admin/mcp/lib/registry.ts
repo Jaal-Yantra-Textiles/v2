@@ -2124,6 +2124,42 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ],
   },
   {
+    // #2732 S1c — our quality check on a producer partner's purchase.
+    name: "record_quality_check",
+    description:
+      "Record OUR quality check on goods a PRODUCER partner bought from a supplier (orders with a buyer partner). Sensitive: requires confirm:true. " +
+      "🔴 This is what lets the supplier be paid: a producer's purchase is billable ONLY after the goods are received AND the latest check is passed (or failed with a partial credit, which lowers what the supplier may bill by the credit). " +
+      "result=passed: no outcome, no credit. result=failed needs outcome: 'replace' (goods go back to the weaver; the supplier bills nothing) or 'partial_credit' with credit_amount (above 0 and below the order total). A failed check needs notes saying what failed. " +
+      "A decision is never edited: a second check is a new row and the latest counts. Refused on our own orders (no buyer partner) and on cancelled orders.",
+    method: "POST",
+    path: "/admin/inventory-orders/:id/quality-checks",
+    pathParams: ["id"],
+    bodyParams: ["result", "outcome", "credit_amount", "notes", "photos"],
+    previewPath: "/admin/inventory-orders/:id/quality-checks",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Inventory order id, e.g. 'inv_order_...' — a producer's purchase."),
+        result: { type: "string", enum: ["passed", "failed"], description: "Our verdict on the goods." },
+        outcome: {
+          type: "string",
+          enum: ["replace", "partial_credit"],
+          description: "Only with result=failed. replace = goods go back to the weaver; partial_credit = goods kept, supplier paid less.",
+        },
+        credit_amount: NUM("Only with outcome=partial_credit: the amount the supplier is NOT paid, in the order currency."),
+        notes: STR("What we found. Required when failing; the producer and supplier read it."),
+        photos: {
+          type: "array" as const,
+          items: { type: "string" },
+          description: "Photo urls from the inspection (upload first).",
+        },
+      },
+      ["id", "result"]
+    ),
+    nextSteps: ["get_inventory_order", "list_inventory_order_activities", "list_payable_inventory_orders"],
+  },
+  {
     name: "list_inventory_order_shipping_rates",
     description:
       "List the courier options (rate, ETA, recommended flag) for moving an inventory order's goods from its source to its destination location. Read. Call this before create_inventory_order_shipment to pick a preferred_courier_id. " +
