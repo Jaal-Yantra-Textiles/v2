@@ -668,7 +668,7 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "purchases",
                   lazy: () => import("../../routes/orders/purchase-list"),
-                  handle: { breadcrumb: () => "Purchases" },
+                  handle: { breadcrumb: () => "Buy handwoven material" },
                   children: [
                     {
                       path: "create",

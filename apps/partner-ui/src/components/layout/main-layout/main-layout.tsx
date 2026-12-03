@@ -222,8 +222,6 @@ const ordersNavItems = (t: TFunction): Array<{ label: string; to: string }> => [
   { label: "Inventory", to: "/orders/inventory" },
   // #2286 — goods delivered TO this partner, confirmed on arrival.
   { label: "Incoming deliveries", to: "/orders/incoming" },
-  // #2732 — materials bought from other partners (producer plan).
-  { label: "Purchases", to: "/orders/purchases" },
   // A sibling of the other order kinds because a quote becomes one.
   // `String()`: this `t` overload types a defaulted lookup as `unknown`, which
   // CI's changed-file type check rejects against the nav item's `label: string`.
@@ -269,6 +267,8 @@ export const buildCoreRoutes = (
           { label: t("app.nav.main.collections"), to: "/collections" },
           { label: t("app.nav.main.productTypes"), to: "/product-types" },
           { label: t("app.nav.main.stock"), to: "/products/inventory" },
+          // #2732 — buying material from weavers sits beside your stock.
+          { label: "Buy handwoven material", to: "/orders/purchases" },
         ],
       },
       { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
@@ -299,6 +299,8 @@ export const buildCoreRoutes = (
           { label: t("app.nav.main.collections"), to: "/collections" },
           { label: t("app.nav.main.productTypes"), to: "/product-types" },
           { label: t("app.nav.main.stock"), to: "/products/inventory" },
+          // #2732 — buying material from weavers sits beside your stock.
+          { label: "Buy handwoven material", to: "/orders/purchases" },
         ],
       },
       {
@@ -369,6 +371,8 @@ export const buildCoreRoutes = (
         { label: t("app.nav.main.collections"), to: "/collections" },
         { label: t("app.nav.main.productTypes"), to: "/product-types" },
         { label: t("app.nav.main.stock"), to: "/products/inventory" },
+          // #2732 — buying material from weavers sits beside your stock.
+          { label: "Buy handwoven material", to: "/orders/purchases" },
       ],
     },
     { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },

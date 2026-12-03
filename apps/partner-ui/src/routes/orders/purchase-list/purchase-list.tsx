@@ -36,14 +36,14 @@ export const PurchaseList = () => {
       <Container className="divide-y p-0">
         <div className="flex items-center justify-between px-6 py-4">
           <div>
-            <Heading>Purchases</Heading>
+            <Heading>Buy handwoven material</Heading>
             <Text size="small" className="text-ui-fg-subtle">
-              Materials you buy from other partners. You pay through JYT, and we check the quality before the supplier is paid.
+              Order handwoven fabric and materials from weavers on JYT for your project. You pay through JYT, and we check the quality before the weaver is paid.
             </Text>
           </div>
           {producer && has_warehouse && (
             <Button size="small" variant="secondary" asChild>
-              <Link to="create">New purchase</Link>
+              <Link to="create">Buy material</Link>
             </Button>
           )}
         </div>

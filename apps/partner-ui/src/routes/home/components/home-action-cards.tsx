@@ -147,10 +147,10 @@ export const HomeActionCards = ({ name, hasStore }: { name?: string | null; hasS
       <ActionCard
         preview={<MaterialsPreview />}
         eyebrow="Need materials?"
-        title="Buy from other partners"
+        title="Buy handwoven material"
         body="Order fabric and materials from weavers on JYT. We check the quality before the supplier is paid."
         meta="Growth plan"
-        cta={{ label: "Purchases", to: "/orders/purchases" }}
+        cta={{ label: "Buy material", to: "/orders/purchases" }}
       />
     </div>
   </div>
