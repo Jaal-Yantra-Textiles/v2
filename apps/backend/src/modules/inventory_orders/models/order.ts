@@ -67,6 +67,21 @@ const InventoryOrder = model.define("inventory_orders", {
   payment_terms: model.enum(["on_receipt", "advance"]).default("on_receipt"),
   /** 1–100. Read only when `payment_terms` is `advance`. */
   advance_percent: model.number().nullable(),
+  /**
+   * #2732 — the partner who is BUYING (a producer). Null = we (JYT) are the
+   * buyer, which is every order created before #2732 and every admin order.
+   * A typed column, not metadata: it decides who may read the order's prices,
+   * who pays, and (later slices) whose ledger is credited.
+   */
+  buyer_partner_id: model.text().nullable(),
+  /**
+   * #2732 — the supplier the producer CHOSE, recorded at create. The
+   * partner↔inventory_order link (the supplier the order was SENT to) is only
+   * written when the order is sent after payment, so an unpaid order never
+   * reaches the supplier's screen. Once sent, the link is the truth and the
+   * send must match this.
+   */
+  supplier_partner_id: model.text().nullable(),
 }).cascades({
   delete: ['orderlines']
 });

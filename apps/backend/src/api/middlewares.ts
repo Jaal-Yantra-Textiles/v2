@@ -210,6 +210,7 @@ import { onboardingProfileUpdateSchema } from "./partners/onboarding-profile/val
 import { partnerUpdateOrderLinesSchema, partnerAddOrderChargeSchema } from "./partners/inventory-orders/change-schemas";
 import { registerDeviceTokenSchema, unregisterDeviceTokenSchema } from "./partners/device-tokens/validators";
 import { partnerReceiveIncomingSchema } from "./partners/incoming-deliveries/validators";
+import { partnerCreatePurchaseSchema, partnerListPurchasesQuerySchema } from "./partners/purchases/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
 import { AdminGetPartnersParamsSchema } from "./admin/persons/partner/validators";
 import { createInventoryOrdersSchema, listInventoryOrdersQuerySchema, ReadSingleInventoryOrderQuerySchema, updateInventoryOrdersSchema, updateInventoryOrderLinesSchema, createInventoryOrderChargeSchema, updateInventoryOrderChargeSchema, assignInventoryOrderPartnerSchema, rejectInventoryOrderChangeSchema, reviseProposedNewLineSchema } from "./admin/inventory-orders/validators";
@@ -3917,6 +3918,34 @@ export default defineMiddlewares({
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(partnerReceiveIncomingSchema)),
+      ],
+    },
+    {
+      // #2732 — a producer's own material purchases (they are the buyer).
+      matcher: "/partners/purchases",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(wrapSchema(partnerListPurchasesQuerySchema), {}),
+      ],
+    },
+    {
+      // #2732 S1 — a producer orders materials from another partner.
+      matcher: "/partners/purchases",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerCreatePurchaseSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/purchases/:id",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
       ],
     },
     {
