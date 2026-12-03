@@ -22,7 +22,7 @@ export const PurchaseCreate = () => (
   <RouteFocusModal>
     <RouteFocusModal.Header>
       <RouteFocusModal.Title asChild>
-        <Heading>New purchase</Heading>
+        <Heading>Buy handwoven material</Heading>
       </RouteFocusModal.Title>
       <RouteFocusModal.Description className="sr-only">
         Order materials from another partner
