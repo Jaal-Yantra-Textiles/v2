@@ -28,7 +28,7 @@ import {
   useReplacementSuppliers,
   useReturnProducerPurchaseMoney,
 } from "../../hooks/api/producer-purchases";
-import { useFileUpload } from "../../hooks/api/upload";
+import ProductMediaModal from "../media/product-media-modal";
 
 /**
  * #2732 S1c — a producer partner bought this order through us. We hold their
@@ -131,7 +131,6 @@ const RecordCheckDrawer = ({
   onOpenChange: (o: boolean) => void;
 }) => {
   const record = useRecordQualityCheck(orderId);
-  const upload = useFileUpload();
   const [decision, setDecision] = useState<Decision>("passed");
   const [credit, setCredit] = useState("");
   const [notes, setNotes] = useState("");
@@ -151,16 +150,6 @@ const RecordCheckDrawer = ({
   const invalid =
     (decision !== "passed" && !notes.trim()) ||
     (decision === "partial_credit" && (!(creditNum > 0) || creditNum >= budget));
-
-  const onFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
-    try {
-      const res = await upload.mutateAsync({ files: Array.from(files) } as any);
-      setPhotos((p) => [...p, ...res.files.map((f: any) => f.url)]);
-    } catch (e) {
-      toast.error((e as Error).message || "Photo upload failed");
-    }
-  };
 
   const submit = async () => {
     try {
@@ -218,7 +207,7 @@ const RecordCheckDrawer = ({
             <Text size="small" className={lastTry ? "text-ui-fg-error" : "text-ui-fg-subtle"}>
               {lastTry
                 ? `This is already replacement ${tryNumber} of ${maxTries}. Failing it gives the whole ${money(budget, currency)} back to the producer; no more replacements.`
-                : "Next you choose another supplier to buy from with the same money, or give the money back."}
+                : "The received goods leave the producer's stock (they go back to the weaver). Next you choose another supplier to buy from with the same money, or give the money back."}
             </Text>
           )}
 
@@ -232,15 +221,29 @@ const RecordCheckDrawer = ({
           </div>
 
           <div className="flex flex-col gap-y-2">
-            <Label size="small">Photos</Label>
-            <input type="file" accept="image/*" multiple onChange={(e) => onFiles(e.target.files)} />
-            {upload.isPending && <Text size="xsmall" className="text-ui-fg-subtle">Uploading…</Text>}
-            {photos.length > 0 && (
+            <div className="flex items-center justify-between">
+              <Label size="small">Photos</Label>
+              {/* The media library picker used elsewhere: choose existing photos or upload new ones. */}
+              <ProductMediaModal
+                initialUrls={photos}
+                onSave={setPhotos}
+                trigger={
+                  <Button size="small" variant="secondary" type="button">
+                    {photos.length ? "Change photos" : "Choose photos"}
+                  </Button>
+                }
+              />
+            </div>
+            {photos.length > 0 ? (
               <div className="flex flex-wrap gap-2">
                 {photos.map((url) => (
                   <img key={url} src={url} alt="" className="h-16 w-16 rounded-md object-cover" />
                 ))}
               </div>
+            ) : (
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                Optional. The producer and the supplier see these with your notes.
+              </Text>
             )}
           </div>
         </Drawer.Body>
@@ -248,7 +251,7 @@ const RecordCheckDrawer = ({
           <Drawer.Close asChild>
             <Button size="small" variant="secondary">Cancel</Button>
           </Drawer.Close>
-          <Button size="small" onClick={submit} isLoading={record.isPending} disabled={invalid || upload.isPending}>
+          <Button size="small" onClick={submit} isLoading={record.isPending} disabled={invalid}>
             Save check
           </Button>
         </Drawer.Footer>
@@ -633,6 +636,18 @@ export const InventoryOrderQualitySection = ({ inventoryOrder }: { inventoryOrde
               <Text size="small" className="text-ui-fg-subtle">Credit: {money(latest.credit_amount, cur)}</Text>
             )}
             {latest.notes && <Text size="small" className="text-ui-fg-subtle">{latest.notes}</Text>}
+            {p.goods_out && p.goods_out.removed.length > 0 && (
+              <Text size="small" className="text-ui-fg-subtle">
+                Taken out of the producer's stock:{" "}
+                {p.goods_out.removed
+                  .map((r) => {
+                    const line = p.lines.find((l) => l.inventory_item_id === r.inventory_item_id);
+                    return `${r.quantity} × ${line?.title ?? r.inventory_item_id}`;
+                  })
+                  .join(", ")}{" "}
+                (the goods go back to the weaver)
+              </Text>
+            )}
             {latest.photos.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {latest.photos.map((url) => (

@@ -21,6 +21,12 @@ export type AdminQualityCheck = {
   notes: string | null;
   photos: string[];
   decided_by: string | null;
+  /** What a "replace" took out of the producer's warehouse (goods back to the weaver). */
+  stock_moves: {
+    location_id: string;
+    removed: Array<{ inventory_item_id: string; quantity: number }>;
+    restored_at: string | null;
+  } | null;
   created_at: string;
 };
 
@@ -68,6 +74,7 @@ export type AdminProducerPurchase =
       excluded_supplier_ids: string[];
       credits: Array<{ id: string; reason: string; amount: number; notes: string | null }>;
       latest_check: AdminQualityCheck | null;
+      goods_out: AdminQualityCheck["stock_moves"];
       checks: AdminQualityCheck[];
       bill: AdminPurchaseBill | null;
       actions: {

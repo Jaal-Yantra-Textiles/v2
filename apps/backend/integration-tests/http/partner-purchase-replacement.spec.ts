@@ -362,5 +362,31 @@ setupSharedTestSuite(() => {
       expect(JSON.stringify(refused.data)).toMatch(/not paid this bill in full/)
       expect(await supplierWorkList(w5)).toEqual([])
     })
+
+    it("failed goods leave the producer's stock on 'replace', come back if the decision changes, and never leave twice", async () => {
+      const { weaver, id } = await boughtPaidReceived(6, 100)
+      const inv: any = getContainer().resolve(Modules.INVENTORY)
+      // The weaver's own shelf holds 100; the other level is the producer's warehouse.
+      const producerShelf = async () => {
+        const levels = await inv.listInventoryLevels({ inventory_item_id: weaver.item })
+        const mine = levels.filter((l: any) => Number(l.stocked_quantity) !== 100)
+        expect(mine).toHaveLength(1)
+        return Number(mine[0].stocked_quantity)
+      }
+      expect(await producerShelf()).toBe(6) // counted in on receipt
+
+      expect((await failReplace(id)).status).toBe(201)
+      expect(await producerShelf()).toBe(0)
+      expect((await failReplace(id)).status).toBe(201) // same decision again
+      expect(await producerShelf()).toBe(0)
+
+      const view = (await api.get(`/admin/inventory-orders/${id}/producer-purchase`, adminHeaders)).data.purchase
+      expect(view.goods_out.removed).toEqual([{ inventory_item_id: weaver.item, quantity: 6 }])
+
+      // Kept after all, with a credit: the goods go back on the shelf.
+      expect((await check(id, { result: "failed", outcome: "partial_credit", credit_amount: 100, notes: "Kept, one metre short" })).status).toBe(201)
+      expect(await producerShelf()).toBe(6)
+      expect((await api.get(`/admin/inventory-orders/${id}/producer-purchase`, adminHeaders)).data.purchase.goods_out).toBeNull()
+    })
   })
 })

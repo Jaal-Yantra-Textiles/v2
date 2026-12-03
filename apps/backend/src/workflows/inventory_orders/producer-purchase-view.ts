@@ -12,6 +12,7 @@ import {
   loadReplacementChain,
 } from "./producer-purchase-remedy"
 import { assertQualityCheck } from "./record-quality-check"
+import { openRemoval } from "./lib/failed-goods-stock"
 
 /**
  * #2732 S1c — everything the admin's quality-check screen needs about one
@@ -128,6 +129,8 @@ export async function readProducerPurchase(container: any, orderId: string) {
       notes: c.notes ?? null,
       photos: c.photos ?? [],
       decided_by: c.decided_by ?? null,
+      /** What this check took out of the producer's warehouse, and whether it went back. */
+      stock_moves: c.stock_moves ?? null,
       created_at: c.created_at,
     }))
 
@@ -164,6 +167,8 @@ export async function readProducerPurchase(container: any, orderId: string) {
     excluded_supplier_ids: chainSupplierIds,
     credits: credits.map((c) => ({ id: c.id, reason: c.reason, amount: Number(c.amount), notes: c.notes ?? null })),
     latest_check: checks[0] ?? null,
+    /** Failed goods currently out of the producer's warehouse (whichever check took them). */
+    goods_out: openRemoval(checks)?.moves ?? null,
     checks,
     bill,
     actions: {
