@@ -662,6 +662,25 @@ export function getPartnerRouteMap(): RouteObject[] {
                     },
                   ],
                 },
+                // #2732 — materials this partner buys from other partners.
+                // Static, so it ranks above `:id`; the detail is a sibling for
+                // the same reason as quotes below.
+                {
+                  path: "purchases",
+                  lazy: () => import("../../routes/orders/purchase-list"),
+                  handle: { breadcrumb: () => "Purchases" },
+                  children: [
+                    {
+                      path: "create",
+                      lazy: () => import("../../routes/orders/purchase-create"),
+                    },
+                  ],
+                },
+                {
+                  path: "purchases/:purchaseId",
+                  lazy: () => import("../../routes/orders/purchase-detail"),
+                  handle: { breadcrumb: () => "Purchase" },
+                },
                 // #1389 S3 — quotes. A static segment, so it ranks above
                 // `:id` and a quote id never collides with an order id.
                 {
