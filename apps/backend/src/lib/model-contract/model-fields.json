@@ -2077,6 +2077,7 @@
     "file": "modules/inventory_orders/models/order.ts",
     "fields": [
       "advance_percent",
+      "buyer_partner_id",
       "cancellation_reason",
       "cancelled_at",
       "cancelled_by",
@@ -2097,6 +2098,7 @@
       "raw_total_price",
       "shipping_address",
       "status",
+      "supplier_partner_id",
       "total_price",
       "updated_at"
     ]

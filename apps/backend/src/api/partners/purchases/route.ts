@@ -1,0 +1,59 @@
+/**
+ * @route GET  /partners/purchases — this partner's material purchases (they are the BUYER)
+ * @route POST /partners/purchases — order materials from another partner (#2732 S1)
+ * @scope partner
+ *
+ * Only partners on a plan with the `producer` feature may create one. The
+ * order is created Pending and is NOT sent to the supplier: that happens once
+ * the producer has paid (S1b).
+ */
+import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { MedusaError } from "@medusajs/framework/utils"
+
+import { createPartnerPurchaseWorkflow } from "../../../workflows/inventory_orders/create-partner-purchase"
+import { getPartnerFromAuthContext } from "../helpers"
+import { resolvePartnerHomeLocation } from "../lib/partner-home-location"
+import { getPartnerPurchase, listPartnerPurchases } from "./lib/read-purchases"
+import { PartnerCreatePurchaseReq, PartnerListPurchasesQuery } from "./validators"
+
+export const GET = async (
+  req: AuthenticatedMedusaRequest<unknown, PartnerListPurchasesQuery>,
+  res: MedusaResponse
+) => {
+  const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
+  if (!partner) {
+    throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "No partner associated with this account")
+  }
+  const q = (req.validatedQuery ?? {}) as PartnerListPurchasesQuery
+  const { purchases, count } = await listPartnerPurchases(req.scope, partner.id, {
+    limit: q.limit ?? 20,
+    offset: q.offset ?? 0,
+  })
+  res.json({ purchases, count, limit: q.limit ?? 20, offset: q.offset ?? 0 })
+}
+
+export const POST = async (
+  req: AuthenticatedMedusaRequest<PartnerCreatePurchaseReq>,
+  res: MedusaResponse
+) => {
+  const { partner, location_id } = await resolvePartnerHomeLocation(req.auth_context, req.scope)
+  const body = req.validatedBody
+
+  const { result } = await createPartnerPurchaseWorkflow(req.scope).run({
+    input: {
+      buyer_partner_id: partner.id,
+      buyer_location_id: location_id,
+      supplier_partner_id: body.supplier_partner_id,
+      order_lines: body.order_lines,
+      currency_code: body.currency_code,
+      expected_delivery_date: body.expected_delivery_date,
+      notes: body.notes,
+    },
+  })
+
+  const purchase = await getPartnerPurchase(req.scope, partner.id, result.inventory_order_id)
+  if (!purchase) {
+    throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "Purchase was created but could not be read back.")
+  }
+  res.status(201).json({ purchase })
+}

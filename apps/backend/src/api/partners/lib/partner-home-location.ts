@@ -1,4 +1,5 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { resolvePartnerLocation } from "../../../workflows/production-runs/lib/partner-location"
 import { tryGetPartnerStore } from "../helpers"
@@ -21,12 +22,39 @@ export async function resolvePartnerHomeLocation(
   container: MedusaContainer
 ): Promise<{ partner: any; location_id: string | null; source: "store" | "link" | null }> {
   const { partner, store } = await tryGetPartnerStore(authContext, container)
+  return { partner, ...(await homeLocationFrom(container, partner?.id, store)) }
+}
+
+/**
+ * The same answer for a partner who is NOT the caller (#2732: the supplier a
+ * producer buys from). One rule for both, so "goods from the supplier's
+ * warehouse" and "goods into my warehouse" are never resolved differently.
+ */
+export async function resolvePartnerHomeLocationById(
+  container: MedusaContainer,
+  partnerId: string
+): Promise<{ location_id: string | null; source: "store" | "link" | null }> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "partners",
+    fields: ["id", "stores.id", "stores.default_location_id"],
+    filters: { id: partnerId },
+  })
+  const store = (data?.[0]?.stores || [])[0] || null
+  return homeLocationFrom(container, partnerId, store)
+}
+
+async function homeLocationFrom(
+  container: MedusaContainer,
+  partnerId: string | null | undefined,
+  store: any
+): Promise<{ location_id: string | null; source: "store" | "link" | null }> {
   if (store?.default_location_id) {
-    return { partner, location_id: String(store.default_location_id), source: "store" }
+    return { location_id: String(store.default_location_id), source: "store" }
   }
-  const resolved = await resolvePartnerLocation(container, partner?.id)
+  const resolved = await resolvePartnerLocation(container, partnerId)
   if (resolved.location_id) {
-    return { partner, location_id: resolved.location_id, source: "link" }
+    return { location_id: resolved.location_id, source: "link" }
   }
-  return { partner, location_id: null, source: null }
+  return { location_id: null, source: null }
 }
