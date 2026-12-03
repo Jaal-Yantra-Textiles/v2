@@ -1,0 +1,103 @@
+import { Button, Container, Heading, Text } from "@medusajs/ui"
+import { Link } from "react-router-dom"
+
+import { SingleColumnPage } from "../../../components/layout/pages"
+import { useExtension } from "../../../providers/extension-provider"
+import {
+  Purchase,
+  usePartnerPurchases,
+  usePurchaseSuppliers,
+} from "../../../hooks/api/partner-purchases"
+import { formatMoney, purchaseStatusBadge } from "../common/purchase-format"
+
+/**
+ * Orders → Purchases (#2732).
+ *
+ * Materials this partner buys from other partners. Only partners on the
+ * producer plan can create one; everyone else sees what the plan unlocks.
+ *
+ * `hasOutlet`: the new-purchase form mounts as a child route in a focus modal.
+ */
+export const PurchaseList = () => {
+  const { getWidgets } = useExtension()
+  const { producer, has_warehouse, isPending: eligibilityPending } = usePurchaseSuppliers()
+  const { purchases, isPending, isError, error } = usePartnerPurchases({ limit: 50 })
+
+  if (isError) throw error
+
+  return (
+    <SingleColumnPage
+      widgets={{
+        before: getWidgets("purchase.list.before" as any),
+        after: getWidgets("purchase.list.after" as any),
+      }}
+      hasOutlet
+    >
+      <Container className="divide-y p-0">
+        <div className="flex items-center justify-between px-6 py-4">
+          <div>
+            <Heading>Purchases</Heading>
+            <Text size="small" className="text-ui-fg-subtle">
+              Materials you buy from other partners. You pay through JYT, and we check the quality before the supplier is paid.
+            </Text>
+          </div>
+          {producer && has_warehouse && (
+            <Button size="small" variant="secondary" asChild>
+              <Link to="create">New purchase</Link>
+            </Button>
+          )}
+        </div>
+
+        {!eligibilityPending && !producer ? (
+          <div className="px-6 py-4">
+            <Text size="small" weight="plus">Buy materials from other partners</Text>
+            <Text size="small" className="text-ui-fg-subtle">
+              Order fabric and materials from weavers and suppliers on JYT, have them checked by us, and turn them into
+              your own products. This is part of the Growth plan (₹2,000/month).
+            </Text>
+          </div>
+        ) : !eligibilityPending && !has_warehouse ? (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-subtle">
+              Set up your warehouse first, so we know where to deliver your materials. Please contact JYT.
+            </Text>
+          </div>
+        ) : null}
+
+        {isPending ? (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-subtle">Loading…</Text>
+          </div>
+        ) : !purchases.length ? (
+          producer ? (
+            <div className="px-6 py-4">
+              <Text size="small" className="text-ui-fg-subtle">No purchases yet.</Text>
+            </div>
+          ) : null
+        ) : (
+          purchases.map((p) => <PurchaseRow key={p.id} purchase={p} />)
+        )}
+      </Container>
+    </SingleColumnPage>
+  )
+}
+
+const PurchaseRow = ({ purchase: p }: { purchase: Purchase }) => {
+  const materials = p.lines.map((l) => l.title ?? "Material").join(", ")
+  return (
+    <Link to={`/orders/purchases/${p.id}`} className="hover:bg-ui-bg-base-hover block px-6 py-4">
+      <div className="flex items-start justify-between gap-x-4">
+        <div className="flex flex-col gap-y-1">
+          <div className="flex items-center gap-x-2">
+            <Text size="small" weight="plus">{p.supplier?.name ?? "Supplier"}</Text>
+            {purchaseStatusBadge(p)}
+          </div>
+          <Text size="xsmall" className="text-ui-fg-subtle">
+            {materials || "No materials"} · Ordered {p.order_date ? new Date(p.order_date).toLocaleDateString() : "—"}
+          </Text>
+        </div>
+        <Text size="small" weight="plus">{formatMoney(p.total_price, p.currency_code)}</Text>
+      </div>
+    </Link>
+  )
+}

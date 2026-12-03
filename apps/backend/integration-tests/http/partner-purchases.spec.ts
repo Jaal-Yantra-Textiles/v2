@@ -222,6 +222,34 @@ setupSharedTestSuite(() => {
       expect(JSON.stringify(res.data)).toMatch(/not stocked/)
     })
 
+    it("a producer sees active suppliers with a warehouse and what they stock; a non-producer sees nothing", async () => {
+      const { producer, supplier, silk } = await setup()
+      const pending = await makePartner("pending")
+      await linkWarehouse(pending.id, await makeLocation("Pending WH"))
+      await subscribe(producer.id, true)
+
+      const res = await api.get("/partners/purchases/suppliers", producer.headers)
+      expect(res.data.producer).toBe(true)
+      expect(res.data.has_warehouse).toBe(true)
+      const ids = res.data.suppliers.map((s: any) => s.id)
+      expect(ids).toContain(supplier.id)
+      expect(ids).not.toContain(producer.id)
+      expect(ids).not.toContain(pending.id)
+
+      const mats = await api.get(`/partners/purchases/suppliers/${supplier.id}/materials`, producer.headers)
+      expect(mats.data.materials.map((m: any) => m.id)).toEqual([silk])
+      expect(mats.data.materials[0].stocked_quantity).toBeUndefined()
+
+      await subscribe(producer.id, false)
+      const none = await api.get("/partners/purchases/suppliers", producer.headers)
+      expect(none.data.producer).toBe(false)
+      expect(none.data.suppliers).toEqual([])
+      const denied = await api
+        .get(`/partners/purchases/suppliers/${supplier.id}/materials`, producer.headers)
+        .catch((e: any) => e.response)
+      expect(denied.status).toBe(400)
+    })
+
     it("another partner cannot read a producer's purchase", async () => {
       const { producer, supplier, silk } = await setup()
       await subscribe(producer.id, true)
