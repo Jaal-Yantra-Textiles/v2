@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Alert, Button, Heading, Hint, Input, Text, toast } from "@medusajs/ui"
+import { Alert, Button, Hint, Input, toast } from "@medusajs/ui"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { Link } from "react-router-dom"
@@ -8,6 +8,7 @@ import { z as z } from "@medusajs/framework/zod"
 
 import { Form } from "../../components/common/form"
 import AvatarBox from "../../components/common/logo-box/avatar-box"
+import { AuthShell } from "../../components/layout/auth-shell"
 import { useRegisterPartner } from "../../hooks/api"
 import { isFetchError } from "../../lib/is-fetch-error"
 import { resendPartnerVerification } from "../../lib/partner-verification"
@@ -110,44 +111,37 @@ export const Register = () => {
   // panel instead of the form.
   if (pendingVerification) {
     return (
-      <div className="bg-ui-bg-subtle relative flex min-h-dvh w-dvw items-center justify-center p-4">
-        <div className="flex w-full max-w-[360px] flex-col items-center">
-          <AvatarBox checked />
-          <div className="w-full text-center">
-            <Heading>Check your email</Heading>
-            <Text size="small" className="text-ui-fg-subtle mt-2 block">
-              We sent a verification link to{" "}
-              <span className="text-ui-fg-base font-medium">
-                {pendingVerification.email}
-              </span>
-              . Click it to activate your partner account, then sign in.
-            </Text>
-
-            <Alert className="bg-ui-bg-base mt-6 text-left" variant="info">
-              Didn't get it? Check spam, or resend the link below. The link
-              expires after a short while.
-            </Alert>
-
-            <div className="mt-6 flex flex-col gap-y-3">
-              <Button
-                variant="secondary"
-                className="w-full"
-                onClick={handleResend}
-                isLoading={resendPending}
-              >
-                Resend verification email
-              </Button>
-              <Button
-                variant="primary"
-                className="w-full"
-                onClick={() => navigate("/login", { replace: true })}
-              >
-                Go to sign in
-              </Button>
-            </div>
-          </div>
+      <AuthShell
+        logo={<AvatarBox checked />}
+        title="Check your email"
+        subtitle={
+          <>
+            We sent a verification link to{" "}
+            <span className="text-ui-fg-base font-medium">{pendingVerification.email}</span>. Click it to activate your
+            partner account, then sign in.
+          </>
+        }
+        footer={
+          <>
+            Already verified?{" "}
+            <Link to="/login" className="text-ui-fg-interactive hover:text-ui-fg-interactive-hover font-medium outline-none">
+              Log in
+            </Link>
+          </>
+        }
+      >
+        <Alert className="bg-ui-bg-base text-left" variant="info">
+          Didn't get it? Check spam, or resend the link below. The link expires after a short while.
+        </Alert>
+        <div className="mt-6 flex flex-col gap-y-3">
+          <Button variant="secondary" className="w-full" onClick={handleResend} isLoading={resendPending}>
+            Resend verification email
+          </Button>
+          <Button variant="primary" className="w-full" onClick={() => navigate("/login", { replace: true })}>
+            Go to sign in
+          </Button>
         </div>
-      </div>
+      </AuthShell>
     )
   }
 
@@ -161,18 +155,23 @@ export const Register = () => {
     form.formState.errors.password?.message
 
   return (
-    <div className="bg-ui-bg-subtle relative flex min-h-dvh w-dvw items-center justify-center p-4">
-      <div className="flex w-full max-w-[360px] flex-col items-center">
-        <AvatarBox checked={success} />
-
-        <div className="w-full">
-          <div className="mb-4 flex flex-col items-center">
-            <Heading>Become a partner</Heading>
-            <Text size="small" className="text-ui-fg-subtle text-center">
-              Create your partner account to get started.
-            </Text>
-          </div>
-
+    <AuthShell
+      logo={<AvatarBox checked={success} />}
+      title="Become a partner"
+      subtitle="Create your partner account to get started."
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link
+            key="login-link"
+            to="/login"
+            className="text-ui-fg-interactive transition-fg hover:text-ui-fg-interactive-hover font-medium outline-none"
+          >
+            Log in
+          </Link>
+        </>
+      }
+    >
           <Form {...form}>
             <form onSubmit={handleSubmit} className="flex w-full flex-col gap-y-6">
               <div className="flex flex-col gap-y-2">
@@ -321,19 +320,6 @@ export const Register = () => {
               </Button>
             </form>
           </Form>
-
-          <div className="flex w-full flex-col items-center">
-            <div className="my-6 h-px w-full border-b border-dotted" />
-            <Link
-              key="login-link"
-              to="/login"
-              className="txt-small text-ui-fg-base transition-fg hover:text-ui-fg-base-hover focus-visible:text-ui-fg-base-hover font-medium outline-none"
-            >
-              Back to login
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   )
 }
