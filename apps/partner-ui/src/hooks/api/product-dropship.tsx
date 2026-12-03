@@ -1,0 +1,55 @@
+import { useMutation, useQuery } from "@tanstack/react-query"
+
+import { sdk } from "../../lib/client"
+import { queryClient } from "../../lib/query-client"
+import { productsQueryKeys } from "./products"
+
+/** #2745 — drop-ship a product from a supplier partner. */
+export type DropshipState = {
+  supplier_partner_id: string
+  supplier_name: string
+  location_id: string
+  shipping_profile_id: string
+  previous_shipping_profile_id: string | null
+  enabled_at: string
+}
+
+export type EnableDropshipResponse = {
+  dropship: DropshipState
+  pickup: { registered: boolean; name: string | null; error: string | null }
+}
+
+const key = (productId: string) => ["product-dropship", productId]
+
+export const useProductDropship = (productId: string) => {
+  const { data, ...rest } = useQuery({
+    queryKey: key(productId),
+    queryFn: () =>
+      sdk.client.fetch<{ dropship: DropshipState | null }>(`/partners/products/${productId}/dropship`, {
+        method: "GET",
+      }),
+  })
+  return { ...rest, dropship: data?.dropship ?? null }
+}
+
+const invalidate = (productId: string) => {
+  queryClient.invalidateQueries({ queryKey: key(productId) })
+  queryClient.invalidateQueries({ queryKey: productsQueryKeys.detail(productId) })
+}
+
+export const useEnableDropship = (productId: string) =>
+  useMutation({
+    mutationFn: (supplier_partner_id: string) =>
+      sdk.client.fetch<EnableDropshipResponse>(`/partners/products/${productId}/dropship`, {
+        method: "POST",
+        body: { supplier_partner_id },
+      }),
+    onSuccess: () => invalidate(productId),
+  })
+
+export const useDisableDropship = (productId: string) =>
+  useMutation({
+    mutationFn: () =>
+      sdk.client.fetch<{ dropship: null }>(`/partners/products/${productId}/dropship`, { method: "DELETE" }),
+    onSuccess: () => invalidate(productId),
+  })

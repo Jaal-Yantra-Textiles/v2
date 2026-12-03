@@ -521,6 +521,7 @@ import {
   UpdateCrmActivitySchema,
 } from "./admin/crm/activities/validators";
 import { VerifyWeaverSchema } from "./web/census/verify/validators";
+import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 
 /**
  * In-process per-IP rate limiter for public token-resolution routes.
@@ -957,6 +958,13 @@ const publicCors = cors({ origin: "*", credentials: false });
 
 export default defineMiddlewares({
   routes: [
+    {
+      // #2745: once a drop-ship option is in play, list only the options that
+      // can actually ship the cart's items (core lists all, fails at payment).
+      matcher: "/store/shipping-options",
+      method: "GET",
+      middlewares: [dropshipShippingOptionsFilter()],
+    },
     /**
      * Medusa 2.21 — every Store API route now returns ONLY fields on its
      * `allowed` list and SILENTLY strips the rest (a 200 with the data gone).
@@ -1935,6 +1943,15 @@ export default defineMiddlewares({
       // #859 S2 (#861): an artisan re-submits a rejected product for review.
       matcher: "/partners/products/:id/resubmit",
       method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2745: drop-ship a product from a supplier partner (read / switch on / off).
+      matcher: "/partners/products/:id/dropship",
+      method: ["GET", "POST", "DELETE"],
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
