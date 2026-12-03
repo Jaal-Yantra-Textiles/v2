@@ -11,7 +11,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../../../../../lib/partner-plan-features"
 import { getPartnerFromAuthContext } from "../../../../helpers"
-import { resolvePartnerHomeLocationById } from "../../../../lib/partner-home-location"
+import { listSupplierMaterials } from "../../../lib/suppliers"
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
@@ -36,39 +36,6 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Supplier not found")
   }
 
-  const { location_id } = await resolvePartnerHomeLocationById(req.scope, supplierId)
-  if (!location_id) {
-    return res.json({ materials: [] })
-  }
-
-  const { data: levels } = await query.graph({
-    entity: "inventory_level",
-    fields: ["inventory_item_id"],
-    filters: { location_id },
-  })
-  const ids = Array.from(new Set((levels ?? []).map((l: any) => l.inventory_item_id).filter(Boolean)))
-  if (!ids.length) {
-    return res.json({ materials: [] })
-  }
-
-  const { data: items } = await query.graph({
-    entity: "inventory_item",
-    fields: ["id", "title", "sku", "thumbnail", "raw_materials.unit_of_measure", "raw_materials.color", "raw_materials.name"],
-    filters: { id: ids },
-  })
-  const materials = (items ?? [])
-    .map((i: any) => {
-      const rm = Array.isArray(i.raw_materials) ? i.raw_materials[0] : i.raw_materials
-      return {
-        id: i.id,
-        title: i.title ?? rm?.name ?? i.sku ?? i.id,
-        sku: i.sku ?? null,
-        thumbnail: i.thumbnail ?? null,
-        unit: rm?.unit_of_measure ?? null,
-        color: rm?.color ?? null,
-      }
-    })
-    .sort((a: any, b: any) => String(a.title).localeCompare(String(b.title)))
-
+  const materials = await listSupplierMaterials(req.scope, supplierId)
   res.json({ materials })
 }

@@ -63,6 +63,14 @@ describe("#2732 S1c assertQualityCheck", () => {
     expect(() => assertQualityCheck({ ...order, status: "Cancelled" }, 1000, input())).toThrow(/cancelled/)
   })
 
+  it("refuses a purchase still Pending — unpaid, never sent, nothing to check (2026-12-03)", () => {
+    expect(() => assertQualityCheck({ ...order, status: "Pending" }, 1000, input())).toThrow(/not gone to the supplier/)
+    expect(() => assertQualityCheck({ ...order, status: "Pending" }, 1000, input({ result: "passed", outcome: undefined }))).toThrow(
+      /not gone to the supplier/
+    )
+    expect(() => assertQualityCheck({ ...order, status: "Processing" }, 1000, input())).not.toThrow()
+  })
+
   it("a fail needs an outcome and notes; a pass carries neither outcome nor credit", () => {
     expect(() => assertQualityCheck(order, 1000, input({ outcome: undefined }))).toThrow(/outcome/)
     expect(() => assertQualityCheck(order, 1000, input({ notes: " " }))).toThrow(/what failed/)

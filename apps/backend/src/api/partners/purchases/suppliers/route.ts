@@ -8,10 +8,10 @@
  * failing on submit. A non-producer gets an empty supplier list.
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../../../lib/partner-plan-features"
-import { resolvePartnerHomeLocation, resolvePartnerHomeLocationById } from "../../lib/partner-home-location"
+import { resolvePartnerHomeLocation } from "../../lib/partner-home-location"
+import { listSupplierPartners } from "../lib/suppliers"
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const { partner, location_id } = await resolvePartnerHomeLocation(req.auth_context, req.scope)
@@ -21,23 +21,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     return res.json({ ...base, suppliers: [] })
   }
 
-  const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
-  const { data } = await query.graph({
-    entity: "partners",
-    fields: ["id", "name", "handle", "logo"],
-    filters: { status: "active" },
-  })
-  const others = (data ?? []).filter((p: any) => p.id !== partner.id)
-  const withWarehouse = await Promise.all(
-    others.map(async (p: any) => ({
-      p,
-      loc: await resolvePartnerHomeLocationById(req.scope, p.id).catch(() => ({ location_id: null })),
-    }))
-  )
-  const suppliers = withWarehouse
-    .filter(({ loc }) => !!loc.location_id)
-    .map(({ p }) => ({ id: p.id, name: p.name, handle: p.handle, logo: p.logo ?? null }))
-    .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)))
+  const suppliers = await listSupplierPartners(req.scope, [partner.id])
 
   res.json({ ...base, suppliers })
 }

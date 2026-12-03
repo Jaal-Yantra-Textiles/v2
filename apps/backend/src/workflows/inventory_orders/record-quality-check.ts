@@ -45,6 +45,15 @@ export function assertQualityCheck(
   if (order.status === "Cancelled") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This order is cancelled.")
   }
+  if (order.status === "Pending") {
+    // A producer's purchase stays Pending until their bill is paid and it goes
+    // to the supplier. Nothing has been made or sent, so there is nothing to check
+    // — and a "replace" here would re-buy with money nobody paid (found 2026-12-03).
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This purchase has not gone to the supplier yet (the producer has not paid), so there is nothing to check."
+    )
+  }
   if (input.result === "passed") {
     if (input.outcome || input.credit_amount) {
       throw new MedusaError(
