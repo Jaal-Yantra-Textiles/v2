@@ -46,6 +46,15 @@ export type Purchase = {
   bill: { id: string; status: string } | null
   /** True only once the order has actually reached the supplier (not merely paid). */
   sent_to_supplier: boolean
+  /** #2732 S1c — JYT's latest quality check on the goods, once there is one. */
+  quality_check: {
+    result: "passed" | "failed"
+    outcome: "replace" | "partial_credit" | null
+    credit_amount: number | null
+    notes: string | null
+    photos: string[]
+    checked_at: string | null
+  } | null
   supplier: { id: string; name: string | null } | null
   lines: PurchaseLine[]
 }

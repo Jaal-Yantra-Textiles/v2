@@ -1,9 +1,9 @@
-import { Container, Heading, Text } from "@medusajs/ui"
+import { Badge, Container, Heading, Text } from "@medusajs/ui"
 import { useParams } from "react-router-dom"
 
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
-import { usePartnerPurchase } from "../../../hooks/api/partner-purchases"
+import { Purchase, usePartnerPurchase } from "../../../hooks/api/partner-purchases"
 import { formatMoney, formatQty, purchaseStatusBadge } from "../common/purchase-format"
 import { PurchasePayPanel } from "./components/purchase-pay-panel"
 
@@ -50,6 +50,8 @@ export const PurchaseDetail = () => {
 
             <PurchasePayPanel purchase={purchase} />
 
+            <QualityCheckPanel purchase={purchase} />
+
             <div className="px-6 py-4">
               <div className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-6 gap-y-1">
                 <Text size="xsmall" className="text-ui-fg-muted">Material</Text>
@@ -83,5 +85,54 @@ export const PurchaseDetail = () => {
         )}
       </Container>
     </SingleColumnPage>
+  )
+}
+
+/**
+ * #2732 S1c — JYT's quality check on the goods. Shown once the goods are in:
+ * "we're checking" until a decision, then the result, our note and photos.
+ */
+const QualityCheckPanel = ({ purchase }: { purchase: Purchase }) => {
+  const received = purchase.lines.some((l) => l.received > 0)
+  const qc = purchase.quality_check
+  if (!qc && !received) return null
+
+  const label = !qc
+    ? { text: "Checking quality", color: "grey" as const }
+    : qc.result === "passed"
+      ? { text: "Quality passed", color: "green" as const }
+      : qc.outcome === "partial_credit"
+        ? { text: "Passed with a credit", color: "orange" as const }
+        : { text: "Failed — going back to the weaver", color: "red" as const }
+
+  return (
+    <div className="flex flex-col gap-y-2 px-6 py-4">
+      <div className="flex items-center gap-x-2">
+        <Text size="small" weight="plus">Quality check</Text>
+        <Badge color={label.color} size="2xsmall">{label.text}</Badge>
+      </div>
+      <Text size="small" className="text-ui-fg-subtle">
+        {!qc
+          ? "Your materials have arrived. JYT is checking them before the weaver is paid."
+          : qc.result === "passed"
+            ? "JYT checked your materials and they passed. The weaver will now be paid."
+            : qc.outcome === "partial_credit"
+              ? `Some of it was not right. The weaver is paid ${formatMoney(
+                  qc.credit_amount ?? 0,
+                  purchase.currency_code
+                )} less, and that amount comes back to you.`
+              : "The materials did not pass. They go back to the weaver, and JYT will find you another supplier with the same money."}
+      </Text>
+      {qc?.notes && <Text size="small">{qc.notes}</Text>}
+      {!!qc?.photos?.length && (
+        <div className="flex flex-wrap gap-2">
+          {qc.photos.map((src) => (
+            <a key={src} href={src} target="_blank" rel="noreferrer">
+              <img src={src} alt="Quality check photo" className="h-20 w-20 rounded-md border object-cover" />
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }

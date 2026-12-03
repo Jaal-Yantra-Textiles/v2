@@ -3,6 +3,7 @@ import OrderLine from "./orderline";
 import OrderCharge from "./order-charge";
 import OrderChange from "./order-change";
 import PurchaseBill from "./purchase-bill";
+import QualityCheck from "./quality-check";
 
 const InventoryOrder = model.define("inventory_orders", {
   id: model.id({prefix: 'inv_order'}).primaryKey(),
@@ -34,6 +35,11 @@ const InventoryOrder = model.define("inventory_orders", {
   charges: model.hasMany(() => OrderCharge),
   /** Partner-proposed revisions awaiting admin approval (#1752). */
   changes: model.hasMany(() => OrderChange),
+  /**
+   * #2732 S1c — our quality checks on a producer's purchase, newest last.
+   * The latest decides whether the supplier may bill (`lib/quality-check.ts`).
+   */
+  quality_checks: model.hasMany(() => QualityCheck),
   metadata: model.json().nullable(),
   shipping_address: model.json().nullable(),
   is_sample: model.boolean().default(false),

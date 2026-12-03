@@ -2073,6 +2073,24 @@
       "updated_at"
     ]
   },
+  "InventoryOrderQualityCheck (modules/inventory_orders/models/quality-check.ts)": {
+    "file": "modules/inventory_orders/models/quality-check.ts",
+    "fields": [
+      "created_at",
+      "credit_amount",
+      "decided_by",
+      "deleted_at",
+      "id",
+      "inventory_orders",
+      "metadata",
+      "notes",
+      "outcome",
+      "photos",
+      "raw_credit_amount",
+      "result",
+      "updated_at"
+    ]
+  },
   "InventoryOrders (modules/inventory_orders/models/order.ts)": {
     "file": "modules/inventory_orders/models/order.ts",
     "fields": [
@@ -2095,6 +2113,7 @@
       "orderlines",
       "partner_assignment_id",
       "payment_terms",
+      "quality_checks",
       "quantity",
       "raw_total_price",
       "shipping_address",

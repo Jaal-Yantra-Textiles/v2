@@ -212,6 +212,7 @@ import { registerDeviceTokenSchema, unregisterDeviceTokenSchema } from "./partne
 import { partnerReceiveIncomingSchema } from "./partners/incoming-deliveries/validators";
 import { partnerCreatePurchaseSchema, partnerListPurchasesQuerySchema } from "./partners/purchases/validators";
 import { partnerCreatePurchaseBillSchema } from "./partners/purchase-bills/validators";
+import { recordQualityCheckSchema } from "./admin/inventory-orders/[id]/quality-checks/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
 import { AdminGetPartnersParamsSchema } from "./admin/persons/partner/validators";
 import { createInventoryOrdersSchema, listInventoryOrdersQuerySchema, ReadSingleInventoryOrderQuerySchema, updateInventoryOrdersSchema, updateInventoryOrderLinesSchema, createInventoryOrderChargeSchema, updateInventoryOrderChargeSchema, assignInventoryOrderPartnerSchema, rejectInventoryOrderChangeSchema, reviseProposedNewLineSchema } from "./admin/inventory-orders/validators";
@@ -5140,6 +5141,12 @@ export default defineMiddlewares({
       matcher: "/admin/inventory-orders/:id/receive",
       method: 'POST',
       middlewares: [validateAndTransformBody(wrapSchema(receiveInventoryOrderSchema))],
+    },
+    {
+      // #2732 S1c — our quality check on a producer's purchase.
+      matcher: "/admin/inventory-orders/:id/quality-checks",
+      method: 'POST',
+      middlewares: [validateAndTransformBody(wrapSchema(recordQualityCheckSchema))],
     },
     // #2289 S3 — close a short delivery with what was done about it.
     {

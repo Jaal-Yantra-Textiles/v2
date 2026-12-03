@@ -1,5 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { latestQualityCheck } from "../../../../modules/inventory_orders/lib/quality-check"
+
 /**
  * #2732 — the producer's own purchases (inventory orders where they are the
  * BUYER). Prices are shown: they are the producer's own costs.
@@ -20,6 +22,13 @@ const PURCHASE_FIELDS = [
   "bill.status",
   // Sent = the supplier link exists (written only by send-to-partner).
   "partner.id",
+  // #2732 S1c — our quality check, shown to the buyer with its photos.
+  "quality_checks.result",
+  "quality_checks.outcome",
+  "quality_checks.credit_amount",
+  "quality_checks.notes",
+  "quality_checks.photos",
+  "quality_checks.created_at",
   "orderlines.id",
   "orderlines.quantity",
   "orderlines.price",
@@ -42,6 +51,19 @@ function shape(o: any, supplierNames: Map<string, string>) {
     created_at: o.created_at,
     notes: o.metadata?.buyer_notes ?? null,
     bill: o.bill?.id ? { id: o.bill.id, status: o.bill.status } : null,
+    quality_check: (() => {
+      const c = latestQualityCheck(o.quality_checks)
+      if (!c) return null
+      const full: any = c
+      return {
+        result: full.result,
+        outcome: full.outcome ?? null,
+        credit_amount: full.credit_amount != null ? Number(full.credit_amount) : null,
+        notes: full.notes ?? null,
+        photos: full.photos ?? [],
+        checked_at: full.created_at ?? null,
+      }
+    })(),
     sent_to_supplier: Array.isArray(o.partner) ? o.partner.length > 0 : !!o.partner?.id,
     supplier: o.supplier_partner_id
       ? { id: o.supplier_partner_id, name: supplierNames.get(o.supplier_partner_id) ?? null }
