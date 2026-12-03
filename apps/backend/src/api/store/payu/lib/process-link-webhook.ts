@@ -17,6 +17,7 @@ import {
   oneapiLinkTxnsUrl,
 } from "../payment-link/lib"
 import { completeCartFromExternalPayment } from "./complete-from-external"
+import { checkoutSessionIdFromUdf1, completeCartForCheckoutSession } from "./complete-checkout-session"
 import {
   billPaymentIdFromLinkRef,
   settlePurchaseBillPayment,
@@ -78,6 +79,16 @@ export async function processPayuLinkWebhook(
       verifyTransaction: deps.verifyTransaction,
     })
     return { completed: settled.settled, order_id: settled.order_id, reason: settled.reason }
+  }
+
+  // An ordinary CHECKOUT payment carries our payment SESSION id (`payses_…`),
+  // not a cart id. Completing that cart re-verifies the session's own txnid
+  // with PayU, so this is safe to run on an unverified webhook (2026-12-03,
+  // order #182: the redirect failed and the webhook used to give up here).
+  const checkoutSessionId = checkoutSessionIdFromUdf1(payload.udf1)
+  if (checkoutSessionId) {
+    const done = await completeCartForCheckoutSession(scope, checkoutSessionId)
+    return { completed: done.completed, order_id: done.order_id, reason: done.reason }
   }
 
   if (!cartId) {

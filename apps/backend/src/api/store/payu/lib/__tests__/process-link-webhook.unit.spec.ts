@@ -3,6 +3,12 @@ jest.mock("../complete-from-external", () => ({
   completeCartFromExternalPayment: (...a: any[]) => completeCart(...a),
 }))
 
+const completeCheckoutSession = jest.fn()
+jest.mock("../complete-checkout-session", () => ({
+  ...jest.requireActual("../complete-checkout-session"),
+  completeCartForCheckoutSession: (...a: any[]) => completeCheckoutSession(...a),
+}))
+
 import { processPayuLinkWebhook } from "../process-link-webhook"
 import { isExtraPayment } from "../../../../../lib/payments/payu-payment-issues"
 
@@ -234,5 +240,20 @@ describe("isExtraPayment", () => {
     expect(isExtraPayment({ completedAt: null, knownTxnids: [], txnid: "a" })).toBe(false)
     expect(isExtraPayment({ completedAt: "x", knownTxnids: [undefined, "a"], txnid: "a" })).toBe(false)
     expect(isExtraPayment({ completedAt: "x", knownTxnids: [undefined, null], txnid: "a" })).toBe(true)
+  })
+})
+
+describe("processPayuLinkWebhook — checkout session webhooks (2026-12-03, order #182)", () => {
+  it("routes a payses_ udf1 to the checkout-session completer instead of answering cart_not_found", async () => {
+    completeCheckoutSession.mockResolvedValue({ completed: true, order_id: "order_182", reason: "completed" })
+    const { scope } = scopeWith({ id: "unused", total: 0, metadata: {} })
+    const out = await processPayuLinkWebhook(scope, {
+      status: "success",
+      udf1: "payses_01M8XPHJGJ8FMKCG3ANTZ9KWBH",
+      txnid: "medusa_1796293052951_1fd09002",
+    })
+    expect(completeCheckoutSession).toHaveBeenCalledWith(scope, "payses_01M8XPHJGJ8FMKCG3ANTZ9KWBH")
+    expect(out).toEqual({ completed: true, order_id: "order_182", reason: "completed" })
+    expect(completeCart).not.toHaveBeenCalled()
   })
 })
