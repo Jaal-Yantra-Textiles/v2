@@ -2160,6 +2160,96 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_inventory_order", "list_inventory_order_activities", "list_payable_inventory_orders"],
   },
   {
+    // #2732 S1c-b — re-buy a failed producer purchase from another supplier.
+    name: "replace_producer_purchase",
+    description:
+      "Re-buy a PRODUCER partner's purchase that failed our quality check (latest check: failed, outcome replace) from ANOTHER supplier, paid from the SAME bill with the money the producer already paid — no new payment. Sensitive: requires confirm:true. " +
+      "🔴 The replacement is SENT to the new supplier at once (a message that cannot be recalled). At most 2 replacements per purchase; a 3rd failure books the money back to the producer automatically. " +
+      "The supplier must differ from every earlier supplier of this purchase, must stock each material (inventory_item_id at their warehouse — search their sales channel), and the replacement may not cost more than the purchase it replaces; if it is cheaper the difference is credited back to the producer. " +
+      "If no supplier can do it, use return_producer_purchase_money instead.",
+    method: "POST",
+    path: "/admin/inventory-orders/:id/replacements",
+    pathParams: ["id"],
+    bodyParams: ["supplier_partner_id", "order_lines", "expected_delivery_date", "notes"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The FAILED purchase's inventory order id (inv_order_...)."),
+        supplier_partner_id: STR("The new supplier partner id."),
+        order_lines: {
+          type: "array" as const,
+          items: obj(
+            {
+              inventory_item_id: STR("A material the new supplier stocks."),
+              quantity: NUM("Quantity."),
+              price: NUM("Agreed per-unit price, INR."),
+            },
+            ["inventory_item_id", "quantity", "price"]
+          ),
+          description: "What to buy from the new supplier.",
+        },
+        expected_delivery_date: STR("ISO date, optional."),
+        notes: STR("Note for the supplier, optional."),
+      },
+      ["id", "supplier_partner_id", "order_lines"]
+    ),
+    nextSteps: ["get_inventory_order", "get_purchase_bill", "record_quality_check"],
+  },
+  {
+    name: "return_producer_purchase_money",
+    description:
+      "Stop replacing a producer's purchase that failed our quality check (outcome replace): its whole value comes off the producer's bill as a credit, so what they paid for it becomes due back to them. Sensitive: requires confirm:true. " +
+      "Moves NO money — send it back yourself (PayU refund / bank / UPI), then record it with record_purchase_bill_refund. Refused once a replacement exists or the money was already returned.",
+    method: "POST",
+    path: "/admin/inventory-orders/:id/return-to-producer",
+    pathParams: ["id"],
+    bodyParams: ["notes"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The failed purchase's inventory order id."),
+        notes: STR("Why it is not being replaced — the producer reads it."),
+      },
+      ["id", "notes"]
+    ),
+    nextSteps: ["get_purchase_bill", "record_purchase_bill_refund"],
+  },
+  {
+    name: "get_purchase_bill",
+    description:
+      "Read a producer partner's purchase bill (pbill_...): total, paid, credits from quality checks, refunds, owed_total, due_now (what the producer still owes) and refund_due (what we owe back), with its purchases and adjustments. Read.",
+    method: "GET",
+    path: "/admin/purchase-bills/:id",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Bill id, pbill_... (on a purchase as bill.id).") }, ["id"]),
+    nextSteps: ["record_purchase_bill_refund", "get_inventory_order"],
+  },
+  {
+    name: "record_purchase_bill_refund",
+    description:
+      "RECORD money already sent back to a producer on their purchase bill. Sensitive: requires confirm:true. Sends nothing — do the PayU refund / bank transfer / UPI first, then record it here with its reference. " +
+      "Refused above the bill's refund_due (read it with get_purchase_bill).",
+    method: "POST",
+    path: "/admin/purchase-bills/:id/refunds",
+    pathParams: ["id"],
+    bodyParams: ["amount", "method", "reference", "notes"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Bill id, pbill_...."),
+        amount: NUM("Amount sent back, INR."),
+        method: { type: "string", enum: ["payu_refund", "bank_transfer", "upi", "other"], description: "How it was sent." },
+        reference: STR("PayU refund id, bank UTR or UPI ref."),
+        notes: STR("Optional note."),
+      },
+      ["id", "amount", "method"]
+    ),
+    nextSteps: ["get_purchase_bill"],
+  },
+  {
     name: "list_inventory_order_shipping_rates",
     description:
       "List the courier options (rate, ETA, recommended flag) for moving an inventory order's goods from its source to its destination location. Read. Call this before create_inventory_order_shipment to pick a preferred_courier_id. " +

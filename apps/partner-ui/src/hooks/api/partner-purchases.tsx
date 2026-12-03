@@ -46,6 +46,10 @@ export type Purchase = {
   bill: { id: string; status: string } | null
   /** True only once the order has actually reached the supplier (not merely paid). */
   sent_to_supplier: boolean
+  /** #2732 S1c-b — this purchase replaces one that failed our check. */
+  replaces_order_id: string | null
+  /** #2732 S1c-b — the purchase bought to replace this one after it failed. */
+  replaced_by: { id: string } | null
   /** #2732 S1c — JYT's latest quality check on the goods, once there is one. */
   quality_check: {
     result: "passed" | "failed"
@@ -178,11 +182,30 @@ export type PurchaseBill = {
   payment_mode: "full" | "deposit"
   deposit_pct: number | null
   paid: number
+  /** #2732 S1c-b — taken off the bill by our quality check. */
+  credits: number
+  /** Money JYT has already sent back. */
+  refunded: number
+  /** The total less credits: what is owed in all now. */
+  owed_total: number
+  /** Money JYT still owes back to the producer. */
+  refund_due: number
   due_now: { kind: "full" | "deposit" | "balance"; amount: number } | null
   pay_link: string | null
   pay_link_reason: string | null
-  orders: { id: string; status: string; total_price: number; supplier: { id: string; name: string | null } | null }[]
+  orders: { id: string; status: string; total_price: number; replaces_order_id: string | null; supplier: { id: string; name: string | null } | null }[]
   payments: { id: string; kind: string; amount: number; status: string; paid_at: string | null }[]
+  adjustments: {
+    id: string
+    kind: "credit" | "refund"
+    reason: string
+    amount: number
+    inventory_order_id: string | null
+    method: string | null
+    reference: string | null
+    notes: string | null
+    created_at: string
+  }[]
   created_at: string
 }
 

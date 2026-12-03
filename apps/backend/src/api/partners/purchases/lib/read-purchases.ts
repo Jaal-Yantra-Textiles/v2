@@ -20,6 +20,8 @@ const PURCHASE_FIELDS = [
   "supplier_partner_id",
   "bill.id",
   "bill.status",
+  // #2732 S1c-b — a replacement points at the purchase that failed.
+  "replaces_order_id",
   // Sent = the supplier link exists (written only by send-to-partner).
   "partner.id",
   // #2732 S1c — our quality check, shown to the buyer with its photos.
@@ -39,7 +41,7 @@ const PURCHASE_FIELDS = [
   "orderlines.line_fulfillments.quantity_delta",
 ]
 
-function shape(o: any, supplierNames: Map<string, string>) {
+function shape(o: any, supplierNames: Map<string, string>, replacedBy: Map<string, string>) {
   return {
     id: o.id,
     status: o.status,
@@ -51,6 +53,8 @@ function shape(o: any, supplierNames: Map<string, string>) {
     created_at: o.created_at,
     notes: o.metadata?.buyer_notes ?? null,
     bill: o.bill?.id ? { id: o.bill.id, status: o.bill.status } : null,
+    replaces_order_id: o.replaces_order_id ?? null,
+    replaced_by: replacedBy.has(o.id) ? { id: replacedBy.get(o.id)! } : null,
     quality_check: (() => {
       const c = latestQualityCheck(o.quality_checks)
       if (!c) return null
@@ -87,6 +91,20 @@ function shape(o: any, supplierNames: Map<string, string>) {
   }
 }
 
+/** failed purchase id → its live replacement id, for these purchases. */
+async function replacementsFor(query: any, orders: any[]): Promise<Map<string, string>> {
+  const ids = orders.map((o) => o.id)
+  if (!ids.length) return new Map()
+  const { data } = await query.graph({
+    entity: "inventory_orders",
+    fields: ["id", "status", "replaces_order_id"],
+    filters: { replaces_order_id: ids },
+  })
+  return new Map(
+    (data ?? []).filter((r: any) => r.status !== "Cancelled").map((r: any) => [r.replaces_order_id, r.id])
+  )
+}
+
 async function supplierNamesFor(query: any, orders: any[]): Promise<Map<string, string>> {
   const ids = Array.from(new Set(orders.map((o) => o.supplier_partner_id).filter(Boolean)))
   if (!ids.length) return new Map()
@@ -106,9 +124,9 @@ export async function listPartnerPurchases(
     filters: { buyer_partner_id: buyerPartnerId },
     pagination: { skip: offset, take: limit, order: { created_at: "DESC" } },
   })
-  const names = await supplierNamesFor(query, data ?? [])
+  const [names, replaced] = await Promise.all([supplierNamesFor(query, data ?? []), replacementsFor(query, data ?? [])])
   return {
-    purchases: (data ?? []).map((o: any) => shape(o, names)),
+    purchases: (data ?? []).map((o: any) => shape(o, names, replaced)),
     count: metadata?.count ?? (data ?? []).length,
   }
 }
@@ -123,6 +141,6 @@ export async function getPartnerPurchase(container: any, buyerPartnerId: string,
   })
   const order = data?.[0]
   if (!order) return null
-  const names = await supplierNamesFor(query, [order])
-  return shape(order, names)
+  const [names, replaced] = await Promise.all([supplierNamesFor(query, [order]), replacementsFor(query, [order])])
+  return shape(order, names, replaced)
 }

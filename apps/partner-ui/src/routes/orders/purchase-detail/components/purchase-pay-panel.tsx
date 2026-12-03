@@ -119,6 +119,17 @@ const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
             ? " The supplier has your order."
             : " We have your payment and are sending the order to the supplier."}
       </Text>
+      {(bill.credits > 0 || bill.refunded > 0) && (
+        <Text size="small" className="text-ui-fg-subtle">
+          {bill.credits > 0 ? `${formatMoney(bill.credits, bill.currency_code)} came off this bill after JYT's quality check, so you owe ${formatMoney(bill.owed_total, bill.currency_code)} in all.` : ""}
+          {bill.refunded > 0 ? ` JYT has sent ${formatMoney(bill.refunded, bill.currency_code)} back to you.` : ""}
+        </Text>
+      )}
+      {bill.refund_due > 0 && (
+        <Text size="small" weight="plus">
+          JYT owes you {formatMoney(bill.refund_due, bill.currency_code)} and will send it back to you.
+        </Text>
+      )}
       {bill.due_now && (
         <div>
           <Button size="small" isLoading={isPaying} onClick={pay}>

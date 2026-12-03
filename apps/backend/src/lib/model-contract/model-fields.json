@@ -2116,6 +2116,7 @@
       "quality_checks",
       "quantity",
       "raw_total_price",
+      "replaces_order_id",
       "shipping_address",
       "status",
       "supplier_partner_id",
@@ -2126,6 +2127,7 @@
   "InventoryPurchaseBill (modules/inventory_orders/models/purchase-bill.ts)": {
     "file": "modules/inventory_orders/models/purchase-bill.ts",
     "fields": [
+      "adjustments",
       "buyer_partner_id",
       "created_at",
       "currency_code",
@@ -2139,6 +2141,27 @@
       "raw_total",
       "status",
       "total",
+      "updated_at"
+    ]
+  },
+  "InventoryPurchaseBillAdjustment (modules/inventory_orders/models/purchase-bill-adjustment.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill-adjustment.ts",
+    "fields": [
+      "amount",
+      "bill",
+      "created_at",
+      "created_by",
+      "deleted_at",
+      "id",
+      "inventory_order_id",
+      "kind",
+      "metadata",
+      "method",
+      "notes",
+      "raw_amount",
+      "reason",
+      "reference",
+      "status",
       "updated_at"
     ]
   },

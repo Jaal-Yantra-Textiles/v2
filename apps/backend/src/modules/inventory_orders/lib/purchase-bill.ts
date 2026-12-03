@@ -41,6 +41,44 @@ export function billPaidSoFar(payments: BillPaymentLike[] | null | undefined): n
   return (payments ?? []).filter((p) => p?.status === "paid").reduce((s, p) => s + n(p.amount), 0)
 }
 
+export type BillAdjustmentLike = {
+  kind: "credit" | "refund" | string
+  amount: number | string
+  status: "active" | "cancelled" | string
+}
+
+const live = (adjustments: BillAdjustmentLike[] | null | undefined, kind: "credit" | "refund") =>
+  (adjustments ?? []).filter((a) => a?.kind === kind && a.status !== "cancelled").reduce((s, a) => s + n(a.amount), 0)
+
+const r2 = (v: number) => Math.round(v * 100) / 100
+
+/** #2732 S1c-b — what the quality check took off the bill (partial credits, failed purchases, cheaper replacements). */
+export const billCreditsTotal = (adjustments: BillAdjustmentLike[] | null | undefined) => r2(live(adjustments, "credit"))
+
+/** #2732 S1c-b — money already sent back to the producer. */
+export const billRefundedTotal = (adjustments: BillAdjustmentLike[] | null | undefined) => r2(live(adjustments, "refund"))
+
+/** What the producer owes in all: the frozen total less credits, never below 0. */
+export function billEffectiveTotal(bill: BillLike, adjustments?: BillAdjustmentLike[] | null): number {
+  return r2(Math.max(0, Math.round(n(bill.total)) - billCreditsTotal(adjustments)))
+}
+
+/** Paid less refunded — the producer's money we still hold. */
+const netPaid = (payments: BillPaymentLike[] | null | undefined, adjustments?: BillAdjustmentLike[] | null) =>
+  r2(billPaidSoFar(payments) - billRefundedTotal(adjustments))
+
+/**
+ * #2732 S1c-b — money we owe BACK to the producer: what we hold beyond what
+ * they now owe. 0 until credits push the bill below what was paid.
+ */
+export function billRefundDue(
+  bill: BillLike,
+  payments: BillPaymentLike[] | null | undefined,
+  adjustments?: BillAdjustmentLike[] | null
+): number {
+  return r2(Math.max(0, netPaid(payments, adjustments) - billEffectiveTotal(bill, adjustments)))
+}
+
 /**
  * What to ask for next, or null when nothing is owed.
  *
@@ -48,15 +86,20 @@ export function billPaidSoFar(payments: BillPaymentLike[] | null | undefined): n
  *   part-payment — which full mode never creates, but money is money).
  * - deposit mode: `deposit_pct` of the total until a deposit is paid, then the
  *   remainder as `balance`.
+ *
+ * #2732 S1c-b: the remainder is against the total LESS credits, so a partial
+ * credit lowers the balance still to pay, and a fully-credited bill asks for
+ * nothing. Amounts asked are whole rupees (PayU).
  */
 export function nextBillStep(
   bill: BillLike,
-  payments: BillPaymentLike[] | null | undefined
+  payments: BillPaymentLike[] | null | undefined,
+  adjustments?: BillAdjustmentLike[] | null
 ): { kind: BillPaymentKind; amount: number } | null {
   if (bill.status === "cancelled") return null
   const total = Math.round(n(bill.total))
   const paid = billPaidSoFar(payments)
-  const remaining = total - paid
+  const remaining = Math.round(billEffectiveTotal(bill, adjustments) - netPaid(payments, adjustments))
   if (remaining <= 0) return null
 
   if (bill.payment_mode === "deposit") {
@@ -71,12 +114,15 @@ export function nextBillStep(
   return { kind: paid > 0 ? "balance" : "full", amount: remaining }
 }
 
-/** The bill's status, derived from its payments. Never set by hand. */
-export function nextBillStatus(bill: BillLike, payments: BillPaymentLike[] | null | undefined): BillStatus {
+/** The bill's status, derived from its payments (and credits). Never set by hand. */
+export function nextBillStatus(
+  bill: BillLike,
+  payments: BillPaymentLike[] | null | undefined,
+  adjustments?: BillAdjustmentLike[] | null
+): BillStatus {
   if (bill.status === "cancelled") return "cancelled"
-  const total = Math.round(n(bill.total))
   const paid = billPaidSoFar(payments)
-  if (total > 0 && paid >= total) return "paid"
+  if (paid > 0 && nextBillStep({ ...bill, status: undefined }, payments, adjustments) === null) return "paid"
   if ((payments ?? []).some((p) => p.kind === "deposit" && p.status === "paid")) return "deposit_paid"
   return "awaiting_payment"
 }

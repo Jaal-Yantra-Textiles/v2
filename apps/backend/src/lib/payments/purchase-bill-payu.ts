@@ -76,7 +76,7 @@ export async function createPurchaseBillPayuLink(
  * Money is in and something did not follow: say so where a human looks (the
  * admin feed), not only in a log line nobody reads. Never throws.
  */
-async function alertAdmin(container: any, title: string, description: string) {
+export async function alertAdmin(container: any, title: string, description: string) {
   try {
     const notifications: any = container.resolve(Modules.NOTIFICATION)
     await notifications.createNotifications([
@@ -206,8 +206,8 @@ export async function settlePurchaseBillPayment(
     payu_txnid: txnid || null,
     paid_at: new Date(),
   })
-  const bill = await svc.retrievePurchaseBill(billId, { relations: ["payments"] })
-  await svc.updatePurchaseBills({ id: billId, status: nextBillStatus(bill, bill.payments ?? []) })
+  const bill = await svc.retrievePurchaseBill(billId, { relations: ["payments", "adjustments"] })
+  await svc.updatePurchaseBills({ id: billId, status: nextBillStatus(bill, bill.payments ?? [], bill.adjustments ?? []) })
   logger?.info?.(`[purchase-bill] payment=${paymentId} bill=${billId} PAID over PayU — txn ${txnid}, ${expected}`)
 
   const sent = await sendBillOrdersToSuppliers(container, billId)

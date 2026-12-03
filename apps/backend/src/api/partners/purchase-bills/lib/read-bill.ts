@@ -3,7 +3,11 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
 
 import {
+  billCreditsTotal,
+  billEffectiveTotal,
   billPaidSoFar,
+  billRefundDue,
+  billRefundedTotal,
   nextBillStep,
 } from "../../../../modules/inventory_orders/lib/purchase-bill"
 
@@ -11,15 +15,19 @@ import {
  * #2732 S1b — a producer's bill as their portal shows it: the purchases on it,
  * what has been paid, what is due now, and the open payment link.
  * Null when the bill does not exist or is not this buyer's.
+ *
+ * #2732 S1c-b: also credits (what our quality check took off), refunds (money
+ * sent back) and `refund_due` (what we still owe the producer). The admin
+ * reads the same shape with `buyerPartnerId = null` (any buyer).
  */
-export async function readPurchaseBill(container: any, buyerPartnerId: string, billId: string) {
+export async function readPurchaseBill(container: any, buyerPartnerId: string | null, billId: string) {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
   // The module service, not query.graph: the model is registered as
   // `PurchaseBill`, so query would look for `listInventoryPurchaseBills`.
   const [bill] = await svc.listPurchaseBills(
-    { id: billId, buyer_partner_id: buyerPartnerId },
-    { relations: ["orders", "payments"] }
+    buyerPartnerId ? { id: billId, buyer_partner_id: buyerPartnerId } : { id: billId },
+    { relations: ["orders", "payments", "adjustments"] }
   )
   if (!bill) return null
 
@@ -32,7 +40,8 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string, b
 
   const payments = (bill.payments ?? []).filter(Boolean)
   const open = payments.find((p: any) => p.status === "pending") ?? null
-  const due = nextBillStep(bill as any, payments as any)
+  const adjustments = (bill.adjustments ?? []).filter(Boolean)
+  const due = nextBillStep(bill as any, payments as any, adjustments as any)
   return {
     id: bill.id,
     status: bill.status,
@@ -41,6 +50,12 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string, b
     payment_mode: bill.payment_mode,
     deposit_pct: bill.deposit_pct ?? null,
     paid: billPaidSoFar(payments as any),
+    credits: billCreditsTotal(adjustments as any),
+    refunded: billRefundedTotal(adjustments as any),
+    /** The total less credits — what the producer owes in all now. */
+    owed_total: billEffectiveTotal(bill as any, adjustments as any),
+    /** Money we still owe back to the producer. */
+    refund_due: billRefundDue(bill as any, payments as any, adjustments as any),
     due_now: due,
     pay_link: open?.payu_link ?? null,
     pay_link_reason: open && !open.payu_link ? open.metadata?.link_reason ?? null : null,
@@ -48,11 +63,25 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string, b
       id: o.id,
       status: o.status,
       total_price: Number(o.total_price ?? 0),
+      replaces_order_id: o.replaces_order_id ?? null,
       supplier: o.supplier_partner_id ? { id: o.supplier_partner_id, name: names.get(o.supplier_partner_id) ?? null } : null,
     })),
     payments: payments
       .filter((p: any) => p.status !== "cancelled")
       .map((p: any) => ({ id: p.id, kind: p.kind, amount: Number(p.amount), status: p.status, paid_at: p.paid_at ?? null })),
+    adjustments: adjustments
+      .filter((a: any) => a.status !== "cancelled")
+      .map((a: any) => ({
+        id: a.id,
+        kind: a.kind,
+        reason: a.reason,
+        amount: Number(a.amount),
+        inventory_order_id: a.inventory_order_id ?? null,
+        method: a.method ?? null,
+        reference: a.reference ?? null,
+        notes: a.notes ?? null,
+        created_at: a.created_at,
+      })),
     created_at: bill.created_at,
   }
 }
