@@ -9,10 +9,12 @@ import {
 } from "../../../modules/inventory_orders/lib/purchase-bill"
 import {
   MAX_REPLACEMENT_TRIES,
+  assertBillPaidForReplacement,
   assertCheckNotActedOn,
   assertRefundAllowed,
   assertReplaceable,
   creditForCheck,
+  isCheckCredit,
 } from "../producer-purchase-remedy"
 
 const paid = (amount: number, kind = "full") => ({ kind, amount, status: "paid" })
@@ -159,5 +161,20 @@ describe("#2732 S1c-b guards", () => {
     expect(() => assertRefundAllowed(600, 600.01)).toThrow(/Only 600/)
     expect(() => assertRefundAllowed(0, 1)).toThrow(/Nothing is due/)
     expect(() => assertRefundAllowed(600, 0)).toThrow(/above 0/)
+  })
+
+  it("a replacement is only bought with money the producer has paid in full (2026-12-03)", () => {
+    expect(() => assertBillPaidForReplacement("paid")).not.toThrow()
+    expect(() => assertBillPaidForReplacement("awaiting_payment")).toThrow(/not paid this bill in full/)
+    expect(() => assertBillPaidForReplacement("deposit_paid")).toThrow(/not paid this bill in full/)
+    expect(() => assertBillPaidForReplacement(null)).toThrow(/not paid this bill in full/)
+  })
+
+  it("only a check's own credits lock a later check — a refunded replacement saving does not (2026-12-03)", () => {
+    expect(isCheckCredit("partial_credit")).toBe(true)
+    expect(isCheckCredit("replacements_exhausted")).toBe(true)
+    expect(isCheckCredit("replacement_cheaper")).toBe(false)
+    expect(isCheckCredit("returned_to_producer")).toBe(false)
+    expect(isCheckCredit(null)).toBe(false)
   })
 })

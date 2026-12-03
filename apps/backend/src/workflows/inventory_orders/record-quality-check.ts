@@ -9,6 +9,14 @@ import {
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { orderPayableCeiling } from "../../modules/inventory_orders/lib/order-charges"
 import { assertOrderCheckable, bookCreditForCheck, undoCreditForCheck } from "./producer-purchase-remedy"
+import {
+  type StockMoves,
+  openRemoval,
+  putFailedGoodsBack,
+  stockActionForCheck,
+  takeBackOutAgain,
+  takeFailedGoodsOut,
+} from "./lib/failed-goods-stock"
 
 /**
  * #2732 S1c — we record our quality check on goods a producer bought.
@@ -44,6 +52,15 @@ export function assertQualityCheck(
   }
   if (order.status === "Cancelled") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This order is cancelled.")
+  }
+  if (order.status === "Pending") {
+    // A producer's purchase stays Pending until their bill is paid and it goes
+    // to the supplier. Nothing has been made or sent, so there is nothing to check
+    // — and a "replace" here would re-buy with money nobody paid (found 2026-12-03).
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This purchase has not gone to the supplier yet (the producer has not paid), so there is nothing to check."
+    )
   }
   if (input.result === "passed") {
     if (input.outcome || input.credit_amount) {
@@ -95,6 +112,9 @@ export const recordQualityCheckStep = createStep(
     // #2732 S1c-b — once a replacement was bought or money returned, a new
     // check would leave that with nothing behind it.
     await assertOrderCheckable(container, order)
+    // Read BEFORE the new row exists: is an earlier "replace" still holding goods out?
+    const prior = await svc.listQualityChecks({ inventory_orders_id: input.inventory_order_id }, { order: { created_at: "DESC" } })
+    const goodsOut = openRemoval(prior)
 
     const check = await svc.createQualityChecks({
       inventory_orders_id: input.inventory_order_id,
@@ -136,15 +156,74 @@ export const recordQualityCheckStep = createStep(
       throw e
     }
 
-    return new StepResponse({ check_id: check.id as string, credit_id: money.created }, { check_id: check.id as string, money })
+    // Failed goods go back to the weaver, so they leave the producer's
+    // warehouse; a changed decision brings them back. Exactly what moved is
+    // recorded on the check that moved it.
+    const stock: StockUndo = { taken: null, restored: null }
+    try {
+      const action = stockActionForCheck(input, !!goodsOut)
+      if (action === "take_out") {
+        const moves = await takeFailedGoodsOut(container, input.inventory_order_id)
+        if (moves) {
+          stock.taken = moves
+          await svc.updateQualityChecks({ id: check.id, stock_moves: moves })
+        }
+      } else if (action === "put_back" && goodsOut) {
+        await putFailedGoodsBack(container, goodsOut.moves)
+        stock.restored = goodsOut
+        await svc.updateQualityChecks({ id: goodsOut.check_id, stock_moves: { ...goodsOut.moves, restored_at: new Date().toISOString() } })
+      }
+    } catch (e) {
+      await undoStock(container, stock)
+      await undoCreditForCheck(container, money).catch(() => null)
+      await svc.deleteQualityChecks(check.id).catch(() => null)
+      throw e
+    }
+    const movedQty = (m: StockMoves) => m.removed.reduce((sum, r) => sum + r.quantity, 0)
+    if (stock.taken || stock.restored) {
+      await svc
+        .createInventoryOrderActivities({
+          inventory_order_id: input.inventory_order_id,
+          activity_type: "lifecycle_event",
+          kind: "quality_check",
+          actor_type: "admin",
+          actor_id: input.decided_by ?? null,
+          partner_id: order.buyer_partner_id ?? null,
+          summary: stock.taken
+            ? `${movedQty(stock.taken)} taken out of the producer's stock — the goods go back to the weaver`
+            : `${movedQty(stock.restored!.moves)} put back into the producer's stock — the decision changed`,
+          payload: { check_id: check.id, stock_moves: stock.taken ?? stock.restored!.moves },
+          occurred_at: new Date(),
+        })
+        .catch(() => null)
+    }
+
+    return new StepResponse(
+      { check_id: check.id as string, credit_id: money.created, stock_moves: stock.taken },
+      { check_id: check.id as string, money, stock }
+    )
   },
   async (comp, { container }) => {
     if (!comp) return
     const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+    await undoStock(container, comp.stock).catch(() => null)
     await undoCreditForCheck(container, comp.money).catch(() => null)
     await svc.deleteQualityChecks(comp.check_id).catch(() => null)
   }
 )
+
+type StockUndo = { taken: StockMoves | null; restored: { check_id: string; moves: StockMoves } | null }
+
+/** Reverse whatever stock this check moved, and re-open a restored removal. */
+async function undoStock(container: any, stock: StockUndo | undefined) {
+  if (!stock) return
+  if (stock.taken) await putFailedGoodsBack(container, stock.taken).catch(() => null)
+  if (stock.restored) {
+    await takeBackOutAgain(container, stock.restored.moves)
+    const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+    await svc.updateQualityChecks({ id: stock.restored.check_id, stock_moves: { ...stock.restored.moves, restored_at: null } }).catch(() => null)
+  }
+}
 
 export const recordQualityCheckWorkflow = createWorkflow(
   "record-quality-check-workflow",

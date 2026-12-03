@@ -2088,6 +2088,7 @@
       "photos",
       "raw_credit_amount",
       "result",
+      "stock_moves",
       "updated_at"
     ]
   },

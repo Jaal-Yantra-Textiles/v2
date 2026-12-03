@@ -26,6 +26,14 @@ const QualityCheck = model.define("inventory_order_quality_check", {
   notes: model.text().nullable(),
   /** Photo urls from the inspection. */
   photos: model.json().nullable(),
+  /**
+   * #2732 S1c — what a "failed + replace" check took out of the PRODUCER's
+   * warehouse (the goods go back to the weaver), so a later change of decision
+   * puts back exactly that and never more:
+   * `{ location_id, removed: [{ inventory_item_id, quantity }], restored_at }`.
+   * Null when the check moved no stock.
+   */
+  stock_moves: model.json().nullable(),
   /** The admin who decided. */
   decided_by: model.text().nullable(),
   inventory_orders: model.belongsTo(() => Order, { mappedBy: "quality_checks" }),

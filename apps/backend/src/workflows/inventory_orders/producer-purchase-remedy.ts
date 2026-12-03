@@ -47,6 +47,7 @@ const ORDER_FIELDS = [
   "total_price",
   "replaces_order_id",
   "bill.id",
+  "bill.status",
   "charges.type",
   "charges.amount",
   "quality_checks.result",
@@ -78,7 +79,7 @@ export async function loadReplacementChain(container: any, orderId: string): Pro
 }
 
 /** A live (not cancelled) purchase that replaces this one, if any. */
-async function liveReplacementOf(container: any, orderId: string): Promise<{ id: string } | null> {
+export async function liveReplacementOf(container: any, orderId: string): Promise<{ id: string } | null> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "inventory_orders",
@@ -176,6 +177,17 @@ export function assertCheckNotActedOn(args: {
   }
 }
 
+/**
+ * Credits that a quality CHECK booked — the only ones a later check re-decides.
+ * A "replacement_cheaper" credit is the saving on a replacement, not a check
+ * decision: refunding it must not lock the replacement's own check (found
+ * 2026-12-03 — the refunded saving left the replacement uncheckable, so its
+ * supplier could never be paid).
+ */
+export const CHECK_CREDIT_REASONS = ["partial_credit", "replacements_exhausted"] as const
+export const isCheckCredit = (reason: string | null | undefined) =>
+  (CHECK_CREDIT_REASONS as readonly string[]).includes(String(reason ?? ""))
+
 /** Called by the quality-check step BEFORE the new check is written. */
 export async function assertOrderCheckable(container: any, order: any): Promise<void> {
   const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
@@ -186,7 +198,7 @@ export async function assertOrderCheckable(container: any, order: any): Promise<
   if (billId) {
     const credits = await activeCreditsFor(svc, billId, order.id)
     returned = credits.some((c) => c.reason === "returned_to_producer")
-    if (credits.length) {
+    if (credits.some((c) => isCheckCredit(c.reason))) {
       const refunds = await svc.listPurchaseBillAdjustments({ bill_id: billId, kind: "refund", status: "active" })
       creditedAndRefunded = refunds.length > 0
     }
@@ -211,9 +223,7 @@ export async function bookCreditForCheck(
   const ceiling = orderPayableCeiling(args.order, args.order.charges ?? [])
   const credit = creditForCheck(args.check, Math.max(0, chain.length - 1), ceiling)
 
-  const earlier = (await activeCreditsFor(svc, billId, args.order.id)).filter((c) =>
-    ["partial_credit", "replacements_exhausted"].includes(c.reason)
-  )
+  const earlier = (await activeCreditsFor(svc, billId, args.order.id)).filter((c) => isCheckCredit(c.reason))
   for (const c of earlier) await svc.updatePurchaseBillAdjustments({ id: c.id, status: "cancelled" })
 
   let created: string | null = null
@@ -326,6 +336,22 @@ export function assertReplaceable(args: {
   }
 }
 
+/**
+ * PURE — a replacement is bought with the money the producer already paid, and
+ * goes to its supplier at once. On a bill that is not paid in full there is no
+ * such money: refuse (found 2026-12-03 — one was sent on a bill with 0 paid).
+ * Giving the money back stays allowed: on an unpaid bill it only lowers what
+ * the producer owes.
+ */
+export function assertBillPaidForReplacement(billStatus: string | null | undefined): void {
+  if (billStatus !== "paid") {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "The producer has not paid this bill in full, so there is no money to buy a replacement with. Give the money back instead, or wait for the payment."
+    )
+  }
+}
+
 type ValidatedReplacement = {
   failed_order_id: string
   bill_id: string
@@ -362,6 +388,7 @@ export const validateReplacementStep = createStep(
       budget: order ? orderPayableCeiling(order, order.charges ?? []) : 0,
       new_total: newTotal,
     })
+    assertBillPaidForReplacement(order.bill?.status)
 
     // The same stock and warehouse rules as the producer's own purchase. The
     // producer's plan is NOT re-checked: this is money they already paid.

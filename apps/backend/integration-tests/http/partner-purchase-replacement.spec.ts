@@ -307,5 +307,86 @@ setupSharedTestSuite(() => {
       expect(late.status).toBe(400)
       expect(JSON.stringify(late.data)).toMatch(/already returned/)
     })
+
+    // Found by the local end-to-end run of the admin screen on 2026-12-03.
+    it("a refunded replacement saving never locks the replacement's check; an unpaid or part-paid bill buys no replacement", async () => {
+      const { producer, id } = await boughtPaidReceived(12, 450) // 5,400 paid
+      const billId = await billIdOf(id)
+      await failReplace(id)
+      const second = await makeSupplier("weaver2")
+      const r = (
+        await post(
+          `/admin/inventory-orders/${id}/replacements`,
+          { supplier_partner_id: second.id, order_lines: [{ inventory_item_id: second.item, quantity: 12, price: 400 }] },
+          adminHeaders
+        )
+      ).data.replacement.replacement_id
+      // The 600 saving is sent back BEFORE the replacement arrives and is checked.
+      await post(`/admin/purchase-bills/${billId}/refunds`, { amount: 600, method: "upi", reference: "UTR9" }, adminHeaders)
+      await shipAndReceive(producer, r)
+
+      const view = (await api.get(`/admin/inventory-orders/${r}/producer-purchase`, adminHeaders)).data.purchase
+      expect(view).toMatchObject({ is_producer_purchase: true, try_number: 1, budget: 4800 })
+      expect(view.actions.record_check).toEqual({ allowed: true, reason: null })
+      expect((await check(r, { result: "passed" })).status).toBe(201)
+      expect(await offered(second, r)).toBe(4800)
+
+      // Unpaid: the purchase never went to the supplier, so there is nothing to check.
+      unique += 1 // a second producer in one test needs its own email
+      const p2 = await makeProducer()
+      const w = await makeSupplier("weaver3")
+      const unpaid = await buy(p2, w, 5, 100)
+      await post("/partners/purchase-bills", { purchase_ids: [unpaid], payment_mode: "full" }, p2.headers)
+      const early = await check(unpaid, { result: "failed", outcome: "replace", notes: "probe" })
+      expect(early.status).toBe(400)
+      expect(JSON.stringify(early.data)).toMatch(/not gone to the supplier/)
+      const unpaidView = (await api.get(`/admin/inventory-orders/${unpaid}/producer-purchase`, adminHeaders)).data.purchase
+      expect(unpaidView.actions.record_check.allowed).toBe(false)
+
+      // Deposit paid: the order went out and can be checked, but only part of the money
+      // is in — a replacement would spend money nobody paid. Money back stays open.
+      unique += 1
+      const p3 = await makeProducer()
+      const w4 = await makeSupplier("weaver4")
+      const part = await buy(p3, w4, 10, 100)
+      const dBill = (await post("/partners/purchase-bills", { purchase_ids: [part], payment_mode: "deposit" }, p3.headers)).data.bill
+      await webhook(await pendingPaymentId(dBill.id), payuPaid)
+      await shipAndReceive(p3, part)
+      expect((await failReplace(part)).status).toBe(201)
+      const partView = (await api.get(`/admin/inventory-orders/${part}/producer-purchase`, adminHeaders)).data.purchase
+      expect(partView.actions.replace.allowed).toBe(false)
+      expect(partView.actions.return_money.allowed).toBe(true)
+      const w5 = await makeSupplier("weaver5")
+      const refused = await replace(part, { supplier_partner_id: w5.id, order_lines: [{ inventory_item_id: w5.item, quantity: 10, price: 100 }] })
+      expect(refused.status).toBe(400)
+      expect(JSON.stringify(refused.data)).toMatch(/not paid this bill in full/)
+      expect(await supplierWorkList(w5)).toEqual([])
+    })
+
+    it("failed goods leave the producer's stock on 'replace', come back if the decision changes, and never leave twice", async () => {
+      const { weaver, id } = await boughtPaidReceived(6, 100)
+      const inv: any = getContainer().resolve(Modules.INVENTORY)
+      // The weaver's own shelf holds 100; the other level is the producer's warehouse.
+      const producerShelf = async () => {
+        const levels = await inv.listInventoryLevels({ inventory_item_id: weaver.item })
+        const mine = levels.filter((l: any) => Number(l.stocked_quantity) !== 100)
+        expect(mine).toHaveLength(1)
+        return Number(mine[0].stocked_quantity)
+      }
+      expect(await producerShelf()).toBe(6) // counted in on receipt
+
+      expect((await failReplace(id)).status).toBe(201)
+      expect(await producerShelf()).toBe(0)
+      expect((await failReplace(id)).status).toBe(201) // same decision again
+      expect(await producerShelf()).toBe(0)
+
+      const view = (await api.get(`/admin/inventory-orders/${id}/producer-purchase`, adminHeaders)).data.purchase
+      expect(view.goods_out.removed).toEqual([{ inventory_item_id: weaver.item, quantity: 6 }])
+
+      // Kept after all, with a credit: the goods go back on the shelf.
+      expect((await check(id, { result: "failed", outcome: "partial_credit", credit_amount: 100, notes: "Kept, one metre short" })).status).toBe(201)
+      expect(await producerShelf()).toBe(6)
+      expect((await api.get(`/admin/inventory-orders/${id}/producer-purchase`, adminHeaders)).data.purchase.goods_out).toBeNull()
+    })
   })
 })

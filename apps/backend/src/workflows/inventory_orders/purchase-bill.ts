@@ -14,8 +14,9 @@ import {
   billTotalFromCeilings,
   nextBillStep,
 } from "../../modules/inventory_orders/lib/purchase-bill"
-import { createPurchaseBillPayuLink } from "../../lib/payments/purchase-bill-payu"
+import { createPurchaseBillPayuLink, settlePurchaseBillPayment } from "../../lib/payments/purchase-bill-payu"
 import { deactivatePayuLink } from "../../lib/payments/payu-link-admin"
+import { decideOpenLink, readPayuLinkState } from "../../lib/payments/payu-link-state"
 
 /**
  * #2732 S1b — put a producer's purchases on ONE bill and ask for the money.
@@ -192,7 +193,29 @@ export const openPurchaseBillPaymentStep = createStep(
 
     const open = payments.find((p: any) => p.status === "pending")
     if (open && open.kind === step.kind && Number(open.amount) === step.amount && open.payu_link) {
-      return new StepResponse({ payment_id: open.id as string, reused: true })
+      // Ask PayU before handing the same link back: an abandoned attempt
+      // leaves a one-payment link dead while PayU still calls it active.
+      const decision = decideOpenLink(
+        open.payu_invoice ? await readPayuLinkState(String(open.payu_invoice)) : null,
+        new Date(),
+        step.amount
+      )
+      if (decision.action === "reuse") {
+        return new StepResponse({ payment_id: open.id as string, reused: true })
+      }
+      if (decision.action === "settle") {
+        // Paid, but the webhook never landed. Record it (settle re-verifies with PayU).
+        await settlePurchaseBillPayment(container, open.id, { txnid: decision.txnid ?? "" })
+        return new StepResponse({ payment_id: open.id as string, reused: true })
+      }
+      if (decision.action === "wait") {
+        const at = decision.until.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" })
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `A payment on this bill was started a few minutes ago and has not finished. If it went through, it will show here shortly. If it did not, try again after ${at}.`
+        )
+      }
+      // "replace": falls through — the old payment is cancelled and its link switched off below.
     }
     if (open) {
       await svc.updatePurchaseBillPayments({ id: open.id, status: "cancelled" })
