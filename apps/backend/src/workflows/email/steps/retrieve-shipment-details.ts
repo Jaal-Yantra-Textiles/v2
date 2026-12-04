@@ -1,6 +1,6 @@
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
-import { resolvePickupPoint } from "../lib/pickup-point"
+import { isLocalHandover, resolvePickupPoint } from "../lib/pickup-point"
 
 export const retrieveShipmentDetailsStep = createStep(
   { name: "retrieve-shipment-details", store: true },
@@ -86,7 +86,10 @@ export const retrieveShipmentDetailsStep = createStep(
       .filter(Boolean)
 
     // In person (a pickup option): the senders swap "delivered" for "handed over".
-    const pickup = await resolvePickupPoint(container, [fulfillment.shipping_option_id])
+    // Only when the parcel did not leave the pickup point's country: a pickup
+    // option on an order shipped abroad is a parcel (order #123, 2026-12-04).
+    const pickupOption = await resolvePickupPoint(container, [fulfillment.shipping_option_id])
+    const pickup = isLocalHandover(pickupOption, shippingAddress) ? pickupOption : null
 
     return new StepResponse({
       pickup,
