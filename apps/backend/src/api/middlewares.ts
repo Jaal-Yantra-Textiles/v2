@@ -6862,6 +6862,11 @@ export default defineMiddlewares({
         validateAndTransformBody(wrapSchema(PartnerAcceptEstimateReq)),
       ],
     },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId/withdraw",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
 
     // The durable capability library the wizard's photo step deposits into.
     {

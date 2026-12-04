@@ -8,51 +8,42 @@ import {
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { assertMakerOpen } from "../../lib/maker-search"
-import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
 import type DesignInquiryService from "../../modules/design_inquiry/service"
-import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
-import type ProductionRunService from "../../modules/production_runs/service"
-import { createProductionRunWorkflow } from "../production-runs/create-production-run"
-import { projectRunToUnifiedOrder } from "../production-runs/dual-write-unified-run-order"
-import { sendPartnerText } from "../whatsapp/send-partner-text"
+import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { BillMode, DEFAULT_DEPOSIT_PCT } from "../../modules/inventory_orders/lib/purchase-bill"
+import { openPurchaseBillPaymentStep } from "../inventory_orders/purchase-bill"
+
+export { ESTIMATE_RUN_ROLE, ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
 
 /**
- * #2753 S2d — a producer accepts a maker's firm estimate.
+ * #2753 S2d/S2e — a producer accepts a maker's firm estimate, and pays for it.
  *
- * Two runs, the shape an admin split already uses (parent + stage child):
- *
- *  · the PRODUCER's run (parent): their own production, so
- *    `metadata.source: "partner.self_serve"` — the agreed total shows as THEIR
- *    expense and is never a payable (#2028). It waits at `approved` until the
- *    maker accepts; the existing accept flips a parent to `in_progress`.
- *
- *  · the MAKER's run (child): `partner_id` = the maker, `sent_to_partner`,
- *    carrying the agreed total as `partner_cost_estimate`. Because every
- *    partner lifecycle route keys on `partner_id`, the maker accepts / declines
- *    / starts / finishes it with the screens they already have, and on
- *    completion it is ordinary commissioned work we pay through a payout
- *    (`source: "partner.estimate_accepted"` is deliberately NOT self-serve).
+ * Accepting does NOT hand the maker a job. It claims the estimate (one per
+ * request), puts the job on a producer purchase bill — the same bill, PayU
+ * link, deposit / balance arithmetic, credits and refunds as material
+ * purchases — and opens the payment. Once PayU confirms money on the bill (the
+ * deposit, or the full amount) `startBillJobs` makes the runs and tells the
+ * maker (start-estimate-job.ts). Founder, 2026-12-05: "estimate deposit needs
+ * to be made".
  *
  * The price is the estimate's, frozen at acceptance: unit_price × quantity +
  * setup_fee as the maker sent it — never recomputed from a rate card that may
- * have moved since.
+ * have moved since. The bill asks for it in whole rupees (PayU).
  */
-
-export const ESTIMATE_RUN_SOURCE = "partner.estimate_accepted"
-export const ESTIMATE_RUN_ROLE = "maker"
 
 export type AcceptEstimateInput = {
   producer_partner_id: string
   design_id: string
-  design_name: string
   inquiry_id: string
   response_id: string
+  payment_mode?: BillMode
+  deposit_pct?: number
 }
 
-type Accepted = {
+export type AcceptedEstimate = {
   inquiry_id: string
   response_id: string
   maker_id: string
@@ -101,7 +92,15 @@ const validateAcceptEstimateStep = createStep(
     // A maker who has since stopped taking outside work is not handed a job.
     await assertMakerOpen(container as any, input.producer_partner_id, response.partner_id)
 
-    const accepted: Accepted = {
+    const currency = String(response.currency_code || "inr").toLowerCase()
+    if (currency !== "inr") {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `Payment through JYT is in INR; this estimate is in ${currency.toUpperCase()}.`
+      )
+    }
+
+    const accepted: AcceptedEstimate = {
       inquiry_id: inquiry.id,
       response_id: response.id,
       maker_id: response.partner_id,
@@ -110,17 +109,20 @@ const validateAcceptEstimateStep = createStep(
       unit_price: Number(response.unit_price),
       setup_fee: Number(response.setup_fee ?? 0),
       total: Number(response.indicative_price),
-      currency_code: String(response.currency_code || "inr").toLowerCase(),
+      currency_code: currency,
       lead_time_days: response.lead_time_days ?? null,
       firm_until: response.firm_until ? new Date(response.firm_until).toISOString() : null,
+    }
+    if (!(Math.round(accepted.total) > 0)) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This estimate has no price to pay")
     }
     return new StepResponse(accepted)
   }
 )
 
 /**
- * Claim the estimate BEFORE any run exists, so two clicks cannot both pass
- * validation and make two jobs: the second sees `accepted_at` on a sibling.
+ * Claim the estimate BEFORE anything is billed, so two clicks cannot both pass
+ * validation and make two bills: the second sees `accepted_at` on a sibling.
  */
 const claimEstimateStep = createStep(
   "claim-estimate",
@@ -146,67 +148,52 @@ const claimEstimateStep = createStep(
   }
 )
 
-const createMakerRunStep = createStep(
-  "create-maker-run-from-estimate",
-  async (input: { parent_run_id: string; accepted: Accepted; producer_partner_id: string }, { container }) => {
-    const runs: ProductionRunService = container.resolve(PRODUCTION_RUNS_MODULE)
-    const parent: any = await runs.retrieveProductionRun(input.parent_run_id)
+/** One bill for the job: the estimate's total, in full or as a deposit now and the balance later. */
+const billEstimateJobStep = createStep(
+  "bill-estimate-job",
+  async (
+    input: { accepted: AcceptedEstimate; producer_partner_id: string; design_id: string; payment_mode?: BillMode; deposit_pct?: number },
+    { container }
+  ) => {
+    const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
     const a = input.accepted
-    const child: any = await runs.createProductionRuns({
-      parent_run_id: parent.id,
-      role: ESTIMATE_RUN_ROLE,
-      design_id: parent.design_id,
-      partner_id: a.maker_id,
+    const mode: BillMode = input.payment_mode ?? "deposit"
+    const pct = mode === "deposit" ? Math.min(99, Math.max(1, Math.round(input.deposit_pct ?? DEFAULT_DEPOSIT_PCT))) : null
+    const bill = await svc.createPurchaseBills({
+      buyer_partner_id: input.producer_partner_id,
+      currency_code: a.currency_code,
+      total: Math.round(a.total),
+      payment_mode: mode,
+      deposit_pct: pct,
+      metadata: { source: "estimate_job" },
+    })
+    const job = await svc.createPurchaseBillJobs({
+      bill_id: bill.id,
+      design_id: input.design_id,
+      design_inquiry_id: a.inquiry_id,
+      design_inquiry_response_id: a.response_id,
+      maker_partner_id: a.maker_id,
       quantity: a.quantity,
-      snapshot: parent.snapshot,
-      captured_at: parent.captured_at,
-      run_type: parent.run_type ?? "production",
-      status: "sent_to_partner",
-      partner_cost_estimate: a.total,
-      cost_type: "total",
-      cost_currency: a.currency_code,
-      metadata: {
-        source: ESTIMATE_RUN_SOURCE,
-        producer_partner_id: input.producer_partner_id,
-        design_inquiry_id: a.inquiry_id,
-        design_inquiry_response_id: a.response_id,
-        estimate: {
-          unit: a.unit,
-          unit_price: a.unit_price,
-          setup_fee: a.setup_fee,
-          total: a.total,
-          lead_time_days: a.lead_time_days,
-          firm_until: a.firm_until,
-        },
-      },
-    } as any)
-    return new StepResponse(child, child.id)
+      amount: Math.round(a.total),
+    })
+    return new StepResponse({ bill_id: bill.id as string, job_id: job.id as string }, { bill_id: bill.id, job_id: job.id })
   },
-  async (childId: string | undefined, { container }) => {
-    if (!childId) return
-    const runs: ProductionRunService = container.resolve(PRODUCTION_RUNS_MODULE)
-    await runs.deleteProductionRuns(childId)
+  async (comp, { container }) => {
+    if (!comp) return
+    const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+    try {
+      await svc.deletePurchaseBillJobs(comp.job_id)
+      await svc.deletePurchaseBills(comp.bill_id)
+    } catch {
+      /* best-effort rollback */
+    }
   }
 )
 
-/**
- * The maker's work-order line, so the run shows in their orders (the partner
- * app reads work orders). Best-effort: the run is real either way, and a
- * failed projection is repairable, a thrown one would undo an accepted price.
- */
-const projectMakerRunStep = createStep(
-  "project-maker-run-to-work-order",
-  async (input: { run_id: string }, { container }) => {
-    const result = await projectRunToUnifiedOrder(container as any, input.run_id)
-    return new StepResponse(result)
-  }
-)
-
-const recordAcceptanceStep = createStep(
-  "record-estimate-acceptance",
-  async (input: { response_id: string; inquiry_id: string; run_id: string }, { container }) => {
+const closeEstimateRequestStep = createStep(
+  "close-estimate-request",
+  async (input: { inquiry_id: string }, { container }) => {
     const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
-    await service.updateDesignInquiryResponses({ id: input.response_id, production_run_id: input.run_id })
     await service.updateDesignInquiries({ id: input.inquiry_id, status: "closed" })
     return new StepResponse(true, input.inquiry_id)
   },
@@ -217,94 +204,32 @@ const recordAcceptanceStep = createStep(
   }
 )
 
-const notifyMakerOfAcceptanceStep = createStep(
-  "notify-maker-estimate-accepted",
-  async (input: { run_id: string; accepted: Accepted; design_name: string }, { container }) => {
-    const base = (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/$/, "")
-    const url = `/production-runs/${input.run_id}`
-    const a = input.accepted
-    const money = `₹${a.total.toLocaleString("en-IN")}`
-    const sent = { bell: false, whatsapp: false }
-    try {
-      await createPartnerNotification(container as any, {
-        partner_id: a.maker_id,
-        title: "Your estimate was accepted",
-        description: `${input.design_name}: ${a.quantity} ${a.unit} for ${money}. Accept the job to start.`,
-        url,
-        resource_type: "production_run",
-        resource_id: input.run_id,
-        trigger_type: "estimate_accepted",
-        idempotency_key: `estimate_accepted:${a.response_id}`,
-      } as any)
-      sent.bell = true
-    } catch {
-      /* best-effort */
-    }
-    try {
-      const out = await sendPartnerText(container as any, {
-        partner_id: a.maker_id,
-        context_type: "estimate_accepted",
-        context_id: a.response_id,
-        compose: ({ greet_name }) =>
-          `Namaste ${greet_name}, your estimate for "${input.design_name}" was accepted: ` +
-          `${a.quantity} ${a.unit} for ${money}. Please accept the job to start: ${base}${url}`,
-      })
-      sent.whatsapp = Boolean(out.sent)
-    } catch {
-      /* best-effort */
-    }
-    return new StepResponse(sent)
-  }
-)
-
 export const acceptEstimateWorkflow = createWorkflow(
   "accept-estimate",
   function (input: AcceptEstimateInput) {
     const accepted = validateAcceptEstimateStep(input)
     claimEstimateStep({ response_id: input.response_id, inquiry_id: input.inquiry_id })
-
-    const parentInput = transform({ input, accepted }, ({ input, accepted }) => ({
-      design_id: input.design_id,
-      partner_id: input.producer_partner_id,
-      quantity: accepted.quantity,
-      run_type: "production" as const,
-      // Waits for the maker; their accept moves it to in_progress.
-      status: "approved" as const,
-      execution_mode: "outsourced" as const,
-      sub_partner_id: accepted.maker_id,
-      metadata: {
-        source: "partner.self_serve",
-        design_inquiry_id: accepted.inquiry_id,
-        design_inquiry_response_id: accepted.response_id,
-      },
-    }))
-    const parent = createProductionRunWorkflow.runAsStep({ input: parentInput })
-
-    const parentId = transform({ parent }, ({ parent }) => String((parent as any).id))
-    const child = createMakerRunStep(
-      transform({ parentId, accepted, input }, ({ parentId, accepted, input }) => ({
-        parent_run_id: parentId,
+    const billed = billEstimateJobStep(
+      transform({ input, accepted }, ({ input, accepted }) => ({
         accepted,
         producer_partner_id: input.producer_partner_id,
+        design_id: input.design_id,
+        payment_mode: input.payment_mode,
+        deposit_pct: input.deposit_pct,
       }))
     )
-    const childId = transform({ child }, ({ child }) => String((child as any).id))
-    projectMakerRunStep(transform({ childId }, ({ childId }) => ({ run_id: childId })))
-    recordAcceptanceStep(
-      transform({ input, childId }, ({ input, childId }) => ({
-        response_id: input.response_id,
-        inquiry_id: input.inquiry_id,
-        run_id: childId,
+    closeEstimateRequestStep({ inquiry_id: input.inquiry_id })
+    const payment = openPurchaseBillPaymentStep(
+      transform({ billed, input }, ({ billed, input }) => ({
+        bill_id: billed.bill_id,
+        buyer_partner_id: input.producer_partner_id,
       }))
     )
-    const notified = notifyMakerOfAcceptanceStep(
-      transform({ childId, accepted, input }, ({ childId, accepted, input }) => ({
-        run_id: childId,
-        accepted,
-        design_name: input.design_name,
-      }))
-    )
-
-    return new WorkflowResponse({ parent, maker_run: child, accepted, notified })
+    return new WorkflowResponse({
+      bill_id: billed.bill_id,
+      job_id: billed.job_id,
+      payment_id: payment.payment_id,
+      accepted,
+    })
   }
 )

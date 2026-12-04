@@ -1,0 +1,35 @@
+import { model } from "@medusajs/framework/utils";
+import PurchaseBill from "./purchase-bill";
+
+/**
+ * #2753 S2e — a maker's job on a producer's bill.
+ *
+ * The producer accepts a maker's firm estimate; the job is billed on the same
+ * purchase bill (same PayU link, same deposit / balance arithmetic, same
+ * credits and refunds) as material purchases. Nothing reaches the maker until
+ * PayU confirms money on the bill — then the job's runs are made and the maker
+ * is told (`status: sent`).
+ *
+ * The estimate is the price: `amount` is the estimate's total as the maker sent
+ * it, frozen at acceptance. The ids point into other modules as plain text
+ * (like an order's `supplier_partner_id`).
+ *
+ * `awaiting_payment` → `sent` (runs made) · `cancelled` (withdrawn before
+ * payment, or the maker declined — then the amount is credited on the bill).
+ */
+const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
+  id: model.id({ prefix: "pbjob" }).primaryKey(),
+  design_id: model.text(),
+  design_inquiry_id: model.text(),
+  design_inquiry_response_id: model.text(),
+  maker_partner_id: model.text(),
+  quantity: model.number(),
+  amount: model.bigNumber(),
+  status: model.enum(["awaiting_payment", "sent", "cancelled"]).default("awaiting_payment"),
+  /** The MAKER's run, once made. */
+  production_run_id: model.text().nullable(),
+  bill: model.belongsTo(() => PurchaseBill, { mappedBy: "jobs" }),
+  metadata: model.json().nullable(),
+});
+
+export default PurchaseBillJob;

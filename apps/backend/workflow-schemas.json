@@ -2092,12 +2092,6 @@
         "placeholder": "{{ $last.design_id }}"
       },
       {
-        "name": "design_name",
-        "type": "string",
-        "required": true,
-        "placeholder": "{{ $last.design_name }}"
-      },
-      {
         "name": "inquiry_id",
         "type": "id",
         "required": true,
@@ -2108,6 +2102,18 @@
         "type": "id",
         "required": true,
         "placeholder": "{{ $last.response_id }}"
+      },
+      {
+        "name": "payment_mode",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.payment_mode }}"
+      },
+      {
+        "name": "deposit_pct",
+        "type": "number",
+        "required": false,
+        "placeholder": "0"
       }
     ],
     "source": "custom_ts",
@@ -2236,6 +2242,48 @@
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/design-inquiries/create-estimate-request.ts"
+  },
+  "start-estimate-job": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/design-inquiries/start-estimate-job.ts"
+  },
+  "withdraw-estimate-acceptance": {
+    "fields": [
+      {
+        "name": "producer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.producer_partner_id }}"
+      },
+      {
+        "name": "design_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.design_id }}"
+      },
+      {
+        "name": "inquiry_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inquiry_id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/design-inquiries/withdraw-estimate-acceptance.ts"
   },
   "amend-design-order": {
     "fields": [
