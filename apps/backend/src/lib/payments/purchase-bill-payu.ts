@@ -4,6 +4,7 @@ import { createPayuLink } from "../../api/admin/lib/create-payu-link"
 import { verifyPayuTransaction, type VerifyResult } from "../../api/store/payu/lib/verify-payment"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
+import { startBillJobs } from "../../workflows/design-inquiries/start-estimate-job"
 import { sendInventoryOrderToPartnerWorkflow } from "../../workflows/inventory_orders/send-to-partner"
 import { verifyBalanceLinkViaOneApi } from "./payu-balance"
 
@@ -34,7 +35,7 @@ export const billPaymentIdFromLinkRef = (udf1: unknown): string | null => {
 /** Never throws: a missing link is a returned reason, and the payment row still exists. */
 export async function createPurchaseBillPayuLink(
   container: any,
-  input: { payment_id: string; bill_id: string; buyer_partner_id: string; amount: number; kind: string }
+  input: { payment_id: string; bill_id: string; buyer_partner_id: string; amount: number; kind: string; what?: string }
 ): Promise<{ url: string | null; invoice_number: string | null; reason: string | null }> {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -55,7 +56,7 @@ export async function createPurchaseBillPayuLink(
   const created = await createPayuLink(
     {
       amount: input.amount,
-      description: `${label} for materials (bill ${input.bill_id})`,
+      description: `${label} for ${input.what ?? "materials"} (bill ${input.bill_id})`,
       customer,
       reference: purchaseBillLinkRef(input.payment_id),
     },
@@ -98,6 +99,8 @@ export type SettleResult = {
   bill_id: string | null
   reason: string
   sent_order_ids: string[]
+  /** #2753 S2e — makers' jobs on the bill that went out with this payment. */
+  started_job_ids?: string[]
 }
 
 /**
@@ -159,7 +162,8 @@ export async function settlePurchaseBillPayment(
     // PayU sends the webhook twice. Recording again would double the money;
     // re-trying the send is harmless and heals an order whose first send failed.
     const sent = await sendBillOrdersToSuppliers(container, billId)
-    return { settled: true, payment_id: paymentId, bill_id: billId, reason: "already_paid", sent_order_ids: sent }
+    const started = await startBillJobs(container, billId)
+    return { settled: true, payment_id: paymentId, bill_id: billId, reason: "already_paid", sent_order_ids: sent, started_job_ids: started }
   }
   if (payment.status === "cancelled") {
     logger?.warn?.(`[purchase-bill] PayU webhook for CANCELLED payment=${paymentId} (txn ${txnid}) — needs a look`)
@@ -211,5 +215,7 @@ export async function settlePurchaseBillPayment(
   logger?.info?.(`[purchase-bill] payment=${paymentId} bill=${billId} PAID over PayU — txn ${txnid}, ${expected}`)
 
   const sent = await sendBillOrdersToSuppliers(container, billId)
-  return { settled: true, payment_id: paymentId, bill_id: billId, reason: "paid", sent_order_ids: sent }
+  // #2753 S2e — a maker's job on the bill goes out on the first money too.
+  const started = await startBillJobs(container, billId)
+  return { settled: true, payment_id: paymentId, bill_id: billId, reason: "paid", sent_order_ids: sent, started_job_ids: started }
 }

@@ -111,13 +111,23 @@ export function firmUntil(submittedAt: Date): Date {
   return new Date(submittedAt.getTime() + ESTIMATE_FIRM_DAYS * DAY_MS)
 }
 
-export type EstimateState = "awaiting" | "declined" | "firm" | "expired"
+/** `turned_down` = accepted, then the maker declined the job it became (S2d). */
+export type EstimateState = "awaiting" | "declined" | "firm" | "expired" | "accepted" | "turned_down"
+
+type ResponseLike = {
+  verdict?: string | null
+  submitted_at?: Date | string | null
+  firm_until?: Date | string | null
+  accepted_at?: Date | string | null
+  unit_price?: number | string | null
+  indicative_price?: number | string | null
+  metadata?: Record<string, any> | null
+}
 
 /** Where one maker's answer stands, as the producer's comparison shows it. */
-export function estimateState(
-  r: { verdict?: string | null; submitted_at?: Date | string | null; firm_until?: Date | string | null },
-  now: Date
-): EstimateState {
+export function estimateState(r: ResponseLike, now: Date): EstimateState {
+  if (r.accepted_at) return "accepted"
+  if (r.metadata?.declined_run_id) return "turned_down"
   if (!r.submitted_at || !r.verdict) return "awaiting"
   if (r.verdict === "cannot_make") return "declined"
   if (r.firm_until && new Date(r.firm_until).getTime() < now.getTime()) return "expired"
@@ -163,4 +173,28 @@ export function estimateFromSubmission(
     indicative_price: estimateTotal(body.unit_price, quantity, setup),
     firm_until: firmUntil(submittedAt),
   }
+}
+
+/**
+ * #2753 S2d — why this estimate cannot be accepted now, or null if it can.
+ *
+ * Only a FIRM estimate is a price: one the maker submitted, with a price, not
+ * declined, and not past its 14 days. One request is one job, so once any of
+ * its estimates is accepted the others cannot be.
+ */
+export function whyNotAcceptable(
+  r: ResponseLike,
+  siblings: ResponseLike[],
+  now: Date
+): string | null {
+  if (siblings.some((s) => s.accepted_at)) {
+    return "An estimate on this request has already been accepted"
+  }
+  if (r.metadata?.declined_run_id) return "This maker turned the job down"
+  const state = estimateState(r, now)
+  if (state === "awaiting") return "This maker has not sent their estimate yet"
+  if (state === "declined") return "This maker said they cannot make it"
+  if (state === "expired") return "This estimate is past its 14 days — ask the maker again"
+  if (r.unit_price == null || r.indicative_price == null) return "This estimate has no price"
+  return null
 }

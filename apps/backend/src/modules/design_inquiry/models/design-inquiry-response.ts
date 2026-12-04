@@ -51,6 +51,15 @@ const DesignInquiryResponse = model.define("design_inquiry_response", {
    */
   prefill: model.json().nullable(),
 
+  /**
+   * #2753 S2d — the producer took THIS estimate. Set once; the run it became
+   * is `production_run_id` (the maker's run, a child of the producer's). If
+   * the maker then declines that run, both are cleared again so the producer
+   * can take another firm estimate.
+   */
+  accepted_at: model.dateTime().nullable(),
+  production_run_id: model.text().nullable(),
+
   /** How this answer arrived — see PartnerCapabilitySample.source. */
   channel: model
     .enum(["wizard", "assistant", "whatsapp", "admin"])

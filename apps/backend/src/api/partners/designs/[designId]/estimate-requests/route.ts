@@ -10,6 +10,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../../../../../modules/design_inquiry"
 import { estimateState } from "../../../../../modules/design_inquiry/lib/estimate"
+import { ORDER_INVENTORY_MODULE } from "../../../../../modules/inventory_orders"
+import { billPaidSoFar, nextBillStep } from "../../../../../modules/inventory_orders/lib/purchase-bill"
 import { createEstimateRequestWorkflow } from "../../../../../workflows/design-inquiries/create-estimate-request"
 import { assertPartnerOwnsDesign } from "../../helpers"
 import type { PartnerCreateEstimateRequestReq } from "./validators"
@@ -70,6 +72,50 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
     const { data } = await query.graph({ entity: "partner", fields: ["id", "name"], filters: { id: makerIds } })
     for (const p of data as any[]) names.set(p.id, p.name)
   }
+  // S2d — where each accepted estimate's job stands: the maker's run (child)
+  // and the producer's own run above it, which is what the producer opens.
+  const runIds = inquiries.flatMap((i) => (i.responses ?? []).map((r: any) => r.production_run_id).filter(Boolean))
+  const jobs = new Map<string, { maker_run_id: string; maker_run_status: string; producer_run_id: string | null }>()
+  if (runIds.length) {
+    const query = scope.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "production_runs",
+      fields: ["id", "status", "parent_run_id"],
+      filters: { id: runIds },
+    })
+    for (const run of data as any[]) {
+      jobs.set(run.id, { maker_run_id: run.id, maker_run_status: run.status, producer_run_id: run.parent_run_id ?? null })
+    }
+  }
+  // S2e — the bill each accepted estimate is paid through. The maker gets the
+  // job only once money is in, so "accepted" with no run means "waiting for
+  // your payment".
+  const acceptedIds = inquiries.flatMap((i) => (i.responses ?? []).filter((r: any) => r.accepted_at).map((r: any) => r.id))
+  const billsByResponse = new Map<string, any>()
+  if (acceptedIds.length) {
+    const bills: any = scope.resolve(ORDER_INVENTORY_MODULE)
+    const rows: any[] = await bills.listPurchaseBillJobs(
+      { design_inquiry_response_id: acceptedIds, status: ["awaiting_payment", "sent"] },
+      { relations: ["bill", "bill.payments", "bill.adjustments"] }
+    )
+    for (const job of rows) {
+      const bill = job.bill
+      if (!bill) continue
+      const payments = (bill.payments ?? []).filter(Boolean)
+      const open = payments.find((p: any) => p.status === "pending") ?? null
+      billsByResponse.set(job.design_inquiry_response_id, {
+        id: bill.id,
+        status: bill.status,
+        job_status: job.status,
+        total: Number(bill.total),
+        paid: billPaidSoFar(payments),
+        payment_mode: bill.payment_mode,
+        deposit_pct: bill.deposit_pct ?? null,
+        due_now: nextBillStep(bill, payments, bill.adjustments ?? []),
+        pay_link: open?.payu_link ?? null,
+      })
+    }
+  }
   const now = new Date()
   return inquiries.map((i) => ({
     id: i.id,
@@ -95,6 +141,12 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
       submitted_at: r.submitted_at ?? null,
       /** What the maker's card said; differs from the estimate when they edited it. */
       from_rate_card: r.prefill ?? null,
+      accepted_at: r.accepted_at ?? null,
+      /** The MAKER's run this estimate became (S2d); its parent is the producer's. */
+      production_run_id: r.production_run_id ?? null,
+      job: (r.production_run_id && jobs.get(r.production_run_id)) || null,
+      /** S2e — what the producer pays for this job, and what is due now. */
+      bill: billsByResponse.get(r.id) ?? null,
     })),
   }))
 }

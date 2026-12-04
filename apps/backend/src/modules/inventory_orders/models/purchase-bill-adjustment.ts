@@ -23,6 +23,8 @@ const PurchaseBillAdjustment = model.define("inventory_purchase_bill_adjustment"
     "replacements_exhausted",
     "returned_to_producer",
     "refund",
+    // #2753 S2e — the maker turned down a paid job; its amount comes off.
+    "maker_declined",
   ]),
   amount: model.bigNumber(),
   status: model.enum(["active", "cancelled"]).default("active"),
@@ -32,6 +34,8 @@ const PurchaseBillAdjustment = model.define("inventory_purchase_bill_adjustment"
   method: model.text().nullable(),
   /** Refunds only: the PayU refund id, bank UTR, etc. */
   reference: model.text().nullable(),
+  /** #2753 S2e — the job a `maker_declined` credit is for. */
+  purchase_bill_job_id: model.text().nullable(),
   notes: model.text().nullable(),
   created_by: model.text().nullable(),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "adjustments" }),

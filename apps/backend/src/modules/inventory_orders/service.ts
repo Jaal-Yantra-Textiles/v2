@@ -14,6 +14,7 @@ import PurchaseBill from "./models/purchase-bill";
 import PurchaseBillPayment from "./models/purchase-bill-payment";
 import QualityCheck from "./models/quality-check";
 import PurchaseBillAdjustment from "./models/purchase-bill-adjustment";
+import PurchaseBillJob from "./models/purchase-bill-job";
 import type { InventoryOrderInputStatus } from "./constants";
 
 import { InferTypeOf, Context } from "@medusajs/framework/types"
@@ -65,6 +66,7 @@ class InventoryOrderService extends MedusaService({
   PurchaseBillPayment,
   QualityCheck,
   PurchaseBillAdjustment,
+  PurchaseBillJob,
 }) {
   constructor() {
     super(...arguments)

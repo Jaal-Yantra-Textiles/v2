@@ -5,6 +5,7 @@ import {
   estimateTotal,
   firmUntil,
   pickRate,
+  whyNotAcceptable,
   prefillFromRates,
 } from "../lib/estimate"
 
@@ -107,5 +108,31 @@ describe("estimateState", () => {
     expect(estimateState({ verdict: "cannot_make", submitted_at: now }, now)).toBe("declined")
     expect(estimateState({ verdict: "can_make", submitted_at: now, firm_until: firmUntil(now) }, now)).toBe("firm")
     expect(estimateState({ verdict: "can_make", submitted_at: "2026-11-01T00:00:00Z", firm_until: "2026-11-15T00:00:00Z" }, now)).toBe("expired")
+  })
+})
+
+describe("whyNotAcceptable (S2d)", () => {
+  const now = new Date("2026-12-10T00:00:00Z")
+  const firm = { verdict: "can_make", submitted_at: now, firm_until: firmUntil(now), unit_price: 950, indicative_price: 11800 }
+
+  it("a firm, priced estimate can be accepted", () => {
+    expect(whyNotAcceptable(firm, [firm], now)).toBeNull()
+  })
+
+  it("refuses awaiting, declined, expired and price-less answers", () => {
+    expect(whyNotAcceptable({}, [], now)).toMatch(/not sent/)
+    expect(whyNotAcceptable({ verdict: "cannot_make", submitted_at: now }, [], now)).toMatch(/cannot make/)
+    expect(whyNotAcceptable({ ...firm, firm_until: "2026-12-01T00:00:00Z" }, [], now)).toMatch(/14 days/)
+    expect(whyNotAcceptable({ ...firm, unit_price: null }, [], now)).toMatch(/no price/)
+  })
+
+  it("one request is one job — a second acceptance is refused", () => {
+    expect(whyNotAcceptable(firm, [firm, { ...firm, accepted_at: now }], now)).toMatch(/already been accepted/)
+    expect(estimateState({ ...firm, accepted_at: now }, now)).toBe("accepted")
+  })
+
+  it("a maker who turned the job down cannot be accepted again", () => {
+    expect(whyNotAcceptable({ ...firm, metadata: { declined_run_id: "prun_1" } }, [], now)).toMatch(/turned the job down/)
+    expect(estimateState({ ...firm, metadata: { declined_run_id: "prun_1" } }, now)).toBe("turned_down")
   })
 })

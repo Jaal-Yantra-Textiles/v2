@@ -1,23 +1,66 @@
-import { Badge, Button, Container, Heading, Text } from "@medusajs/ui"
+import { Badge, Button, Container, Heading, Text, toast, usePrompt } from "@medusajs/ui"
 import { Link } from "react-router-dom"
 
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import {
+  EstimateBill,
   EstimateState,
   MakerEstimate,
+  useAcceptEstimate,
   useDesignEstimateRequests,
+  useWithdrawEstimate,
 } from "../../../../hooks/api/partner-estimate-requests"
+import { usePayPurchaseBill } from "../../../../hooks/api/partner-purchases"
 
 /**
  * #2753 S2c — the producer's estimate requests for this design, each maker's
- * answer side by side. Owner only. Accepting one becomes a run in S2d.
+ * answer side by side. Owner only. S2d/S2e: accepting a firm estimate bills
+ * it (50% deposit now, balance later); once the deposit is confirmed the maker
+ * gets the job at that price and accepts it.
  */
+
+const openPayLink = (url: string | null, reason?: string | null) => {
+  if (url) {
+    window.open(url, "_blank", "noopener,noreferrer")
+    return
+  }
+  toast.error(reason ?? "We could not create the payment link. Please try again.")
+}
+
+const stepLabel = (kind: string) => (kind === "deposit" ? "deposit" : kind === "balance" ? "balance" : "full amount")
+
+/** Pay what is due on an estimate's bill: reuse the open link, or ask for a fresh one. */
+const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
+  const { mutateAsync, isPending } = usePayPurchaseBill(bill.id)
+  if (!bill.due_now) return null
+  const pay = async () => {
+    if (bill.pay_link) return openPayLink(bill.pay_link)
+    await mutateAsync(undefined, {
+      onSuccess: ({ bill: b }) => openPayLink(b.pay_link, b.pay_link_reason),
+      onError: (e) => toast.error(e.message),
+    })
+  }
+  return (
+    <Button size="small" isLoading={isPending} onClick={pay}>
+      Pay {stepLabel(bill.due_now.kind)} · {money(bill.due_now.amount)}
+    </Button>
+  )
+}
 
 const STATE: Record<EstimateState, { label: string; color: "grey" | "green" | "red" | "orange" }> = {
   awaiting: { label: "Waiting", color: "grey" },
   firm: { label: "Firm", color: "green" },
   declined: { label: "Can't make", color: "red" },
   expired: { label: "Expired", color: "orange" },
+  accepted: { label: "Accepted", color: "green" },
+  turned_down: { label: "Maker turned the job down", color: "red" },
+}
+
+const JOB_STATUS: Record<string, string> = {
+  in_progress: "Maker is working on it",
+  completed: "Maker finished",
+  cancelled: "Cancelled",
+  awaiting_reassignment: "Maker declined",
 }
 
 const money = (v: number | null | undefined, ccy = "inr") =>
@@ -36,7 +79,48 @@ const cardNote = (e: MakerEstimate) => {
 
 export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) => {
   const { estimate_requests, isPending } = useDesignEstimateRequests(design.id, !!design.is_owner)
+  const { mutateAsync: accept, isPending: accepting } = useAcceptEstimate(design.id)
+  const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawEstimate(design.id)
+  const prompt = usePrompt()
   if (!design.is_owner) return null
+
+  const onAccept = async (requestId: string, e: MakerEstimate) => {
+    const ok = await prompt({
+      title: `Accept ${e.maker.name ?? "this maker"}'s estimate?`,
+      description:
+        `${money(e.total, e.currency_code)} for ${e.quantity ?? ""} ${e.unit ?? "pieces"}` +
+        `${e.lead_time_days ? `, about ${e.lead_time_days} days` : ""}. ` +
+        `You pay a 50% deposit (${money(Math.max(1, Math.round(Math.round(Number(e.total)) / 2)), e.currency_code)}) now through JYT and the balance later. ` +
+        "The maker gets the job once your deposit is confirmed, and must accept it before work starts. " +
+        "The other estimates on this request will no longer be open.",
+      confirmText: "Accept and pay deposit",
+      cancelText: "Cancel",
+    })
+    if (!ok) return
+    try {
+      const { bill } = await accept({ request_id: requestId, response_id: e.response_id, payment_mode: "deposit" })
+      toast.success("Estimate accepted — pay the deposit to send the job to the maker")
+      openPayLink(bill.pay_link, bill.pay_link_reason)
+    } catch (err: any) {
+      toast.error(err?.message ?? "Could not accept the estimate")
+    }
+  }
+
+  const onWithdraw = async (requestId: string, e: MakerEstimate) => {
+    const ok = await prompt({
+      title: "Withdraw this acceptance?",
+      description: `${e.maker.name ?? "The maker"} has not been sent the job yet. Your request opens again so you can accept another estimate.`,
+      confirmText: "Withdraw",
+      cancelText: "Keep it",
+    })
+    if (!ok) return
+    try {
+      await withdraw({ request_id: requestId })
+      toast.success("Acceptance withdrawn")
+    } catch (err: any) {
+      toast.error(err?.message ?? "Could not withdraw")
+    }
+  }
 
   return (
     <Container className="divide-y p-0">
@@ -65,6 +149,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
           f.finishes?.length ? f.finishes.join(", ") : null,
         ].filter(Boolean).join(" · ")
         const firm = r.estimates.filter((e) => e.state === "firm" && e.total != null)
+        const taken = r.estimates.some((e) => e.state === "accepted")
         const cheapest = firm.length ? Math.min(...firm.map((e) => Number(e.total))) : null
         return (
           <div key={r.id} className="flex flex-col gap-y-3 px-6 py-4">
@@ -85,6 +170,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
                     <th className="py-1 pr-3 font-normal">Setup</th>
                     <th className="py-1 pr-3 font-normal">Days</th>
                     <th className="py-1 pr-3 font-normal">Firm until</th>
+                    <th className="py-1 font-normal" />
                   </tr>
                 </thead>
                 <tbody className="txt-compact-small">
@@ -112,6 +198,44 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
                         <td className="py-2 pr-3">{e.setup_fee ? money(e.setup_fee, e.currency_code) : "—"}</td>
                         <td className="py-2 pr-3">{e.lead_time_days ?? "—"}</td>
                         <td className="py-2 pr-3">{e.state === "firm" || e.state === "expired" ? day(e.firm_until) : "—"}</td>
+                        <td className="py-2 text-right">
+                          {e.state === "firm" && !taken && e.total != null && (
+                            <Button size="small" variant="secondary" isLoading={accepting} onClick={() => onAccept(r.id, e)}>
+                              Accept
+                            </Button>
+                          )}
+                          {e.state === "accepted" && !e.job && e.bill?.job_status === "awaiting_payment" && (
+                            <div className="flex flex-col items-end gap-y-1">
+                              <Text size="xsmall" className="text-ui-fg-subtle">
+                                Waiting for your payment — the maker gets the job once it is confirmed
+                              </Text>
+                              <PayEstimateButton bill={e.bill} />
+                              <Button size="small" variant="transparent" isLoading={withdrawing} onClick={() => onWithdraw(r.id, e)}>
+                                Withdraw
+                              </Button>
+                            </div>
+                          )}
+                          {e.state === "accepted" && e.job && (
+                            <div className="flex flex-col items-end gap-y-1">
+                              <Text size="xsmall" className="text-ui-fg-subtle">
+                                {e.job.maker_run_status === "sent_to_partner" ? "Waiting for the maker to accept" : JOB_STATUS[e.job.maker_run_status] ?? e.job.maker_run_status}
+                              </Text>
+                              {e.job.producer_run_id && (
+                                <Link to={`/production-runs/${e.job.producer_run_id}`} className="text-ui-fg-interactive txt-compact-small">
+                                  View job
+                                </Link>
+                              )}
+                              {e.bill?.due_now && (
+                                <>
+                                  <Text size="xsmall" className="text-ui-fg-subtle">
+                                    Paid {money(e.bill.paid, e.currency_code)} of {money(e.bill.total, e.currency_code)}
+                                  </Text>
+                                  <PayEstimateButton bill={e.bill} />
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </td>
                       </tr>
                     )
                   })}

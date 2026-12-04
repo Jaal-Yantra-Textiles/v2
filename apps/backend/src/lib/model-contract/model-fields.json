@@ -1137,6 +1137,7 @@
   "DesignInquiryResponse (modules/design_inquiry/models/design-inquiry-response.ts)": {
     "file": "modules/design_inquiry/models/design-inquiry-response.ts",
     "fields": [
+      "accepted_at",
       "answers",
       "channel",
       "created_at",
@@ -1152,6 +1153,7 @@
       "notes",
       "partner_id",
       "prefill",
+      "production_run_id",
       "quantity",
       "raw_indicative_price",
       "raw_setup_fee",
@@ -2147,6 +2149,7 @@
       "deleted_at",
       "deposit_pct",
       "id",
+      "jobs",
       "metadata",
       "orders",
       "payment_mode",
@@ -2171,9 +2174,30 @@
       "metadata",
       "method",
       "notes",
+      "purchase_bill_job_id",
       "raw_amount",
       "reason",
       "reference",
+      "status",
+      "updated_at"
+    ]
+  },
+  "InventoryPurchaseBillJob (modules/inventory_orders/models/purchase-bill-job.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill-job.ts",
+    "fields": [
+      "amount",
+      "bill",
+      "created_at",
+      "deleted_at",
+      "design_id",
+      "design_inquiry_id",
+      "design_inquiry_response_id",
+      "id",
+      "maker_partner_id",
+      "metadata",
+      "production_run_id",
+      "quantity",
+      "raw_amount",
       "status",
       "updated_at"
     ]

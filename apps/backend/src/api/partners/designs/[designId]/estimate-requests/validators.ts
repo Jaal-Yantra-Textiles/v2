@@ -25,3 +25,15 @@ export const PartnerCreateEstimateRequestReq = z.object({
   reference_media_ids: z.array(z.string().min(1)).max(10).optional().nullable(),
 })
 export type PartnerCreateEstimateRequestReq = z.infer<typeof PartnerCreateEstimateRequestReq>
+
+/**
+ * #2753 S2d — which maker's estimate the producer takes.
+ * S2e — and how they pay: a deposit (`deposit_pct`, default 50) now and the
+ * balance later, or in full. The maker gets the job once the money is in.
+ */
+export const PartnerAcceptEstimateReq = z.object({
+  response_id: z.string().min(1),
+  payment_mode: z.enum(["deposit", "full"]).optional(),
+  deposit_pct: z.number().int().min(1).max(99).optional(),
+})
+export type PartnerAcceptEstimateReq = z.infer<typeof PartnerAcceptEstimateReq>

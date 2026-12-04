@@ -27,11 +27,19 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
   // `PurchaseBill`, so query would look for `listInventoryPurchaseBills`.
   const [bill] = await svc.listPurchaseBills(
     buyerPartnerId ? { id: billId, buyer_partner_id: buyerPartnerId } : { id: billId },
-    { relations: ["orders", "payments", "adjustments"] }
+    { relations: ["orders", "payments", "adjustments", "jobs"] }
   )
   if (!bill) return null
 
-  const supplierIds = Array.from(new Set((bill.orders ?? []).map((o: any) => o.supplier_partner_id).filter(Boolean)))
+  const jobs = (bill.jobs ?? []).filter(Boolean)
+  const supplierIds = Array.from(
+    new Set(
+      [
+        ...(bill.orders ?? []).map((o: any) => o.supplier_partner_id),
+        ...jobs.map((j: any) => j.maker_partner_id),
+      ].filter(Boolean)
+    )
+  )
   const names = new Map<string, string>()
   if (supplierIds.length) {
     const { data: partners } = await query.graph({ entity: "partners", fields: ["id", "name"], filters: { id: supplierIds } })
@@ -65,6 +73,17 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
       total_price: Number(o.total_price ?? 0),
       replaces_order_id: o.replaces_order_id ?? null,
       supplier: o.supplier_partner_id ? { id: o.supplier_partner_id, name: names.get(o.supplier_partner_id) ?? null } : null,
+    })),
+    /** #2753 S2e — makers' jobs (accepted estimates) on this bill. */
+    jobs: jobs.map((j: any) => ({
+      id: j.id,
+      status: j.status,
+      amount: Number(j.amount),
+      quantity: Number(j.quantity),
+      design_id: j.design_id,
+      design_inquiry_id: j.design_inquiry_id,
+      production_run_id: j.production_run_id ?? null,
+      maker: { id: j.maker_partner_id, name: names.get(j.maker_partner_id) ?? null },
     })),
     payments: payments
       .filter((p: any) => p.status !== "cancelled")

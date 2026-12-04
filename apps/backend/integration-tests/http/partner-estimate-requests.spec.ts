@@ -11,9 +11,16 @@
  *  - refusals: not a producer, a closed maker, yourself, a design you don't own,
  *    and a partner who wasn't asked cannot read it.
  *
+ * #2753 S2d/S2e — accepting a firm estimate puts the job on a producer bill;
+ * the maker gets it only once PayU confirms the deposit (or full amount).
+ * Withdrawing an unpaid acceptance reopens the request; a maker's decline of a
+ * paid job credits it back on the bill.
+ *
  * Run:
  *   pnpm test:integration:http:shared ./integration-tests/http/partner-estimate-requests
  */
+import { processPayuLinkWebhook } from "../../src/api/store/payu/lib/process-link-webhook"
+import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
@@ -168,6 +175,216 @@ setupSharedTestSuite(() => {
     // Makers cannot list the producer's comparison (not their design).
     const theirView = await api.get(`/partners/designs/${designId}/estimate-requests`, makerA.headers).catch((e) => e.response)
     expect(theirView.status).toBeGreaterThanOrEqual(400)
+  })
+
+  /** S2d — waits for an async subscriber to have done its work. */
+  const until = async <T,>(read: () => Promise<T>, ok: (v: T) => boolean, ms = 20000) => {
+    const end = Date.now() + ms
+    let v = await read()
+    while (!ok(v) && Date.now() < end) {
+      await new Promise((r) => setTimeout(r, 300))
+      v = await read()
+    }
+    return v
+  }
+
+  // S2e — PayU stand-ins: the settle path re-verifies with PayU, injected here.
+  const payuPaid = async () => ({ paid: true, status: "success", amount: null, raw: {} })
+  const payuNotPaid = async () => ({ paid: false, status: "failure", amount: null, raw: {} })
+  const pendingPaymentId = async (billId: string) => {
+    const rows = await (getContainer().resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillPayments({
+      bill_id: billId,
+      status: "pending",
+    })
+    expect(rows).toHaveLength(1)
+    return rows[0].id as string
+  }
+  const webhook = (paymentId: string, verify: any) =>
+    processPayuLinkWebhook(
+      getContainer(),
+      { status: "success", udf1: `pbill:${paymentId}`, txnid: `T-${paymentId}` },
+      { verifyTransaction: verify }
+    )
+
+  it("S2d/S2e: accepting bills the estimate; the maker gets the job only once the deposit is paid; decline credits it back", async () => {
+    const producer = await login("producer-s2d")
+    await makeProducer(producer.id)
+    const makerA = await login("maker-s2d-a")
+    const makerB = await login("maker-s2d-b")
+    await rate(makerA.id)
+    await rate(makerB.id, { price_low: 800, setup_fee: 0 })
+    const designId = await design(producer, "Accepted shawl")
+
+    const created = await api.post(
+      `/partners/designs/${designId}/estimate-requests`,
+      { maker_ids: [makerA.id, makerB.id], facets: FACETS },
+      producer.headers
+    )
+    const requestId = created.data.estimate_request.id
+    const responseOf = (makerId: string) =>
+      created.data.estimate_request.estimates.find((e: any) => e.maker.id === makerId).response_id
+    const accept = (makerId: string, who = producer, extra: Record<string, unknown> = {}) =>
+      api
+        .post(
+          `/partners/designs/${designId}/estimate-requests/${requestId}/accept`,
+          { response_id: responseOf(makerId), ...extra },
+          who.headers
+        )
+        .catch((e) => e.response)
+    const makerRunsFor = async (makerId: string) => {
+      const runs: any = getContainer().resolve("production_runs")
+      return (await runs.listProductionRuns({ partner_id: makerId, design_id: designId })) as any[]
+    }
+
+    // Not sent yet → cannot be accepted.
+    const early = await accept(makerA.id)
+    expect(early.status).toBe(400)
+    expect(early.data.message).toMatch(/not sent/)
+
+    await api.post(`/partners/inquiries/${requestId}/submit`, { verdict: "can_make", unit_price: 950, setup_fee: 400, lead_time_days: 18 }, makerA.headers)
+    await api.post(`/partners/inquiries/${requestId}/submit`, { verdict: "can_make", unit_price: 800 }, makerB.headers)
+
+    // Someone who doesn't own the design cannot accept on it.
+    const stranger = await accept(makerB.id, makerA)
+    expect(stranger.status).toBeGreaterThanOrEqual(400)
+
+    // Accept maker B (₹800 × 12 = ₹9,600): a bill, 50% deposit due, NO job yet.
+    const ok = await accept(makerB.id)
+    expect(ok.status).toBe(201)
+    const bill = ok.data.bill
+    expect(bill).toMatchObject({ total: 9600, payment_mode: "deposit", status: "awaiting_payment", paid: 0 })
+    expect(bill.due_now).toEqual({ kind: "deposit", amount: 4800 })
+    expect(bill.jobs).toHaveLength(1)
+    expect(bill.jobs[0]).toMatchObject({ status: "awaiting_payment", amount: 9600, quantity: 12, maker: { id: makerB.id } })
+    expect(await makerRunsFor(makerB.id)).toHaveLength(0)
+
+    // One request is one job.
+    const again = await accept(makerA.id)
+    expect(again.status).toBe(400)
+    expect(again.data.message).toMatch(/already been accepted/)
+
+    const readR1 = async () =>
+      (await api.get(`/partners/designs/${designId}/estimate-requests`, producer.headers)).data.estimate_requests.find(
+        (r: any) => r.id === requestId
+      )
+    let r1 = await readR1()
+    let byMaker = Object.fromEntries(r1.estimates.map((e: any) => [e.maker.id, e]))
+    expect(r1.status).toBe("closed")
+    expect(byMaker[makerB.id]).toMatchObject({
+      state: "accepted",
+      production_run_id: null,
+      job: null,
+      bill: { id: bill.id, job_status: "awaiting_payment", due_now: { kind: "deposit", amount: 4800 } },
+    })
+
+    // A webhook PayU does not confirm sends nothing.
+    const payId = await pendingPaymentId(bill.id)
+    const refused = await webhook(payId, payuNotPaid)
+    expect(refused.completed).toBe(false)
+    expect(await makerRunsFor(makerB.id)).toHaveLength(0)
+
+    // The deposit is confirmed → the maker's job at the estimate's price.
+    const paid = await webhook(payId, payuPaid)
+    expect(paid.completed).toBe(true)
+    let makerRuns = await makerRunsFor(makerB.id)
+    expect(makerRuns).toHaveLength(1)
+    const makerRun = makerRuns[0]
+    expect(makerRun).toMatchObject({ status: "sent_to_partner", quantity: 12, partner_cost_estimate: 9600, cost_type: "total" })
+    expect(makerRun.metadata).toMatchObject({
+      source: "partner.estimate_accepted",
+      producer_partner_id: producer.id,
+      purchase_bill_id: bill.id,
+    })
+    const runs: any = getContainer().resolve("production_runs")
+    const producerRun = await runs.retrieveProductionRun(makerRun.parent_run_id)
+    expect(producerRun).toMatchObject({ partner_id: producer.id, status: "approved", execution_mode: "outsourced", sub_partner_id: makerB.id })
+    expect(producerRun.metadata.source).toBe("partner.self_serve")
+
+    // PayU's duplicate webhook makes no second job.
+    await webhook(payId, payuPaid)
+    expect(await makerRunsFor(makerB.id)).toHaveLength(1)
+
+    r1 = await readR1()
+    byMaker = Object.fromEntries(r1.estimates.map((e: any) => [e.maker.id, e]))
+    expect(byMaker[makerB.id]).toMatchObject({
+      state: "accepted",
+      production_run_id: makerRun.id,
+      job: { maker_run_id: makerRun.id, maker_run_status: "sent_to_partner", producer_run_id: producerRun.id },
+      bill: { status: "deposit_paid", job_status: "sent", paid: 4800, due_now: { kind: "balance", amount: 4800 } },
+    })
+
+    // Paid for → can no longer be withdrawn.
+    const lateWithdraw = await api
+      .post(`/partners/designs/${designId}/estimate-requests/${requestId}/withdraw`, {}, producer.headers)
+      .catch((e) => e.response)
+    expect(lateWithdraw.status).toBe(400)
+
+    // The maker sees their run and can accept it; that starts the producer's too.
+    const seen = await api.get(`/partners/production-runs/${makerRun.id}`, makerB.headers)
+    expect(seen.status).toBe(200)
+    const accepted = await api.post(`/partners/production-runs/${makerRun.id}/accept`, {}, makerB.headers)
+    expect(accepted.data.production_run.status).toBe("in_progress")
+    expect((await runs.retrieveProductionRun(producerRun.id)).status).toBe("in_progress")
+
+    // ── A second request: withdraw before paying, then pay in full, then the maker declines.
+    const second = await api.post(
+      `/partners/designs/${designId}/estimate-requests`,
+      { maker_ids: [makerA.id, makerB.id], facets: FACETS },
+      producer.headers
+    )
+    const r2 = second.data.estimate_request
+    const resp2 = (id: string) => r2.estimates.find((e: any) => e.maker.id === id).response_id
+    await api.post(`/partners/inquiries/${r2.id}/submit`, { verdict: "can_make", unit_price: 950 }, makerA.headers)
+    await api.post(`/partners/inquiries/${r2.id}/submit`, { verdict: "can_make", unit_price: 800 }, makerB.headers)
+    const accept2 = (makerId: string, body: Record<string, unknown> = {}) =>
+      api
+        .post(`/partners/designs/${designId}/estimate-requests/${r2.id}/accept`, { response_id: resp2(makerId), ...body }, producer.headers)
+        .catch((e) => e.response)
+    const readR2 = async () =>
+      (await api.get(`/partners/designs/${designId}/estimate-requests`, producer.headers)).data.estimate_requests.find(
+        (r: any) => r.id === r2.id
+      )
+
+    // Accepted, then withdrawn before paying: the bill is cancelled and the request reopens.
+    const first = await accept2(makerB.id)
+    expect(first.status).toBe(201)
+    const withdrawn = await api.post(`/partners/designs/${designId}/estimate-requests/${r2.id}/withdraw`, {}, producer.headers)
+    expect(withdrawn.status).toBe(200)
+    let back = await readR2()
+    expect(back.status).toBe("open")
+    byMaker = Object.fromEntries(back.estimates.map((e: any) => [e.maker.id, e]))
+    expect(byMaker[makerB.id]).toMatchObject({ state: "firm", accepted_at: null, bill: null })
+    const cancelledBill = await api.get(`/partners/purchase-bills/${first.data.bill.id}`, producer.headers)
+    expect(cancelledBill.data.bill.status).toBe("cancelled")
+
+    // Same maker again, in full this time.
+    const took = await accept2(makerB.id, { payment_mode: "full" })
+    expect(took.status).toBe(201)
+    expect(took.data.bill.due_now).toEqual({ kind: "full", amount: 9600 })
+    await webhook(await pendingPaymentId(took.data.bill.id), payuPaid)
+    const run2 = (await makerRunsFor(makerB.id)).find((r: any) => r.metadata?.design_inquiry_id === r2.id)
+    expect(run2).toBeTruthy()
+
+    // The maker declines → runs cancelled, request reopens, the money shows as owed back.
+    await api.post(`/partners/production-runs/${run2.id}/decline`, { reason: "capacity" }, makerB.headers)
+    back = await until(readR2, (r: any) => r.status === "open")
+    byMaker = Object.fromEntries(back.estimates.map((e: any) => [e.maker.id, e]))
+    expect(back.status).toBe("open")
+    expect(byMaker[makerB.id]).toMatchObject({ state: "turned_down", production_run_id: null })
+    expect((await runs.retrieveProductionRun(run2.parent_run_id)).status).toBe("cancelled")
+    expect((await runs.retrieveProductionRun(run2.id)).status).toBe("cancelled")
+    const refundBill = (await api.get(`/partners/purchase-bills/${took.data.bill.id}`, producer.headers)).data.bill
+    expect(refundBill).toMatchObject({ paid: 9600, credits: 9600, refund_due: 9600, due_now: null })
+    expect(refundBill.jobs[0].status).toBe("cancelled")
+    expect(refundBill.adjustments[0]).toMatchObject({ kind: "credit", reason: "maker_declined", amount: 9600 })
+
+    // The maker who turned it down cannot be re-accepted; another firm estimate can.
+    const reTake = await accept2(makerB.id)
+    expect(reTake.status).toBe(400)
+    expect(reTake.data.message).toMatch(/turned the job down/)
+    const other = await accept2(makerA.id)
+    expect(other.status).toBe(201)
+    expect(other.data.bill.total).toBe(11400)
   })
 
   it("refuses: not a producer, a closed maker, yourself, someone else's design", async () => {

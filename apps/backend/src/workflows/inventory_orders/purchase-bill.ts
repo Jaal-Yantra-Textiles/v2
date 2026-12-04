@@ -237,6 +237,8 @@ export const openPurchaseBillPaymentStep = createStep(
       buyer_partner_id: bill.buyer_partner_id,
       amount: step.amount,
       kind: step.kind,
+      // #2753 S2e — a bill for a maker's job, not materials.
+      what: bill.metadata?.source === "estimate_job" ? "a maker's job" : undefined,
     })
     if (link.url) {
       await svc.updatePurchaseBillPayments({

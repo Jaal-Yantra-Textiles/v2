@@ -1,0 +1,29 @@
+import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+
+import { releaseDeclinedEstimateRun } from "../workflows/design-inquiries/release-declined-estimate-run"
+
+/**
+ * #2753 S2d — a maker turned down the job their accepted estimate became.
+ *
+ * The decline route queues every declined run for ADMIN reassignment, which
+ * is right for work we commissioned and wrong here: the producer chose this
+ * maker, so the producer chooses again. Release it back to them.
+ */
+export default async function estimateRunDeclined({
+  event,
+  container,
+}: SubscriberArgs<{ id?: string; production_run_id?: string }>) {
+  const runId = event.data?.production_run_id || event.data?.id
+  if (!runId) return
+  try {
+    await releaseDeclinedEstimateRun(container, String(runId))
+  } catch (e: any) {
+    const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+    logger?.error?.(`[estimate-run-declined] run ${runId}: ${e?.message || e}`)
+  }
+}
+
+export const config: SubscriberConfig = {
+  event: "production_run.declined",
+}
