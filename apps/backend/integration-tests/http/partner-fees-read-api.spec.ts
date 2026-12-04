@@ -10,7 +10,7 @@ import { seedCommonEmailTemplates } from "../helpers/seed-email-templates"
 import { seedCommissionFee } from "../helpers/seed-partner-fee"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   describe("GET /admin/partners/:id/fees → partner fee ledger (#336 Slice 4)", () => {

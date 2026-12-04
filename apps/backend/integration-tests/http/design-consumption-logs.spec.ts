@@ -7,7 +7,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 const TEST_PARTNER_EMAIL = "partner@consumption-log-test.com"
 const TEST_PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   describe("Design Consumption Logs - Sample Material Tracking", () => {

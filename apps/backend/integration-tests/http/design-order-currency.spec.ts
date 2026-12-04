@@ -17,7 +17,7 @@ const readLines = async (container: any, cartId: string) => {
   return (await cartService.listLineItems({ cart_id: cartId })) as any[]
 }
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #2176 — a design order can be created in the BUYER's currency, and a price

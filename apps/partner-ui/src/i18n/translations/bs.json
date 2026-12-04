@@ -3189,6 +3189,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Trgovina",
+      "capabilities": "Mogućnosti i cijene",
       "regions": "Regije",
       "locationsShipping": "Lokacije i dostava",
       "salesChannels": "Prodajni kanali",

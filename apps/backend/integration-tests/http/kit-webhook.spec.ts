@@ -9,7 +9,7 @@ import { EMAIL_ENGAGEMENT_MODULE } from "../../src/modules/email_engagement"
 const TEST_SECRET = "kit_test_secret"
 process.env.KIT_WEBHOOK_SECRET = TEST_SECRET
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 

@@ -3344,6 +3344,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Store",
+      "capabilities": "Capabilities & Rates",
       "productionRuns": "Production Runs",
       "regions": "Regions",
       "locationsShipping": "Locations & Shipping",

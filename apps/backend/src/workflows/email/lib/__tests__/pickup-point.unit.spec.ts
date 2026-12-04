@@ -1,5 +1,5 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { pickupPlace, resolvePickupPoint } from "../pickup-point"
+import { isLocalHandover, pickupPlace, resolvePickupPoint } from "../pickup-point"
 import { confirmationDelivery } from "../../workflows/order-confirmation-email-lib"
 
 const containerWith = (options: any[] | Error) => ({
@@ -37,6 +37,44 @@ describe("pickup point for customer emails", () => {
     expect(await resolvePickupPoint(c, ["so_1", null])).toEqual({
       name: "Australia — In Person (Melbourne)",
       place: "Melbourne, VIC",
+      country_code: null,
+    })
+  })
+
+  it("carries the pickup location's country", async () => {
+    const c = containerWith([
+      {
+        id: "so_dsl",
+        service_zone: {
+          fulfillment_set: {
+            type: "pickup",
+            location: { name: "Dharamshala", address: { city: "Dharamshala", province: "Himachal Pradesh", country_code: "IN" } },
+          },
+        },
+      },
+    ])
+    expect((await resolvePickupPoint(c, ["so_dsl"]))?.country_code).toBe("in")
+  })
+
+  describe("isLocalHandover", () => {
+    const dharamshala = { name: "Dharamshala", place: "Dharamshala, Himachal Pradesh", country_code: "in" }
+
+    it("is NOT a handover when a pickup-option order was shipped abroad (order #123: Dharamshala pickup, sent to Sweden)", () => {
+      expect(isLocalHandover(dharamshala, { country_code: "se" })).toBe(false)
+    })
+
+    it("is a handover in the pickup point's own country, any case", () => {
+      expect(isLocalHandover(dharamshala, { country_code: "IN" })).toBe(true)
+    })
+
+    it("keeps the pickup reading when either country is unknown", () => {
+      expect(isLocalHandover({ ...dharamshala, country_code: null }, { country_code: "se" })).toBe(true)
+      expect(isLocalHandover(dharamshala, null)).toBe(true)
+      expect(isLocalHandover(dharamshala, { country_code: "" })).toBe(true)
+    })
+
+    it("is never a handover without a pickup point", () => {
+      expect(isLocalHandover(null, { country_code: "in" })).toBe(false)
     })
   })
 

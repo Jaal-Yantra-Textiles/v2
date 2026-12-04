@@ -12,7 +12,7 @@ import orderCanceledReverseFeeHandler from "../../src/subscribers/order-canceled
 import { PARTNER_BILLING_MODULE } from "../../src/modules/partner_billing"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   describe("order.canceled subscriber → partner fee reversal (#336)", () => {

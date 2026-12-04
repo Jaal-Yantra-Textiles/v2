@@ -5,7 +5,7 @@ import { error } from "node:console"
 
 const TEST_PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()

@@ -3187,6 +3187,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Cửa hàng",
+      "capabilities": "Năng lực & Bảng giá",
       "regions": "Khu vực",
       "locationsShipping": "Địa điểm & Vận chuyển",
       "salesChannels": "Kênh bán hàng",

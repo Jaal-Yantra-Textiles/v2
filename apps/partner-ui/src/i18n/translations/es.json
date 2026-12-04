@@ -3207,6 +3207,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Tienda",
+      "capabilities": "Capacidades y tarifas",
       "regions": "Regiones",
       "locationsShipping": "Ubicaciones y envíos",
       "salesChannels": "Canales de venta",

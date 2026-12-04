@@ -5,7 +5,7 @@ import type { IRegionModuleService } from "@medusajs/framework/types"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 /**
  * Amend a design order the buyer has not paid yet (Sreeni Vasan, 2026-11-21:

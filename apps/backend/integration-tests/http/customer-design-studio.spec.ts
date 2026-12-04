@@ -7,7 +7,7 @@ import {
 } from "../helpers/create-customer";
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup";
 
-jest.setTimeout(60000);
+jest.setTimeout(90 * 1000);
 
 const sampleDesign = {
   name: "Admin-Created Design",

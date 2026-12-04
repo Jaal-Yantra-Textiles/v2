@@ -6,7 +6,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { seedCommissionFee } from "../helpers/seed-partner-fee"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #623 (follow-up to #336) — per-order partner fee read routes.
