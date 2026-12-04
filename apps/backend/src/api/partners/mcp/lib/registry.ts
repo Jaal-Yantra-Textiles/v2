@@ -1041,7 +1041,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "set_artisan_detail",
     description:
-      "Set a product's artisan/made-to-order details: made_to_order, lead_time_days (0–3650), lead_time_label, min_order_quantity (≥1), maker_story.",
+      "Set a product's artisan/made-to-order details: made_to_order, lead_time_days (0–3650), lead_time_label, min_order_quantity (≥1), maker_story, production_photos (up to 24 photo/document URLs; replaces the list).",
     method: "POST",
     path: "/partners/products/:id/artisan-detail",
     pathParams: ["id"],
@@ -1049,6 +1049,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     previewPath: "/partners/products/:id/artisan-detail",
     bodyParams: [
       "made_to_order", "lead_time_days", "lead_time_label", "min_order_quantity", "maker_story",
+      "production_photos",
     ],
     inputSchema: obj(
       {
@@ -1058,6 +1059,12 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         lead_time_label: STR("Human label, e.g. '2–3 weeks'."),
         min_order_quantity: INT("Minimum order quantity (≥ 1)."),
         maker_story: STR("Story about the maker (≤ 5000 chars)."),
+        production_photos: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Photo/document URLs of the making (≤ 24). Replaces the whole list; send [] or null to clear.",
+        },
       },
       ["id"]
     ),

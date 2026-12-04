@@ -1958,6 +1958,24 @@ export default defineMiddlewares({
       ],
     },
     {
+      // #2732: products this partner makes, listed on other stores.
+      matcher: "/partners/maker-products",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2732: credit the people who made a product (owner or maker).
+      matcher: "/partners/products/:id/people",
+      method: ["GET", "POST", "DELETE"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // #2745: drop-ship a product from a supplier partner (read / switch on / off).
       matcher: "/partners/products/:id/dropship",
       method: ["GET", "POST", "DELETE"],

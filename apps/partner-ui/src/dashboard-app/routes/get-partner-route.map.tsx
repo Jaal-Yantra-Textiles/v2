@@ -355,6 +355,29 @@ export function getPartnerRouteMap(): RouteObject[] {
                   path: "export",
                   lazy: () => import("../../routes/products/product-export"),
                 },
+                // #2732 — products this partner makes, sold on other stores:
+                // production details only (people, story, spec, photos).
+                {
+                  path: "made-by-you",
+                  handle: { breadcrumb: () => "Made by you" },
+                  children: [
+                    {
+                      path: "",
+                      lazy: () => import("../../routes/products/made-by-you-list"),
+                    },
+                    {
+                      path: ":id",
+                      lazy: () => import("../../routes/products/made-by-you-detail"),
+                      handle: { breadcrumb: () => "Production details" },
+                      children: [
+                        {
+                          path: "spec/edit",
+                          lazy: () => import("../../routes/products/product-spec"),
+                        },
+                      ],
+                    },
+                  ],
+                },
                 {
                   path: "inventory",
                   errorElement: <ErrorBoundary />,
