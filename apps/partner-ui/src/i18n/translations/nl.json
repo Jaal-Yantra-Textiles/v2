@@ -4133,7 +4133,7 @@
         "inHouse": "In eigen beheer (je maakt het zelf)",
         "outsourced": "Uitbesteed (overdragen aan een subpartner)",
         "executionHint": "In eigen beheer houdt het werk bij jou; uitbesteed legt de leverancier vast voor kostenbewaking.",
-        "subPartnerId": "Subpartner-ID",
+        "subPartnerId": "Wie maakt het",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "De partner aan wie je deze productie overdraagt.",
         "createOrder": "Ontwerpopdracht aanmaken",

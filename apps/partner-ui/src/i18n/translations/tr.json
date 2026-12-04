@@ -4134,7 +4134,7 @@
         "inHouse": "Kurum içi (siz üretiyorsunuz)",
         "outsourced": "Dış kaynaklı (alt partnere devredin)",
         "executionHint": "Kurum içi seçeneği işi sizde tutar; dış kaynaklı seçeneği maliyet takibi için tedarikçiyi kaydeder.",
-        "subPartnerId": "Alt partner kimliği",
+        "subPartnerId": "Kim üretecek",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Bu üretimi devrettiğiniz partner.",
         "createOrder": "Tasarım siparişi oluştur",

@@ -20,6 +20,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { createProductionRunWorkflow } from "../../../../../workflows/production-runs/create-production-run"
 import { linkDesignPartnerWorkflow } from "../../../../../workflows/designs/partner/link-design-to-partner"
 import { assertPartnerOwnsDesign } from "../../helpers"
+import { assertMakerOpen } from "../../../../../lib/maker-search"
 import { PartnerCreateProductionRunReq } from "./validators"
 
 export async function POST(
@@ -32,6 +33,13 @@ export async function POST(
   const { partner } = await assertPartnerOwnsDesign(req, designId)
 
   const body = req.validatedBody
+
+  // #2753 — work goes only to a maker who takes work from other partners
+  // (founder 2026-12-04), never to yourself. Before this, any typed partner
+  // id became the maker of a run they had never agreed to.
+  if (body.execution_mode === "outsourced" && body.sub_partner_id) {
+    await assertMakerOpen(req.scope, partner.id, body.sub_partner_id)
+  }
 
   const { result: createdRun, errors } = await createProductionRunWorkflow(
     req.scope

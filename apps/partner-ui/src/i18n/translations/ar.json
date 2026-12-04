@@ -4134,7 +4134,7 @@
         "inHouse": "داخلي (تصنعه بنفسك)",
         "outsourced": "خارجي (تسليمه لشريك فرعي)",
         "executionHint": "الإنتاج الداخلي يبقي العمل لديك؛ الخارجي يسجل المورد لتتبع التكلفة.",
-        "subPartnerId": "معرّف الشريك الفرعي",
+        "subPartnerId": "من سيصنعه",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "الشريك الذي تسلم إليه هذا الإنتاج.",
         "createOrder": "إنشاء طلب تصميم",

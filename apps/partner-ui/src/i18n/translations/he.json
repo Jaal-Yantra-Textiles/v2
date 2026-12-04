@@ -4130,7 +4130,7 @@
         "inHouse": "פנימי (אתה מייצר)",
         "outsourced": "מיקור חוץ (העברה לשותף-משנה)",
         "executionHint": "ייצור פנימי משאיר את העבודה אצלך; מיקור חוץ מתעד את הספק לצורך מעקב עלויות.",
-        "subPartnerId": "מזהה שותף-משנה",
+        "subPartnerId": "מי ייצר את זה",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "השותף שאליו אתה מעביר ייצור זה.",
         "createOrder": "צור הזמנת עיצוב",

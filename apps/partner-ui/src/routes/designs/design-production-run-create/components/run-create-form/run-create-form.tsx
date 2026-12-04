@@ -8,6 +8,7 @@ import { Form } from "../../../../../components/common/form"
 import { RouteFocusModal, useRouteModal } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useCreatePartnerProductionRun } from "../../../../../hooks/api/partner-production-runs"
+import { MakerPicker } from "./maker-picker"
 
 const RunCreateSchema = z
   .object({
@@ -19,7 +20,7 @@ const RunCreateSchema = z
   .refine(
     (b) => b.execution_mode !== "outsourced" || !!b.sub_partner_id,
     {
-      message: "A sub-partner is required when outsourcing.",
+      message: "Choose who will make it.",
       path: ["sub_partner_id"],
     }
   )
@@ -159,10 +160,12 @@ export const RunCreateForm = ({ designId }: Props) => {
                 render={({ field }) => (
                   <Form.Item>
                     <Form.Label>{t("partner.designs.runCreate.subPartnerId")}</Form.Label>
-                    <Form.Control>
-                      <Input {...field} placeholder={t("partner.designs.runCreate.subPartnerPlaceholder")} />
-                    </Form.Control>
-                    <Form.Hint>{t("partner.designs.runCreate.subPartnerHint")}</Form.Hint>
+                    {/* #2753 S2b — choose an opted-in maker, never type an id. */}
+                    <MakerPicker
+                      value={field.value}
+                      onChange={field.onChange}
+                      quantity={Number(form.watch("quantity")) || undefined}
+                    />
                     <Form.ErrorMessage />
                   </Form.Item>
                 )}

@@ -4134,7 +4134,7 @@
         "inHouse": "Intern (îl faci tu)",
         "outsourced": "Externalizat (transmis unui sub-partener)",
         "executionHint": "Intern păstrează lucrul la tine; externalizat înregistrează furnizorul pentru urmărirea costurilor.",
-        "subPartnerId": "ID sub-partener",
+        "subPartnerId": "Cine îl va realiza",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Partenerul căruia îi transmiți această producție.",
         "createOrder": "Creează comandă de design",

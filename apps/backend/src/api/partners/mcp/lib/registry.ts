@@ -3946,6 +3946,36 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["answer_design_inquiry", "list_capability_samples"],
   },
 
+  // ===== #2753 S2b — a producer finds a maker ===========================
+  {
+    name: "search_makers",
+    description:
+      "Find partners who can make a design: by technique (slug), material, product type or free text, optionally for a quantity. Returns only makers who take work from other partners, with their own confirmed rates (price range, setup fee, lead days, whether the quantity fits) and sample photos. Producer plan only — a non-producer gets producer:false and no makers. Read.",
+    method: "GET",
+    path: "/partners/makers",
+    queryParams: ["technique", "material", "product_type", "q", "quantity", "limit"],
+    inputSchema: obj({
+      technique: STR("Technique slug, e.g. 'hand_embroidery', 'block_print', 'stitching'."),
+      material: STR("Material, e.g. 'cotton', 'pashmina'."),
+      product_type: STR("Product type, e.g. 'quilt', 'tote'."),
+      q: STR("Free text over the makers' samples."),
+      quantity: INT("Pieces needed — marks which rates fit."),
+      limit: INT("Max makers (default 20, max 50)."),
+    }),
+    sideEffects:
+      "Read-only. Rates are the maker's OWN numbers, not a quote: an estimate request (coming next) is how a producer gets a firm price.",
+    nextSteps: ["get_maker"],
+  },
+  {
+    name: "get_maker",
+    description:
+      "One maker's card for a producer: their confirmed rates and all their sample photos. 404 unless they take work from other partners. Read.",
+    method: "GET",
+    path: "/partners/makers/:maker_id",
+    pathParams: ["maker_id"],
+    inputSchema: obj({ maker_id: STR("Partner id from search_makers.") }, ["maker_id"]),
+  },
+
   // ===== #2753 S2a — the maker's own rate card (the estimate feeder) =======
   // What the partner writes here is LIVE to producers at once, labelled as the
   // maker's own rate (source partner_quoted). Never invent a number for them:
