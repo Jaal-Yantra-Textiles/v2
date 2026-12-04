@@ -3832,6 +3832,10 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "currency_code",
       "notes",
       "answers",
+      "unit_price",
+      "quantity",
+      "setup_fee",
+      "unit",
     ],
     previewPath: "/partners/inquiries/:inquiryId",
     inputSchema: obj(
@@ -3854,6 +3858,19 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         currency_code: STR(
           "ISO-3 currency of `indicative_price`, e.g. 'inr'. Send it whenever a price is sent."
         ),
+        unit_price: {
+          type: "number",
+          description:
+            "ESTIMATE requests only (inquiry kind 'estimate'): the price per piece the partner will hold for 14 days. Required unless the verdict is 'cannot_make'. The total is computed server-side as unit_price × quantity + setup_fee — never send a total. Must be a number the partner said, or the pre-filled rate-card figure they confirmed.",
+        },
+        quantity: INT(
+          "ESTIMATE requests only: the quantity priced, if the partner changes the one asked for. Leave out to keep the producer's quantity."
+        ),
+        setup_fee: {
+          type: "number",
+          description: "ESTIMATE requests only: a one-off setup fee added once to the total. Leave out for none.",
+        },
+        unit: STR("ESTIMATE requests only: what one unit is ('piece', 'set'). Leave out for 'piece'."),
         notes: STR(
           "Anything else the designer should know. On 'with_changes' this is where the answer actually lives."
         ),

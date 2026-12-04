@@ -269,11 +269,11 @@ export const useSavePartnerInquiryAnswers = (
         `/partners/inquiries/${inquiryId}/answers`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (...args) => {
       await queryClient.invalidateQueries({
         queryKey: partnerInquiriesQueryKeys.detail(inquiryId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(...args)
     },
     ...options,
   })
@@ -308,14 +308,14 @@ export const useSubmitPartnerInquiry = (
         method: "POST",
         body: payload,
       }),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (...args) => {
       await queryClient.invalidateQueries({
         queryKey: partnerInquiriesQueryKeys.detail(inquiryId),
       })
       await queryClient.invalidateQueries({
         queryKey: partnerInquiriesQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(...args)
     },
     ...options,
   })
@@ -373,11 +373,11 @@ export const useCreatePartnerCapability = (
         `/partners/capabilities`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (...args) => {
       await queryClient.invalidateQueries({
         queryKey: partnerCapabilitiesQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(...args)
     },
     ...options,
   })

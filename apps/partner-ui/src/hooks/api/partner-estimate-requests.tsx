@@ -72,9 +72,9 @@ export const useCreateEstimateRequest = (
         `/partners/designs/${designId}/estimate-requests`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (...args) => {
       await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(...args)
     },
     ...options,
   })
