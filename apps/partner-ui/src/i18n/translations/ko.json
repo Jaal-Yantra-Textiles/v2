@@ -4130,7 +4130,7 @@
         "inHouse": "자체 제작 (직접 생산)",
         "outsourced": "외주 제작 (하위 파트너 전달)",
         "executionHint": "자체 제작은 직접 작업을 진행하며, 외주 제작은 비용 추적을 위해 업체 정보를 기록합니다.",
-        "subPartnerId": "하위 파트너 ID",
+        "subPartnerId": "누가 만들까요",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "이 생산을 전달할 파트너입니다.",
         "createOrder": "디자인 주문 생성",

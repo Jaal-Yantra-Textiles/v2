@@ -4240,7 +4240,7 @@
         "inHouse": "Wewnętrznie (wykonujesz samodzielnie)",
         "outsourced": "Zewnętrznie (przekazanie podpartnerowi)",
         "executionHint": "Wewnętrzna realizacja zatrzymuje pracę u Ciebie; zewnętrzna rejestruje dostawcę w celu śledzenia kosztów.",
-        "subPartnerId": "ID podpartnera",
+        "subPartnerId": "Kto to wykona",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Partner, któremu przekazujesz tę produkcję.",
         "createOrder": "Utwórz zamówienie projektu",

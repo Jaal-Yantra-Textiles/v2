@@ -4135,7 +4135,7 @@
         "inHouse": "Intern (du stellst es her)",
         "outsourced": "Outgesourct (an Sub-Partner übergeben)",
         "executionHint": "Intern behältst du die Arbeit; Outgesourct erfasst den Anbieter zur Kostenverfolgung.",
-        "subPartnerId": "Sub-Partner-ID",
+        "subPartnerId": "Wer stellt es her",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Der Partner, an den du diese Produktion übergibst.",
         "createOrder": "Design-Auftrag erstellen",

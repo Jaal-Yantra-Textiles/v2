@@ -13,6 +13,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import designPartnersLink from "../../src/links/design-partners-link"
+import { PARTNER_MODULE } from "../../src/modules/partner"
 
 const PARTNER_PASSWORD = "supersecret"
 jest.setTimeout(180_000)
@@ -47,6 +48,11 @@ async function createPartner(api: any, label: string) {
   })
   headers = { Authorization: `Bearer ${login.data.token}` }
   return { partnerId: partnerRes.data.partner.id as string, partnerHeaders: headers }
+}
+
+/** #2753 — only an active partner who takes work from other partners can be a run's maker. */
+async function openAsMaker(container: any, partnerId: string) {
+  await container.resolve(PARTNER_MODULE).updatePartners({ id: partnerId, status: "active", accepts_partner_work: true })
 }
 
 setupSharedTestSuite(() => {
@@ -120,6 +126,7 @@ setupSharedTestSuite(() => {
     it("creates an outsourced run + mirrors the design link to the sub-partner", async () => {
       const { partnerHeaders: owner } = await createPartner(api, "owner")
       const { partnerId: subId } = await createPartner(api, "vendor")
+      await openAsMaker(getContainer(), subId)
       const designId = await ownDesign(owner)
 
       const res = await api.post(
@@ -162,6 +169,7 @@ setupSharedTestSuite(() => {
         "exec"
       )
       const { partnerHeaders: stranger } = await createPartner(api, "outsider")
+      await openAsMaker(getContainer(), subId)
       const designId = await ownDesign(owner)
 
       const created = await api.post(
@@ -278,6 +286,35 @@ setupSharedTestSuite(() => {
       // two screens is instead guaranteed structurally: both call the same pure
       // `partner-expense-runs` helper, which is unit-tested directly. That is
       // why it was extracted rather than the logic being written twice.
+    })
+
+    it("refuses a maker who does not take work from other partners, and yourself (#2753)", async () => {
+      const { partnerId: ownerId, partnerHeaders: owner } = await createPartner(api, "closed-src")
+      const { partnerId: closedId } = await createPartner(api, "closed")
+      const designId = await ownDesign(owner)
+      const send = (sub: string) =>
+        api
+          .post(`/partners/designs/${designId}/production-runs`, { quantity: 1, execution_mode: "outsourced", sub_partner_id: sub }, { headers: owner })
+          .catch((e: any) => e.response)
+
+      // Active but switched off.
+      await getContainer().resolve(PARTNER_MODULE).updatePartners({ id: closedId, status: "active", accepts_partner_work: false })
+      const off = await send(closedId)
+      expect(off.status).toBe(400)
+      expect(off.data.message).toMatch(/not taking work from other partners/)
+
+      // Pending (not active) even if opted in.
+      await getContainer().resolve(PARTNER_MODULE).updatePartners({ id: closedId, status: "pending", accepts_partner_work: true })
+      expect((await send(closedId)).status).toBe(400)
+
+      // Yourself.
+      const self = await send(ownerId)
+      expect(self.status).toBe(400)
+      expect(self.data.message).toMatch(/yourself/)
+
+      // Open → accepted.
+      await openAsMaker(getContainer(), closedId)
+      expect((await send(closedId)).status).toBe(201)
     })
 
     it("rejects outsourced without a sub_partner_id, and blocks non-owners", async () => {

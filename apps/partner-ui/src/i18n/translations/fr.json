@@ -4135,7 +4135,7 @@
         "inHouse": "En interne (fabriqué par vous)",
         "outsourced": "Sous-traité (confié à un sous-partenaire)",
         "executionHint": "En interne conserve le travail chez vous ; sous-traité enregistre le fournisseur pour le suivi des coûts.",
-        "subPartnerId": "ID du sous-partenaire",
+        "subPartnerId": "Qui le fabriquera",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Le partenaire à qui vous confiez cette production.",
         "createOrder": "Créer la commande de design",

@@ -397,6 +397,7 @@ import { PartnerCreatePriceListReq, PartnerUpdatePriceListReq } from "./partners
 import { AdjustQuoteReq, MintDesignVariantReq, PartnerMintQuoteReq, QuoteReadinessReq } from "./partners/quotes/validators";
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
+import { PartnerSearchMakersQuery } from "./partners/makers/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteReq,
@@ -6854,6 +6855,22 @@ export default defineMiddlewares({
       middlewares: [
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerPostCapabilitySampleReq)),
+      ],
+    },
+    // #2753 S2b — a producer finds a maker (producer plan; opt-in makers only).
+    {
+      matcher: "/partners/makers",
+      method: "GET",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(wrapSchema(PartnerSearchMakersQuery), {}),
+      ],
+    },
+    {
+      matcher: "/partners/makers/:makerId",
+      method: "GET",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
       ],
     },
     // #2753 S2a — a maker keeps their own rate card + samples + opt-in.

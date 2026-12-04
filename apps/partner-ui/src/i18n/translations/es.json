@@ -4150,7 +4150,7 @@
         "inHouse": "Interno (lo fabricas tú)",
         "outsourced": "Subcontratado (entregar a un subsocio)",
         "executionHint": "Interno mantiene el trabajo contigo; subcontratado registra al proveedor para el seguimiento de costes.",
-        "subPartnerId": "ID de subsocio",
+        "subPartnerId": "Quién lo fabricará",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "El socio a quien entregas esta producción.",
         "createOrder": "Crear pedido de diseño",

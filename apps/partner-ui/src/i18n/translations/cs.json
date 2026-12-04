@@ -4130,7 +4130,7 @@
         "inHouse": "Interně (vyrábíte vy)",
         "outsourced": "Externě (předání podpartnerovi)",
         "executionHint": "Při interní výrobě zůstává práce u vás; při externí se zaznamená dodavatel pro sledování nákladů.",
-        "subPartnerId": "ID podpartnera",
+        "subPartnerId": "Kdo to vyrobí",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Partner, kterému tuto výrobu předáváte.",
         "createOrder": "Vytvořit zakázku návrhu",

@@ -4452,7 +4452,7 @@
         "inHouse": "In-house (you make it)",
         "outsourced": "Outsourced (hand to a sub-partner)",
         "executionHint": "In-house keeps the work with you; outsourced records the vendor for cost tracking.",
-        "subPartnerId": "Sub-partner ID",
+        "subPartnerId": "Who will make it",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "The partner you're handing this production to.",
         "createOrder": "Create design order",
