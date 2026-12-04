@@ -3187,6 +3187,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Obchod",
+      "capabilities": "Schopnosti a ceny",
       "regions": "Oblasti",
       "locationsShipping": "Umístění a doprava",
       "salesChannels": "Prodejní kanály",

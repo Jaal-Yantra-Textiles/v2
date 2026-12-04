@@ -12498,6 +12498,9 @@
             "store": {
               "type": "string"
             },
+            "capabilities": {
+              "type": "string"
+            },
             "productionRuns": {
               "type": "string"
             },
@@ -12537,6 +12540,7 @@
           },
           "required": [
             "store",
+            "capabilities",
             "productionRuns",
             "regions",
             "locationsShipping",

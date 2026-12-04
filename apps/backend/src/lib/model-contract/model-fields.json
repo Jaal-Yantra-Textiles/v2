@@ -2879,6 +2879,7 @@
   "Partner (modules/partner/models/partner.ts)": {
     "file": "modules/partner/models/partner.ts",
     "fields": [
+      "accepts_partner_work",
       "admins",
       "auto_accept_production_runs",
       "country_code",

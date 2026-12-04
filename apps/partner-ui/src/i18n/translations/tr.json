@@ -3191,6 +3191,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Mağaza",
+      "capabilities": "Yetenekler ve Fiyatlar",
       "regions": "Bölgeler",
       "locationsShipping": "Konumlar ve Kargo",
       "salesChannels": "Satış Kanalları",

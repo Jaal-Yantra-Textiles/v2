@@ -3192,6 +3192,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "ストア",
+      "capabilities": "対応技術と料金",
       "regions": "地域",
       "locationsShipping": "拠点と配送",
       "salesChannels": "販売チャネル",

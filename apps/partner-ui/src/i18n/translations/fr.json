@@ -3192,6 +3192,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Boutique",
+      "capabilities": "Savoir-faire et tarifs",
       "regions": "Régions",
       "locationsShipping": "Emplacements et expéditions",
       "salesChannels": "Canaux de vente",

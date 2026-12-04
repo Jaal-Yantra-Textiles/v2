@@ -396,6 +396,7 @@ import { PartnerCreateProductReq, PartnerArtisanProductDetailReq, PartnerProduct
 import { PartnerCreatePriceListReq, PartnerUpdatePriceListReq } from "./partners/price-lists/validators";
 import { AdjustQuoteReq, MintDesignVariantReq, PartnerMintQuoteReq, QuoteReadinessReq } from "./partners/quotes/validators";
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
+import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteReq,
@@ -6835,6 +6836,68 @@ export default defineMiddlewares({
       middlewares: [
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerPostCapabilitySampleReq)),
+      ],
+    },
+    // #2753 S2a — a maker keeps their own rate card + samples + opt-in.
+    {
+      matcher: "/partners/capabilities/rates",
+      method: "GET",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(wrapSchema(PartnerListCapabilityRatesQuery), {}),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/rates",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCreateCapabilityRateReq)),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/rates/:rateId",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerUpdateCapabilityRateReq)),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/rates/:rateId",
+      method: "DELETE",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/samples/:sampleId",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerUpdateCapabilitySampleReq)),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/samples/:sampleId",
+      method: "DELETE",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/settings",
+      method: "GET",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/settings",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCapabilitySettingsReq)),
       ],
     },
 

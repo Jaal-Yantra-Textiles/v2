@@ -3191,6 +3191,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "فروشگاه",
+      "capabilities": "توانایی‌ها و نرخ‌ها",
       "regions": "منطقه‌ها",
       "locationsShipping": "مکان‌ها و حمل‌ونقل",
       "salesChannels": "کانال‌های فروش",

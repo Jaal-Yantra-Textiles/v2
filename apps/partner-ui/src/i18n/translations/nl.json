@@ -3190,6 +3190,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Winkel",
+      "capabilities": "Vaardigheden & tarieven",
       "regions": "Regio's",
       "locationsShipping": "Locaties & Verzending",
       "salesChannels": "Verkoopkanalen",
