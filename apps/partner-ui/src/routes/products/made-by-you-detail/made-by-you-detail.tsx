@@ -1,4 +1,4 @@
-import { XMark } from "@medusajs/icons"
+import { DocumentText, XMark } from "@medusajs/icons"
 import { Button, Container, Heading, IconButton, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
 import { useEffect, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
@@ -14,7 +14,7 @@ import {
 } from "../../../hooks/api/maker-products"
 import { useArtisanProductDetail, useUpsertArtisanProductDetail } from "../../../hooks/api/products"
 import { usePartnerPeople } from "../../../hooks/api/partner-admins"
-import { usePartnerUpload } from "../../../hooks/api/uploads"
+import { usePartnerMediaUpload } from "../../../hooks/api/partner-media-upload"
 import { useMe } from "../../../hooks/api/users"
 import { ProductSpecSection } from "../product-detail/components/product-spec-section"
 
@@ -137,12 +137,17 @@ const MakerStorySection = ({ productId }: { productId: string }) => {
   )
 }
 
+/** Files a maker may attach: photos of the work, and documents (certificates, care notes). */
+const ACCEPT = "image/*,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+const isImage = (url: string) => /\.(jpe?g|png|webp|gif|avif|heic)(\?|$)/i.test(url)
+const fileName = (url: string) => decodeURIComponent(url.split("?")[0].split("/").pop() || "Document")
+
 const ProductionPhotosSection = ({ productId }: { productId: string }) => {
   const { artisan_detail } = useArtisanProductDetail(productId)
   const save = useUpsertArtisanProductDetail(productId)
-  const upload = usePartnerUpload()
+  const { upload, isUploading } = usePartnerMediaUpload()
   const input = useRef<HTMLInputElement>(null)
-  const photos = artisan_detail?.production_photos ?? []
+  const files = artisan_detail?.production_photos ?? []
 
   const write = (next: string[], done: string) =>
     save.mutate({ production_photos: next } as any, {
@@ -150,12 +155,12 @@ const ProductionPhotosSection = ({ productId }: { productId: string }) => {
       onError: (e) => toast.error(e.message),
     })
 
-  const onFiles = async (files: FileList | null) => {
-    if (!files?.length) return
+  const onFiles = async (picked: FileList | null) => {
+    if (!picked?.length) return
     try {
-      const { files: uploaded } = await upload.mutateAsync(Array.from(files))
-      const urls = (uploaded || []).map((f: any) => f.url).filter(Boolean)
-      write([...photos, ...urls].slice(0, 24), urls.length === 1 ? "Photo added" : `${urls.length} photos added`)
+      const uploaded = await upload(Array.from(picked))
+      const urls = uploaded.map((f) => f.url).filter(Boolean)
+      write([...files, ...urls].slice(0, 24), urls.length === 1 ? "File added" : `${urls.length} files added`)
     } catch (e: any) {
       toast.error(e?.message ?? "Upload failed")
     } finally {
@@ -167,45 +172,47 @@ const ProductionPhotosSection = ({ productId }: { productId: string }) => {
     <Container className="divide-y p-0">
       <div className="flex flex-col gap-y-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <Heading level="h2">Production photos</Heading>
+          <Heading level="h2">Production photos &amp; documents</Heading>
           <Text size="small" className="text-ui-fg-subtle">
-            The work in progress: the loom, the stitching, the dye vats. Kept apart from the seller&apos;s product
-            photos.
+            The work in progress (the loom, the stitching, the dye vats) and papers such as certificates or care notes.
+            Kept apart from the seller&apos;s product photos.
           </Text>
         </div>
         <Button
           size="small"
           variant="secondary"
           className="w-full sm:w-auto"
-          isLoading={upload.isPending || save.isPending}
+          isLoading={isUploading || save.isPending}
           onClick={() => input.current?.click()}
         >
-          Add photos
+          Add files
         </Button>
-        <input
-          ref={input}
-          type="file"
-          accept="image/*"
-          multiple
-          hidden
-          onChange={(e) => onFiles(e.target.files)}
-        />
+        <input ref={input} type="file" accept={ACCEPT} multiple hidden onChange={(e) => onFiles(e.target.files)} />
       </div>
       <div className="px-6 py-4">
-        {!photos.length ? (
-          <Text size="small" className="text-ui-fg-muted">No photos yet.</Text>
+        {!files.length ? (
+          <Text size="small" className="text-ui-fg-muted">Nothing added yet.</Text>
         ) : (
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-            {photos.map((src) => (
-              <div key={src} className="group relative">
-                <a href={src} target="_blank" rel="noreferrer">
-                  <img src={src} alt="Production" className="aspect-square w-full rounded-md border object-cover" />
+            {files.map((src) => (
+              <div key={src} className="relative">
+                <a href={src} target="_blank" rel="noreferrer" title={fileName(src)}>
+                  {isImage(src) ? (
+                    <img src={src} alt="Production" className="aspect-square w-full rounded-md border object-cover" />
+                  ) : (
+                    <div className="bg-ui-bg-component flex aspect-square w-full flex-col items-center justify-center gap-y-1 rounded-md border p-2">
+                      <DocumentText className="text-ui-fg-subtle" />
+                      <Text size="xsmall" className="text-ui-fg-subtle line-clamp-2 break-all text-center">
+                        {fileName(src)}
+                      </Text>
+                    </div>
+                  )}
                 </a>
                 <IconButton
                   size="2xsmall"
                   variant="transparent"
                   className="bg-ui-bg-base absolute right-1 top-1 shadow-elevation-card-rest"
-                  onClick={() => write(photos.filter((p) => p !== src), "Photo removed")}
+                  onClick={() => write(files.filter((p) => p !== src), "Removed")}
                 >
                   <XMark />
                 </IconButton>

@@ -47,7 +47,7 @@ export const POST = async (
 
   if (via === "maker") {
     const keys = Object.keys(data)
-    const what = keys.length === 1 && keys[0] === "production_photos" ? "the production photos" : "the maker story"
+    const what = keys.length === 1 && keys[0] === "production_photos" ? "the production photos and documents" : "the maker story"
     void notifySellerOfMakerEdit(req.scope, { product_id: productId, maker_partner_id: partner.id, what })
   }
 
