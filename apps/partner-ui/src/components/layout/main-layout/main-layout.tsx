@@ -222,6 +222,8 @@ const ordersNavItems = (t: TFunction): Array<{ label: string; to: string }> => [
   { label: "Inventory", to: "/orders/inventory" },
   // #2286 — goods delivered TO this partner, confirmed on arrival.
   { label: "Incoming deliveries", to: "/orders/incoming" },
+  // #2732 — drop-ship orders this partner packs and ships for other sellers.
+  { label: "Ship for sellers", to: "/orders/ship-for-sellers" },
   // A sibling of the other order kinds because a quote becomes one.
   // `String()`: this `t` overload types a defaulted lookup as `unknown`, which
   // CI's changed-file type check rejects against the nav item's `label: string`.
