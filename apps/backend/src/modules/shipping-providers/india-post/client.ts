@@ -14,6 +14,31 @@
  * (the UAT runner tunnels through the Oracle box).
  */
 
+import { IndiaPostApiError, describeFailure } from "./errors"
+import {
+  CustomsDocumentInput,
+  DutyQuote,
+  DutyQuoteInput,
+  InternationalBooking,
+  InternationalBookingInput,
+  InternationalProduct,
+  InternationalTariff,
+  InternationalTariffInput,
+  IssuedBarcode,
+  buildInternationalBooking,
+  customsDocumentForm,
+  euDutyBody,
+  internationalTariffBody,
+  normalizeEuDuty,
+  normalizeInternationalBooking,
+  normalizeInternationalTariff,
+  normalizeIssuedBarcode,
+  normalizeUsDuty,
+  usDutyBody,
+} from "./international"
+
+export { IndiaPostApiError, describeFailure }
+
 export const INDIA_POST_UAT_BASE_URL = "https://test.cept.gov.in/beextcustomer"
 
 export type FetchLike = (url: string, init?: any) => Promise<FetchResponseLike>
@@ -48,16 +73,6 @@ export type IndiaPostOptions = {
   onCall?: (record: IndiaPostCallRecord) => void
 }
 
-export class IndiaPostApiError extends Error {
-  readonly status: number | null
-  readonly raw: unknown
-  constructor(message: string, status: number | null, raw?: unknown) {
-    super(message)
-    this.name = "IndiaPostApiError"
-    this.status = status
-    this.raw = raw
-  }
-}
 
 // ── Tariffs ──────────────────────────────────────────────────────────────────
 
@@ -577,21 +592,6 @@ function assertWholeGrams(g: number): number {
   return g
 }
 
-export function describeFailure(raw: any): string | null {
-  if (!raw || typeof raw !== "object") return null
-  if (raw.success === true) return null
-  const fieldErrors = Array.isArray(raw.errors)
-    ? raw.errors
-        .map((e: any) => (typeof e === "string" ? e : e?.msg))
-        .filter(Boolean)
-        .join("; ")
-    : ""
-  // Three shapes seen: {message}, {error:{message}} (login) and {error:"…"}
-  // (422 "24 Speed Post Document booking not available at source pincode").
-  const msg =
-    raw.message ?? (typeof raw.error === "string" ? raw.error : raw.error?.message) ?? null
-  return [msg, fieldErrors].filter(Boolean).join(": ") || null
-}
 
 const SECRET_KEYS = new Set(["password", "access_token", "refresh_token", "id_token"])
 
@@ -621,6 +621,8 @@ type RequestOpts = {
   formSummary?: unknown
   binary?: boolean
   auth?: boolean
+  /** Return a 4xx JSON body to the caller's normaliser instead of throwing. */
+  tolerateError?: boolean
 }
 
 export class IndiaPostClient {
@@ -712,6 +714,65 @@ export class IndiaPostClient {
     return out
   }
 
+  // ── International (see international.ts for what UAT taught us) ──
+
+  async internationalTariff(input: InternationalTariffInput): Promise<InternationalTariff> {
+    return normalizeInternationalTariff(
+      await this.request("POST", "/v1/international-tariff/calculate", {
+        json: internationalTariffBody(input),
+        tolerateError: true,
+      })
+    )
+  }
+
+  /** Issues an India Post article number + barcode PNG ("label/create"). */
+  async issueBarcode(articleType: InternationalProduct): Promise<IssuedBarcode> {
+    return normalizeIssuedBarcode(
+      await this.request("POST", "/v1/label/create", {
+        json: { office_customer: "CUSTOMER", article_type: articleType },
+      })
+    )
+  }
+
+  /** Customs document (invoice etc.) for an article, before booking it. */
+  async uploadCustomsDocument(input: CustomsDocumentInput): Promise<{ tid: number | null; raw: any }> {
+    const { form, summary } = customsDocumentForm(input)
+    const res = await this.request("POST", "/v1/crm/document", { form, formSummary: summary })
+    if (res?.success !== true) {
+      throw new IndiaPostApiError(describeFailure(res) ?? "Document upload refused", null, res)
+    }
+    return { tid: res?.data?.tid ?? null, raw: res }
+  }
+
+  async bookInternational(input: InternationalBookingInput): Promise<InternationalBooking> {
+    return normalizeInternationalBooking(
+      await this.request("POST", "/v1/crm/international-booking", {
+        json: buildInternationalBooking(input),
+        tolerateError: true,
+      })
+    )
+  }
+
+  /** US duty to prepay (DDP), in rupees. */
+  async usDutyQuote(input: DutyQuoteInput): Promise<DutyQuote> {
+    return normalizeUsDuty(
+      await this.request("POST", "/v1/external/export-tariff-us", {
+        json: usDutyBody(input),
+        tolerateError: true,
+      })
+    )
+  }
+
+  /** EU duty/VAT to prepay; `ddp:false` when only DAP/DDU is possible. */
+  async euDutyQuote(input: DutyQuoteInput): Promise<DutyQuote> {
+    return normalizeEuDuty(
+      await this.request("POST", "/v1/tariff/eu-export", {
+        json: euDutyBody(input),
+        tolerateError: true,
+      })
+    )
+  }
+
   private async bearer(): Promise<string> {
     if (!this.token || this.now() >= this.token.expires_at) await this.login()
     return this.token!.value
@@ -789,6 +850,9 @@ export class IndiaPostClient {
     record.response_body = redact(parsed)
     finish()
 
+    if (!res.ok && opts.tolerateError && parsed && typeof parsed === "object" && res.status < 500) {
+      return parsed
+    }
     if (!res.ok) {
       throw new IndiaPostApiError(
         describeFailure(parsed) ?? `India Post ${method} ${path} failed (${res.status})`,

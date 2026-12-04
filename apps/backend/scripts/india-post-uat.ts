@@ -36,6 +36,12 @@ import {
   normalizeTracking,
   volumetricWeightGrams,
 } from "../src/modules/shipping-providers/india-post/client"
+import { isValidS10Barcode } from "../src/modules/shipping-providers/india-post/barcode"
+import {
+  DutyQuoteInput,
+  InternationalBookingInput,
+  validateInternationalBooking,
+} from "../src/modules/shipping-providers/india-post/international"
 
 const arg = (name: string, dflt: string) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -482,7 +488,151 @@ async function main() {
         return { pass: pdf.subarray(0, 4).toString() === "%PDF", observed: `PDF ${pdf.length} bytes saved as ${path.basename(file)}`, artifacts: [path.basename(file)] }
       })
 
-    await testCase("TC-18", "Bulk tracking for every article booked in this run", "Tracking API validated",
+    // ── International (curls shared by India Post, 2026-12-04) ──
+
+    const intlTariffs: Array<[string, string, Parameters<IndiaPostClient["internationalTariff"]>[0]]> = [
+      ["TC-18", "International registered letter, 50 g, 110001 → US, registered + insured ₹1000 + AD (India Post sample)",
+        { product: "FGN_LETTER", weight_grams: 50, country_code: "US", source_pincode: "110001", registration: true, insurance_value: 1000, advice_of_delivery: true }],
+      ["TC-19", "International Speed Post merchandise, 1 kg, 176215 → US",
+        { product: "FGN_SP_MERCHANDISE", weight_grams: 1000, country_code: "US", source_pincode: "176215" }],
+      ["TC-20", "International e-packet, 800 g, 176215 → GB",
+        { product: "INTL_APP_EPACKET", weight_grams: 800, country_code: "GB", source_pincode: "176215" }],
+    ]
+    for (const [id, title, input] of intlTariffs) {
+      await testCase(id, `International tariff: ${title}`, "Tariff calculation validated",
+        `success:true, productCode ${input.product}, totalAmount > 0`,
+        async () => {
+          const t = await client.internationalTariff(input)
+          return {
+            pass: t.product_code === input.product && t.total > 0,
+            observed: `${t.product_name}: basic ₹${t.basic} + services ₹${t.vas} + ${t.gst_type ?? "GST"} ₹${t.gst} = ₹${t.total}`,
+          }
+        })
+    }
+
+    await testCase("TC-21", "International tariff: unknown productType (negative)", "Tariff calculation validated",
+      "400 listing the valid product types",
+      async () => {
+        try {
+          await client.internationalTariff({ product: "NOPE" as any, weight_grams: 500, country_code: "US", source_pincode: "176215" })
+          return { pass: false, observed: "accepted an unknown product" }
+        } catch (e: any) {
+          return { pass: /productType must be one of/.test(e.message), observed: `refused: ${e.message}` }
+        }
+      })
+
+    let intlBarcode = ""
+    await testCase("TC-22", "Article number issue (POST /v1/label/create) for International Speed Post merchandise", "Booking API tested with sample payload",
+      "201 with an India Post article number (UPU S10) and its barcode image",
+      async () => {
+        const b = await client.issueBarcode("FGN_SP_MERCHANDISE")
+        intlBarcode = b.barcode
+        const file = path.join(OUT, `barcode-${b.barcode}.png`)
+        fs.writeFileSync(file, Buffer.from(b.png_base64, "base64"))
+        return {
+          pass: isValidS10Barcode(b.barcode) && b.png_base64.length > 0,
+          observed: `issued ${b.barcode} (S10 check digit valid: ${isValidS10Barcode(b.barcode)}); barcode image saved as ${path.basename(file)}`,
+          artifacts: [path.basename(file)],
+        }
+      })
+
+    const invoicePdf = new TextEncoder().encode(
+      "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+    )
+    await testCase("TC-23", "Customs document upload (POST /v1/crm/document): commercial invoice for the TC-22 article", "Booking API tested with sample payload",
+      "201 with a document record id (multipart, file field `document`, date DD-MM-YYYY)",
+      async () => {
+        const r = await client.uploadCustomsDocument({
+          article_number: intlBarcode, document_type: "INVOICE", document_number: `JYT-UAT-${STAMP.slice(0, 10)}`,
+          issue_expiry_date: new Date(), issuer: "Jaal Yantra Textiles", file: { name: "uat-invoice.pdf", content: invoicePdf },
+          uploaded_by: "10256468", ip_address: BOX_IP,
+        })
+        return { pass: r.tid !== null, observed: `document stored, tid ${r.tid}` }
+      })
+
+    const intlBooking = (destination: { code: string; name: string }, receiver: InternationalBookingInput["receiver"], htsus?: string): InternationalBookingInput => ({
+      article_number: intlBarcode, product: "FGN_SP_MERCHANDISE",
+      bulk_customer_id: Number(CUSTOMER_ID), child_customer_id: Number(CUSTOMER_ID), contract_id: Number(CONTRACT_ID),
+      origin_pincode: 176215, booking_office_id: Number(dharamshalaOffice || "18840004"), booking_office_name: "IDC DHARAMSALA",
+      destination, receiver,
+      sender: { ...JYT_SENDER, state: "HP", pincode: 176215, email: "uat@example.com" },
+      weight_grams: 800, length_cm: 30, breadth_cm: 25, height_cm: 5, declared_value: 12000,
+      items: [{ hs_code: "62142010", htsus_code: htsus, description: "Handwoven wool shawl", quantity: 1, value_inr: 12000, weight_grams: 800, invoice_number: "JYT-UAT-INV-1", invoice_date: "04-12-2026" }],
+      created_by: "10256468", ip_address: BOX_IP, reference: `JYT${STAMP.replace(/\D/g, "")}`,
+    })
+
+    await testCase("TC-24", "International booking (POST /v1/crm/international-booking): wool shawl 800 g, 176215 → United Kingdom", "Booking API tested with sample payload",
+      "201, Article status BK with tariff and PBE number",
+      async () => {
+        const input = intlBooking({ code: "GB", name: "United Kingdom" }, { name: "UAT Receiver", line1: "10 Downing Street", city: "London", state: "England", mobile: "+442079460000", zipcode: "SW1A 2AA" })
+        const errs = validateInternationalBooking(input)
+        if (errs.length) return { pass: false, observed: `client validation: ${errs.join("; ")}` }
+        const r = await client.bookInternational(input)
+        booked.push(r.article_number)
+        return { pass: r.status === "BK" && r.total > 0, observed: `${r.article_number} booked, status ${r.status}, PBE ${r.pbe_no}, base ₹${r.base_tariff} + GST ₹${r.gst} = ₹${r.total}` }
+      })
+
+    await testCase("TC-25", "International booking: same shawl to the United States, with HTSUS 6214200000 and the invoice uploaded", "Booking API tested with sample payload",
+      "Booked — OR the US export undertaking rule, which needs India Post to name the document_type",
+      async () => {
+        const b = await client.issueBarcode("FGN_SP_MERCHANDISE")
+        await client.uploadCustomsDocument({
+          article_number: b.barcode, document_type: "INVOICE", document_number: "JYT-UAT-INV-US",
+          issue_expiry_date: new Date(), issuer: "Jaal Yantra Textiles", file: { name: "uat-invoice.pdf", content: invoicePdf },
+          uploaded_by: "10256468", ip_address: BOX_IP,
+        })
+        const input = { ...intlBooking({ code: "US", name: "United States" }, { name: "UAT Receiver", line1: "14317 Bayes Ave", city: "Lakewood", state: "OH", mobile: "+12165550100", zipcode: "44107" }, "6214200000"), article_number: b.barcode }
+        try {
+          const r = await client.bookInternational(input)
+          booked.push(r.article_number)
+          return { pass: true, observed: `${r.article_number} booked ₹${r.total}` }
+        } catch (e: any) {
+          return { pass: "info", observed: `OPEN QUESTION for India Post — refused: ${e.message}` }
+        }
+      })
+
+    const shawl: DutyQuoteInput = {
+      destination_code: "US", weight_grams: 800, length_cm: 30, breadth_cm: 25, height_cm: 5, declared_value_inr: 12000,
+      items: [{ hs_code: "62142010", description: "Handwoven wool shawl", quantity: 1, weight_grams: 800, value_inr: 12000 }],
+      sender: { name: "Jaal Yantra Textiles", line1: "Dharamshala Main Road", city: "DHARAMSHALA", state: "HIMACHAL PRADESH", pincode: 176215 },
+      receiver: { name: "UAT Receiver", line1: "14317 Bayes Ave", city: "Lakewood", state: "OH", zipcode: "44107" },
+    }
+    await testCase("TC-26", "US export tariff (duty to prepay, POST /v1/external/export-tariff-us): wool shawl ₹12,000", "Tariff calculation validated",
+      "success:true with export_duty_inr",
+      async () => {
+        const q = await client.usDutyQuote(shawl)
+        return { pass: q.ddp && (q.duty_inr ?? 0) > 0, observed: `US duty ₹${q.duty_inr} on ₹12,000 declared` }
+      })
+
+    const euQuote = { ...shawl, destination_code: "DE", product: "FGN_SP_MERCHANDISE" as const, receiver: { name: "UAT Receiver", line1: "Hauptstrasse 1", city: "Berlin", state: "BE", zipcode: "10115" } }
+    await testCase("TC-27", "EU export tariff (POST /v1/tariff/eu-export): wool shawl ₹12,000 → Germany, IOSS via India Post", "Tariff calculation validated",
+      "Duties/taxes/fees in INR and EUR",
+      async () => {
+        const q = await client.euDutyQuote({ ...euQuote, ioss: true, ioss_provider: "indiapost" })
+        if (!q.ddp) return { pass: false, observed: `no DDP: ${q.message}` }
+        return { pass: (q.duty_inr ?? 0) > 0, observed: `₹${q.duty_inr} (duties ₹${q.breakdown_inr?.duties}, taxes ₹${q.breakdown_inr?.taxes}, fees ₹${q.breakdown_inr?.fees}, surcharge ₹${q.breakdown_inr?.surcharge}) = ${q.destination_currency?.code} ${q.destination_currency?.total}` }
+      })
+
+    await testCase("TC-28", "EU export tariff: same shawl → Germany, non-IOSS", "Tariff calculation validated",
+      "DDP refused; booked as DAP (DDU)",
+      async () => {
+        const q = await client.euDutyQuote({ ...euQuote, ioss: false })
+        return { pass: q.ddp === false && /DDU/.test(q.message ?? ""), observed: q.message ?? `unexpected DDP ₹${q.duty_inr}` }
+      })
+
+    await testCase("TC-29", "EU export tariff: India Post sample (copper glasses ₹2,507 → France, e-packet, IOSS)", "Tariff calculation validated",
+      "Duties/taxes/fees in INR and EUR",
+      async () => {
+        const q = await client.euDutyQuote({
+          destination_code: "FR", product: "INTL_APP_EPACKET", ioss: true, weight_grams: 1600, length_cm: 15, breadth_cm: 15, height_cm: 15, declared_value_inr: 2507,
+          items: [{ hs_code: "74181022", description: "4 PCS COPPER WATER GLASS", quantity: 1, weight_grams: 160, value_inr: 1507 }],
+          sender: { name: "test", line1: "Near metro station chhatarpur 101", line2: "shiprocket", city: "Gautam Buddha Nagar", state: "Uttar Pradesh", pincode: 201301 },
+          receiver: { name: "Test", line1: "A-0988 Suraksha 122", line2: "near hill station", city: "DE Leon", state: "TX", zipcode: "76444" },
+        })
+        return { pass: q.ddp && (q.duty_inr ?? 0) > 0, observed: `₹${q.duty_inr} = ${q.destination_currency?.code} ${q.destination_currency?.total}` }
+      })
+
+    await testCase("TC-30", "Bulk tracking for every article booked in this run (domestic + international)", "Tracking API validated",
       "One row per booked article with booking details",
       async () => {
         if (!booked.length) return { pass: false, observed: "nothing was booked to track" }
@@ -518,6 +668,7 @@ async function main() {
       "Event API /event/download — the document names it but gives no request/response specification.",
       "SFTP upload — not applicable (API integration).",
       "Webhook push — needs India Post to configure our endpoint (5–10 day approval per document).",
+      "US international booking — needs the document_type India Post expects for the 'US export undertaking'.",
     ],
     cases: results,
   }
