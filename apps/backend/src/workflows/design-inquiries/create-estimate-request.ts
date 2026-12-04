@@ -1,0 +1,272 @@
+import {
+  StepResponse,
+  WorkflowResponse,
+  createStep,
+  createWorkflow,
+  transform,
+} from "@medusajs/framework/workflows-sdk"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+
+import { assertMakerOpen } from "../../lib/maker-search"
+import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
+import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
+import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
+import {
+  EstimateFacets,
+  EstimatePrefill,
+  MAX_MAKERS_PER_REQUEST,
+  prefillFromRates,
+} from "../../modules/design_inquiry/lib/estimate"
+import type DesignInquiryService from "../../modules/design_inquiry/service"
+import { PARTNER_CAPABILITY_MODULE } from "../../modules/partner_capability"
+import { sendPartnerText } from "../whatsapp/send-partner-text"
+import { grantProspectAccessStep } from "./create-design-inquiry"
+
+export { MAX_MAKERS_PER_REQUEST }
+
+/**
+ * #2753 S2c — a producer asks makers what it would cost to make their design.
+ *
+ * One `design_inquiry` of kind `estimate`, one empty response per maker, each
+ * carrying the figures the maker's own rate card gives for this ask. The maker
+ * opens a form already filled in from their card, edits, submits; the estimate
+ * then holds for 14 days. Accepting one (S2d) is the next slice.
+ */
+
+export type CreateEstimateRequestInput = {
+  producer_partner_id: string
+  design_id: string
+  design_name: string
+  maker_ids: string[]
+  facets: EstimateFacets
+  note?: string | null
+  reference_media_ids?: string[] | null
+}
+
+/**
+ * The rules, checked before anything is written:
+ * - the caller has the producer plan;
+ * - 1..5 distinct makers, each someone else, active, taking outside work;
+ * - reference images are this design's own media (a maker is shown the design,
+ *   so a stray id would leak somebody else's file).
+ */
+const validateEstimateRequestStep = createStep(
+  "validate-estimate-request",
+  async (input: CreateEstimateRequestInput, { container }) => {
+    const producer = await partnerHasPlanFeature(
+      container as any,
+      input.producer_partner_id,
+      PLAN_FEATURE_PRODUCER
+    )
+    if (!producer) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "Asking makers for estimates is part of the producer plan"
+      )
+    }
+
+    const makerIds = Array.from(new Set(input.maker_ids.filter(Boolean)))
+    if (!makerIds.length || makerIds.length > MAX_MAKERS_PER_REQUEST) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Choose between 1 and ${MAX_MAKERS_PER_REQUEST} makers`
+      )
+    }
+    for (const makerId of makerIds) {
+      await assertMakerOpen(container as any, input.producer_partner_id, makerId)
+    }
+
+    const refs = input.reference_media_ids ?? []
+    if (refs.length) {
+      const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+      const { data } = await query.graph({
+        entity: "design",
+        fields: ["id", "media_files"],
+        filters: { id: input.design_id },
+      })
+      const own = new Set<string>(
+        ((data?.[0]?.media_files as any[]) ?? [])
+          .map((m: any) => (typeof m === "string" ? m : m?.id))
+          .filter(Boolean)
+      )
+      const foreign = refs.filter((id) => !own.has(id))
+      if (foreign.length) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `Reference images must be this design's own photos (not: ${foreign.join(", ")})`
+        )
+      }
+    }
+
+    return new StepResponse({ maker_ids: makerIds })
+  }
+)
+
+/** Each maker's card, read now, turned into the figures their form opens with. */
+const prefillEstimatesStep = createStep(
+  "prefill-estimates-from-rate-cards",
+  async (input: { maker_ids: string[]; facets: EstimateFacets }, { container }) => {
+    const service: any = container.resolve(PARTNER_CAPABILITY_MODULE)
+    const rates = await service.listPartnerCapabilityRates(
+      { partner_id: input.maker_ids, technique: input.facets.technique, status: "confirmed" },
+      { take: input.maker_ids.length * 50, order: { observed_at: "DESC" } }
+    )
+    const byMaker: Record<string, EstimatePrefill | null> = {}
+    for (const id of input.maker_ids) {
+      byMaker[id] = prefillFromRates(
+        (rates as any[]).filter((r) => r.partner_id === id),
+        input.facets
+      )
+    }
+    return new StepResponse(byMaker)
+  }
+)
+
+const createEstimateInquiryStep = createStep(
+  "create-estimate-inquiry",
+  async (
+    input: {
+      design_id: string
+      title: string
+      note?: string | null
+      reference_media_ids?: string[] | null
+      producer_partner_id: string
+      facets: EstimateFacets
+      maker_ids: string[]
+      prefills: Record<string, EstimatePrefill | null>
+    },
+    { container }
+  ) => {
+    const service: DesignInquiryService = container.resolve(DESIGN_INQUIRY_MODULE)
+    const inquiry: any = await service.createDesignInquiries({
+      design_id: input.design_id,
+      title: input.title,
+      brief_note: input.note ?? null,
+      reference_media_ids: input.reference_media_ids?.length ? input.reference_media_ids : null,
+      status: "open",
+      kind: "estimate",
+      requested_by_partner_id: input.producer_partner_id,
+      facets: input.facets,
+    } as any)
+
+    const created = await service.createDesignInquiryResponses(
+      input.maker_ids.map((partner_id) => ({
+        inquiry_id: inquiry.id,
+        partner_id,
+        invited_at: new Date(),
+        prefill: input.prefills[partner_id] ?? null,
+      })) as any
+    )
+    const responses = Array.isArray(created) ? created : [created]
+    return new StepResponse({ inquiry, responses }, { inquiryId: inquiry.id })
+  },
+  async (rollback: { inquiryId?: string } | undefined, { container }) => {
+    if (!rollback?.inquiryId) return
+    const service: DesignInquiryService = container.resolve(DESIGN_INQUIRY_MODULE)
+    await service.deleteDesignInquiries(rollback.inquiryId)
+  }
+)
+
+/**
+ * Tell each maker: the bell (push + in-app) and one WhatsApp line. Best-effort
+ * and counted — the request exists whether or not a message got through, and
+ * silence from a maker who never heard must not read as a no.
+ */
+const notifyMakersStep = createStep(
+  "notify-makers-of-estimate-request",
+  async (
+    input: {
+      inquiry_id: string
+      design_name: string
+      facets: EstimateFacets
+      responses: Array<{ id: string; partner_id: string; prefill?: EstimatePrefill | null }>
+    },
+    { container }
+  ) => {
+    const base = (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/$/, "")
+    const url = `/inquiries/${input.inquiry_id}`
+    let bell = 0
+    let whatsapp = 0
+    const failed: string[] = []
+    for (const r of input.responses) {
+      const ask = `${input.facets.quantity} × ${input.facets.technique.replace(/_/g, " ")}`
+      try {
+        await createPartnerNotification(container as any, {
+          partner_id: r.partner_id,
+          title: "New estimate request",
+          description: `${input.design_name}: ${ask}. Your rate card has filled in a price — check it and send.`,
+          url,
+          resource_type: "design_inquiry",
+          resource_id: input.inquiry_id,
+          trigger_type: "estimate_request",
+          idempotency_key: `estimate_request:${r.id}`,
+        } as any)
+        bell++
+      } catch {
+        failed.push(`${r.partner_id}:bell`)
+      }
+      try {
+        const out = await sendPartnerText(container as any, {
+          partner_id: r.partner_id,
+          context_type: "estimate_request",
+          context_id: r.id,
+          compose: ({ greet_name }) =>
+            `Namaste ${greet_name}, a producer would like your estimate for "${input.design_name}" (${ask}). ` +
+            `Your rate card has pre-filled a price; check it and send: ${base}${url}`,
+        })
+        if (out.sent) whatsapp++
+      } catch {
+        failed.push(`${r.partner_id}:whatsapp`)
+      }
+    }
+    return new StepResponse({ bell, whatsapp, failed })
+  }
+)
+
+export const createEstimateRequestWorkflow = createWorkflow(
+  "create-estimate-request",
+  function (input: CreateEstimateRequestInput) {
+    const { maker_ids } = validateEstimateRequestStep(input)
+    const prefillInput = transform({ input, maker_ids }, ({ input, maker_ids }) => ({
+      maker_ids,
+      facets: input.facets,
+    }))
+    const prefills = prefillEstimatesStep(prefillInput)
+
+    const createInput = transform({ input, maker_ids, prefills }, ({ input, maker_ids, prefills }) => ({
+      design_id: input.design_id,
+      title: `Estimate: ${input.design_name}`,
+      note: input.note ?? null,
+      reference_media_ids: input.reference_media_ids ?? null,
+      producer_partner_id: input.producer_partner_id,
+      facets: input.facets,
+      maker_ids,
+      prefills,
+    }))
+    const created = createEstimateInquiryStep(createInput)
+
+    const access = transform({ input, maker_ids }, ({ input, maker_ids }) => ({
+      design_id: input.design_id,
+      partner_ids: maker_ids,
+    }))
+    grantProspectAccessStep(access)
+
+    const notifyInput = transform({ input, created }, ({ input, created }) => ({
+      inquiry_id: created.inquiry.id,
+      design_name: input.design_name,
+      facets: input.facets,
+      responses: (created.responses as any[]).map((r) => ({
+        id: r.id as string,
+        partner_id: r.partner_id as string,
+        prefill: (r.prefill ?? null) as EstimatePrefill | null,
+      })),
+    }))
+    const notifications = notifyMakersStep(notifyInput)
+
+    return new WorkflowResponse({
+      inquiry: created.inquiry,
+      responses: created.responses,
+      notifications,
+    })
+  }
+)

@@ -45,6 +45,28 @@ const DesignInquiry = model.define("design_inquiry", {
 
   status: model.enum(["open", "closed"]).default("open"),
 
+  /**
+   * #2753 S2c — `questions` is the admin sourcing round (#1531). `estimate` is
+   * a PRODUCER partner asking makers for a price on their own design: no
+   * question wizard, the ask is the structured `facets` below and each maker
+   * answers with a firm estimate.
+   */
+  kind: model.enum(["questions", "estimate"]).default("questions"),
+
+  /**
+   * The producer partner who asked, for `estimate` inquiries. NULL for admin
+   * rounds (`created_by` holds the admin). Only this partner may read the
+   * makers' answers side by side.
+   */
+  requested_by_partner_id: model.text().nullable(),
+
+  /**
+   * What the designer is asking for, as data rather than prose, so past
+   * estimates can be found again by what was asked (S2e):
+   * { technique, style_text?, material?, size?, quantity, complexity?, finishes? }.
+   */
+  facets: model.json().nullable(),
+
   created_by: model.text().nullable(),
   closed_at: model.dateTime().nullable(),
 
@@ -54,6 +76,9 @@ const DesignInquiry = model.define("design_inquiry", {
   responses: model.hasMany(() => DesignInquiryResponse, { mappedBy: "inquiry" }),
 })
   .cascades({ delete: ["questions", "responses"] })
-  .indexes([{ on: ["design_id"], name: "idx_design_inquiry_design" }])
+  .indexes([
+    { on: ["design_id"], name: "idx_design_inquiry_design" },
+    { on: ["requested_by_partner_id"], name: "idx_design_inquiry_requested_by" },
+  ])
 
 export default DesignInquiry

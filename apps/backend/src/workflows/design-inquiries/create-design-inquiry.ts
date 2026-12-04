@@ -155,7 +155,7 @@ const createInquiryStep = createStep(
  * existing link is left exactly as it is — a partner already working on this
  * design must not be downgraded to `prospect` by being asked a question.
  */
-const grantProspectAccessStep = createStep(
+export const grantProspectAccessStep = createStep(
   "grant-inquiry-prospect-access",
   async (
     input: { design_id: string; partner_ids: string[] },

@@ -54,6 +54,15 @@ export const PartnerPostInquirySubmitReq = z.object({
   indicative_price: z.number().nonnegative().optional().nullable(),
   currency_code: z.string().min(3).max(3).optional().nullable(),
   notes: z.string().optional().nullable(),
+  /**
+   * #2753 S2c — an ESTIMATE (only read on `kind: estimate` inquiries). The
+   * total is computed server-side as unit_price × quantity + setup_fee; a
+   * total in the body would be a number nobody can check.
+   */
+  unit_price: z.number().nonnegative().optional().nullable(),
+  quantity: z.number().int().positive().optional().nullable(),
+  setup_fee: z.number().nonnegative().optional().nullable(),
+  unit: z.string().max(20).optional().nullable(),
   /** A last batch of answers, so "save and submit" is one round trip. */
   answers: z.array(PartnerInquiryAnswer).optional(),
 })

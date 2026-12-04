@@ -113,14 +113,18 @@ export const InquiryList = () => {
                   <Text size="small" className="text-ui-fg-subtle truncate">
                     {row.design_name ?? row.design_id}
                     {" · "}
-                    {row.question_count}{" "}
-                    {row.question_count === 1 ? "question" : "questions"}
+                    {row.kind === "estimate" && row.facets
+                      ? `${row.facets.quantity} × ${row.facets.technique.replace(/_/g, " ")}`
+                      : `${row.question_count} ${row.question_count === 1 ? "question" : "questions"}`}
                     {asked ? ` · asked ${asked}` : ""}
                   </Text>
                 </div>
               </div>
 
               <div className="flex shrink-0 items-center gap-3">
+                {row.kind === "estimate" && (
+                  <Badge size="2xsmall" color="purple">Estimate request</Badge>
+                )}
                 {row.response?.verdict && (
                   <Badge size="2xsmall">
                     {VERDICT_LABEL[row.response.verdict] ??
