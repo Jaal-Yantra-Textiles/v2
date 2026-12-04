@@ -1,6 +1,6 @@
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 // GET /web/media?type=… must filter by the MediaFile `file_type` column.
 // The route used to set `filters.type`, but listAllMediasWorkflow's

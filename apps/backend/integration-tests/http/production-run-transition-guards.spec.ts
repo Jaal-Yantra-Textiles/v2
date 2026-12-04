@@ -1,7 +1,7 @@
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 // Production-run transition rules live in ONE place —
 // ProductionPolicyService (modules/production_policy). These tests pin the

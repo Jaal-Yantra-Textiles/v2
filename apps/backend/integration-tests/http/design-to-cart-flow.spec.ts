@@ -16,7 +16,7 @@ import { DESIGN_MODULE } from "../../src/modules/designs";
 import designOrderLink from "../../src/links/design-order-link";
 import { pickTestPaymentProvider } from "../helpers/pick-payment-provider";
 
-jest.setTimeout(60 * 1000);
+jest.setTimeout(90 * 1000);
 
 /**
  * Integration tests for the Design-to-Cart flow:

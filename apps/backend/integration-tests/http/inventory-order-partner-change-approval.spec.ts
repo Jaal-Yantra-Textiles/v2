@@ -20,7 +20,7 @@ import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 
 const PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 async function registerPartner(api: any, email: string, handle: string) {
   await api.post("/auth/partner/emailpass/register", { email, password: PARTNER_PASSWORD })

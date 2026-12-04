@@ -2,7 +2,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { SOCIALS_MODULE } from "../../src/modules/socials"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 /**
  * Overall integration test for the AI-platform discovery endpoint

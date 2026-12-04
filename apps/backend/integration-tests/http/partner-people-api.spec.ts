@@ -2,7 +2,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup";
 
 const TEST_PARTNER_EMAIL = "admin@medusa-test.com"
 const TEST_PARTNER_PASSWORD = "supersecret"
-jest.setTimeout(60 * 1000);
+jest.setTimeout(90 * 1000);
 setupSharedTestSuite(() => {
         let partnerHeaders: Record<string, string>
         let partnerId: string

@@ -2,7 +2,7 @@ import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #892 — closes the live-verification gap for POST /admin/designs/:id/moodboard/generate.

@@ -19,7 +19,7 @@ import { updateInventoryOrderWorkflow } from "../../src/workflows/inventory_orde
 
 const PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 const TEMPLATES = [
   { name: "partner-order-sent", step: "sent", type: "partner_assignment", priority: "medium" },

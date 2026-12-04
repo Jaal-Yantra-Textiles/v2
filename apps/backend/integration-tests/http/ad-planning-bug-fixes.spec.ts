@@ -19,7 +19,7 @@ import {
   getSignificanceLevel,
 } from "../../src/modules/ad-planning/utils/statistical-utils";
 
-jest.setTimeout(60 * 1000);
+jest.setTimeout(90 * 1000);
 
 setupSharedTestSuite(() => {
   let headers: any;

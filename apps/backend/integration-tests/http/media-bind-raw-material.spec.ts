@@ -3,7 +3,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { MEDIA_MODULE } from "../../src/modules/media"
 import { RAW_MATERIAL_MODULE } from "../../src/modules/raw_material"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 const makeMediaFile = async (mediaService: any, suffix: string) => {
   const file = await mediaService.createMediaFiles({

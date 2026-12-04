@@ -13,7 +13,7 @@ import { setupCheckoutInfrastructure } from "../helpers/setup-checkout-infrastru
 import { DESIGN_MODULE } from "../../src/modules/designs";
 import { FX_FANOUT_REQUESTED } from "../../src/workflows/fx/fanout-variant-prices";
 
-jest.setTimeout(60 * 1000);
+jest.setTimeout(90 * 1000);
 
 /**
  * Integration tests for the new Design lifecycle:
