@@ -148,6 +148,11 @@ export function getPartnerRouteMap(): RouteObject[] {
                       lazy: () => import("../../routes/designs/design-add-inventory"),
                     },
                     {
+                      // #2753 S2c — a producer asks makers for an estimate
+                      path: "estimate-request",
+                      lazy: () => import("../../routes/designs/design-estimate-request"),
+                    },
+                    {
                       // Phase 4 — partner starts a production run
                       path: "production-run-create",
                       lazy: () =>

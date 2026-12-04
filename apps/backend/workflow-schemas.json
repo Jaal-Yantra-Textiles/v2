@@ -2153,6 +2153,54 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/design-inquiries/create-design-inquiry.ts"
   },
+  "create-estimate-request": {
+    "fields": [
+      {
+        "name": "producer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.producer_partner_id }}"
+      },
+      {
+        "name": "design_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.design_id }}"
+      },
+      {
+        "name": "design_name",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.design_name }}"
+      },
+      {
+        "name": "maker_ids",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.maker_ids }}"
+      },
+      {
+        "name": "facets",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.facets }}"
+      },
+      {
+        "name": "note",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.note }}"
+      },
+      {
+        "name": "reference_media_ids",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.reference_media_ids }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/design-inquiries/create-estimate-request.ts"
+  },
   "amend-design-order": {
     "fields": [
       {
@@ -4470,10 +4518,73 @@
         "required": false,
         "placeholder": "{{ $last.partnerId }}",
         "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot. / pickupDate?: string /** \"HH:mm\" for the pickup; Delhivery needs one. Defaults to DEFAULT_SHIPMENT_PICKUP_TIME. */ pickupTime?: string /** Declared value for the contents line synthesised when a SAMPLE order has no lines yet (#2009). Falls back to the order's `metadata.declared_value`, then to `DEFAULT_SAMPLE_DECLARED_VALUE`. / sampleDeclaredValue?: number /** Who booked it, for the order timeline. Defaults to \"system\". */ actorType?: \"admin\" | \"partner\" | \"system\" /** The booking partner, for the timeline row."
+      },
+      {
+        "name": "declaredValue",
+        "type": "number",
+        "required": false,
+        "placeholder": "0",
+        "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot. / pickupDate?: string /** \"HH:mm\" for the pickup; Delhivery needs one. Defaults to DEFAULT_SHIPMENT_PICKUP_TIME. */ pickupTime?: string /** Declared value for the contents line synthesised when a SAMPLE order has no lines yet (#2009). Falls back to the order's `metadata.declared_value`, then to `DEFAULT_SAMPLE_DECLARED_VALUE`. / sampleDeclaredValue?: number /** Who booked it, for the order timeline. Defaults to \"system\". */ actorType?: \"admin\" | \"partner\" | \"system\" /** The booking partner, for the timeline row. */ partnerId?: string /** Declared value for this parcel, typed by the admin or partner. Replaces the order total on the label; the way to keep a parcel at or under ₹50,000."
+      },
+      {
+        "name": "ewayBill",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.ewayBill }}",
+        "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot. / pickupDate?: string /** \"HH:mm\" for the pickup; Delhivery needs one. Defaults to DEFAULT_SHIPMENT_PICKUP_TIME. */ pickupTime?: string /** Declared value for the contents line synthesised when a SAMPLE order has no lines yet (#2009). Falls back to the order's `metadata.declared_value`, then to `DEFAULT_SAMPLE_DECLARED_VALUE`. / sampleDeclaredValue?: number /** Who booked it, for the order timeline. Defaults to \"system\". */ actorType?: \"admin\" | \"partner\" | \"system\" /** The booking partner, for the timeline row. */ partnerId?: string /** Declared value for this parcel, typed by the admin or partner. Replaces the order total on the label; the way to keep a parcel at or under ₹50,000. / declaredValue?: number /** GST e-way bill number (12 digits). Required above ₹50,000 declared."
       }
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/inventory_orders/create-inventory-order-shipment.ts"
+  },
+  "create-partner-purchase-workflow": {
+    "fields": [
+      {
+        "name": "buyer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.buyer_partner_id }}"
+      },
+      {
+        "name": "buyer_location_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.buyer_location_id }}",
+        "description": "#2732 S1 — a producer partner buys materials from a supplier partner. It is an ordinary inventory order with one difference: the buyer is a partner (`buyer_partner_id`), not us. Goods go FROM the supplier's warehouse TO the producer's, so the producer's existing \"Incoming deliveries\" screen finds it and their receipt count is what posts stock — nothing new there. Deliberately NOT done here: - the supplier is not linked or messaged. The order stays Pending until the producer has paid us (S1b); only then is it sent. An unpaid order must never reach a supplier's screen. - no payment terms other than the default `on_receipt`: the supplier is credited after receipt AND our quality check (S1c), never in advance. / export type PartnerPurchaseLine = { inventory_item_id: string quantity: number /** Agreed per-unit price, in the order currency. */ price: number } export type CreatePartnerPurchaseInput = { buyer_partner_id: string /** The producer's own warehouse, resolved by the route the same way incoming deliveries are."
+      },
+      {
+        "name": "supplier_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.supplier_partner_id }}"
+      },
+      {
+        "name": "order_lines",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.order_lines }}"
+      },
+      {
+        "name": "currency_code",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.currency_code }}"
+      },
+      {
+        "name": "expected_delivery_date",
+        "type": "date",
+        "required": false,
+        "placeholder": "{{ $trigger.expected_delivery_date }}"
+      },
+      {
+        "name": "notes",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.notes }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/create-partner-purchase.ts"
   },
   "create-inventory-order-tasks-from-templates": {
     "fields": [
@@ -4548,6 +4659,37 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/inventory_orders/get-inventory-order-tasks.ts"
   },
+  "india-post-auto-book": {
+    "fields": [
+      {
+        "name": "orderId",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.orderId }}"
+      },
+      {
+        "name": "shipmentId",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.shipmentId }}"
+      },
+      {
+        "name": "retry",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false",
+        "description": "A job still running after this long is given up on as \"unknown\": a booking takes ~75 s, and the bot's jobs live in memory on Cloud Run. / export const INDIA_POST_JOB_GIVE_UP_MS = 15 * 60 * 1000 type Deps = { config?: IndiaPostProxyConfig | null start?: typeof startIndiaPostBooking getJob?: typeof getIndiaPostJob now?: () => number } export type IndiaPostAutoBookInput = { orderId: string shipmentId: string /** An admin pressed \"Retry with the bot\" after a failed or unknown attempt. Without it, a shipment the bot already tried is left alone: a second run makes a second real booking."
+      },
+      {
+        "name": "actingEmail",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.actingEmail }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/india-post-auto-booking.ts"
+  },
   "list-partner-inventory-orders": {
     "fields": [
       {
@@ -4591,6 +4733,192 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/inventory_orders/list-partner-inventory-orders.ts"
   },
+  "replace-producer-purchase-workflow": {
+    "fields": [
+      {
+        "name": "inventory_order_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inventory_order_id }}"
+      },
+      {
+        "name": "supplier_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.supplier_partner_id }}"
+      },
+      {
+        "name": "order_lines",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.order_lines }}"
+      },
+      {
+        "name": "expected_delivery_date",
+        "type": "date",
+        "required": false,
+        "placeholder": "{{ $trigger.expected_delivery_date }}"
+      },
+      {
+        "name": "notes",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.notes }}"
+      },
+      {
+        "name": "decided_by",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.decided_by }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/producer-purchase-remedy.ts"
+  },
+  "return-producer-purchase-money-workflow": {
+    "fields": [
+      {
+        "name": "inventory_order_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inventory_order_id }}"
+      },
+      {
+        "name": "supplier_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.supplier_partner_id }}"
+      },
+      {
+        "name": "order_lines",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.order_lines }}"
+      },
+      {
+        "name": "expected_delivery_date",
+        "type": "date",
+        "required": false,
+        "placeholder": "{{ $trigger.expected_delivery_date }}"
+      },
+      {
+        "name": "notes",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.notes }}"
+      },
+      {
+        "name": "decided_by",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.decided_by }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/producer-purchase-remedy.ts"
+  },
+  "record-purchase-bill-refund-workflow": {
+    "fields": [
+      {
+        "name": "inventory_order_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inventory_order_id }}"
+      },
+      {
+        "name": "supplier_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.supplier_partner_id }}"
+      },
+      {
+        "name": "order_lines",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.order_lines }}"
+      },
+      {
+        "name": "expected_delivery_date",
+        "type": "date",
+        "required": false,
+        "placeholder": "{{ $trigger.expected_delivery_date }}"
+      },
+      {
+        "name": "notes",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.notes }}"
+      },
+      {
+        "name": "decided_by",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.decided_by }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/producer-purchase-remedy.ts"
+  },
+  "create-purchase-bill-workflow": {
+    "fields": [
+      {
+        "name": "buyer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.buyer_partner_id }}"
+      },
+      {
+        "name": "purchase_ids",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.purchase_ids }}"
+      },
+      {
+        "name": "payment_mode",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.payment_mode }}"
+      },
+      {
+        "name": "deposit_pct",
+        "type": "number",
+        "required": false,
+        "placeholder": "0"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/purchase-bill.ts"
+  },
+  "pay-purchase-bill-workflow": {
+    "fields": [
+      {
+        "name": "buyer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.buyer_partner_id }}"
+      },
+      {
+        "name": "purchase_ids",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.purchase_ids }}"
+      },
+      {
+        "name": "payment_mode",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.payment_mode }}"
+      },
+      {
+        "name": "deposit_pct",
+        "type": "number",
+        "required": false,
+        "placeholder": "0"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/purchase-bill.ts"
+  },
   "receive-inventory-order": {
     "fields": [
       {
@@ -4628,6 +4956,54 @@
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/inventory_orders/receive-inventory-order.ts"
+  },
+  "record-quality-check-workflow": {
+    "fields": [
+      {
+        "name": "inventory_order_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inventory_order_id }}"
+      },
+      {
+        "name": "result",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.result }}"
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.outcome }}"
+      },
+      {
+        "name": "credit_amount",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.credit_amount }}"
+      },
+      {
+        "name": "notes",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.notes }}"
+      },
+      {
+        "name": "photos",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.photos }}"
+      },
+      {
+        "name": "decided_by",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.decided_by }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/record-quality-check.ts"
   },
   "reject-inventory-order-change": {
     "fields": [
@@ -8474,6 +8850,12 @@
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.maker_story }}"
+      },
+      {
+        "name": "production_photos",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.production_photos }}"
       }
     ],
     "source": "custom_ts",
@@ -8759,6 +9141,13 @@
         "type": "id",
         "required": true,
         "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.reason }}",
+        "description": "Why it went (e.g. taken down on the model's request). Kept on the campaign item."
       }
     ],
     "source": "custom_ts",

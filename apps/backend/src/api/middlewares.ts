@@ -398,6 +398,7 @@ import { AdjustQuoteReq, MintDesignVariantReq, PartnerMintQuoteReq, QuoteReadine
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
+import { PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteReq,
@@ -6838,6 +6839,20 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerPostInquirySubmitReq)),
       ],
+    },
+    // #2753 S2c — a producer asks makers to price their design.
+    {
+      matcher: "/partners/designs/:designId/estimate-requests",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCreateEstimateRequestReq)),
+      ],
+    },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
     },
 
     // The durable capability library the wizard's photo step deposits into.

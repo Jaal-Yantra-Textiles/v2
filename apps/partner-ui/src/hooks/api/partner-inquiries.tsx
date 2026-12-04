@@ -60,6 +60,31 @@ export type InquiryAnswer = {
 
 export type InquiryVerdict = "can_make" | "cannot_make" | "with_changes"
 
+/** #2753 S2c — what a producer asks a maker to price. */
+export type EstimateFacets = {
+  technique: string
+  style_text?: string | null
+  material?: string | null
+  size?: string | null
+  quantity: number
+  complexity?: "simple" | "moderate" | "complex" | null
+  finishes?: string[] | null
+}
+
+/** What the maker's own rate card said when the request arrived. */
+export type EstimatePrefill = {
+  rate_id: string
+  unit: string
+  currency_code: string
+  unit_price: number
+  setup_fee: number
+  lead_days: number | null
+  fits_quantity: boolean
+  total: number | null
+}
+
+export type InquiryKind = "questions" | "estimate"
+
 export type InquiryResponse = {
   id: string
   verdict?: InquiryVerdict | null
@@ -67,6 +92,12 @@ export type InquiryResponse = {
   indicative_price?: number | null
   currency_code?: string | null
   notes?: string | null
+  quantity?: number | null
+  unit?: string | null
+  unit_price?: number | null
+  setup_fee?: number | null
+  firm_until?: string | null
+  prefill?: EstimatePrefill | null
   channel?: string
   invited_at?: string | null
   submitted_at?: string | null
@@ -81,6 +112,8 @@ export type PartnerInquiryListRow = {
   brief_note?: string | null
   status: "open" | "closed"
   spec_version?: string | null
+  kind?: InquiryKind
+  facets?: EstimateFacets | null
   question_count: number
   created_at?: string
   closed_at?: string | null
@@ -105,6 +138,8 @@ export type PartnerInquiryDetail = {
     reference_media?: CapabilityMedia[] | null
     spec_version?: string | null
     status: "open" | "closed"
+    kind?: InquiryKind
+    facets?: EstimateFacets | null
     created_at?: string
     closed_at?: string | null
   }
@@ -255,6 +290,11 @@ export const useSubmitPartnerInquiry = (
       indicative_price?: number | null
       currency_code?: string | null
       notes?: string | null
+      /** #2753 S2c — estimate parts; the server computes the total. */
+      unit_price?: number | null
+      quantity?: number | null
+      setup_fee?: number | null
+      unit?: string | null
       answers?: IncomingAnswer[]
     }
   >

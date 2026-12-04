@@ -139,6 +139,9 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
         brief_note: inquiry.brief_note ?? null,
         status: inquiry.status,
         spec_version: inquiry.spec_version ?? null,
+        // #2753 S2c — "estimate" = a producer asking this maker for a price.
+        kind: inquiry.kind ?? "questions",
+        facets: inquiry.facets ?? null,
         question_count: questionCounts.get(inquiry.id) ?? 0,
         created_at: inquiry.created_at,
         closed_at: inquiry.closed_at ?? null,
@@ -150,6 +153,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
           lead_time_days: response.lead_time_days ?? null,
           indicative_price: response.indicative_price ?? null,
           currency_code: response.currency_code ?? null,
+          firm_until: response.firm_until ?? null,
           invited_at: response.invited_at ?? null,
           submitted_at: response.submitted_at ?? null,
         },
