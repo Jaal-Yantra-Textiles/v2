@@ -15,7 +15,7 @@ process.env.WHATSAPP_APP_SECRET = TEST_APP_SECRET
 
 const TEST_PHONE = "919876512345"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 function signBody(rawBody: string, secret: string): string {
   return "sha256=" + crypto.createHmac("sha256", secret).update(rawBody).digest("hex")

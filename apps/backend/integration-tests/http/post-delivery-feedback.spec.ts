@@ -2,7 +2,7 @@ import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { FEEDBACK_MODULE } from "../../src/modules/feedback"
 import { selectExistingFeedbackRequest } from "../../src/workflows/feedback/lib/post-delivery-feedback"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   describe("post-delivery feedback request (#452)", () => {

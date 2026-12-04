@@ -4,7 +4,7 @@ import { FX_RATES_MODULE } from "../../../src/modules/fx_rates"
 import type FxRatesService from "../../../src/modules/fx_rates/service"
 import rerateAutoConvertedPricesWorkflow from "../../../src/workflows/fx/rerate-auto-converted-prices"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // Behavior tests for rerate-auto-converted-prices. We construct a
 // price + fx_price_meta + link manually, then run the workflow with

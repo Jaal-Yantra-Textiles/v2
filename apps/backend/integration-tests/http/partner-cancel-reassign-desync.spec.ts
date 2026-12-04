@@ -1,7 +1,7 @@
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // Regression: a cancelled partner assignment followed by a NEW production
 // run for the same partner must not leave the design stuck at

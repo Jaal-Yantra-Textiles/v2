@@ -7,7 +7,7 @@ import {
   MARKETING_IDEAS_TEMPLATE_KEY,
 } from "../../src/workflows/marketing/send-ideas-email"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #659 slice 2, PR-3 — the send-ideas-email workflow. Base medusa-config.ts

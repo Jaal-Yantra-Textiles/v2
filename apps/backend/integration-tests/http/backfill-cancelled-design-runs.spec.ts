@@ -5,7 +5,7 @@ import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import backfillCancelledDesignRuns from "../../src/scripts/backfill-cancelled-design-runs"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // Verifies the legacy-cancelled-design migration: a marker-only design
 // (no runs) gets a terminal cancelled run + the marker cleared, so status

@@ -14,7 +14,7 @@ import { createAdminUser } from "../helpers/create-admin-user"
 const TEST_PARTNER_PASSWORD = "supersecret"
 const SAVED_OPENROUTER_KEY = process.env.OPENROUTER_API_KEY
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()

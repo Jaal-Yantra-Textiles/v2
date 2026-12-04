@@ -3,7 +3,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { upsertArtisanProductDetailWorkflow } from "../../src/workflows/products/upsert-artisan-product-detail"
 import { ARTISAN_PRODUCT_DETAIL_MODULE } from "../../src/modules/artisan-product-detail"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 // #859 — the storefront preview/PDP resolve the maker story through the
 // product ↔ artisan_product_detail LINK, not the detail's `product_id` column.

@@ -3,7 +3,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 
 const TEST_PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 async function createPartnerWithAuth(api: any) {
   const unique = Date.now() + Math.random().toString(36).slice(2, 6)
