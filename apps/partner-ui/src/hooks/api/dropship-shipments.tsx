@@ -1,0 +1,87 @@
+import { useMutation, useQuery } from "@tanstack/react-query"
+
+import { sdk } from "../../lib/client"
+import { queryClient } from "../../lib/query-client"
+
+/**
+ * #2732 "Ship for a seller" — orders this partner packs and ships for another
+ * partner's store (drop-ship). The backend sends only items, ship-to and label
+ * state: no prices, no payment.
+ */
+export type SupplierShipmentStatus = "to_ship" | "label_booked" | "shipped" | "delivered"
+
+export type SupplierShipment = {
+  order_id: string
+  display_id: number | null
+  created_at: string
+  seller_name: string | null
+  ship_from: { location_id: string; name: string }
+  ship_to: {
+    name: string
+    company: string | null
+    address_1: string | null
+    address_2: string | null
+    city: string | null
+    province: string | null
+    postal_code: string | null
+    country_code: string | null
+    phone: string | null
+  }
+  items: Array<{ title: string; variant_title: string | null; quantity: number; thumbnail: string | null }>
+  status: SupplierShipmentStatus
+  can_book: boolean
+  blocked_reason: string | null
+  shipment: {
+    fulfillment_id: string
+    carrier: string | null
+    awb: string | null
+    tracking_url: string | null
+    shipped_at: string | null
+    delivered_at: string | null
+  } | null
+}
+
+export type BookSupplierLabelInput = {
+  carrier: string
+  weight_grams: number
+  dimensions_cm?: { length: number; width: number; height: number }
+}
+
+export type SupplierLabel = { label_url: string; tracking_number: string; packing_slip: unknown }
+
+const BASE = "/partners/dropship-shipments"
+const keys = {
+  list: ["dropship-shipments"] as const,
+  detail: (orderId: string) => ["dropship-shipments", orderId] as const,
+}
+
+export const useSupplierShipments = () => {
+  const { data, ...rest } = useQuery({
+    queryKey: keys.list,
+    queryFn: () => sdk.client.fetch<{ shipments: SupplierShipment[]; count: number }>(BASE, { method: "GET" }),
+  })
+  return { ...rest, shipments: data?.shipments ?? [] }
+}
+
+export const useSupplierShipment = (orderId: string) => {
+  const { data, ...rest } = useQuery({
+    queryKey: keys.detail(orderId),
+    queryFn: () => sdk.client.fetch<{ shipment: SupplierShipment }>(`${BASE}/${orderId}`, { method: "GET" }),
+    enabled: !!orderId,
+  })
+  return { ...rest, shipment: data?.shipment ?? null }
+}
+
+export const useBookSupplierLabel = (orderId: string) =>
+  useMutation({
+    mutationFn: (body: BookSupplierLabelInput) =>
+      sdk.client.fetch<{ shipment: SupplierShipment }>(`${BASE}/${orderId}/label`, { method: "POST", body }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: keys.list })
+      queryClient.invalidateQueries({ queryKey: keys.detail(orderId) })
+    },
+  })
+
+/** Fetched on click (the request may hit the live carrier). */
+export const fetchSupplierLabel = (orderId: string) =>
+  sdk.client.fetch<SupplierLabel>(`${BASE}/${orderId}/label`, { method: "GET" })

@@ -676,6 +676,17 @@ export function getPartnerRouteMap(): RouteObject[] {
                     },
                   ],
                 },
+                // #2732 — drop-ship orders this partner ships for other sellers.
+                {
+                  path: "ship-for-sellers",
+                  lazy: () => import("../../routes/orders/ship-for-sellers"),
+                  handle: { breadcrumb: () => "Ship for sellers" },
+                },
+                {
+                  path: "ship-for-sellers/:orderId",
+                  lazy: () => import("../../routes/orders/ship-for-seller-detail"),
+                  handle: { breadcrumb: () => "Shipment" },
+                },
                 {
                   path: "purchases/:purchaseId",
                   lazy: () => import("../../routes/orders/purchase-detail"),

@@ -1949,6 +1949,15 @@ export default defineMiddlewares({
       ],
     },
     {
+      // #2732 "Ship for a seller": a supplier's drop-ship shipments + label.
+      matcher: "/partners/dropship-shipments*",
+      method: ["GET", "POST"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // #2745: drop-ship a product from a supplier partner (read / switch on / off).
       matcher: "/partners/products/:id/dropship",
       method: ["GET", "POST", "DELETE"],
