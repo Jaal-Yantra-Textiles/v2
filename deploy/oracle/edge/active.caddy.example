@@ -1,0 +1,10 @@
+# The live app slot. Written by auto-deploy.sh on the box; this file is only
+# the first-install default (deploy.sh copies it when the box has none).
+reverse_proxy app-blue:9000 {
+	# Pass the client chain through EXACTLY as cloudflared sent it. Several
+	# routes store the whole X-Forwarded-For (analytics) — an extra hop would
+	# add the cloudflared address to every visit.
+	header_up X-Forwarded-For {http.request.header.X-Forwarded-For}
+	# Streams (SSE chat, MCP) flush immediately instead of buffering.
+	flush_interval -1
+}
