@@ -269,6 +269,8 @@ export const buildCoreRoutes = (
           { label: t("app.nav.main.collections"), to: "/collections" },
           { label: t("app.nav.main.productTypes"), to: "/product-types" },
           { label: t("app.nav.main.stock"), to: "/products/inventory" },
+          // #2732 — your work sold on other sellers' stores.
+          { label: "Made by you", to: "/products/made-by-you" },
           // #2732 — buying material from weavers sits beside your stock.
           { label: "Buy handwoven material", to: "/orders/purchases" },
         ],
@@ -301,6 +303,8 @@ export const buildCoreRoutes = (
           { label: t("app.nav.main.collections"), to: "/collections" },
           { label: t("app.nav.main.productTypes"), to: "/product-types" },
           { label: t("app.nav.main.stock"), to: "/products/inventory" },
+          // #2732 — your work sold on other sellers' stores.
+          { label: "Made by you", to: "/products/made-by-you" },
           // #2732 — buying material from weavers sits beside your stock.
           { label: "Buy handwoven material", to: "/orders/purchases" },
         ],
@@ -373,6 +377,8 @@ export const buildCoreRoutes = (
         { label: t("app.nav.main.collections"), to: "/collections" },
         { label: t("app.nav.main.productTypes"), to: "/product-types" },
         { label: t("app.nav.main.stock"), to: "/products/inventory" },
+        // #2732 — your work sold on other sellers' stores.
+        { label: "Made by you", to: "/products/made-by-you" },
           // #2732 — buying material from weavers sits beside your stock.
           { label: "Buy handwoven material", to: "/orders/purchases" },
       ],

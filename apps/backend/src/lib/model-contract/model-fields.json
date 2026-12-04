@@ -502,6 +502,7 @@
       "maker_story",
       "min_order_quantity",
       "product_id",
+      "production_photos",
       "updated_at"
     ]
   },

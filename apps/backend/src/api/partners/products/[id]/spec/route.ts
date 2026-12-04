@@ -1,5 +1,6 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { assertProductOwnership } from "../../lib/assert-product-ownership"
+import { assertProductAccess } from "../../lib/assert-product-ownership"
+import { notifySellerOfMakerEdit, pickMakerSpecFields } from "../../../../../lib/maker-products"
 import { upsertProductSpecWorkflow } from "../../../../../workflows/products/upsert-product-spec"
 import { PRODUCT_SPEC_MODULE } from "../../../../../modules/product-spec"
 import type { PartnerProductSpecReqType } from "../../validators"
@@ -18,7 +19,8 @@ export const GET = async (
   res: MedusaResponse
 ) => {
   const productId = req.params.id
-  await assertProductOwnership(req, productId)
+  // #2732: the product's maker may read it too.
+  await assertProductAccess(req, productId, { allowMaker: true })
 
   const service: any = req.scope.resolve(PRODUCT_SPEC_MODULE)
   const spec = await service.findByProduct(productId)
@@ -40,11 +42,19 @@ export const POST = async (
   res: MedusaResponse
 ) => {
   const productId = req.params.id
-  await assertProductOwnership(req, productId)
+  const { partner, via } = await assertProductAccess(req, productId, { allowMaker: true })
+
+  // #2732: a maker writes how it is made; custom-order switches and the
+  // buyer-facing options stay the seller's.
+  const data = via === "maker" ? pickMakerSpecFields(req.validatedBody as any) : req.validatedBody
 
   const { result } = await upsertProductSpecWorkflow(req.scope).run({
-    input: { product_id: productId, data: req.validatedBody },
+    input: { product_id: productId, data },
   })
+
+  if (via === "maker") {
+    void notifySellerOfMakerEdit(req.scope, { product_id: productId, maker_partner_id: partner.id, what: "the production spec" })
+  }
 
   // Show the new spec on the storefront now, not at the next cache expiry.
   // Never blocks or fails the save.

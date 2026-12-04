@@ -34,6 +34,8 @@ export type ArtisanProductDetail = {
   lead_time_label?: string | null
   min_order_quantity?: number | null
   maker_story?: string | null
+  /** #2732: process / workshop photos. */
+  production_photos?: string[] | null
 } | null
 
 export const useCreateProductOption = (

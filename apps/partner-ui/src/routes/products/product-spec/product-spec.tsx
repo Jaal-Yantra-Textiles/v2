@@ -1,7 +1,7 @@
 import { Button, Heading, Text, toast } from "@medusajs/ui"
 import { cleanSpecOptionsForSave } from "./clean-spec-options"
 import { useEffect, useState } from "react"
-import { useParams } from "react-router-dom"
+import { useLocation, useParams } from "react-router-dom"
 
 import { ProductSpecForm } from "../../../components/forms/product-spec-form"
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
@@ -53,6 +53,9 @@ const EMPTY: ProductSpecPayload = {
  *  `RouteFocusModal`, which is what makes `useRouteModal` legal here. */
 const ProductSpecEditor = ({ id }: { id: string }) => {
   const { handleSuccess } = useRouteModal()
+  // #2732: opened from "Made by you" — the maker edits how it is made, not
+  // what the buyer can choose or custom-order terms (the server drops those).
+  const makerMode = useLocation().pathname.includes("/made-by-you/")
 
   const { spec, isLoading, isError, error } = useProductSpec(id)
   const { families, techniques, isLoading: catalogLoading } = useWeaveCatalog()
@@ -174,6 +177,8 @@ const ProductSpecEditor = ({ id }: { id: string }) => {
           </div>
 
           <ProductSpecForm
+            showCustomOrderSection={!makerMode}
+            showOptionsSection={!makerMode}
             value={value}
             onChange={handleChange}
             techniques={techniques}

@@ -14,6 +14,7 @@ export type ArtisanProductDetailInput = {
   lead_time_label?: string | null
   min_order_quantity?: number | null
   maker_story?: string | null
+  production_photos?: string[] | null
 }
 
 export type UpsertArtisanProductDetailInput = {
@@ -87,6 +88,7 @@ const upsertArtisanProductDetailStep = createStep(
           lead_time_label: existing.lead_time_label,
           min_order_quantity: existing.min_order_quantity,
           maker_story: existing.maker_story,
+          production_photos: existing.production_photos ?? null,
         },
       }
     } else {
