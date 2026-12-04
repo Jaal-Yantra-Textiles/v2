@@ -170,6 +170,126 @@ setupSharedTestSuite(() => {
     expect(theirView.status).toBeGreaterThanOrEqual(400)
   })
 
+  /** S2d — waits for an async subscriber to have done its work. */
+  const until = async <T,>(read: () => Promise<T>, ok: (v: T) => boolean, ms = 20000) => {
+    const end = Date.now() + ms
+    let v = await read()
+    while (!ok(v) && Date.now() < end) {
+      await new Promise((r) => setTimeout(r, 300))
+      v = await read()
+    }
+    return v
+  }
+
+  it("S2d: producer accepts a firm estimate → the maker's run at that price; decline hands it back", async () => {
+    const producer = await login("producer-s2d")
+    await makeProducer(producer.id)
+    const makerA = await login("maker-s2d-a")
+    const makerB = await login("maker-s2d-b")
+    await rate(makerA.id)
+    await rate(makerB.id, { price_low: 800, setup_fee: 0 })
+    const designId = await design(producer, "Accepted shawl")
+
+    const created = await api.post(
+      `/partners/designs/${designId}/estimate-requests`,
+      { maker_ids: [makerA.id, makerB.id], facets: FACETS },
+      producer.headers
+    )
+    const requestId = created.data.estimate_request.id
+    const responseOf = (makerId: string) =>
+      created.data.estimate_request.estimates.find((e: any) => e.maker.id === makerId).response_id
+    const accept = (makerId: string, who = producer) =>
+      api
+        .post(`/partners/designs/${designId}/estimate-requests/${requestId}/accept`, { response_id: responseOf(makerId) }, who.headers)
+        .catch((e) => e.response)
+
+    // Not sent yet → cannot be accepted.
+    const early = await accept(makerA.id)
+    expect(early.status).toBe(400)
+    expect(early.data.message).toMatch(/not sent/)
+
+    await api.post(`/partners/inquiries/${requestId}/submit`, { verdict: "can_make", unit_price: 950, setup_fee: 400, lead_time_days: 18 }, makerA.headers)
+    await api.post(`/partners/inquiries/${requestId}/submit`, { verdict: "can_make", unit_price: 800 }, makerB.headers)
+
+    // Someone who doesn't own the design cannot accept on it.
+    const stranger = await accept(makerB.id, makerA)
+    expect(stranger.status).toBeGreaterThanOrEqual(400)
+
+    // Accept maker B (₹800 × 12 = ₹9,600).
+    const ok = await accept(makerB.id)
+    expect(ok.status).toBe(201)
+    const makerRun = ok.data.maker_run
+    const producerRun = ok.data.production_run
+    expect(makerRun).toMatchObject({
+      partner_id: makerB.id,
+      parent_run_id: producerRun.id,
+      status: "sent_to_partner",
+      quantity: 12,
+      partner_cost_estimate: 9600,
+      cost_type: "total",
+    })
+    expect(makerRun.metadata).toMatchObject({ source: "partner.estimate_accepted", producer_partner_id: producer.id })
+    expect(producerRun).toMatchObject({ partner_id: producer.id, status: "approved", execution_mode: "outsourced", sub_partner_id: makerB.id })
+    expect(producerRun.metadata.source).toBe("partner.self_serve")
+
+    // One request is one job.
+    const again = await accept(makerA.id)
+    expect(again.status).toBe(400)
+    expect(again.data.message).toMatch(/already been accepted/)
+
+    let list = await api.get(`/partners/designs/${designId}/estimate-requests`, producer.headers)
+    let byMaker = Object.fromEntries(list.data.estimate_requests[0].estimates.map((e: any) => [e.maker.id, e]))
+    expect(list.data.estimate_requests[0].status).toBe("closed")
+    expect(byMaker[makerB.id]).toMatchObject({
+      state: "accepted",
+      production_run_id: makerRun.id,
+      job: { maker_run_id: makerRun.id, maker_run_status: "sent_to_partner", producer_run_id: producerRun.id },
+    })
+
+    // The maker sees their run and can accept it; that starts the producer's too.
+    const seen = await api.get(`/partners/production-runs/${makerRun.id}`, makerB.headers)
+    expect(seen.status).toBe(200)
+    const accepted = await api.post(`/partners/production-runs/${makerRun.id}/accept`, {}, makerB.headers)
+    expect(accepted.data.production_run.status).toBe("in_progress")
+    const runs: any = getContainer().resolve("production_runs")
+    expect((await runs.retrieveProductionRun(producerRun.id)).status).toBe("in_progress")
+
+    // ── A second request: the maker declines the job → it comes back to the producer.
+    const second = await api.post(
+      `/partners/designs/${designId}/estimate-requests`,
+      { maker_ids: [makerA.id, makerB.id], facets: FACETS },
+      producer.headers
+    )
+    const r2 = second.data.estimate_request
+    const resp2 = (id: string) => r2.estimates.find((e: any) => e.maker.id === id).response_id
+    await api.post(`/partners/inquiries/${r2.id}/submit`, { verdict: "can_make", unit_price: 950 }, makerA.headers)
+    await api.post(`/partners/inquiries/${r2.id}/submit`, { verdict: "can_make", unit_price: 800 }, makerB.headers)
+    const took = await api.post(`/partners/designs/${designId}/estimate-requests/${r2.id}/accept`, { response_id: resp2(makerB.id) }, producer.headers)
+    const run2 = took.data.maker_run
+    await api.post(`/partners/production-runs/${run2.id}/decline`, { reason: "capacity" }, makerB.headers)
+
+    const readR2 = async () =>
+      (await api.get(`/partners/designs/${designId}/estimate-requests`, producer.headers)).data.estimate_requests.find(
+        (r: any) => r.id === r2.id
+      )
+    const back = await until(readR2, (r: any) => r.status === "open")
+    byMaker = Object.fromEntries(back.estimates.map((e: any) => [e.maker.id, e]))
+    expect(back.status).toBe("open")
+    expect(byMaker[makerB.id]).toMatchObject({ state: "turned_down", production_run_id: null })
+    expect((await runs.retrieveProductionRun(took.data.production_run.id)).status).toBe("cancelled")
+    expect((await runs.retrieveProductionRun(run2.id)).status).toBe("cancelled")
+
+    // The maker who turned it down cannot be re-accepted; another firm estimate can.
+    const reTake = await api
+      .post(`/partners/designs/${designId}/estimate-requests/${r2.id}/accept`, { response_id: resp2(makerB.id) }, producer.headers)
+      .catch((e) => e.response)
+    expect(reTake.status).toBe(400)
+    expect(reTake.data.message).toMatch(/turned the job down/)
+    const other = await api.post(`/partners/designs/${designId}/estimate-requests/${r2.id}/accept`, { response_id: resp2(makerA.id) }, producer.headers)
+    expect(other.status).toBe(201)
+    expect(other.data.maker_run.partner_cost_estimate).toBe(11400)
+  })
+
   it("refuses: not a producer, a closed maker, yourself, someone else's design", async () => {
     const producer = await login("producer2")
     const maker = await login("maker-open")

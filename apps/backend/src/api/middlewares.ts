@@ -398,7 +398,7 @@ import { AdjustQuoteReq, MintDesignVariantReq, PartnerMintQuoteReq, QuoteReadine
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
-import { PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
+import { PartnerAcceptEstimateReq, PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteReq,
@@ -6853,6 +6853,14 @@ export default defineMiddlewares({
       matcher: "/partners/designs/:designId/estimate-requests",
       method: "GET",
       middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId/accept",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerAcceptEstimateReq)),
+      ],
     },
 
     // The durable capability library the wizard's photo step deposits into.

@@ -1137,6 +1137,7 @@
   "DesignInquiryResponse (modules/design_inquiry/models/design-inquiry-response.ts)": {
     "file": "modules/design_inquiry/models/design-inquiry-response.ts",
     "fields": [
+      "accepted_at",
       "answers",
       "channel",
       "created_at",
@@ -1152,6 +1153,7 @@
       "notes",
       "partner_id",
       "prefill",
+      "production_run_id",
       "quantity",
       "raw_indicative_price",
       "raw_setup_fee",

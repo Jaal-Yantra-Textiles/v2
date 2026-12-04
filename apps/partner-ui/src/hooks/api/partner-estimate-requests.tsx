@@ -12,7 +12,7 @@ import type { EstimateFacets, EstimatePrefill, InquiryVerdict } from "./partner-
  */
 export const partnerEstimateRequestsQueryKeys = queryKeysFactory("partner-estimate-requests" as const)
 
-export type EstimateState = "awaiting" | "declined" | "firm" | "expired"
+export type EstimateState = "awaiting" | "declined" | "firm" | "expired" | "accepted" | "turned_down"
 
 export type MakerEstimate = {
   response_id: string
@@ -30,6 +30,12 @@ export type MakerEstimate = {
   firm_until: string | null
   submitted_at: string | null
   from_rate_card: EstimatePrefill | null
+  /** S2d — set when the producer took this estimate. */
+  accepted_at: string | null
+  /** The maker's run this estimate became. */
+  production_run_id: string | null
+  /** S2d — the job: the maker's run status, and the producer's own run to open. */
+  job: { maker_run_id: string; maker_run_status: string; producer_run_id: string | null } | null
 }
 
 export type EstimateRequest = {
@@ -77,4 +83,33 @@ export const useCreateEstimateRequest = (
       options?.onSuccess?.(...args)
     },
     ...options,
+  })
+
+export type AcceptEstimateResult = {
+  production_run: { id: string; status: string }
+  maker_run: { id: string; status: string }
+  accepted: { maker_id: string; total: number; currency_code: string; quantity: number }
+}
+
+/**
+ * #2753 S2d — take one maker's firm estimate. Creates the producer's run and
+ * the maker's run under it, waiting for the maker to accept.
+ */
+export const useAcceptEstimate = (
+  designId: string,
+  options?: UseMutationOptions<AcceptEstimateResult, FetchError, { request_id: string; response_id: string }>
+) =>
+  useMutation({
+    ...options,
+    mutationFn: async ({ request_id, response_id }) =>
+      await sdk.client.fetch<AcceptEstimateResult>(
+        `/partners/designs/${designId}/estimate-requests/${request_id}/accept`,
+        { method: "POST", body: { response_id } }
+      ),
+    onSuccess: async (...args) => {
+      await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
+      await queryClient.invalidateQueries({ queryKey: ["partner-production-runs"] })
+      await queryClient.invalidateQueries({ queryKey: ["partner-designs"] })
+      options?.onSuccess?.(...args)
+    },
   })

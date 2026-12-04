@@ -2077,6 +2077,42 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/delete-person.ts"
   },
+  "accept-estimate": {
+    "fields": [
+      {
+        "name": "producer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.producer_partner_id }}"
+      },
+      {
+        "name": "design_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.design_id }}"
+      },
+      {
+        "name": "design_name",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.design_name }}"
+      },
+      {
+        "name": "inquiry_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inquiry_id }}"
+      },
+      {
+        "name": "response_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.response_id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/design-inquiries/accept-estimate.ts"
+  },
   "close-design-inquiry": {
     "fields": [
       {

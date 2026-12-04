@@ -70,6 +70,21 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
     const { data } = await query.graph({ entity: "partner", fields: ["id", "name"], filters: { id: makerIds } })
     for (const p of data as any[]) names.set(p.id, p.name)
   }
+  // S2d — where each accepted estimate's job stands: the maker's run (child)
+  // and the producer's own run above it, which is what the producer opens.
+  const runIds = inquiries.flatMap((i) => (i.responses ?? []).map((r: any) => r.production_run_id).filter(Boolean))
+  const jobs = new Map<string, { maker_run_id: string; maker_run_status: string; producer_run_id: string | null }>()
+  if (runIds.length) {
+    const query = scope.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "production_runs",
+      fields: ["id", "status", "parent_run_id"],
+      filters: { id: runIds },
+    })
+    for (const run of data as any[]) {
+      jobs.set(run.id, { maker_run_id: run.id, maker_run_status: run.status, producer_run_id: run.parent_run_id ?? null })
+    }
+  }
   const now = new Date()
   return inquiries.map((i) => ({
     id: i.id,
@@ -95,6 +110,10 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
       submitted_at: r.submitted_at ?? null,
       /** What the maker's card said; differs from the estimate when they edited it. */
       from_rate_card: r.prefill ?? null,
+      accepted_at: r.accepted_at ?? null,
+      /** The MAKER's run this estimate became (S2d); its parent is the producer's. */
+      production_run_id: r.production_run_id ?? null,
+      job: (r.production_run_id && jobs.get(r.production_run_id)) || null,
     })),
   }))
 }

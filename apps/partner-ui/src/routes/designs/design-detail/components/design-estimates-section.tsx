@@ -1,16 +1,18 @@
-import { Badge, Button, Container, Heading, Text } from "@medusajs/ui"
+import { Badge, Button, Container, Heading, Text, toast, usePrompt } from "@medusajs/ui"
 import { Link } from "react-router-dom"
 
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import {
   EstimateState,
   MakerEstimate,
+  useAcceptEstimate,
   useDesignEstimateRequests,
 } from "../../../../hooks/api/partner-estimate-requests"
 
 /**
  * #2753 S2c — the producer's estimate requests for this design, each maker's
- * answer side by side. Owner only. Accepting one becomes a run in S2d.
+ * answer side by side. Owner only. S2d: accepting a firm estimate makes the
+ * maker's run at that price, which the maker then accepts.
  */
 
 const STATE: Record<EstimateState, { label: string; color: "grey" | "green" | "red" | "orange" }> = {
@@ -18,6 +20,15 @@ const STATE: Record<EstimateState, { label: string; color: "grey" | "green" | "r
   firm: { label: "Firm", color: "green" },
   declined: { label: "Can't make", color: "red" },
   expired: { label: "Expired", color: "orange" },
+  accepted: { label: "Accepted", color: "green" },
+  turned_down: { label: "Maker turned the job down", color: "red" },
+}
+
+const JOB_STATUS: Record<string, string> = {
+  in_progress: "Maker is working on it",
+  completed: "Maker finished",
+  cancelled: "Cancelled",
+  awaiting_reassignment: "Maker declined",
 }
 
 const money = (v: number | null | undefined, ccy = "inr") =>
@@ -36,7 +47,29 @@ const cardNote = (e: MakerEstimate) => {
 
 export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) => {
   const { estimate_requests, isPending } = useDesignEstimateRequests(design.id, !!design.is_owner)
+  const { mutateAsync: accept, isPending: accepting } = useAcceptEstimate(design.id)
+  const prompt = usePrompt()
   if (!design.is_owner) return null
+
+  const onAccept = async (requestId: string, e: MakerEstimate) => {
+    const ok = await prompt({
+      title: `Accept ${e.maker.name ?? "this maker"}'s estimate?`,
+      description:
+        `${money(e.total, e.currency_code)} for ${e.quantity ?? ""} ${e.unit ?? "pieces"}` +
+        `${e.lead_time_days ? `, about ${e.lead_time_days} days` : ""}. ` +
+        "The maker gets the job at this price and must accept it before work starts. " +
+        "The other estimates on this request will no longer be open.",
+      confirmText: "Accept estimate",
+      cancelText: "Cancel",
+    })
+    if (!ok) return
+    try {
+      await accept({ request_id: requestId, response_id: e.response_id })
+      toast.success("Estimate accepted — the maker has been asked to start")
+    } catch (err: any) {
+      toast.error(err?.message ?? "Could not accept the estimate")
+    }
+  }
 
   return (
     <Container className="divide-y p-0">
@@ -65,6 +98,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
           f.finishes?.length ? f.finishes.join(", ") : null,
         ].filter(Boolean).join(" · ")
         const firm = r.estimates.filter((e) => e.state === "firm" && e.total != null)
+        const taken = r.estimates.some((e) => e.state === "accepted")
         const cheapest = firm.length ? Math.min(...firm.map((e) => Number(e.total))) : null
         return (
           <div key={r.id} className="flex flex-col gap-y-3 px-6 py-4">
@@ -85,6 +119,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
                     <th className="py-1 pr-3 font-normal">Setup</th>
                     <th className="py-1 pr-3 font-normal">Days</th>
                     <th className="py-1 pr-3 font-normal">Firm until</th>
+                    <th className="py-1 font-normal" />
                   </tr>
                 </thead>
                 <tbody className="txt-compact-small">
@@ -112,6 +147,25 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
                         <td className="py-2 pr-3">{e.setup_fee ? money(e.setup_fee, e.currency_code) : "—"}</td>
                         <td className="py-2 pr-3">{e.lead_time_days ?? "—"}</td>
                         <td className="py-2 pr-3">{e.state === "firm" || e.state === "expired" ? day(e.firm_until) : "—"}</td>
+                        <td className="py-2 text-right">
+                          {e.state === "firm" && !taken && e.total != null && (
+                            <Button size="small" variant="secondary" isLoading={accepting} onClick={() => onAccept(r.id, e)}>
+                              Accept
+                            </Button>
+                          )}
+                          {e.state === "accepted" && e.job && (
+                            <div className="flex flex-col items-end gap-y-1">
+                              <Text size="xsmall" className="text-ui-fg-subtle">
+                                {e.job.maker_run_status === "sent_to_partner" ? "Waiting for the maker to accept" : JOB_STATUS[e.job.maker_run_status] ?? e.job.maker_run_status}
+                              </Text>
+                              {e.job.producer_run_id && (
+                                <Link to={`/production-runs/${e.job.producer_run_id}`} className="text-ui-fg-interactive txt-compact-small">
+                                  View job
+                                </Link>
+                              )}
+                            </div>
+                          )}
+                        </td>
                       </tr>
                     )
                   })}

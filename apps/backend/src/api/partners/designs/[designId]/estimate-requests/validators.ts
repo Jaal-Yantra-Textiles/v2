@@ -25,3 +25,9 @@ export const PartnerCreateEstimateRequestReq = z.object({
   reference_media_ids: z.array(z.string().min(1)).max(10).optional().nullable(),
 })
 export type PartnerCreateEstimateRequestReq = z.infer<typeof PartnerCreateEstimateRequestReq>
+
+/** #2753 S2d — which maker's estimate the producer takes. */
+export const PartnerAcceptEstimateReq = z.object({
+  response_id: z.string().min(1),
+})
+export type PartnerAcceptEstimateReq = z.infer<typeof PartnerAcceptEstimateReq>
