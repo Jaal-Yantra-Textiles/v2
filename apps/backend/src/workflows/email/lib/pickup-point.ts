@@ -14,6 +14,30 @@ export type PickupPoint = {
   name: string | null
   /** Human place for the copy: "Melbourne, VIC" / "Dharamshala, Himachal Pradesh". */
   place: string | null
+  /** ISO-2, lower-case, of the pickup location ("in", "au"); null when unknown. */
+  country_code?: string | null
+}
+
+/**
+ * Was this really handed over in person at the pickup point?
+ *
+ * The shipping option alone is not enough. Order #123 (2026-12-04) was
+ * fulfilled on the Dharamshala "In Person Pickup" option because the order had
+ * no shipping method, then sent by courier to Sweden — and marking it
+ * delivered told the buyer it was "handed to you in person at Dharamshala".
+ * A pickup point cannot hand anything over in another country, so when both
+ * countries are known and differ it is a parcel, not a handover. Unknown on
+ * either side keeps the pickup reading (no regression for real pickups).
+ */
+export const isLocalHandover = (
+  pickup: PickupPoint | null,
+  address: { country_code?: string | null } | null | undefined
+): boolean => {
+  if (!pickup) return false
+  const at = String(pickup.country_code ?? "").trim().toLowerCase()
+  const to = String(address?.country_code ?? "").trim().toLowerCase()
+  if (!at || !to) return true
+  return at === to
 }
 
 /** "Melbourne, VIC" from a stock-location address; null when there is no city. */
@@ -46,6 +70,7 @@ export async function resolvePickupPoint(
         "service_zone.fulfillment_set.location.name",
         "service_zone.fulfillment_set.location.address.city",
         "service_zone.fulfillment_set.location.address.province",
+        "service_zone.fulfillment_set.location.address.country_code",
       ],
       filters: { id: ids },
     })
@@ -56,7 +81,8 @@ export async function resolvePickupPoint(
     const loc = Array.isArray(set.location) ? set.location[0] : set.location
     const name: string | null = loc?.name ? String(loc.name) : null
     const place = pickupPlace(loc?.address)
-    return { name, place }
+    const country = String(loc?.address?.country_code ?? "").trim().toLowerCase()
+    return { name, place, country_code: country || null }
   } catch {
     return null
   }
