@@ -3191,6 +3191,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Parduotuvė",
+      "capabilities": "Gebėjimai ir kainos",
       "regions": "Regionai",
       "locationsShipping": "Vietos ir pristatymas",
       "salesChannels": "Pardavimo kanalai",

@@ -3191,6 +3191,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Κατάστημα",
+      "capabilities": "Δυνατότητες & τιμές",
       "regions": "Περιοχές",
       "locationsShipping": "Τοποθεσίες & Αποστολές",
       "salesChannels": "Κανάλια Πωλήσεων",

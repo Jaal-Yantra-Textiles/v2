@@ -1172,6 +1172,13 @@ export function getPartnerRouteMap(): RouteObject[] {
                   handle: { breadcrumb: () => "Production Runs" },
                 },
                 {
+                  // #2753 S2a — the maker's own rate card, samples and the
+                  // "Take work from other partners" switch.
+                  path: "capabilities",
+                  lazy: () => import("../../routes/settings/capabilities"),
+                  handle: { breadcrumb: () => "Capabilities & Rates" },
+                },
+                {
                   path: "onboarding",
                   lazy: () => import("../../routes/settings/onboarding"),
                 },

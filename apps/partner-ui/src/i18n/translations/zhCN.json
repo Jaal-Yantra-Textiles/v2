@@ -3187,6 +3187,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "店铺",
+      "capabilities": "工艺能力与报价",
       "regions": "地区",
       "locationsShipping": "仓库与配送",
       "salesChannels": "销售渠道",

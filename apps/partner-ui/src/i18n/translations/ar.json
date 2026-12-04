@@ -3191,6 +3191,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "المتجر",
+      "capabilities": "القدرات والأسعار",
       "regions": "المناطق",
       "locationsShipping": "المواقع والشحن",
       "salesChannels": "قنوات المبيعات",

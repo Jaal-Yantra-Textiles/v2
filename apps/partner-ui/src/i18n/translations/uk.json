@@ -3192,6 +3192,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Магазин",
+      "capabilities": "Можливості та розцінки",
       "regions": "Регіони",
       "locationsShipping": "Локації та доставка",
       "salesChannels": "Канали продажу",

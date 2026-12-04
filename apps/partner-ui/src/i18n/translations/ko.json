@@ -3187,6 +3187,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "스토어",
+      "capabilities": "역량 및 요금",
       "regions": "지역",
       "locationsShipping": "위치 및 배송",
       "salesChannels": "판매 채널",

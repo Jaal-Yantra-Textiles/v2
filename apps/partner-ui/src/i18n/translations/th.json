@@ -3192,6 +3192,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "ร้านค้า",
+      "capabilities": "ความสามารถและอัตราค่าบริการ",
       "regions": "ภูมิภาค",
       "locationsShipping": "สถานที่ตั้งและการจัดส่ง",
       "salesChannels": "ช่องทางการขาย",

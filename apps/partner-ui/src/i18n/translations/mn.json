@@ -3291,6 +3291,7 @@
     },
     "settingsSidebar": {
       "store": "Дэлгүүр",
+      "capabilities": "Чадвар ба үнэ",
       "regions": "Бүснүүд",
       "locationsShipping": "Байршлууд & Хүргэлт",
       "salesChannels": "Борлуулалтын сувгууд",

@@ -3191,6 +3191,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Magazin",
+      "capabilities": "Capabilități și tarife",
       "regions": "Regiuni",
       "locationsShipping": "Locații și livrare",
       "salesChannels": "Canale de vânzare",

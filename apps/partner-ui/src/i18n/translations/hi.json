@@ -3262,6 +3262,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "स्टोर",
+      "capabilities": "क्षमताएँ और दरें",
       "regions": "क्षेत्र",
       "locationsShipping": "स्थान और शिपिंग",
       "salesChannels": "सेल्स चैनल",

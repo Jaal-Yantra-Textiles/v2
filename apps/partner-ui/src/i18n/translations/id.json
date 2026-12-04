@@ -3187,6 +3187,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Toko",
+      "capabilities": "Kemampuan & Tarif",
       "regions": "Wilayah",
       "locationsShipping": "Lokasi & Pengiriman",
       "salesChannels": "Saluran Penjualan",

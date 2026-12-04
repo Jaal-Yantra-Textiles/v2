@@ -28,6 +28,7 @@ const useSettingRoutes = (): INavItem[] => {
         label: t("partner.settingsSidebar.productionRuns"),
         to: "/settings/production-runs",
       },
+      { label: t("partner.settingsSidebar.capabilities"), to: "/settings/capabilities" },
       { label: t("partner.settingsSidebar.regions"), to: "/settings/regions" },
       { label: t("partner.settingsSidebar.locationsShipping"), to: "/settings/locations" },
       { label: t("partner.settingsSidebar.salesChannels"), to: "/settings/sales-channels" },

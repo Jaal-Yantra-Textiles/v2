@@ -3190,6 +3190,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Bolt",
+      "capabilities": "Képességek és árak",
       "regions": "Régiók",
       "locationsShipping": "Helyek és szállítás",
       "salesChannels": "Értékesítési csatornák",
