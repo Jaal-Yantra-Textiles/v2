@@ -8,7 +8,7 @@ import { queryClient } from "../../lib/query-client"
  * partner's store (drop-ship). The backend sends only items, ship-to and label
  * state: no prices, no payment.
  */
-export type SupplierShipmentStatus = "to_ship" | "label_booked" | "shipped" | "delivered"
+export type SupplierShipmentStatus = "new" | "accepted" | "label_booked" | "shipped" | "delivered"
 
 export type SupplierShipment = {
   order_id: string
@@ -29,6 +29,8 @@ export type SupplierShipment = {
   }
   items: Array<{ title: string; variant_title: string | null; quantity: number; thumbnail: string | null }>
   status: SupplierShipmentStatus
+  accepted_at: string | null
+  can_accept: boolean
   can_book: boolean
   blocked_reason: string | null
   shipment: {
@@ -36,6 +38,7 @@ export type SupplierShipment = {
     carrier: string | null
     awb: string | null
     tracking_url: string | null
+    booked_at: string | null
     shipped_at: string | null
     delivered_at: string | null
   } | null
@@ -72,14 +75,24 @@ export const useSupplierShipment = (orderId: string) => {
   return { ...rest, shipment: data?.shipment ?? null }
 }
 
+const refresh = (orderId: string) => {
+  queryClient.invalidateQueries({ queryKey: keys.list })
+  queryClient.invalidateQueries({ queryKey: keys.detail(orderId) })
+}
+
+/** The supplier confirms they will pack it. Books nothing. */
+export const useAcceptSupplierShipment = (orderId: string) =>
+  useMutation({
+    mutationFn: () =>
+      sdk.client.fetch<{ shipment: SupplierShipment }>(`${BASE}/${orderId}/accept`, { method: "POST" }),
+    onSuccess: () => refresh(orderId),
+  })
+
 export const useBookSupplierLabel = (orderId: string) =>
   useMutation({
     mutationFn: (body: BookSupplierLabelInput) =>
       sdk.client.fetch<{ shipment: SupplierShipment }>(`${BASE}/${orderId}/label`, { method: "POST", body }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: keys.list })
-      queryClient.invalidateQueries({ queryKey: keys.detail(orderId) })
-    },
+    onSuccess: () => refresh(orderId),
   })
 
 /** Fetched on click (the request may hit the live carrier). */

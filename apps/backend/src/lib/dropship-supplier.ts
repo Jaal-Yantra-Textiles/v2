@@ -1,4 +1,4 @@
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { DROPSHIP_POINT_KEY, isDropshipPoint, readDropshipState } from "./dropship"
 
@@ -20,7 +20,11 @@ import { DROPSHIP_POINT_KEY, isDropshipPoint, readDropshipState } from "./dropsh
 
 export type SupplierPoint = { id: string; name: string; channel_ids: string[] }
 
-export type SupplierShipmentStatus = "to_ship" | "label_booked" | "shipped" | "delivered"
+/** new → accepted (supplier confirmed they will pack it) → label_booked → shipped → delivered. */
+export type SupplierShipmentStatus = "new" | "accepted" | "label_booked" | "shipped" | "delivered"
+
+/** Where the supplier's "I'll pack this" lives on the order. An acknowledgement only: nothing is paid or moved by it. */
+export const DROPSHIP_ACCEPT_KEY = "dropship_supplier"
 
 export type SupplierShipment = {
   order_id: string
@@ -41,6 +45,8 @@ export type SupplierShipment = {
   }
   items: Array<{ title: string; variant_title: string | null; quantity: number; thumbnail: string | null }>
   status: SupplierShipmentStatus
+  accepted_at: string | null
+  can_accept: boolean
   can_book: boolean
   blocked_reason: string | null
   shipment: {
@@ -48,6 +54,7 @@ export type SupplierShipment = {
     carrier: string | null
     awb: string | null
     tracking_url: string | null
+    booked_at: string | null
     shipped_at: string | null
     delivered_at: string | null
   } | null
@@ -101,10 +108,15 @@ export function supplierShipmentFor(
   const label = (existing?.labels || [])[0] || {}
   const awb = data.waybill || data.awb || data.tracking_number || label.tracking_number || null
 
-  let status: SupplierShipmentStatus = "to_ship"
+  const acceptance = (order.metadata as any)?.[DROPSHIP_ACCEPT_KEY]
+  const acceptedAt: string | null =
+    acceptance && points.some((p) => p.id === acceptance.location_id) ? acceptance.accepted_at ?? null : null
+
+  let status: SupplierShipmentStatus = acceptedAt ? "accepted" : "new"
   if (existing?.delivered_at) status = "delivered"
   else if (existing?.shipped_at) status = "shipped"
   else if (awb) status = "label_booked"
+  const open = status === "new" || status === "accepted"
 
   const a = order.shipping_address || {}
   return {
@@ -131,14 +143,17 @@ export function supplierShipmentFor(
       thumbnail: i.thumbnail ?? null,
     })),
     status,
-    can_book: !mixed && status === "to_ship",
-    blocked_reason: mixed && status === "to_ship" ? MIXED_ORDER : null,
+    accepted_at: acceptedAt,
+    can_accept: !mixed && status === "new",
+    can_book: !mixed && open,
+    blocked_reason: mixed && open ? MIXED_ORDER : null,
     shipment: existing
       ? {
           fulfillment_id: existing.id,
           carrier: data.carrier ?? null,
           awb,
           tracking_url: data.tracking_url || label.tracking_url || null,
+          booked_at: awb ? existing.created_at ?? null : null,
           shipped_at: existing.shipped_at ?? null,
           delivered_at: existing.delivered_at ?? null,
         }
@@ -170,6 +185,7 @@ const ORDER_FIELDS = [
   "canceled_at",
   "created_at",
   "sales_channel_id",
+  "metadata",
   "items.id",
   "items.product_id",
   "items.title",
@@ -254,4 +270,26 @@ export async function loadSupplierShipments(
   return orders
     .map((o: any) => supplierShipmentFor(o, productPoint, points, sellerByChannel.get(o.sales_channel_id) ?? null))
     .filter((s: SupplierShipment | null): s is SupplierShipment => !!s)
+}
+
+/**
+ * The supplier confirms they will pack this order. Idempotent; keeps the rest
+ * of the order's metadata; a no-op unless the order can be accepted.
+ */
+export async function acceptSupplierShipment(
+  container: any,
+  partnerId: string,
+  shipment: SupplierShipment
+): Promise<void> {
+  if (!shipment.can_accept) return
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({ entity: "order", fields: ["id", "metadata"], filters: { id: shipment.order_id } })
+  const metadata = { ...((data?.[0]?.metadata as any) || {}) }
+  metadata[DROPSHIP_ACCEPT_KEY] = {
+    partner_id: partnerId,
+    location_id: shipment.ship_from.location_id,
+    accepted_at: new Date().toISOString(),
+  }
+  const orders: any = container.resolve(Modules.ORDER)
+  await orders.updateOrders(shipment.order_id, { metadata })
 }

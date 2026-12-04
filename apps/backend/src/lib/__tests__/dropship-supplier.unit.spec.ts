@@ -48,7 +48,9 @@ describe("supplierShipmentFor", () => {
       display_id: 182,
       seller_name: "Silau",
       ship_from: { location_id: "sloc_point" },
-      status: "to_ship",
+      status: "new",
+      accepted_at: null,
+      can_accept: true,
       can_book: true,
       blocked_reason: null,
     })
@@ -81,7 +83,26 @@ describe("supplierShipmentFor", () => {
     const s = supplierShipmentFor(o, productPoint, [POINT])!
     expect(s.items).toHaveLength(1)
     expect(s.can_book).toBe(false)
+    expect(s.can_accept).toBe(false)
     expect(s.blocked_reason).toMatch(/split/)
+  })
+
+  it("an accepted order reads as accepted and can still be booked, not accepted again", () => {
+    const s = supplierShipmentFor(
+      order({ metadata: { dropship_supplier: { location_id: "sloc_point", accepted_at: "2026-12-04T09:00:00Z" } } }),
+      productPoint,
+      [POINT]
+    )!
+    expect(s).toMatchObject({ status: "accepted", accepted_at: "2026-12-04T09:00:00Z", can_accept: false, can_book: true })
+  })
+
+  it("an acceptance recorded for someone else's point is ignored", () => {
+    const s = supplierShipmentFor(
+      order({ metadata: { dropship_supplier: { location_id: "sloc_other", accepted_at: "2026-12-04T09:00:00Z" } } }),
+      productPoint,
+      [POINT]
+    )!
+    expect(s).toMatchObject({ status: "new", accepted_at: null, can_accept: true })
   })
 
   it("reads the booked label, then shipped and delivered", () => {
@@ -89,6 +110,7 @@ describe("supplierShipmentFor", () => {
     const booked = supplierShipmentFor(order({ fulfillments: [f] }), productPoint, [POINT])!
     expect(booked.status).toBe("label_booked")
     expect(booked.can_book).toBe(false)
+    expect(booked.can_accept).toBe(false)
     expect(booked.shipment).toMatchObject({ fulfillment_id: "ful_1", carrier: "dtdc", awb: "D123" })
     expect(supplierShipmentFor(order({ fulfillments: [{ ...f, shipped_at: "x" }] }), productPoint, [POINT])!.status).toBe("shipped")
     expect(

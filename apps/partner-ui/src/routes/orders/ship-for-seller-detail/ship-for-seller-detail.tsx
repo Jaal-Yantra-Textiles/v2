@@ -1,29 +1,24 @@
-import { Button, Container, Heading, Input, Label, Select, Text, toast } from "@medusajs/ui"
-import { useState } from "react"
-import { useParams } from "react-router-dom"
+import { Button, Container, Heading, Text, toast } from "@medusajs/ui"
+import { Link, useParams } from "react-router-dom"
 
-import { SingleColumnPage } from "../../../components/layout/pages"
+import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
+import { TwoColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
 import {
   SupplierShipment,
   fetchSupplierLabel,
-  useBookSupplierLabel,
+  useAcceptSupplierShipment,
   useSupplierShipment,
 } from "../../../hooks/api/dropship-shipments"
-import { ShipmentStatusBadge } from "../ship-for-sellers/status-badge"
-
-/** Carriers a supplier can book from their own address (domestic, prepaid). */
-const CARRIERS = [
-  { value: "dtdc", label: "DTDC" },
-  { value: "delhivery", label: "Delhivery" },
-  { value: "shiprocket", label: "Shiprocket" },
-  { value: "bluedart", label: "Blue Dart" },
-]
+import { carrierLabel } from "../../../lib/carrier-label"
+import { ShipmentStatusBadge, countryName, formatShipDate } from "../ship-for-sellers/status-badge"
 
 /**
- * One drop-ship order, supplier's view (#2732): what to pack, where it goes,
- * and the label. Booking needs the packed parcel's real weight — without it the
- * courier prices it as 500 g.
+ * One drop-ship order, supplier's view (#2732). The retail order page's
+ * two-column layout, fed only by the supplier API (no prices, no payment).
+ *
+ * Actions, in order: Accept order → Create shipment (drawer: courier, weight,
+ * box) → Open label / Track.
  */
 export const ShipForSellerDetail = () => {
   const { getWidgets } = useExtension()
@@ -31,169 +26,223 @@ export const ShipForSellerDetail = () => {
   const { shipment, isPending, isError, error } = useSupplierShipment(orderId)
   if (isError) throw error
 
-  return (
-    <SingleColumnPage
-      widgets={{
-        before: getWidgets("ship-for-sellers.details.before" as any),
-        after: getWidgets("ship-for-sellers.details.after" as any),
-      }}
-    >
-      <Container className="divide-y p-0">
-        {isPending || !shipment ? (
-          <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">Loading…</Text>
-          </div>
-        ) : (
-          <>
-            <div className="flex flex-col gap-y-1 px-6 py-4">
-              <div className="flex items-center gap-x-2">
-                <Heading>{shipment.display_id ? `Order #${shipment.display_id}` : "Order"}</Heading>
-                <ShipmentStatusBadge status={shipment.status} />
-              </div>
-              <Text size="small" className="text-ui-fg-subtle">
-                {shipment.seller_name ? `Sold by ${shipment.seller_name} · ` : ""}
-                {new Date(shipment.created_at).toLocaleDateString()}
-              </Text>
-            </div>
-            <Items s={shipment} />
-            <Addresses s={shipment} />
-            {shipment.shipment?.awb ? (
-              <BookedLabel s={shipment} />
-            ) : shipment.can_book ? (
-              <BookLabelForm s={shipment} />
-            ) : (
-              <div className="px-6 py-4">
-                <Text size="small" className="text-ui-fg-subtle">{shipment.blocked_reason}</Text>
-              </div>
-            )}
-          </>
-        )}
-      </Container>
-    </SingleColumnPage>
-  )
-}
-
-const Items = ({ s }: { s: SupplierShipment }) => (
-  <div className="flex flex-col gap-y-2 px-6 py-4">
-    <Text size="small" weight="plus">Pack</Text>
-    {s.items.map((i, n) => (
-      <div key={n} className="flex items-center gap-x-3">
-        {i.thumbnail && <img src={i.thumbnail} alt="" className="h-10 w-10 rounded-md border object-cover" />}
-        <Text size="small">
-          {i.quantity} × {i.title}
-          {i.variant_title ? ` · ${i.variant_title}` : ""}
-        </Text>
-      </div>
-    ))}
-  </div>
-)
-
-const Addresses = ({ s }: { s: SupplierShipment }) => {
-  const a = s.ship_to
-  const lines = [
-    a.name,
-    a.company,
-    a.address_1,
-    a.address_2,
-    [a.city, a.province, a.postal_code].filter(Boolean).join(", "),
-    a.country_code?.toUpperCase(),
-    a.phone,
-  ].filter(Boolean)
-  return (
-    <div className="grid grid-cols-1 gap-4 px-6 py-4 sm:grid-cols-2">
-      <div className="flex flex-col gap-y-1">
-        <Text size="small" weight="plus">Ship to</Text>
-        {lines.map((l, n) => (
-          <Text key={n} size="small" className="text-ui-fg-subtle">{l}</Text>
-        ))}
-      </div>
-      <div className="flex flex-col gap-y-1">
-        <Text size="small" weight="plus">Collected from</Text>
-        <Text size="small" className="text-ui-fg-subtle">{s.ship_from.name}</Text>
-      </div>
-    </div>
-  )
-}
-
-const num = (v: string) => {
-  const n = Number(v)
-  return Number.isFinite(n) && n > 0 ? n : undefined
-}
-
-const BookLabelForm = ({ s }: { s: SupplierShipment }) => {
-  const [carrier, setCarrier] = useState("dtdc")
-  const [weight, setWeight] = useState("")
-  const [length, setLength] = useState("")
-  const [width, setWidth] = useState("")
-  const [height, setHeight] = useState("")
-  const book = useBookSupplierLabel(s.order_id)
-
-  const weightGrams = num(weight)
-  const l = num(length)
-  const w = num(width)
-  const h = num(height)
-  const partialBox = [l, w, h].some(Boolean) && ![l, w, h].every(Boolean)
-
-  const submit = () => {
-    if (!weightGrams) return
-    book.mutate(
-      { carrier, weight_grams: weightGrams, dimensions_cm: l && w && h ? { length: l, width: w, height: h } : undefined },
-      {
-        onSuccess: ({ shipment }) =>
-          toast.success(shipment.shipment?.awb ? `Label booked — AWB ${shipment.shipment.awb}` : "Label booked"),
-        onError: (e) => toast.error(e.message),
-      }
-    )
+  if (isPending || !shipment) {
+    return <TwoColumnPageSkeleton mainSections={3} sidebarSections={2} showMetadata={false} />
   }
 
   return (
-    <div className="flex flex-col gap-y-3 px-6 py-4">
-      <div>
-        <Text size="small" weight="plus">Book the courier label</Text>
-        <Text size="small" className="text-ui-fg-subtle">
-          Weigh the packed parcel. The buyer has already paid for delivery; nothing is collected at the door.
-        </Text>
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="flex flex-col gap-y-1">
-          <Label size="small">Courier</Label>
-          <Select value={carrier} onValueChange={setCarrier}>
-            <Select.Trigger>
-              <Select.Value />
-            </Select.Trigger>
-            <Select.Content>
-              {CARRIERS.map((c) => (
-                <Select.Item key={c.value} value={c.value}>
-                  {c.label}
-                </Select.Item>
-              ))}
-            </Select.Content>
-          </Select>
-        </div>
-        <div className="flex flex-col gap-y-1">
-          <Label size="small">Packed weight (grams)</Label>
-          <Input type="number" min={1} value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="e.g. 6500" />
-        </div>
-      </div>
-      <div className="flex flex-col gap-y-1">
-        <Label size="small">Box size in cm (length × width × height)</Label>
-        <div className="grid grid-cols-3 gap-2">
-          <Input type="number" min={1} value={length} onChange={(e) => setLength(e.target.value)} placeholder="L" />
-          <Input type="number" min={1} value={width} onChange={(e) => setWidth(e.target.value)} placeholder="W" />
-          <Input type="number" min={1} value={height} onChange={(e) => setHeight(e.target.value)} placeholder="H" />
-        </div>
-        {partialBox && (
-          <Text size="xsmall" className="text-ui-fg-error">Enter all three sides, or leave them all empty.</Text>
-        )}
-      </div>
-      <div>
-        <Button size="small" onClick={submit} disabled={!weightGrams || partialBox} isLoading={book.isPending}>
-          Book label
-        </Button>
-      </div>
-    </div>
+    <TwoColumnPage
+      widgets={{
+        before: getWidgets("ship-for-sellers.details.before" as any),
+        after: getWidgets("ship-for-sellers.details.after" as any),
+        sideBefore: getWidgets("ship-for-sellers.details.side.before" as any),
+        sideAfter: getWidgets("ship-for-sellers.details.side.after" as any),
+      }}
+      data={shipment}
+    >
+      <TwoColumnPage.Main>
+        <GeneralSection s={shipment} />
+        <ItemsSection s={shipment} />
+        <ActivitySection s={shipment} />
+      </TwoColumnPage.Main>
+      <TwoColumnPage.Sidebar>
+        <ShipToSection s={shipment} />
+        <CollectedFromSection s={shipment} />
+        {shipment.shipment?.awb && <CourierSection s={shipment} />}
+      </TwoColumnPage.Sidebar>
+    </TwoColumnPage>
   )
 }
+
+const GeneralSection = ({ s }: { s: SupplierShipment }) => (
+  <Container className="divide-y p-0">
+    <div className="flex flex-col gap-y-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-y-1">
+        <div className="flex items-center gap-x-2">
+          <Heading>{s.display_id ? `Order #${s.display_id}` : "Order"}</Heading>
+          <ShipmentStatusBadge status={s.status} />
+        </div>
+        <Text size="small" className="text-ui-fg-subtle">
+          {s.seller_name ? `Sold by ${s.seller_name} · ` : ""}
+          {formatShipDate(s.created_at)}
+        </Text>
+      </div>
+      <Actions s={s} />
+    </div>
+    {s.blocked_reason && (
+      <div className="px-6 py-4">
+        <Text size="small" className="text-ui-fg-subtle">{s.blocked_reason}</Text>
+      </div>
+    )}
+    {s.status === "new" && !s.blocked_reason && (
+      <div className="px-6 py-4">
+        <Text size="small" className="text-ui-fg-subtle">
+          Accept the order to tell the seller you will pack it. Then create the shipment to book the courier.
+        </Text>
+      </div>
+    )}
+  </Container>
+)
+
+/** Primary actions as buttons (full width on a phone), one step at a time. */
+const Actions = ({ s }: { s: SupplierShipment }) => {
+  const accept = useAcceptSupplierShipment(s.order_id)
+  const cls = "w-full sm:w-auto"
+
+  if (s.can_accept) {
+    return (
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button
+          size="small"
+          className={cls}
+          isLoading={accept.isPending}
+          onClick={() =>
+            accept.mutate(undefined, {
+              onSuccess: () => toast.success("Order accepted. Create the shipment when it is packed."),
+              onError: (e) => toast.error(e.message),
+            })
+          }
+        >
+          Accept order
+        </Button>
+      </div>
+    )
+  }
+  if (s.can_book) {
+    return (
+      <Button size="small" className={cls} asChild>
+        <Link to="create-shipment">Create shipment</Link>
+      </Button>
+    )
+  }
+  if (s.shipment?.awb) {
+    return (
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button size="small" variant="secondary" className={cls} onClick={() => openLabel(s.order_id)}>
+          Open label
+        </Button>
+        {s.shipment.tracking_url && (
+          <Button size="small" variant="secondary" className={cls} asChild>
+            <a href={s.shipment.tracking_url} target="_blank" rel="noreferrer">
+              Track
+            </a>
+          </Button>
+        )}
+      </div>
+    )
+  }
+  return null
+}
+
+const ItemsSection = ({ s }: { s: SupplierShipment }) => (
+  <Container className="divide-y p-0">
+    <div className="px-6 py-4">
+      <Heading level="h2">Items to pack</Heading>
+    </div>
+    {s.items.map((i, n) => (
+      <div key={n} className="flex items-center gap-x-4 px-6 py-4">
+        {i.thumbnail ? (
+          <img src={i.thumbnail} alt="" className="h-12 w-12 shrink-0 rounded-md border object-cover" />
+        ) : (
+          <div className="bg-ui-bg-component h-12 w-12 shrink-0 rounded-md border" />
+        )}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Text size="small" weight="plus" className="truncate">{i.title}</Text>
+          {i.variant_title && (
+            <Text size="small" className="text-ui-fg-subtle truncate">{i.variant_title}</Text>
+          )}
+        </div>
+        <Text size="small" className="text-ui-fg-subtle shrink-0">× {i.quantity}</Text>
+      </div>
+    ))}
+  </Container>
+)
+
+const ActivitySection = ({ s }: { s: SupplierShipment }) => {
+  const steps = [
+    { label: "Order placed", at: s.created_at },
+    { label: "Accepted by you", at: s.accepted_at },
+    { label: "Label booked", at: s.shipment?.booked_at },
+    { label: "Picked up by the courier", at: s.shipment?.shipped_at },
+    { label: "Delivered", at: s.shipment?.delivered_at },
+  ]
+  return (
+    <Container className="divide-y p-0">
+      <div className="px-6 py-4">
+        <Heading level="h2">Activity</Heading>
+      </div>
+      <div className="flex flex-col gap-y-3 px-6 py-4">
+        {steps.map((st) => (
+          <div key={st.label} className="flex items-center justify-between gap-x-4">
+            <div className="flex items-center gap-x-3">
+              <span
+                className={
+                  st.at
+                    ? "bg-ui-tag-green-icon h-2 w-2 rounded-full"
+                    : "border-ui-border-strong h-2 w-2 rounded-full border"
+                }
+              />
+              <Text size="small" className={st.at ? "" : "text-ui-fg-muted"}>{st.label}</Text>
+            </div>
+            <Text size="small" className="text-ui-fg-subtle">{formatShipDate(st.at)}</Text>
+          </div>
+        ))}
+      </div>
+    </Container>
+  )
+}
+
+const Row = ({ label, value }: { label: string; value?: React.ReactNode }) => (
+  <div className="text-ui-fg-subtle grid grid-cols-2 items-start px-6 py-4">
+    <Text size="small" weight="plus" leading="compact">{label}</Text>
+    <Text size="small" leading="compact" className="whitespace-pre-line">{value || "-"}</Text>
+  </div>
+)
+
+const ShipToSection = ({ s }: { s: SupplierShipment }) => {
+  const a = s.ship_to
+  const address = [
+    a.company,
+    a.address_1,
+    a.address_2,
+    [a.city, a.postal_code].filter(Boolean).join(" "),
+    a.province,
+    countryName(a.country_code),
+  ]
+    .filter(Boolean)
+    .join("\n")
+  return (
+    <Container className="divide-y p-0">
+      <div className="px-6 py-4">
+        <Heading level="h2">Ship to</Heading>
+      </div>
+      <Row label="Name" value={a.name} />
+      <Row label="Phone" value={a.phone} />
+      <Row label="Address" value={address} />
+    </Container>
+  )
+}
+
+const CollectedFromSection = ({ s }: { s: SupplierShipment }) => (
+  <Container className="divide-y p-0">
+    <div className="px-6 py-4">
+      <Heading level="h2">Collected from</Heading>
+    </div>
+    <Row label="Your address" value={s.ship_from.name} />
+    <Row label="Delivery" value="Prepaid — nothing is collected at the door" />
+  </Container>
+)
+
+const CourierSection = ({ s }: { s: SupplierShipment }) => (
+  <Container className="divide-y p-0">
+    <div className="px-6 py-4">
+      <Heading level="h2">Courier</Heading>
+    </div>
+    <Row label="Courier" value={carrierLabel(s.shipment?.carrier)} />
+    <Row label="AWB" value={s.shipment?.awb} />
+    <Row label="Booked" value={formatShipDate(s.shipment?.booked_at)} />
+  </Container>
+)
 
 const openLabel = async (orderId: string) => {
   try {
@@ -214,25 +263,3 @@ const openLabel = async (orderId: string) => {
     toast.error(e?.message ?? "Could not fetch the label")
   }
 }
-
-const BookedLabel = ({ s }: { s: SupplierShipment }) => (
-  <div className="flex flex-col gap-y-2 px-6 py-4">
-    <Text size="small" weight="plus">Label</Text>
-    <Text size="small" className="text-ui-fg-subtle">
-      {(s.shipment?.carrier || "").toUpperCase()} · AWB {s.shipment?.awb}. Print it, stick it on the parcel, and hand
-      it to the courier when they come.
-    </Text>
-    <div className="flex gap-x-2">
-      <Button size="small" variant="secondary" onClick={() => openLabel(s.order_id)}>
-        Open label
-      </Button>
-      {s.shipment?.tracking_url && (
-        <Button size="small" variant="transparent" asChild>
-          <a href={s.shipment.tracking_url} target="_blank" rel="noreferrer">
-            Track
-          </a>
-        </Button>
-      )}
-    </div>
-  </div>
-)
