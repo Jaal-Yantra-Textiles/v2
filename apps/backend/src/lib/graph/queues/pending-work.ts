@@ -354,6 +354,8 @@ const workNotes = async ({ scope }: SpineContext): Promise<BucketResult> => {
       status: isOverdue(n, now) ? "overdue" : "open",
       href: n.href,
       props: [{ key: "reference", value: formatRef(n.ref) }],
+      // Edit text, kind, due date, box and link in place (same route as Mark done).
+      edit: { kind: "work_note", path: `/admin/work-notes/${n.id}` },
       remove: {
         method: "POST",
         path: `/admin/work-notes/${n.id}`,
