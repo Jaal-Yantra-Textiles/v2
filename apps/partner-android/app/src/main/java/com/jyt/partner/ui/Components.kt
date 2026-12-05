@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -234,6 +235,10 @@ fun SlideToConfirmBar(
 
     Box(
         modifier = modifier
+            // Edge-to-edge (targetSdk 36): keep the track above the system
+            // navigation bar on pushed screens. Zero where the tab host has
+            // already consumed that inset.
+            .navigationBarsPadding()
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .height(56.dp)

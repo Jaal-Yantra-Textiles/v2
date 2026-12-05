@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -131,7 +132,7 @@ fun PaymentsScreen(
             Surface(tonalElevation = 3.dp) {
                 JytPrimaryButton(
                     onClick = { onRequestPayment(null) },
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.navigationBarsPadding().fillMaxWidth().padding(16.dp),
                 ) { Text("Request payment") }
             }
         },
@@ -350,7 +351,7 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
                     JytPrimaryButton(
                         onClick = { confirmSubmit = true },
                         enabled = !sending,
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        modifier = Modifier.navigationBarsPadding().fillMaxWidth().padding(16.dp),
                     ) { Text(if (sending) "Submitting…" else "Submit for review") }
                 }
             }
@@ -526,7 +527,7 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
                 JytPrimaryButton(
                     onClick = { confirm = true },
                     enabled = chosen.isNotEmpty() && !sending,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.navigationBarsPadding().fillMaxWidth().padding(16.dp),
                 ) {
                     Text(
                         when {

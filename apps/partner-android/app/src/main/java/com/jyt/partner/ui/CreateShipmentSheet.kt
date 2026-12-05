@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -184,7 +186,10 @@ fun CreateShipmentSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            // Full-screen dialog under enforced edge-to-edge: keep the top bar
+            // clear of the status bar and the Create button clear of the
+            // navigation bar and the keyboard.
+            Column(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                 JytTopBar(
                     title = { Text(if (created == null) "Create shipment" else "Shipment created") },
                     navigationIcon = {

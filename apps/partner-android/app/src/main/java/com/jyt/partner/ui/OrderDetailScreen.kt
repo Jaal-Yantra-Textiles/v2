@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -297,7 +298,7 @@ fun OrderDetailScreen(
                         JytPrimaryButton(
                             onClick = { showBulkSheet = true },
                             enabled = !acting && !uploading,
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            modifier = Modifier.navigationBarsPadding().fillMaxWidth().padding(16.dp),
                         ) {
                             Text(if (acting) "Working…" else "Actions for all designs")
                         }
