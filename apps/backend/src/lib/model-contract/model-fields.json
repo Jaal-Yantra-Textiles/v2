@@ -2187,6 +2187,7 @@
     "fields": [
       "amount",
       "bill",
+      "checks",
       "created_at",
       "deleted_at",
       "design_id",
@@ -2200,7 +2201,29 @@
       "quality_checked_at",
       "quantity",
       "raw_amount",
+      "rework_task_id",
       "status",
+      "updated_at"
+    ]
+  },
+  "InventoryPurchaseBillJobCheck (modules/inventory_orders/models/purchase-bill-job-check.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill-job-check.ts",
+    "fields": [
+      "created_at",
+      "credit_amount",
+      "decided_by",
+      "decided_by_type",
+      "deleted_at",
+      "id",
+      "job",
+      "metadata",
+      "notes",
+      "outcome",
+      "photos",
+      "raw_credit_amount",
+      "result",
+      "stock_moves",
+      "task_id",
       "updated_at"
     ]
   },
@@ -3907,6 +3930,7 @@
       "status",
       "stocked_at",
       "stocked_at_location_id",
+      "stocked_lines",
       "stocked_quantity",
       "sub_partner_id",
       "updated_at",

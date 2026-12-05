@@ -1,5 +1,6 @@
 import { model } from "@medusajs/framework/utils";
 import PurchaseBill from "./purchase-bill";
+import PurchaseBillJobCheck from "./purchase-bill-job-check";
 
 /**
  * #2753 S2e — a maker's job on a producer's bill.
@@ -36,6 +37,10 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
   quality_check_task_id: model.text().nullable(),
   /** When the producer finished that task — the balance becomes payable. */
   quality_checked_at: model.dateTime().nullable(),
+  /** The maker's open rework task after a failed check (cleared when they finish it). */
+  rework_task_id: model.text().nullable(),
+  /** Every check decision on this job, newest last. */
+  checks: model.hasMany(() => PurchaseBillJobCheck, { mappedBy: "job" }),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "jobs" }),
   metadata: model.json().nullable(),
 });

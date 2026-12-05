@@ -165,14 +165,24 @@ export async function settlePurchaseBillPayment(
     const started = await startBillJobs(container, billId)
     return { settled: true, payment_id: paymentId, bill_id: billId, reason: "already_paid", sent_order_ids: sent, started_job_ids: started }
   }
-  if (payment.status === "cancelled") {
-    logger?.warn?.(`[purchase-bill] PayU webhook for CANCELLED payment=${paymentId} (txn ${txnid}) — needs a look`)
-    await alertAdmin(
-      container,
-      "PayU payment on a replaced purchase link",
-      `A PayU webhook arrived for payment ${paymentId} (txn ${txnid}) on bill ${billId}, but that link had been replaced. If PayU took the money, record it on the bill by hand.`
-    )
-    return { settled: false, payment_id: paymentId, bill_id: billId, reason: "payment_cancelled", sent_order_ids: [] }
+  const lateOnCancelled = payment.status === "cancelled"
+  if (lateOnCancelled) {
+    logger?.warn?.(`[purchase-bill] PayU webhook for CANCELLED payment=${paymentId} (txn ${txnid}) — verifying`)
+    const owner = await svc.retrievePurchaseBill(billId).catch(() => null)
+    if (!owner || owner.status === "cancelled") {
+      // A withdrawn bill owes nothing; money on it is a refund for a person to send.
+      await alertAdmin(
+        container,
+        "PayU payment on a cancelled bill",
+        `A PayU webhook arrived for payment ${paymentId} (txn ${txnid}) on cancelled bill ${billId}. If PayU took the money, refund it and record the refund.`
+      )
+      return { settled: false, payment_id: paymentId, bill_id: billId, reason: "payment_cancelled", sent_order_ids: [] }
+    }
+    // #2753 — the link was switched off (replaced, credited, or cancelled by
+    // an admin) but the producer paid it before PayU caught up. Money PayU
+    // confirms is real: it is recorded below like any payment — never left
+    // for a person to remember, or the bill would ask for it twice. Anything
+    // beyond what is owed shows as refund_due.
   }
 
   const expected = Number(payment.amount)
@@ -203,13 +213,31 @@ export async function settlePurchaseBillPayment(
   if (!paid) {
     return { settled: false, payment_id: paymentId, bill_id: billId, reason: "not_verified", sent_order_ids: [] }
   }
+  if (lateOnCancelled) {
+    // Claimed with one conditional UPDATE so PayU's second webhook records it once.
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    const won = await pg.raw(
+      `update inventory_purchase_bill_payment set status = 'paid', payu_txnid = ?, paid_at = now(), updated_at = now()
+        where id = ? and status = 'cancelled' returning id`,
+      [txnid || null, paymentId]
+    )
+    if (!(won?.rows ?? []).length) {
+      return { settled: true, payment_id: paymentId, bill_id: billId, reason: "already_paid", sent_order_ids: [] }
+    }
+    await alertAdmin(
+      container,
+      "PayU payment on a switched-off link — recorded",
+      `Payment ${paymentId} (txn ${txnid}, ₹${expected}) on bill ${billId} arrived on a link that had been switched off. PayU confirmed it, so it is recorded on the bill. Check the bill: anything paid beyond what is owed shows as refund due.`
+    )
+  } else {
+    await svc.updatePurchaseBillPayments({
+      id: paymentId,
+      status: "paid",
+      payu_txnid: txnid || null,
+      paid_at: new Date(),
+    })
+  }
 
-  await svc.updatePurchaseBillPayments({
-    id: paymentId,
-    status: "paid",
-    payu_txnid: txnid || null,
-    paid_at: new Date(),
-  })
   const bill = await svc.retrievePurchaseBill(billId, { relations: ["payments", "adjustments"] })
   await svc.updatePurchaseBills({ id: billId, status: nextBillStatus(bill, bill.payments ?? [], bill.adjustments ?? []) })
   logger?.info?.(`[purchase-bill] payment=${paymentId} bill=${billId} PAID over PayU — txn ${txnid}, ${expected}`)

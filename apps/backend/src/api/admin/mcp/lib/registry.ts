@@ -2250,6 +2250,83 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_purchase_bill"],
   },
   {
+    name: "list_estimate_jobs",
+    description:
+      "List makers' estimate jobs (#2753): a producer accepted a maker's firm estimate and pays JYT on a purchase bill; the maker makes it; the producer checks the work. " +
+      "Each row: state (awaiting_payment · with_maker · awaiting_check · rework · checked · cancelled), the bill (paid, due_now, balance_on_hold, refund_due, open PayU link), every check decision, reworks used of 2, what the maker is owed, and payout_hold (why the maker's payout cannot be approved yet). Read.",
+    method: "GET",
+    path: "/admin/estimate-jobs",
+    queryParams: ["state", "buyer_partner_id", "maker_partner_id", "limit"],
+    inputSchema: obj({
+      state: {
+        type: "string",
+        enum: ["awaiting_payment", "with_maker", "awaiting_check", "rework", "checked", "cancelled"],
+        description: "Only jobs in this state.",
+      },
+      buyer_partner_id: STR("Only this producer's jobs."),
+      maker_partner_id: STR("Only this maker's jobs."),
+      limit: NUM("Max rows (default 50)."),
+    }),
+    nextSteps: ["get_estimate_job", "record_estimate_job_quality_check", "cancel_purchase_bill_link"],
+  },
+  {
+    name: "get_estimate_job",
+    description:
+      "Read one maker's estimate job (pbjob_...): state, bill, check history, reworks used, maker owed and payout_hold. Read.",
+    method: "GET",
+    path: "/admin/estimate-jobs/:jobId",
+    pathParams: ["jobId"],
+    inputSchema: obj({ jobId: STR("Job id, pbjob_....") }, ["jobId"]),
+    nextSteps: ["record_estimate_job_quality_check", "get_purchase_bill"],
+  },
+  {
+    name: "record_estimate_job_quality_check",
+    description:
+      "Decide the OPEN quality check on a maker's estimate job (only once the maker finished and no rework is running). Sensitive: requires confirm:true. " +
+      "result passed — on the producer's behalf: the balance becomes payable. " +
+      "result failed — the RULE decides: the maker reworks the same pieces (up to 2 reworks, they get a task + WhatsApp), and the third failure credits the job's money back to the producer and rejects the maker's payout (then send the refund and record it with record_purchase_bill_refund). notes are required — the maker reads them. " +
+      "result failed + outcome partial_credit + credit_amount — JYT only: the work is kept, the credit comes off the producer's bill AND the maker's payout. Moves no money.",
+    method: "POST",
+    path: "/admin/estimate-jobs/:jobId/quality-check",
+    pathParams: ["jobId"],
+    bodyParams: ["result", "outcome", "credit_amount", "notes", "photos"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        jobId: STR("Job id, pbjob_...."),
+        result: { type: "string", enum: ["passed", "failed"], description: "The verdict on the maker's work." },
+        outcome: { type: "string", enum: ["partial_credit"], description: "Only for a partial credit; omit for the rework / money-back rule." },
+        credit_amount: NUM("INR off the bill and the maker's payout (partial_credit only)."),
+        notes: STR("What is wrong (required when failed) — the maker and producer read it."),
+        photos: { type: "array", items: { type: "string" }, description: "Photo URLs, optional." },
+      },
+      ["jobId", "result"]
+    ),
+    nextSteps: ["get_estimate_job", "get_purchase_bill", "record_purchase_bill_refund"],
+  },
+  {
+    name: "cancel_purchase_bill_link",
+    description:
+      "Switch off a producer's UNPAID PayU payment link on a purchase bill (pbill_...) — one nobody used, or one asking for an amount that is no longer right. Sensitive: requires confirm:true. " +
+      "The producer's next Pay makes a fresh link for what is due then. If PayU still took money on the old link, it is recorded on the bill and you are alerted (anything beyond what is owed shows as refund_due).",
+    method: "POST",
+    path: "/admin/purchase-bills/:id/cancel-link",
+    pathParams: ["id"],
+    bodyParams: ["payment_id", "reason"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Bill id, pbill_...."),
+        payment_id: STR("The open payment to cancel (optional; defaults to the bill's open one)."),
+        reason: STR("Why — kept on the payment."),
+      },
+      ["id", "reason"]
+    ),
+    nextSteps: ["get_purchase_bill"],
+  },
+  {
     name: "list_inventory_order_shipping_rates",
     description:
       "List the courier options (rate, ETA, recommended flag) for moving an inventory order's goods from its source to its destination location. Read. Call this before create_inventory_order_shipment to pick a preferred_courier_id. " +

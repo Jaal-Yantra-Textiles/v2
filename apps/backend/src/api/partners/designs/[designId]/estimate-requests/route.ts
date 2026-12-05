@@ -12,7 +12,7 @@ import { DESIGN_INQUIRY_MODULE } from "../../../../../modules/design_inquiry"
 import { estimateState } from "../../../../../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../../../../../modules/inventory_orders"
 import { billPaidSoFar, nextBillStep } from "../../../../../modules/inventory_orders/lib/purchase-bill"
-import { balanceHeldForQualityCheck } from "../../../../../modules/inventory_orders/lib/purchase-bill-job"
+import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, reworkCount } from "../../../../../modules/inventory_orders/lib/purchase-bill-job"
 import { createEstimateRequestWorkflow } from "../../../../../workflows/design-inquiries/create-estimate-request"
 import { assertPartnerOwnsDesign } from "../../helpers"
 import type { PartnerCreateEstimateRequestReq } from "./validators"
@@ -97,7 +97,7 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
     const bills: any = scope.resolve(ORDER_INVENTORY_MODULE)
     const rows: any[] = await bills.listPurchaseBillJobs(
       { design_inquiry_response_id: acceptedIds, status: ["awaiting_payment", "sent"] },
-      { relations: ["bill", "bill.payments", "bill.adjustments"] }
+      { relations: ["bill", "bill.payments", "bill.adjustments", "checks"] }
     )
     for (const job of rows) {
       const bill = job.bill
@@ -119,6 +119,10 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
         quality_check_task_id:
           job.quality_check_task_id && job.quality_check_task_id !== "claiming" ? job.quality_check_task_id : null,
         quality_checked_at: job.quality_checked_at ?? null,
+        job_id: job.id,
+        rework_task_id: job.rework_task_id ?? null,
+        reworks_used: reworkCount(job.checks ?? []),
+        reworks_allowed: MAX_REWORK_TRIES,
         pay_link: open?.payu_link ?? null,
       })
     }

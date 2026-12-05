@@ -1,4 +1,5 @@
-import { Badge, Button, Container, Heading, Text, toast, usePrompt } from "@medusajs/ui"
+import { Badge, Button, Container, Heading, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
+import { useState } from "react"
 import { Link } from "react-router-dom"
 
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
@@ -8,6 +9,7 @@ import {
   MakerEstimate,
   useAcceptEstimate,
   useDesignEstimateRequests,
+  useEstimateJobCheck,
   useWithdrawEstimate,
 } from "../../../../hooks/api/partner-estimate-requests"
 import { usePayPurchaseBill } from "../../../../hooks/api/partner-purchases"
@@ -57,10 +59,17 @@ const BalanceAfterCheck = ({ bill, currency }: { bill: EstimateBill; currency?: 
     <Text size="xsmall" className="text-ui-fg-subtle">
       Balance {money(bill.due_now?.amount ?? 0, currency ?? undefined)} is due after you check the maker's work
     </Text>
-    {bill.quality_check_task_id ? (
-      <Link to={`/tasks/${bill.quality_check_task_id}`} className="text-ui-fg-interactive txt-compact-small">
-        Check the work
-      </Link>
+    {bill.rework_task_id ? (
+      <Text size="xsmall" className="text-ui-fg-muted">
+        The maker is reworking the pieces ({bill.reworks_used} of {bill.reworks_allowed}). You'll get a new check when they finish.
+      </Text>
+    ) : bill.quality_check_task_id ? (
+      <>
+        <Link to={`/tasks/${bill.quality_check_task_id}`} className="text-ui-fg-interactive txt-compact-small">
+          Check the work — mark the task done if it's right
+        </Link>
+        <ReportProblem bill={bill} />
+      </>
     ) : (
       <Text size="xsmall" className="text-ui-fg-muted">
         You'll get a quality-check task when the maker finishes
@@ -68,6 +77,60 @@ const BalanceAfterCheck = ({ bill, currency }: { bill: EstimateBill; currency?: 
     )}
   </div>
 )
+
+/**
+ * #2753 QC — the work is not right: the maker reworks it (up to two times);
+ * the third failure returns the job's money. The note is what the maker reads.
+ */
+const ReportProblem = ({ bill }: { bill: EstimateBill }) => {
+  const [open, setOpen] = useState(false)
+  const [notes, setNotes] = useState("")
+  const { mutateAsync, isPending } = useEstimateJobCheck(bill.job_id)
+  const last = bill.reworks_used >= bill.reworks_allowed
+  if (!open) {
+    return (
+      <Button size="small" variant="transparent" onClick={() => setOpen(true)}>
+        Report a problem
+      </Button>
+    )
+  }
+  const send = async () => {
+    await mutateAsync(
+      { result: "failed", notes: notes.trim() },
+      {
+        onSuccess: () => {
+          toast.success(last ? "Your money will be returned by JYT" : "The maker has been asked to rework the pieces")
+          setOpen(false)
+          setNotes("")
+        },
+        onError: (e) => toast.error(e.message),
+      }
+    )
+  }
+  return (
+    <div className="flex w-72 flex-col gap-y-2">
+      <Textarea
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        placeholder="What is wrong? The maker reads this to fix it."
+        rows={3}
+      />
+      <Text size="xsmall" className="text-ui-fg-subtle">
+        {last
+          ? "The maker has already reworked it twice. Reporting a problem now closes the job and JYT returns your money."
+          : `The maker will rework the same pieces (${bill.reworks_used + 1} of ${bill.reworks_allowed}), then you check again.`}
+      </Text>
+      <div className="flex justify-end gap-x-2">
+        <Button size="small" variant="secondary" onClick={() => setOpen(false)}>
+          Cancel
+        </Button>
+        <Button size="small" variant={last ? "danger" : "primary"} isLoading={isPending} disabled={!notes.trim()} onClick={send}>
+          {last ? "Close job, return my money" : "Ask for rework"}
+        </Button>
+      </div>
+    </div>
+  )
+}
 
 const STATE: Record<EstimateState, { label: string; color: "grey" | "green" | "red" | "orange" }> = {
   awaiting: { label: "Waiting", color: "grey" },
