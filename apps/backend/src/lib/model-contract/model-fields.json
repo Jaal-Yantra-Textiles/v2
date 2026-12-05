@@ -1182,6 +1182,24 @@
       "updated_at"
     ]
   },
+  "DesignNotice (modules/designs/models/design_notice.ts)": {
+    "file": "modules/designs/models/design_notice.ts",
+    "fields": [
+      "batch_id",
+      "created_at",
+      "customer_id",
+      "deleted_at",
+      "design_id",
+      "design_name",
+      "design_status",
+      "design_url",
+      "id",
+      "kind",
+      "payload",
+      "sent_at",
+      "updated_at"
+    ]
+  },
   "DesignPreviewLink (modules/designer-invite/models/design-preview-link.ts)": {
     "file": "modules/designer-invite/models/design-preview-link.ts",
     "fields": [
