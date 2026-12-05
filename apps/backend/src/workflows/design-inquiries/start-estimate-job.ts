@@ -6,6 +6,8 @@ import {
   transform,
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
+import partnerOrderLink from "../../links/partner-order"
+import { PARTNER_MODULE } from "../../modules/partner"
 
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -14,6 +16,7 @@ import { billHasAnyPayment } from "../../modules/inventory_orders/lib/purchase-b
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import type ProductionRunService from "../../modules/production_runs/service"
 import { linkDesignPartnerWorkflow } from "../designs/partner/link-design-to-partner"
+import { resolveUnifiedOrderIdByLink } from "../inventory_orders/dual-write-unified-order"
 import { createProductionRunWorkflow } from "../production-runs/create-production-run"
 import { projectRunToUnifiedOrder } from "../production-runs/dual-write-unified-run-order"
 import { sendPartnerText } from "../whatsapp/send-partner-text"
@@ -178,6 +181,39 @@ const createMakerRunStep = createStep(
   }
 )
 
+/**
+ * The PRODUCER owns their run's work order (the D3 partner↔order link), so
+ * "View job" opens it. The projection only links a partner once a run is
+ * sent / in progress, and this run waits at `approved` for the maker — so,
+ * found in the browser run 2026-12-05, the producer's own job 404'd. Only the
+ * producer is linked here: the maker works their own run's order, and linking
+ * them as a sub-partner would show them the same job twice.
+ */
+const linkProducerToJobOrderStep = createStep(
+  "link-producer-to-estimate-job-order",
+  async (input: { parent_run_id: string; producer_partner_id: string }, { container }) => {
+    const orderId = (await resolveUnifiedOrderIdByLink(container as any, "production_runs", input.parent_run_id)) ?? null
+    if (!orderId) return new StepResponse<{ linked: boolean; order_id: string | null }>({ linked: false, order_id: null })
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: existing } = await query.graph({
+      entity: partnerOrderLink.entryPoint,
+      fields: ["order_id"],
+      filters: { partner_id: input.producer_partner_id, order_id: orderId },
+    }).catch(() => ({ data: [] }))
+    if (!(existing ?? []).length) {
+      const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+      await link.create([
+        {
+          [PARTNER_MODULE]: { partner_id: input.producer_partner_id },
+          [Modules.ORDER]: { order_id: orderId },
+          data: { partner_id: input.producer_partner_id, order_id: orderId, assigned_at: new Date().toISOString() },
+        },
+      ])
+    }
+    return new StepResponse<{ linked: boolean; order_id: string | null }>({ linked: true, order_id: orderId })
+  }
+)
+
 /** The maker's work-order line, so the run shows in their orders. Idempotent. */
 const projectMakerRunStep = createStep(
   "project-maker-run-to-work-order",
@@ -210,12 +246,13 @@ const notifyMakerOfJobStep = createStep(
     const url = `/production-runs/${input.run_id}`
     const a = input.job
     const money = `₹${a.total.toLocaleString("en-IN")}`
+    const what = `${a.quantity} ${a.unit}${a.quantity === 1 ? "" : "s"}`
     const sent = { bell: false, whatsapp: false }
     try {
       await createPartnerNotification(container as any, {
         partner_id: a.maker_id,
         title: "Your estimate was accepted",
-        description: `${a.design_name}: ${a.quantity} ${a.unit} for ${money}. Accept the job to start.`,
+        description: `${a.design_name}: ${what} for ${money}. Accept the job to start.`,
         url,
         resource_type: "production_run",
         resource_id: input.run_id,
@@ -233,7 +270,7 @@ const notifyMakerOfJobStep = createStep(
         context_id: a.response_id,
         compose: ({ greet_name }) =>
           `Namaste ${greet_name}, your estimate for "${a.design_name}" was accepted: ` +
-          `${a.quantity} ${a.unit} for ${money}. Please accept the job to start: ${base}${url}`,
+          `${what} for ${money}. Please accept the job to start: ${base}${url}`,
       })
       sent.whatsapp = Boolean(out.sent)
     } catch {
@@ -268,6 +305,12 @@ export const startEstimateJobWorkflow = createWorkflow(
     const parent = createProductionRunWorkflow.runAsStep({ input: parentInput })
 
     const parentId = transform({ parent }, ({ parent }) => String((parent as any).id))
+    linkProducerToJobOrderStep(
+      transform({ parentId, job }, ({ parentId, job }) => ({
+        parent_run_id: parentId,
+        producer_partner_id: job.producer_partner_id,
+      }))
+    )
     const child = createMakerRunStep(
       transform({ parentId, job }, ({ parentId, job }) => ({ parent_run_id: parentId, job }))
     )

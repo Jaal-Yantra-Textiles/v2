@@ -88,7 +88,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
     const ok = await prompt({
       title: `Accept ${e.maker.name ?? "this maker"}'s estimate?`,
       description:
-        `${money(e.total, e.currency_code)} for ${e.quantity ?? ""} ${e.unit ?? "pieces"}` +
+        `${money(e.total, e.currency_code)} for ${e.quantity ?? ""} ${e.unit ?? "piece"}${e.quantity === 1 ? "" : "s"}` +
         `${e.lead_time_days ? `, about ${e.lead_time_days} days` : ""}. ` +
         `You pay a 50% deposit (${money(Math.max(1, Math.round(Math.round(Number(e.total)) / 2)), e.currency_code)}) now through JYT and the balance later. ` +
         "The maker gets the job once your deposit is confirmed, and must accept it before work starts. " +

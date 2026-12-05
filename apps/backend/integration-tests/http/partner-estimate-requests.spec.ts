@@ -21,6 +21,7 @@
  */
 import { processPayuLinkWebhook } from "../../src/api/store/payu/lib/process-link-webhook"
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
+import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
@@ -207,6 +208,9 @@ setupSharedTestSuite(() => {
     )
 
   it("S2d/S2e: accepting bills the estimate; the maker gets the job only once the deposit is paid; decline credits it back", async () => {
+    // Work orders project into the house store; without its region the
+    // producer's job has no order to open.
+    await ensureHouseStoreRegion(getContainer())
     const producer = await login("producer-s2d")
     await makeProducer(producer.id)
     const makerA = await login("maker-s2d-a")
@@ -303,6 +307,17 @@ setupSharedTestSuite(() => {
     // PayU's duplicate webhook makes no second job.
     await webhook(payId, payuPaid)
     expect(await makerRunsFor(makerB.id)).toHaveLength(1)
+
+    // The producer can open their own job ("View job"). Found in the browser
+    // run 2026-12-05: their run waits at `approved`, which the projection never
+    // linked to them, so the order 404'd.
+    const ownRun = await api.get(`/partners/production-runs/${producerRun.id}`, producer.headers)
+    const ownOrderId = ownRun.data.unified_order_id
+    expect(ownOrderId).toBeTruthy()
+    const ownOrder = await api
+      .get(`/partners/orders/${ownOrderId}`, producer.headers)
+      .catch((e) => e.response)
+    expect(ownOrder.status).toBe(200)
 
     r1 = await readR1()
     byMaker = Object.fromEntries(r1.estimates.map((e: any) => [e.maker.id, e]))
