@@ -114,6 +114,13 @@ export const PartnerPaymentPanel = ({
               Create payout
             </Button>
           )}
+          <Button
+            size="small"
+            variant="transparent"
+            onClick={() => navigate(`/production-runs/partner/${encodeURIComponent(partnerId)}`)}
+          >
+            Designs &amp; runs
+          </Button>
           <Button size="small" variant="transparent" onClick={() => navigate(`/partners/${partnerId}`)}>
             Open ledger
           </Button>

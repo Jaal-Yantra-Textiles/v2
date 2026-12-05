@@ -1872,6 +1872,16 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ],
   },
   {
+    name: "get_partner_designs_and_runs",
+    description:
+      "One partner's designs and production runs GROUPED BY DESIGN, with quantities: per design the runs (newest first) with state, quantity, made, price and size/colour split, plus totals (runs, ordered, made, open runs / open pieces, finished-but-not-completed, runs with no price). Read. 🔑 Use this for 'what is X making / has made for us' instead of paging list_partner_production_runs and list_designs (both too large for one partner). Run `state`: not_sent | sent | in_progress | finished_not_completed | completed | cancelled — cancelled runs are listed but count toward no total. Designs linked to the partner with no run appear with runs: 0.",
+    method: "GET",
+    path: "/admin/partners/:id/designs-and-runs",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
+    nextSteps: ["get_production_run", "get_design", "get_partner_payment_summary"],
+  },
+  {
     name: "get_partner_payment_summary",
     description:
       "Paid / unpaid PER ORDER for one partner: every inventory order (value, billed, paid, credited, left on bills, unbilled, owed now, state) and every work line (design / task / run payout lines), with totals. Read. 🔑 Use this to answer 'what do we owe X' — `totals.owed_now` = left on bills + received goods NO payout bills yet. The ledger's `outstanding` covers only the first part, so a received order with no payout reads as owed here and as nothing there. Goods not counted in yet are `awaiting_receipt`, NOT owed. Inside one payout, money fills its orders oldest first. `recorded_against_order` is money tied to an order with no payout — shown, never subtracted. `state` is one of paid | part_paid | unpaid | unbilled | awaiting_receipt | nothing_owed.",
