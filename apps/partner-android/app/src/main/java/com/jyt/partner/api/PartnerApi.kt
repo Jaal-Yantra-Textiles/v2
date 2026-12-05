@@ -4,7 +4,11 @@ import android.content.Context
 import android.util.Log
 import com.jyt.partner.BuildConfig
 import com.jyt.partner.TokenStore
+import com.jyt.partner.models.AddDesignMaterialResponse
+import com.jyt.partner.models.AddMaterialBody
+import com.jyt.partner.models.AddRunMaterialResponse
 import com.jyt.partner.models.AttachMediaBody
+import com.jyt.partner.models.CatalogMaterialListResponse
 import com.jyt.partner.models.BookPickupBody
 import com.jyt.partner.models.BookPickupResponse
 import com.jyt.partner.models.PickupBooking
@@ -519,6 +523,52 @@ class PartnerApi private constructor(
             "partners/production-runs/$runId/profit-share/sales",
             json.encodeToString(RecordSaleBody.serializer(), body),
         )
+
+    // ── Adding materials (catalog or the partner's own shelf) ───────────
+
+    /** Raw materials the partner may use: the catalog plus their own local
+     *  materials (other partners' are hidden by the server). */
+    suspend fun materialCatalog(
+        query: String? = null,
+        limit: Int = 30,
+        offset: Int = 0,
+    ): CatalogMaterialListResponse {
+        var path = "partners/inventory-items/raw-materials?limit=$limit&offset=$offset"
+        if (!query.isNullOrBlank()) path += "&q=${urlEncode(query.trim())}"
+        return get(path)
+    }
+
+    /** Add a material to a run the partner holds. A 400 for a completed or
+     *  cancelled run surfaces as the server's message. */
+    suspend fun addRunMaterial(runId: String, body: AddMaterialBody): AddRunMaterialResponse =
+        postAfterWrite(
+            "partners/production-runs/$runId/materials",
+            json.encodeToString(AddMaterialBody.serializer(), body),
+        ) { AddRunMaterialResponse() }
+
+    /** Add a material to a design the partner OWNS. */
+    suspend fun addDesignMaterial(designId: String, body: AddMaterialBody): AddDesignMaterialResponse =
+        postAfterWrite(
+            "partners/designs/$designId/materials",
+            json.encodeToString(AddMaterialBody.serializer(), body),
+        ) { AddDesignMaterialResponse() }
+
+    /** POST whose write has landed once it returns 2xx: an odd reply decodes
+     *  to [fallback] instead of throwing, so the partner never retries (and
+     *  adds the material twice) over a parse surprise. */
+    private suspend inline fun <reified T> postAfterWrite(path: String, body: String, fallback: () -> T): T {
+        val request = baseRequest(path)
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        val data = execute(request)
+        return try {
+            json.decodeFromString<T>(String(data))
+        } catch (e: kotlinx.serialization.SerializationException) {
+            Log.w("PartnerApi", "add-material reply not decoded: ${e.message?.take(160)}")
+            fallback()
+        } catch (e: IllegalArgumentException) {
+            fallback()
+        }
+    }
 
     // ── Run lifecycle actions ────────────────────────────────────────────
 

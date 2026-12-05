@@ -1610,6 +1610,51 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "Replaces `specifications` and `media` outright when either is passed. Omit a key to leave it untouched.",
     nextSteps: ["get_raw_material"],
   },
+  {
+    name: "list_partner_material_prices",
+    description:
+      "List partner LOCAL materials — what a partner or maker added from their own shelf in the partner app — with the price they gave (`partner_price`). Read. Defaults to status=pending, the approval queue. 🔑 A pending price counts toward NOTHING: `unit_cost` stays empty until decide_partner_material_price approves it.",
+    method: "GET",
+    path: "/admin/inventory-items/raw-materials/partner-prices",
+    queryParams: ["status", "partner_id"],
+    inputSchema: obj({
+      status: {
+        type: "string",
+        enum: ["pending", "approved", "rejected", "all"],
+        description: "Which prices to list. Default pending.",
+      },
+      partner_id: STR("Only this partner's materials."),
+    }),
+    nextSteps: ["decide_partner_material_price", "get_raw_material"],
+  },
+  {
+    name: "decide_partner_material_price",
+    description:
+      "Approve or reject the price a partner gave for one of their local materials. Sensitive: requires confirm:true. " +
+      "approve → the material's unit_cost becomes the partner's price (or `unit_cost` if you pass a corrected figure) and it starts counting toward design cost — and so toward what we may owe. reject → unit_cost is left alone. " +
+      "Only a PENDING price can be decided; change a decided one with update_inventory_raw_material.",
+    method: "POST",
+    path: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/partner-price",
+    pathParams: ["id", "rawMaterialId"],
+    write: true,
+    sensitive: true,
+    // No `tier: "write"`: approving moves design cost and so what we may owe —
+    // a money decision stays at the admin tier (tool-tiers.unit.spec).
+    bodyParams: ["decision", "unit_cost", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id (inventory_item_id from list_partner_material_prices)."),
+        rawMaterialId: STR("Raw material id (raw_material_id from list_partner_material_prices)."),
+        decision: { type: "string", enum: ["approve", "reject"], description: "approve or reject." },
+        unit_cost: { type: "number", description: "Optional: approve this corrected per-unit figure instead of the partner's." },
+        note: STR("Optional reason, kept on the price record."),
+      },
+      ["id", "rawMaterialId", "decision"]
+    ),
+    sideEffects:
+      "approve writes unit_cost + cost_currency on the raw material, which moves the cost of every design using it.",
+    nextSteps: ["list_partner_material_prices"],
+  },
   // ── Inbox (#2377 S3): company email, read by the assistant and turned
   // into records. The first action: a shop's order confirmation becomes
   // inventory items + an inventory order.
