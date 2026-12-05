@@ -10,6 +10,8 @@
  * Body: { carrier?, pickup_stock_location_id?, weight_grams?, dimensions_cm?,
  *         preferred_courier_id?, delivered_quantities? }
  * Success: 200 -> { shipment }
+ * 409:     the order already has an open booking (not cancelled, not yet
+ *          picked up) -> { message, open_booking }
  * Errors:  surfaced from the workflow's clean MedusaError (no pickup configured,
  *          provider missing, …) as a proper 4xx with the actionable message.
  */
@@ -19,6 +21,8 @@ import { z } from "@medusajs/framework/zod";
 import { getPartnerFromAuthContext, assertPartnerOwnsInventoryOrder } from "../../../helpers";
 import { createInventoryOrderShipmentWorkflow } from "../../../../../workflows/inventory_orders/create-inventory-order-shipment";
 import { assertShipmentAllowed } from "../../../../../workflows/inventory_orders/lib/shipment-guard";
+import { findOpenBooking, isManualBookingCarrier, openBookingMessage } from "../../../../../workflows/inventory_orders/lib/manual-carriers";
+import { requestManualInventoryShipment } from "../../../../../workflows/inventory_orders/manual-inventory-shipment";
 
 const bodySchema = z.object({
   carrier: z.string().optional(),
@@ -36,6 +40,13 @@ const bodySchema = z.object({
   pickup_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   // "HH:mm". Delhivery will not book a pickup without one (default 14:00).
   pickup_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).optional(),
+  // Declared value for this parcel (₹). Replaces the order total; at or under
+  // ₹50,000 no e-way bill is needed.
+  declared_value: z.number().positive().optional(),
+  // GST e-way bill number (12 digits); required above ₹50,000 declared.
+  eway_bill: z.string().trim().max(20).optional(),
+  // Manual carriers only: anything the team should know when booking.
+  notes: z.string().trim().max(500).optional(),
 });
 
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
@@ -60,10 +71,52 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY);
   const { data } = await query.graph({
     entity: "inventory_orders",
-    fields: ["id", "status"],
+    fields: [
+      "id",
+      "status",
+      "inventory_shipments.id",
+      "inventory_shipments.carrier",
+      "inventory_shipments.awb",
+      "inventory_shipments.status",
+      "inventory_shipments.created_at",
+    ],
     filters: { id: orderId },
   });
   assertShipmentAllowed((data?.[0] as any)?.status);
+
+  // One open booking at a time: a booking that is not cancelled and not yet
+  // picked up blocks a second one (any carrier).
+  const rawShipments = (data?.[0] as any)?.inventory_shipments;
+  const openBooking = findOpenBooking(
+    !rawShipments ? [] : Array.isArray(rawShipments) ? rawShipments : [rawShipments]
+  );
+  if (openBooking) {
+    return res.status(409).json({ message: openBookingMessage(openBooking), open_booking: openBooking });
+  }
+
+  // India Post (manual): no carrier API. The request waits as
+  // `booking_pending` until the team books it and fills in the AWB + label.
+  if (isManualBookingCarrier(parsed.data.carrier)) {
+    try {
+      const pending = await requestManualInventoryShipment(req.scope, {
+        orderId,
+        carrier: String(parsed.data.carrier),
+        pickupStockLocationId: parsed.data.pickup_stock_location_id,
+        weightGrams: parsed.data.weight_grams,
+        dimensionsCm: parsed.data.dimensions_cm as any,
+        pickupDate: parsed.data.pickup_date,
+        notes: parsed.data.notes,
+        actingEmail: (partner as any)?.admins?.[0]?.email || undefined,
+        partnerId: partner.id,
+      });
+      return res.status(200).json({ shipment: pending });
+    } catch (err: any) {
+      const type = err?.type;
+      if (type === MedusaError.Types.NOT_FOUND) return res.status(404).json({ message: err.message });
+      if (type === MedusaError.Types.NOT_ALLOWED) return res.status(409).json({ message: err.message });
+      return res.status(400).json({ message: err?.message || "Booking request failed" });
+    }
+  }
 
   const { result, errors } = await createInventoryOrderShipmentWorkflow(req.scope).run({
     input: {
@@ -76,10 +129,14 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       deliveredQuantities: parsed.data.delivered_quantities,
       pickupDate: parsed.data.pickup_date,
       pickupTime: parsed.data.pickup_time,
+      declaredValue: parsed.data.declared_value,
+      ewayBill: parsed.data.eway_bill,
       // The email lives on the partner's admin(s), not the partner org row, so
       // pull the first admin's email — else the Shiprocket pickup registers
       // under the generic account email instead of the partner's contact.
       actingEmail: (partner as any)?.admins?.[0]?.email || undefined,
+      actorType: "partner",
+      partnerId: partner.id,
     },
     throwOnError: false,
   });

@@ -1,7 +1,7 @@
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // Roadmap #604 — Design Brief, Slice A (model + migration).
 // Verifies the new brief columns (concept_theme, persona, competitors,

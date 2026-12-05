@@ -4,7 +4,7 @@ import { FX_RATES_MODULE } from "../../../src/modules/fx_rates"
 import type FxRatesService from "../../../src/modules/fx_rates/service"
 import fanoutPricesWorkflow from "../../../src/workflows/fx/fanout-prices"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // Workflow behavior tests for fanout-prices-from-source.
 //

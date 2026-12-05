@@ -2,6 +2,8 @@ import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { Logger } from "@medusajs/types"
 
+import { syncLoanReturnsSafely } from "../lib/material-loans"
+import { syncRunMaterialReservationsSafely } from "../lib/run-material-reservations"
 import { applyCommittedConsumptionJob } from "../api/admin/ops/maintenance-jobs/apply-committed-consumption-job"
 import { CONSUMPTION_LOG_MODULE } from "../modules/consumption_log"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
@@ -48,7 +50,15 @@ export default async function consumptionCommittedApplyToInventoryHandler({
       logger.info(
         `[consumption-apply] ${logIds.length} committed log(s): ${result.summary}`
       )
-      await noteOnRuns(container, logger, logIds, result)
+      const runIds = await noteOnRuns(container, logger, logIds, result)
+      // Material that just came off stock is no longer "set aside": release
+      // the run's hold on it, or the same scarves count twice (once gone,
+      // once reserved) and the shelf reads emptier than it is.
+      for (const runId of runIds) {
+        await syncRunMaterialReservationsSafely(container, runId, "consumption-applied")
+        // Use can land after the completion event; resize the return draft.
+        await syncLoanReturnsSafely(container, runId, "consumption-applied")
+      }
     } catch (e: any) {
       logger.error(
         `[consumption-apply] failed for logs ${logIds.join(", ")}: ${e?.message ?? e}`
@@ -65,7 +75,7 @@ async function noteOnRuns(
   logger: Logger,
   logIds: string[],
   result: { summary: string; changes?: Array<Record<string, any>> }
-) {
+): Promise<string[]> {
   const logService: any = container.resolve(CONSUMPTION_LOG_MODULE)
   const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
 
@@ -108,6 +118,7 @@ async function noteOnRuns(
       )
     }
   }
+  return runIds
 }
 
 export const config: SubscriberConfig = {

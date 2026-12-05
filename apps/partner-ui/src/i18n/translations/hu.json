@@ -3190,6 +3190,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Bolt",
+      "capabilities": "Képességek és árak",
       "regions": "Régiók",
       "locationsShipping": "Helyek és szállítás",
       "salesChannels": "Értékesítési csatornák",
@@ -4132,7 +4133,7 @@
         "inHouse": "Házon belül (Ön készíti)",
         "outsourced": "Kiszervezve (átadás alpartnernek)",
         "executionHint": "A házon belüli opció Önnél tartja a munkát; a kiszervezett rögzíti a beszállítót a költségkövetéshez.",
-        "subPartnerId": "Alpartner ID",
+        "subPartnerId": "Ki készíti el",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "A partner, akinek ezt a gyártást átadja.",
         "createOrder": "Tervezési rendelés létrehozása",

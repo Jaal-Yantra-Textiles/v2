@@ -124,6 +124,21 @@ const GoodsTransfer = model.define("goods_transfer", {
   inventory_posted_at: model.dateTime().nullable(),
 
   notes: model.text().nullable(),
+
+  /**
+   * MATERIAL ON LOAN to a run: material we own, sent to another location to be
+   * used by THIS run, with whatever is left coming back (#2111 round trip).
+   *
+   * 🔴 Its own column, never `production_run_id`. That column is the
+   * discriminator for run OUTPUT (`classifyTransfer`): setting it on a
+   * material row makes the row ambiguous and holds it behind an approval.
+   */
+  for_production_run_id: model.text().nullable(),
+  /** The leftover goes back to `from_location_id` when the run is done. */
+  return_to_origin: model.boolean().default(false),
+  /** On a RETURN hop: the loan it brings back. */
+  returns_transfer_id: model.text().nullable(),
+
   metadata: model.json().nullable(),
 });
 

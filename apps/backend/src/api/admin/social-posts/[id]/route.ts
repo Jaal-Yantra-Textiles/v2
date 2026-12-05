@@ -143,8 +143,9 @@ export const POST = async (req: MedusaRequest<UpdateSocialPost>, res: MedusaResp
 };
 
 export const DELETE = async (req: MedusaRequest, res: MedusaResponse) => {
+  const reason = typeof req.query?.reason === "string" ? req.query.reason : null;
   await deleteSocialPostWorkflow(req.scope).run({
-    input: { id: req.params.id },
+    input: { id: req.params.id, reason },
   });
   res.status(200).json({
     id: req.params.id,

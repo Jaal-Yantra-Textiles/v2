@@ -81,6 +81,9 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       reference_media: referenceMedia,
       spec_version: inquiry.spec_version ?? null,
       status: inquiry.status,
+      // #2753 S2c — an estimate request carries the ask as facets, no questions.
+      kind: inquiry.kind ?? "questions",
+      facets: inquiry.facets ?? null,
       created_at: inquiry.created_at,
       closed_at: inquiry.closed_at ?? null,
     },
@@ -93,6 +96,13 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       indicative_price: response.indicative_price ?? null,
       currency_code: response.currency_code ?? null,
       notes: response.notes ?? null,
+      // #2753 S2c — the estimate, and what the maker's rate card pre-filled.
+      quantity: response.quantity ?? null,
+      unit: response.unit ?? null,
+      unit_price: response.unit_price == null ? null : Number(response.unit_price),
+      setup_fee: response.setup_fee == null ? null : Number(response.setup_fee),
+      firm_until: response.firm_until ?? null,
+      prefill: response.prefill ?? null,
       channel: response.channel,
       invited_at: response.invited_at ?? null,
       submitted_at: response.submitted_at ?? null,

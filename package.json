@@ -31,7 +31,7 @@
     "test:unit": "pnpm --filter @jyt/backend test:unit",
     "analytics:build": "turbo run build --filter=@jyt/analytics",
     "partner-ui:dev": "pnpm --filter @jyt/partner-ui dev",
-    "partner-ui:build": "pnpm --filter @jyt/partner-ui build:preview",
+    "partner-ui:build": "NODE_OPTIONS=--max-old-space-size=4096 pnpm --filter @jyt/partner-ui build:preview",
     "storefront:dev": "pnpm --filter @jyt/storefront dev",
     "storefront-starter:dev": "pnpm --filter @jyt/storefront-starter dev",
     "storefront-mobile:dev": "cd apps/storefront-mobile && pnpm start",

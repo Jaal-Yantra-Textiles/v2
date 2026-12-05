@@ -5,6 +5,7 @@ import DesignColor from "./models/design_color";
 import DesignSizeSet from "./models/design_size_set";
 import DesignComponent from "./models/design_component";
 import DesignMoodboard from "./models/design_moodboard";
+import DesignNotice from "./models/design_notice"
 
 class DesignService extends MedusaService({
   Design,
@@ -13,6 +14,7 @@ class DesignService extends MedusaService({
   DesignSizeSet,
   DesignComponent,
   DesignMoodboard,
+  DesignNotice,
 }) {
   constructor() {
     super(...arguments)

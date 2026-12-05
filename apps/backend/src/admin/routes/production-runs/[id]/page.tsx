@@ -35,6 +35,7 @@ import { TwoColumnPageSkeleton } from "../../../components/table/skeleton"
 import { ProductionRunChildrenSection } from "../../../components/production-runs/production-run-children-section"
 import { ProductionRunActivityTimeline } from "../../../components/production-runs/production-run-activity-timeline"
 import { GoodsTransferSection } from "../../../components/production-runs/goods-transfer-section"
+import { MaterialLoanSection } from "../../../components/production-runs/material-loan-section"
 import { ProfitShareSection } from "../../../components/production-runs/profit-share-section"
 import { RunPartnerTasksSection } from "../../../components/production-runs/run-partner-tasks-section"
 import { EntityGraph } from "../../../components/graph/entity-graph"
@@ -802,6 +803,16 @@ const ProductionRunDetailPage = () => {
         {!isParent && (
           <Container className="divide-y p-0">
             <GoodsTransferSection runId={id} />
+          </Container>
+        )}
+
+        {/*
+          #2719 — material ON LOAN to this run: its inputs coming in (and the
+          leftover going home), beside its output moving on above.
+        */}
+        {!isParent && (
+          <Container className="divide-y p-0">
+            <MaterialLoanSection runId={id} />
           </Container>
         )}
 

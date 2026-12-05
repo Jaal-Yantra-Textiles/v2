@@ -30,6 +30,8 @@ import {
   usePartnerLayoutConfiguration,
 } from "../../hooks/api/layout-preferences"
 import { LayoutCustomizer } from "../../components/layout/main-layout/layout-customizer"
+import { HomeActionCards } from "./components/home-action-cards"
+import { HomeAssistantPanel, useHomeAssistantOpen } from "./components/home-assistant-panel"
 
 // ─── Main ────────────────────────────────────────────────────────────────────
 
@@ -113,6 +115,7 @@ export const Home = () => {
   const { personal_configuration } = usePartnerLayoutConfiguration(HOME_ZONE)
   const homeWidgets = personal_configuration?.configuration?.widgets ?? {}
   const [editLayout, setEditLayout] = useState(false)
+  const [assistantOpen, setAssistantOpen] = useHomeAssistantOpen()
 
   const sections = useMemo(
     () => [
@@ -178,27 +181,37 @@ export const Home = () => {
   }, [sections, homeWidgets])
 
   return (
-    <div className="flex flex-col gap-y-3">
+    <div className="flex items-start gap-x-4">
+    <div className="flex min-w-0 flex-1 flex-col gap-y-3">
+      {/* The big "what do you want to do" cards, then everything else. */}
+      <div className="pt-4">
+        <HomeActionCards name={store?.name || partner?.name} hasStore={hasStore} />
+      </div>
+
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <Heading>{t("partner.home.dashboard")}</Heading>
-          <Text size="small" className="text-ui-fg-subtle">
-            {store?.name
-              ? store.name
-              : partner?.name
-                ? partner.name
-                : t("partner.home.welcome")}
-          </Text>
+      <div className="flex items-center justify-between pt-4">
+        <Heading level="h2">{t("partner.home.dashboard")}</Heading>
+        <div className="flex items-center gap-x-2">
+          {!assistantOpen && (
+            <Button
+              size="small"
+              variant="secondary"
+              className="hidden xl:inline-flex"
+              onClick={() => setAssistantOpen(true)}
+            >
+              <Sparkles className="mr-1" />
+              Assistant
+            </Button>
+          )}
+          <Button
+            size="small"
+            variant="secondary"
+            onClick={() => setEditLayout((v) => !v)}
+          >
+            <Adjustments className="mr-1" />
+            {t("partner.home.customizeDashboard")}
+          </Button>
         </div>
-        <Button
-          size="small"
-          variant="secondary"
-          onClick={() => setEditLayout((v) => !v)}
-        >
-          <Adjustments className="mr-1" />
-          {t("partner.home.customizeDashboard")}
-        </Button>
       </div>
 
       {/* What's new — dashboard changelog carousel (#342) */}
@@ -226,6 +239,8 @@ export const Home = () => {
 
       <Outlet context={{ onOnboardingClose: () => setStatusKey((k) => k + 1) }} />
     </div>
+    {assistantOpen && <HomeAssistantPanel onClose={() => setAssistantOpen(false)} />}
+    </div>
   )
 }
 
@@ -233,7 +248,7 @@ export const Home = () => {
 
 const GettingStartedCard = ({
   partnerId,
-  partner,
+  partner: _partner,
   verified,
   onboardingDone,
   hasStore,
@@ -450,7 +465,7 @@ const ChecklistItem = ({
 
 const QuickSettingsCard = ({
   hasStore,
-  storeId,
+  storeId: _storeId,
 }: {
   hasStore: boolean
   storeId?: string

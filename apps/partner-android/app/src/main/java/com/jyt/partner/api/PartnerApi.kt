@@ -4,7 +4,11 @@ import android.content.Context
 import android.util.Log
 import com.jyt.partner.BuildConfig
 import com.jyt.partner.TokenStore
+import com.jyt.partner.models.AddDesignMaterialResponse
+import com.jyt.partner.models.AddMaterialBody
+import com.jyt.partner.models.AddRunMaterialResponse
 import com.jyt.partner.models.AttachMediaBody
+import com.jyt.partner.models.CatalogMaterialListResponse
 import com.jyt.partner.models.BookPickupBody
 import com.jyt.partner.models.BookPickupResponse
 import com.jyt.partner.models.PickupBooking
@@ -21,6 +25,7 @@ import com.jyt.partner.models.CompleteInventoryOrderBody
 import com.jyt.partner.models.CreateShipmentBody
 import com.jyt.partner.models.CreateShipmentResponse
 import com.jyt.partner.models.CreatedShipment
+import com.jyt.partner.models.ShipmentCarriersResponse
 import com.jyt.partner.models.DesignDetail
 import com.jyt.partner.models.DesignDetailResponse
 import com.jyt.partner.models.IncomingDeliveriesResponse
@@ -32,6 +37,14 @@ import com.jyt.partner.models.PartnerInventoryOrder
 import com.jyt.partner.models.PartnerInventoryOrderDetailResponse
 import com.jyt.partner.models.PartnerInventoryOrderListResponse
 import com.jyt.partner.models.PartnerMe
+import com.jyt.partner.models.CreatePartnerBody
+import com.jyt.partner.models.CreateStoreBody
+import com.jyt.partner.models.EssentialsBody
+import com.jyt.partner.models.PartnerDetails
+import com.jyt.partner.models.PartnerDetailsResponse
+import com.jyt.partner.models.PartnerStoresResponse
+import com.jyt.partner.models.VerificationRequestBody
+import com.jyt.partner.models.WorkspaceChoice
 import com.jyt.partner.models.PartnerOrder
 import com.jyt.partner.models.PartnerOrderDetailResponse
 import com.jyt.partner.models.PartnerOrderListResponse
@@ -86,6 +99,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.serializer
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import com.jyt.partner.models.ProposeOrderLinesBody
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.concurrent.TimeUnit
@@ -210,6 +224,141 @@ class PartnerApi private constructor(
     }
 
     suspend fun me(): PartnerMe = get("partners/me")
+
+    // ── Sign-up + onboarding (#2717) ────────────────────────────────────
+
+    /** What a new account needs next: verify the email, or it is signed in. */
+    data class SignUpOutcome(val verificationRequired: Boolean)
+
+    /**
+     * Create a partner account — partner-ui's useRegisterPartner, in order:
+     * 1. POST /auth/partner/emailpass/register (the login identity)
+     * 2. POST /auth/partner/emailpass for a token with no partner yet
+     * 3. POST /partners with that token (handle derived server-side)
+     * 4. email verification on → request the code; else log in for real.
+     * The interim token is never stored: it carries no partner.
+     */
+    suspend fun signUp(
+        email: String,
+        password: String,
+        businessName: String,
+        firstName: String?,
+        lastName: String?,
+    ): SignUpOutcome {
+        val creds = json.encodeToString(LoginBody.serializer(), LoginBody(email, password))
+        try {
+            postObjectWith(null, "auth/partner/emailpass/register", creds)
+        } catch (e: PartnerException.Http) {
+            // A retry after a half-finished sign-up: the login exists already.
+            // Carry on — the login below checks the password.
+            if (!e.serverMessage.contains("already exists", ignoreCase = true)) throw e
+        }
+
+        val login = postObjectWith(null, "auth/partner/emailpass", creds)
+        val interim = login["token"] as? String ?: login["access_token"] as? String
+            ?: throw PartnerException.InvalidResponse
+        val verificationRequired = login["verification_required"] as? Boolean == true
+
+        try {
+            postObjectWith(
+                interim,
+                "partners",
+                json.encodeToString(
+                    CreatePartnerBody.serializer(),
+                    CreatePartnerBody(
+                        name = businessName,
+                        admin = CreatePartnerBody.Admin(email, firstName, lastName),
+                    ),
+                ),
+            )
+        } catch (e: PartnerException.Http) {
+            // This login already has a partner (an earlier attempt got this far).
+            if (!e.serverMessage.contains("already authenticated as a partner", ignoreCase = true)) throw e
+        }
+
+        if (verificationRequired) {
+            // Non-fatal: the "check your email" screen has a resend.
+            runCatching { requestVerification(interim, email) }
+            return SignUpOutcome(verificationRequired = true)
+        }
+        // No verification gate: the next login's token carries the partner.
+        login(email, password)
+        return SignUpOutcome(verificationRequired = false)
+    }
+
+    /** Resend the verification email: log in for a fresh interim token
+     *  (the login itself answers verification_required), then ask for a code.
+     *  Returns false when the email is already verified. */
+    suspend fun resendVerification(email: String, password: String): Boolean {
+        val creds = json.encodeToString(LoginBody.serializer(), LoginBody(email, password))
+        val login = postObjectWith(null, "auth/partner/emailpass", creds)
+        if (login["verification_required"] as? Boolean != true) return false
+        val interim = login["token"] as? String ?: throw PartnerException.InvalidResponse
+        requestVerification(interim, email)
+        return true
+    }
+
+    private suspend fun requestVerification(token: String, email: String) {
+        postObjectWith(
+            token,
+            "auth/verification/request",
+            json.encodeToString(VerificationRequestBody.serializer(), VerificationRequestBody(email)),
+        )
+    }
+
+    suspend fun partnerDetails(): PartnerDetails =
+        get<PartnerDetailsResponse>("partners/details").partner
+
+    suspend fun partnerStores(): List<PartnerStoresResponse.StoreSummary> =
+        get<PartnerStoresResponse>("partners/stores").stores
+
+    /** The essentials step: who you are + your business name, and the flag
+     *  that ends onboarding. Metadata merges server-side. */
+    suspend fun saveEssentials(choice: WorkspaceChoice, businessName: String) {
+        val body = EssentialsBody(
+            workspaceType = choice.value,
+            name = businessName,
+            metadata = mapOf(
+                "business_name" to JsonPrimitive(businessName),
+                "onboarding_essentials_done" to JsonPrimitive(true),
+            ),
+        )
+        val request = baseRequest("partners/update")
+            .put(
+                json.encodeToString(EssentialsBody.serializer(), body)
+                    .toRequestBody("application/json".toMediaType())
+            ).build()
+        execute(request)
+    }
+
+    suspend fun createStore(body: CreateStoreBody) {
+        post("partners/stores", json.encodeToString(CreateStoreBody.serializer(), body))
+    }
+
+    /** POST with an explicit token (or none) instead of the stored session —
+     *  sign-up's interim token must never become the session, and a 401
+     *  here is an answer, not an expired session. */
+    private suspend fun postObjectWith(
+        token: String?,
+        path: String,
+        body: String,
+    ): Map<String, Any?> {
+        val builder = Request.Builder().url(url(path))
+            .post(body.toRequestBody("application/json".toMediaType()))
+        token?.let { builder.header("Authorization", "Bearer $it") }
+        val data = execute(builder.build(), retryOn401 = false)
+        val obj = runCatching { Json.parseToJsonElement(String(data)) }.getOrNull() as? JsonObject
+            ?: return emptyMap()
+        return obj.mapValues { (_, v) ->
+            (v as? JsonPrimitive)?.let { p ->
+                when {
+                    p.isString -> p.content
+                    p.booleanOrNull != null -> p.booleanOrNull
+                    else -> null
+                }
+            }
+        }
+    }
 
     // ── Session refresh ─────────────────────────────────────────────────
 
@@ -375,6 +524,52 @@ class PartnerApi private constructor(
             json.encodeToString(RecordSaleBody.serializer(), body),
         )
 
+    // ── Adding materials (catalog or the partner's own shelf) ───────────
+
+    /** Raw materials the partner may use: the catalog plus their own local
+     *  materials (other partners' are hidden by the server). */
+    suspend fun materialCatalog(
+        query: String? = null,
+        limit: Int = 30,
+        offset: Int = 0,
+    ): CatalogMaterialListResponse {
+        var path = "partners/inventory-items/raw-materials?limit=$limit&offset=$offset"
+        if (!query.isNullOrBlank()) path += "&q=${urlEncode(query.trim())}"
+        return get(path)
+    }
+
+    /** Add a material to a run the partner holds. A 400 for a completed or
+     *  cancelled run surfaces as the server's message. */
+    suspend fun addRunMaterial(runId: String, body: AddMaterialBody): AddRunMaterialResponse =
+        postAfterWrite(
+            "partners/production-runs/$runId/materials",
+            json.encodeToString(AddMaterialBody.serializer(), body),
+        ) { AddRunMaterialResponse() }
+
+    /** Add a material to a design the partner OWNS. */
+    suspend fun addDesignMaterial(designId: String, body: AddMaterialBody): AddDesignMaterialResponse =
+        postAfterWrite(
+            "partners/designs/$designId/materials",
+            json.encodeToString(AddMaterialBody.serializer(), body),
+        ) { AddDesignMaterialResponse() }
+
+    /** POST whose write has landed once it returns 2xx: an odd reply decodes
+     *  to [fallback] instead of throwing, so the partner never retries (and
+     *  adds the material twice) over a parse surprise. */
+    private suspend inline fun <reified T> postAfterWrite(path: String, body: String, fallback: () -> T): T {
+        val request = baseRequest(path)
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        val data = execute(request)
+        return try {
+            json.decodeFromString<T>(String(data))
+        } catch (e: kotlinx.serialization.SerializationException) {
+            Log.w("PartnerApi", "add-material reply not decoded: ${e.message?.take(160)}")
+            fallback()
+        } catch (e: IllegalArgumentException) {
+            fallback()
+        }
+    }
+
     // ── Run lifecycle actions ────────────────────────────────────────────
 
     suspend fun acceptRun(id: String) {
@@ -527,6 +722,37 @@ class PartnerApi private constructor(
     suspend fun inventoryOrderCharges(id: String): InventoryOrderChargesResponse =
         get("partners/inventory-orders/$id/charges")
 
+    /** #1752/#2659 — PROPOSE the order's lines: edit quantities/prices,
+     *  remove a line, add an item the order doesn't list, attach photos.
+     *  Staged only; an admin approves before anything changes. */
+    suspend fun proposeInventoryOrderLines(id: String, body: ProposeOrderLinesBody) {
+        val request = baseRequest("partners/inventory-orders/$id/order-lines")
+            .put(
+                json.encodeToString(ProposeOrderLinesBody.serializer(), body)
+                    .toRequestBody("application/json".toMediaType())
+            ).build()
+        execute(request)
+    }
+
+    /** #2659 — upload photos to storage (`POST /partners/uploads`, multipart
+     *  `files`) and get their public URLs back. */
+    suspend fun uploadPartnerFiles(parts: List<MediaPart>): List<UploadFile> {
+        val boundary = "JYTPartnerBoundary-${java.util.UUID.randomUUID()}"
+        var payload = ByteArray(0)
+        for (part in parts) {
+            payload += "--$boundary\r\n".toByteArray()
+            payload += "Content-Disposition: form-data; name=\"files\"; filename=\"${part.filename}\"\r\n".toByteArray()
+            payload += "Content-Type: ${part.mimeType}\r\n\r\n".toByteArray()
+            payload += part.bytes
+            payload += "\r\n".toByteArray()
+        }
+        payload += "--$boundary--\r\n".toByteArray()
+        val request = baseRequest("partners/uploads")
+            .post(payload.toRequestBody("multipart/form-data; boundary=$boundary".toMediaType()))
+            .build()
+        return decodeBody<UploadFilesResponse>(execute(request)).files
+    }
+
     /** Pending → Processing — the partner acknowledges the commission. */
     suspend fun startInventoryOrder(id: String) {
         post("partners/inventory-orders/$id/start")
@@ -565,7 +791,14 @@ class PartnerApi private constructor(
         return get(path)
     }
 
-    /** Book the carrier shipment (AWB + label, pickup on the given date). */
+    /** The carriers this order can ship with, and what each supports
+     *  (live rates, pickup, or booked by our team). */
+    suspend fun inventoryOrderShipmentCarriers(orderId: String): ShipmentCarriersResponse =
+        get("partners/inventory-orders/$orderId/shipment-carriers")
+
+    /** Book the carrier shipment (AWB + label, pickup on the given date). For
+     *  a manual carrier (India Post) nothing is booked: the row comes back
+     *  `booking_pending` with no AWB, and a second open request is a 409. */
     suspend fun createInventoryOrderShipment(
         orderId: String,
         body: CreateShipmentBody,
@@ -716,13 +949,20 @@ class PartnerApi private constructor(
      * reports 0..100 across all parts. The S3 PUTs carry no auth header —
      * the URL's signature is the credential.
      */
-    suspend fun uploadToSharedFolder(
-        folderId: String,
-        file: FolderUploadInput,
-        onProgress: (Int) -> Unit = {},
-    ): SharedFolderMediaFile? {
-        onProgress(0)
+    /**
+     * Steps 1–5 of the folder upload on their own: initiate → presigned part
+     * URLs → PUT the parts straight to storage → complete. Returns the file's
+     * public URL. The bytes never pass through our API (or Cloudflare's
+     * 100 MB proxy cap in front of it) — only the small JSON calls do.
+     */
+    suspend fun uploadToStorage(file: FolderUploadInput, onProgress: (Int) -> Unit = {}): String =
+        uploadToStorageSession(file, onProgress).s3.location
 
+    private suspend fun uploadToStorageSession(
+        file: FolderUploadInput,
+        onProgress: (Int) -> Unit,
+    ): CompleteUploadResponse {
+        onProgress(0)
         // 1. Initiate the multipart session.
         val init = postDecoding<InitiateUploadResponse>(
             "partners/medias/uploads/initiate",
@@ -759,7 +999,7 @@ class PartnerApi private constructor(
         }
 
         // 5. Complete the multipart session.
-        val complete = postDecoding<CompleteUploadResponse>(
+        return postDecoding<CompleteUploadResponse>(
             "partners/medias/uploads/complete",
             json.encodeToString(
                 CompleteUploadBody.serializer(),
@@ -773,6 +1013,14 @@ class PartnerApi private constructor(
                 ),
             ),
         )
+    }
+
+    suspend fun uploadToSharedFolder(
+        folderId: String,
+        file: FolderUploadInput,
+        onProgress: (Int) -> Unit = {},
+    ): SharedFolderMediaFile? {
+        val complete = uploadToStorageSession(file, onProgress)
 
         // 6. Register the file against the folder.
         val registered = postDecoding<RegisterFolderUploadResponse>(
@@ -863,6 +1111,171 @@ class PartnerApi private constructor(
         execute(request)
     }
 
+    // ── Assistant (chat) ────────────────────────────────────────────────
+    // The partner web assistant's endpoints, all registered with
+    // authenticate("partner", ["session", "bearer"]) in the backend's
+    // middlewares.ts. Wire format and approval flow: assistant/AssistantProtocol.
+
+    /** Long enough for a slow model's first token or a slow approved tool
+     *  (a courier booking); the chat stream also gets a keep-alive every 15 s. */
+    private val streamClient: OkHttpClient by lazy {
+        client.newBuilder().readTimeout(120, TimeUnit.SECONDS).build()
+    }
+
+    /**
+     * Opens POST /partners/assistant/chat and returns the live 2xx response;
+     * the caller reads it with UiMessageStream.read and closes it. [onCall]
+     * gets each OkHttp call as it starts so the caller can cancel it (Stop,
+     * leaving the screen). A 401 is handled exactly like [execute]: refresh
+     * once, retry once, otherwise [sessionExpired] fires.
+     */
+    suspend fun openAssistantChat(body: String, onCall: (okhttp3.Call) -> Unit): okhttp3.Response {
+        val request = baseRequest("partners/assistant/chat")
+            .header("Accept", "text/event-stream")
+            .post(body.toRequestBody("application/json".toMediaType()))
+            .build()
+        val first = openStreaming(request, onCall)
+        if (first.isSuccessful) return first
+        val status = first.code
+        val text = first.use { it.body?.string().orEmpty() }
+
+        val sentToken = request.header("Authorization")?.removePrefix("Bearer ")
+        if (status != 401 || sentToken.isNullOrBlank()) throw httpError(status, text)
+        val token = when (val recovery = recoverFrom401(sentToken)) {
+            is Recovery.Retry -> recovery.token
+            Recovery.Expired -> {
+                _sessionExpired.tryEmit(Unit)
+                throw PartnerException.SessionExpired
+            }
+            Recovery.Unavailable -> throw httpError(status, text)
+        }
+        val retry = openStreaming(
+            request.newBuilder().header("Authorization", "Bearer $token").build(),
+            onCall,
+        )
+        if (retry.isSuccessful) return retry
+        val retryStatus = retry.code
+        val retryText = retry.use { it.body?.string().orEmpty() }
+        if (retryStatus == 401) {
+            _sessionExpired.tryEmit(Unit)
+            throw PartnerException.SessionExpired
+        }
+        throw httpError(retryStatus, retryText)
+    }
+
+    private suspend fun openStreaming(request: Request, onCall: (okhttp3.Call) -> Unit): okhttp3.Response =
+        withContext(Dispatchers.IO) {
+            val call = streamClient.newCall(request)
+            onCall(call)
+            call.execute()
+        }
+
+    /**
+     * Run an APPROVED sensitive tool: POST /partners/mcp, JSON-RPC
+     * `tools/call` with the model's exact arguments plus `confirm: true` —
+     * the same single sanctioned path partner web uses. Returns the tool's
+     * own result object (`{ok, tool, data?, error?, …}`).
+     */
+    suspend fun runAssistantTool(name: String, args: JsonObject?): JsonObject {
+        val request = baseRequest("partners/mcp")
+            .header("Accept", "application/json, text/event-stream")
+            .post(
+                com.jyt.partner.assistant.AssistantProtocol.mcpToolCallBody(name, args)
+                    .toRequestBody("application/json".toMediaType())
+            ).build()
+        // A 401 is refreshed and retried like any call (nothing ran on a 401);
+        // any other failure is thrown, never re-sent — the tool may have run.
+        val bytes = execute(request, http = streamClient)
+        return com.jyt.partner.assistant.AssistantProtocol.parseMcpResult(String(bytes))
+    }
+
+    /** Photos for the next chat turn → the partner's assistant media folder
+     *  (POST /partners/assistant/attachments, multipart `files` +
+     *  `conversation_id` = the thread key, as the web sends). */
+    suspend fun uploadAssistantAttachments(
+        parts: List<MediaPart>,
+        threadKey: String,
+    ): List<com.jyt.partner.assistant.AssistantAttachment> {
+        val form = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+        for (part in parts) {
+            form.addFormDataPart("files", part.filename, part.bytes.toRequestBody(part.mimeType.toMediaType()))
+        }
+        form.addFormDataPart("conversation_id", threadKey)
+        val request = baseRequest("partners/assistant/attachments").post(form.build()).build()
+        val obj = runCatching { Json.parseToJsonElement(String(execute(request))).jsonObject }
+            .getOrNull() ?: throw PartnerException.InvalidResponse
+        val list = (obj["attachments"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+            .mapNotNull { com.jyt.partner.assistant.AssistantAttachment.fromUploadJson(it) }
+        if (list.isEmpty()) throw PartnerException.Http(500, "Upload succeeded but returned no file")
+        return list
+    }
+
+    suspend fun assistantConversations(): List<com.jyt.partner.assistant.ConversationSummary> {
+        val obj = jsonObjectOf(execute(baseRequest("partners/assistant/conversations").get().build()))
+        return (obj["conversations"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { row ->
+            val o = row as? JsonObject ?: return@mapNotNull null
+            val id = o.stringOrNull("id") ?: return@mapNotNull null
+            com.jyt.partner.assistant.ConversationSummary(
+                id = id,
+                title = o.stringOrNull("title") ?: "New chat",
+                updatedAt = o.stringOrNull("updated_at"),
+            )
+        }
+    }
+
+    suspend fun assistantConversation(id: String): com.jyt.partner.assistant.StoredConversation {
+        val obj = jsonObjectOf(execute(baseRequest("partners/assistant/conversations/$id").get().build()))
+        val conv = obj["conversation"] as? JsonObject ?: throw PartnerException.InvalidResponse
+        var n = 0
+        val messages = (conv["messages"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull {
+            com.jyt.partner.assistant.ChatMessage.fromJson(it) { "stored-${n++}" }
+        }
+        return com.jyt.partner.assistant.StoredConversation(
+            id = conv.stringOrNull("id") ?: id,
+            title = conv.stringOrNull("title") ?: "New chat",
+            messages = messages,
+            threadKey = (conv["metadata"] as? JsonObject)?.stringOrNull("thread_key"),
+        )
+    }
+
+    /** Create-on-first-turn, carrying the thread key so a reopened chat
+     *  still finds the photos shared in it. Returns the new id. */
+    suspend fun createAssistantConversation(
+        title: String,
+        messages: List<com.jyt.partner.assistant.ChatMessage>,
+        threadKey: String,
+    ): String {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("title", JsonPrimitive(title))
+            put("messages", kotlinx.serialization.json.JsonArray(messages.map { it.toJson() }))
+            put("metadata", kotlinx.serialization.json.buildJsonObject { put("thread_key", JsonPrimitive(threadKey)) })
+        }.toString()
+        val request = baseRequest("partners/assistant/conversations")
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        val conv = jsonObjectOf(execute(request))["conversation"] as? JsonObject
+        return conv?.stringOrNull("id") ?: throw PartnerException.InvalidResponse
+    }
+
+    suspend fun updateAssistantConversation(id: String, messages: List<com.jyt.partner.assistant.ChatMessage>) {
+        val body = kotlinx.serialization.json.buildJsonObject {
+            put("messages", kotlinx.serialization.json.JsonArray(messages.map { it.toJson() }))
+        }.toString()
+        val request = baseRequest("partners/assistant/conversations/$id")
+            .patch(body.toRequestBody("application/json".toMediaType())).build()
+        execute(request)
+    }
+
+    suspend fun deleteAssistantConversation(id: String) {
+        execute(baseRequest("partners/assistant/conversations/$id").delete().build())
+    }
+
+    private fun jsonObjectOf(data: ByteArray): JsonObject =
+        runCatching { Json.parseToJsonElement(String(data)).jsonObject }.getOrNull()
+            ?: throw PartnerException.InvalidResponse
+
+    private fun JsonObject.stringOrNull(key: String): String? =
+        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+
     // ── Plumbing ────────────────────────────────────────────────────────
 
     /** Build a request URL from "path" or "path?query" against the
@@ -894,9 +1307,9 @@ class PartnerApi private constructor(
     }
 
     /** One round trip — status and body, no error mapping. */
-    private suspend fun send(request: Request): Pair<Int, ByteArray> =
+    private suspend fun send(request: Request, http: OkHttpClient = client): Pair<Int, ByteArray> =
         withContext(Dispatchers.IO) {
-            client.newCall(request).execute().use { response ->
+            http.newCall(request).execute().use { response ->
                 response.code to (response.body?.bytes() ?: ByteArray(0))
             }
         }
@@ -908,8 +1321,12 @@ class PartnerApi private constructor(
      * The login endpoints pass [retryOn401] = false: a 401 there is a wrong
      * password, not an expired session.
      */
-    private suspend fun execute(request: Request, retryOn401: Boolean = true): ByteArray {
-        val (status, data) = send(request)
+    private suspend fun execute(
+        request: Request,
+        retryOn401: Boolean = true,
+        http: OkHttpClient = client,
+    ): ByteArray {
+        val (status, data) = send(request, http)
         if (status in 200..299) return data
 
         val sentToken = request.header("Authorization")?.removePrefix("Bearer ")
@@ -927,7 +1344,8 @@ class PartnerApi private constructor(
         }
 
         val (retryStatus, retryData) = send(
-            request.newBuilder().header("Authorization", "Bearer $token").build()
+            request.newBuilder().header("Authorization", "Bearer $token").build(),
+            http,
         )
         if (retryStatus in 200..299) return retryData
         if (retryStatus == 401) {

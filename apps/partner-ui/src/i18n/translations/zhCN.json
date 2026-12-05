@@ -3187,6 +3187,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "店铺",
+      "capabilities": "工艺能力与报价",
       "regions": "地区",
       "locationsShipping": "仓库与配送",
       "salesChannels": "销售渠道",
@@ -4129,7 +4130,7 @@
         "inHouse": "内部制作 (由您制作)",
         "outsourced": "外包 (交给分包商)",
         "executionHint": "内部制作将工作保留在您这里；外包则记录供应商以进行成本跟踪。",
-        "subPartnerId": "分包商 ID",
+        "subPartnerId": "由谁制作",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "您将此生产任务交给的合作伙伴。",
         "createOrder": "创建设计订单",

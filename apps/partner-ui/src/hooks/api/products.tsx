@@ -34,6 +34,8 @@ export type ArtisanProductDetail = {
   lead_time_label?: string | null
   min_order_quantity?: number | null
   maker_story?: string | null
+  /** #2732: process / workshop photos. */
+  production_photos?: string[] | null
 } | null
 
 export const useCreateProductOption = (
@@ -49,12 +51,12 @@ export const useCreateProductOption = (
         `/partners/stores/${storeId}/products/${productId}/options`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: optionsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: productsQueryKeys.detail(productId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -74,7 +76,7 @@ export const useUpdateProductOption = (
         `/partners/stores/${storeId}/products/${productId}/options/${optionId}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: optionsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: optionsQueryKeys.detail(optionId),
@@ -83,7 +85,7 @@ export const useUpdateProductOption = (
         queryKey: productsQueryKeys.detail(productId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -103,7 +105,7 @@ export const useDeleteProductOption = (
         `/partners/stores/${storeId}/products/${productId}/options/${optionId}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: optionsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: optionsQueryKeys.detail(optionId),
@@ -112,7 +114,7 @@ export const useDeleteProductOption = (
         queryKey: productsQueryKeys.detail(productId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -193,12 +195,12 @@ export const useCreateProductVariant = (
         `/partners/stores/${storeId}/products/${productId}/variants`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: variantsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: productsQueryKeys.detail(productId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -218,7 +220,7 @@ export const useUpdateProductVariant = (
         `/partners/stores/${storeId}/products/${productId}/variants/${variantId}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: variantsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: variantsQueryKeys.detail(variantId),
@@ -227,7 +229,7 @@ export const useUpdateProductVariant = (
         queryKey: productsQueryKeys.detail(productId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -264,14 +266,14 @@ export const useUpdateProductVariantsBatch = (
         `/partners/stores/${storeId}/products/${productId}/variants/batch?fields=id`,
         { method: "POST", body: { update: payload } }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: variantsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: variantsQueryKeys.details() })
       queryClient.invalidateQueries({
         queryKey: productsQueryKeys.detail(productId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -294,14 +296,14 @@ export const useProductVariantsInventoryItemsBatch = (
         `/partners/stores/${storeId}/products/${productId}/variants/inventory-items/batch`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: variantsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: variantsQueryKeys.details() })
       queryClient.invalidateQueries({
         queryKey: productsQueryKeys.detail(productId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -321,7 +323,7 @@ export const useDeleteVariant = (
         `/partners/stores/${storeId}/products/${productId}/variants/${variantId}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: variantsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: variantsQueryKeys.detail(variantId),
@@ -330,7 +332,7 @@ export const useDeleteVariant = (
         queryKey: productsQueryKeys.detail(productId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -353,7 +355,7 @@ export const useDeleteVariantLazy = (
         `/partners/stores/${storeId}/products/${productId}/variants/${variantId}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: variantsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: variantsQueryKeys.detail(variables.variantId),
@@ -362,7 +364,7 @@ export const useDeleteVariantLazy = (
         queryKey: productsQueryKeys.detail(productId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -444,12 +446,12 @@ export const useCreateProduct = (
         `/partners/stores/${storeId}/products`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: productsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -480,12 +482,12 @@ export const useCreateQuickProduct = (
         `/partners/stores/${storeId}/products/quick`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: productsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -508,7 +510,7 @@ export const useUpdateProduct = (
         `/partners/stores/${storeId}/products/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: productsQueryKeys.lists(),
       })
@@ -516,7 +518,7 @@ export const useUpdateProduct = (
         queryKey: productsQueryKeys.detail(id),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -539,18 +541,18 @@ export const useDeleteProduct = (
         `/partners/stores/${storeId}/products/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: productsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: productsQueryKeys.detail(id) })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
 }
 
 export const useExportProducts = (
-  query?: HttpTypes.AdminProductListParams,
+  _query?: HttpTypes.AdminProductListParams,
   options?: UseMutationOptions<
     HttpTypes.AdminExportProductResponse,
     FetchError,
@@ -566,8 +568,8 @@ export const useExportProducts = (
         `/partners/stores/${storeId}/products/export`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
-      options?.onSuccess?.(data, variables, context)
+    onSuccess: (data, variables, onMutateResult, context) => {
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -589,8 +591,8 @@ export const useImportProducts = (
         `/partners/stores/${storeId}/products/import`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
-      options?.onSuccess?.(data, variables, context)
+    onSuccess: (data, variables, onMutateResult, context) => {
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -608,8 +610,8 @@ export const useConfirmImportProducts = (
         `/partners/stores/${storeId}/products/import/${payload}/confirm`,
         { method: "POST" }
       ),
-    onSuccess: (data, variables, context) => {
-      options?.onSuccess?.(data, variables, context)
+    onSuccess: (data, variables, onMutateResult, context) => {
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -633,14 +635,14 @@ export const useBatchImageVariants = (
         `/partners/stores/${storeId}/products/${productId}/images/${imageId}/variants/batch`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: productsQueryKeys.detail(productId),
       })
       queryClient.invalidateQueries({ queryKey: variantsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: variantsQueryKeys.details() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -664,7 +666,7 @@ export const useBatchVariantImages = (
         `/partners/stores/${storeId}/products/${productId}/variants/${variantId}/images/batch`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: productsQueryKeys.detail(productId),
       })
@@ -675,7 +677,7 @@ export const useBatchVariantImages = (
         queryKey: variantsQueryKeys.detail(variantId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -747,14 +749,14 @@ export const useUpsertArtisanProductDetail = (
         `/partners/products/${productId}/artisan-detail`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: artisanDetailQueryKeys.detail(productId),
       })
       await queryClient.invalidateQueries({
         queryKey: productsQueryKeys.detail(productId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -950,14 +952,14 @@ export const useUpsertProductSpec = (
         `/partners/products/${productId}/spec`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: productSpecQueryKeys.detail(productId),
       })
       await queryClient.invalidateQueries({
         queryKey: productsQueryKeys.detail(productId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -983,11 +985,11 @@ export const useUpsertProductSpecFor = (
         `/partners/products/${product_id}/spec`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: productSpecQueryKeys.detail(variables.product_id),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })

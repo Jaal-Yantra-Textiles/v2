@@ -251,7 +251,7 @@ class DtdcFulfillmentService extends AbstractFulfillmentProviderService {
         labels: awb
           ? [{
               tracking_number: awb,
-              tracking_url: `https://www.dtdc.com/tracking.asp?awb=${awb}`,
+              tracking_url: `https://www.dtdc.com/track-your-shipment/?awb=${encodeURIComponent(awb)}`,
               label_url: "",
             }]
           : [],

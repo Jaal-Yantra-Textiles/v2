@@ -1,0 +1,18 @@
+# Edge for the blue/green app slots (see compose.yml `edge`).
+#
+# Plain HTTP on :9000 inside the box; TLS ends at Cloudflare (cloudflared).
+# The live slot is NOT named here: it is in active.caddy, which auto-deploy.sh
+# rewrites and then `caddy reload`s. A reload is graceful: requests already
+# in flight on the old slot finish there.
+{
+	admin 127.0.0.1:2019
+	auto_https off
+	# Only cloudflared (a private address on the compose network) talks to us.
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:9000 {
+	import /etc/caddy/active.caddy
+}

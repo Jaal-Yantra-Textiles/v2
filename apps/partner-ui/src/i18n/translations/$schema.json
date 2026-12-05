@@ -12498,6 +12498,9 @@
             "store": {
               "type": "string"
             },
+            "capabilities": {
+              "type": "string"
+            },
             "productionRuns": {
               "type": "string"
             },
@@ -12537,6 +12540,7 @@
           },
           "required": [
             "store",
+            "capabilities",
             "productionRuns",
             "regions",
             "locationsShipping",
@@ -13242,6 +13246,24 @@
             "trackingHistory": {
               "type": "string"
             },
+            "bookingRequested": {
+              "type": "string"
+            },
+            "bookingRequestedOn": {
+              "type": "string"
+            },
+            "bookingPendingNote": {
+              "type": "string"
+            },
+            "bookingStageBookingNote": {
+              "type": "string"
+            },
+            "bookingStageAwaitingLabelNote": {
+              "type": "string"
+            },
+            "indiaPostDropOffHint": {
+              "type": "string"
+            },
             "payments": {
               "type": "string"
             },
@@ -13484,6 +13506,12 @@
             "pickupNotBooked",
             "labelUnavailable",
             "trackingHistory",
+            "bookingRequested",
+            "bookingRequestedOn",
+            "bookingPendingNote",
+            "bookingStageBookingNote",
+            "bookingStageAwaitingLabelNote",
+            "indiaPostDropOffHint",
             "payments",
             "noPayments",
             "delivered",

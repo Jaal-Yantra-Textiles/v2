@@ -3,6 +3,7 @@ import { z } from "@medusajs/framework/zod";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { getPartnerFromAuthContext, assertPartnerOwnsInventoryOrder } from "../../../helpers";
 import { createPaymentAndLinkWorkflow } from "../../../../../workflows/internal_payments/create-payment-and-link";
+import { assertProducerPurchaseBillable } from "../../../../../workflows/inventory_orders/lib/producer-purchase-billable";
 
 const attachmentSchema = z.object({
     file_id: z.string().min(1),
@@ -81,6 +82,10 @@ export async function POST(
             });
         }
     }
+
+    // 🔴 #2732 S1c — a producer's purchase is billable only after our quality
+    // check (and never past what it allows). Our own orders: no change.
+    await assertProducerPurchaseBillable(req.scope, orderId, amount);
 
     const { result, errors } = await createPaymentAndLinkWorkflow(req.scope).run({
         input: {

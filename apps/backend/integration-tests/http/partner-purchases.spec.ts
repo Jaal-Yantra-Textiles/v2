@@ -1,0 +1,271 @@
+/**
+ * #2732 S1 — a producer partner orders materials from a supplier partner.
+ *
+ * What must hold:
+ * - only a partner whose active plan has `producer: true` may create one;
+ * - the order goes FROM the supplier's warehouse TO the producer's, and the
+ *   producer is recorded as the buyer;
+ * - it is NOT sent: the supplier is not linked and does not see it (that waits
+ *   for payment, S1b);
+ * - the producer's existing incoming-deliveries screen finds it, and their
+ *   count posts the stock at THEIR warehouse;
+ * - nobody else can read it.
+ */
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
+import { PARTNER_MODULE } from "../../src/modules/partner"
+import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
+import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
+import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
+
+jest.setTimeout(120000)
+
+const PASSWORD = "supersecret"
+
+setupSharedTestSuite(() => {
+  const { api, getContainer } = getSharedTestEnv()
+
+  describe("partner purchases (#2732 S1)", () => {
+    let adminHeaders: any
+    let unique: number
+
+    const post = async (url: string, body: any, cfg?: any) => {
+      try {
+        return await api.post(url, body, cfg)
+      } catch (err: any) {
+        throw new Error(`POST ${url} failed: ${err?.response?.status} ${JSON.stringify(err?.response?.data)}`)
+      }
+    }
+
+    const makePartner = async (label: string) => {
+      const email = `purchase-${label}-${unique}@jyt.test`
+      await post("/auth/partner/emailpass/register", { email, password: PASSWORD })
+      const l1 = await post("/auth/partner/emailpass", { email, password: PASSWORD })
+      const p = await post(
+        "/partners",
+        { name: `Purchase ${label} ${unique}`, handle: `purchase-${label}-${unique}`, admin: { email, first_name: "P", last_name: "B" } },
+        { headers: { Authorization: `Bearer ${l1.data.token}` } }
+      )
+      const l2 = await post("/auth/partner/emailpass", { email, password: PASSWORD })
+      return { id: p.data.partner.id as string, headers: { headers: { Authorization: `Bearer ${l2.data.token}` } } }
+    }
+
+    const makeLocation = async (name: string) =>
+      (await post("/admin/stock-locations", { name: `${name} ${unique}` }, adminHeaders)).data.stock_location.id as string
+
+    const linkWarehouse = async (partnerId: string, locationId: string) => {
+      const link: any = getContainer().resolve(ContainerRegistrationKeys.LINK)
+      await link.create([{ [PARTNER_MODULE]: { partner_id: partnerId }, [Modules.STOCK_LOCATION]: { stock_location_id: locationId } }])
+    }
+
+    const makeItem = async (title: string) =>
+      (await post("/admin/inventory-items", { title, sku: `${title}-${unique}`.replace(/\s+/g, "-") }, adminHeaders)).data
+        .inventory_item.id as string
+
+    const stockItemAt = async (itemId: string, locationId: string, qty: number) => {
+      const inv: any = getContainer().resolve(Modules.INVENTORY)
+      await inv.createInventoryLevels([{ inventory_item_id: itemId, location_id: locationId, stocked_quantity: qty }])
+    }
+
+    const stockAt = async (itemId: string, locationId: string) => {
+      const query: any = getContainer().resolve(ContainerRegistrationKeys.QUERY)
+      const { data } = await query.graph({
+        entity: "inventory_level",
+        fields: ["stocked_quantity"],
+        filters: { inventory_item_id: itemId, location_id: locationId },
+      })
+      return Number(data?.[0]?.stocked_quantity ?? 0)
+    }
+
+    /** Put the partner on a plan; `producer` decides the feature. Cancels any other active subscription first. */
+    const subscribe = async (partnerId: string, producer: boolean) => {
+      const plans: any = getContainer().resolve(PARTNER_PLAN_MODULE)
+      const existing = await plans.listPartnerSubscriptions({ partner_id: partnerId, status: "active" })
+      for (const s of existing) await plans.updatePartnerSubscriptions({ id: s.id, status: "canceled" })
+      const plan = await plans.createPartnerPlans({
+        name: `Plan ${producer ? "prod" : "basic"} ${unique}`,
+        slug: `plan-${producer ? "prod" : "basic"}-${unique}-${Math.random().toString(36).slice(2, 7)}`,
+        price: producer ? 2000 : 0,
+        currency_code: "inr",
+        features: producer ? { producer: true, payment_processing_fee: "2%" } : { analytics: false },
+      })
+      await plans.createPartnerSubscriptions({
+        partner_id: partnerId,
+        plan_id: plan.id,
+        status: "active",
+        current_period_start: new Date(),
+      })
+    }
+
+    /** A producer, a supplier, and one material the supplier stocks. */
+    const setup = async () => {
+      const producer = await makePartner("producer")
+      const supplier = await makePartner("supplier")
+      // Self-registered partners start pending until we activate them (#2725).
+      const partners: any = getContainer().resolve(PARTNER_MODULE)
+      await partners.updatePartners({ id: supplier.id, status: "active" })
+      const producerWh = await makeLocation("Producer WH")
+      const supplierWh = await makeLocation("Supplier WH")
+      await linkWarehouse(producer.id, producerWh)
+      await linkWarehouse(supplier.id, supplierWh)
+      const silk = await makeItem("Eri Silk")
+      await stockItemAt(silk, supplierWh, 100)
+      return { producer, supplier, producerWh, supplierWh, silk }
+    }
+
+    beforeEach(async () => {
+      unique = Date.now()
+      await createAdminUser(getContainer())
+      await ensureHouseStoreRegion(getContainer())
+      adminHeaders = await getAuthHeaders(api)
+    })
+
+    it("a producer orders material; it is recorded, unsent, and lands in THEIR warehouse on receipt", async () => {
+      const { producer, supplier, producerWh, supplierWh, silk } = await setup()
+      await subscribe(producer.id, true)
+
+      const created = await post(
+        "/partners/purchases",
+        {
+          supplier_partner_id: supplier.id,
+          order_lines: [{ inventory_item_id: silk, quantity: 12, price: 450 }],
+          notes: "natural ecru",
+        },
+        producer.headers
+      )
+      expect(created.status).toBe(201)
+      const purchase = created.data.purchase
+      expect(purchase.status).toBe("Pending")
+      expect(purchase.total_price).toBe(5400)
+      expect(purchase.supplier).toEqual({ id: supplier.id, name: `Purchase supplier ${unique}` })
+      expect(purchase.notes).toBe("natural ecru")
+      expect(purchase.lines).toHaveLength(1)
+      expect(purchase.lines[0]).toMatchObject({ quantity: 12, price: 450, received: 0 })
+
+      // Read the row back: buyer recorded, route supplier → producer.
+      const query: any = getContainer().resolve(ContainerRegistrationKeys.QUERY)
+      const { data: rows } = await query.graph({
+        entity: "inventory_orders",
+        fields: ["id", "buyer_partner_id", "supplier_partner_id", "payment_terms", "partner.id", "stock_locations.id"],
+        filters: { id: purchase.id },
+      })
+      expect(rows[0].buyer_partner_id).toBe(producer.id)
+      expect(rows[0].supplier_partner_id).toBe(supplier.id)
+      expect(rows[0].payment_terms).toBe("on_receipt")
+      const partnerLink = rows[0].partner
+      expect(Array.isArray(partnerLink) ? partnerLink.length : partnerLink ? 1 : 0).toBe(0)
+      expect((rows[0].stock_locations ?? []).map((l: any) => l.id).sort()).toEqual([producerWh, supplierWh].sort())
+
+      // NOT sent: the supplier's work list does not contain it.
+      const supplierList = await api.get("/partners/inventory-orders", supplier.headers)
+      expect(Array.isArray(supplierList.data.inventory_orders)).toBe(true)
+      const supplierIds = supplierList.data.inventory_orders.map((o: any) => o.id)
+      expect(supplierIds).not.toContain(purchase.id)
+
+      // The producer's purchase list and detail.
+      const list = await api.get("/partners/purchases", producer.headers)
+      expect(list.data.purchases.map((p: any) => p.id)).toContain(purchase.id)
+      const detail = await api.get(`/partners/purchases/${purchase.id}`, producer.headers)
+      expect(detail.data.purchase.id).toBe(purchase.id)
+
+      // Their existing incoming-deliveries screen finds it, and their count posts stock there.
+      let incoming = await api.get("/partners/incoming-deliveries", producer.headers)
+      expect(incoming.data.incoming_deliveries.map((d: any) => d.id)).toContain(purchase.id)
+
+      const svc: any = getContainer().resolve(ORDER_INVENTORY_MODULE)
+      await svc.updateInventoryOrders({ id: purchase.id, status: "Shipped" })
+      const res = await post(
+        `/partners/incoming-deliveries/${purchase.id}/receive`,
+        { lines: [{ order_line_id: purchase.lines[0].id, quantity: 12 }] },
+        producer.headers
+      )
+      expect(res.status).toBe(200)
+      expect(await stockAt(silk, producerWh)).toBeCloseTo(12)
+
+      const after = await api.get(`/partners/purchases/${purchase.id}`, producer.headers)
+      expect(after.data.purchase.lines[0].received).toBeCloseTo(12)
+    })
+
+    it("refuses a partner without the producer plan, and writes nothing", async () => {
+      const { producer, supplier, silk } = await setup()
+      await subscribe(producer.id, false)
+
+      const res = await api
+        .post(
+          "/partners/purchases",
+          { supplier_partner_id: supplier.id, order_lines: [{ inventory_item_id: silk, quantity: 1, price: 1 }] },
+          producer.headers
+        )
+        .catch((e: any) => e.response)
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(res.data)).toMatch(/producer plan/)
+
+      const svc: any = getContainer().resolve(ORDER_INVENTORY_MODULE)
+      const orders = await svc.listInventoryOrders({ buyer_partner_id: producer.id })
+      expect(orders).toHaveLength(0)
+    })
+
+    it("refuses material the supplier does not stock", async () => {
+      const { producer, supplier } = await setup()
+      await subscribe(producer.id, true)
+      const notStocked = await makeItem("Hemp")
+
+      const res = await api
+        .post(
+          "/partners/purchases",
+          { supplier_partner_id: supplier.id, order_lines: [{ inventory_item_id: notStocked, quantity: 1, price: 1 }] },
+          producer.headers
+        )
+        .catch((e: any) => e.response)
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(res.data)).toMatch(/not stocked/)
+    })
+
+    it("a producer sees active suppliers with a warehouse and what they stock; a non-producer sees nothing", async () => {
+      const { producer, supplier, silk } = await setup()
+      const pending = await makePartner("pending")
+      await linkWarehouse(pending.id, await makeLocation("Pending WH"))
+      await subscribe(producer.id, true)
+
+      const res = await api.get("/partners/purchases/suppliers", producer.headers)
+      expect(res.data.producer).toBe(true)
+      expect(res.data.has_warehouse).toBe(true)
+      const ids = res.data.suppliers.map((s: any) => s.id)
+      expect(ids).toContain(supplier.id)
+      expect(ids).not.toContain(producer.id)
+      expect(ids).not.toContain(pending.id)
+
+      const mats = await api.get(`/partners/purchases/suppliers/${supplier.id}/materials`, producer.headers)
+      expect(mats.data.materials.map((m: any) => m.id)).toEqual([silk])
+      expect(mats.data.materials[0].stocked_quantity).toBeUndefined()
+
+      await subscribe(producer.id, false)
+      const none = await api.get("/partners/purchases/suppliers", producer.headers)
+      expect(none.data.producer).toBe(false)
+      expect(none.data.suppliers).toEqual([])
+      const denied = await api
+        .get(`/partners/purchases/suppliers/${supplier.id}/materials`, producer.headers)
+        .catch((e: any) => e.response)
+      expect(denied.status).toBe(400)
+    })
+
+    it("another partner cannot read a producer's purchase", async () => {
+      const { producer, supplier, silk } = await setup()
+      await subscribe(producer.id, true)
+      const created = await post(
+        "/partners/purchases",
+        { supplier_partner_id: supplier.id, order_lines: [{ inventory_item_id: silk, quantity: 2, price: 10 }] },
+        producer.headers
+      )
+      const id = created.data.purchase.id
+
+      for (const who of [supplier]) {
+        const res = await api.get(`/partners/purchases/${id}`, who.headers).catch((e: any) => e.response)
+        expect(res.status).toBe(404)
+        const list = await api.get("/partners/purchases", who.headers)
+        expect(list.data.purchases.map((p: any) => p.id)).not.toContain(id)
+      }
+    })
+  })
+})

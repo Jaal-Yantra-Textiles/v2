@@ -120,6 +120,7 @@ import { purgeAbandonedCartsJob } from "./purge-abandoned-carts-job"
 import { cloneAiPlatformRoleJob } from "./clone-ai-platform-role-job"
 import { restoreOrphanStoreJob } from "./restore-orphan-store-job"
 import { backfillPartnerEmailVerifiedJob } from "./backfill-partner-email-verified-job"
+import { sealPartnerPaymentSecretsJob } from "./seal-partner-payment-secrets-job"
 import { backfillPartnerAdminPhoneLoginJob } from "./backfill-partner-admin-phone-login-job"
 import { backfillPartnerHostingProviderJob } from "./backfill-partner-hosting-provider-job"
 import { repointPartnerStorefrontSharedJob } from "./repoint-partner-storefront-shared-job"
@@ -186,7 +187,9 @@ import { setPlatformTaxIdentityActiveJob } from "./set-platform-tax-identity-act
 import { backfillFulfilledRetailRunsJob } from "./backfill-fulfilled-retail-runs-job"
 import { backfillParentRunProducedQuantityJob } from "./backfill-parent-run-produced-quantity-job"
 import { backfillDesignOrderItemLinksJob } from "./backfill-design-order-item-links-job"
+import { linkDesignBuyersFromOrdersJob } from "./link-design-buyers-from-orders-job"
 import { redactLoginCodeNotificationsJob } from "./redact-login-code-notifications-job"
+import { sendPostDeliveryFeedbackJob } from "./send-post-delivery-feedback-job"
 import { refreshStaleDraftPayoutsJob } from "./refresh-stale-draft-payouts-job"
 import { settleOverstatedPaymentCollectionsJob } from "./settle-overstated-payment-collections-job"
 import {
@@ -6636,6 +6639,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   deleteOrphanStoreJob,
   restoreOrphanStoreJob,
   backfillPartnerEmailVerifiedJob,
+  sealPartnerPaymentSecretsJob,
   backfillPartnerAdminPhoneLoginJob,
   backfillPartnerHostingProviderJob,
   repointPartnerStorefrontSharedJob,
@@ -6687,7 +6691,9 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   backfillFulfilledRetailRunsJob,
   backfillParentRunProducedQuantityJob,
   backfillDesignOrderItemLinksJob,
+  linkDesignBuyersFromOrdersJob,
   redactLoginCodeNotificationsJob,
+  sendPostDeliveryFeedbackJob,
   seedInvestorPanelsJob,
   seedPlatformStatsPanelJob,
   seedGoodsTransferTaskTemplateJob,

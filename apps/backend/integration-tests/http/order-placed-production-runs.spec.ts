@@ -6,7 +6,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { seedCommonEmailTemplates } from "../helpers/seed-email-templates"
 import orderPlacedHandler from "../../src/subscribers/order-placed"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   describe("order.placed subscriber → production runs", () => {

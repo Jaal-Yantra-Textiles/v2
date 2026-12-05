@@ -301,8 +301,8 @@ export const useBatchAdvancePartnerRuns = (
 export type CreatePartnerProductionRunPayload = {
   quantity?: number
   run_type?: "production" | "sample"
-  execution_mode: "in_house" | "outsourced"
-  sub_partner_id?: string
+  /** #2753 — always in_house; another maker makes a design through maker estimates. */
+  execution_mode: "in_house"
 }
 
 export const useCreatePartnerProductionRun = (

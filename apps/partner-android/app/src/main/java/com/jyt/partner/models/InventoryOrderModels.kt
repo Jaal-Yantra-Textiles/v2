@@ -76,11 +76,17 @@ data class InventoryOrderLine(
     @SerialName("line_fulfillments") val lineFulfillments: List<LineFulfillment>? = null,
     val ledger: LineLedger? = null,
 ) {
+    /** Raw-material name, else the inventory item's TITLE, else SKU. Items
+     *  created from an order line (#2659) have a title and often no raw
+     *  material or SKU — they all read "Material" before. */
     val displayName: String
-        get() = inventoryItems?.firstOrNull()
-            ?.rawMaterials?.firstOrNull()?.name
-            ?: inventoryItems?.firstOrNull()?.sku
-            ?: "Material"
+        get() {
+            val item = inventoryItems?.firstOrNull()
+            return item?.rawMaterials?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+                ?: item?.title?.takeIf { it.isNotBlank() }
+                ?: item?.sku?.takeIf { it.isNotBlank() }
+                ?: "Material"
+        }
 
     /** What the partner has sent. The server's ledger when present; before
      *  #2289 the app summed `quantity`, a field the API never sends (rows carry
@@ -125,6 +131,11 @@ data class PartnerInventoryOrder(
     @SerialName("partner_info") val partnerInfo: InventoryOrderPartnerInfo? = null,
     /** Carrier shipments, newest first (the partner GET detail route). */
     val shipments: List<InventoryShipment>? = null,
+    /** The booking (not cancelled, not yet picked up) that stops another
+     *  booking; null when the partner may book. */
+    @SerialName("open_booking") val openBooking: OpenBooking? = null,
+    /** #1752/#2659 — the partner's own proposal awaiting admin approval. */
+    @SerialName("pending_change") val pendingChange: InventoryOrderPendingChange? = null,
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null,
 ) {
@@ -133,6 +144,58 @@ data class PartnerInventoryOrder(
     /** What the partner still owes on this order, summed over lines. */
     val outstandingQuantity: Double
         get() = orderLines.orEmpty().sumOf { it.outstanding }
+}
+
+/** #1752/#2659 — a proposal the partner staged and an admin has not decided
+ *  yet. Nothing in it has touched the real lines. */
+@Serializable
+data class InventoryOrderPendingChange(
+    val id: String,
+    val status: String? = null,
+    @SerialName("proposed_lines") val proposedLines: List<ProposedOrderLine>? = null,
+    @SerialName("submitted_at") val submittedAt: String? = null,
+)
+
+/** A cloth the order does not list yet, named by the partner (#2659). */
+@Serializable
+data class ProposedNewMaterial(
+    val name: String,
+    val color: String? = null,
+    val composition: String? = null,
+    @SerialName("unit_of_measure") val unitOfMeasure: String? = null,
+)
+
+/** One staged line. With [id] it edits/removes an existing line; without it,
+ *  it's a NEW item the admin turns into inventory on approval. [key] is the
+ *  server's handle for a new item and is never sent back. */
+@Serializable
+data class ProposedOrderLine(
+    val id: String? = null,
+    val quantity: Double? = null,
+    val price: Double? = null,
+    @SerialName("extra_cost") val extraCost: Double? = null,
+    val remove: Boolean? = null,
+    @SerialName("new_material") val newMaterial: ProposedNewMaterial? = null,
+    val photos: List<String>? = null,
+    val key: String? = null,
+)
+
+/** `PUT /partners/inventory-orders/:id/order-lines` — the FULL desired line
+ *  set. Nulls are omitted on the wire (explicitNulls = false). */
+@Serializable
+data class ProposeOrderLinesBody(
+    @SerialName("order_lines") val orderLines: List<Line>,
+) {
+    @Serializable
+    data class Line(
+        val id: String? = null,
+        val quantity: Double? = null,
+        val price: Double? = null,
+        @SerialName("extra_cost") val extraCost: Double? = null,
+        val remove: Boolean? = null,
+        @SerialName("new_material") val newMaterial: ProposedNewMaterial? = null,
+        val photos: List<String>? = null,
+    )
 }
 
 @Serializable
@@ -197,12 +260,33 @@ data class InventoryShipment(
     val awb: String? = null,
     @SerialName("tracking_number") val trackingNumber: String? = null,
     @SerialName("tracking_url") val trackingUrl: String? = null,
-    /** created | pickup_scheduled | picked_up | in_transit | out_for_delivery
-     *  | delivered | rto | cancelled */
+    /** booking_pending | created | pickup_scheduled | picked_up | in_transit
+     *  | out_for_delivery | delivered | rto | cancelled. booking_pending =
+     *  a manual carrier (India Post) our team still has to book: no AWB yet. */
     val status: String? = null,
     @SerialName("pickup_scheduled_date") val pickupScheduledDate: String? = null,
+    /** Backend: false when "Book pickup" cannot work for this carrier (DTDC,
+     *  India Post). Missing on older servers = allowed. */
+    @SerialName("pickup_supported") val pickupSupported: Boolean? = null,
     @SerialName("created_at") val createdAt: String? = null,
-)
+    /** Free-form; only `manual_booking.requested_at` is read. Kept raw so an
+     *  unexpected shape never fails the whole order's decode. */
+    val metadata: JsonElement? = null,
+    /** Where a waiting India Post request stands: "booking" | "awaiting_label"
+     *  | "requested"; null when not waiting or from an older server. The only
+     *  bot detail partners see (never payment status or errors). */
+    @SerialName("booking_stage") val bookingStage: String? = null,
+) {
+    val isBookingPending: Boolean get() = isBookingPendingStatus(status)
+
+    /** Booked India Post parcel — the partner drops it at a post office. */
+    val isBookedIndiaPost: Boolean
+        get() = isBookedIndiaPost(carrier, status, awb ?: trackingNumber)
+
+    /** When the partner asked our team to book it, else when the row was made. */
+    val bookingRequestedAt: String?
+        get() = metadataString(metadata, "manual_booking", "requested_at") ?: createdAt
+}
 
 /** GET /partners/inventory-orders/:id/shiprocket-rates. */
 @Serializable
@@ -240,6 +324,12 @@ data class CreateShipmentBody(
     @SerialName("pickup_date") val pickupDate: String? = null,
     /** "HH:mm" — Delhivery won't book a pickup without one (server default 14:00). */
     @SerialName("pickup_time") val pickupTime: String? = null,
+    /** Manual carriers only (India Post): a note for our team, max 500. */
+    val notes: String? = null,
+    /** Rupees, > 0. Left out, the server declares the order total. */
+    @SerialName("declared_value") val declaredValue: Double? = null,
+    /** 12 digits (spaces/dashes stripped server-side). The server requires it above ₹50,000. */
+    @SerialName("eway_bill") val ewayBill: String? = null,
 ) {
     @Serializable
     data class Dimensions(
@@ -255,7 +345,12 @@ data class CreateShipmentResponse(val shipment: CreatedShipment)
 
 @Serializable
 data class CreatedShipment(
+    /** Set on a manual (India Post) request; API bookings return [shipmentId]. */
+    val id: String? = null,
     val carrier: String? = null,
+    /** "booking_pending" for a manual request (nothing booked, awb null). */
+    val status: String? = null,
+    val pending: Boolean? = null,
     val awb: String? = null,
     @SerialName("tracking_number") val trackingNumber: String? = null,
     @SerialName("tracking_url") val trackingUrl: String? = null,
@@ -265,9 +360,13 @@ data class CreatedShipment(
     @SerialName("shipment_id") val shipmentId: String? = null,
     /** Why the requested pickup was NOT booked, in the carrier's words. */
     @SerialName("pickup_error") val pickupError: String? = null,
+    /** Manual request: "booking" when our India Post bot took it, else "requested". */
+    @SerialName("booking_stage") val bookingStage: String? = null,
 ) {
     @Serializable
     data class Pickup(@SerialName("scheduled_date") val scheduledDate: String? = null)
+
+    val isBookingPending: Boolean get() = pending == true || isBookingPendingStatus(status)
 }
 
 /** GET /partners/inventory-orders/:id/shipments/:shipmentId/label — a fresh link (Delhivery's lasts 24h). */

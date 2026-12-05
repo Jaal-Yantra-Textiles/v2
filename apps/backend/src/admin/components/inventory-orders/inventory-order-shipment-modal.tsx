@@ -42,6 +42,13 @@ export const InventoryOrderShipmentModal = ({ inventoryOrder, open, onOpenChange
   const [height, setHeight] = useState("");
   const [courier, setCourier] = useState("");
   const [pickupDate, setPickupDate] = useState("");
+  const [declaredValue, setDeclaredValue] = useState("");
+  const [ewayBill, setEwayBill] = useState("");
+  // GST: a parcel worth more than ₹50,000 needs an e-way bill. The server
+  // enforces it; this only tells the admin before they press the button.
+  const orderTotal = Number((inventoryOrder as any).total_price) || 0;
+  const effectiveValue = declaredValue ? Number(declaredValue) || 0 : orderTotal;
+  const needsEwayBill = effectiveValue > 50000;
   const [rates, setRates] = useState<ShiprocketRateOption[] | null>(null);
 
   const { mutateAsync, isPending } = useCreateInventoryOrderShipment(inventoryOrder.id);
@@ -87,6 +94,9 @@ export const InventoryOrderShipmentModal = ({ inventoryOrder, open, onOpenChange
           }
         : undefined;
 
+    // DTDC has no pickup scheduling — never send a pickup date for it.
+    const sendPickupDate = carrier !== "dtdc" && pickupDate;
+
     await mutateAsync(
       {
         carrier,
@@ -94,7 +104,9 @@ export const InventoryOrderShipmentModal = ({ inventoryOrder, open, onOpenChange
         ...(weight ? { weight_grams: Number(weight) } : {}),
         ...(dims ? { dimensions_cm: dims } : {}),
         ...(courier ? { preferred_courier_id: courier } : {}),
-        ...(pickupDate ? { pickup_date: pickupDate } : {}),
+        ...(sendPickupDate ? { pickup_date: pickupDate } : {}),
+        ...(declaredValue ? { declared_value: Number(declaredValue) } : {}),
+        ...(ewayBill.trim() ? { eway_bill: ewayBill.trim() } : {}),
       },
       {
         onSuccess: (data) => {
@@ -146,6 +158,7 @@ export const InventoryOrderShipmentModal = ({ inventoryOrder, open, onOpenChange
               <Select.Content>
                 <Select.Item value="shiprocket">Shiprocket</Select.Item>
                 <Select.Item value="delhivery">Delhivery</Select.Item>
+                <Select.Item value="dtdc">DTDC</Select.Item>
               </Select.Content>
             </Select>
           </div>
@@ -206,6 +219,8 @@ export const InventoryOrderShipmentModal = ({ inventoryOrder, open, onOpenChange
               )}
             </div>
           )}
+          {/* DTDC has no pickup scheduling (and no rates) — hide the date. */}
+          {carrier !== "dtdc" && (
           <div className="flex flex-col gap-1">
             <Label size="small" htmlFor="pickup_date">Pickup date</Label>
             <DatePicker
@@ -215,6 +230,38 @@ export const InventoryOrderShipmentModal = ({ inventoryOrder, open, onOpenChange
             />
             <Text size="xsmall" className="text-ui-fg-subtle">
               Optional — leave blank to let the courier pick the earliest slot.
+            </Text>
+          </div>
+          )}
+          <div className="flex flex-col gap-1">
+            <Label size="small" htmlFor="declared_value">Declared value (₹)</Label>
+            <Input
+              id="declared_value"
+              type="number"
+              min={1}
+              value={declaredValue}
+              onChange={(e) => setDeclaredValue(e.target.value)}
+              placeholder={orderTotal ? String(orderTotal) : "Order total"}
+            />
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              Optional. Leave blank to declare the order total.
+            </Text>
+          </div>
+          <div className="flex flex-col gap-1">
+            <Label size="small" htmlFor="eway_bill">
+              E-way bill number{needsEwayBill ? " (required)" : ""}
+            </Label>
+            <Input
+              id="eway_bill"
+              inputMode="numeric"
+              value={ewayBill}
+              onChange={(e) => setEwayBill(e.target.value)}
+              placeholder="12 digits"
+            />
+            <Text size="xsmall" className={needsEwayBill ? "text-ui-fg-error" : "text-ui-fg-subtle"}>
+              {needsEwayBill
+                ? `Declared at ₹${effectiveValue.toLocaleString("en-IN")}, above ₹50,000. Enter the e-way bill number, or lower the declared value to ₹50,000 or less.`
+                : "Only needed above ₹50,000."}
             </Text>
           </div>
         </Drawer.Body>

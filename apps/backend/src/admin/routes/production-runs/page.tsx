@@ -1,5 +1,6 @@
 import {
   Badge,
+  Button,
   CommandBar,
   Container,
   DataTable,
@@ -7,6 +8,7 @@ import {
   DataTablePaginationState,
   DataTableRowSelectionState,
   Heading,
+  Input,
   StatusBadge,
   Text,
   createDataTableColumnHelper,
@@ -15,10 +17,11 @@ import {
 } from "@medusajs/ui"
 import { useCallback, useMemo, useState } from "react"
 import debounce from "lodash/debounce"
-import { Link, useNavigate } from "react-router-dom"
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom"
 
 import { useProductionRuns, type AdminProductionRun } from "../../hooks/api/production-runs"
 import { usePartners } from "../../hooks/api/partners"
+import { usePartners as useSearchPartners } from "../../hooks/api/partners-admin"
 import { productionRunStatusColor } from "../../lib/status-colors"
 import { RunOutputReviewPanel } from "../../components/production-runs/run-output-review-panel"
 import { shouldExcludeChildRuns } from "../../lib/run-review"
@@ -57,6 +60,17 @@ const shortId = (id: string) =>
 
 const ProductionRunsListPage = () => {
   const navigate = useNavigate()
+  const { search: locationSearch } = useLocation()
+
+  /**
+   * #2775 — "one partner's designs and runs" opens as a route modal
+   * (@partner). Server-side search: there are more partners than one list page.
+   */
+  const [partnerTerm, setPartnerTerm] = useState("")
+  const { partners: partnerMatches } = useSearchPartners(
+    { q: partnerTerm.trim(), limit: 8, fields: ["id", "name"] } as any,
+    { enabled: partnerTerm.trim().length >= 2 }
+  ) as any
 
   const [pagination, setPagination] = useState<DataTablePaginationState>({
     pageIndex: 0,
@@ -381,6 +395,38 @@ const ProductionRunsListPage = () => {
               Manage production runs and their lifecycle
             </Text>
           </div>
+          <div className="flex flex-col items-end gap-y-2">
+            <div className="w-72">
+              <Input
+                size="small"
+                type="search"
+                placeholder="One partner's designs & runs…"
+                value={partnerTerm}
+                onChange={(e) => setPartnerTerm(e.target.value)}
+                data-testid="partner-runs-search"
+              />
+            </div>
+            {partnerTerm.trim().length >= 2 && (
+              <div className="flex max-w-[480px] flex-wrap justify-end gap-1">
+                {((partnerMatches || []) as any[]).length === 0 ? (
+                  <Text size="xsmall" className="text-ui-fg-muted">no partner matches</Text>
+                ) : (
+                  ((partnerMatches || []) as any[]).map((p) => (
+                    <Button
+                      key={p.id}
+                      size="small"
+                      variant="secondary"
+                      onClick={() =>
+                        navigate(`/production-runs/partner/${encodeURIComponent(p.id)}${locationSearch}`)
+                      }
+                    >
+                      {p.name || p.id}
+                    </Button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
         </DataTable.Toolbar>
         <div className="flex items-center justify-between gap-x-4 px-6 py-4 border-t border-ui-border-base">
           <div className="w-full max-w-[50%] flex items-center gap-x-4">
@@ -429,6 +475,7 @@ const ProductionRunsListPage = () => {
          */
         onApplied={() => setRowSelection({})}
       />
+      <Outlet />
     </Container>
   )
 }

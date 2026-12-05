@@ -81,6 +81,7 @@ import "@/components/tiptap-templates/simple/simple-editor.scss"
 
 import { useCursorVisibility } from "../../hooks/use-cursor-visibility"
 import { MAX_FILE_SIZE } from "../../lib/tiptap-utils"
+import { cleanPastedHtml } from "../../lib/clean-pasted-html"
 import { useMobile } from "../../hooks/use-mobile"
 import { useWindowSize } from "../../hooks/use-window-size"
 import { useFileUpload } from "../../hooks/api/upload"
@@ -295,6 +296,8 @@ export function SimpleEditor({
         autocapitalize: "off",
         "aria-label": "Main content area, start typing to enter text.",
       },
+      // Pasted text keeps its structure but not its source's colours/fonts
+      transformPastedHTML: cleanPastedHtml,
     },
     extensions: [
       StarterKit,

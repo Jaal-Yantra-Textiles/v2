@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { attachInventoryOrderExternalAwb } from "../attach-inventory-order-external-awb"
 import { ORDER_INVENTORY_MODULE } from "../../../modules/inventory_orders"
 import { FULLFILLED_ORDERS_MODULE } from "../../../modules/fullfilled_orders"
+import { expectValidActivityRow } from "./activity-row-contract"
 
 /** A container holding one inventory order with the given shipments. */
 function fakeContainer(shipments: any[] = [], metadata: any = { note: "keep me" }) {
@@ -60,6 +61,8 @@ describe("attachInventoryOrderExternalAwb", () => {
     expect(calls.activities[0]).toEqual(
       expect.objectContaining({ inventory_order_id: "inv_order_1", kind: "shipment_attached", actor_id: "admin@example.com" })
     )
+    // The row must be one the DB accepts (occurred_at was missing until 2026-11-29).
+    expectValidActivityRow(calls.activities[0])
   })
 
   it("refuses an AWB already live on the order", async () => {

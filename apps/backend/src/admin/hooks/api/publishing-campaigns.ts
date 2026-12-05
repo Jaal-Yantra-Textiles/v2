@@ -19,8 +19,10 @@ export interface CampaignItem {
   product_id: string
   position: number
   scheduled_at: string
-  status: "pending" | "publishing" | "published" | "failed" | "skipped"
+  status: "pending" | "publishing" | "published" | "failed" | "skipped" | "removed"
   social_post_id?: string
+  removed_at?: string
+  removed_reason?: string | null
   error_message?: string
   published_at?: string
 }
@@ -50,6 +52,7 @@ export interface Campaign {
     failed: number
     pending: number
     skipped: number
+    removed?: number
   }
   next_publish_at?: string
 }

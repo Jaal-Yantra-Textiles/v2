@@ -12,10 +12,22 @@
  * title / sku).
  *
  * Response: { inventory_items, count, offset, limit }
+ *
+ * Another partner's LOCAL materials are left out (founder 2026-12-05: a local
+ * material is seen by its partner and admin only). The caller's own are kept.
+ *
+ * POST creates one of the caller's local materials — see
+ * `lib/partner-local-materials.ts`.
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 import { getPartnerFromAuthContext } from "../../helpers"
+import { resolvePartnerHomeLocation } from "../../lib/partner-home-location"
+import {
+  createPartnerLocalMaterial,
+  isOtherPartnersLocalMaterial,
+} from "../../../../lib/partner-local-materials"
+import { PartnerPostLocalMaterialReq } from "./validators"
 import {
   getAllInventoryWithRawMaterial,
   RawMaterialAllowedFields,
@@ -40,11 +52,13 @@ export const GET = async (
     ...(qv.q ? { q: qv.q } : {}),
   } as Record<string, unknown>
 
-  const all = await getAllInventoryWithRawMaterial(
-    req.scope,
-    filters,
-    ["*"] as RawMaterialAllowedFields[]
-  )
+  const all = (
+    await getAllInventoryWithRawMaterial(
+      req.scope,
+      filters,
+      ["*"] as RawMaterialAllowedFields[]
+    )
+  ).filter((row: any) => !isOtherPartnersLocalMaterial(row, partner.id))
 
   const count = all.length
   const paginated = all.slice(offset, offset + limit)
@@ -54,5 +68,37 @@ export const GET = async (
     count,
     offset,
     limit,
+  })
+}
+
+/**
+ * Create a local material on the caller's shelf (stocked at their warehouse).
+ * The price, if sent, is recorded as pending and does NOT count toward cost
+ * until an admin approves it.
+ * @route POST /partners/inventory-items/raw-materials
+ */
+export const POST = async (
+  req: AuthenticatedMedusaRequest<PartnerPostLocalMaterialReq>,
+  res: MedusaResponse
+) => {
+  const { partner, location_id } = await resolvePartnerHomeLocation(
+    req.auth_context,
+    req.scope
+  )
+  if (!partner) {
+    throw new MedusaError(
+      MedusaError.Types.UNAUTHORIZED,
+      "No partner associated with this account"
+    )
+  }
+  const created = await createPartnerLocalMaterial(req.scope, {
+    partner_id: partner.id,
+    location_id,
+    material: req.validatedBody,
+  })
+  res.status(201).json({
+    inventory_item_id: created.inventory_item_id,
+    raw_material: created.raw_material,
+    location_id,
   })
 }

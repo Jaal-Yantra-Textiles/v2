@@ -16,6 +16,7 @@ import { TASKS_MODULE } from "../../modules/tasks"
 import { Status } from "./create-task"
 import { updateTaskStep } from "./update-task"
 import { runTaskAssignmentWorkflow } from "./run-task-assignment"
+import { onEstimateJobTaskCompleted } from "../design-inquiries/estimate-job-quality-check"
 
 export type FinishPartnerTaskInput = {
   task_id: string
@@ -145,6 +146,20 @@ const signalTaskFinishGateStep = createStep(
   }
 )
 
+/**
+ * #2753 QC — a producer finishing their "Maker job quality check" makes the
+ * job's balance payable right away; a maker finishing their "Maker job rework"
+ * gives the producer a new check (the task-updated subscriber is the fallback
+ * for other paths). A no-op for every other task.
+ */
+const recordEstimateJobQualityCheckStep = createStep(
+  "finish-partner-task-record-estimate-job-qc",
+  async (input: { task_id: string }, { container }) => {
+    const out = await onEstimateJobTaskCompleted(container, input.task_id)
+    return new StepResponse(out)
+  }
+)
+
 export const finishPartnerTaskWorkflow = createWorkflow(
   {
     name: "finish-partner-task",
@@ -177,6 +192,8 @@ export const finishPartnerTaskWorkflow = createWorkflow(
     completeOpenSubtasksStep({ task_id: input.task_id })
 
     signalTaskFinishGateStep({ updatedTasks })
+
+    recordEstimateJobQualityCheckStep({ task_id: input.task_id })
 
     return new WorkflowResponse({ tasks: updatedTasks })
   }

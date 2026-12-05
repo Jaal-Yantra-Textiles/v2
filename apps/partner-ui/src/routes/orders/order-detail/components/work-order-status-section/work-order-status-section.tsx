@@ -105,11 +105,14 @@ const buildInventoryActions = (
    * decision; the goods do not.
    */
   const showReadyForDelivery = coreStatus === "Partial"
+  // One open booking at a time: hidden while a booking is neither cancelled
+  // nor picked up (`open_booking` from the partner order API).
   const showCreateShipment =
-    coreStatus === "Processing" ||
+    !inventoryOrder?.open_booking &&
+    (coreStatus === "Processing" ||
     coreStatus === "Ready for Delivery" ||
     coreStatus === "Partial" ||
-    coreStatus === "Shipped"
+    coreStatus === "Shipped")
 
   const actions = [
     editable && { label: t("partner.workOrders.editLinesTax"), icon: <PencilSquare />, to: "inventory/edit" },

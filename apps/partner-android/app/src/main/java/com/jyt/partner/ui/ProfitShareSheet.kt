@@ -22,11 +22,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -264,7 +261,7 @@ private fun ReportSaleForm(runId: String, onReported: (ProfitShare) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Report a sale", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            JytTextField(
                 value = quantity,
                 onValueChange = { quantity = decimal(it); reported = false },
                 label = { Text("Pieces sold") },
@@ -276,7 +273,7 @@ private fun ReportSaleForm(runId: String, onReported: (ProfitShare) -> Unit) {
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
+            JytTextField(
                 value = unitPrice,
                 onValueChange = { unitPrice = decimal(it); reported = false },
                 label = { Text("Price per piece") },
@@ -289,7 +286,7 @@ private fun ReportSaleForm(runId: String, onReported: (ProfitShare) -> Unit) {
                 modifier = Modifier.weight(1f),
             )
         }
-        OutlinedButton(
+        JytSecondaryButton(
             onClick = { showDatePicker = true },
             enabled = !submitting,
             modifier = Modifier.fillMaxWidth(),
@@ -298,7 +295,7 @@ private fun ReportSaleForm(runId: String, onReported: (ProfitShare) -> Unit) {
             Spacer(Modifier.width(8.dp))
             Text("Sold on ${formatYmd(soldDate.toString())}")
         }
-        OutlinedTextField(
+        JytTextField(
             value = note,
             onValueChange = { note = it.take(1000); reported = false },
             label = { Text("Note (optional)") },
@@ -316,11 +313,11 @@ private fun ReportSaleForm(runId: String, onReported: (ProfitShare) -> Unit) {
             )
         }
 
-        Button(
+        JytPrimaryButton(
             enabled = !submitting && qty != null && price != null,
             onClick = {
-                val q = qty ?: return@Button
-                val p = price ?: return@Button
+                val q = qty ?: return@JytPrimaryButton
+                val p = price ?: return@JytPrimaryButton
                 submitting = true
                 submitError = null
                 scope.launch {
@@ -377,12 +374,12 @@ private fun ReportSaleForm(runId: String, onReported: (ProfitShare) -> Unit) {
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
+                JytTextButton(onClick = {
                     pickerState.selectedDateMillis?.let { soldEpochDay = it / SALE_DAY_MILLIS }
                     showDatePicker = false
                 }) { Text("OK") }
             },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } },
+            dismissButton = { JytTextButton(onClick = { showDatePicker = false }) { Text("Cancel") } },
         ) {
             DatePicker(state = pickerState)
         }

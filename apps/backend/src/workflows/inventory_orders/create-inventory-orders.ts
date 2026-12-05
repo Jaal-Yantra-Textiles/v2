@@ -64,6 +64,10 @@ export interface CreateInventoryOrderInput {
   // #2315 — when the supplier is paid. Omitted → the column default, on_receipt.
   payment_terms?: "on_receipt" | "advance";
   advance_percent?: number | null;
+  // #2732 — a producer partner buying from a supplier partner. Omitted → null:
+  // we are the buyer, as for every admin order.
+  buyer_partner_id?: string | null;
+  supplier_partner_id?: string | null;
 }
 
 // --- Inventory Orders Steps ---

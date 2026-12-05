@@ -3192,6 +3192,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "ストア",
+      "capabilities": "対応技術と料金",
       "regions": "地域",
       "locationsShipping": "拠点と配送",
       "salesChannels": "販売チャネル",
@@ -4134,7 +4135,7 @@
         "inHouse": "社内製造（自社で製造）",
         "outsourced": "外注（サブパートナーに委託）",
         "executionHint": "社内製造は自社で作業を行い、外注はコスト追跡のためにベンダーを記録します。",
-        "subPartnerId": "サブパートナーID",
+        "subPartnerId": "製作する人",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "この製造を委託するパートナー。",
         "createOrder": "デザイン注文を作成",

@@ -1,6 +1,6 @@
 import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { sendDesignAssignedEmailWorkflow } from "../workflows/email"
+import { queueDesignNotice } from "../lib/design-notices"
 
 export default async function designAssignedHandler({
   event: { data },
@@ -14,13 +14,15 @@ export default async function designAssignedHandler({
 }>) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   try {
-    await sendDesignAssignedEmailWorkflow(container).run({
-      input: {
-        customerId: data.customer_id,
-        designName: data.design_name,
-        designUrl: data.design_url,
-        designStatus: data.design_status,
-      },
+    // Queued, not sent: jobs/flush-design-notices sends one email per customer
+    // for every design assigned to them in the same minute (2026-12-05).
+    await queueDesignNotice(container, {
+      kind: "assigned",
+      design_id: data.design_id,
+      design_name: data.design_name,
+      design_url: data.design_url ?? null,
+      design_status: data.design_status ?? null,
+      customer_id: data.customer_id,
     })
   } catch (error) {
     logger.error("[design-assigned] Failed to send notification email:", error as Error)

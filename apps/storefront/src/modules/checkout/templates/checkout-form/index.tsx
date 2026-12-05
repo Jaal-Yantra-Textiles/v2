@@ -98,6 +98,7 @@ export default async function CheckoutForm({
       <CheckoutPaymentSection
         cart={cart}
         availablePaymentMethods={offeredPaymentMethods}
+        isPickup={isPickup}
       />
     </div>
   )

@@ -3187,6 +3187,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Toko",
+      "capabilities": "Kemampuan & Tarif",
       "regions": "Wilayah",
       "locationsShipping": "Lokasi & Pengiriman",
       "salesChannels": "Saluran Penjualan",
@@ -4129,7 +4130,7 @@
         "inHouse": "Internal (Anda yang membuat)",
         "outsourced": "Outsource (serahkan ke sub-mitra)",
         "executionHint": "Internal menjaga pekerjaan tetap pada Anda; outsource mencatat vendor untuk pelacakan biaya.",
-        "subPartnerId": "ID Sub-mitra",
+        "subPartnerId": "Siapa yang akan membuatnya",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Mitra tempat Anda menyerahkan produksi ini.",
         "createOrder": "Buat pesanan desain",

@@ -54,6 +54,8 @@
  * - Permissions: Admin
  * - Query Parameters (see listInventoryOrdersQuerySchema):
  *   - q (string)         : text search / id
+ *   - shipment_status (string): only orders with a shipment in this status
+ *                          (e.g. "booking_pending" = India Post request waiting)
  *   - status (string)    : one of INVENTORY_ORDER_STATUS (e.g. "Pending", "Processing", "Partial", "Delivered", "Cancelled")
  *   - quantity (number)  : exact quantity filter
  *   - total_price (number): exact total price filter
@@ -98,6 +100,10 @@ import { CreateInventoryOrder, ListInventoryOrdersQuery, listInventoryOrdersQuer
 import { parseOrderParam, refetchInventoryOrder } from "./helpers";
 import { listInventoryOrdersWorkflow } from "../../../workflows/inventory_orders/list-inventory-orders";
 import { InventoryOrderStatus } from "../../../modules/inventory_orders/constants";
+import {
+  intersectOrderIdFilter,
+  resolveOrderIdsByShipmentStatus,
+} from "./shipment-status-filter";
 
 export const POST = async (
   req: MedusaRequest<CreateInventoryOrder>,
@@ -136,13 +142,31 @@ export const GET = async (
     total_price: query.total_price as number,
     expected_delivery_date: query.expected_delivery_date as Date,
     order_date: query.order_date as Date,
-    id: query.q as string
+    id: query.q as string | string[]
     // Add more fields as needed
   };
   const pagination = {
     offset: query.offset as number,
     limit: query.limit as number,
   };
+
+  // `shipment_status=booking_pending` → only orders with such a shipment (an
+  // India Post request waiting for the team). Resolved to ids up front.
+  if (query.shipment_status) {
+    const orderIds = intersectOrderIdFilter(
+      await resolveOrderIdsByShipmentStatus(req.scope, String(query.shipment_status)),
+      (query.q as string | undefined) || undefined
+    );
+    if (!orderIds.length) {
+      return res.status(200).json({
+        inventory_orders: [],
+        count: 0,
+        offset: pagination.offset,
+        limit: pagination.limit,
+      });
+    }
+    filters.id = orderIds;
+  }
 
   const findConfig = {
     order: parseOrderParam(query.order),
@@ -152,7 +176,8 @@ export const GET = async (
   // Call the workflow
   const { result, errors } = await listInventoryOrdersWorkflow(req.scope).run({
     input: {
-      filters,
+      // `id` may be a list (shipment_status filter) — the service takes `$in`.
+      filters: filters as any,
       pagination,
       findConfig
     }

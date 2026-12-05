@@ -350,7 +350,7 @@ export const readPartnerLedger = async (
     }
   }
 
-  const { entries, totals } = foldPartnerLedger({
+  const { entries, totals, payments: paymentList } = foldPartnerLedger({
     submissions,
     items,
     payments,
@@ -359,5 +359,5 @@ export const readPartnerLedger = async (
     allocations,
   })
 
-  return { entries, totals, count: entries.length }
+  return { entries, payments: paymentList, totals, count: entries.length }
 }

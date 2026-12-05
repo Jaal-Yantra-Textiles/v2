@@ -1,0 +1,124 @@
+/**
+ * #2753 S2b — a producer finds a maker.
+ *
+ * Proves, through GET /partners/makers and /partners/makers/:id:
+ *  - only producers (plan feature) get results;
+ *  - only ACTIVE makers who take work from other partners show up — explicit
+ *    off, pending, and the caller themselves never do;
+ *  - only CONFIRMED rates are shown (a derived/proposed rate is not a price);
+ *  - a closed maker's card 404s;
+ *  - an empty search is refused.
+ *
+ * Run:
+ *   pnpm test:integration:http:shared ./integration-tests/http/partner-find-a-maker
+ */
+import { PARTNER_MODULE } from "../../src/modules/partner"
+import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
+import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
+import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
+
+jest.setTimeout(90 * 1000)
+
+setupSharedTestSuite(() => {
+  const { api, getContainer } = getSharedTestEnv()
+
+  const login = async (tag: string) => {
+    const unique = `${tag}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    const email = `find-${unique}@jyt.test`
+    const password = "supersecret"
+    await api.post("/auth/partner/emailpass/register", { email, password })
+    const l1 = await api.post("/auth/partner/emailpass", { email, password })
+    const res = await api.post(
+      "/partners",
+      { name: `Producer ${unique}`, handle: `producer-${unique}`, admin: { email, first_name: "T", last_name: "P" } },
+      { headers: { Authorization: `Bearer ${l1.data.token}` } }
+    )
+    const l2 = await api.post("/auth/partner/emailpass", { email, password })
+    return { id: res.data.partner.id as string, headers: { headers: { Authorization: `Bearer ${l2.data.token}` } } }
+  }
+
+  const makeProducer = async (partnerId: string) => {
+    const plans: any = getContainer().resolve(PARTNER_PLAN_MODULE)
+    const plan = await plans.createPartnerPlans({
+      name: `Producer plan ${partnerId}`,
+      slug: `producer-${partnerId.toLowerCase()}-${Math.random().toString(36).slice(2, 7)}`,
+      price: 2000,
+      currency_code: "inr",
+      features: { producer: true },
+    })
+    await plans.createPartnerSubscriptions({
+      partner_id: partnerId,
+      plan_id: plan.id,
+      status: "active",
+      current_period_start: new Date(),
+    })
+  }
+
+  const maker = async (name: string, fields: Record<string, unknown>) => {
+    const svc: any = getContainer().resolve(PARTNER_MODULE)
+    const handle = `${name.toLowerCase().replace(/\W+/g, "-")}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+    const p = await svc.createPartners({ name, handle, status: "active", ...fields })
+    return p.id as string
+  }
+
+  const rate = (partnerId: string, extra: Record<string, unknown> = {}) =>
+    createCapabilityRateWorkflow(getContainer()).run({
+      input: {
+        partner_id: partnerId,
+        technique: "hand_embroidery",
+        price_low: 1000,
+        price_high: 1500,
+        lead_days: 20,
+        source: "partner_quoted",
+        status: "confirmed",
+        ...extra,
+      } as any,
+    })
+
+  it("shows producers only open makers, with confirmed rates", async () => {
+    const producer = await login("p")
+    await makeProducer(producer.id)
+
+    const auto = await maker("Auto Maker", {}) // never decided + has a rate → open
+    const on = await maker("On Maker", { accepts_partner_work: true })
+    const off = await maker("Off Maker", { accepts_partner_work: false })
+    const pending = await maker("Pending Maker", { status: "pending", accepts_partner_work: true })
+    for (const id of [auto, on, off, pending, producer.id]) await rate(id)
+    // A derived rate is not the maker's price.
+    await rate(auto, { price_low: 1, source: "from_past_runs", status: "proposed" })
+
+    const { data } = await api.get("/partners/makers", { ...producer.headers, params: { technique: "hand_embroidery", quantity: 10 } })
+    expect(data.producer).toBe(true)
+    const ids = data.makers.map((m: any) => m.partner.id)
+    expect(ids).toEqual(expect.arrayContaining([auto, on]))
+    for (const hidden of [off, pending, producer.id]) expect(ids).not.toContain(hidden)
+
+    const autoMatch = data.makers.find((m: any) => m.partner.id === auto)
+    expect(autoMatch.rates.map((r: any) => r.price_low)).toEqual([1000])
+    expect(autoMatch.needs_rate).toBe(false)
+
+    // One maker's card.
+    const card = await api.get(`/partners/makers/${auto}`, producer.headers)
+    expect(card.data.maker.id).toBe(auto)
+    expect(card.data.rates.every((r: any) => r.status === "confirmed")).toBe(true)
+    for (const closed of [off, pending, producer.id]) {
+      const r = await api.get(`/partners/makers/${closed}`, producer.headers).catch((e) => e.response)
+      expect(r.status).toBe(404)
+    }
+
+    // An empty search is refused.
+    const empty = await api.get("/partners/makers", producer.headers).catch((e) => e.response)
+    expect(empty.status).toBe(400)
+  })
+
+  it("gives a non-producer no makers and no cards", async () => {
+    const plain = await login("n")
+    const open = await maker("Open For Anyone", { accepts_partner_work: true })
+    await rate(open)
+
+    const { data } = await api.get("/partners/makers", { ...plain.headers, params: { technique: "hand_embroidery" } })
+    expect(data).toEqual({ producer: false, makers: [] })
+    const card = await api.get(`/partners/makers/${open}`, plain.headers).catch((e) => e.response)
+    expect(card.status).toBe(404)
+  })
+})

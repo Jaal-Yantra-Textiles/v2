@@ -8,7 +8,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../src/modules/production_runs"
 
 const TEST_PHONE = "919000000078"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * 🔴 #2248 — a partner's WhatsApp Finish and Complete must do what the

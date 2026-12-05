@@ -17,6 +17,11 @@ import {
   oneapiLinkTxnsUrl,
 } from "../payment-link/lib"
 import { completeCartFromExternalPayment } from "./complete-from-external"
+import { checkoutSessionIdFromUdf1, completeCartForCheckoutSession } from "./complete-checkout-session"
+import {
+  billPaymentIdFromLinkRef,
+  settlePurchaseBillPayment,
+} from "../../../../lib/payments/purchase-bill-payu"
 import { verifyPayuTransaction, type VerifyResult } from "./verify-payment"
 import { scheduleIdFromLinkRef, settlePayuBalance } from "../../../../lib/payments/payu-balance"
 import { planCartCollection } from "../../../../lib/payments/deposit-collection"
@@ -56,6 +61,16 @@ export async function processPayuLinkWebhook(
   const cartId = String(payload.udf1 || "")
   const txnid = String(payload.txnid || "")
 
+  // #2732 — a producer's PURCHASE BILL link carries `pbill:<payment id>`:
+  // no cart either; the bill's supplier orders are sent once it is verified.
+  const billPaymentId = billPaymentIdFromLinkRef(payload.udf1)
+  if (billPaymentId) {
+    const settled = await settlePurchaseBillPayment(scope, billPaymentId, payload, {
+      verifyTransaction: deps.verifyTransaction,
+    })
+    return { completed: settled.settled, order_id: null, reason: settled.reason }
+  }
+
   // A BALANCE link carries `balance:<schedule id>`, not a cart id: there is no
   // cart to complete, only an order's outstanding balance to settle.
   const balanceScheduleId = scheduleIdFromLinkRef(payload.udf1)
@@ -64,6 +79,16 @@ export async function processPayuLinkWebhook(
       verifyTransaction: deps.verifyTransaction,
     })
     return { completed: settled.settled, order_id: settled.order_id, reason: settled.reason }
+  }
+
+  // An ordinary CHECKOUT payment carries our payment SESSION id (`payses_…`),
+  // not a cart id. Completing that cart re-verifies the session's own txnid
+  // with PayU, so this is safe to run on an unverified webhook (2026-12-03,
+  // order #182: the redirect failed and the webhook used to give up here).
+  const checkoutSessionId = checkoutSessionIdFromUdf1(payload.udf1)
+  if (checkoutSessionId) {
+    const done = await completeCartForCheckoutSession(scope, checkoutSessionId)
+    return { completed: done.completed, order_id: done.order_id, reason: done.reason }
   }
 
   if (!cartId) {

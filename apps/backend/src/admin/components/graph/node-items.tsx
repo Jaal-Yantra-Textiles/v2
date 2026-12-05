@@ -1,6 +1,9 @@
+import { useState } from "react"
 import { Badge, Button, IconButton, Skeleton, Text, toast, usePrompt } from "@medusajs/ui"
 import { Link } from "react-router-dom"
-import { Trash } from "@medusajs/icons"
+import { PencilSquare, Trash } from "@medusajs/icons"
+
+import { EditWorkNoteDrawer } from "../work-notes/edit-work-note-drawer"
 
 import {
   useGraphNodeItems,
@@ -67,6 +70,28 @@ const RemoveButton = ({
     >
       <Trash />
     </IconButton>
+  )
+}
+
+/**
+ * Edit a row in place, where the server said the drawer has a form for it
+ * (`item.edit`). Only work notes on the Pending work board, today.
+ */
+const EditButton = ({ item }: { item: NodeItem }) => {
+  const [open, setOpen] = useState(false)
+  if (item.edit?.kind !== "work_note") return null
+  return (
+    <>
+      <IconButton
+        size="small"
+        variant="transparent"
+        onClick={() => setOpen(true)}
+        aria-label={`Edit ${item.label}`}
+      >
+        <PencilSquare />
+      </IconButton>
+      {open && <EditWorkNoteDrawer noteId={item.id} open={open} onOpenChange={setOpen} />}
+    </>
   )
 }
 
@@ -190,6 +215,7 @@ export const NodeItemList = ({
                 one shared "not yet" — they are three different permanent
                 answers.
               */}
+              {item.edit && <EditButton item={item} />}
               {item.remove && (
                 <RemoveButton
                   item={item}

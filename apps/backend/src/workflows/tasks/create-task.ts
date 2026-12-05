@@ -205,12 +205,34 @@ export const getTemplateIdsStep = createStep(
   }
 );
 
+/**
+ * What the service needs to make a task from templates: the caller's own task
+ * fields plus the resolved template ids.
+ *
+ * 🔴 #2771 — the workflow hands this step `{ originalInput, template_ids }`,
+ * and it used to pass that object straight through. The service spreads its
+ * input into each task, so every task got `{ originalInput }` — i.e. NOTHING
+ * the caller sent: metadata, dates, status and transaction id were all
+ * dropped, and the task carried only the template's fields. Sending an
+ * inventory order to a partner lost `workflow_type: "partner_assignment"`,
+ * so the partner view never found its workflow tasks. The parent/child path
+ * already unwrapped `originalInput`; this does the same.
+ *
+ * Workflow-only keys are dropped: `template_names` (already resolved to ids)
+ * and `child_tasks` (this branch has none).
+ */
+export const templatedTaskInput = (input: { originalInput?: any; template_ids?: string[] } & Record<string, any>) => {
+  const source = input?.originalInput ?? input ?? {}
+  const { template_names: _names, child_tasks: _children, child_template_ids: _childIds, originalInput: _o, ...taskData } = source
+  return { ...taskData, template_ids: input?.template_ids ?? source.template_ids ?? [] }
+}
+
 // Step for creating task with templates
 export const createTaskWithTemplatesStep = createStep(
   "create-task-with-templates-step",
   async (input: CreateTaskInput, { container }) => {
     const taskService: TaskService = container.resolve(TASKS_MODULE);
-    const task = await taskService.createTaskWithTemplates(input) as unknown as Task;
+    const task = await taskService.createTaskWithTemplates(templatedTaskInput(input as any)) as unknown as Task;
     return new StepResponse(task, task.id);
   }
 );

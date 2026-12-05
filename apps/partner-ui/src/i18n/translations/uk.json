@@ -3192,6 +3192,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Магазин",
+      "capabilities": "Можливості та розцінки",
       "regions": "Регіони",
       "locationsShipping": "Локації та доставка",
       "salesChannels": "Канали продажу",
@@ -4134,7 +4135,7 @@
         "inHouse": "Власними силами (виготовляєте ви)",
         "outsourced": "Аутсорсинг (передати субпартнеру)",
         "executionHint": "«Власними силами» залишає роботу вам; «Аутсорсинг» записує постачальника для відстеження витрат.",
-        "subPartnerId": "ID субпартнера",
+        "subPartnerId": "Хто це виготовить",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Партнер, якому ви передаєте це виробництво.",
         "createOrder": "Створити замовлення на дизайн",

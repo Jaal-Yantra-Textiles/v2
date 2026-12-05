@@ -1,0 +1,37 @@
+/**
+ * @route POST /partners/designs/:designId/estimate-requests/:requestId/accept
+ *   — #2753 S2d/S2e: the producer takes one maker's FIRM estimate and pays for
+ *   it. Puts the job on a producer bill and returns it with the PayU link; the
+ *   maker gets the job once PayU confirms the deposit (or the full amount).
+ * @scope partner (design OWNER; producer plan + firm estimate enforced in the workflow)
+ */
+import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+
+import { acceptEstimateWorkflow } from "../../../../../../../workflows/design-inquiries/accept-estimate"
+import { readPurchaseBill } from "../../../../../purchase-bills/lib/read-bill"
+import { assertPartnerOwnsDesign } from "../../../../helpers"
+import type { PartnerAcceptEstimateReq } from "../../validators"
+
+export const POST = async (
+  req: AuthenticatedMedusaRequest<PartnerAcceptEstimateReq> & {
+    params: { designId: string; requestId: string }
+  },
+  res: MedusaResponse
+) => {
+  const { partner, design } = await assertPartnerOwnsDesign(req, req.params.designId)
+  const body = req.validatedBody
+
+  const { result } = await acceptEstimateWorkflow(req.scope).run({
+    input: {
+      producer_partner_id: partner.id,
+      design_id: design.id,
+      inquiry_id: req.params.requestId,
+      response_id: body.response_id,
+      payment_mode: body.payment_mode,
+      deposit_pct: body.deposit_pct,
+    },
+  })
+
+  const bill = await readPurchaseBill(req.scope, partner.id, result.bill_id)
+  res.status(201).json({ accepted: result.accepted, job_id: result.job_id, bill })
+}

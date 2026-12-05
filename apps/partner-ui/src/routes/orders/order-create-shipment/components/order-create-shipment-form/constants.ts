@@ -18,6 +18,10 @@ export const SHIPMENT_CARRIERS = [
   // `apps/backend/src/admin/lib/shipment-carriers.ts` — both pickers drive the
   // same backend, whose `SUPPORTED_CARRIERS` is the real authority.
   { value: "bluedart", label: "Blue Dart" },
+  // DTDC: domestic only (no export product on our account). It takes the
+  // origin inline from the fulfilment's location, so a drop-ship order books
+  // from the maker's address with no pickup registration (#2747).
+  { value: "dtdc", label: "DTDC", domesticOnly: true },
 ] as const
 
 /** True when a destination country is outside India (mirrors the backend). */

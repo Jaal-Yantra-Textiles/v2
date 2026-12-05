@@ -31,6 +31,7 @@ import {
   loadInventoryOrderFinishEvidence,
 } from "./lib/order-finished"
 import { signalPartnerWorkflowFinished } from "./lib/signal-partner-workflow"
+import { deliverOnFullReceipt } from "./lib/deliver-on-full-receipt"
 import { planShortfalls, sumDispatchedByLine } from "./lib/dispatch-ledger"
 import { createTasksFromTemplatesWorkflow } from "./create-tasks-from-templates"
 import { releaseRunsAwaitingInventoryOrder } from "../production-runs/lib/release-dependent-runs"
@@ -354,6 +355,20 @@ const releaseWaitingRunsAfterReceiptStep = createStep(
 )
 
 /**
+ * Goods counted in full → the order is Delivered (no partner message). Before
+ * this the status stayed at Shipped forever and needed the hand-run
+ * `close-received-inventory-orders` job (inv_order_01M896CN6Z7QNYB42GQ70E83GR).
+ * Last step, never throws.
+ */
+const deliverOnFullReceiptStep = createStep(
+  "receive-inventory-order-deliver-on-full-receipt",
+  async (input: { orderId: string }, { container }) => {
+    const outcome = await deliverOnFullReceipt(container, input.orderId, "receive-inventory-order")
+    return new StepResponse(outcome)
+  }
+)
+
+/**
  * #2289 S3 — the receiver's count against what the supplier dispatched.
  *
  * A counted line that is still below its dispatch is SHORT: the receiver
@@ -615,6 +630,8 @@ export const receiveInventoryOrderWorkflow = createWorkflow(
     signalPartnerWorkflowAfterReceiptStep({ orderId: input.orderId })
 
     releaseWaitingRunsAfterReceiptStep({ orderId: input.orderId })
+
+    deliverOnFullReceiptStep({ orderId: input.orderId })
 
     return new WorkflowResponse({
       order_id: input.orderId,
