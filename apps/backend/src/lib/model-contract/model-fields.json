@@ -2222,6 +2222,7 @@
       "photos",
       "raw_credit_amount",
       "result",
+      "stock_moves",
       "task_id",
       "updated_at"
     ]
@@ -3929,6 +3930,7 @@
       "status",
       "stocked_at",
       "stocked_at_location_id",
+      "stocked_lines",
       "stocked_quantity",
       "sub_partner_id",
       "updated_at",

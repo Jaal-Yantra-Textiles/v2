@@ -106,6 +106,7 @@ async function shape(container: any, jobs: any[]) {
         photos: c.photos ?? null,
         decided_by: c.decided_by ?? null,
         decided_by_type: c.decided_by_type,
+        stock_moves: c.stock_moves ?? null,
         created_at: c.created_at,
       })),
       bill: bill.id

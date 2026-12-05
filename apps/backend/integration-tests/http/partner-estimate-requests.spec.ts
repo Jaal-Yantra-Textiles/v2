@@ -35,6 +35,7 @@ import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
+import { Modules } from "@medusajs/framework/utils"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../src/modules/payment_submissions"
 import { reviewPaymentSubmissionWorkflow } from "../../src/workflows/payment_submissions/review-payment-submission"
@@ -576,7 +577,14 @@ setupSharedTestSuite(() => {
     for (const step of ["accept", "start", "finish"]) {
       await api.post(`/partners/production-runs/${runId}/${step}`, {}, maker.headers)
     }
-    await api.post(`/partners/production-runs/${runId}/complete`, { produced_quantity: 12 }, maker.headers)
+    const completed = await api
+      .post(
+        `/partners/production-runs/${runId}/complete`,
+        { produced_quantity: 12 },
+        maker.headers
+      )
+      .catch((e) => e.response)
+    expect([completed.status, completed.status === 200 ? "ok" : completed.data?.message]).toEqual([200, "ok"])
     const readJob = async () => (await bills.listPurchaseBillJobs({ id: job.id }, { relations: ["checks"] }))[0]
     const opened = await until(readJob, (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming")
     return { container, producer, maker, designId, billId, jobId: job.id as string, runId, bills, readJob, firstTask: opened.quality_check_task_id as string }
@@ -632,6 +640,26 @@ setupSharedTestSuite(() => {
     )
     await submissions.updatePaymentSubmissions({ id: draft.id, status: "Pending" })
 
+    // A design with no product banks nothing on completion (verified: no location,
+    // no lines). When the producer's design HAS a product, completion records
+    // what it banked in stocked_lines (production-run-planned-output spec).
+    // Give this run exactly that: 12 pieces of one item at the maker's location,
+    // 2 of them already reserved for an order.
+    const runs: any = t.container.resolve("production_runs")
+    const inventory: any = t.container.resolve(Modules.INVENTORY)
+    const loc = await (t.container.resolve(Modules.STOCK_LOCATION) as any).createStockLocations({ name: `Maker warehouse ${Date.now()}` })
+    const item = await inventory.createInventoryItems({ sku: `qc-fail-${Date.now()}`, title: "QC failed piece" })
+    await inventory.createInventoryLevels({ inventory_item_id: item.id, location_id: loc.id, stocked_quantity: 12 })
+    await inventory.createReservationItems({ inventory_item_id: item.id, location_id: loc.id, quantity: 2, description: "held for an order" })
+    await runs.updateProductionRuns({
+      id: t.runId,
+      stocked_at_location_id: loc.id,
+      stocked_quantity: 12,
+      stocked_lines: [{ inventory_item_id: item.id, location_id: loc.id, quantity: 12 }],
+    })
+    const levelOf = async () =>
+      (await inventory.listInventoryLevels({ inventory_item_id: item.id, location_id: loc.id }))[0]
+
     // Third failure → money back.
     const last = await fail("still uneven")
     expect(last.status).toBe(201)
@@ -643,6 +671,17 @@ setupSharedTestSuite(() => {
     expect(bill).toMatchObject({ paid: 4800, credits: 9600, owed_total: 0, refund_due: 4800, due_now: null })
     expect(bill.adjustments.find((a: any) => a.reason === "replacements_exhausted")).toMatchObject({ amount: 9600 })
     expect((await submissions.retrievePaymentSubmission(draft.id)).status).toBe("Rejected")
+
+    // The failed pieces left the stock count — never the 2 held for an order.
+    const level = await levelOf()
+    expect(Number(level.stocked_quantity)).toBe(2)
+    expect(Number(level.reserved_quantity)).toBe(2)
+    const moneyBack = job.checks.find((c: any) => c.outcome === "money_back")
+    expect(moneyBack.stock_moves).toEqual({
+      unrecorded: false,
+      removed: [{ inventory_item_id: item.id, location_id: loc.id, quantity: 10 }],
+      not_removed: [{ inventory_item_id: item.id, location_id: loc.id, quantity: 2 }],
+    })
 
     // JYT sees it the same way.
     const listed = await api.get(`/admin/estimate-jobs?maker_partner_id=${t.maker.id}`, adminHeaders)

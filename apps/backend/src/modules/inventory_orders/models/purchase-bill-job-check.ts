@@ -23,6 +23,12 @@ const PurchaseBillJobCheck = model.define("inventory_purchase_bill_job_check", {
   notes: model.text().nullable(),
   /** Photo urls the checker attached. */
   photos: model.json().nullable(),
+  /**
+   * Money back only: the stock written off at the maker's location —
+   * `{ removed: [{ inventory_item_id, location_id, quantity }], unrecorded }`
+   * (like a supplier check's `stock_moves`), so a reversal puts back exactly that.
+   */
+  stock_moves: model.json().nullable(),
   /** The producer's quality-check task this decision closed, if any. */
   task_id: model.text().nullable(),
   /** Partner id (the producer) or admin user id. */

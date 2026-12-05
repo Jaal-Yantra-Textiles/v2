@@ -1,4 +1,4 @@
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
@@ -481,7 +481,10 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
     [job.id, openTask]
   )
   if (!(won?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)
-  const check = await recordCheck(container, { ...base, result: "failed", outcome })
+  // Money back: the failed pieces leave the stock count (they stay with the
+  // maker as rejects; nobody paid for them and the design is the producer's).
+  const stockMoves = outcome === "money_back" ? await writeOffJobStock(container, job.production_run_id) : null
+  const check = await recordCheck(container, { ...base, result: "failed", outcome, ...(stockMoves ? { stock_moves: stockMoves } : {}) })
   await closeTask(container, openTask, "cancelled")
   const reworksUsed = checks.filter((c) => c.outcome === "rework").length + (outcome === "rework" ? 1 : 0)
   const designName = await designNameOf(container, job.design_id)
@@ -537,7 +540,7 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
     container,
     "Maker job failed its last check — refund due",
     `Job ${job.id} on bill ${job.bill.id} failed after ${MAX_REWORK_TRIES} reworks. ₹${amount} is credited to the producer; send it back and record it with record_purchase_bill_refund. ` +
-      `${rejected.length ? `Rejected the maker's payout(s) ${rejected.join(", ")}. ` : ""}The pieces are still counted at the maker's location.`
+      `${rejected.length ? `Rejected the maker's payout(s) ${rejected.join(", ")}. ` : ""}${describeStockMoves(stockMoves)}`
   )
   await notify(container, {
     partner_id: job.bill.buyer_partner_id,
@@ -557,7 +560,9 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
     resource_type: "production_run",
     resource_id: job.production_run_id,
     key: `estimate_job_closed_unpaid:${job.id}`,
-    whatsapp: `the work on "${designName}" failed the producer's check after two reworks, so this job is closed without payment.`,
+    whatsapp:
+      `the work on "${designName}" failed the producer's check after two reworks, so this job is closed without payment. ` +
+      `The pieces are rejects: please keep them aside and do not sell them — the design belongs to the producer.`,
   })
   return { job_id: job.id, check_id: check.id, outcome: "money_back", credit_amount: amount, reworks_used: reworksUsed }
 }
@@ -598,4 +603,66 @@ async function lowerMakerPayout(container: any, runId: string | null, owed: numb
   const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
   await runs.updateProductionRuns({ id: runId, partner_cost_estimate: owed, cost_type: "total" })
   await refreshUnclaimedDraftPayouts(container, runId).catch(() => null)
+}
+
+// ─── Failed pieces leave the stock count ────────────────────────────────────
+
+type StockLine = { inventory_item_id: string; location_id: string; quantity: number }
+export type JobStockMoves = { removed: StockLine[]; not_removed: StockLine[]; unrecorded: boolean }
+
+/**
+ * #2753 — a job that failed its last check: take exactly what the maker's run
+ * banked (`production_runs.stocked_lines`, written at completion) back out of
+ * the maker location's count. The physical pieces stay with the maker as
+ * rejects; nobody paid for them and they must not be sold as stock.
+ *
+ * Never below what is reserved: if some units are already held for an order,
+ * they are left and reported in `not_removed` for a person to sort out. A run
+ * with no recorded lines (completed before they were recorded) removes
+ * nothing and says so (`unrecorded`) — a count by hand, never a guess.
+ * Recorded on the check row so a changed decision can put back exactly this.
+ */
+export async function writeOffJobStock(container: any, runId: string | null): Promise<JobStockMoves> {
+  const out: JobStockMoves = { removed: [], not_removed: [], unrecorded: false }
+  if (!runId) return { ...out, unrecorded: true }
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const run: any = await runs.retrieveProductionRun(runId).catch(() => null)
+  const lines: StockLine[] = Array.isArray(run?.stocked_lines) ? run.stocked_lines : []
+  if (!lines.length) return { ...out, unrecorded: true }
+
+  const inventory: any = container.resolve(Modules.INVENTORY)
+  for (const line of lines) {
+    const want = Math.max(0, Number(line.quantity) || 0)
+    if (!want) continue
+    const [level] = await inventory
+      .listInventoryLevels({ inventory_item_id: line.inventory_item_id, location_id: line.location_id })
+      .catch(() => [])
+    const free = level ? Math.max(0, Number(level.stocked_quantity || 0) - Number(level.reserved_quantity || 0)) : 0
+    const take = Math.min(want, free)
+    if (take > 0) {
+      try {
+        await inventory.adjustInventory(line.inventory_item_id, line.location_id, -take)
+        out.removed.push({ ...line, quantity: take })
+      } catch {
+        out.not_removed.push({ ...line, quantity: want })
+        continue
+      }
+    }
+    if (take < want) out.not_removed.push({ ...line, quantity: want - take })
+  }
+  return out
+}
+
+const describeStockMoves = (m: JobStockMoves | null) => {
+  if (!m) return ""
+  if (m.unrecorded) {
+    return "This run did not record what it stocked — count the pieces at the maker's location and correct the stock by hand."
+  }
+  const n = (ls: StockLine[]) => ls.reduce((s, l) => s + l.quantity, 0)
+  const removed = n(m.removed)
+  const left = n(m.not_removed)
+  return (
+    `${removed} piece(s) taken out of stock at the maker's location (they stay with the maker as rejects).` +
+    (left ? ` ${left} piece(s) could NOT be removed (already reserved or missing) — check that stock by hand.` : "")
+  )
 }
