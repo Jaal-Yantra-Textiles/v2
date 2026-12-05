@@ -27,6 +27,7 @@ import { resolveSubmissionSource } from "./lib/submission-source"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import {
   MAKER_PAYOUT_HOLD_MESSAGE,
+  makerOwedForJob,
   makerPayoutHold,
 } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
@@ -83,7 +84,7 @@ const validateSubmissionForReviewStep = createStep(
  */
 const assertEstimateJobPayoutReleasedStep = createStep(
   "assert-estimate-job-payout-released",
-  async (input: { action: string; items: any[] }, { container }) => {
+  async (input: { action: string; items: any[]; total_amount?: number | string | null; amount_override?: number | null }, { container }) => {
     if (input.action !== "approve") return new StepResponse({ checked: 0 })
     const runIds = Array.from(
       new Set(
@@ -102,7 +103,7 @@ const assertEstimateJobPayoutReleasedStep = createStep(
     const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
     for (const run of estimateRuns) {
       const job: any = await bills
-        .retrievePurchaseBillJob(run.metadata.purchase_bill_job_id, { relations: ["bill"] })
+        .retrievePurchaseBillJob(run.metadata.purchase_bill_job_id, { relations: ["bill", "checks"] })
         .catch(() => null)
       const hold = makerPayoutHold(job, job?.bill)
       if (hold) {
@@ -110,6 +111,18 @@ const assertEstimateJobPayoutReleasedStep = createStep(
           MedusaError.Types.NOT_ALLOWED,
           `This payout is for a maker's estimate job (run ${run.id}) and cannot be approved yet: ${MAKER_PAYOUT_HOLD_MESSAGE[hold]}.`
         )
+      }
+      // A partial credit lowered what the maker is owed; a payout submitted
+      // before it still carries the old figure.
+      if (job && estimateRuns.length === 1) {
+        const owed = makerOwedForJob(job.amount, job.checks ?? [])
+        const asked = Number(input.amount_override ?? input.total_amount ?? 0)
+        if (asked > owed + 0.5) {
+          throw new MedusaError(
+            MedusaError.Types.NOT_ALLOWED,
+            `This payout asks ₹${asked} but the maker is owed ₹${owed} for this job after JYT's partial credit. Approve it with amount_override ${owed}.`
+          )
+        }
       }
     }
     return new StepResponse({ checked: estimateRuns.length })
@@ -444,6 +457,8 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
       transform({ submission, input }, ({ submission, input }) => ({
         action: input.action,
         items: (submission as any).items ?? [],
+        total_amount: (submission as any).total_amount ?? null,
+        amount_override: input.amount_override ?? null,
       }))
     )
 

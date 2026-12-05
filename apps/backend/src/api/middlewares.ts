@@ -216,6 +216,8 @@ import { recordQualityCheckSchema } from "./admin/inventory-orders/[id]/quality-
 import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/replacements/validators";
 import { returnPurchaseMoneySchema } from "./admin/inventory-orders/[id]/return-to-producer/validators";
 import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/validators";
+import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema } from "./admin/estimate-jobs/validators";
+import { partnerEstimateJobCheckSchema } from "./partners/estimate-jobs/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
 import { AdminGetPartnersParamsSchema } from "./admin/persons/partner/validators";
 import { createInventoryOrdersSchema, listInventoryOrdersQuerySchema, ReadSingleInventoryOrderQuerySchema, updateInventoryOrdersSchema, updateInventoryOrderLinesSchema, createInventoryOrderChargeSchema, updateInventoryOrderChargeSchema, assignInventoryOrderPartnerSchema, rejectInventoryOrderChangeSchema, reviseProposedNewLineSchema } from "./admin/inventory-orders/validators";
@@ -4044,6 +4046,16 @@ export default defineMiddlewares({
       ],
     },
     {
+      // #2753 QC — the producer passes or fails a maker's finished work.
+      matcher: "/partners/estimate-jobs/:jobId/quality-check",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerEstimateJobCheckSchema)),
+      ],
+    },
+    {
       matcher: "/partners/inventory-orders",
       method: "GET",
       middlewares: [
@@ -5213,6 +5225,17 @@ export default defineMiddlewares({
       matcher: "/admin/purchase-bills/:id/refunds",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(recordBillRefundSchema))],
+    },
+    // #2753 QC — JYT decides a maker job's check; switch off an unpaid bill link.
+    {
+      matcher: "/admin/estimate-jobs/:jobId/quality-check",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminEstimateJobCheckSchema))],
+    },
+    {
+      matcher: "/admin/purchase-bills/:id/cancel-link",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminCancelBillLinkSchema))],
     },
     // #2289 S3 — close a short delivery with what was done about it.
     {

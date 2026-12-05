@@ -55,6 +55,12 @@ export type EstimateBill = {
   /** The producer's "Maker job quality check" task, once the maker has finished. */
   quality_check_task_id: string | null
   quality_checked_at: string | null
+  /** The job on the bill (pbjob_…). */
+  job_id: string
+  /** Set while the maker reworks the pieces after a failed check. */
+  rework_task_id: string | null
+  reworks_used: number
+  reworks_allowed: number
   pay_link: string | null
 }
 
@@ -151,6 +157,27 @@ export const useWithdrawEstimate = (
         `/partners/designs/${designId}/estimate-requests/${request_id}/withdraw`,
         { method: "POST" }
       ),
+    onSuccess: async (...args) => {
+      await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
+      options?.onSuccess?.(...args)
+    },
+  })
+
+/**
+ * #2753 QC — the producer's verdict on the maker's work. Failed asks the maker
+ * to rework (up to two times); the third failure returns the money.
+ */
+export const useEstimateJobCheck = (
+  jobId: string,
+  options?: UseMutationOptions<{ check: unknown }, FetchError, { result: "passed" | "failed"; notes?: string }>
+) =>
+  useMutation({
+    ...options,
+    mutationFn: async (payload) =>
+      await sdk.client.fetch<{ check: unknown }>(`/partners/estimate-jobs/${jobId}/quality-check`, {
+        method: "POST",
+        body: payload,
+      }),
     onSuccess: async (...args) => {
       await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
       options?.onSuccess?.(...args)
