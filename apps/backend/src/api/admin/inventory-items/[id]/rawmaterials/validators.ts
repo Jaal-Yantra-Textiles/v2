@@ -83,3 +83,12 @@ export const UpdateRawMaterialSchema = z.object({
   }),
 });
 
+
+/** Decide on a partner LOCAL material's price (…/:rawMaterialId/partner-price). */
+export const AdminDecidePartnerPriceReq = z.object({
+  decision: z.enum(["approve", "reject"]),
+  /** Approve a corrected figure instead of the partner's own. */
+  unit_cost: z.number().nonnegative().optional(),
+  note: z.string().trim().max(500).optional(),
+})
+export type AdminDecidePartnerPriceReq = z.infer<typeof AdminDecidePartnerPriceReq>

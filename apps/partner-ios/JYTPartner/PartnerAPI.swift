@@ -220,6 +220,42 @@ actor PartnerAPI {
     try await get(path: "partners/production-runs/\(id)")
   }
 
+  // MARK: - Add a material (catalog pick or the partner's own)
+  // See MaterialModels.swift. The partner's price is pending until an admin
+  // approves it; nothing here moves a cost.
+
+  /// The raw-material catalog, searchable. The partner's own local
+  /// materials are included, other partners' are not.
+  func catalogMaterials(query: String? = nil, limit: Int = 30, offset: Int = 0) async throws -> CatalogMaterialListResponse {
+    var path = "partners/inventory-items/raw-materials?limit=\(limit)&offset=\(offset)"
+    if let query, !query.isEmpty {
+      path += "&q=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query)"
+    }
+    return try await get(path: path)
+  }
+
+  /// Add a material to a run assigned to this partner. 404 when the run is
+  /// not theirs; refused once the run is completed or cancelled (the
+  /// server's message is thrown as is). The reply is read leniently: a 2xx
+  /// is success even if its body has an odd shape.
+  func addRunMaterial(runId: String, body: AddMaterialBody) async throws -> AddRunMaterialResponse? {
+    let data = try await postData(
+      path: "partners/production-runs/\(runId)/materials",
+      json: try JSONEncoder().encode(body)
+    )
+    return try? decoder.decode(AddRunMaterialResponse.self, from: data)
+  }
+
+  /// Add a material to a design this partner owns. The caller refetches
+  /// the design afterwards.
+  func addDesignMaterial(designId: String, body: AddMaterialBody) async throws -> AddDesignMaterialResponse? {
+    let data = try await postData(
+      path: "partners/designs/\(designId)/materials",
+      json: try JSONEncoder().encode(body)
+    )
+    return try? decoder.decode(AddDesignMaterialResponse.self, from: data)
+  }
+
   // MARK: - Profit share (#2401)
   // A run made with our material can carry a deal: the partner owes us a
   // percent of what they sell its pieces for (#2322). Routes:

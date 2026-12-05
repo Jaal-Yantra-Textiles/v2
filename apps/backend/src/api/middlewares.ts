@@ -390,6 +390,11 @@ import { listPartnersQuerySchema, PostPartnerSchema } from "./admin/partners/val
 import { AdminBroadcastNotificationSchema } from "./admin/partners/notifications/broadcast/validators";
 import { ListIdentitiesQuerySchema } from "./admin/users/identities/validators";
 import { ListInventoryItemRawMaterialsQuerySchema } from "./admin/inventory-items/raw-materials/validators";
+import {
+  PartnerAttachMaterialReq,
+  PartnerPostLocalMaterialReq,
+} from "./partners/inventory-items/raw-materials/validators";
+import { AdminDecidePartnerPriceReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
 import { ListInventoryCatalogQuerySchema } from "./admin/inventory-items/catalog/validators";
 import { BulkImportSchema } from "./admin/inventory-items/bulk-import/validators";
 import { PartnerCreateStoreReq } from "./partners/stores/validators";
@@ -2524,6 +2529,39 @@ export default defineMiddlewares({
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
       ],
+    },
+    {
+      // A partner's LOCAL material (price recorded as pending) — 2026-12-05.
+      matcher: "/partners/inventory-items/raw-materials",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerPostLocalMaterialReq)),
+      ],
+    },
+    {
+      matcher: "/partners/designs/:designId/materials",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerAttachMaterialReq)),
+      ],
+    },
+    {
+      matcher: "/partners/production-runs/:id/materials",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerAttachMaterialReq)),
+      ],
+    },
+    {
+      matcher: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/partner-price",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminDecidePartnerPriceReq))],
     },
     {
       // Raw-material catalog picker for the design BOM (roadmap #6).
