@@ -144,6 +144,7 @@ import { workOrderForInventoryOrder, workOrderReadsEnabled } from "../../../../l
 import { FULLFILLED_ORDERS_MODULE } from "../../../../modules/fullfilled_orders";
 import { lineLedger, sumDispatchedByLine } from "../../../../workflows/inventory_orders/lib/dispatch-ledger";
 import { carrierSupportsPickup, findOpenBooking, partnerBookingStage } from "../../../../workflows/inventory_orders/lib/manual-carriers";
+import { normalizeLineInventoryItems } from "./normalize-line-items";
 
 export async function GET(
     req: AuthenticatedMedusaRequest,
@@ -298,11 +299,8 @@ export async function GET(
             updated_at: line.updated_at,
             deleted_at: line.deleted_at ?? null,
             // Normalize inventory_items to an array and pass through nested raw_materials
-            inventory_items: (() => {
-                const items = line.inventory_items;
-                if (!items) return [] as any[];
-                return Array.isArray(items) ? items : [items];
-            })(),
+            // Arrays all the way down — the apps decode raw_materials as a list.
+            inventory_items: normalizeLineInventoryItems(line.inventory_items),
             // Normalize line_fulfillments to an array
             line_fulfillments: (() => {
                 const fulf = line.line_fulfillments;
