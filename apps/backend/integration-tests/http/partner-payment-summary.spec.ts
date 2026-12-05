@@ -113,6 +113,8 @@ setupSharedTestSuite(() => {
       expect(by0[C]).toMatchObject({ owed_now: 0, awaiting_receipt: 1000, state: "awaiting_receipt" })
       expect(s0.totals.owed_now).toBe(2000)
       expect(s0.totals.left_on_bills).toBe(0)
+      // The same total "Who to pay" shows for this partner.
+      expect(s0.totals.owed_now).toBe(s0.who_to_pay_total)
       expect((await ledger(partnerId)).totals.outstanding).toBe(0)
 
       // Raise draft bills for A and B.
@@ -165,12 +167,20 @@ setupSharedTestSuite(() => {
       expect(by1[B]).toMatchObject({ billed: 1000, paid: 300, left_on_bills: 700, state: "part_paid" })
       expect(by1[A].payouts[0].payout_id).toBe(subA)
       expect(s1.totals.owed_now).toBe(700)
+      expect(s1.totals.owed_now).toBe(s1.who_to_pay_total)
       // The bills half of the summary is the ledger, to the rupee.
       const l1 = await ledger(partnerId)
       expect(s1.totals.left_on_bills).toBe(l1.totals.outstanding)
       expect(s1.totals.ledger_outstanding).toBe(l1.totals.outstanding)
       // Oldest first.
       expect(s1.inventory_orders.map((r: any) => r.inventory_order_id)).toEqual([A, B, C])
+      // The payment, its reference and the bills it actually paid.
+      expect(s1.payments).toHaveLength(1)
+      expect(s1.payments[0]).toMatchObject({ amount: 1300, reference: "UTR-PPS-1", unallocated: 0 })
+      const applied = Object.fromEntries(
+        s1.payments[0].applied.map((a: any) => [a.payment_submission_id, a.amount])
+      )
+      expect(applied).toEqual({ [subA]: 1000, [subB]: 300 })
     })
 
     it("404s an unknown partner", async () => {

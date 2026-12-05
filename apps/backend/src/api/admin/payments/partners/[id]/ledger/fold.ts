@@ -252,6 +252,22 @@ export type LedgerEntry = {
   inventory_order_name?: string | null
 }
 
+/** One payment and the bills it actually paid (#2775). */
+export type LedgerPayment = {
+  payment_id: string
+  status: string | null
+  amount: number
+  payment_type: string | null
+  payment_date: string | null
+  reference: string | null
+  paid_to: any
+  inventory_order_id: string | null
+  applied: Array<{ payment_submission_id: string; amount: number }>
+  unallocated: number
+  linked_to_payout: boolean
+  settles_payout_id: string | null
+}
+
 export type LedgerTotals = {
   /** Everything claimed and not rejected, at any status. */
   billed: number
@@ -440,7 +456,7 @@ export const foldPartnerLedger = (input: {
    * payment allocates oldest-first exactly as it did before.
    */
   allocations?: AllocationLike[]
-}): { entries: LedgerEntry[]; totals: LedgerTotals } => {
+}): { entries: LedgerEntry[]; payments: LedgerPayment[]; totals: LedgerTotals } => {
   const { submissions, items, payments, reconciliations } = input
   const credits = input.credits || []
   const allocations = input.allocations || []
@@ -545,6 +561,11 @@ export const foldPartnerLedger = (input: {
   const SETTLING_STATUSES = new Set(["Completed"])
   const allocationBySubmission = new Map<string, number>()
   const unallocatedByPayment = new Map<string, number>()
+  /** payment id → the shares it actually paid, in the order they were taken. */
+  const appliedByPayment = new Map<
+    string,
+    Array<{ payment_submission_id: string; amount: number }>
+  >()
 
   /** payment id → (payout id → named share), from `payment_allocation` (#2523). */
   const explicitShares = new Map<string, Map<string, number>>()
@@ -590,6 +611,9 @@ export const foldPartnerLedger = (input: {
       const take = Math.round(Math.min(remaining, room, wanted) * 100) / 100
       if (take <= 0) return
       allocationBySubmission.set(id, (allocationBySubmission.get(id) ?? 0) + take)
+      const applied = appliedByPayment.get(p.id) ?? []
+      applied.push({ payment_submission_id: id, amount: take })
+      appliedByPayment.set(p.id, applied)
       headroom.set(id, room - take)
       remaining = Math.round((remaining - take) * 100) / 100
     }
@@ -824,8 +848,34 @@ export const foldPartnerLedger = (input: {
   const currencies = new Set(live.map((e) => e.currency))
   for (const e of paymentEntries) currencies.add(e.currency)
 
+  /**
+   * Every payment to this partner, newest first, with the bills it actually
+   * paid (the SAME split that produced each payout's `settled_amount` above) —
+   * "where did my ₹X go". Additive: no total reads from it.
+   */
+  const paymentList = [...payments]
+    .map((p) => ({
+      payment_id: p.id,
+      status: p.status ?? null,
+      amount: num(p.amount),
+      payment_type: p.payment_type ?? null,
+      payment_date: iso(p.payment_date) || iso(p.created_at),
+      reference:
+        (p.metadata && (p.metadata.reference ?? p.metadata.utr ?? p.metadata.ref)) ?? null,
+      paid_to: p.paid_to ?? null,
+      inventory_order_id: p.inventory_order_id ?? null,
+      applied: appliedByPayment.get(p.id) ?? [],
+      unallocated: unallocatedByPayment.get(p.id) ?? 0,
+      linked_to_payout: settlementByPayment.has(p.id),
+      /** The payout this payment settles by its settlement record (a payout
+       *  marked Paid takes the whole payment without a named split). */
+      settles_payout_id: (settlementByPayment.get(p.id) as any)?.reference_id ?? null,
+    }))
+    .sort((a, b) => String(b.payment_date || "").localeCompare(String(a.payment_date || "")))
+
   return {
     entries,
+    payments: paymentList,
     totals: {
       billed,
       paid,

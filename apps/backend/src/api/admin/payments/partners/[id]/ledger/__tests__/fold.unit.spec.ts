@@ -940,6 +940,24 @@ describe("foldPartnerLedger — named shares of one payment (#2523)", () => {
     expect(settled(entries)).toEqual({ sub_old: 5000, sub_new: 20000 })
   })
 
+  it("lists each payment with the bills it actually paid — the same split as settled_amount", () => {
+    const { entries, payments } = foldPartnerLedger({
+      submissions: [oldBill, newBill],
+      items: [],
+      payments: linkedToBoth().map((p: any) => ({ ...p, metadata: { reference: "UTR1" } })),
+      reconciliations: [],
+      allocations: [
+        { payment_id: "pay_25k", payment_submission_id: "sub_new", amount: 20000 },
+      ],
+    })
+    expect(payments).toHaveLength(1)
+    expect(payments[0]).toMatchObject({ payment_id: "pay_25k", amount: 25000, reference: "UTR1", unallocated: 0 })
+    const applied = Object.fromEntries(
+      payments[0].applied.map((a: any) => [a.payment_submission_id, a.amount])
+    )
+    expect(applied).toEqual(settled(entries))
+  })
+
   it("shows what a named split left over, and never counts it as paid", () => {
     const { totals } = foldPartnerLedger({
       submissions: [oldBill, newBill],

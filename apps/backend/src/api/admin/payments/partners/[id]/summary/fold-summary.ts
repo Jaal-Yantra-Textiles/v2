@@ -16,11 +16,13 @@
  *  2. Inside one payout, money fills its lines OLDEST ORDER FIRST (by the
  *     inventory order's date; work lines after, by line id) — a cumulative
  *     payment adjusts each order in turn.
- *  3. Unbilled = what the order could still be billed for RIGHT NOW: the
- *     remaining ceiling once every line is received, else what the payable
- *     route offers for the goods that did arrive. Value that is not billable
- *     yet (goods not counted in) is reported apart as `awaiting_receipt`,
- *     never as owed.
+ *  3. Unbilled = EXACTLY what "Who to pay" and the create-payout screen offer:
+ *     for goods, the payable route's `amount` (what arrived, by receipts); for
+ *     work, finished runs priced by `defaultRunLineAmount`. One figure on every
+ *     screen. A fully received goods order may be billed up to its whole
+ *     remaining ceiling incl. tax/charges — reported as `billable_up_to`.
+ *     Value not billable yet (goods not counted in) is `awaiting_receipt`,
+ *     never owed.
  *  4. Money recorded straight against an order with no payout
  *     (`recorded_total`) is shown beside, never subtracted — the same rule as
  *     the payable route and the ledger: whether it discharges anything is a
@@ -117,6 +119,12 @@ export const foldPartnerPaymentSummary = (input: {
   payouts: SummaryPayout[]
   items: SummaryItem[]
   orders: SummaryOrder[]
+  /**
+   * Finished runs no payout bills yet, priced exactly as "Who to pay" and the
+   * create-payout screen price them (`defaultRunLineAmount`), so all three
+   * screens show one figure.
+   */
+  unbilled_runs?: Array<{ run_id: string; label: string; amount: number; completed_at?: string | null }>
   unallocated?: number
   ledger_outstanding?: number
 }) => {
@@ -221,18 +229,17 @@ export const foldPartnerPaymentSummary = (input: {
       const o = orderById.get(id)
       const agg = aggByOrder.get(id) ?? { billed: 0, paid: 0, credited: 0, payouts: [], name: null }
       const remaining = o?.remaining == null ? 0 : Math.max(0, num(o.remaining))
-      // Fully received → the whole remaining ceiling (goods + tax/charges) is
-      // billable. Partly received → only what the payable route offers for the
-      // goods that arrived; the rest waits on a receipt.
+      // `unbilled` is EXACTLY what "Who to pay" and the create-payout screen
+      // offer (`amount`: the goods that arrived, by receipts) — one figure on
+      // every screen. A fully received order may be billed up to its whole
+      // remaining ceiling (goods + tax/charges): that is `billable_up_to`.
       const fullyReceived =
         !!o && o.ordered_total != null && num(o.receipts_total) >= num(o.ordered_total) - EPS
-      const billableNow = !o?.payable
-        ? 0
-        : fullyReceived
-          ? remaining
-          : Math.min(remaining, Math.max(0, num(o.amount)))
-      const unbilled = round2(billableNow)
-      const awaiting_receipt = o ? round2(Math.max(0, remaining - billableNow)) : 0
+      const unbilled = o?.payable ? round2(Math.max(0, num(o.amount))) : 0
+      const billable_up_to = o?.payable
+        ? round2(fullyReceived ? Math.max(remaining, unbilled) : unbilled)
+        : 0
+      const awaiting_receipt = o ? round2(Math.max(0, remaining - billable_up_to)) : 0
       const covered = round2(agg.paid + agg.credited)
       const left_on_bills = round2(Math.max(0, agg.billed - covered))
       const owed_now = round2(left_on_bills + unbilled)
@@ -249,6 +256,7 @@ export const foldPartnerPaymentSummary = (input: {
         credited: agg.credited,
         left_on_bills,
         unbilled,
+        billable_up_to,
         owed_now,
         awaiting_receipt,
         recorded_against_order: round2(num(o?.recorded_total)),
@@ -266,7 +274,7 @@ export const foldPartnerPaymentSummary = (input: {
     })
 
   // ---- work (designs / tasks / runs / unlined) ----------------------------
-  const work = workShares.map((s) => {
+  const billedWork = workShares.map((s) => {
     const covered = round2(s.paid + s.credited)
     const owed_now = round2(Math.max(0, s.billed - covered))
     return {
@@ -275,15 +283,41 @@ export const foldPartnerPaymentSummary = (input: {
       label: workLabel(s.item),
       design_id: s.item.design_id ?? null,
       task_id: s.item.task_id ?? null,
-      payout_id: s.payout.submission_id,
+      run_id: null as string | null,
+      payout_id: s.payout.submission_id as string | null,
       payout_status: s.payout.status,
       billed: s.billed,
       paid: s.paid,
       credited: s.credited,
+      left_on_bills: owed_now,
+      unbilled: 0,
       owed_now,
       state: stateOf({ billed: s.billed, covered, unbilled: 0, awaiting_receipt: 0, owed_now }),
     }
   })
+  const unbilledWork = (input.unbilled_runs ?? [])
+    .filter((r) => num(r.amount) > EPS)
+    .map((r) => {
+      const amount = round2(num(r.amount))
+      return {
+        line_id: `run:${r.run_id}`,
+        kind: "run_unbilled",
+        label: r.label,
+        design_id: null,
+        task_id: null,
+        run_id: r.run_id as string | null,
+        payout_id: null as string | null,
+        payout_status: null as string | null,
+        billed: 0,
+        paid: 0,
+        credited: 0,
+        left_on_bills: 0,
+        unbilled: amount,
+        owed_now: amount,
+        state: "unbilled" as PaymentState,
+      }
+    })
+  const work = [...billedWork, ...unbilledWork]
 
   const sum = (rows: any[], k: string) => round2(rows.reduce((t, r) => t + num(r[k]), 0))
   const ordersTotals = {
@@ -292,6 +326,7 @@ export const foldPartnerPaymentSummary = (input: {
     credited: sum(inventory_orders, "credited"),
     left_on_bills: sum(inventory_orders, "left_on_bills"),
     unbilled: sum(inventory_orders, "unbilled"),
+    billable_up_to: sum(inventory_orders, "billable_up_to"),
     owed_now: sum(inventory_orders, "owed_now"),
     awaiting_receipt: sum(inventory_orders, "awaiting_receipt"),
   }
@@ -299,6 +334,8 @@ export const foldPartnerPaymentSummary = (input: {
     billed: sum(work, "billed"),
     paid: sum(work, "paid"),
     credited: sum(work, "credited"),
+    left_on_bills: sum(work, "left_on_bills"),
+    unbilled: sum(work, "unbilled"),
     owed_now: sum(work, "owed_now"),
   }
 
@@ -309,9 +346,11 @@ export const foldPartnerPaymentSummary = (input: {
       inventory_orders: ordersTotals,
       work: workTotals,
       /** On bills (payouts) still unpaid — equals the ledger's `outstanding`. */
-      left_on_bills: round2(ordersTotals.left_on_bills + workTotals.owed_now),
-      /** Received goods no payout bills yet. */
-      unbilled: ordersTotals.unbilled,
+      left_on_bills: round2(ordersTotals.left_on_bills + workTotals.left_on_bills),
+      /** Received goods + finished runs no payout bills yet (as "Who to pay"). */
+      unbilled: round2(ordersTotals.unbilled + workTotals.unbilled),
+      /** The same, with tax/charges on fully received goods orders. */
+      unbilled_up_to: round2(ordersTotals.billable_up_to + workTotals.unbilled),
       /** What the partner is owed today: left on bills + unbilled. */
       owed_now: round2(ordersTotals.owed_now + workTotals.owed_now),
       /** Ordered but not billable yet (not counted in) — not owed. */

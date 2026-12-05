@@ -51,14 +51,16 @@ describe("foldPartnerPaymentSummary", () => {
     const by = Object.fromEntries(s.inventory_orders.map((r) => [r.inventory_order_id, r]))
     expect(by.SEP).toMatchObject({ billed: 10000, paid: 10000, owed_now: 0, state: "paid" })
     expect(by.OCT).toMatchObject({ billed: 20000, paid: 15000, left_on_bills: 5000, state: "part_paid" })
-    // Fully received → the whole ceiling incl. tax is billable, not goods only.
-    expect(by.NOV).toMatchObject({ billed: 0, unbilled: 31500, owed_now: 31500, state: "unbilled" })
-    expect(by.NOV25).toMatchObject({ unbilled: 4200.25, state: "unbilled" })
+    // Unbilled = what the payout screen offers (goods by receipts); a fully
+    // received order may be billed up to its ceiling incl. tax.
+    expect(by.NOV).toMatchObject({ billed: 0, unbilled: 30000, billable_up_to: 31500, owed_now: 30000, awaiting_receipt: 0, state: "unbilled" })
+    expect(by.NOV25).toMatchObject({ unbilled: 4000, billable_up_to: 4200.25, state: "unbilled" })
 
     expect(s.totals.left_on_bills).toBe(5000)
     expect(s.totals.left_on_bills).toBe(s.totals.ledger_outstanding)
-    expect(s.totals.unbilled).toBe(35700.25)
-    expect(s.totals.owed_now).toBe(40700.25)
+    expect(s.totals.unbilled).toBe(34000)
+    expect(s.totals.unbilled_up_to).toBe(35700.25)
+    expect(s.totals.owed_now).toBe(39000)
     // Oldest first.
     expect(s.inventory_orders.map((r) => r.inventory_order_id)).toEqual(["SEP", "OCT", "NOV", "NOV25"])
   })
@@ -110,8 +112,26 @@ describe("foldPartnerPaymentSummary", () => {
     })
     const by = Object.fromEntries(s.inventory_orders.map((r) => [r.inventory_order_id, r]))
     expect(by.PENDING).toMatchObject({ owed_now: 0, awaiting_receipt: 5000, state: "awaiting_receipt" })
-    expect(by.HALF).toMatchObject({ unbilled: 500, awaiting_receipt: 550, owed_now: 500 })
+    expect(by.HALF).toMatchObject({ unbilled: 500, billable_up_to: 500, awaiting_receipt: 550, owed_now: 500 })
     expect(s.totals.owed_now).toBe(500)
+  })
+
+  it("counts finished runs no payout bills yet as owed, beside billed work", () => {
+    const s = foldPartnerPaymentSummary({
+      payouts: [{ submission_id: "w", status: "Pending", amount: 1000, settled_amount: 400 }],
+      items: [{ id: "d", submission_id: "w", source_type: "design", design_name: "Kurta", amount: 1000 }],
+      orders: [],
+      unbilled_runs: [
+        { run_id: "run_1", label: "Shirt", amount: 2500 },
+        { run_id: "run_0", label: "No price", amount: 0 },
+      ],
+      ledger_outstanding: 600,
+    })
+    expect(s.work).toHaveLength(2)
+    expect(s.work[1]).toMatchObject({ run_id: "run_1", payout_id: null, unbilled: 2500, owed_now: 2500, state: "unbilled" })
+    expect(s.totals.left_on_bills).toBe(600)
+    expect(s.totals.unbilled).toBe(2500)
+    expect(s.totals.owed_now).toBe(3100)
   })
 
   it("lists work lines (designs/runs) and keeps a payout's unlined gap so totals match the ledger", () => {

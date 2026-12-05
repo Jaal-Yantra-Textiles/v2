@@ -11,6 +11,9 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../../../../modules/payment_submissions"
 import { listPayableInventoryOrders } from "../../../../../../workflows/payment_submissions/lib/payable-inventory-orders"
+import { listPayableRuns } from "../../../../../../workflows/payment_submissions/lib/payable-runs"
+import { defaultRunLineAmount } from "../../../../../../workflows/payment_submissions/lib/run-line-pricing"
+import { summarizePartnerOwed } from "../../../../payment-submissions/partners-owed/summarize"
 import { readPartnerLedger } from "../ledger/read-ledger"
 import { foldPartnerPaymentSummary } from "./fold-summary"
 
@@ -18,7 +21,7 @@ export const readPartnerPaymentSummary = async (container: any, partnerId: strin
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: partners } = await query.graph({
     entity: "partners",
-    fields: ["id", "name"],
+    fields: ["id", "name", "handle", "status"],
     filters: { id: partnerId },
   })
   const partner = partners?.[0]
@@ -44,12 +47,39 @@ export const readPartnerPaymentSummary = async (container: any, partnerId: strin
       })
     : []
 
-  const orders = await listPayableInventoryOrders(container, partnerId)
+  const [orders, runs] = await Promise.all([
+    listPayableInventoryOrders(container, partnerId),
+    listPayableRuns(container, partnerId),
+  ])
+
+  /**
+   * Finished runs no payout bills yet — the SAME selection and price "Who to
+   * pay" uses (partners-owed/summarize.ts): billing_status clear / partly
+   * billed, priced by defaultRunLineAmount. Runs to check and work with no
+   * price stay OUT of owed, reported as flags beside it.
+   */
+  const unbilled_runs = ((runs as any).payable_runs || [])
+    .filter((r: any) => ["clear", "partly_billed"].includes(String(r?.billing_status || "")))
+    .map((r: any) => ({
+      run_id: String(r.run_id),
+      label: r.design_name ? `${r.design_name} (run …${String(r.run_id).slice(-6)})` : `Run …${String(r.run_id).slice(-6)}`,
+      amount: defaultRunLineAmount(r),
+      completed_at: r.completed_at ?? null,
+    }))
+
+  /** "Who to pay"'s own row for this partner, so the two screens can be compared. */
+  const whoToPay = summarizePartnerOwed({
+    partner,
+    runs: runs as any,
+    inventoryOrders: orders as any[],
+    ledger,
+  })
 
   const summary = foldPartnerPaymentSummary({
     payouts,
     items: (items as any[]).map((i) => ({ ...i, amount: i.amount })),
     orders: orders as any[],
+    unbilled_runs,
     unallocated: ledger.totals?.unallocated,
     ledger_outstanding: ledger.totals?.outstanding,
   })
@@ -58,6 +88,16 @@ export const readPartnerPaymentSummary = async (container: any, partnerId: strin
     partner: { id: partner.id, name: partner.name },
     currency: ledger.totals?.currency ?? null,
     ...summary,
+    /** Every payment to the partner with the bills it paid (from the ledger). */
+    payments: ledger.payments ?? [],
+    /** Shown beside owed, never inside it — the same flags as "Who to pay". */
+    flags: {
+      check_first_count: whoToPay.check_first_count,
+      check_first_amount: whoToPay.check_first_amount,
+      needs_price_count: whoToPay.needs_price_count,
+      goods_possibly_prepaid_count: whoToPay.goods_possibly_prepaid_count,
+    },
+    who_to_pay_total: whoToPay.total_owed,
   }
 }
 
