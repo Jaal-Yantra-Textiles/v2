@@ -12,6 +12,7 @@ import { DESIGN_INQUIRY_MODULE } from "../../../../../modules/design_inquiry"
 import { estimateState } from "../../../../../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../../../../../modules/inventory_orders"
 import { billPaidSoFar, nextBillStep } from "../../../../../modules/inventory_orders/lib/purchase-bill"
+import { balanceHeldForQualityCheck } from "../../../../../modules/inventory_orders/lib/purchase-bill-job"
 import { createEstimateRequestWorkflow } from "../../../../../workflows/design-inquiries/create-estimate-request"
 import { assertPartnerOwnsDesign } from "../../helpers"
 import type { PartnerCreateEstimateRequestReq } from "./validators"
@@ -103,6 +104,7 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
       if (!bill) continue
       const payments = (bill.payments ?? []).filter(Boolean)
       const open = payments.find((p: any) => p.status === "pending") ?? null
+      const due = nextBillStep(bill, payments, bill.adjustments ?? [])
       billsByResponse.set(job.design_inquiry_response_id, {
         id: bill.id,
         status: bill.status,
@@ -111,7 +113,12 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
         paid: billPaidSoFar(payments),
         payment_mode: bill.payment_mode,
         deposit_pct: bill.deposit_pct ?? null,
-        due_now: nextBillStep(bill, payments, bill.adjustments ?? []),
+        due_now: due,
+        // #2753 QC — the balance waits for the producer's check of the maker's work.
+        balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck([job]),
+        quality_check_task_id:
+          job.quality_check_task_id && job.quality_check_task_id !== "claiming" ? job.quality_check_task_id : null,
+        quality_checked_at: job.quality_checked_at ?? null,
         pay_link: open?.payu_link ?? null,
       })
     }

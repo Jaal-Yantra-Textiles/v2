@@ -8,6 +8,7 @@ import {
 
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { orderPayableCeiling } from "../../modules/inventory_orders/lib/order-charges"
+import { balanceHeldForQualityCheck } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import {
   BillMode,
   DEFAULT_DEPOSIT_PCT,
@@ -177,11 +178,14 @@ export const putPurchasesOnBillStep = createStep(
  * Open (or reuse) the payment for the bill's next step and mint its PayU link.
  * Shared by bill creation and by "pay the balance".
  */
+export const BALANCE_HELD_FOR_QUALITY_CHECK =
+  "The balance is due once you have checked the maker's work. Finish your 'Maker job quality check' task first."
+
 export const openPurchaseBillPaymentStep = createStep(
   "open-purchase-bill-payment-step",
   async (input: { bill_id: string; buyer_partner_id: string }, { container }) => {
     const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
-    const bill = await svc.retrievePurchaseBill(input.bill_id, { relations: ["payments", "adjustments"] }).catch(() => null)
+    const bill = await svc.retrievePurchaseBill(input.bill_id, { relations: ["payments", "adjustments", "jobs"] }).catch(() => null)
     if (!bill || bill.buyer_partner_id !== input.buyer_partner_id) {
       throw new MedusaError(MedusaError.Types.NOT_FOUND, "Bill not found.")
     }
@@ -189,6 +193,10 @@ export const openPurchaseBillPaymentStep = createStep(
     const step = nextBillStep(bill, payments, bill.adjustments ?? [])
     if (!step) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This bill is already paid.")
+    }
+    // #2753 QC — a maker's job: the balance waits until the producer has checked the work.
+    if (step.kind === "balance" && balanceHeldForQualityCheck(bill.jobs ?? [])) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, BALANCE_HELD_FOR_QUALITY_CHECK)
     }
 
     const open = payments.find((p: any) => p.status === "pending")

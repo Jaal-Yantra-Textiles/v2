@@ -2196,6 +2196,8 @@
       "maker_partner_id",
       "metadata",
       "production_run_id",
+      "quality_check_task_id",
+      "quality_checked_at",
       "quantity",
       "raw_amount",
       "status",

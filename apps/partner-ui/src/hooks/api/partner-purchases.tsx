@@ -191,6 +191,8 @@ export type PurchaseBill = {
   /** Money JYT still owes back to the producer. */
   refund_due: number
   due_now: { kind: "full" | "deposit" | "balance"; amount: number } | null
+  /** #2753 QC — a maker's job on this bill: the balance waits for the producer's quality check. */
+  balance_on_hold?: boolean
   pay_link: string | null
   pay_link_reason: string | null
   orders: { id: string; status: string; total_price: number; replaces_order_id: string | null; supplier: { id: string; name: string | null } | null }[]

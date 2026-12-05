@@ -24,6 +24,12 @@ import Payment_reportsService from "../../modules/payment_reports/service"
 import PartnerPaymentMethodsLink from "../../links/partner-payment-methods-link"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { resolveSubmissionSource } from "./lib/submission-source"
+import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
+import {
+  MAKER_PAYOUT_HOLD_MESSAGE,
+  makerPayoutHold,
+} from "../../modules/inventory_orders/lib/purchase-bill-job"
+import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
 
 export type ReviewPaymentSubmissionInput = {
   submission_id: string
@@ -66,6 +72,47 @@ const validateSubmissionForReviewStep = createStep(
     }
 
     return new StepResponse(submission)
+  }
+)
+
+/**
+ * #2753 QC — a maker's estimate job is paid only after the producer checked
+ * the work AND paid their bill in full (founder, 2026-12-05). The payout is
+ * drafted on completion like any run's; approving it is what waits.
+ * Rejecting is never held.
+ */
+const assertEstimateJobPayoutReleasedStep = createStep(
+  "assert-estimate-job-payout-released",
+  async (input: { action: string; items: any[] }, { container }) => {
+    if (input.action !== "approve") return new StepResponse({ checked: 0 })
+    const runIds = Array.from(
+      new Set(
+        (input.items ?? []).flatMap((i: any) => (Array.isArray(i?.production_run_ids) ? i.production_run_ids : []))
+      )
+    ).filter(Boolean) as string[]
+    if (!runIds.length) return new StepResponse({ checked: 0 })
+
+    const runs: any[] = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).listProductionRuns(
+      { id: runIds },
+      { select: ["id", "metadata"] }
+    )
+    const estimateRuns = runs.filter((r) => r?.metadata?.source === ESTIMATE_RUN_SOURCE && r.metadata?.purchase_bill_job_id)
+    if (!estimateRuns.length) return new StepResponse({ checked: 0 })
+
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    for (const run of estimateRuns) {
+      const job: any = await bills
+        .retrievePurchaseBillJob(run.metadata.purchase_bill_job_id, { relations: ["bill"] })
+        .catch(() => null)
+      const hold = makerPayoutHold(job, job?.bill)
+      if (hold) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `This payout is for a maker's estimate job (run ${run.id}) and cannot be approved yet: ${MAKER_PAYOUT_HOLD_MESSAGE[hold]}.`
+        )
+      }
+    }
+    return new StepResponse({ checked: estimateRuns.length })
   }
 )
 
@@ -392,6 +439,13 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
     const submission = validateSubmissionForReviewStep({
       submission_id: input.submission_id,
     })
+
+    assertEstimateJobPayoutReleasedStep(
+      transform({ submission, input }, ({ submission, input }) => ({
+        action: input.action,
+        items: (submission as any).items ?? [],
+      }))
+    )
 
     updateSubmissionStatusStep({
       submission_id: input.submission_id,
