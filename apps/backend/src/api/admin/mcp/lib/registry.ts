@@ -1872,6 +1872,87 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ],
   },
   {
+    name: "get_partner_payment_summary",
+    description:
+      "Paid / unpaid PER ORDER for one partner: every inventory order (value, billed, paid, credited, left on bills, unbilled, owed now, state) and every work line (design / task / run payout lines), with totals. Read. 🔑 Use this to answer 'what do we owe X' — `totals.owed_now` = left on bills + received goods NO payout bills yet. The ledger's `outstanding` covers only the first part, so a received order with no payout reads as owed here and as nothing there. Goods not counted in yet are `awaiting_receipt`, NOT owed. Inside one payout, money fills its orders oldest first. `recorded_against_order` is money tied to an order with no payout — shown, never subtracted. `state` is one of paid | part_paid | unpaid | unbilled | awaiting_receipt | nothing_owed.",
+    method: "GET",
+    path: "/admin/payments/partners/:id/summary",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
+    nextSteps: [
+      "create_payment_submission",
+      "record_partner_payment",
+      "get_partner_ledger",
+    ],
+  },
+  {
+    name: "record_partner_payment",
+    description:
+      "Record money ALREADY PAID to a partner outside the system (bank transfer, cash, wallet) and, in the same call, say which bills (payouts) it pays and how much of it each takes. Sensitive: requires confirm:true. Moves no money and sends no message. 🔑 Always pass `partnerIds: [the partner]` — it puts the payment on their ledger and makes the route REFUSE a payout that belongs to someone else. Set `payment.paid_to_id` to the partner payment-method id the money went to (list_partner_payment_methods) and put the bank reference in `payment.metadata.reference`. `allocations` = [{payment_submission_id, amount}], oldest bill first; shares may not add up to more than the payment or exceed a payout, and whatever is left shows as `unallocated` on the ledger. A bill must exist first — for received goods with no payout, create_payment_submission (status Draft) before this. 🔴 Never follow this with settling / approving the payout: settling records the money AGAIN and WhatsApps the partner. Read get_partner_payment_summary first to see what is owed per order.",
+    method: "POST",
+    path: "/admin/payments/link",
+    bodyParams: ["payment", "partnerIds", "allocations", "paymentSubmissionIds", "inventoryOrderIds"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        payment: obj(
+          {
+            amount: NUM("Amount paid, in the partner's currency (e.g. 25000)."),
+            payment_type: {
+              type: "string",
+              enum: ["Bank", "Cash", "Digital_Wallet"],
+              description: "How the money moved.",
+            },
+            payment_date: STR("When it was paid, ISO date e.g. '2026-01-31'."),
+            status: {
+              type: "string",
+              enum: ["Completed", "Pending", "Processing", "Failed", "Cancelled"],
+              description:
+                "Completed for money that has left the account — ONLY a Completed payment settles a bill. Pass Completed.",
+            },
+            paid_to_id: STR("The partner payment-method id the money went to (list_partner_payment_methods)."),
+            metadata: {
+              type: "object",
+              description: "Free-form facts about the payment, e.g. { reference: 'UTR123456', note: '...' }. Put the bank UTR / reference here.",
+            },
+          },
+          ["amount", "payment_type", "payment_date"]
+        ),
+        partnerIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "The partner this payment is to — pass exactly one. It puts the payment on the partner ledger and guards against paying another partner's bill.",
+        },
+        allocations: {
+          type: "array",
+          description: "Which payouts this payment pays and how much each takes. Each payout named here is also linked.",
+          items: obj(
+            {
+              payment_submission_id: STR("Payout (payment submission) id."),
+              amount: NUM("This payout's share of the payment."),
+            },
+            ["payment_submission_id", "amount"]
+          ),
+        },
+        paymentSubmissionIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "Payouts to link WITHOUT naming a share — the ledger then splits the payment oldest payout first. Prefer `allocations`.",
+        },
+        inventoryOrderIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "Inventory orders the payment is ABOUT (an advisory tag; it pays no bill). Use only for money with no payout yet — it shows as `recorded_against_order`.",
+        },
+      },
+      ["payment", "partnerIds"]
+    ),
+    sideEffects:
+      "Creates one internal payment, links it to the partner, and links it to each named payout with its share — moving `paid` / `outstanding` on the partner ledger. Changes no payout status, sends no WhatsApp/email, moves no money. A wrong entry is undone by setting the payment Cancelled (POST /admin/payments/:id), never by deleting it.",
+    nextSteps: ["get_partner_payment_summary", "get_partner_ledger"],
+  },
+  {
     name: "list_partners_owed",
     description:
       "Who to pay: one row per partner we owe money to, MOST OWED FIRST — the question to ask before list_payable_runs, which needs a partner already chosen. `total_owed` = `unbilled_work` (completed runs no payout claims, priced exactly as create_payment_submission would bill them untouched) + `unbilled_goods` (inventory-order receipts/advances not yet claimed) + `billed_unpaid` (the ledger's `outstanding`: payouts raised and not yet settled). `oldest_unpaid_at` is how long the oldest of those has waited. " +
