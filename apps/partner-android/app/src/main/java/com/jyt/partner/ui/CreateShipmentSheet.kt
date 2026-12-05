@@ -183,12 +183,20 @@ fun CreateShipmentSheet(
 
     Dialog(
         onDismissRequest = { if (!submitting) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        // decorFitsSystemWindows = false: a Compose Dialog only hands its
+        // content the real system-bar / keyboard insets in this mode. With
+        // the default (true) the insets read ZERO while the window still
+        // draws behind the navigation bar on Android 15+, so the padding
+        // below did nothing and the Create button sat under the back/home
+        // bar (founder, 2026-12-06, after #2778).
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         Surface(modifier = Modifier.fillMaxSize()) {
-            // Full-screen dialog under enforced edge-to-edge: keep the top bar
-            // clear of the status bar and the Create button clear of the
-            // navigation bar and the keyboard.
+            // Keep the top bar clear of the status bar and the Create button
+            // clear of the navigation bar and the keyboard.
             Column(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
                 JytTopBar(
                     title = { Text(if (created == null) "Create shipment" else "Shipment created") },
