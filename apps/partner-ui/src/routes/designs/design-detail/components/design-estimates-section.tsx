@@ -47,6 +47,28 @@ const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
   )
 }
 
+/**
+ * #2753 QC — the balance waits until the producer has checked the maker's
+ * work: before the maker finishes there is nothing to check yet; after, the
+ * quality-check task is the way to release it.
+ */
+const BalanceAfterCheck = ({ bill, currency }: { bill: EstimateBill; currency?: string | null }) => (
+  <div className="flex flex-col items-end gap-y-1">
+    <Text size="xsmall" className="text-ui-fg-subtle">
+      Balance {money(bill.due_now?.amount ?? 0, currency ?? undefined)} is due after you check the maker's work
+    </Text>
+    {bill.quality_check_task_id ? (
+      <Link to={`/tasks/${bill.quality_check_task_id}`} className="text-ui-fg-interactive txt-compact-small">
+        Check the work
+      </Link>
+    ) : (
+      <Text size="xsmall" className="text-ui-fg-muted">
+        You'll get a quality-check task when the maker finishes
+      </Text>
+    )}
+  </div>
+)
+
 const STATE: Record<EstimateState, { label: string; color: "grey" | "green" | "red" | "orange" }> = {
   awaiting: { label: "Waiting", color: "grey" },
   firm: { label: "Firm", color: "green" },
@@ -230,7 +252,11 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
                                   <Text size="xsmall" className="text-ui-fg-subtle">
                                     Paid {money(e.bill.paid, e.currency_code)} of {money(e.bill.total, e.currency_code)}
                                   </Text>
-                                  <PayEstimateButton bill={e.bill} />
+                                  {e.bill.balance_on_hold ? (
+                                    <BalanceAfterCheck bill={e.bill} currency={e.currency_code} />
+                                  ) : (
+                                    <PayEstimateButton bill={e.bill} />
+                                  )}
                                 </>
                               )}
                             </div>

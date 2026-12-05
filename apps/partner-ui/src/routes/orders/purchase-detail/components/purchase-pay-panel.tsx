@@ -130,7 +130,13 @@ const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
           JYT owes you {formatMoney(bill.refund_due, bill.currency_code)} and will send it back to you.
         </Text>
       )}
-      {bill.due_now && (
+      {bill.due_now && bill.balance_on_hold && (
+        <Text size="small" className="text-ui-fg-subtle">
+          The balance of {formatMoney(bill.due_now.amount, bill.currency_code)} is due once you have checked the
+          maker's work. Finish your "Maker job quality check" task first.
+        </Text>
+      )}
+      {bill.due_now && !bill.balance_on_hold && (
         <div>
           <Button size="small" isLoading={isPaying} onClick={pay}>
             Pay {stepLabel(bill.due_now.kind)} · {formatMoney(bill.due_now.amount, bill.currency_code)}

@@ -10,6 +10,7 @@ import {
   billRefundedTotal,
   nextBillStep,
 } from "../../../../modules/inventory_orders/lib/purchase-bill"
+import { balanceHeldForQualityCheck } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
 
 /**
  * #2732 S1b — a producer's bill as their portal shows it: the purchases on it,
@@ -65,6 +66,11 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
     /** Money we still owe back to the producer. */
     refund_due: billRefundDue(bill as any, payments as any, adjustments as any),
     due_now: due,
+    /**
+     * #2753 QC — the balance is due but waits for the producer's quality
+     * check of a maker's work; paying it is refused until then.
+     */
+    balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck(jobs as any),
     pay_link: open?.payu_link ?? null,
     pay_link_reason: open && !open.payu_link ? open.metadata?.link_reason ?? null : null,
     orders: (bill.orders ?? []).map((o: any) => ({
@@ -83,6 +89,8 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
       design_id: j.design_id,
       design_inquiry_id: j.design_inquiry_id,
       production_run_id: j.production_run_id ?? null,
+      quality_check_task_id: j.quality_check_task_id && j.quality_check_task_id !== "claiming" ? j.quality_check_task_id : null,
+      quality_checked_at: j.quality_checked_at ?? null,
       maker: { id: j.maker_partner_id, name: names.get(j.maker_partner_id) ?? null },
     })),
     payments: payments

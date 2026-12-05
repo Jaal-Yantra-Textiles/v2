@@ -5,7 +5,7 @@ import {
   createWorkflow,
   transform,
 } from "@medusajs/framework/workflows-sdk"
-import { MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { assertMakerOpen } from "../../lib/maker-search"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
@@ -122,23 +122,36 @@ const validateAcceptEstimateStep = createStep(
 
 /**
  * Claim the estimate BEFORE anything is billed, so two clicks cannot both pass
- * validation and make two bills: the second sees `accepted_at` on a sibling.
+ * validation and make two bills.
+ *
+ * 🔴 It used to read the siblings, then write `accepted_at` — a read-then-write:
+ * two requests landing together both read "none accepted" and both wrote
+ * (#2753, found reviewing S2e). Now one transaction locks the REQUEST row
+ * first, so a second accept on any estimate of that request waits, then sees
+ * the first one's `accepted_at` with a fresh snapshot and stops.
  */
+export const ESTIMATE_ALREADY_ACCEPTED = "An estimate on this request has already been accepted"
+
 const claimEstimateStep = createStep(
   "claim-estimate",
   async (input: { response_id: string; inquiry_id: string }, { container }) => {
-    const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
-    const siblings: any[] = await service.listDesignInquiryResponses(
-      { inquiry_id: input.inquiry_id },
-      { select: ["id", "accepted_at"] }
-    )
-    if (siblings.some((s) => s.accepted_at)) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        "An estimate on this request has already been accepted"
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    await pg.transaction(async (trx: any) => {
+      await trx.raw(`select id from design_inquiry where id = ? for update`, [input.inquiry_id])
+      const taken = await trx.raw(
+        `select id from design_inquiry_response
+          where inquiry_id = ? and accepted_at is not null and deleted_at is null limit 1`,
+        [input.inquiry_id]
       )
-    }
-    await service.updateDesignInquiryResponses({ id: input.response_id, accepted_at: new Date() })
+      if ((taken?.rows ?? []).length) {
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, ESTIMATE_ALREADY_ACCEPTED)
+      }
+      await trx.raw(
+        `update design_inquiry_response set accepted_at = now(), updated_at = now()
+          where id = ? and inquiry_id = ? and deleted_at is null`,
+        [input.response_id, input.inquiry_id]
+      )
+    })
     return new StepResponse(true, input.response_id)
   },
   async (responseId: string | undefined, { container }) => {

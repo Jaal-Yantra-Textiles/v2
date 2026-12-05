@@ -16,6 +16,10 @@
  * Withdrawing an unpaid acceptance reopens the request; a maker's decline of a
  * paid job credits it back on the bill.
  *
+ * #2753 QC — when the maker finishes, the producer gets a "Maker job quality
+ * check" task; the balance cannot be paid and the maker's payout cannot be
+ * approved until it is done, and the payout also waits for the bill paid in full.
+ *
  * Run:
  *   pnpm test:integration:http:shared ./integration-tests/http/partner-estimate-requests
  */
@@ -26,6 +30,14 @@ import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
+import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { PAYMENT_SUBMISSIONS_MODULE } from "../../src/modules/payment_submissions"
+import { reviewPaymentSubmissionWorkflow } from "../../src/workflows/payment_submissions/review-payment-submission"
+import {
+  QUALITY_CHECK_TASK_PURPOSE,
+  QUALITY_CHECK_TEMPLATE_NAME,
+  openEstimateJobQualityCheck,
+} from "../../src/workflows/design-inquiries/estimate-job-quality-check"
 
 jest.setTimeout(120 * 1000)
 
@@ -400,6 +412,170 @@ setupSharedTestSuite(() => {
     const other = await accept2(makerA.id)
     expect(other.status).toBe(201)
     expect(other.data.bill.total).toBe(11400)
+  })
+
+  it("QC: the maker finishes → the producer checks the work → only then the balance, and the maker's payout after the bill is paid", async () => {
+    const container = getContainer()
+    await ensureHouseStoreRegion(container)
+    await createAdminUser(container)
+    const adminHeaders = await getAuthHeaders(api)
+
+    const producer = await login("producer-qc")
+    await makeProducer(producer.id)
+    const maker = await login("maker-qc")
+    await rate(maker.id, { price_low: 800, setup_fee: 0 })
+    const designId = await design(producer, "Checked shawl")
+
+    const created = await api.post(
+      `/partners/designs/${designId}/estimate-requests`,
+      { maker_ids: [maker.id], facets: FACETS },
+      producer.headers
+    )
+    const request = created.data.estimate_request
+    await api.post(`/partners/inquiries/${request.id}/submit`, { verdict: "can_make", unit_price: 800 }, maker.headers)
+    const took = await api.post(
+      `/partners/designs/${designId}/estimate-requests/${request.id}/accept`,
+      { response_id: request.estimates[0].response_id },
+      producer.headers
+    )
+    expect(took.status).toBe(201)
+    const billId = took.data.bill.id as string
+    await webhook(await pendingPaymentId(billId), payuPaid)
+
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const runs: any = container.resolve("production_runs")
+    const [job] = await bills.listPurchaseBillJobs({ bill_id: billId })
+    expect(job).toMatchObject({ status: "sent", quality_check_task_id: null, quality_checked_at: null })
+    const makerRun = await runs.retrieveProductionRun(job.production_run_id)
+
+    const readBill = async () => (await api.get(`/partners/purchase-bills/${billId}`, producer.headers)).data.bill
+    const payBalance = () =>
+      api.post(`/partners/purchase-bills/${billId}/pay`, {}, producer.headers).catch((e) => e.response)
+    const readEstimate = async () =>
+      (await api.get(`/partners/designs/${designId}/estimate-requests`, producer.headers)).data.estimate_requests.find(
+        (r: any) => r.id === request.id
+      ).estimates[0]
+
+    // Deposit in, maker still working: the balance is due but held.
+    let bill = await readBill()
+    expect(bill).toMatchObject({ status: "deposit_paid", due_now: { kind: "balance", amount: 4800 }, balance_on_hold: true })
+    let refused = await payBalance()
+    expect(refused.status).toBe(400)
+    expect(refused.data.message).toMatch(/checked the maker's work/)
+    expect((await readEstimate()).bill).toMatchObject({ balance_on_hold: true, quality_check_task_id: null })
+
+    // The maker does the job and completes it.
+    await api.post(`/partners/production-runs/${makerRun.id}/accept`, {}, maker.headers)
+    await api.post(`/partners/production-runs/${makerRun.id}/start`, {}, maker.headers)
+    await api.post(`/partners/production-runs/${makerRun.id}/finish`, {}, maker.headers)
+    const done = await api.post(`/partners/production-runs/${makerRun.id}/complete`, { produced_quantity: 12 }, maker.headers)
+    expect(done.data.production_run.status).toBe("completed")
+
+    // → the producer gets the quality-check task, done for THEIR run.
+    const opened = await until(
+      async () => (await bills.listPurchaseBillJobs({ id: job.id }))[0],
+      (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming"
+    )
+    const taskId = opened.quality_check_task_id as string
+    expect(taskId).toBeTruthy()
+    const task: any = await (container.resolve("tasks") as any).retrieveTask(taskId)
+    expect(task).toMatchObject({ title: QUALITY_CHECK_TEMPLATE_NAME, status: "pending" })
+    expect(task.metadata).toMatchObject({ purpose: QUALITY_CHECK_TASK_PURPOSE, purchase_bill_job_id: job.id, maker_run_id: makerRun.id })
+    // Never one of the run's own steps (those are force-completed with a run).
+    expect(task.metadata.production_run_id).toBeUndefined()
+    const [forRun] = await runs.listProductionRunPartnerTasks({ task_id: taskId })
+    expect(forRun).toMatchObject({ production_run_id: makerRun.parent_run_id, partner_id: producer.id })
+    const producerTasks = await api.get(`/partners/assigned-tasks`, producer.headers)
+    expect(JSON.stringify(producerTasks.data)).toContain(taskId)
+
+    // A repeated completion event opens no second task.
+    expect(await openEstimateJobQualityCheck(container, makerRun.id)).toEqual({ opened: false, reason: "already_open" })
+
+    // Still held until the producer finishes the check.
+    refused = await payBalance()
+    expect(refused.status).toBe(400)
+    expect((await readEstimate()).bill).toMatchObject({ balance_on_hold: true, quality_check_task_id: taskId })
+
+    // The maker's payout is drafted on completion — but cannot be approved yet.
+    const submissions: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
+    const drafted = await until(
+      () => submissions.listPaymentSubmissions({ partner_id: maker.id }) as Promise<any[]>,
+      (rows) => rows.length > 0
+    )
+    expect(drafted).toHaveLength(1)
+    const submissionId = drafted[0].id as string
+    await submissions.updatePaymentSubmissions({ id: submissionId, status: "Pending" })
+    const method = await api.post(
+      `/admin/payments/partners/${maker.id}/methods`,
+      { type: "bank_account", account_name: "Maker", account_number: "123456789", bank_name: "Test Bank", ifsc_code: "TEST0001234" },
+      adminHeaders
+    )
+    expect(method.status).toBe(201)
+    const approve = () =>
+      reviewPaymentSubmissionWorkflow(container)
+        .run({ input: { submission_id: submissionId, action: "approve", reviewed_by: "test-admin" } })
+        .then(() => null)
+        .catch((e: any) => String(e?.message ?? e))
+    expect(await approve()).toMatch(/estimate job.*has not finished checking/)
+
+    // The producer finishes the check → the balance is payable.
+    const finished = await api.post(`/partners/assigned-tasks/${taskId}/finish`, {}, producer.headers)
+    expect(finished.status).toBe(200)
+    const checked = (await bills.listPurchaseBillJobs({ id: job.id }))[0]
+    expect(checked.quality_checked_at).toBeTruthy()
+    bill = await readBill()
+    expect(bill).toMatchObject({ balance_on_hold: false, due_now: { kind: "balance", amount: 4800 } })
+    expect(bill.jobs[0]).toMatchObject({ quality_check_task_id: taskId })
+    expect(bill.jobs[0].quality_checked_at).toBeTruthy()
+
+    // Checked but the balance not in yet: the payout still waits.
+    expect(await approve()).toMatch(/has not paid the balance/)
+
+    const asked = await payBalance()
+    expect(asked.status).toBe(200)
+    await webhook(await pendingPaymentId(billId), payuPaid)
+    expect((await readBill()).status).toBe("paid")
+
+    // Checked and paid in full → the maker's payout can be approved.
+    expect(await approve()).toBeNull()
+    expect((await submissions.retrievePaymentSubmission(submissionId)).status).toBe("Approved")
+  })
+
+  it("two accepts at once on one request make exactly one bill", async () => {
+    const producer = await login("producer-race")
+    await makeProducer(producer.id)
+    const makerA = await login("maker-race-a")
+    const makerB = await login("maker-race-b")
+    await rate(makerA.id)
+    await rate(makerB.id, { price_low: 800, setup_fee: 0 })
+    const designId = await design(producer, "Raced shawl")
+    const created = await api.post(
+      `/partners/designs/${designId}/estimate-requests`,
+      { maker_ids: [makerA.id, makerB.id], facets: FACETS },
+      producer.headers
+    )
+    const r = created.data.estimate_request
+    await api.post(`/partners/inquiries/${r.id}/submit`, { verdict: "can_make", unit_price: 950 }, makerA.headers)
+    await api.post(`/partners/inquiries/${r.id}/submit`, { verdict: "can_make", unit_price: 800 }, makerB.headers)
+    const accept = (makerId: string) =>
+      api
+        .post(
+          `/partners/designs/${designId}/estimate-requests/${r.id}/accept`,
+          { response_id: r.estimates.find((e: any) => e.maker.id === makerId).response_id },
+          producer.headers
+        )
+        .catch((e) => e.response)
+
+    // A double click on one estimate, and a click on each of two — all at once.
+    const results = await Promise.all([accept(makerA.id), accept(makerA.id), accept(makerB.id), accept(makerB.id)])
+    const ok = results.filter((x) => x.status === 201)
+    expect(ok).toHaveLength(1)
+    for (const x of results.filter((x) => x.status !== 201)) {
+      expect(x.data.message).toMatch(/already been accepted/)
+    }
+    const bills: any = getContainer().resolve(ORDER_INVENTORY_MODULE)
+    const jobs = await bills.listPurchaseBillJobs({ design_inquiry_id: r.id })
+    expect(jobs).toHaveLength(1)
   })
 
   it("refuses: not a producer, a closed maker, yourself, someone else's design", async () => {

@@ -16,6 +16,10 @@ import PurchaseBill from "./purchase-bill";
  *
  * `awaiting_payment` → `sent` (runs made) · `cancelled` (withdrawn before
  * payment, or the maker declined — then the amount is credited on the bill).
+ *
+ * #2753 QC — when the maker finishes, the PRODUCER checks the work through a
+ * "Maker job quality check" task (founder, 2026-12-05). Until it is done the
+ * balance is not asked for and the maker's payout cannot be approved.
  */
 const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
   id: model.id({ prefix: "pbjob" }).primaryKey(),
@@ -28,6 +32,10 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
   status: model.enum(["awaiting_payment", "sent", "cancelled"]).default("awaiting_payment"),
   /** The MAKER's run, once made. */
   production_run_id: model.text().nullable(),
+  /** The producer's quality-check task, made when the maker's run completes. */
+  quality_check_task_id: model.text().nullable(),
+  /** When the producer finished that task — the balance becomes payable. */
+  quality_checked_at: model.dateTime().nullable(),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "jobs" }),
   metadata: model.json().nullable(),
 });

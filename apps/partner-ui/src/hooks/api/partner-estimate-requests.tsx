@@ -50,6 +50,11 @@ export type EstimateBill = {
   payment_mode: "full" | "deposit"
   deposit_pct: number | null
   due_now: { kind: "full" | "deposit" | "balance"; amount: number } | null
+  /** #2753 QC — the balance waits until the producer has checked the maker's work. */
+  balance_on_hold: boolean
+  /** The producer's "Maker job quality check" task, once the maker has finished. */
+  quality_check_task_id: string | null
+  quality_checked_at: string | null
   pay_link: string | null
 }
 
