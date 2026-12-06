@@ -130,6 +130,22 @@ export async function getBestFreeTextModelId(): Promise<string | null> {
 }
 
 /**
+ * The first `limit` usable free text model ids, best first: the live OpenRouter
+ * pool, then the static fallbacks. For callers that must move on to ANOTHER
+ * model when one answers badly or is rate-limited (`tryModels`).
+ */
+export async function getFreeTextModelIds(limit = 3): Promise<string[]> {
+  const live = (await refreshFreeTextModels()).map((m) => m.id)
+  const ids = [...live, ...STATIC_FALLBACKS].filter((id) => !expiredModelIds.has(id))
+  return [...new Set(ids)].slice(0, limit)
+}
+
+/** An OpenRouter language model by id, on this module's configured client. */
+export function openrouterModel(id: string) {
+  return openrouter(id)
+}
+
+/**
  * Resolve the best available model instance, falling back through:
  *   1. OpenRouter live free model list
  *   2. Static fallback list
