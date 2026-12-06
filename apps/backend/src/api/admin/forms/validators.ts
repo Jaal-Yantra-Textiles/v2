@@ -92,3 +92,9 @@ export type AdminUpdateForm = z.infer<typeof AdminUpdateFormSchema>
 export type AdminSetFormFields = z.infer<typeof AdminSetFormFieldsSchema>
 export type AdminListFormsQuery = z.infer<typeof AdminListFormsQuerySchema>
 export type AdminListFormResponsesQuery = z.infer<typeof AdminListFormResponsesQuerySchema>
+
+export const AdminFormResponsesBatchSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(500),
+})
+
+export type AdminFormResponsesBatch = z.infer<typeof AdminFormResponsesBatchSchema>

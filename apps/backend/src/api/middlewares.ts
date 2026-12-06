@@ -292,6 +292,7 @@ import { ExtractFolderFeaturesRequestSchema } from "./admin/medias/folder/[id]/e
 import {
   AdminCreateFormSchema,
   AdminListFormResponsesQuerySchema,
+  AdminFormResponsesBatchSchema,
   AdminListFormsQuerySchema,
   AdminSetFormFieldsSchema,
   AdminUpdateFormSchema,
@@ -6782,6 +6783,16 @@ export default defineMiddlewares({
       middlewares: [
         validateAndTransformQuery(wrapSchema(AdminListFormResponsesQuerySchema), {}),
       ],
+    },
+    {
+      matcher: "/admin/forms/:id/responses/delete",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminFormResponsesBatchSchema))],
+    },
+    {
+      matcher: "/admin/forms/:id/responses/restore",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminFormResponsesBatchSchema))],
     },
     {
       matcher: "/admin/forms/:id/responses/:response_id",
