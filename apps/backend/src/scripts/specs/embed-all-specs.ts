@@ -103,7 +103,7 @@ async function main() {
   }
 
   // Initialize pgvector
-  const store = new PgVector({ connectionString: dbConnection })
+  const store = new PgVector({ id: "embed-all-specs-vector", connectionString: dbConnection })
   const INDEX_NAME = "ai_module_specs"
   const EMBEDDING_DIM = 384
 

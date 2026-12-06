@@ -95,7 +95,7 @@ async function getVectorStore(): Promise<PgVector> {
     throw new Error("POSTGRES_URL or DATABASE_URL must be set for failure store")
   }
 
-  vectorStore = new PgVector(connectionString)
+  vectorStore = new PgVector({ id: "failure-store-vector", connectionString })
 
   // Initialize the index if it doesn't exist
   try {
