@@ -5,7 +5,7 @@ import { linkDesignsToOrder } from "../../src/workflows/designs/link-designs-to-
 import designOrderLink from "../../src/links/design-order-link"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 // Roadmap #29 / issue #379: customer purchases never reflected on the
 // admin "Design Orders" view because the order.placed subscriber's

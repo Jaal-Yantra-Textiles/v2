@@ -6,6 +6,8 @@ import { PARTNER_MODULE } from "../../modules/partner"
 import PartnerService from "../../modules/partner/service"
 import { randomBytes } from "crypto"
 import Scrypt from "scrypt-kdf"
+import { normalizePhoneE164 } from "../../lib/phone/normalize-phone"
+import { syncPartnerAdminPhoneIdentityStep } from "./steps/sync-partner-admin-phone-identity"
 
 export type AddPartnerAdminInput = {
   partner_id: string
@@ -40,8 +42,27 @@ const addPartnerAdminStep = createStep(
       )
     }
 
+    // partner_admin.first_name / last_name are NOT NULL. Without this check a
+    // missing surname reached the INSERT and the route answered a bare 500
+    // ("HTTP 500" in the MCP), with no hint of what to send (2026-11-24,
+    // inviting Akshit). Say it as a 400 instead.
+    const first = typeof input.admin.first_name === "string" ? input.admin.first_name.trim() : ""
+    const missing = [
+      !first && "first_name",
+      typeof input.admin.last_name !== "string" && "last_name",
+    ].filter(Boolean)
+    if (missing.length) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Partner admin needs ${missing.join(" and ")}. ` +
+          `If the person has no surname, send last_name as an empty string ("").`
+      )
+    }
+
     const created = await partnerService.createPartnerAdmins({
       ...input.admin,
+      // E.164 so the phone-login identity (#2320) and the row agree.
+      phone: normalizePhoneE164(input.admin.phone) ?? input.admin.phone ?? null,
       partner_id: input.partner_id,
     } as any)
 
@@ -116,6 +137,12 @@ export const addPartnerAdminWorkflow = createWorkflow(
       authIdentityId: registered.authIdentityId,
       actorType: "partner",
       value: result.partner.id,
+    })
+
+    // Phone login (#2320): attach the admin's number to this login.
+    syncPartnerAdminPhoneIdentityStep({
+      authIdentityId: registered.authIdentityId,
+      phone: input.admin.phone,
     })
 
     const emitData = transform(

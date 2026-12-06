@@ -163,6 +163,13 @@ const ProductionRun = model.define("production_runs", {
   /** How many units were actually banked there — not what was ordered. */
   stocked_quantity: model.float().nullable(),
   stocked_at: model.dateTime().nullable(),
+  /**
+   * #2753 — exactly what was banked, item by item:
+   * `[{ inventory_item_id, location_id, quantity }]`. Read by the write-off
+   * when a maker's job fails its last quality check. Null on runs completed
+   * before it existed (a reader must not guess from it).
+   */
+  stocked_lines: model.json().nullable(),
 
   /**
    * #2271 — the split the run is EXPECTED to make, per size/colour, set before
@@ -201,6 +208,14 @@ const ProductionRun = model.define("production_runs", {
    * derives from the run's consumption logs, because those are the same money.
    */
   cost_currency: model.text().nullable(),
+
+  /**
+   * #2322 — the partner made these pieces on OUR material and pays us this
+   * share (0-100) of the GROSS sale price of every piece sold. Null = no such
+   * arrangement (the normal case: we pay the partner). Owed = Σ(sold qty ×
+   * unit price) × percent / 100, computed from `production_run_sale` rows.
+   */
+  profit_share_percent: model.float().nullable(),
 
   // Dispatch state
   dispatch_state: model

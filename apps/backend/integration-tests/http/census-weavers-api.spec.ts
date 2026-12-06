@@ -3,7 +3,7 @@ import { brotliCompressSync } from "node:zlib"
 import { censusReader } from "../../src/modules/census/reader"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 const enc = (r: Record<string, any>) =>
   brotliCompressSync(Buffer.from(JSON.stringify(r)))

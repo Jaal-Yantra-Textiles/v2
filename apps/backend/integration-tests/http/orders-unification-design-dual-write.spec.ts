@@ -15,6 +15,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import partnerOrderLink from "../../src/links/partner-order"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import designOrderLink from "../../src/links/design-order-link"
+import { fetchRunSupersessions } from "../../src/workflows/payment_submissions/lib/run-supersession"
 
 jest.setTimeout(120000)
 
@@ -162,13 +163,25 @@ setupSharedTestSuite(() => {
       adminHeaders = await getAuthHeaders(api)
     })
 
-    it("dual-writes a kind=design core order on run create", async () => {
+    it("dual-writes a kind=design core order on run create — once the run has a partner (#2306 S3)", async () => {
       await createRegion()
       const designId = await createDesign()
+      const { partnerId } = await createPartner("direct")
 
-      const createRes = await post(
+      // #2306 S3 — a run created with NO partner is a plan and gets no work
+      // order; the design route with no assignments and no linked partners
+      // makes exactly that.
+      const planRes = await post(
         `/admin/designs/${designId}/production-runs`,
         { quantity: 5 },
+        adminHeaders
+      )
+      expect(planRes.status).toBe(201)
+      expect(await unifiedOrderIdOf(planRes.data.production_run.id)).toBeNull()
+
+      const createRes = await post(
+        `/admin/production-runs`,
+        { design_id: designId, quantity: 5, partner_id: partnerId },
         adminHeaders
       )
       expect(createRes.status).toBe(201)
@@ -187,9 +200,6 @@ setupSharedTestSuite(() => {
       expect(unified.metadata.production_run_id).toBe(runId)
       expect(unified.metadata.run_type).toBe("production")
       expect(unified.metadata.currency_assumed).toBe(true)
-      // legacy run metadata merged in (route stamps this source)
-      expect(unified.metadata.source).toBe("admin.designs.manual")
-
       // §5: pending_review → core draft, no partner_status yet
       expect(unified.status).toBe("draft")
       expect(unified.unified_order_status?.partner_status ?? null).toBeNull()
@@ -259,12 +269,11 @@ setupSharedTestSuite(() => {
       const parentId = createRes.data.production_run.id
       const childId = createRes.data.children[0].id
 
-      // Parent order: created at create time, then superseded by the split
+      // #2306 S3 — the parent is a plan with no partner: it never gets a work
+      // order, so there is nothing to supersede (it used to be minted at
+      // create time and canceled 15 s later).
       const parentOrderId = await unifiedOrderIdOf(parentId)
-      expect(parentOrderId).toBeTruthy()
-      const parentOrder = await fetchUnifiedOrder(parentOrderId)
-      expect(parentOrder.status).toBe("canceled")
-      expect(parentOrder.metadata.superseded_by_run_ids).toEqual([childId])
+      expect(parentOrderId).toBeNull()
 
       // Child order: the partner-facing commercial artifact (§4)
       const childOrderId = await unifiedOrderIdOf(childId)
@@ -288,9 +297,7 @@ setupSharedTestSuite(() => {
       expect(linkRows[0].partner_id).toBe(partnerId)
 
       // D5-2: each child run owns its own order↔production_run link, and the
-      // parent run still points at its (now superseded) order. Confirms the
-      // re-entrant projection links every child distinctly rather than reusing
-      // the parent's order.
+      // parent (a plan, #2306 S3) points at none.
       const { data: childLink } = await query.graph({
         entity: "production_runs",
         filters: { id: childId },
@@ -302,7 +309,7 @@ setupSharedTestSuite(() => {
         filters: { id: parentId },
         fields: ["id", "order.id"],
       })
-      expect(parentLink?.[0]?.order?.id).toBe(parentOrderId)
+      expect(parentLink?.[0]?.order?.id ?? null).toBeNull()
 
       // ——— partner lifecycle: accept → start → finish → complete ———
       const accept = await post(
@@ -345,9 +352,8 @@ setupSharedTestSuite(() => {
       expect(childOrder.status).toBe("completed")
       expect(childOrder.unified_order_status?.partner_status).toBe("completed")
 
-      // Parent order stays superseded even after the completion cascade
-      const parentAfter = await fetchUnifiedOrder(parentOrderId)
-      expect(parentAfter.status).toBe("canceled")
+      // The completion cascade does not mint a work order for the plan either
+      expect(await unifiedOrderIdOf(parentId)).toBeNull()
     })
 
     it("reassigns a partner decline (run parked, order left active) [#1093]", async () => {
@@ -397,9 +403,11 @@ setupSharedTestSuite(() => {
       await createRegion()
       const designId = await createDesign()
 
+      // A partnered run: only those get a work order at create (#2306 S3).
+      const { partnerId } = await createPartner("q3")
       const createRes = await post(
-        `/admin/designs/${designId}/production-runs`,
-        { quantity: 3 },
+        `/admin/production-runs`,
+        { design_id: designId, quantity: 3, partner_id: partnerId },
         adminHeaders
       )
       expect(createRes.status).toBe(201)
@@ -444,9 +452,11 @@ setupSharedTestSuite(() => {
       await createRegion()
       const designId = await createDesign()
 
+      // A partnered run: only those get a work order at create (#2306 S3).
+      const { partnerId } = await createPartner("q4")
       const createRes = await post(
-        `/admin/designs/${designId}/production-runs`,
-        { quantity: 4 },
+        `/admin/production-runs`,
+        { design_id: designId, quantity: 4, partner_id: partnerId },
         adminHeaders
       )
       expect(createRes.status).toBe(201)
@@ -549,27 +559,24 @@ setupSharedTestSuite(() => {
         collated.items.map((i: any) => Number(i.quantity)).sort()
       ).toEqual([2, 3])
 
-      // The parent is still superseded, so billing cannot double-count (#2026).
-      const parentOrderId = await unifiedOrderIdOf(
-        createRes.data.production_run.id
-      )
-      const parentOrder = await fetchUnifiedOrder(parentOrderId)
-      expect(parentOrder.status).toBe("canceled")
-      expect(parentOrder.metadata.superseded_by_run_ids).toEqual(
+      // The parent is a plan with no work order (#2306 S3), and billing still
+      // cannot double-count it (#2026): the payout guard sees its stages.
+      const parentId = createRes.data.production_run.id
+      expect(await unifiedOrderIdOf(parentId)).toBeNull()
+      const verdicts = await fetchRunSupersessions(getContainer() as any, [parentId])
+      expect(verdicts.get(parentId)?.reason).toBe("superseded_run")
+      expect(verdicts.get(parentId)?.superseded_by_run_ids).toEqual(
         expect.arrayContaining(children.map((c: any) => c.id))
       )
     })
 
     /**
-     * #2030 item 2.1, the other half: a LATER split for the same partner must
-     * land on the order the earlier one made — "included in the same order, or
-     * collated from a previous one" — rather than minting another.
-     *
-     * The first split here is a LONE child, so it keeps its per-run mirror
-     * (a collated order of one would only cost the partner the single-design
-     * screen). The second split joins that mirror and PROMOTES it.
+     * 2026-10-14 — a LATER split for the same partner is a new job and gets
+     * its OWN order. It used to join the earlier one (#2030 item 2.1), which
+     * is how Sharlho's customer jacket became line 3 of a 9-day-old stock
+     * order (#128), under that order's number and date.
      */
-    it("joins a later split onto the partner's earlier order, promoting a mirror", async () => {
+    it("gives a later split its own order rather than joining the partner's earlier one", async () => {
       await createRegion()
       const { partnerId } = await createPartner("join")
       // Templates make the run DISPATCH, and dispatch is what writes the
@@ -620,35 +627,21 @@ setupSharedTestSuite(() => {
       expect(second.status).toBe(201)
       const secondChild = second.data.children[0]
 
-      // 🔑 Same order — not a second one.
-      expect(await unifiedOrderIdOf(secondChild.id)).toBe(firstOrderId)
+      // 🔑 A second order — the first is left exactly as it was.
+      const secondOrderId = await unifiedOrderIdOf(secondChild.id)
+      expect(secondOrderId).toBeTruthy()
+      expect(secondOrderId).not.toBe(firstOrderId)
 
-      const joined = await fetchUnifiedOrder(firstOrderId)
-      // Promoted: it holds two runs now, so it must render as collated.
-      expect(joined.metadata.collated_design_order).toBe(true)
-      expect(joined.items).toHaveLength(2)
-
-      /**
-       * 🔴 The promoted mirror's OWN run must survive into the run list. It was
-       * never in `production_run_ids` (a mirror carries `production_run_id`
-       * singular), so a union that trusted metadata alone would drop it — and
-       * the order's rolled-up status is computed from this list.
-       */
-      expect(joined.metadata.production_run_ids).toEqual(
-        expect.arrayContaining([firstChild.id, secondChild.id])
-      )
+      const untouched = await fetchUnifiedOrder(firstOrderId)
+      expect(untouched.metadata.collated_design_order ?? false).toBe(false)
+      expect(untouched.items).toHaveLength(1)
     })
     /**
-     * #2030 item 2.2 — the DISPATCH path joins a per-run mirror too.
-     *
-     * `findOpenPartnerWorkOrder` used to require `collated_design_order`, so
-     * only an order that had ALREADY collected several designs could collect
-     * another. A partner's first job always mints a mirror, which made that
-     * first order permanently ineligible: the common shape — one job, then
-     * another a few days later — could never collate, and every batch minted
-     * its own order.
+     * The DISPATCH path mints a new order by default (2026-10-14), and joins
+     * the partner's open one — a per-run mirror included (#2030 item 2.2) —
+     * only when the admin asks with `collate: "partner-open"`.
      */
-    it("dispatch joins the partner's existing mirror rather than minting another", async () => {
+    it("dispatch joins the partner's mirror only when asked, and mints a new order by default", async () => {
       await createRegion()
       const { partnerId } = await createPartner("dispatch-join")
       const templateName = await createTemplate(
@@ -677,26 +670,54 @@ setupSharedTestSuite(() => {
       const mirror = await fetchUnifiedOrder(mirrorOrderId)
       expect(mirror.metadata.collated_design_order ?? false).toBe(false)
 
-      // A later dispatch through the door the drawer actually uses.
+      // Asked to join, through the door the drawer actually uses.
       const secondDesign = await createDesign()
-      const produce = await post(
+      const joinedRes = await post(
         "/admin/designs/produce",
         {
           design_ids: [secondDesign],
           partner_id: partnerId,
           template_names: [templateName],
+          collate: "partner-open",
         },
         adminHeaders
       )
-      expect(produce.status).toBe(200)
+      expect(joinedRes.status).toBe(200)
 
-      // 🔑 It landed on the order that already existed.
-      expect(produce.data.design_production.work_order_id).toBe(mirrorOrderId)
-      expect(produce.data.design_production.work_order_joined).toBe(true)
+      // 🔑 It landed on the order that already existed, and promoted it.
+      expect(joinedRes.data.design_production.work_order_id).toBe(mirrorOrderId)
+      expect(joinedRes.data.design_production.work_order_joined).toBe(true)
 
       const joined = await fetchUnifiedOrder(mirrorOrderId)
       expect(joined.metadata.collated_design_order).toBe(true)
       expect(joined.items).toHaveLength(2)
+
+      /**
+       * 🔴 The promoted mirror's OWN run must survive into the run list. It was
+       * never in `production_run_ids` (a mirror carries `production_run_id`
+       * singular), so a union that trusted metadata alone would drop it — and
+       * the order's rolled-up status is computed from this list.
+       */
+      expect(joined.metadata.production_run_ids).toEqual(
+        expect.arrayContaining([first.data.children[0].id])
+      )
+
+      // The default, with that order still open: a NEW order, the open one untouched.
+      const thirdDesign = await createDesign()
+      const fresh = await post(
+        "/admin/designs/produce",
+        {
+          design_ids: [thirdDesign],
+          partner_id: partnerId,
+          template_names: [templateName],
+        },
+        adminHeaders
+      )
+      expect(fresh.status).toBe(200)
+      expect(fresh.data.design_production.work_order_id).toBeTruthy()
+      expect(fresh.data.design_production.work_order_id).not.toBe(mirrorOrderId)
+      expect(fresh.data.design_production.work_order_joined).toBe(false)
+      expect((await fetchUnifiedOrder(mirrorOrderId)).items).toHaveLength(2)
     })
     /**
      * #2030 — the partner must not be shown the planning artifact.
@@ -715,23 +736,28 @@ setupSharedTestSuite(() => {
         `design-unification-superseded-${unique}`
       )
 
+      // Since #2306 S3 only a PARTNERED parent still has an order to
+      // supersede — the historical shape (Sharlho's order 110), and the one
+      // the filter below has to keep handling.
       const createRes = await post(
-        `/admin/designs/${designId}/production-runs`,
-        {
-          assignments: [
-            {
-              partner_id: partnerId,
-              quantity: 2,
-              role: "cutting",
-              template_names: [templateName],
-            },
-          ],
-        },
+        `/admin/production-runs`,
+        { design_id: designId, quantity: 2, partner_id: partnerId },
         adminHeaders
       )
       expect(createRes.status).toBe(201)
       const parentId = createRes.data.production_run.id
-      const childId = createRes.data.children[0].id
+      const approve = await post(
+        `/admin/production-runs/${parentId}/approve`,
+        { assignments: [{ partner_id: partnerId, quantity: 2, role: "cutting" }] },
+        adminHeaders
+      )
+      const childId = (approve.data.result?.children || [])[0]?.id
+      expect(childId).toBeTruthy()
+      await post(
+        `/admin/production-runs/${childId}/send-to-production`,
+        { template_names: [templateName] },
+        adminHeaders
+      )
 
       const parentOrderId = await unifiedOrderIdOf(parentId)
       const childOrderId = await unifiedOrderIdOf(childId)

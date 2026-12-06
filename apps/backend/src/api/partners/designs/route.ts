@@ -115,7 +115,7 @@ export async function GET(
   req: AuthenticatedMedusaRequest<ListDesignsQuery>,
   res: MedusaResponse
 ) {
-  const { limit = 20, offset = 0, status, q, bucket } =
+  const { limit = 20, offset = 0, status, q, bucket, include_cancelled } =
     req.validatedQuery as ListDesignsQuery
 
   // Authenticated partner
@@ -137,6 +137,7 @@ export async function GET(
       q,
       status,
       bucket,
+      include_cancelled,
       offset,
       limit,
       locale: req.locale,
@@ -195,7 +196,7 @@ export async function POST(
   await linkDesignPartnerWorkflow(req.scope).run({
     input: {
       design_id: result.id,
-      partner_ids: [partner.id],
+      partners: [{ partner_id: partner.id }],
     },
   })
 

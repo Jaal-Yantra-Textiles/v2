@@ -27,6 +27,43 @@ const E2E_AWB = "E2EAWB1234567"
  * stamps the carrier refs the real Shiprocket flow persists onto
  * `fulfillment.data` (#1116 courier_rate, #1117 tracking_events).
  */
+/**
+ * #2541 — an order with a real product line (2 pieces) for the order-page
+ * "Hang tags" widget, which prints one tag per piece of a line that has a
+ * product. The product has no design, so the review step honestly shows
+ * "No story in records".
+ */
+async function seedHangTagOrder(container: any): Promise<{ orderId: string; productId: string }> {
+  const query = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data: regions } = await query.graph({ entity: "region", fields: ["id", "currency_code"] })
+  const region = regions?.[0]
+  if (!region) throw new Error("E2E seed: no region found. Run the demo seed first.")
+
+  const handle = `e2e-hang-tag-stole-${Date.now()}`
+  const [product] = await (container.resolve(Modules.PRODUCT) as any).createProducts([
+    { title: "Hang Tag Stole (e2e)", handle, status: "published" },
+  ])
+  const created: any = await (container.resolve(Modules.ORDER) as any).createOrders({
+    status: "pending",
+    region_id: region.id,
+    currency_code: region.currency_code,
+    email: "e2e-hangtags@jyt.test",
+    items: [
+      {
+        title: "Hang Tag Stole (e2e)",
+        product_id: product.id,
+        product_handle: handle,
+        variant_title: "Linen, red",
+        quantity: 2,
+        unit_price: 1500,
+      },
+    ],
+    metadata: { source: "e2e-hang-tags" },
+  })
+  const order = Array.isArray(created) ? created[0] : created
+  return { orderId: order.id, productId: product.id }
+}
+
 async function seedShipmentTrackingOrder(container: any): Promise<string> {
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
 
@@ -2260,6 +2297,80 @@ async function seedPartnerLedgerFixture(container: any): Promise<{
 }
 
 /**
+ * #2480 — "Who to pay". A partner of its OWN, so the row this spec reads is not
+ * moved by any other spec billing the #1556 runs.
+ *
+ *   - 4 made of 9 ordered at ₹1,100/unit → ₹4,400 owed, not yet billed. The
+ *     ordered figure (9 × 1,100 = ₹9,900) would be the wrong answer, so a
+ *     screen that summed ordered instead of produced is visibly wrong.
+ *   - a second run with NO rate → "1 need a price", and NOT in the total.
+ *
+ * Nothing here is ever billed by a spec, so it survives re-runs.
+ */
+async function seedWhoToPay(container: any): Promise<{
+  partnerId: string
+  partnerName: string
+  pricedRunId: string
+}> {
+  const partnerModule: any = container.resolve("partner")
+  const designService: any = container.resolve("design")
+  const runService: any = container.resolve("production_runs")
+  const remoteLink: any = container.resolve(ContainerRegistrationKeys.LINK)
+
+  const stamp = Date.now()
+  const created = await partnerModule.createPartners({
+    name: `E2E Who To Pay ${stamp}`,
+    handle: `e2e-who-to-pay-${stamp}`,
+    status: "active",
+    is_verified: true,
+  })
+  const partner = Array.isArray(created) ? created[0] : created
+
+  const designName = `Who To Pay Fixture (e2e ${stamp})`
+  const design = await designService.createDesigns({
+    name: designName,
+    description: "e2e #2480 who-to-pay fixture",
+    design_type: "Original",
+    status: "Technical_Review",
+    priority: "Medium",
+    estimated_cost: 5000,
+  })
+  const designId = (Array.isArray(design) ? design[0] : design).id as string
+  await remoteLink.create({
+    design: { design_id: designId },
+    partner: { partner_id: partner.id },
+  })
+
+  const mkRun = async (overrides: Record<string, any>) => {
+    const run = await runService.createProductionRuns({
+      design_id: designId,
+      partner_id: partner.id,
+      run_type: "production",
+      status: "completed",
+      completed_at: new Date(),
+      snapshot: { design: { id: designId, name: designName } },
+      captured_at: new Date(),
+      ...overrides,
+    })
+    return (Array.isArray(run) ? run[0] : run).id as string
+  }
+
+  const pricedRunId = await mkRun({
+    quantity: 9,
+    produced_quantity: 4,
+    partner_cost_estimate: 1100,
+    cost_type: "per_unit",
+  })
+  await mkRun({ quantity: 2, produced_quantity: 2, partner_cost_estimate: null })
+
+  return {
+    partnerId: partner.id as string,
+    partnerName: partner.name as string,
+    pricedRunId,
+  }
+}
+
+/**
  * #1596 — a submission carrying a mixed-price line beside an ordinary one, so
  * the Rate cell can be driven in a browser.
  *
@@ -2542,6 +2653,162 @@ async function seedDesignDetailLayout(container: any): Promise<{
     materialPhotoUrl: PIXEL,
   }
 }
+/**
+ * #2357 — a collated design work-order whose BOTH designs are offered and
+ * untouched, for the "Designs at a glance" panel and the "Actions for all
+ * designs" drawer. Its own partner and its own order: the spec ACCEPTS and
+ * STARTS runs, so sharing #2264's read-only collated order would change what
+ * that spec reads.
+ *
+ * 🔑 Produced WITHOUT templates, like #2264's collated fixture: the runs are
+ * born `sent_to_partner` — offered, which is the state the panel acts on.
+ * WITH templates `produceDesignsAsWorkOrder` currently throws "Cannot create
+ * multiple links between 'order' and 'production_runs'": each dispatch mints
+ * a per-run work order (#2306 S3, mirrorRunPartnerLinkOnUnifiedOrderStep)
+ * before the batch is collated, so the collation finds every run already on
+ * an order. Found by this fixture on 2026-10-07; tracked separately.
+ */
+/**
+ * #2377 Inbox — two emails in two folders unique to this seed run, so the
+ * spec's folder counts are about its own rows on a database that keeps every
+ * earlier run's mail. One is a shop's order confirmation (HTML table, ₹),
+ * the other a plain note the spec ignores. Re-seeded every run; the spec
+ * tolerates a Playwright retry finding the note already ignored.
+ */
+async function seedInboxEmails(container: any): Promise<{
+  ordersFolder: string
+  notesFolder: string
+  orderEmailId: string
+  orderSubject: string
+  noteEmailId: string
+  noteSubject: string
+}> {
+  const inbound: any = container.resolve("inbound_emails")
+  const stamp = Date.now()
+  const ordersFolder = `E2E_ORDERS_${stamp}`
+  const notesFolder = `E2E_NOTES_${stamp}`
+  const orderSubject = `Your Button Bazaar order #BB-${stamp} is confirmed`
+  const noteSubject = `Weekly update ${stamp}`
+
+  const order = await inbound.createInboundEmails({
+    imap_uid: `e2e-order-${stamp}`,
+    message_id: `<e2e-order-${stamp}@buttonbazaar.test>`,
+    from_address: "no-reply@buttonbazaar.test",
+    to_addresses: ["orders@jaalyantra.com"],
+    subject: orderSubject,
+    html_body:
+      "<h1>Button Bazaar</h1><p>Thanks for your order.</p>" +
+      "<table><tr><th>Item</th><th>Qty</th><th>Price</th></tr>" +
+      "<tr><td>Coconut shell button 15mm (pack of 100)</td><td>2</td><td>&#8377;450.00</td></tr></table>" +
+      "<p>Total: &#8377;960.00</p>",
+    text_body: null,
+    folder: ordersFolder,
+    received_at: new Date(),
+    status: "received",
+  })
+  const note = await inbound.createInboundEmails({
+    imap_uid: `e2e-note-${stamp}`,
+    message_id: `<e2e-note-${stamp}@updates.test>`,
+    from_address: "news@updates.test",
+    to_addresses: ["updates@jaalyantra.com"],
+    subject: noteSubject,
+    html_body: "<p>Nothing to do here.</p>",
+    text_body: "Nothing to do here.",
+    folder: notesFolder,
+    received_at: new Date(Date.now() - 60_000),
+    status: "received",
+  })
+  return {
+    ordersFolder,
+    notesFolder,
+    orderEmailId: order.id,
+    orderSubject,
+    noteEmailId: note.id,
+    noteSubject,
+  }
+}
+
+async function seedCollatedActionsFixture(container: any): Promise<{
+  email: string
+  password: string
+  workOrderId: string
+  designs: { name: string; runId: string }[]
+}> {
+  const partnerModule: any = container.resolve("partner")
+  const authModule = container.resolve(Modules.AUTH)
+  const designService: any = container.resolve("design")
+  const stamp = Date.now()
+
+  // A partner with a VERIFIED login (see seedActionFirstRun for why).
+  const created = await partnerModule.createPartners({
+    name: `E2E Collated Actions ${stamp}`,
+    handle: `e2e-collated-actions-${stamp}`,
+    status: "active",
+    is_verified: true,
+  })
+  const partnerId = (Array.isArray(created) ? created[0] : created).id as string
+  const email = `e2e-collated-actions-${stamp}@jyt.test`
+  await partnerModule.createPartnerAdmins({
+    email,
+    first_name: "E2E",
+    last_name: "Collated Actions",
+    role: "admin",
+    partner_id: partnerId,
+  })
+  const hash = await Scrypt.kdf(SEED_PASSWORD, { logN: 15, r: 8, p: 1 })
+  const identity: any = await authModule.createAuthIdentities({
+    provider_identities: [
+      {
+        provider: "emailpass",
+        entity_id: email,
+        provider_metadata: { password: hash.toString("base64") },
+      },
+    ],
+    app_metadata: { partner_id: partnerId },
+  })
+  const now = new Date()
+  await authModule.createAuthVerifications([
+    {
+      auth_identity_id: (Array.isArray(identity) ? identity[0] : identity).id,
+      entity_id: email,
+      entity_type: "email",
+      code_provider: "emailpass",
+      requested_at: now,
+      verified_at: now,
+    },
+  ])
+
+  const names = [`E2E Bulk Robe ${stamp}`, `E2E Bulk Apron ${stamp}`]
+  const designIds: string[] = []
+  for (const name of names) {
+    const d = await designService.createDesigns({
+      name,
+      description: "e2e #2357 collated actions fixture",
+      design_type: "Original",
+      status: "Approved",
+      priority: "Medium",
+    })
+    designIds.push((Array.isArray(d) ? d[0] : d).id)
+  }
+  // #2505 — the robe is a garment with no sizes, so it is sent explicitly as
+  // one size (a planned line with no size); the apron has no sizes by type.
+  await designService.updateDesigns({ id: designIds[1], product_type: "apron" })
+  const produced: any = await produceDesignsAsWorkOrder(container, designIds, partnerId, {
+    collate: "new",
+    selections: [{ design_id: designIds[0], planned_output: [{ quantity: 1 }] }],
+  })
+  if (!produced.work_order_id || produced.run_ids?.length !== designIds.length) {
+    throw new Error(`#2357 fixture: expected one work order with both runs — ${JSON.stringify(produced)}`)
+  }
+
+  return {
+    email,
+    password: SEED_PASSWORD,
+    workOrderId: produced.work_order_id,
+    designs: names.map((name, i) => ({ name, runId: produced.run_ids[i] })),
+  }
+}
+
 /**
  * #2018 — a design work-order the partner has been OFFERED and not yet
  * accepted, so the action-first layout can be driven in a real browser.
@@ -2932,10 +3199,14 @@ async function seedWorkOrdersFixture(container: any): Promise<{
 
   // ── DESIGN, collated: two designs sent to partner B as ONE work order ───────
   const collatedDesignNames = [`E2E WO Shawl ${stamp}`, `E2E WO Scarf ${stamp}`]
+  // #2505 — a design with no sizes is held back unless its product type has
+  // no sizes. A shawl and a scarf don't, so they go as one quantity.
+  const collatedProductTypes = ["shawl", "scarf"]
   const batch: string[] = []
-  for (const name of collatedDesignNames) {
+  for (const [i, name] of collatedDesignNames.entries()) {
     const d = await designService.createDesigns({
       name,
+      product_type: collatedProductTypes[i],
       description: "e2e #2264 collated fixture",
       design_type: "Original",
       status: "Approved",
@@ -3348,6 +3619,9 @@ export default async function e2eSeed({ container }: ExecArgs) {
   logger.info("E2E seed: creating retail order with Shiprocket shipment (#1118)...")
   const shipmentOrderId = await seedShipmentTrackingOrder(container)
 
+  logger.info("E2E seed: creating hang-tag order (#2541)...")
+  const hangTag = await seedHangTagOrder(container)
+
   logger.info("E2E seed: creating design-less product + fulfilled order → product-only run (#1112)...")
   const provenanceProductId = await seedProvenanceProductRun(container)
 
@@ -3412,6 +3686,9 @@ export default async function e2eSeed({ container }: ExecArgs) {
   logger.info("E2E seed: rate-breakdown submission fixture (#1596)...")
   const rateBreakdown = await seedRateBreakdownSubmission(container)
 
+  logger.info("E2E seed: who-to-pay fixture (#2480)...")
+  const whoToPay = await seedWhoToPay(container)
+
   logger.info("E2E seed: partner ledger fixture (#1612)...")
   const partnerLedger = await seedPartnerLedgerFixture(container)
 
@@ -3423,6 +3700,10 @@ export default async function e2eSeed({ container }: ExecArgs) {
 
   logger.info("E2E seed: #2264 work orders (inventory, one-run design, collated)...")
   const workOrders = await seedWorkOrdersFixture(container)
+
+  logger.info("E2E seed: #2357 collated order for the all-designs actions...")
+  const collatedActions = await seedCollatedActionsFixture(container)
+  const inbox = await seedInboxEmails(container)
 
   logger.info("E2E seed: #1752 partner inventory-order change fixtures (admin approve + partner propose)...")
   const invChange = await seedInventoryOrderChange(container)
@@ -3475,6 +3756,9 @@ export default async function e2eSeed({ container }: ExecArgs) {
     websiteId: website.id,
     domain,
     shipmentOrderId,
+    // #2541 — order-page hang tags widget (hang-tags-white-label.spec.ts)
+    hangTagOrderId: hangTag.orderId,
+    hangTagProductId: hangTag.productId,
     provenanceProductId,
     inviteDesignId,
     // #1195 gate fixture — consumed by order-shipment-gate.spec.ts (admin, CI)
@@ -3591,6 +3875,10 @@ export default async function e2eSeed({ container }: ExecArgs) {
     zeroDepositQuoteCompany: adminQuotes.zeroDepositQuoteCompany,
     // #1596 per-piece prices — consumed by submission-rate-breakdown.spec.ts
     // (admin, CI). NOT single-use: the spec only reads and cancels.
+    // #2480 — who-to-pay.spec.ts. Never billed; survives re-runs.
+    whoToPayPartnerId: whoToPay.partnerId,
+    whoToPayPartnerName: whoToPay.partnerName,
+    whoToPayRunId: whoToPay.pricedRunId,
     rateSubmissionId: rateBreakdown.submissionId,
     rateMixedDesignName: rateBreakdown.mixedDesignName,
     rateFlatDesignName: rateBreakdown.flatDesignName,
@@ -3663,6 +3951,19 @@ export default async function e2eSeed({ container }: ExecArgs) {
     woDesignName: workOrders.designName,
     woCollatedWorkOrderId: workOrders.collatedWorkOrderId,
     woCollatedDesignNames: workOrders.collatedDesignNames,
+    // #2357 — collated all-designs actions
+    caEmail: collatedActions.email,
+    caPassword: collatedActions.password,
+    caWorkOrderId: collatedActions.workOrderId,
+    caDesigns: collatedActions.designs,
+    // #2377 Inbox — consumed by admin-inbox.spec.ts (admin, CI). Re-seeded
+    // every run in fresh folders; the spec ignores the note (single-use).
+    inboxOrdersFolder: inbox.ordersFolder,
+    inboxNotesFolder: inbox.notesFolder,
+    inboxOrderEmailId: inbox.orderEmailId,
+    inboxOrderSubject: inbox.orderSubject,
+    inboxNoteEmailId: inbox.noteEmailId,
+    inboxNoteSubject: inbox.noteSubject,
   }
 
   // Last, and before the seed file is written: a run that took the house store

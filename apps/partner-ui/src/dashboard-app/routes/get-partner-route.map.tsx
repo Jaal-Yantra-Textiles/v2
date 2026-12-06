@@ -148,6 +148,11 @@ export function getPartnerRouteMap(): RouteObject[] {
                       lazy: () => import("../../routes/designs/design-add-inventory"),
                     },
                     {
+                      // #2753 S2c — a producer asks makers for an estimate
+                      path: "estimate-request",
+                      lazy: () => import("../../routes/designs/design-estimate-request"),
+                    },
+                    {
                       // Phase 4 — partner starts a production run
                       path: "production-run-create",
                       lazy: () =>
@@ -354,6 +359,29 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "export",
                   lazy: () => import("../../routes/products/product-export"),
+                },
+                // #2732 — products this partner makes, sold on other stores:
+                // production details only (people, story, spec, photos).
+                {
+                  path: "made-by-you",
+                  handle: { breadcrumb: () => "Made by you" },
+                  children: [
+                    {
+                      path: "",
+                      lazy: () => import("../../routes/products/made-by-you-list"),
+                    },
+                    {
+                      path: ":id",
+                      lazy: () => import("../../routes/products/made-by-you-detail"),
+                      handle: { breadcrumb: () => "Production details" },
+                      children: [
+                        {
+                          path: "spec/edit",
+                          lazy: () => import("../../routes/products/product-spec"),
+                        },
+                      ],
+                    },
+                  ],
                 },
                 {
                   path: "inventory",
@@ -661,6 +689,47 @@ export function getPartnerRouteMap(): RouteObject[] {
                         import("../../routes/orders/incoming-delivery-receive"),
                     },
                   ],
+                },
+                // #2732 — materials this partner buys from other partners.
+                // Static, so it ranks above `:id`; the detail is a sibling for
+                // the same reason as quotes below.
+                {
+                  path: "purchases",
+                  lazy: () => import("../../routes/orders/purchase-list"),
+                  handle: { breadcrumb: () => "Buy handwoven material" },
+                  children: [
+                    {
+                      path: "create",
+                      lazy: () => import("../../routes/orders/purchase-create"),
+                    },
+                  ],
+                },
+                // #2732 — drop-ship orders this partner ships for other sellers.
+                {
+                  path: "ship-for-sellers",
+                  handle: { breadcrumb: () => "Ship for sellers" },
+                  children: [
+                    {
+                      path: "",
+                      lazy: () => import("../../routes/orders/ship-for-sellers"),
+                    },
+                    {
+                      path: ":orderId",
+                      lazy: () => import("../../routes/orders/ship-for-seller-detail"),
+                      handle: { breadcrumb: () => "Shipment" },
+                      children: [
+                        {
+                          path: "create-shipment",
+                          lazy: () => import("../../routes/orders/ship-for-seller-create-shipment"),
+                        },
+                      ],
+                    },
+                  ],
+                },
+                {
+                  path: "purchases/:purchaseId",
+                  lazy: () => import("../../routes/orders/purchase-detail"),
+                  handle: { breadcrumb: () => "Purchase" },
                 },
                 // #1389 S3 — quotes. A static segment, so it ranks above
                 // `:id` and a quote id never collides with an order id.
@@ -1106,6 +1175,13 @@ export function getPartnerRouteMap(): RouteObject[] {
                   path: "production-runs",
                   lazy: () => import("../../routes/settings/production-runs"),
                   handle: { breadcrumb: () => "Production Runs" },
+                },
+                {
+                  // #2753 S2a — the maker's own rate card, samples and the
+                  // "Take work from other partners" switch.
+                  path: "capabilities",
+                  lazy: () => import("../../routes/settings/capabilities"),
+                  handle: { breadcrumb: () => "Capabilities & Rates" },
                 },
                 {
                   path: "onboarding",
@@ -1670,6 +1746,11 @@ export function getPartnerRouteMap(): RouteObject[] {
           // #1113 S3 — scoped designer invite landing (token = capability).
           path: "/designer-invite/:token",
           lazy: () => import("../../routes/designer-invite"),
+        },
+        {
+          // #2500 — read-only bundle/design moodboard preview (token = capability).
+          path: "/design-preview/:token",
+          lazy: () => import("../../routes/design-preview"),
         },
       ],
     },

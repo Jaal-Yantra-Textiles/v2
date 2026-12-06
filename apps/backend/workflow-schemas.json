@@ -2077,6 +2077,48 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/delete-person.ts"
   },
+  "accept-estimate": {
+    "fields": [
+      {
+        "name": "producer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.producer_partner_id }}"
+      },
+      {
+        "name": "design_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.design_id }}"
+      },
+      {
+        "name": "inquiry_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inquiry_id }}"
+      },
+      {
+        "name": "response_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.response_id }}"
+      },
+      {
+        "name": "payment_mode",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.payment_mode }}"
+      },
+      {
+        "name": "deposit_pct",
+        "type": "number",
+        "required": false,
+        "placeholder": "0"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/design-inquiries/accept-estimate.ts"
+  },
   "close-design-inquiry": {
     "fields": [
       {
@@ -2152,6 +2194,139 @@
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/design-inquiries/create-design-inquiry.ts"
+  },
+  "create-estimate-request": {
+    "fields": [
+      {
+        "name": "producer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.producer_partner_id }}"
+      },
+      {
+        "name": "design_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.design_id }}"
+      },
+      {
+        "name": "design_name",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.design_name }}"
+      },
+      {
+        "name": "maker_ids",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.maker_ids }}"
+      },
+      {
+        "name": "facets",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.facets }}"
+      },
+      {
+        "name": "note",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.note }}"
+      },
+      {
+        "name": "reference_media_ids",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.reference_media_ids }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/design-inquiries/create-estimate-request.ts"
+  },
+  "start-estimate-job": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/design-inquiries/start-estimate-job.ts"
+  },
+  "withdraw-estimate-acceptance": {
+    "fields": [
+      {
+        "name": "producer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.producer_partner_id }}"
+      },
+      {
+        "name": "design_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.design_id }}"
+      },
+      {
+        "name": "inquiry_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inquiry_id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/design-inquiries/withdraw-estimate-acceptance.ts"
+  },
+  "amend-design-order": {
+    "fields": [
+      {
+        "name": "cart_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.cart_id }}"
+      },
+      {
+        "name": "currency_code",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.currency_code }}"
+      },
+      {
+        "name": "add_design_ids",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.add_design_ids }}"
+      },
+      {
+        "name": "remove_line_item_ids",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.remove_line_item_ids }}"
+      },
+      {
+        "name": "price_overrides",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      },
+      {
+        "name": "override_currency",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.override_currency }}",
+        "description": "Add designs to, and/or take lines off, an UNPAID design order's cart. The caller (`POST /admin/designs/orders/:lineItemId/items`) has already run `decideAmend`, so this only writes. Prices come from the same two steps the create workflow uses — the design's estimate, or an override — converted into the cart's own currency, so an added line is priced exactly as it would have been had it been on the order from the start. Tax lines and the checkout's payment collection are NOT handled here: the route recomputes both afterwards, once, for the final set of lines. / type AmendDesignOrderInput = { cart_id: string currency_code: string add_design_ids: string[] remove_line_item_ids: string[] price_overrides?: Record<string, number> /** Currency of `price_overrides`. Defaults to the cart's own currency."
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/designs/amend-design-order.ts"
   },
   "cancel-partner-assignment": {
     "fields": [
@@ -2264,6 +2439,13 @@
         "placeholder": "{}"
       },
       {
+        "name": "color_mode",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.color_mode }}",
+        "description": "#2500 — colourways (`variants`, default) or parts of one piece (`parts`)."
+      },
+      {
         "name": "tags",
         "type": "object",
         "required": false,
@@ -2328,7 +2510,7 @@
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.product_type }}",
-        "description": "The garment this design is (#938) — \"trousers\", \"saree\". Normalised on write. When omitted, the workflow infers it; when given, it is treated as MANUAL and no model may overwrite it."
+        "description": "#2500 — colourways (`variants`, default) or parts of one piece (`parts`). */ color_mode?: \"variants\" | \"parts\"; tags?: Record<string, any>; estimated_cost?: number; cost_currency?: string; designer_notes?: string; feedback_history?: Record<string, any>; metadata?: Record<string, any>; media_files?: Array<{ id?: string; url: string; isThumbnail?: boolean }>; moodboard?: Record<string, any>; // New structured fields (optional) colors?: Array<{ name: string; hex_code: string; usage_notes?: string; order?: number }>; size_sets?: Array<{ size_label: string; measurements: Record<string, number> }>; /** The garment this design is (#938) — \"trousers\", \"saree\". Normalised on write. When omitted, the workflow infers it; when given, it is treated as MANUAL and no model may overwrite it."
       },
       {
         "name": "concept_theme",
@@ -2645,6 +2827,12 @@
         "placeholder": "{{ $last.bucket }}"
       },
       {
+        "name": "include_cancelled",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false"
+      },
+      {
         "name": "offset",
         "type": "number",
         "required": true,
@@ -2730,14 +2918,50 @@
         "placeholder": "{{ $last.design_id }}"
       },
       {
-        "name": "partner_ids",
+        "name": "partners",
         "type": "array",
         "required": true,
-        "placeholder": "{{ $last.partner_ids }}"
+        "placeholder": "{{ $last.partners }}"
       }
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/designs/partner/link-design-to-partner.ts"
+  },
+  "relink-design-product": {
+    "fields": [
+      {
+        "name": "design_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.design_id }}"
+      },
+      {
+        "name": "product_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.product_id }}"
+      },
+      {
+        "name": "variant_ids",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.variant_ids }}"
+      },
+      {
+        "name": "move_variants_from_other_designs",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false"
+      },
+      {
+        "name": "preview",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/designs/relink-design-product.ts"
   },
   "revise-design": {
     "fields": [
@@ -2862,6 +3086,13 @@
         "placeholder": "{}"
       },
       {
+        "name": "color_mode",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.color_mode }}",
+        "description": "#2500 — colourways (`variants`) or parts of one piece (`parts`)."
+      },
+      {
         "name": "tags",
         "type": "object",
         "required": false,
@@ -2920,11 +3151,47 @@
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.product_type }}",
-        "description": "#938. Setting this through the API is a HUMAN naming the garment, so it is stamped `manual` and inference will not overwrite it afterwards. Pass null to clear the type and hand it back to inference."
+        "description": "#2500 — colourways (`variants`) or parts of one piece (`parts`). */ color_mode?: \"variants\" | \"parts\"; tags?: Record<string, any>; estimated_cost?: number; cost_currency?: string; designer_notes?: string; feedback_history?: Record<string, any>; metadata?: Record<string, any>; moodboard?: Record<string, any>; // New structured fields (optional) colors?: Array<{ name: string; hex_code: string; usage_notes?: string; order?: number }>; size_sets?: Array<{ size_label: string; measurements: Record<string, number> }>; /** #938. Setting this through the API is a HUMAN naming the garment, so it is stamped `manual` and inference will not overwrite it afterwards. Pass null to clear the type and hand it back to inference."
       }
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/designs/update-design.ts"
+  },
+  "send-customer-login-code-email": {
+    "fields": [
+      {
+        "name": "email",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.email }}"
+      },
+      {
+        "name": "code",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.code }}"
+      },
+      {
+        "name": "expires_in_minutes",
+        "type": "number",
+        "required": true,
+        "placeholder": "0"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/email/workflows/send-customer-login-code-email.ts"
+  },
+  "complete-email-otp-sign-in": {
+    "fields": [
+      {
+        "name": "auth_identity_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.auth_identity_id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/email-otp/complete-email-otp-sign-in.ts"
   },
   "create-email-template": {
     "fields": [
@@ -3840,6 +4107,42 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/hooks/socials.ts"
   },
+  "…": {
+    "fields": [
+      {
+        "name": "inbound_email_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inbound_email_id }}"
+      },
+      {
+        "name": "extracted",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.extracted }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inbound-emails/log-inbound-order-update.ts"
+  },
+  "log-inbound-order-update": {
+    "fields": [
+      {
+        "name": "inbound_email_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inbound_email_id }}"
+      },
+      {
+        "name": "extracted",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.extracted }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inbound-emails/log-inbound-order-update.ts"
+  },
   "sync-inbound-emails": {
     "fields": [
       {
@@ -3873,11 +4176,18 @@
         "placeholder": "{{ $last.inventoryOrderIds }}"
       },
       {
+        "name": "allocations",
+        "type": "array",
+        "required": false,
+        "placeholder": "{{ $last.allocations }}",
+        "description": "How much of this payment goes to each payout it pays (#2523). Each named payout is also LINKED, so a caller need not repeat it in `paymentSubmissionIds`. Validated before the payment is written."
+      },
+      {
         "name": "paymentSubmissionIds",
         "type": "array",
         "required": false,
         "placeholder": "{{ $last.paymentSubmissionIds }}",
-        "description": "The payout(s) this payment SETTLES (#1710). 🔴 The fact that ends the \"one fact, two homes\" class. Until this existed a payment could name a person, a partner or an inventory order — never the submission it was actually paying off — so the partner ledger read `recorded: 0` beside `outstanding: 28,200` on an order against which INR 20,000 had demonstrably moved. That is the reading that pays someone twice. ⚠️ The link it writes is `paym_subm_paym_subm_inte_paym_inte_paym-9812b09f`. It has existed and been migrated since the link was declared — the belief that Postgres's 63-byte identifier limit stopped it from being created was wrong (Medusa abbreviates each segment to four characters and appends a hash). The table was empty because nothing wrote it, not because it was missing."
+        "description": "How much of this payment goes to each payout it pays (#2523). Each named payout is also LINKED, so a caller need not repeat it in `paymentSubmissionIds`. Validated before the payment is written. / allocations?: Array<{ payment_submission_id: string; amount: number }> /** The payout(s) this payment SETTLES (#1710). 🔴 The fact that ends the \"one fact, two homes\" class. Until this existed a payment could name a person, a partner or an inventory order — never the submission it was actually paying off — so the partner ledger read `recorded: 0` beside `outstanding: 28,200` on an order against which INR 20,000 had demonstrably moved. That is the reading that pays someone twice. ⚠️ The link it writes is `paym_subm_paym_subm_inte_paym_inte_paym-9812b09f`. It has existed and been migrated since the link was declared — the belief that Postgres's 63-byte identifier limit stopped it from being created was wrong (Medusa abbreviates each segment to four characters and appends a hash). The table was empty because nothing wrote it, not because it was missing."
       },
       {
         "name": "attachments",
@@ -4266,15 +4576,99 @@
         "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot."
       },
       {
+        "name": "pickupTime",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.pickupTime }}",
+        "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot. / pickupDate?: string /** \"HH:mm\" for the pickup; Delhivery needs one. Defaults to DEFAULT_SHIPMENT_PICKUP_TIME."
+      },
+      {
         "name": "sampleDeclaredValue",
         "type": "number",
         "required": false,
         "placeholder": "0",
-        "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot. / pickupDate?: string /** Declared value for the contents line synthesised when a SAMPLE order has no lines yet (#2009). Falls back to the order's `metadata.declared_value`, then to `DEFAULT_SAMPLE_DECLARED_VALUE`."
+        "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot. / pickupDate?: string /** \"HH:mm\" for the pickup; Delhivery needs one. Defaults to DEFAULT_SHIPMENT_PICKUP_TIME. */ pickupTime?: string /** Declared value for the contents line synthesised when a SAMPLE order has no lines yet (#2009). Falls back to the order's `metadata.declared_value`, then to `DEFAULT_SAMPLE_DECLARED_VALUE`."
+      },
+      {
+        "name": "actorType",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.actorType }}",
+        "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot. / pickupDate?: string /** \"HH:mm\" for the pickup; Delhivery needs one. Defaults to DEFAULT_SHIPMENT_PICKUP_TIME. */ pickupTime?: string /** Declared value for the contents line synthesised when a SAMPLE order has no lines yet (#2009). Falls back to the order's `metadata.declared_value`, then to `DEFAULT_SAMPLE_DECLARED_VALUE`. / sampleDeclaredValue?: number /** Who booked it, for the order timeline. Defaults to \"system\"."
+      },
+      {
+        "name": "partnerId",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.partnerId }}",
+        "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot. / pickupDate?: string /** \"HH:mm\" for the pickup; Delhivery needs one. Defaults to DEFAULT_SHIPMENT_PICKUP_TIME. */ pickupTime?: string /** Declared value for the contents line synthesised when a SAMPLE order has no lines yet (#2009). Falls back to the order's `metadata.declared_value`, then to `DEFAULT_SAMPLE_DECLARED_VALUE`. / sampleDeclaredValue?: number /** Who booked it, for the order timeline. Defaults to \"system\". */ actorType?: \"admin\" | \"partner\" | \"system\" /** The booking partner, for the timeline row."
+      },
+      {
+        "name": "declaredValue",
+        "type": "number",
+        "required": false,
+        "placeholder": "0",
+        "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot. / pickupDate?: string /** \"HH:mm\" for the pickup; Delhivery needs one. Defaults to DEFAULT_SHIPMENT_PICKUP_TIME. */ pickupTime?: string /** Declared value for the contents line synthesised when a SAMPLE order has no lines yet (#2009). Falls back to the order's `metadata.declared_value`, then to `DEFAULT_SAMPLE_DECLARED_VALUE`. / sampleDeclaredValue?: number /** Who booked it, for the order timeline. Defaults to \"system\". */ actorType?: \"admin\" | \"partner\" | \"system\" /** The booking partner, for the timeline row. */ partnerId?: string /** Declared value for this parcel, typed by the admin or partner. Replaces the order total on the label; the way to keep a parcel at or under ₹50,000."
+      },
+      {
+        "name": "ewayBill",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.ewayBill }}",
+        "description": "Generate a real carrier shipment (forward → AWB → label) for a partner inventory-order completion and persist the carrier refs onto the inventory order (#772). Opt-in: invoked only when the partner asked to generate a shipment; the legacy free-text `partner_tracking_number` path is untouched otherwise. Pickup bootstrap: the explicit pickup input or the order's from_location is ensured to be a registered carrier pickup via `registerShiprocketPickup` (metadata warehouse key used as-is when present; else lists first, then registers from the location's address). There is NO fallback to another registered pickup — all parties share one Shiprocket account, so that would ship from someone else's warehouse. A clean MedusaError (not a 500) is thrown when no pickup can be resolved so the UI shows an actionable message. / /** Env var holding the deployment's nominal declared value for a samples parcel (#2009). Seeded into SSM at `/jyt/<env>/SAMPLE_SHIPMENT_DECLARED_VALUE` and injected by ECS at task start, so the figure can be changed with a parameter edit plus a service restart rather than a code deploy. / export const SAMPLE_DECLARED_VALUE_ENV = \"SAMPLE_SHIPMENT_DECLARED_VALUE\" /** The env value, or undefined when unset, unparseable or not positive. */ export function readEnvDeclaredValue( env: NodeJS.ProcessEnv = process.env ): number | undefined { const raw = env[SAMPLE_DECLARED_VALUE_ENV] if (raw == null || String(raw).trim() === \"\") return undefined const n = Number(raw) return Number.isFinite(n) && n > 0 ? n : undefined } export type CreateInventoryOrderShipmentInput = { orderId: string /** Defaults to \"shiprocket\". */ carrier?: string /** Source stock location to ship from; auto-registered as a pickup if new. */ pickupStockLocationId?: string weightGrams?: number dimensionsCm?: Dimensions preferredCourierId?: string | number /** Delivered quantities keyed by order_line_id (restricts shipment items). */ deliveredQuantities?: Record<string, number> /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string /** Requested carrier pickup date (\"YYYY-MM-DD\"). When set, a pickup is scheduled for that date after the shipment is created; otherwise Shiprocket picks the earliest slot. / pickupDate?: string /** \"HH:mm\" for the pickup; Delhivery needs one. Defaults to DEFAULT_SHIPMENT_PICKUP_TIME. */ pickupTime?: string /** Declared value for the contents line synthesised when a SAMPLE order has no lines yet (#2009). Falls back to the order's `metadata.declared_value`, then to `DEFAULT_SAMPLE_DECLARED_VALUE`. / sampleDeclaredValue?: number /** Who booked it, for the order timeline. Defaults to \"system\". */ actorType?: \"admin\" | \"partner\" | \"system\" /** The booking partner, for the timeline row. */ partnerId?: string /** Declared value for this parcel, typed by the admin or partner. Replaces the order total on the label; the way to keep a parcel at or under ₹50,000. / declaredValue?: number /** GST e-way bill number (12 digits). Required above ₹50,000 declared."
       }
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/inventory_orders/create-inventory-order-shipment.ts"
+  },
+  "create-partner-purchase-workflow": {
+    "fields": [
+      {
+        "name": "buyer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.buyer_partner_id }}"
+      },
+      {
+        "name": "buyer_location_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.buyer_location_id }}",
+        "description": "#2732 S1 — a producer partner buys materials from a supplier partner. It is an ordinary inventory order with one difference: the buyer is a partner (`buyer_partner_id`), not us. Goods go FROM the supplier's warehouse TO the producer's, so the producer's existing \"Incoming deliveries\" screen finds it and their receipt count is what posts stock — nothing new there. Deliberately NOT done here: - the supplier is not linked or messaged. The order stays Pending until the producer has paid us (S1b); only then is it sent. An unpaid order must never reach a supplier's screen. - no payment terms other than the default `on_receipt`: the supplier is credited after receipt AND our quality check (S1c), never in advance. / export type PartnerPurchaseLine = { inventory_item_id: string quantity: number /** Agreed per-unit price, in the order currency. */ price: number } export type CreatePartnerPurchaseInput = { buyer_partner_id: string /** The producer's own warehouse, resolved by the route the same way incoming deliveries are."
+      },
+      {
+        "name": "supplier_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.supplier_partner_id }}"
+      },
+      {
+        "name": "order_lines",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.order_lines }}"
+      },
+      {
+        "name": "currency_code",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.currency_code }}"
+      },
+      {
+        "name": "expected_delivery_date",
+        "type": "date",
+        "required": false,
+        "placeholder": "{{ $trigger.expected_delivery_date }}"
+      },
+      {
+        "name": "notes",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.notes }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/create-partner-purchase.ts"
   },
   "create-inventory-order-tasks-from-templates": {
     "fields": [
@@ -4349,6 +4743,37 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/inventory_orders/get-inventory-order-tasks.ts"
   },
+  "india-post-auto-book": {
+    "fields": [
+      {
+        "name": "orderId",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.orderId }}"
+      },
+      {
+        "name": "shipmentId",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.shipmentId }}"
+      },
+      {
+        "name": "retry",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false",
+        "description": "A job still running after this long is given up on as \"unknown\": a booking takes ~75 s, and the bot's jobs live in memory on Cloud Run. / export const INDIA_POST_JOB_GIVE_UP_MS = 15 * 60 * 1000 type Deps = { config?: IndiaPostProxyConfig | null start?: typeof startIndiaPostBooking getJob?: typeof getIndiaPostJob now?: () => number } export type IndiaPostAutoBookInput = { orderId: string shipmentId: string /** An admin pressed \"Retry with the bot\" after a failed or unknown attempt. Without it, a shipment the bot already tried is left alone: a second run makes a second real booking."
+      },
+      {
+        "name": "actingEmail",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.actingEmail }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/india-post-auto-booking.ts"
+  },
   "list-partner-inventory-orders": {
     "fields": [
       {
@@ -4392,6 +4817,192 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/inventory_orders/list-partner-inventory-orders.ts"
   },
+  "replace-producer-purchase-workflow": {
+    "fields": [
+      {
+        "name": "inventory_order_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inventory_order_id }}"
+      },
+      {
+        "name": "supplier_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.supplier_partner_id }}"
+      },
+      {
+        "name": "order_lines",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.order_lines }}"
+      },
+      {
+        "name": "expected_delivery_date",
+        "type": "date",
+        "required": false,
+        "placeholder": "{{ $trigger.expected_delivery_date }}"
+      },
+      {
+        "name": "notes",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.notes }}"
+      },
+      {
+        "name": "decided_by",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.decided_by }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/producer-purchase-remedy.ts"
+  },
+  "return-producer-purchase-money-workflow": {
+    "fields": [
+      {
+        "name": "inventory_order_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inventory_order_id }}"
+      },
+      {
+        "name": "supplier_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.supplier_partner_id }}"
+      },
+      {
+        "name": "order_lines",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.order_lines }}"
+      },
+      {
+        "name": "expected_delivery_date",
+        "type": "date",
+        "required": false,
+        "placeholder": "{{ $trigger.expected_delivery_date }}"
+      },
+      {
+        "name": "notes",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.notes }}"
+      },
+      {
+        "name": "decided_by",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.decided_by }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/producer-purchase-remedy.ts"
+  },
+  "record-purchase-bill-refund-workflow": {
+    "fields": [
+      {
+        "name": "inventory_order_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inventory_order_id }}"
+      },
+      {
+        "name": "supplier_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.supplier_partner_id }}"
+      },
+      {
+        "name": "order_lines",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.order_lines }}"
+      },
+      {
+        "name": "expected_delivery_date",
+        "type": "date",
+        "required": false,
+        "placeholder": "{{ $trigger.expected_delivery_date }}"
+      },
+      {
+        "name": "notes",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.notes }}"
+      },
+      {
+        "name": "decided_by",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.decided_by }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/producer-purchase-remedy.ts"
+  },
+  "create-purchase-bill-workflow": {
+    "fields": [
+      {
+        "name": "buyer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.buyer_partner_id }}"
+      },
+      {
+        "name": "purchase_ids",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.purchase_ids }}"
+      },
+      {
+        "name": "payment_mode",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.payment_mode }}"
+      },
+      {
+        "name": "deposit_pct",
+        "type": "number",
+        "required": false,
+        "placeholder": "0"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/purchase-bill.ts"
+  },
+  "pay-purchase-bill-workflow": {
+    "fields": [
+      {
+        "name": "buyer_partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.buyer_partner_id }}"
+      },
+      {
+        "name": "purchase_ids",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.purchase_ids }}"
+      },
+      {
+        "name": "payment_mode",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.payment_mode }}"
+      },
+      {
+        "name": "deposit_pct",
+        "type": "number",
+        "required": false,
+        "placeholder": "0"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/purchase-bill.ts"
+  },
   "receive-inventory-order": {
     "fields": [
       {
@@ -4418,10 +5029,65 @@
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.received_by }}"
+      },
+      {
+        "name": "received_by_partner_id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.received_by_partner_id }}",
+        "description": "ADMIN RECEIPT — record that goods actually turned up, and put them on the books (#2115, #2111). This is the door that did not exist. `partner-complete-inventory-order` posts stock, but only from `Processing`/`Partial` and only when the PARTNER submits delivered lines. An order the carrier marked `Delivered` — the pashminas at Kiyo — could be received through no door at all, and its level stayed at zero with nothing having errored. 🔴 The destination is the ORDER's destination, which for a consignment order is a PARTNER's location. That is deliberate and is half of #2111: material we procured, stocked where the partner will cut it, and deducted there when it becomes a garment. The other half is the consumption gate in `consumption-logs/lib/apply-to-inventory.ts`, and the two ship together — receipt alone would stock material that could never come off again. Idempotency is cumulative, not a flag: the plan measures against `line_fulfillments` and refuses over-receipt, so calling this twice on a fully-received order receives nothing rather than posting twice. / export type ReceiveInventoryOrderInput = { orderId: string /** Omit to receive everything still outstanding. Repeat an `order_line_id` with different `stock_location_id`s to split one delivery across two destinations (#2144). / lines?: Array<{ order_line_id: string quantity: number stock_location_id?: string | null }> | null /** Override the order's destination location. */ stock_location_id?: string | null notes?: string | null received_by?: string | null /** #2286 — set when the RECEIVING PARTNER confirms the delivery from their portal; the audit row then names them rather than an admin."
       }
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/inventory_orders/receive-inventory-order.ts"
+  },
+  "record-quality-check-workflow": {
+    "fields": [
+      {
+        "name": "inventory_order_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.inventory_order_id }}"
+      },
+      {
+        "name": "result",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.result }}"
+      },
+      {
+        "name": "outcome",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.outcome }}"
+      },
+      {
+        "name": "credit_amount",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.credit_amount }}"
+      },
+      {
+        "name": "notes",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.notes }}"
+      },
+      {
+        "name": "photos",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.photos }}"
+      },
+      {
+        "name": "decided_by",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.decided_by }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/inventory_orders/record-quality-check.ts"
   },
   "reject-inventory-order-change": {
     "fields": [
@@ -5613,6 +6279,49 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/partner/batch-partner-variants.ts"
   },
+  "create-capability-rate": {
+    "fields": [
+      {
+        "name": "data",
+        "type": "object",
+        "required": true,
+        "description": "Fields for the new record",
+        "placeholder": "{{ $last }}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/partner/capability-rates.ts"
+  },
+  "update-capability-rate": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/partner/capability-rates.ts"
+  },
+  "delete-capability-rate": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.id }}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/partner/capability-rates.ts"
+  },
   "commit-partner-capability-scan": {
     "fields": [
       {
@@ -5632,14 +6341,14 @@
         "type": "array",
         "required": false,
         "placeholder": "{{ $last.sample_keys }}",
-        "description": "Commit chosen proposals from a capability scan — a website or our own records — into the capability library (#2249). Only what the stored scan proposed can be committed — the caller picks KEYS, it cannot supply content — so every `website`/`records` row is something that source actually said. A website's photos are copied into our media (the partner's capability folder) through the same SSRF guard as the scan: the evidence must survive the partner redesigning their site. A records scan's photos are ALREADY ours and are linked, not re-uploaded. Idempotent per key: `committed_keys` maps each proposal key to the row it became, and a key already there is skipped, so a retry or a double-click cannot file the same capability twice. / import { createStep, createWorkflow, StepResponse, WorkflowResponse, } from \"@medusajs/framework/workflows-sdk\" import { MedusaError } from \"@medusajs/framework/utils\" import { ensurePartnerCapabilityFolder } from \"../../api/partners/capabilities/uploads/folder\" import { safeFetch } from \"../../lib/website-scan/safe-fetch\" import type { ScanProposal } from \"../../lib/website-scan/types\" import { MEDIA_MODULE } from \"../../modules/media\" import { PARTNER_CAPABILITY_MODULE } from \"../../modules/partner_capability\" import { normalizeCapabilityActions } from \"../../modules/partner_capability/lib/actions\" import { uploadAndOrganizeMediaWorkflow } from \"../media/upload-and-organize-media\" import { attachCapabilityMedia } from \"./capability-media\" import { assertPartnerExistsStep } from \"./steps/assert-partner-exists\" const MAX_IMAGE_BYTES = 8 * 1024 * 1024 export type CommitPartnerCapabilityScanWorkflowInput = { partner_id: string scan_id: string /** Proposal keys to commit. Omitted = every sample."
+        "description": "Commit chosen proposals from a capability scan — a website or our own records — into the capability library (#2249). Only what the stored scan proposed can be committed — the caller picks KEYS, it cannot supply content — so every `website`/`records` row is something that source actually said. A website's photos are copied into our media (the partner's capability folder) through the same SSRF guard as the scan: the evidence must survive the partner redesigning their site. A records scan's photos are ALREADY ours and are linked, not re-uploaded. Idempotent per key: `committed_keys` maps each proposal key to the row it became, and a key already there is skipped, so a retry or a double-click cannot file the same capability twice. / import { createStep, createWorkflow, StepResponse, WorkflowResponse, } from \"@medusajs/framework/workflows-sdk\" import { MedusaError } from \"@medusajs/framework/utils\" import { ensurePartnerCapabilityFolder } from \"../../api/partners/capabilities/uploads/folder\" import { safeFetch } from \"../../lib/website-scan/safe-fetch\" import type { ScanProposal } from \"../../lib/website-scan/types\" import { MEDIA_MODULE } from \"../../modules/media\" import { PARTNER_CAPABILITY_MODULE } from \"../../modules/partner_capability\" import { sampleTechniqueSlug } from \"../../modules/partner_capability/lib/techniques\" import { linkCapabilityRows } from \"./capability-index-links\" import { normalizeCapabilityActions } from \"../../modules/partner_capability/lib/actions\" import { uploadAndOrganizeMediaWorkflow } from \"../media/upload-and-organize-media\" import { attachCapabilityMedia } from \"./capability-media\" import { assertPartnerExistsStep } from \"./steps/assert-partner-exists\" const MAX_IMAGE_BYTES = 8 * 1024 * 1024 export type CommitPartnerCapabilityScanWorkflowInput = { partner_id: string scan_id: string /** Proposal keys to commit. Omitted = every sample."
       },
       {
         "name": "knowledge_keys",
         "type": "array",
         "required": false,
         "placeholder": "{{ $last.knowledge_keys }}",
-        "description": "Commit chosen proposals from a capability scan — a website or our own records — into the capability library (#2249). Only what the stored scan proposed can be committed — the caller picks KEYS, it cannot supply content — so every `website`/`records` row is something that source actually said. A website's photos are copied into our media (the partner's capability folder) through the same SSRF guard as the scan: the evidence must survive the partner redesigning their site. A records scan's photos are ALREADY ours and are linked, not re-uploaded. Idempotent per key: `committed_keys` maps each proposal key to the row it became, and a key already there is skipped, so a retry or a double-click cannot file the same capability twice. / import { createStep, createWorkflow, StepResponse, WorkflowResponse, } from \"@medusajs/framework/workflows-sdk\" import { MedusaError } from \"@medusajs/framework/utils\" import { ensurePartnerCapabilityFolder } from \"../../api/partners/capabilities/uploads/folder\" import { safeFetch } from \"../../lib/website-scan/safe-fetch\" import type { ScanProposal } from \"../../lib/website-scan/types\" import { MEDIA_MODULE } from \"../../modules/media\" import { PARTNER_CAPABILITY_MODULE } from \"../../modules/partner_capability\" import { normalizeCapabilityActions } from \"../../modules/partner_capability/lib/actions\" import { uploadAndOrganizeMediaWorkflow } from \"../media/upload-and-organize-media\" import { attachCapabilityMedia } from \"./capability-media\" import { assertPartnerExistsStep } from \"./steps/assert-partner-exists\" const MAX_IMAGE_BYTES = 8 * 1024 * 1024 export type CommitPartnerCapabilityScanWorkflowInput = { partner_id: string scan_id: string /** Proposal keys to commit. Omitted = every sample. */ sample_keys?: string[] /** Omitted = every knowledge fact."
+        "description": "Commit chosen proposals from a capability scan — a website or our own records — into the capability library (#2249). Only what the stored scan proposed can be committed — the caller picks KEYS, it cannot supply content — so every `website`/`records` row is something that source actually said. A website's photos are copied into our media (the partner's capability folder) through the same SSRF guard as the scan: the evidence must survive the partner redesigning their site. A records scan's photos are ALREADY ours and are linked, not re-uploaded. Idempotent per key: `committed_keys` maps each proposal key to the row it became, and a key already there is skipped, so a retry or a double-click cannot file the same capability twice. / import { createStep, createWorkflow, StepResponse, WorkflowResponse, } from \"@medusajs/framework/workflows-sdk\" import { MedusaError } from \"@medusajs/framework/utils\" import { ensurePartnerCapabilityFolder } from \"../../api/partners/capabilities/uploads/folder\" import { safeFetch } from \"../../lib/website-scan/safe-fetch\" import type { ScanProposal } from \"../../lib/website-scan/types\" import { MEDIA_MODULE } from \"../../modules/media\" import { PARTNER_CAPABILITY_MODULE } from \"../../modules/partner_capability\" import { sampleTechniqueSlug } from \"../../modules/partner_capability/lib/techniques\" import { linkCapabilityRows } from \"./capability-index-links\" import { normalizeCapabilityActions } from \"../../modules/partner_capability/lib/actions\" import { uploadAndOrganizeMediaWorkflow } from \"../media/upload-and-organize-media\" import { attachCapabilityMedia } from \"./capability-media\" import { assertPartnerExistsStep } from \"./steps/assert-partner-exists\" const MAX_IMAGE_BYTES = 8 * 1024 * 1024 export type CommitPartnerCapabilityScanWorkflowInput = { partner_id: string scan_id: string /** Proposal keys to commit. Omitted = every sample. */ sample_keys?: string[] /** Omitted = every knowledge fact."
       }
     ],
     "source": "custom_ts",
@@ -5690,6 +6399,24 @@
     "sourceFile": "src/workflows/partner/create-partner-admin.ts"
   },
   "create-partner-admin-with-registration": {
+    "fields": [
+      {
+        "name": "authIdentityId",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.authIdentityId }}"
+      },
+      {
+        "name": "tempPassword",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.tempPassword }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/partner/create-partner-admin.ts"
+  },
+  "create-partner-without-login": {
     "fields": [
       {
         "name": "authIdentityId",
@@ -5986,6 +6713,19 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/partner-quote/accept-quote.ts"
   },
+  "create-quote-brief": {
+    "fields": [
+      {
+        "name": "data",
+        "type": "object",
+        "required": true,
+        "description": "Fields for the new record",
+        "placeholder": "{{ $last }}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/partner-quote/create-quote-brief.ts"
+  },
   "ensure-design-quote-variant": {
     "fields": [
       {
@@ -6194,6 +6934,13 @@
         "description": "The buyer's own registration, as stated. Recorded, never verified. */ buyer_tax_id?: string | null buyer_tax_id_type?: string | null partner_note?: string | null lines: Array<{ variant_id: string /** The design this line was picked as (#1486). Already resolved to `variant_id` by the route — carried here only so the frozen line can record which design the partner chose. It prices nothing. / design_id?: string | null quantity: number position?: number note?: string | null /** 0-100, off the live catalog price at this line's quantity (#1439 S7). */ discount_percent?: number | null /** A flat unit price, in the PARTNER STORE's default currency. */ override_unit_amount?: number | null /** The operator's own unit weight in grams, for a line the catalogue cannot weigh — a design quoted before its garment was ever weighed, or one of the 183 variants with no weight at either level. Prices this quote's freight only. It is frozen onto the line as `quoted_unit_weight_grams` with `quoted_weight_source: \"manual\"`, so the document records that a human supplied the figure, and it is never written back to the variant. / unit_weight_grams?: number | null }> destination_country_code: string destination_postal_code?: string | null destination_city?: string | null currency_code: string region_id?: string | null carrier?: string /** Quote as DDP — we pay the destination duty and import tax (#1447). */ duties_prepaid?: boolean /** The duty amount we are undertaking to pay, in the QUOTE currency, and the note saying how it was arrived at (#1447). Entered by hand because nothing can derive it yet: HS codes are incomplete and Shiprocket's tariff endpoint is gated on CSB-5 KYC. The validator refuses `duties_prepaid` without an amount, so no quote can promise duty cover and add nothing to the price. / duty_total?: number | null duty_basis?: string | null /** The rate form, and the normal one. The amounts are computed by `buildQuoteView` against the basket it actually priced — duty on goods + freight, import tax on goods + freight + duty. / duty_rate_percent?: number | null import_tax_rate_percent?: number | null import_tax_total?: number | null /** The carrier's fee for advancing duty and tax. Always an amount. */ ddp_fee_total?: number | null /** Freight named by hand, in the QUOTE currency (#1439 S12). Replaces whatever the picker found, and satisfies the \"no freight option\" refusal — which is what makes a cross-border lane quotable at all today, since the carrier answers \"no serviceable couriers available for given weight\" and the stored option is flat at any weight. / freight_override_amount?: number | null /** Who quoted it and on what basis. Evidence, like `duty_basis`. */ freight_basis?: string | null ttl_days?: number /** The deposit share of this deal, 0-100 (#1439 S11). Omit — or pass null — to fall through to the partner's house terms and then the platform's 30%. `0` is a real answer and is NOT treated as absent."
       },
       {
+        "name": "balance_trigger",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.balance_trigger }}",
+        "description": "The buyer's own registration, as stated. Recorded, never verified. */ buyer_tax_id?: string | null buyer_tax_id_type?: string | null partner_note?: string | null lines: Array<{ variant_id: string /** The design this line was picked as (#1486). Already resolved to `variant_id` by the route — carried here only so the frozen line can record which design the partner chose. It prices nothing. / design_id?: string | null quantity: number position?: number note?: string | null /** 0-100, off the live catalog price at this line's quantity (#1439 S7). */ discount_percent?: number | null /** A flat unit price, in the PARTNER STORE's default currency. */ override_unit_amount?: number | null /** The operator's own unit weight in grams, for a line the catalogue cannot weigh — a design quoted before its garment was ever weighed, or one of the 183 variants with no weight at either level. Prices this quote's freight only. It is frozen onto the line as `quoted_unit_weight_grams` with `quoted_weight_source: \"manual\"`, so the document records that a human supplied the figure, and it is never written back to the variant. / unit_weight_grams?: number | null }> destination_country_code: string destination_postal_code?: string | null destination_city?: string | null currency_code: string region_id?: string | null carrier?: string /** Quote as DDP — we pay the destination duty and import tax (#1447). */ duties_prepaid?: boolean /** The duty amount we are undertaking to pay, in the QUOTE currency, and the note saying how it was arrived at (#1447). Entered by hand because nothing can derive it yet: HS codes are incomplete and Shiprocket's tariff endpoint is gated on CSB-5 KYC. The validator refuses `duties_prepaid` without an amount, so no quote can promise duty cover and add nothing to the price. / duty_total?: number | null duty_basis?: string | null /** The rate form, and the normal one. The amounts are computed by `buildQuoteView` against the basket it actually priced — duty on goods + freight, import tax on goods + freight + duty. / duty_rate_percent?: number | null import_tax_rate_percent?: number | null import_tax_total?: number | null /** The carrier's fee for advancing duty and tax. Always an amount. */ ddp_fee_total?: number | null /** Freight named by hand, in the QUOTE currency (#1439 S12). Replaces whatever the picker found, and satisfies the \"no freight option\" refusal — which is what makes a cross-border lane quotable at all today, since the carrier answers \"no serviceable couriers available for given weight\" and the stored option is flat at any weight. / freight_override_amount?: number | null /** Who quoted it and on what basis. Evidence, like `duty_basis`. */ freight_basis?: string | null ttl_days?: number /** The deposit share of this deal, 0-100 (#1439 S11). Omit — or pass null — to fall through to the partner's house terms and then the platform's 30%. `0` is a real answer and is NOT treated as absent. / deposit_pct?: number | null /** What makes the balance due. Null/omitted means `dispatch`."
+      },
+      {
         "name": "created_by",
         "type": "string",
         "required": false,
@@ -6204,11 +6951,29 @@
         "type": "date",
         "required": false,
         "placeholder": "{{ $trigger.now }}",
-        "description": "The buyer's own registration, as stated. Recorded, never verified. */ buyer_tax_id?: string | null buyer_tax_id_type?: string | null partner_note?: string | null lines: Array<{ variant_id: string /** The design this line was picked as (#1486). Already resolved to `variant_id` by the route — carried here only so the frozen line can record which design the partner chose. It prices nothing. / design_id?: string | null quantity: number position?: number note?: string | null /** 0-100, off the live catalog price at this line's quantity (#1439 S7). */ discount_percent?: number | null /** A flat unit price, in the PARTNER STORE's default currency. */ override_unit_amount?: number | null /** The operator's own unit weight in grams, for a line the catalogue cannot weigh — a design quoted before its garment was ever weighed, or one of the 183 variants with no weight at either level. Prices this quote's freight only. It is frozen onto the line as `quoted_unit_weight_grams` with `quoted_weight_source: \"manual\"`, so the document records that a human supplied the figure, and it is never written back to the variant. / unit_weight_grams?: number | null }> destination_country_code: string destination_postal_code?: string | null destination_city?: string | null currency_code: string region_id?: string | null carrier?: string /** Quote as DDP — we pay the destination duty and import tax (#1447). */ duties_prepaid?: boolean /** The duty amount we are undertaking to pay, in the QUOTE currency, and the note saying how it was arrived at (#1447). Entered by hand because nothing can derive it yet: HS codes are incomplete and Shiprocket's tariff endpoint is gated on CSB-5 KYC. The validator refuses `duties_prepaid` without an amount, so no quote can promise duty cover and add nothing to the price. / duty_total?: number | null duty_basis?: string | null /** The rate form, and the normal one. The amounts are computed by `buildQuoteView` against the basket it actually priced — duty on goods + freight, import tax on goods + freight + duty. / duty_rate_percent?: number | null import_tax_rate_percent?: number | null import_tax_total?: number | null /** The carrier's fee for advancing duty and tax. Always an amount. */ ddp_fee_total?: number | null /** Freight named by hand, in the QUOTE currency (#1439 S12). Replaces whatever the picker found, and satisfies the \"no freight option\" refusal — which is what makes a cross-border lane quotable at all today, since the carrier answers \"no serviceable couriers available for given weight\" and the stored option is flat at any weight. / freight_override_amount?: number | null /** Who quoted it and on what basis. Evidence, like `duty_basis`. */ freight_basis?: string | null ttl_days?: number /** The deposit share of this deal, 0-100 (#1439 S11). Omit — or pass null — to fall through to the partner's house terms and then the platform's 30%. `0` is a real answer and is NOT treated as absent. / deposit_pct?: number | null created_by?: string | null /** Injected so the whole mint is deterministic under test."
+        "description": "The buyer's own registration, as stated. Recorded, never verified. */ buyer_tax_id?: string | null buyer_tax_id_type?: string | null partner_note?: string | null lines: Array<{ variant_id: string /** The design this line was picked as (#1486). Already resolved to `variant_id` by the route — carried here only so the frozen line can record which design the partner chose. It prices nothing. / design_id?: string | null quantity: number position?: number note?: string | null /** 0-100, off the live catalog price at this line's quantity (#1439 S7). */ discount_percent?: number | null /** A flat unit price, in the PARTNER STORE's default currency. */ override_unit_amount?: number | null /** The operator's own unit weight in grams, for a line the catalogue cannot weigh — a design quoted before its garment was ever weighed, or one of the 183 variants with no weight at either level. Prices this quote's freight only. It is frozen onto the line as `quoted_unit_weight_grams` with `quoted_weight_source: \"manual\"`, so the document records that a human supplied the figure, and it is never written back to the variant. / unit_weight_grams?: number | null }> destination_country_code: string destination_postal_code?: string | null destination_city?: string | null currency_code: string region_id?: string | null carrier?: string /** Quote as DDP — we pay the destination duty and import tax (#1447). */ duties_prepaid?: boolean /** The duty amount we are undertaking to pay, in the QUOTE currency, and the note saying how it was arrived at (#1447). Entered by hand because nothing can derive it yet: HS codes are incomplete and Shiprocket's tariff endpoint is gated on CSB-5 KYC. The validator refuses `duties_prepaid` without an amount, so no quote can promise duty cover and add nothing to the price. / duty_total?: number | null duty_basis?: string | null /** The rate form, and the normal one. The amounts are computed by `buildQuoteView` against the basket it actually priced — duty on goods + freight, import tax on goods + freight + duty. / duty_rate_percent?: number | null import_tax_rate_percent?: number | null import_tax_total?: number | null /** The carrier's fee for advancing duty and tax. Always an amount. */ ddp_fee_total?: number | null /** Freight named by hand, in the QUOTE currency (#1439 S12). Replaces whatever the picker found, and satisfies the \"no freight option\" refusal — which is what makes a cross-border lane quotable at all today, since the carrier answers \"no serviceable couriers available for given weight\" and the stored option is flat at any weight. / freight_override_amount?: number | null /** Who quoted it and on what basis. Evidence, like `duty_basis`. */ freight_basis?: string | null ttl_days?: number /** The deposit share of this deal, 0-100 (#1439 S11). Omit — or pass null — to fall through to the partner's house terms and then the platform's 30%. `0` is a real answer and is NOT treated as absent. / deposit_pct?: number | null /** What makes the balance due. Null/omitted means `dispatch`. */ balance_trigger?: \"dispatch\" | \"sample_approved\" | \"manual\" | null created_by?: string | null /** Injected so the whole mint is deterministic under test."
       }
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/partner-quote/mint-quote.ts"
+  },
+  "update-quote-brief-choice": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/partner-quote/update-quote-brief-choice.ts"
   },
   "cancel-partner-subscription": {
     "fields": [
@@ -6332,6 +7097,18 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/partners/create-partner-warehouse.ts"
   },
+  "delete-partner-storefront": {
+    "fields": [
+      {
+        "name": "partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.partner_id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/partners/delete-partner-storefront.ts"
+  },
   "delete-partner": {
     "fields": [
       {
@@ -6423,6 +7200,37 @@
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/partners/resolve-partner-website.ts"
+  },
+  "set-partner-admin-pin": {
+    "fields": [
+      {
+        "name": "authIdentityId",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.authIdentityId }}",
+        "description": "The logged-in admin's auth identity (req.auth_context.auth_identity_id)."
+      },
+      {
+        "name": "pin",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.pin }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/partners/set-partner-admin-pin.ts"
+  },
+  "update-partner-admin": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/partners/update-partner-admin.ts"
   },
   "set-default-payment-method": {
     "fields": [
@@ -7306,7 +8114,7 @@
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.override_note }}",
-        "description": "Admin: complete a production run on the partner's behalf, from a message. Why this exists as its own workflow rather than a few writes in the route. `completeProductionRunWorkflow` gates on `assertCanCompleteWork`, which requires BOTH `status ∈ complete_work_from` (prod: `[\"in_progress\"]`) and a `finished_at`. In the WhatsApp-driven flow the partner never formally accepted, started or finished the run in the partner app — they said so in a message — so the run is typically still `sent_to_partner` with no lifecycle timestamps at all. Something has to bring it to a completable state first. The order of operations IS the safety property here. Stamping the timestamps and then letting the gate run turns a rejection into a corruption: the run is left permanently claiming it was started and finished at a moment it wasn't, and is pre-armed to slip past the `finished_at` gate on some later call. So: 1. `evaluateAdminCompletionOverride` decides — from the policy, before any write — whether this run may be overridden at all, and what the override would have to change. It is PURE, so the decision is unit-testable without a DB. 2. The override is applied in a step that captures the previous values and restores them in its compensation. 3. `completeProductionRunWorkflow` runs as a nested step. If it throws for any reason, the engine compensates step 2 and the run goes back to exactly the state it was in. The promotable set is derived from the policy rather than hardcoded, for the same reason `partner-run-steps` defers to it: allowed transitions live in ONE place. A run may be overridden from a status that could legitimately reach `in_progress` in a single step (`accept_from`) or that is already completable (`complete_work_from`). Anything else — a draft, an unapproved run, one parked for reassignment — is refused with no write at all. / import { MedusaError } from \"@medusajs/framework/utils\" import { StepResponse, WorkflowResponse, createStep, createWorkflow, } from \"@medusajs/framework/workflows-sdk\" import { PRODUCTION_RUNS_MODULE } from \"../../modules/production_runs\" import type ProductionRunService from \"../../modules/production_runs/service\" import { PRODUCTION_POLICY_MODULE } from \"../../modules/production_policy\" import type ProductionPolicyService from \"../../modules/production_policy/service\" import { completeProductionRunWorkflow, type CompleteProductionRunInput, } from \"./complete-production-run\" export type AdminCompleteProductionRunInput = CompleteProductionRunInput & { /** Free-form partner message this completion was raised from, if any."
+        "description": "Admin: complete a production run on the partner's behalf, from a message. Why this exists as its own workflow rather than a few writes in the route. `completeProductionRunWorkflow` gates on `assertCanCompleteWork`, which requires BOTH `status ∈ complete_work_from` (prod: `[\"in_progress\"]`) and a `finished_at`. In the WhatsApp-driven flow the partner never formally accepted, started or finished the run in the partner app — they said so in a message — so the run is typically still `sent_to_partner` with no lifecycle timestamps at all. Something has to bring it to a completable state first. The order of operations IS the safety property here. Stamping the timestamps and then letting the gate run turns a rejection into a corruption: the run is left permanently claiming it was started and finished at a moment it wasn't, and is pre-armed to slip past the `finished_at` gate on some later call. So: 1. `evaluateAdminCompletionOverride` decides — from the policy, before any write — whether this run may be overridden at all, and what the override would have to change. It is PURE, so the decision is unit-testable without a DB. 2. The override is applied in a step that captures the previous values and restores them in its compensation. 3. `completeProductionRunWorkflow` runs as a nested step. If it throws for any reason, the engine compensates step 2 and the run goes back to exactly the state it was in. The promotable set is derived from the policy rather than hardcoded, for the same reason `partner-run-steps` defers to it: allowed transitions live in ONE place. A run may be overridden from a status that could legitimately reach `in_progress` in a single step (`accept_from`) or that is already completable (`complete_work_from`). Anything else — a draft, an unapproved run, one parked for reassignment — is refused with no write at all. / import { MedusaError } from \"@medusajs/framework/utils\" import { logger } from \"@medusajs/framework\" import { Modules, TransactionHandlerType } from \"@medusajs/framework/utils\" import { StepResponse, WorkflowResponse, createStep, createWorkflow, } from \"@medusajs/framework/workflows-sdk\" import { PRODUCTION_RUNS_MODULE } from \"../../modules/production_runs\" import type ProductionRunService from \"../../modules/production_runs/service\" import { PRODUCTION_POLICY_MODULE } from \"../../modules/production_policy\" import type ProductionPolicyService from \"../../modules/production_policy/service\" import { completeProductionRunWorkflow, type CompleteProductionRunInput, } from \"./complete-production-run\" import { isAlreadySignalled, isMissingLifecycleTransaction, } from \"./lib/lifecycle-signal-errors\" import { awaitRunFinishStepId, awaitRunStartStepId, lifecycleWorkflowId, } from \"./run-production-run-lifecycle\" export type AdminCompleteProductionRunInput = CompleteProductionRunInput & { /** Free-form partner message this completion was raised from, if any."
       }
     ],
     "source": "custom_ts",
@@ -7665,6 +8473,13 @@
         "type": "boolean",
         "required": false,
         "placeholder": "false"
+      },
+      {
+        "name": "planned_output",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.planned_output }}",
+        "description": "The agreed quantity. Absent = 1, as always; explicit `null` = there is NO agreed amount, an open-ended run that opts out of the payment ceiling (#1676). The two are not interchangeable here. / quantity?: number | null // #1112 — for runs born already-`completed` (retail fulfillment), stamp the // produced yield up front instead of leaving it for the lifecycle to fill. produced_quantity?: number run_type?: \"production\" | \"sample\" product_id?: string variant_id?: string order_id?: string order_line_item_id?: string metadata?: Record<string, any> task_ids?: string[] /** The per-assignment material allocation: WHICH of the design's inventory items this run is actually sent out with, and how much of each. Omit to keep the historical behaviour — the whole design BOM stays available to the partner. Must be a subset of the design's linked inventory items. / materials?: RunMaterialInput[] // Roadmap #6 Phase 4 — partner self-serve runs. status?: | \"draft\" | \"pending_review\" | \"approved\" | \"sent_to_partner\" | \"in_progress\" | \"completed\" | \"cancelled\" execution_mode?: \"in_house\" | \"outsourced\" sub_partner_id?: string | null // #826 S3a — suppress the per-run unified-order projection. Design-order runs // are collated into ONE work-order by the batch projection // (projectDesignOrderToUnifiedOrder), so they must NOT each mint their own. skip_unified_projection?: boolean /** #2271 — the split this run is expected to make, per size/colour. Checked against the sizes and colours in the run's own snapshot and, when the run has an agreed quantity, must add up to it. Omit when the run states at most one combination: completion infers it."
       }
     ],
     "source": "custom_ts",
@@ -7750,6 +8565,12 @@
         "type": "id",
         "required": false,
         "placeholder": "{{ $last.design_id }}"
+      },
+      {
+        "name": "include_cancelled",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false"
       },
       {
         "name": "offset",
@@ -7937,6 +8758,20 @@
         "required": false,
         "placeholder": "{{ $last.template_ids }}",
         "description": "Templates BY NAME. Kept because most names are unambiguous and every existing caller uses them, but a name is not an identity: prod carries two rows called \"Stitching\" that differ only by category (Pre Production vs Production), i.e. two different stages of the process wearing one label. A name that matches more than one row is now REJECTED rather than resolved — see `resolveDispatchTemplateIdsStep`. / template_names?: string[] /** Templates BY ID — preferred. The only way to say which \"Stitching\" you mean. Takes precedence over `template_names` when both are given."
+      },
+      {
+        "name": "defer_work_order",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false",
+        "description": "Templates BY NAME. Kept because most names are unambiguous and every existing caller uses them, but a name is not an identity: prod carries two rows called \"Stitching\" that differ only by category (Pre Production vs Production), i.e. two different stages of the process wearing one label. A name that matches more than one row is now REJECTED rather than resolved — see `resolveDispatchTemplateIdsStep`. / template_names?: string[] /** Templates BY ID — preferred. The only way to say which \"Stitching\" you mean. Takes precedence over `template_names` when both are given. / template_ids?: string[] /** The caller puts this run on a work order itself, AFTER dispatch — so dispatch must not mint a per-run one (#2306 S3's mint for a run with no order). `produceDesignsAsWorkOrder` collates its whole batch once every run is dispatched; a per-run order minted here first left each run already on an order, and the collation threw \"Cannot create multiple links between 'order' and 'production_runs'\"."
+      },
+      {
+        "name": "in_bundle",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false",
+        "description": "Templates BY NAME. Kept because most names are unambiguous and every existing caller uses them, but a name is not an identity: prod carries two rows called \"Stitching\" that differ only by category (Pre Production vs Production), i.e. two different stages of the process wearing one label. A name that matches more than one row is now REJECTED rather than resolved — see `resolveDispatchTemplateIdsStep`. / template_names?: string[] /** Templates BY ID — preferred. The only way to say which \"Stitching\" you mean. Takes precedence over `template_names` when both are given. / template_ids?: string[] /** The caller puts this run on a work order itself, AFTER dispatch — so dispatch must not mint a per-run one (#2306 S3's mint for a run with no order). `produceDesignsAsWorkOrder` collates its whole batch once every run is dispatched; a per-run order minted here first left each run already on an order, and the collation threw \"Cannot create multiple links between 'order' and 'production_runs'\". / defer_work_order?: boolean /** #2500 — this run is one design of a bundle, and the CALLER tells the partner once for the whole bundle (`work_order.sent_to_partner`). Dispatch then emits `production_run.sent_in_bundle` instead of `production_run.sent_to_partner`. Only the activity recorder listens to it: the WhatsApp flow and the partner push both listen to `sent_to_partner` alone, so a bundle of 9 designs no longer sends the partner 9 WhatsApps in 8 seconds (Shramdaan, order #152, 2026-11-02)."
       }
     ],
     "source": "custom_ts",
@@ -8099,6 +8934,12 @@
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.maker_story }}"
+      },
+      {
+        "name": "production_photos",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.production_photos }}"
       }
     ],
     "source": "custom_ts",
@@ -8384,6 +9225,13 @@
         "type": "id",
         "required": true,
         "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.reason }}",
+        "description": "Why it went (e.g. taken down on the model's request). Kept on the campaign item."
       }
     ],
     "source": "custom_ts",
@@ -9148,11 +9996,36 @@
         "type": "boolean",
         "required": false,
         "placeholder": "false",
-        "description": "Roadmap item 5 follow-up — classify a product into the JYT-managed \"textile_over_2500\" product_type based on its maximum INR variant price, so the IN tax_region's 18% rule fires correctly at cart time (vs. the 5% default that's correct for sub-₹2,500 items). Why a product-level type and not per-variant: Medusa's `tax_rate_rule.reference` only accepts `product`, `product_type`, or `shipping_option`. A single product carries one `type_id`, so when variants straddle the ₹2,500 threshold we go conservative — use the MAX variant price. That over-collects on cheap variants but never under-collects, which is the right side of statutory tax liability. Documented in `apps/docs/notes/TAX_NOTES.md`. Safe to call repeatedly. Only mutates the product when the resolved tax class differs from the current `type_id` AND the current `type_id` is either NULL or one of the JYT-managed values — never overwrites a partner-assigned type. / // ₹2,500 — INR stored as whole rupees in Medusa 2.x (currency has // decimal_digits=0), confirmed by the prod /store/products probe // returning `calculated_amount: 4999` for a ₹4,999 variant. export const IN_TEXTILE_THRESHOLD_INR = 2500 // The JYT-managed product_type value (stored on // product_type.value). The seed script `seed-in-textile-tax-class.ts` // is the only writer that creates rows with these values. export const TAX_CLASS_OVER_2500_VALUE = \"jyt_tax_in_textile_over_2500\" // Set of all type values the classifier owns. Used to decide whether // it's safe to clear/replace a product's current type_id. Anything // not in this set is partner-managed and must not be touched. export const JYT_MANAGED_TAX_CLASS_VALUES = new Set<string>([ TAX_CLASS_OVER_2500_VALUE, ]) export type ClassifyProductInput = { product_id: string /** When true, compute the decision (`assigned` / `cleared` / `no-change` / `skipped`) but DO NOT mutate the product's type_id. Used by the backfill's `--dry-run` so a preview is actually a preview. The returned `decision` still reflects what WOULD happen."
+        "description": "Roadmap item 5 follow-up — classify a product into the JYT-managed \"textile_over_2500\" product_type based on its maximum INR variant price, so the IN tax_region's 18% rule fires correctly at cart time (vs. the 5% default that's correct for sub-₹2,500 items). Why a product-level type and not per-variant: Medusa's `tax_rate_rule.reference` only accepts `product`, `product_type`, or `shipping_option`. A single product carries one `type_id`, so when variants straddle the ₹2,500 threshold we go conservative — use the MAX variant price. That over-collects on cheap variants but never under-collects, which is the right side of statutory tax liability. Documented in `apps/docs/notes/TAX_NOTES.md`. Safe to call repeatedly. Only mutates the product when the resolved tax class differs from the current `type_id` AND the current `type_id` is either NULL or one of the JYT-managed values — never overwrites a partner-assigned type. / // ₹2,500 — INR stored as whole rupees in Medusa 2.x (currency has // decimal_digits=0), confirmed by the prod /store/products probe // returning `calculated_amount: 4999` for a ₹4,999 variant. export const IN_TEXTILE_THRESHOLD_INR = 2500 // The JYT-managed product_type value (stored on // product_type.value). The seed script `seed-in-textile-tax-class.ts` // is the only writer that creates rows with these values. export const TAX_CLASS_OVER_2500_VALUE = \"jyt_tax_in_textile_over_2500\" // Set of all type values the classifier owns. Used to decide whether // it's safe to clear/replace a product's current type_id. Anything // not in this set is partner-managed and must not be touched. export const JYT_MANAGED_TAX_CLASS_VALUES = new Set<string>([ TAX_CLASS_OVER_2500_VALUE, ]) /** HS chapters 50–60 are fabrics (silk, wool, cotton, other vegetable fibres, man-made filaments/staples, wadding, carpets, special woven, knitted). Indian GST on woven fabric is 5% at any price — the ₹2,500 split applies to apparel and made-ups (chapters 61–63). Without this, a fabric product whose 12 m pack costs over ₹2,500 took the 18% class for EVERY variant, its per-metre price included (HR Handloom / Tangaliya House, 2026-10-10). / export const isFabricHsCode = (hsCode: string | null | undefined): boolean => { const digits = String(hsCode ?? \"\").replace(/\\D/g, \"\") if (digits.length < 2) return false const chapter = Number(digits.slice(0, 2)) return chapter >= 50 && chapter <= 60 } /** The 18% class applies ABOVE ₹2,500 — \"5% ≤ ₹2,500/piece, 18% above\" (seed-in-textile-tax-class.ts). It used to fire at exactly ₹2,500. / export const shouldAssignOver2500 = ( maxInr: number | null, hsCode: string | null | undefined ): boolean => { if (isFabricHsCode(hsCode)) return false return maxInr !== null && maxInr > IN_TEXTILE_THRESHOLD_INR } export type ClassifyProductInput = { product_id: string /** When true, compute the decision (`assigned` / `cleared` / `no-change` / `skipped`) but DO NOT mutate the product's type_id. Used by the backfill's `--dry-run` so a preview is actually a preview. The returned `decision` still reflects what WOULD happen."
       }
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/tax/classify-product-tax-class.ts"
+  },
+  "issue-order-tax-invoice": {
+    "fields": [
+      {
+        "name": "order_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.order_id }}"
+      },
+      {
+        "name": "buyer_gstin",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.buyer_gstin }}"
+      },
+      {
+        "name": "reissue",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false",
+        "description": "Cancel the current invoice and issue a new one for a changed order."
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/tax-invoices/issue-order-tax-invoice.ts"
   },
   "list-user-auth-identities": {
     "fields": [
@@ -9516,6 +10389,12 @@
         "type": "id",
         "required": true,
         "placeholder": "{{ $last.website_id }}"
+      },
+      {
+        "name": "store",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.store }}"
       }
     ],
     "source": "custom_ts",

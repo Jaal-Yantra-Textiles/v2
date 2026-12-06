@@ -18,8 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,13 +33,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jyt.partner.ui.theme.JytShape
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.jyt.partner.AuthViewModel
 
 /** Settings — the Profile tab's account block plus the app's secondary
  *  surfaces. Incoming deliveries (#2286) lives here: goods delivered TO the
  *  partner's warehouse, whoever supplies them. */
 @Composable
-fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit) {
+fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit, onOpenPayments: () -> Unit) {
     val state by auth.state.collectAsState()
     val me = (state as? AuthViewModel.State.SignedIn)?.me
     val context = LocalContext.current
@@ -50,50 +53,29 @@ fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp),
+        // SectionCard carries no outer margin, so stacked cards touched.
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = "Settings",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        JytPageHeading("Settings")
+
+        // ── Money
+        SectionCard("Money") {
+            SettingsLink(
+                icon = Icons.Filled.Payments,
+                title = "Payments",
+                subtitle = "Request payment for completed work, and see what's been paid",
+                onClick = onOpenPayments,
+            )
+        }
 
         // ── Deliveries
         SectionCard("Deliveries") {
-            ClickableRow(onClick = onOpenIncoming) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.Inbox,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(8.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.size(12.dp))
-                Column {
-                    Text("Incoming deliveries", fontWeight = FontWeight.Medium)
-                    Text(
-                        "Goods sent to your warehouse — confirm what arrived",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            SettingsLink(
+                icon = Icons.Filled.Inbox,
+                title = "Incoming deliveries",
+                subtitle = "Goods sent to your warehouse — confirm what arrived",
+                onClick = onOpenIncoming,
+            )
         }
 
         // ── Account (the old Profile screen's content)
@@ -103,27 +85,28 @@ fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Medusa Avatar: rounded square, neutral fill, initial.
                     Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                        modifier = Modifier.size(52.dp),
+                        shape = JytShape.control,
+                        color = JytTheme.colors.bgComponentHover,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, JytTheme.colors.borderBase),
+                        modifier = Modifier.size(44.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = partner.displayName.take(1).uppercase(),
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                style = JytText.h2,
+                                color = JytTheme.colors.fgSubtle,
                             )
                         }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(partner.displayName, fontWeight = FontWeight.SemiBold)
+                        Text(partner.displayName, style = JytText.compactMediumPlus)
                         partner.admin?.email?.let {
-                            Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(it, style = JytText.compactSmall, color = JytTheme.colors.fgSubtle)
                         }
                         partner.admin?.role?.let {
-                            Text("Role: $it", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Role: $it", style = JytText.compactSmall, color = JytTheme.colors.fgSubtle)
                         }
                     }
                 }
@@ -131,12 +114,8 @@ fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit) {
         }
 
         // ── Sign out
-        Button(
+        JytDangerButton(
             onClick = { auth.logout(context) },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError,
-            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 16.dp),
@@ -144,5 +123,49 @@ fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit) {
             Icon(painter = rememberVectorPainter(Icons.AutoMirrored.Filled.Logout), contentDescription = null)
             Text(text = "Sign out", modifier = Modifier.padding(start = 8.dp))
         }
+    }
+}
+
+@Composable
+private fun SettingsLink(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    ClickableRow(onClick = onClick) {
+        // Medusa IconBadge: a small bordered tile holding the icon.
+        Surface(
+            shape = JytShape.control,
+            color = JytTheme.colors.bgComponent,
+            border = androidx.compose.foundation.BorderStroke(1.dp, JytTheme.colors.borderBase),
+            modifier = Modifier.size(36.dp),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = JytTheme.colors.fgSubtle,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = JytText.compactMediumPlus)
+            Text(
+                subtitle,
+                style = JytText.small,
+                color = JytTheme.colors.fgSubtle,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = JytTheme.colors.fgMuted,
+        )
     }
 }

@@ -23,6 +23,9 @@
  * back. Node runtime supports streaming Responses just fine.
  */
 
+import { cookies } from "next/headers"
+import { toClientHeaders } from "@lib/util/proxy-headers"
+
 const BACKEND_URL =
   process.env.MEDUSA_BACKEND_URL ??
   process.env.NEXT_PUBLIC_MEDUSA_BACKEND_URL ??
@@ -48,6 +51,30 @@ export async function POST(req: Request) {
   }
   if (PUBLISHABLE_KEY) {
     headers["x-publishable-api-key"] = PUBLISHABLE_KEY
+  }
+
+  /**
+   * #2543: the backend rate-limits the chat per visitor AND per IP, and
+   * every request from here would otherwise arrive from this server's own
+   * address — one shared bucket for every shopper. Forward the shopper's IP
+   * (Vercel sets x-forwarded-for / x-real-ip on the inbound request).
+   */
+  const shopperIp =
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    ""
+  if (shopperIp) headers["x-forwarded-for"] = shopperIp
+
+  /**
+   * A signed-in shopper's session, so the backend can let them into designs
+   * linked to their account (the guest path is the design token in the body
+   * context). The session cookie is httpOnly — only this server can read it.
+   */
+  try {
+    const jwt = (await cookies()).get("_medusa_jwt")?.value
+    if (jwt) headers["authorization"] = `Bearer ${jwt}`
+  } catch {
+    // No request scope (should not happen in a route handler) — guest.
   }
 
   let upstream: Response
@@ -77,12 +104,11 @@ export async function POST(req: Request) {
     )
   }
 
-  // Re-emit the upstream response verbatim. The upstream sets the
-  // proper SSE Content-Type and framing; we just pass body + headers +
-  // status through.
+  // Re-emit the upstream response (SSE framing intact) minus the encoding
+  // headers fetch has already undone; see toClientHeaders (#2543).
   return new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
-    headers: upstream.headers,
+    headers: toClientHeaders(upstream.headers),
   })
 }

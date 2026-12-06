@@ -1,10 +1,12 @@
 import { Metadata } from "next"
-import { cookies } from "next/headers"
 
 import FeaturedProducts from "@modules/home/components/featured-products"
+import Genesis from "@modules/home/components/genesis"
+import Hero from "@modules/home/components/hero"
 import HolidaySection from "@modules/home/components/holidays"
-import HeroSeenMarker, { HERO_SEEN_COOKIE } from "@modules/home/components/home-stage"
-import PartnerShowcase from "@modules/home/components/partner-showcase"
+import { getHomeMedia } from "@modules/home/components/home-media"
+import HomeMediaStrip from "@modules/home/components/media-strip"
+import Provenance from "@modules/home/components/provenance"
 import { listCollections } from "@lib/data/collections"
 import { getRegion } from "@lib/data/regions"
 import {
@@ -12,7 +14,8 @@ import {
   getFirstProductImageFor,
 } from "@lib/util/seo"
 import { getBaseURL } from "@lib/util/env"
-import { Suspense } from "react"
+
+const LATEST_COLLECTION_HANDLE = "latest"
 
 export async function generateMetadata(props: {
   params: Promise<{ countryCode: string }>
@@ -71,26 +74,75 @@ export default async function Home(props: {
     return null
   }
 
-  // Cookie-gated hero: first-time visitors see neither the hero nor the
-  // holiday section — they land directly on the featured products below.
-  // Returning visitors (cookie set) see the holiday section above products.
-  // HeroSeenMarker sets the cookie on every client render so the gate
-  // activates after the first page view.
-  const cookieStore = await cookies()
-  const heroSeen = cookieStore.has(HERO_SEEN_COOKIE)
+  // "Latest" leads the home page; the rest keep the order the API returns.
+  // Without this the rail order was whatever the database happened to return.
+  const orderedCollections = [
+    ...collections.filter((c) => c.handle === LATEST_COLLECTION_HANDLE),
+    ...collections.filter((c) => c.handle !== LATEST_COLLECTION_HANDLE),
+  ]
+
+  // The holiday section sits between the collection rails rather than under
+  // the painting hero, so the first rail stays above the fold. The media
+  // strip follows it, then the remaining rails. Always rendered — no
+  // cookie/localStorage gate.
+  const [leadCollection, ...remainingCollections] = orderedCollections
+
+  // "Genesis in Dharamshala" sits between the rails, right after the
+  // handloom rail when there is one, else halfway through the rest.
+  const handloomIndex = remainingCollections.findIndex((c) =>
+    /handloom/i.test(`${c.handle} ${c.title}`)
+  )
+  const genesisAfter =
+    handloomIndex >= 0
+      ? handloomIndex + 1
+      : Math.ceil(remainingCollections.length / 2)
+  const railsBeforeGenesis = remainingCollections.slice(0, genesisAfter)
+  const railsAfterGenesis = remainingCollections.slice(genesisAfter)
+
+  // Hero: one painting from the art album. Grid: four photos from the
+  // homepage grid folder. Different sources, so they never repeat.
+  const { hero: heroImage, grid: gridImages } = await getHomeMedia()
 
   return (
     <>
-      {heroSeen && <HolidaySection countryCode={countryCode} />}
-      <HeroSeenMarker />
-      <div id="shop" className="py-12">
+      <Hero image={heroImage} />
+      <section className="w-full bg-[#f7f4ef] px-6 pt-20 pb-4 small:pt-28">
+        <h2 className="mx-auto max-w-5xl text-center font-serif text-balance text-3xl tracking-tight text-neutral-900 small:text-5xl">
+          Elevate Your Wardrobe with Unmatched Comfort &amp; Style
+        </h2>
+      </section>
+      <div id="shop" className="py-12 bg-[#f7f4ef]">
         <ul className="flex flex-col gap-x-6">
-          <FeaturedProducts collections={collections} region={region} />
+          {leadCollection && (
+            <FeaturedProducts
+              collections={[leadCollection]}
+              region={region}
+            />
+          )}
+          <li>
+            <HolidaySection countryCode={countryCode} />
+          </li>
+          <li>
+            <HomeMediaStrip images={gridImages} />
+          </li>
+          {railsBeforeGenesis.length > 0 && (
+            <FeaturedProducts
+              collections={railsBeforeGenesis}
+              region={region}
+            />
+          )}
+          <li>
+            <Genesis />
+          </li>
+          {railsAfterGenesis.length > 0 && (
+            <FeaturedProducts
+              collections={railsAfterGenesis}
+              region={region}
+            />
+          )}
         </ul>
       </div>
-      <Suspense fallback={null}>
-        <PartnerShowcase />
-      </Suspense>
+      <Provenance />
     </>
   )
 }

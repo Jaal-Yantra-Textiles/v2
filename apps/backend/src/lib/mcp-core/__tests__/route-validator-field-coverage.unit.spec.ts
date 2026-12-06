@@ -69,6 +69,46 @@ import { buildToolInputSchema } from "../schema"
  */
 const NO_ROUTE_VALIDATOR = new Set<string>([
   /**
+   * `inventory-orders/[id]/shipment/route.ts` parses its body with an inline
+   * zod `bodySchema` (carrier, preferred_courier_id, weight_grams,
+   * dimensions_cm{length,breadth,height}, pickup_date YYYY-MM-DD,
+   * pickup_stock_location_id). `inventory-order-shipment-tools.unit.spec.ts`
+   * pins the tool's forward list to those names.
+   */
+  "admin:create_inventory_order_shipment",
+  /**
+   * The inventory-shipment cancel validates in the handler with its own zod
+   * (`reason`, `force`), like the booking route above it. No matcher binds it.
+   */
+  "admin:cancel_inventory_order_shipment",
+  /**
+   * #2425 — `inventory-orders/[id]/external-awb/route.ts` parses an inline zod
+   * `bodySchema` in the handler (awb, carrier, tracking_url, label_url,
+   * weight_grams, dimensions_cm, pickup_stock_location_id, notes), like the
+   * booking route above. No matcher binds it.
+   */
+  "admin:attach_inventory_order_awb",
+  /**
+   * `persons/[id]/types/route.ts` parses `AdminPostPersonTypesReq` (zod,
+   * `personTypeIds: string[]`, deduped) inside the handler. No matcher binds it.
+   */
+  "admin:add_person_types",
+  /**
+   * The balance route reads `confirm` straight off the body and refuses
+   * without it; the sample-approval route validates its own zod in the
+   * handler (production_run_id, decision, notes, confirm). Neither binds a
+   * matcher.
+   */
+  "admin:request_order_balance",
+  "admin:approve_order_sample",
+  /**
+   * The invoice route reads `preview` and `confirm` straight off the body and
+   * refuses a send without `confirm: true`; nothing else is accepted.
+   */
+  "admin:send_order_invoice",
+  /** Same shape as the invoice route: `preview` + `confirm` read off the body. */
+  "admin:send_order_payment_link",
+  /**
    * #1970 PR10 — the three design-order mutations validate INSIDE the handler,
    * so `middlewares.ts` binds nothing for this file to match against. Read, not
    * inferred:
@@ -89,6 +129,36 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   "admin:attach_design_order_customer",
   "admin:reprice_design_order",
   "admin:convert_design_order",
+  /**
+   * `orders/[lineItemId]/cancel/route.ts` hands `reason` to `decideCancel`,
+   * which refuses a missing or blank one (unit-tested in
+   * mutate-design-order.unit.spec.ts).
+   */
+  "admin:cancel_design_order",
+  /**
+   * `orders/[lineItemId]/items/route.ts` hands the body to `decideAmend`, which
+   * refuses non-array ids, nothing-to-change, and any price override that is
+   * not > 0 (unit-tested in mutate-design-order.unit.spec.ts).
+   */
+  "admin:amend_design_order",
+  /**
+   * `inventory-orders/[id]/cancel/route.ts` parses its body with an inline zod
+   * `cancelBodySchema` (reason: trimmed string, max 1000).
+   */
+  "admin:cancel_inventory_order",
+  /**
+   * `orders/[lineItemId]/deposit/route.ts` validates in the handler through
+   * `decideDeposit` (deposit_pct a number strictly between 0 and 100,
+   * balance_trigger "manual" | "dispatch"), unit-tested in
+   * `mutate-design-order.unit.spec.ts`. No matcher binds it.
+   */
+  "admin:set_design_order_deposit",
+  /**
+   * #2463 — `orders/[id]/approval-requests/route.ts` parses an inline zod
+   * `bodySchema` in the handler (photo_urls: url[], note: string <= 2000).
+   * No matcher binds it.
+   */
+  "admin:request_order_approval",
   /**
    * Both wrap CORE shipping-option routes, whose validators core registers in
    * its own middleware config — so nothing in this repo's `middlewares.ts`
@@ -119,6 +189,12 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    */
   "admin:update_stock_location",
   /**
+   * #2315 — `POST /admin/partners/:id/warehouses` registers no matcher and
+   * parses in the handler with `CreatePartnerWarehouseReq.parse(req.body)`
+   * (name, address, metadata, currency_code) — exactly what the tool forwards.
+   */
+  "admin:create_partner_warehouse",
+  /**
    * `cancel-shipment` registers no matcher in `middlewares.ts` and validates in
    * the handler: it reads `(req.validatedBody || req.body || {})` for `reason`,
    * `force` and `notify_customer`, and `cancelShipmentForFulfillment` enforces
@@ -146,11 +222,10 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    */
   "admin:schedule_order_pickup",
   /**
-   * The revoke route takes NO body — it works entirely off the `:id` in the
-   * path. Nothing to bind, and nothing advertised: the tool declares no
-   * `bodyParams`, because a field the route never reads would be accepted,
-   * reported `ok: true` and dropped (#1348). Verified by reading the handler,
-   * not inferred from the absence of a matcher.
+   * The revoke route reads only `notify_buyer` and `buyer_message`, and
+   * `notifyQuoteRevoked` / `decideBuyerNotice` treat anything but an explicit
+   * `false` as "notify" and anything but a non-blank string as "no message" —
+   * the handler is the validator. Verified by reading the handler.
    */
   /**
    * Wraps the CORE link route, whose body validator is core's generic
@@ -162,7 +237,7 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   "admin:revoke_quote",
   /**
    * The partner twin (#1517), for the same reason and verified the same way:
-   * the handler reads `req.params.id` and nothing else. Its ownership check is
+   * the handler reads `req.params.id` plus the same two buyer-notice fields. Its ownership check is
    * on the auth context rather than the body, so there is no body contract to
    * bind here — `partner-mcp-quotes.spec.ts` proves the tool reaches the route,
    * and `partner-quote-revoke.spec.ts` proves another partner's id 404s.
@@ -230,6 +305,8 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   "admin:create_product_collection",
   "admin:update_product_collection",
   "admin:set_collection_products",
+  "admin:set_sales_channel_products",
+  "admin:set_stock_location_sales_channels",
   "admin:update_product_variant",
   "admin:create_product_for_partner",
   "admin:update_customer",
@@ -346,6 +423,53 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
  *     come back, not a claim that the omission is correct.
  */
 const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
+  "admin:record_partner_payment": {
+    personIds: "the tool records money paid to a PARTNER; paying a person is a different conversation and would skip the same-partner payout guard",
+    attachments: "a receipt is an uploaded file id/URL — the agent has no upload path; attach it from the admin payment page",
+  },
+  "admin:add_work_note": {
+    board: "only the Pending work board shows notes today (#2625); a note filed to any other board would be invisible",
+  },
+  "admin:create_person": {
+    addresses: "set from the person page or the ID-card tool; an agent creating a roster entry from a list of names has no address to give",
+    avatar: "an uploaded image URL — the agent has no upload path for one",
+    public_metadata: "storefront-facing; a new roster entry has nothing public to say yet",
+  },
+  "admin:set_inventory_order_ship_from": {
+    order_lines: "a NARROW tool on the broad order edit (#2315): it sets one thing, and offering the whole edit invites a status or line change riding along",
+    quantity: "as order_lines",
+    total_price: "as order_lines",
+    tax_amount: "as order_lines",
+    currency_code: "as order_lines",
+    status: "as order_lines",
+    expected_delivery_date: "as order_lines",
+    order_date: "as order_lines",
+    metadata: "as order_lines",
+    shipping_address: "as order_lines",
+    stock_location_id: "as order_lines",
+    to_stock_location_id: "as order_lines",
+    is_sample: "as order_lines",
+    payment_terms: "as order_lines",
+    advance_percent: "as order_lines",
+    received_lines: "as order_lines; counts belong to Delivered (#2289 S2) — use receive_inventory_order",
+  },
+  "admin:set_inventory_order_payment_terms": {
+    order_lines: "a NARROW tool on the broad order edit (#2315): it sets one thing, and offering the whole edit invites a status or line change riding along",
+    quantity: "as order_lines",
+    total_price: "as order_lines",
+    tax_amount: "as order_lines",
+    currency_code: "as order_lines",
+    status: "as order_lines",
+    expected_delivery_date: "as order_lines",
+    order_date: "as order_lines",
+    metadata: "as order_lines",
+    shipping_address: "as order_lines",
+    stock_location_id: "as order_lines",
+    to_stock_location_id: "as order_lines",
+    is_sample: "as order_lines",
+    from_stock_location_id: "as order_lines",
+    received_lines: "as order_lines; counts belong to Delivered (#2289 S2) — use receive_inventory_order",
+  },
   "admin:create_social_post": {
     post_url: "set by the publisher callback, not by the author",
     posted_at: "as post_url",
@@ -382,6 +506,10 @@ const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
   "admin:review_production_run_output": {
     dry_run:
       "the MCP dispatcher intercepts dry_run and never calls the route; the route's `preview` is the passthrough twin the tool advertises",
+  },
+  "admin:send_order_refund_email": {
+    dry_run:
+      "as review_production_run_output: the dispatcher's own flag never arrives; `preview` survives it and is what the tool advertises",
   },
   "admin:run_maintenance_job": {
     dry_run:

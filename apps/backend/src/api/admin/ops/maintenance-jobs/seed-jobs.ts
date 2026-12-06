@@ -20,6 +20,9 @@ import { tourEmailTemplate } from "../../../../scripts/seed-tour-email-template"
 import { quoteEmailTemplates } from "../../../../scripts/seed-quote-email-template"
 import { visualFlowLifecycleTemplates } from "../../../../scripts/seed-visual-flow-lifecycle-email-templates"
 import { designMaterialsDeliveredEmailTemplates } from "../../../../scripts/seed-design-materials-delivered-email"
+import { orderApprovalEmailTemplates } from "../../../../scripts/seed-order-approval-emails"
+import { customerLoginCodeEmailTemplates } from "../../../../scripts/seed-customer-login-code-email"
+import { designOrderFollowupEmailTemplates } from "../../../../scripts/seed-design-order-followup-emails"
 
 /**
  * #457 Data Plumbing — SEED jobs.
@@ -124,6 +127,24 @@ export const EMAIL_TEMPLATE_SETS: Array<{
     key: "design-materials-delivered",
     label: "design material-arrival template",
     specs: designMaterialsDeliveredEmailTemplates as EmailTemplateSpec[],
+  },
+  // #2463 — the customer finished-goods approval: request, balance-due, admin alert.
+  {
+    key: "order-approval",
+    label: "finished-goods approval templates",
+    specs: orderApprovalEmailTemplates as EmailTemplateSpec[],
+  },
+  // #2543 — the design-studio email sign-in code.
+  {
+    key: "customer-login-code",
+    label: "design-studio sign-in code template",
+    specs: customerLoginCodeEmailTemplates as EmailTemplateSpec[],
+  },
+  // Unpaid design orders: day-3 reminder and day-6 last call (design-order-followup job).
+  {
+    key: "design-order-followup",
+    label: "design-order follow-up templates",
+    specs: designOrderFollowupEmailTemplates as EmailTemplateSpec[],
   },
 ]
 

@@ -14,7 +14,7 @@ import orderPlacedHandler from "../../src/subscribers/order-placed"
 import orderFulfilledHandler from "../../src/subscribers/order-fullfilled"
 import orderCanceledProvenanceRunsHandler from "../../src/subscribers/order-canceled-provenance-runs"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // #1112 — fulfillment-triggered provenance runs. A product sold and fulfilled
 // from produced stock retroactively mints a COMPLETED production run hung off

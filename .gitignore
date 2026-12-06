@@ -55,8 +55,6 @@ apps/**/.yarn/*
 apps/**/.turbo/
 
 # Docusaurus
-apps/docs/.docusaurus/
-apps/docs/build/
 
 .vscode/
 
@@ -107,7 +105,9 @@ node_modules 2/
 **/.env.local
 **/.env.*.local
 .e2e-seed.json
+.e2e-seed.*.json
 test-results/
+test-results-storefront/
 apps/backend/test-results/
 
 # Hyperbee/autobase stores the backend writes on startup. Created at runtime,

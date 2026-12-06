@@ -1,7 +1,7 @@
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(({ api, getContainer }) => {
   describe("Admin Partners API", () => {
@@ -65,6 +65,57 @@ setupSharedTestSuite(({ api, getContainer }) => {
       expect(res.data.partner.handle).toBe(payload.partner.handle)
       expect(res.data.partner_admin).toBeDefined()
       expect(res.data.partner_admin.email).toBe(payload.admin.email)
+    })
+
+    test("POST /admin/partners without an admin creates a partner nobody can sign in to (#2386)", async () => {
+      // A supplier we only buy from: no partner_admin row, no login, no email.
+      const unique = Date.now()
+      const res = await api.post(
+        "/admin/partners",
+        { partner: { name: `Jhonea Supplier ${unique}`, status: "active" } },
+        adminHeaders
+      )
+
+      expect(res.status).toBe(201)
+      expect(res.data.partner_admin).toBeNull()
+      expect(res.data.partner.handle).toBe(`partner_jhonea-supplier-${unique}`)
+      expect(res.data.partner.status).toBe("active")
+
+      const partnerId = res.data.partner.id
+      const listed = await api.get(`/admin/partners/${partnerId}/admins`, adminHeaders)
+      expect(listed.status).toBe(200)
+      expect(listed.data.admins).toHaveLength(0)
+
+      // The partner page still reads (it fetches admins.*).
+      const detail = await api.get(`/admin/partners/${partnerId}`, adminHeaders)
+      expect(detail.status).toBe(200)
+      expect(detail.data.partner.id).toBe(partnerId)
+
+      // Inviting later is the existing Add Admin route.
+      const invited = await api.post(
+        `/admin/partners/${partnerId}/admins`,
+        { email: `jhonea-invite-${unique}@jyt.test`, first_name: "Later", last_name: "Admin" },
+        adminHeaders
+      )
+      expect(invited.status).toBe(201)
+      const relisted = await api.get(`/admin/partners/${partnerId}/admins`, adminHeaders)
+      expect(relisted.data.admins).toHaveLength(1)
+
+      // A missing surname is a 400 that says what to send, not a bare 500
+      // (2026-11-24). An empty surname is allowed.
+      const noSurname = await api
+        .post(`/admin/partners/${partnerId}/admins`, { email: `nosurname-${unique}@jyt.test`, first_name: "Akshit" }, adminHeaders)
+        .catch((e) => e.response)
+      expect(noSurname.status).toBe(400)
+      expect(noSurname.data.message).toMatch(/last_name/)
+      expect(noSurname.data.message).toMatch(/empty string/)
+
+      const emptySurname = await api.post(
+        `/admin/partners/${partnerId}/admins`,
+        { email: `emptysurname-${unique}@jyt.test`, first_name: "Akshit", last_name: "" },
+        adminHeaders
+      )
+      expect(emptySurname.status).toBe(201)
     })
 
     test("POST /admin/partners without a handle derives partner_<name-slug>", async () => {

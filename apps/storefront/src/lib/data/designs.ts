@@ -390,7 +390,12 @@ export type ConsumptionSummary = {
 }
 
 export type StoryPerson = { id: string; name: string | null; role: string | null }
-export type StoryPartner = { id: string; name: string | null }
+export type StoryPartner = {
+  id: string
+  name: string | null
+  /** Their stage on this design: "stitching", "supplier", … (older backends: absent) */
+  stage_role?: string | null
+}
 export type StoryMaterial = {
   id: string
   name: string | null
@@ -398,6 +403,8 @@ export type StoryMaterial = {
   color: string | null
   media: unknown
   material_type: string | null
+  /** Who supplied it, from the purchase order that bought it (#2442). */
+  supplier?: { id: string; name: string | null } | null
 }
 
 export type ProductionStory = {
@@ -407,6 +414,24 @@ export type ProductionStory = {
   people: StoryPerson[]
   partners: StoryPartner[]
   materials: StoryMaterial[]
+  /**
+   * The public teaser: first and last step only, the rest counted. The full
+   * journey, the people and the energy numbers are emailed on request
+   * (`shareProductionStory`) and never come back in this payload.
+   */
+  journey?: {
+    steps: { id: string; label: string; date: string | null }[]
+    hidden_steps: number
+  }
+  /**
+   * Measured electricity / water / gas for ONE piece (batch totals divided by
+   * the pieces made). `measured: false` → nothing logged yet, or nothing made.
+   */
+  impact?: {
+    measured: boolean
+    pieces_made: number
+    per_piece: EnergySummary | null
+  }
 }
 
 const EMPTY_PRODUCTION_STORY = (designId: string): ProductionStory => ({
@@ -421,7 +446,17 @@ const EMPTY_PRODUCTION_STORY = (designId: string): ProductionStory => ({
   people: [],
   partners: [],
   materials: [],
+  journey: { steps: [], hidden_steps: 0 },
+  impact: { measured: false, pieces_made: 0, per_piece: null },
 })
+
+/**
+ * How long a product page may show a story before asking again. The fetch was
+ * `force-cache` with only a per-visitor tag that nothing revalidates, so a page
+ * served its FIRST copy forever: cicilabel.com still showed the story from
+ * before #2437 a day after it shipped (#2442).
+ */
+const STORY_CACHE_TTL_SECONDS = 300
 
 /**
  * Fetches the public production story for a design.
@@ -435,6 +470,7 @@ export const getProductionStory = async (
 ): Promise<ProductionStory> => {
   const next = {
     ...(await getCacheOptions("designs")),
+    revalidate: STORY_CACHE_TTL_SECONDS,
   }
 
   try {
@@ -443,12 +479,42 @@ export const getProductionStory = async (
       {
         method: "GET",
         next,
-        cache: "force-cache",
       }
     )
     return data.production_story ?? EMPTY_PRODUCTION_STORY(designId)
   } catch (error) {
     console.error("Error fetching production story:", error)
     return EMPTY_PRODUCTION_STORY(designId)
+  }
+}
+
+/**
+ * Ask for a design's full production story by email. The backend builds the
+ * email from the design id alone and sends one per address per design per day.
+ */
+export const shareProductionStory = async (input: {
+  designId: string
+  email: string
+  productTitle?: string
+  productHandle?: string
+  productUrl?: string
+}): Promise<{ sent: boolean; error?: string }> => {
+  try {
+    const data = await sdk.client.fetch<{ sent: boolean }>(
+      `/store/custom/designs/${input.designId}/production-story/share`,
+      {
+        method: "POST",
+        body: {
+          email: input.email,
+          product_title: input.productTitle,
+          product_handle: input.productHandle,
+          product_url: input.productUrl,
+        },
+        cache: "no-store",
+      }
+    )
+    return { sent: !!data?.sent }
+  } catch (error: any) {
+    return { sent: false, error: error?.message || "Could not send the story" }
   }
 }

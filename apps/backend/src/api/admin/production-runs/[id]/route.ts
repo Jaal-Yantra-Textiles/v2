@@ -99,6 +99,10 @@ import {
   setRunAllocation,
 } from "../../../../lib/production-run-allocation"
 import {
+  syncRunMaterialReservationsSafely,
+  type RunMaterialSyncResult,
+} from "../../../../lib/run-material-reservations"
+import {
   checkAllocationEdit,
   normalizeRunMaterials,
 } from "../../../../workflows/production-runs/lib/run-materials"
@@ -119,6 +123,22 @@ import {
   releaseRunOnDependencyAttach,
   type AttachReleaseOutcome,
 } from "../../../../workflows/production-runs/lib/release-dependent-runs"
+import { checkRunDependencyAttach } from "../../../../workflows/production-runs/lib/attach-run-dependencies"
+import { TASKS_MODULE } from "../../../../modules/tasks"
+import { cleanIds } from "../../../../workflows/production-runs/lib/run-dependencies"
+import {
+  checkOutputLines,
+  runGoodQuantity,
+  runOutputAxes,
+  type OutputLine,
+} from "../../../../workflows/production-runs/lib/run-output"
+
+const describeOutput = (lines: OutputLine[] | null | undefined): string =>
+  lines?.length
+    ? lines
+        .map((l) => `${l.quantity}× ${[l.color, l.size_label].filter(Boolean).join(" ") || "unspecified"}`)
+        .join(", ")
+    : "—"
 
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const id = req.params.id
@@ -393,6 +413,43 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   if (rejectedCorrection !== undefined) update.rejected_quantity = rejectedCorrection
 
   /**
+   * The per-size/colour split of what was made, corrected after the fact. The
+   * Oshen stock robes were recorded as one Kala cotton RED when the piece is
+   * GREEN, and nothing could say so short of a DB write. Same rule as the
+   * completion route: lines must name the run's own sizes/colours and add up
+   * to the good units (`runGoodQuantity`, after any produced_quantity
+   * correction in this same request). `null` clears it.
+   *
+   * It does NOT re-post stock: a run already banked stays banked as it was.
+   */
+  let producedOutputCorrection: OutputLine[] | null | undefined
+  if (body.produced_output !== undefined) {
+    if (run.status !== "completed") {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "produced_output can only be corrected on a completed run"
+      )
+    }
+    if (body.produced_output === null) {
+      producedOutputCorrection = null
+    } else {
+      const total = runGoodQuantity({
+        produced_quantity:
+          producedCorrection !== undefined ? producedCorrection : run.produced_quantity,
+        rejected_quantity:
+          rejectedCorrection !== undefined ? rejectedCorrection : run.rejected_quantity,
+        quantity: run.quantity,
+      })
+      const check = checkOutputLines(body.produced_output, runOutputAxes(run.snapshot), total)
+      if (!check.ok) {
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, `produced_output: ${check.reason}`)
+      }
+      producedOutputCorrection = check.lines
+    }
+    update.produced_output = producedOutputCorrection
+  }
+
+  /**
    * #1529 / #2111 S1 — attach (or clear) the goods this run is waiting on.
    *
    * Approval could already declare this per assignment; nothing could add it to
@@ -434,9 +491,96 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     }
   }
 
+  /**
+   * #2306 — attach (or clear) the RUNS this run is waiting on.
+   *
+   * Approval derives `depends_on_run_ids` from the assignment `order`, which
+   * only links children of one parent that SPLIT the pieces. Two partners
+   * working the same pieces in turn (embroider, then stitch) could not be
+   * expressed at all, so the next stage had to be dispatched by hand. This lets
+   * the wait be added once both runs exist.
+   *
+   * Same gate as the goods edge, for the same reason: it is read only at
+   * dispatch and at release. The checks that matter more here — self, cancelled
+   * upstream, unknown id, a cycle — live in `checkRunDependencyAttach`, because
+   * each of them stalls a run forever while reading like a healthy wait.
+   */
+  if (body.depends_on_run_ids !== undefined) {
+    if (run.accepted_at || run.started_at || run.status === "completed") {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "Cannot change what a production run is waiting on after it has been accepted, started or completed — the dependency is only read at dispatch and release."
+      )
+    }
+    const check = await checkRunDependencyAttach(
+      id,
+      body.depends_on_run_ids,
+      (ids) => productionRunService.listProductionRuns({ id: ids } as any)
+    )
+    if (!check.ok) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, check.message)
+    }
+    update.depends_on_run_ids = check.ids.length ? check.ids : null
+  }
+
+  /**
+   * #2306 — the templates a WAITING run will be dispatched with when released.
+   *
+   * A run approved with no templates (the ordinary case for a later stage,
+   * whose steps nobody chose up front) is released as `no_templates`: ready,
+   * and going nowhere until a person dispatches it by hand. Pairing a wait with
+   * its templates is what makes the hand-over automatic.
+   *
+   * Only while the run is still undispatched — once tasks exist, these ids
+   * would describe a dispatch that already happened differently. Ids are
+   * checked to exist, because an unknown one fails the RELEASE later, when
+   * nobody is watching.
+   */
+  if (body.dispatch_template_ids !== undefined) {
+    if (
+      run.status !== "approved" ||
+      run.dispatch_state === "completed" ||
+      run.accepted_at ||
+      run.started_at
+    ) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "Templates can only be chosen for an approved run that has not been dispatched yet."
+      )
+    }
+    const raw = body.dispatch_template_ids
+    if (raw !== null && !Array.isArray(raw)) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "dispatch_template_ids must be an array of task template ids, or null to clear it"
+      )
+    }
+    const ids: string[] = Array.from(
+      new Set(
+        (raw ?? [])
+          .map((v: unknown) => (typeof v === "string" ? v.trim() : ""))
+          .filter((v: string) => v.length > 0)
+      )
+    )
+    if (ids.length) {
+      const taskService: any = req.scope.resolve(TASKS_MODULE)
+      const found = await taskService.listTaskTemplates({ id: ids }, { take: null })
+      const known = new Set((found || []).map((t: any) => String(t.id)))
+      const missing = ids.filter((i) => !known.has(i))
+      if (missing.length) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `No task template found for: ${missing.join(", ")}`
+        )
+      }
+    }
+    update.dispatch_template_ids = ids.length ? ids : null
+  }
+
   // The allocation lives in link rows, not columns, so it is applied
   // separately — and gated BEFORE anything is written, not after.
   const touchesMaterials = body.materials !== undefined
+  let materialHold: RunMaterialSyncResult | null = null
   if (touchesMaterials) {
     /**
      * #2111 — the freeze is ADD-ONLY, not absolute.
@@ -491,6 +635,13 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       design_id: run.design_id ?? null,
       materials: body.materials,
     })
+    // The allocation is what the run is promised; set it aside on the shelf
+    // now, so the location stops showing it as free (or frees what was dropped).
+    materialHold = await syncRunMaterialReservationsSafely(
+      req.scope,
+      id,
+      "allocation-edit"
+    )
   }
 
   if (Object.keys(update).length === 0) {
@@ -499,6 +650,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       return res.json({
         production_run: refreshed,
         materials: await readRunAllocation(req.scope, id),
+        ...(materialHold ? { material_hold: materialHold.summary } : {}),
       })
     }
     return res.json({ production_run: run, message: "No changes" })
@@ -527,13 +679,32 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
    * and a release that could not be evaluated must not fail the write.
    */
   let dependencyRelease: AttachReleaseOutcome | null = null
-  if (
-    body.depends_on_inventory_order_ids !== undefined &&
-    update.depends_on_inventory_order_ids
-  ) {
+  const attachedRunIds = (update.depends_on_run_ids as string[] | null) ?? null
+  const attachedOrderIds =
+    (update.depends_on_inventory_order_ids as string[] | null) ?? null
+  /*
+   * Either edge can be attached to an upstream that is ALREADY met (an order
+   * delivered last week, a stage completed yesterday) — asked once, after both
+   * are written, so a run carrying both is evaluated against the pair.
+   */
+  /*
+   * Choosing templates for a run whose upstream is already met is the same
+   * situation from the other side: it was released as `no_templates` and
+   * nothing will ever ask again. The helper does nothing for a run with no
+   * dependency, so this only ever finishes a hand-over that was stuck.
+   */
+  const choseTemplates = !!(update.dispatch_template_ids as string[] | null)?.length
+  if (attachedRunIds?.length || attachedOrderIds?.length || choseTemplates) {
+    const current = run as any
+    const runIds =
+      "depends_on_run_ids" in update ? attachedRunIds ?? [] : cleanIds(current.depends_on_run_ids)
+    const orderIds =
+      "depends_on_inventory_order_ids" in update
+        ? attachedOrderIds ?? []
+        : cleanIds(current.depends_on_inventory_order_ids)
     dependencyRelease = await releaseRunOnDependencyAttach(req.scope, id, {
-      by: (update.depends_on_inventory_order_ids as string[]).join(", "),
-      kind: "inventory order",
+      by: [...runIds, ...orderIds].join(", ") || "templates chosen",
+      kind: runIds.length ? "production run" : "inventory order",
     })
     /*
      * Re-read when it actually went. A dispatch moves `dispatch_state`,
@@ -666,13 +837,22 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
   // Audit the output correction. Best-effort: the correction itself is already
   // persisted and must not be rolled back because the timeline write failed.
-  if (producedCorrection !== undefined || rejectedCorrection !== undefined) {
+  if (
+    producedCorrection !== undefined ||
+    rejectedCorrection !== undefined ||
+    producedOutputCorrection !== undefined
+  ) {
     const changes: string[] = []
     if (producedCorrection !== undefined) {
       changes.push(`produced ${run.produced_quantity ?? "—"} → ${producedCorrection ?? "—"}`)
     }
     if (rejectedCorrection !== undefined) {
       changes.push(`rejected ${run.rejected_quantity ?? "—"} → ${rejectedCorrection ?? "—"}`)
+    }
+    if (producedOutputCorrection !== undefined) {
+      changes.push(
+        `split ${describeOutput(run.produced_output)} → ${describeOutput(producedOutputCorrection)}`
+      )
     }
     const reason =
       typeof body.correction_reason === "string" && body.correction_reason.trim()
@@ -698,6 +878,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
           previous: {
             produced_quantity: run.produced_quantity ?? null,
             rejected_quantity: run.rejected_quantity ?? null,
+            produced_output: run.produced_output ?? null,
           },
           corrected: {
             produced_quantity:
@@ -708,6 +889,10 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
               rejectedCorrection !== undefined
                 ? rejectedCorrection
                 : run.rejected_quantity ?? null,
+            produced_output:
+              producedOutputCorrection !== undefined
+                ? producedOutputCorrection
+                : run.produced_output ?? null,
           },
         },
         occurred_at: new Date(),
@@ -726,6 +911,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     ...(touchesMaterials
       ? { materials: await readRunAllocation(req.scope, id) }
       : {}),
+    /** What the allocation edit set aside or released on the shelf. */
+    ...(materialHold ? { material_hold: materialHold.summary } : {}),
     /**
      * What attaching the dependency DID, when one was attached (#2214). Null
      * when this request did not touch `depends_on_inventory_order_ids`, or

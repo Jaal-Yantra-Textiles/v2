@@ -13,6 +13,12 @@ const Partner = model.define("partner", {
         .default('pending'),
     is_verified: model.boolean().default(false),
 
+    // #2444 — the partner has a public page on the shop. Off by default and
+    // never inferred from status/verification: those answer "can we work with
+    // them", not "did they agree to be shown". Typed column NOT metadata —
+    // it decides what strangers can read.
+    is_public: model.boolean().default(false),
+
     // Workspace type — controls sidebar navigation and available features.
     // `designer` (#338/#958): a designer-persona partner who authors designs
     // (sketches → moodboard → fabric spec) and routes them to a producing
@@ -77,6 +83,14 @@ const Partner = model.define("partner", {
     // policy has `reassignment.auto_accept_on_retry` enabled. Typed column NOT
     // metadata — it silently changes who owns the work.
     auto_accept_production_runs: model.boolean().default(false),
+
+    // #2753 — "Take work from other partners": whether producers can find this
+    // partner as a maker and send them estimate requests. NULL = never decided,
+    // which reads as ON once they have a rate on their card (founder
+    // 2026-12-04); FALSE = explicitly off. Use `acceptsPartnerWork()`, never
+    // read the column raw. Typed column, not metadata — it decides who gets
+    // other partners' work.
+    accepts_partner_work: model.boolean().nullable(),
 
     // Relationships
     admins: model.hasMany(() => PartnerAdmin),

@@ -25,7 +25,7 @@ type CardProps = {
 const QuickLinkCard = ({ title, description, to }: CardProps) => (
   <Link
     to={to}
-    className="block h-full outline-none focus:shadow-borders-interactive-with-focus rounded-lg"
+    className="block h-full outline-hidden focus:shadow-borders-interactive-with-focus rounded-lg"
   >
     <div className="shadow-elevation-card-rest bg-ui-bg-component hover:bg-ui-bg-component-hover rounded-lg p-5 transition-colors h-full flex flex-col min-h-[110px]">
       <Text size="base" leading="compact" weight="plus">
@@ -92,6 +92,11 @@ export default function OperationsHub() {
           title="Payment Submissions"
           description="Submissions queue + reconciliation workflow."
           to="/payment-submissions"
+        />
+        <QuickLinkCard
+          title="Who to pay"
+          description="Partners we owe, most first, with a payout one click away."
+          to="/payment-submissions?tab=who-to-pay"
         />
       </Section>
 

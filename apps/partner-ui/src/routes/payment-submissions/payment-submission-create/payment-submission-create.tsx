@@ -1,5 +1,5 @@
-import { useCallback, useMemo, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import {
   Badge,
   Checkbox,
@@ -13,6 +13,7 @@ import {
   toast,
 } from "@medusajs/ui"
 
+import { preselectRunIds } from "../../../lib/collated-actions"
 import { RouteFocusModal } from "../../../components/modals"
 import {
   usePartnerAssignedTasks,
@@ -28,6 +29,7 @@ import {
   type PayableInventoryOrder,
 } from "../../../hooks/api/partner-payable-inventory-orders"
 import {
+  defaultRunQuantity,
   groupIntoRateBands,
   runBillsVerbatimTotal,
   runLineAmount,
@@ -136,6 +138,23 @@ export const PaymentSubmissionCreate = () => {
     () => payable_runs.filter((r: PayableRun) => !runBlockedReason(r)),
     [payable_runs, runBlockedReason]
   )
+
+  /**
+   * #2357 — arriving from a run completion (`?run_ids=…`), tick those runs.
+   * Once, after the payable list loads, and only the submittable ones: a
+   * blocked run must never reach the selection.
+   */
+  const [searchParams] = useSearchParams()
+  const preselected = useRef(false)
+  useEffect(() => {
+    if (preselected.current || runsLoading) return
+    preselected.current = true
+    const ids = preselectRunIds(
+      searchParams.get("run_ids"),
+      submittableRuns.map((r: PayableRun) => r.run_id)
+    )
+    if (ids.length) setSelectedRunIds(new Set(ids))
+  }, [runsLoading, searchParams, submittableRuns])
 
   const blockedRuns = useMemo(
     () => payable_runs.filter((r: PayableRun) => !!runBlockedReason(r)),
@@ -305,7 +324,9 @@ export const PaymentSubmissionCreate = () => {
     (run: PayableRun): number => {
       if (runQuantities[run.run_id] != null)
         return runQuantities[run.run_id]
-      return run.payable_quantity
+      // #2480 — made − already billed on a partly-billed run, not the units
+      // made: those may be the very units a prior payout already paid for.
+      return defaultRunQuantity(run)
     },
     [runQuantities]
   )
@@ -1174,8 +1195,8 @@ const RunRow = ({
       <Table.Cell className="text-right">
         <NumberCell
           label={`Quantity for ${run.design_name || run.run_id}`}
-          placeholder={String(run.payable_quantity)}
-          value={quantity !== run.payable_quantity ? quantity : undefined}
+          placeholder={String(defaultRunQuantity(run))}
+          value={quantity !== defaultRunQuantity(run) ? quantity : undefined}
           disabled={blocked}
           onChange={(v) => onQuantityChange(run.run_id, v)}
         />
@@ -1328,6 +1349,11 @@ const InventoryOrderRow = ({
           {order.is_sample && (
             <Badge color="grey" size="2xsmall">
               Sample
+            </Badge>
+          )}
+          {order.is_advance && (
+            <Badge color="blue" size="2xsmall">
+              Advance {order.advance_percent}%
             </Badge>
           )}
         </div>

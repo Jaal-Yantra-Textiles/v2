@@ -68,6 +68,25 @@ const DesignContextSchema = z.object({
   // The maker's email once they have shared it in the flow (guest-customer
   // resolution on first generation). Optional — the agent asks when needed.
   email: z.string().max(200).optional(),
+  // Capability token for `design_id` (#2543), minted by create_design /
+  // generate_design_image and kept by the storefront. Required whenever
+  // `design_id` is sent by a guest — the route 403s a design id without it.
+  design_token: z.string().max(400).optional(),
+  // The conversation's OTHER designs (the active one is `design_id`). Each
+  // carries its own token; the route keeps only the ones the caller can prove
+  // access to, and drops the rest rather than failing the turn.
+  designs: z
+    .array(
+      z.object({
+        design_id: z.string().min(1).max(60),
+        design_token: z.string().max(400).optional(),
+      })
+    )
+    .max(12)
+    .optional(),
+  // "+ Another design" was pressed (#2556): the route starts the new design
+  // itself instead of hoping the model calls start_new_design.
+  new_piece: z.boolean().optional(),
 })
 
 export const StoreAiChatSchema = z.object({

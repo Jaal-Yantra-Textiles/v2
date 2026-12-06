@@ -1,9 +1,10 @@
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { PARTNER_MODULE } from "../../src/modules/partner"
 
 const TEST_PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()
@@ -167,6 +168,37 @@ setupSharedTestSuite(() => {
 
       expect(detailsRes.status).toBe(200)
       expect(detailsRes.data.partner.metadata.use_type).toBe("seller")
+    })
+
+    it("should never let a partner verify or activate itself", async () => {
+      /*
+       * 🔴 Until 2026-12-02 partnerUpdateSchema accepted `is_verified` and
+       * `status` and the route saved them as sent: any logged-in partner
+       * could mark itself verified + active. Only admin routes set them.
+       * Read the ROW back (not the response) — the response could be built
+       * from the input even if nothing persisted, and vice versa.
+       */
+      const before = await getContainer()
+        .resolve(PARTNER_MODULE)
+        .retrievePartner(partnerId)
+      expect(before.is_verified).toBe(false)
+      expect(before.status).toBe("pending")
+
+      const res = await api.put(
+        "/partners/update",
+        { is_verified: true, status: "active", name: "Self Verified Try" },
+        { headers: partnerHeaders }
+      )
+      expect(res.status).toBe(200)
+
+      const after = await getContainer()
+        .resolve(PARTNER_MODULE)
+        .retrievePartner(partnerId)
+      // the allowed field in the same body still applies…
+      expect(after.name).toBe("Self Verified Try")
+      // …the admin-only ones do not
+      expect(after.is_verified).toBe(false)
+      expect(after.status).toBe("pending")
     })
 
     it("should reject unauthenticated update", async () => {

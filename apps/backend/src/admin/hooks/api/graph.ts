@@ -110,6 +110,8 @@ export type NodeItem = {
   thumbnail?: string | null
   props: GraphProp[]
   remove: NodeItemRemoval | null
+  /** Mirrors `NodeItemEdit` in `src/lib/graph/types.ts`: a row the drawer can edit in place. */
+  edit?: { kind: "work_note"; path: string } | null
 }
 
 export type AdminGraphItemsResponse = { items: NodeItem[] }

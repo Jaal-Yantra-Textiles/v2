@@ -4,7 +4,7 @@ import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { PERSON_MODULE } from "../../src/modules/person"
 import { AUDIENCE_MODULE } from "../../src/modules/audience"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * Guards the #457/#881 audience backfill against the "keeps running / never

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Button, DatePicker, Heading, Input, Label, Select, Text, toast } from "@medusajs/ui"
+import { Alert, Button, DatePicker, Heading, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
 
 import { useQueryClient } from "@tanstack/react-query"
 
@@ -7,16 +7,30 @@ import { RouteDrawer, useRouteModal } from "../../../components/modals"
 import { ordersQueryKeys } from "../../../hooks/api/orders"
 import {
   useCreatePartnerInventoryOrderShipment,
+  usePartnerInventoryOrderShipmentCarriers,
   usePartnerInventoryOrderShiprocketRates,
+  type PartnerShipmentCarrier,
   type PartnerShiprocketRateOption,
 } from "../../../hooks/api/partner-inventory-orders"
 import { useInventoryActionTarget } from "../../../hooks/use-inventory-action-target"
+import { normalizeBookingStage } from "../../../lib/carrier-label"
 
 /** DatePicker works in Date objects; the API wants "YYYY-MM-DD" (local). */
 const toYMD = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
     d.getDate()
   ).padStart(2, "0")}`
+
+/**
+ * Used while the carrier list loads, or if it fails — the two carriers this
+ * screen offered before the list came from the server.
+ */
+const FALLBACK_CARRIERS: PartnerShipmentCarrier[] = [
+  { id: "shiprocket", label: "Shiprocket", booking: "api", rates: true, pickup: true },
+  { id: "delhivery", label: "Delhivery", booking: "api", rates: false, pickup: true },
+]
+
+const NOTES_MAX = 500
 
 export const InventoryOrderCreateShipment = () => {
   return (
@@ -45,7 +59,30 @@ const InventoryOrderCreateShipmentContent = () => {
   const [height, setHeight] = useState("")
   const [courier, setCourier] = useState("")
   const [pickupDate, setPickupDate] = useState("")
+  const [pickupTime, setPickupTime] = useState("14:00")
   const [rates, setRates] = useState<PartnerShiprocketRateOption[] | null>(null)
+  const [notes, setNotes] = useState("")
+  const [declaredValue, setDeclaredValue] = useState("")
+  const [ewayBill, setEwayBill] = useState("")
+
+  const {
+    carriers: serverCarriers,
+    openBooking,
+    openBookingMessage,
+    isLoading: carriersLoading,
+  } = usePartnerInventoryOrderShipmentCarriers(id || "")
+  const carriers =
+    serverCarriers && serverCarriers.length > 0 ? serverCarriers : FALLBACK_CARRIERS
+  const selected: PartnerShipmentCarrier =
+    carriers.find((c) => c.id === carrier) ||
+    FALLBACK_CARRIERS.find((c) => c.id === carrier) || {
+      id: carrier,
+      label: carrier,
+      booking: "api",
+      rates: false,
+      pickup: false,
+    }
+  const isManual = selected.booking === "manual"
 
   const { mutateAsync, isPending } =
     useCreatePartnerInventoryOrderShipment(id || "")
@@ -83,9 +120,49 @@ const InventoryOrderCreateShipmentContent = () => {
     }
   }
 
+  const invalidateOrder = () => {
+    if (unifiedOrderId) {
+      queryClient.invalidateQueries({
+        queryKey: ordersQueryKeys.detail(unifiedOrderId),
+      })
+    }
+  }
+
+  const handleRequestBooking = async () => {
+    if (!id) return
+    const trimmed = notes.trim()
+    await mutateAsync(
+      {
+        carrier,
+        ...(weight ? { weight_grams: Number(weight) } : {}),
+        ...(dims() ? { dimensions_cm: dims() } : {}),
+        ...(trimmed ? { notes: trimmed.slice(0, NOTES_MAX) } : {}),
+      },
+      {
+        onSuccess: (res) => {
+          // Nothing is booked yet, so there is no label to open. When our
+          // India Post bot has picked it up, say so; otherwise the team books it.
+          toast.success(
+            normalizeBookingStage(res?.shipment?.booking_stage) === "booking"
+              ? "Booking with India Post — the AWB and label will appear here"
+              : "Booking requested — we'll add the AWB here"
+          )
+          invalidateOrder()
+          handleSuccess()
+        },
+        onError: (e) => {
+          toast.error(e.message)
+        },
+      }
+    )
+  }
+
   const handleConfirm = async () => {
     if (!id) {
       return
+    }
+    if (isManual) {
+      return handleRequestBooking()
     }
 
     await mutateAsync(
@@ -93,24 +170,57 @@ const InventoryOrderCreateShipmentContent = () => {
         carrier,
         ...(weight ? { weight_grams: Number(weight) } : {}),
         ...(dims() ? { dimensions_cm: dims() } : {}),
-        ...(courier ? { preferred_courier_id: courier } : {}),
-        ...(pickupDate ? { pickup_date: pickupDate } : {}),
+        ...(courier && selected.rates ? { preferred_courier_id: courier } : {}),
+        ...(pickupDate && selected.pickup
+          ? { pickup_date: pickupDate, pickup_time: pickupTime || "14:00" }
+          : {}),
+        ...(declaredValue ? { declared_value: Number(declaredValue) } : {}),
+        ...(ewayBill.trim() ? { eway_bill: ewayBill.trim() } : {}),
       },
       {
         onSuccess: (data) => {
           const awb = data?.shipment?.awb || data?.shipment?.tracking_number
           toast.success(awb ? `Shipment created — AWB ${awb}` : "Shipment created")
-          if (unifiedOrderId) {
-            queryClient.invalidateQueries({
-              queryKey: ordersQueryKeys.detail(unifiedOrderId),
-            })
+          const sh = data?.shipment || {}
+          if (sh.pickup?.scheduled_date) {
+            toast.success(`Pickup booked for ${sh.pickup.scheduled_date} at ${pickupTime}`)
+          } else if (sh.pickup_error) {
+            // The carrier refused the pickup; the shipment itself is fine.
+            toast.warning(`Pickup not booked: ${sh.pickup_error}. Book it from the shipment below.`)
           }
+          if (sh.label_url) window.open(sh.label_url, "_blank", "noopener")
+          invalidateOrder()
           handleSuccess()
         },
         onError: (e) => {
           toast.error(e.message)
         },
       }
+    )
+  }
+
+  // One open booking at a time: until it is cancelled or picked up, show why
+  // instead of the form (the server refuses a second booking with 409 anyway).
+  if (openBooking) {
+    return (
+      <>
+        <RouteDrawer.Body className="flex flex-col gap-y-4">
+          <Alert variant="warning">
+            {openBookingMessage ||
+              "This order already has an open booking. Cancel it before booking another shipment."}
+          </Alert>
+          <Text size="small" className="text-ui-fg-subtle">
+            Its AWB, label and pickup are in the Shipments section of this order.
+          </Text>
+        </RouteDrawer.Body>
+        <RouteDrawer.Footer>
+          <RouteDrawer.Close asChild>
+            <Button size="small" variant="secondary">
+              Close
+            </Button>
+          </RouteDrawer.Close>
+        </RouteDrawer.Footer>
+      </>
     )
   }
 
@@ -126,16 +236,36 @@ const InventoryOrderCreateShipmentContent = () => {
           <Label size="small" htmlFor="carrier">
             Carrier
           </Label>
-          <Select value={carrier} onValueChange={(v) => { setCarrier(v); setRates(null); setCourier(""); }}>
+          <Select
+            value={carrier}
+            onValueChange={(v) => {
+              setCarrier(v)
+              setRates(null)
+              setCourier("")
+              setPickupDate("")
+            }}
+          >
             <Select.Trigger id="carrier">
               <Select.Value placeholder="Select carrier" />
             </Select.Trigger>
             <Select.Content>
-              <Select.Item value="shiprocket">Shiprocket</Select.Item>
-              <Select.Item value="delhivery">Delhivery</Select.Item>
+              {carriers.map((c) => (
+                <Select.Item key={c.id} value={c.id}>
+                  {c.label}
+                </Select.Item>
+              ))}
             </Select.Content>
           </Select>
         </div>
+        {isManual && (
+          <div className="rounded-md border border-ui-border-base bg-ui-bg-subtle px-3 py-2">
+            <Text size="small" className="text-ui-fg-subtle">
+              {selected.label} is booked by our team. Send the details and
+              we'll book it; the AWB and label will appear on this order,
+              usually within a day.
+            </Text>
+          </div>
+        )}
         <div className="flex flex-col gap-y-1">
           <Label size="small" htmlFor="weight">
             Weight (grams)
@@ -183,7 +313,7 @@ const InventoryOrderCreateShipmentContent = () => {
             />
           </div>
         </div>
-        {carrier === "shiprocket" && (
+        {selected.rates && (
           <div className="flex flex-col gap-y-1">
             <div className="flex items-center justify-between">
               <Label size="small" htmlFor="courier">
@@ -226,19 +356,92 @@ const InventoryOrderCreateShipmentContent = () => {
             )}
           </div>
         )}
-        <div className="flex flex-col gap-y-1">
-          <Label size="small" htmlFor="pickup_date">
-            Pickup date
-          </Label>
-          <DatePicker
-            id="pickup_date"
-            value={pickupDate ? new Date(`${pickupDate}T00:00:00`) : null}
-            onChange={(d) => setPickupDate(d ? toYMD(d) : "")}
-          />
-          <Text size="xsmall" className="text-ui-fg-subtle">
-            Optional — leave blank to let the courier pick the earliest slot.
+        {selected.pickup && (
+          <div className="flex flex-col gap-y-1">
+            <Label size="small" htmlFor="pickup_date">
+              Pickup date
+            </Label>
+            <DatePicker
+              id="pickup_date"
+              value={pickupDate ? new Date(`${pickupDate}T00:00:00`) : null}
+              onChange={(d) => setPickupDate(d ? toYMD(d) : "")}
+            />
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              Optional — leave blank to book the pickup later from the shipment.
+            </Text>
+          </div>
+        )}
+        {selected.pickup && pickupDate && (
+          <div className="flex flex-col gap-y-1">
+            <Label size="small" htmlFor="pickup_time">
+              Pickup time
+            </Label>
+            <Input
+              id="pickup_time"
+              type="time"
+              value={pickupTime}
+              onChange={(e) => setPickupTime(e.target.value)}
+            />
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              When the courier should come. Delhivery needs a time.
+            </Text>
+          </div>
+        )}
+        {carrier === "india_post" && (
+          <Text size="small" className="text-ui-fg-subtle">
+            {"We book India Post for you (Speed Post). You'll drop the parcel at your post office once the label is ready."}
           </Text>
-        </div>
+        )}
+        {!isManual && (
+          <div className="flex flex-col gap-y-1">
+            <Label size="small" htmlFor="declared_value">
+              Declared value (₹)
+            </Label>
+            <Input
+              id="declared_value"
+              type="number"
+              min={1}
+              value={declaredValue}
+              onChange={(e) => setDeclaredValue(e.target.value)}
+              placeholder="Order total"
+            />
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              Optional. Leave blank to declare the order total.
+            </Text>
+          </div>
+        )}
+        {!isManual && (
+          <div className="flex flex-col gap-y-1">
+            <Label size="small" htmlFor="eway_bill">
+              E-way bill number
+            </Label>
+            <Input
+              id="eway_bill"
+              inputMode="numeric"
+              value={ewayBill}
+              onChange={(e) => setEwayBill(e.target.value)}
+              placeholder="12 digits"
+            />
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              Needed when the parcel is worth more than ₹50,000. Or lower the
+              declared value to ₹50,000 or less.
+            </Text>
+          </div>
+        )}
+        {isManual && (
+          <div className="flex flex-col gap-y-1">
+            <Label size="small" htmlFor="notes">
+              Notes
+            </Label>
+            <Textarea
+              id="notes"
+              value={notes}
+              maxLength={NOTES_MAX}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Optional — anything our team should know (parcel contents, timing…)"
+            />
+          </div>
+        )}
         {!id && (
           <Text size="small" className="text-ui-fg-subtle">
             Missing inventory order id.
@@ -256,9 +459,9 @@ const InventoryOrderCreateShipmentContent = () => {
             size="small"
             isLoading={isPending}
             onClick={handleConfirm}
-            disabled={!id}
+            disabled={!id || carriersLoading}
           >
-            Create shipment
+            {isManual ? "Request booking" : "Create shipment"}
           </Button>
         </div>
       </RouteDrawer.Footer>

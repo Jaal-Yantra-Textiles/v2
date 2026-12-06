@@ -22,32 +22,18 @@ import { StoreDesign } from "../../../types/product-design"
 import { buildProductJsonLd } from "./product-jsonld"
 import { buildBreadcrumbJsonLd } from "@lib/util/breadcrumb-jsonld"
 import { getProductionStory } from "@lib/data/designs"
-import { summarizeProductionJourney } from "@modules/products/components/production-story/lib"
+import {
+  craftedBy,
+  publicTimeline,
+} from "@modules/products/components/production-story/lib"
+import ListingInProgress from "@modules/products/components/listing-in-progress"
+import { hasProductPhotos } from "@lib/util/product-photos"
 
 type ProductTemplateProps = {
   product: HttpTypes.StoreProduct & { designs?: StoreDesign[] } // Extend product type to include designs
   region: HttpTypes.StoreRegion
   countryCode: string
   images: HttpTypes.StoreProductImage[]
-}
-
-const calculateDesignScore = (design: StoreDesign | undefined) => {
-  if (!design) {
-    return { score: 0, maxScore: 4 }
-  }
-
-  let score = 1 // Base score for having a design
-  if (design.tasks && design.tasks.length > 0) {
-    score++
-  }
-  if (design.partners && design.partners.length > 0) {
-    score++
-  }
-  if (design.inventory_items && design.inventory_items.length > 0) {
-    score++
-  }
-
-  return { score, maxScore: 4 }
 }
 
 const ProductTemplate = async ({
@@ -61,14 +47,17 @@ const ProductTemplate = async ({
   }
 
   const design = product.designs?.[0]
-  const designScore = calculateDesignScore(design)
 
-  // v2 production story (money-free). Powers the "Crafted by" tab + the clean
-  // Activity Timeline in DesignInfo. Empty/absent for v1-only designs, which
-  // then keep their task-based timeline.
+  // v2 production story (money-free), public TEASER: first and last step,
+  // makers, materials. The rest is emailed to a shopper who asks. Empty for
+  // v1-only designs, which keep their task-based timeline.
   const story = design?.id ? await getProductionStory(design.id) : null
-  const activityTimeline =
-    summarizeProductionJourney(story?.runs)?.steps ?? undefined
+  const timeline = publicTimeline(story)
+
+  // No photos yet: the gallery would be empty, so the page shows how the
+  // piece is made instead, ending on "Being photographed". Pure function of
+  // the product, so it goes away the moment a photo is uploaded.
+  const photosReady = hasProductPhotos(product)
 
   const jsonLd = buildProductJsonLd(product, { countryCode })
 
@@ -107,25 +96,37 @@ const ProductTemplate = async ({
           <div className="hidden small:block">
             <DesignInfo
               design={design}
-              designScore={designScore}
-              activityTimeline={activityTimeline}
+              story={story}
+              activityTimeline={timeline.steps}
+              hiddenSteps={timeline.hiddenSteps}
+              productTitle={product.title}
+              productHandle={product.handle}
             />
           </div>
           <div className="hidden small:block">
-            <ProductTabs product={product} story={story} />
+            <ProductTabs product={product} />
           </div>
         </div>
         <div className="block w-full relative">
-          <ImageGallery images={images} />
+          {photosReady ? (
+            <ImageGallery images={images} />
+          ) : (
+            <ListingInProgress
+              crafted={design ? craftedBy(story, design.partners ?? []) : null}
+            />
+          )}
         </div>
         <div className="w-full py-8 small:hidden">
           <DesignInfo
             design={design}
-            designScore={designScore}
-            activityTimeline={activityTimeline}
+            story={story}
+            activityTimeline={timeline.steps}
+            hiddenSteps={timeline.hiddenSteps}
+            productTitle={product.title}
+            productHandle={product.handle}
           />
           <div className="mt-8">
-            <ProductTabs product={product} story={story} />
+            <ProductTabs product={product} />
           </div>
         </div>
 

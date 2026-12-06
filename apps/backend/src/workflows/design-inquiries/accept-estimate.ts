@@ -1,0 +1,248 @@
+import {
+  StepResponse,
+  WorkflowResponse,
+  createStep,
+  createWorkflow,
+  transform,
+} from "@medusajs/framework/workflows-sdk"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+
+import { assertMakerOpen } from "../../lib/maker-search"
+import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
+import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
+import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
+import type DesignInquiryService from "../../modules/design_inquiry/service"
+import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { BillMode, DEFAULT_DEPOSIT_PCT } from "../../modules/inventory_orders/lib/purchase-bill"
+import { openPurchaseBillPaymentStep } from "../inventory_orders/purchase-bill"
+
+export { ESTIMATE_RUN_ROLE, ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
+
+/**
+ * #2753 S2d/S2e — a producer accepts a maker's firm estimate, and pays for it.
+ *
+ * Accepting does NOT hand the maker a job. It claims the estimate (one per
+ * request), puts the job on a producer purchase bill — the same bill, PayU
+ * link, deposit / balance arithmetic, credits and refunds as material
+ * purchases — and opens the payment. Once PayU confirms money on the bill (the
+ * deposit, or the full amount) `startBillJobs` makes the runs and tells the
+ * maker (start-estimate-job.ts). Founder, 2026-12-05: "estimate deposit needs
+ * to be made".
+ *
+ * The price is the estimate's, frozen at acceptance: unit_price × quantity +
+ * setup_fee as the maker sent it — never recomputed from a rate card that may
+ * have moved since. The bill asks for it in whole rupees (PayU).
+ */
+
+export type AcceptEstimateInput = {
+  producer_partner_id: string
+  design_id: string
+  inquiry_id: string
+  response_id: string
+  payment_mode?: BillMode
+  deposit_pct?: number
+}
+
+export type AcceptedEstimate = {
+  inquiry_id: string
+  response_id: string
+  maker_id: string
+  quantity: number
+  unit: string
+  unit_price: number
+  setup_fee: number
+  total: number
+  currency_code: string
+  lead_time_days: number | null
+  firm_until: string | null
+}
+
+const validateAcceptEstimateStep = createStep(
+  "validate-accept-estimate",
+  async (input: AcceptEstimateInput, { container }) => {
+    const service: DesignInquiryService = container.resolve(DESIGN_INQUIRY_MODULE)
+    const [inquiry]: any[] = await (service as any).listDesignInquiries(
+      {
+        id: input.inquiry_id,
+        design_id: input.design_id,
+        kind: "estimate",
+        requested_by_partner_id: input.producer_partner_id,
+      },
+      { relations: ["responses"], take: 1 }
+    )
+    // Someone else's request, or not an estimate request: it does not exist.
+    if (!inquiry) {
+      throw new MedusaError(MedusaError.Types.NOT_FOUND, "Estimate request not found")
+    }
+    const responses: any[] = inquiry.responses ?? []
+    const response = responses.find((r) => r.id === input.response_id)
+    if (!response) {
+      throw new MedusaError(MedusaError.Types.NOT_FOUND, "Estimate not found on this request")
+    }
+
+    const why = whyNotAcceptable(response, responses, new Date())
+    if (why) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, why)
+
+    if (!(await partnerHasPlanFeature(container as any, input.producer_partner_id, PLAN_FEATURE_PRODUCER))) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "Accepting estimates is part of the producer plan"
+      )
+    }
+    // A maker who has since stopped taking outside work is not handed a job.
+    await assertMakerOpen(container as any, input.producer_partner_id, response.partner_id)
+
+    const currency = String(response.currency_code || "inr").toLowerCase()
+    if (currency !== "inr") {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `Payment through JYT is in INR; this estimate is in ${currency.toUpperCase()}.`
+      )
+    }
+
+    const accepted: AcceptedEstimate = {
+      inquiry_id: inquiry.id,
+      response_id: response.id,
+      maker_id: response.partner_id,
+      quantity: Number(response.quantity ?? inquiry.facets?.quantity ?? 1),
+      unit: response.unit ?? "piece",
+      unit_price: Number(response.unit_price),
+      setup_fee: Number(response.setup_fee ?? 0),
+      total: Number(response.indicative_price),
+      currency_code: currency,
+      lead_time_days: response.lead_time_days ?? null,
+      firm_until: response.firm_until ? new Date(response.firm_until).toISOString() : null,
+    }
+    if (!(Math.round(accepted.total) > 0)) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This estimate has no price to pay")
+    }
+    return new StepResponse(accepted)
+  }
+)
+
+/**
+ * Claim the estimate BEFORE anything is billed, so two clicks cannot both pass
+ * validation and make two bills.
+ *
+ * 🔴 It used to read the siblings, then write `accepted_at` — a read-then-write:
+ * two requests landing together both read "none accepted" and both wrote
+ * (#2753, found reviewing S2e). Now one transaction locks the REQUEST row
+ * first, so a second accept on any estimate of that request waits, then sees
+ * the first one's `accepted_at` with a fresh snapshot and stops.
+ */
+export const ESTIMATE_ALREADY_ACCEPTED = "An estimate on this request has already been accepted"
+
+const claimEstimateStep = createStep(
+  "claim-estimate",
+  async (input: { response_id: string; inquiry_id: string }, { container }) => {
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    await pg.transaction(async (trx: any) => {
+      await trx.raw(`select id from design_inquiry where id = ? for update`, [input.inquiry_id])
+      const taken = await trx.raw(
+        `select id from design_inquiry_response
+          where inquiry_id = ? and accepted_at is not null and deleted_at is null limit 1`,
+        [input.inquiry_id]
+      )
+      if ((taken?.rows ?? []).length) {
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, ESTIMATE_ALREADY_ACCEPTED)
+      }
+      await trx.raw(
+        `update design_inquiry_response set accepted_at = now(), updated_at = now()
+          where id = ? and inquiry_id = ? and deleted_at is null`,
+        [input.response_id, input.inquiry_id]
+      )
+    })
+    return new StepResponse(true, input.response_id)
+  },
+  async (responseId: string | undefined, { container }) => {
+    if (!responseId) return
+    const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
+    await service.updateDesignInquiryResponses({ id: responseId, accepted_at: null, production_run_id: null })
+  }
+)
+
+/** One bill for the job: the estimate's total, in full or as a deposit now and the balance later. */
+const billEstimateJobStep = createStep(
+  "bill-estimate-job",
+  async (
+    input: { accepted: AcceptedEstimate; producer_partner_id: string; design_id: string; payment_mode?: BillMode; deposit_pct?: number },
+    { container }
+  ) => {
+    const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const a = input.accepted
+    const mode: BillMode = input.payment_mode ?? "deposit"
+    const pct = mode === "deposit" ? Math.min(99, Math.max(1, Math.round(input.deposit_pct ?? DEFAULT_DEPOSIT_PCT))) : null
+    const bill = await svc.createPurchaseBills({
+      buyer_partner_id: input.producer_partner_id,
+      currency_code: a.currency_code,
+      total: Math.round(a.total),
+      payment_mode: mode,
+      deposit_pct: pct,
+      metadata: { source: "estimate_job" },
+    })
+    const job = await svc.createPurchaseBillJobs({
+      bill_id: bill.id,
+      design_id: input.design_id,
+      design_inquiry_id: a.inquiry_id,
+      design_inquiry_response_id: a.response_id,
+      maker_partner_id: a.maker_id,
+      quantity: a.quantity,
+      amount: Math.round(a.total),
+    })
+    return new StepResponse({ bill_id: bill.id as string, job_id: job.id as string }, { bill_id: bill.id, job_id: job.id })
+  },
+  async (comp, { container }) => {
+    if (!comp) return
+    const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+    try {
+      await svc.deletePurchaseBillJobs(comp.job_id)
+      await svc.deletePurchaseBills(comp.bill_id)
+    } catch {
+      /* best-effort rollback */
+    }
+  }
+)
+
+const closeEstimateRequestStep = createStep(
+  "close-estimate-request",
+  async (input: { inquiry_id: string }, { container }) => {
+    const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
+    await service.updateDesignInquiries({ id: input.inquiry_id, status: "closed" })
+    return new StepResponse(true, input.inquiry_id)
+  },
+  async (inquiryId: string | undefined, { container }) => {
+    if (!inquiryId) return
+    const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
+    await service.updateDesignInquiries({ id: inquiryId, status: "open" })
+  }
+)
+
+export const acceptEstimateWorkflow = createWorkflow(
+  "accept-estimate",
+  function (input: AcceptEstimateInput) {
+    const accepted = validateAcceptEstimateStep(input)
+    claimEstimateStep({ response_id: input.response_id, inquiry_id: input.inquiry_id })
+    const billed = billEstimateJobStep(
+      transform({ input, accepted }, ({ input, accepted }) => ({
+        accepted,
+        producer_partner_id: input.producer_partner_id,
+        design_id: input.design_id,
+        payment_mode: input.payment_mode,
+        deposit_pct: input.deposit_pct,
+      }))
+    )
+    closeEstimateRequestStep({ inquiry_id: input.inquiry_id })
+    const payment = openPurchaseBillPaymentStep(
+      transform({ billed, input }, ({ billed, input }) => ({
+        bill_id: billed.bill_id,
+        buyer_partner_id: input.producer_partner_id,
+      }))
+    )
+    return new WorkflowResponse({
+      bill_id: billed.bill_id,
+      job_id: billed.job_id,
+      payment_id: payment.payment_id,
+      accepted,
+    })
+  }
+)

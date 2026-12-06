@@ -29,6 +29,7 @@ import partnerRegionLink from "../../../../links/partner-region"
 import designPartnersLink from "../../../../links/design-partners-link"
 import designLineItemLink from "../../../../links/design-line-item-link"
 import { resolveDesignThumbnail } from "../../../../lib/design-thumbnail"
+import { isDesignOutlineUrl, resolveDesignImage } from "../../../../lib/design-outline"
 import partnerStockLocationLink from "../../../../links/partner-stock-location"
 import propagateRegionToPartnersWorkflow from "../../../../workflows/regions/propagate-region-to-partners"
 import { PARTNER_MODULE } from "../../../../modules/partner"
@@ -108,11 +109,19 @@ import { deleteOrphanWorkOrderMirrorsJob } from "./delete-orphan-work-order-mirr
 import { auditDanglingOrderLineLinksJob } from "./audit-dangling-order-line-links-job"
 import { auditMoodboardBackfillJob } from "./audit-moodboard-backfill-job"
 import { patchCartRecoveryCancelledGateJob } from "./patch-cart-recovery-cancelled-gate-job"
+import { patchCartRecoverySkipDesignOrdersJob } from "./patch-cart-recovery-skip-design-orders-job"
+import { designOrderFollowupJob, installDesignOrderFollowupFlowJob } from "./design-order-followup-job"
 import { setDesignOrderCountryJob } from "./set-design-order-country-job"
+import { refreshDesignOrderCartTaxJob } from "./refresh-design-order-cart-tax-job"
+import { addMissingDesignOrderTaxJob } from "./add-missing-design-order-tax-job"
+import { reinstateBalanceFromCreditLineJob } from "./reinstate-balance-from-credit-line-job"
+import { setOrderCountryJob } from "./set-order-country-job"
 import { purgeAbandonedCartsJob } from "./purge-abandoned-carts-job"
 import { cloneAiPlatformRoleJob } from "./clone-ai-platform-role-job"
 import { restoreOrphanStoreJob } from "./restore-orphan-store-job"
 import { backfillPartnerEmailVerifiedJob } from "./backfill-partner-email-verified-job"
+import { sealPartnerPaymentSecretsJob } from "./seal-partner-payment-secrets-job"
+import { backfillPartnerAdminPhoneLoginJob } from "./backfill-partner-admin-phone-login-job"
 import { backfillPartnerHostingProviderJob } from "./backfill-partner-hosting-provider-job"
 import { repointPartnerStorefrontSharedJob } from "./repoint-partner-storefront-shared-job"
 import { enableStripeConnectEurRegionsJob } from "./enable-stripe-connect-eur-regions-job"
@@ -122,7 +131,11 @@ import { importLeadsToCrmJob } from "./import-leads-to-crm-job"
 import { crmEngagementSweepJob } from "./crm-engagement-sweep-job"
 import { backfillRetailPartnerFeesJob } from "./backfill-retail-partner-fees-job"
 import { reverseWorkOrderFeesJob } from "./reverse-work-order-fees-job"
-import { backfillWorkOrdersJob, workOrderParityJob } from "./work-order-jobs"
+import {
+  backfillWorkOrdersJob,
+  reconcileWorkOrderPartnerLinksJob,
+  workOrderParityJob,
+} from "./work-order-jobs"
 import { recomputeEmailEngagementStatusJob } from "./recompute-email-engagement-status-job"
 import { backfillEngagementFromKitJob } from "./backfill-engagement-from-kit-job"
 import { generateNewsletterWinbackTargetsJob } from "./generate-newsletter-winback-targets-job"
@@ -146,6 +159,13 @@ import { recordPaymentLineRunJob } from "./record-payment-line-run-job"
 import { deduplicateTaskTemplateNamesJob } from "./deduplicate-task-template-names-job"
 import { recordManualInventoryCorrectionJob } from "./record-manual-inventory-correction-job"
 import { bankUnstockedRunJob } from "./bank-unstocked-run-job"
+import { closeReceivedInventoryOrdersJob } from "./close-received-inventory-orders-job"
+import {
+  cleanupOrphanedPartnerSalesChannelsJob,
+  markPartnerSalesChannelsJob,
+} from "./partner-sales-channels-job"
+import { refreshOpenRunSizePlanJob } from "./refresh-open-run-size-plan-job"
+import { relinkRolledBackInventoryOrderPartnersJob } from "./relink-rolled-back-inventory-order-partners-job"
 import { collateCustomerOrderRunsJob } from "./collate-customer-order-runs-job"
 import { applyCommittedConsumptionJob } from "./apply-committed-consumption-job"
 import { backfillConsumptionAppliedColumnsJob } from "./backfill-consumption-applied-columns-job"
@@ -162,17 +182,23 @@ import { backfillProductShippingProfilesJob } from "./backfill-product-shipping-
 import { splitPartnerShippingProfileJob } from "./split-partner-shipping-profile-job"
 import { normalizeArtisanProductsJob } from "./normalize-artisan-products-job"
 import { linkArtisanDetailRowsJob } from "./link-artisan-detail-rows-job"
+import { repointDesignProductJob } from "./repoint-design-product-job"
 import { setPlatformTaxIdentityActiveJob } from "./set-platform-tax-identity-active-job"
 import { backfillFulfilledRetailRunsJob } from "./backfill-fulfilled-retail-runs-job"
 import { backfillParentRunProducedQuantityJob } from "./backfill-parent-run-produced-quantity-job"
 import { backfillDesignOrderItemLinksJob } from "./backfill-design-order-item-links-job"
+import { linkDesignBuyersFromOrdersJob } from "./link-design-buyers-from-orders-job"
+import { redactLoginCodeNotificationsJob } from "./redact-login-code-notifications-job"
+import { sendPostDeliveryFeedbackJob } from "./send-post-delivery-feedback-job"
 import { refreshStaleDraftPayoutsJob } from "./refresh-stale-draft-payouts-job"
+import { settleOverstatedPaymentCollectionsJob } from "./settle-overstated-payment-collections-job"
 import {
   sweepAiPlatformsByCategory,
   AI_ROLES,
 } from "../../../../mastra/services/ai-platforms"
 import { SOCIALS_MODULE } from "../../../../modules/socials"
 import { reconcileOrderBalancesJob } from "./reconcile-order-balances-job"
+import { backfillCapabilitySearchJob } from "./backfill-capability-search-job"
 import {
   buildAiPlatformCoverageReport,
   planAiPlatformNormalization,
@@ -6402,7 +6428,7 @@ export const backfillDesignOrderCartThumbnailsJob: MaintenanceJob = {
   id: "backfill-design-order-cart-thumbnails",
   label: "Backfill design-order cart thumbnails",
   description:
-    "Set each design-order CART line item's thumbnail from its design, using the same resolver the partner order list uses (a media file flagged isThumbnail, then metadata.thumbnail, then the first usable media file, then the moodboard's first scene image, skipping formats an <img> cannot decode). Dry-run previews the before/after without persisting; apply writes them back and is idempotent. By default only fills EMPTY thumbnails — set force=true to overwrite. COMPLETED carts are skipped: that cart is an order's paper trail. Scans up to 'limit' links per call (default 500, max 2000).",
+    "Set each design-order CART line item's thumbnail from its design, using the same resolver the partner order list uses (a media file flagged isThumbnail, then metadata.thumbnail, then the first usable media file, then the moodboard's first scene image, skipping formats an <img> cannot decode), and when the design has none of those, its garment outline icon (shirt, trouser, dress…). An outline already on a line is replaced once the design has a real picture. Dry-run previews the before/after without persisting; apply writes them back and is idempotent. By default only fills EMPTY thumbnails — set force=true to overwrite. COMPLETED carts are skipped: that cart is an order's paper trail. Scans up to 'limit' links per call (default 500, max 2000).",
   params: [
     {
       name: "force",
@@ -6452,6 +6478,7 @@ export const backfillDesignOrderCartThumbnailsJob: MaintenanceJob = {
           fields: [
             "id",
             "name",
+            "product_type",
             "thumbnail_url",
             "media_files",
             "moodboard",
@@ -6494,16 +6521,17 @@ export const backfillDesignOrderCartThumbnailsJob: MaintenanceJob = {
         }
 
         const existing = String(lineItem.thumbnail ?? "").trim()
-        if (existing && !force) {
+        // A garment outline is a stand-in, never a choice: it is replaced as
+        // soon as the design has a real picture, force or not.
+        if (existing && !force && !isDesignOutlineUrl(existing)) {
           alreadySet++
           continue
         }
 
-        const resolved = resolveDesignThumbnail(designById[String(link.design_id)])
-        if (!resolved) {
-          noPicture++
-          continue
-        }
+        const design = designById[String(link.design_id)]
+        // No picture of its own → its garment outline, so no line stays blank.
+        if (!resolveDesignThumbnail(design)) noPicture++
+        const resolved = resolveDesignImage(design)
         if (resolved === existing) {
           alreadySet++
           continue
@@ -6533,7 +6561,7 @@ export const backfillDesignOrderCartThumbnailsJob: MaintenanceJob = {
       summary:
         `${dry_run ? "Would set" : "Set"} ${changes.length} cart line thumbnail(s) ` +
         `across ${scanned} design line(s) scanned; ${alreadySet} already correct; ` +
-        `${noPicture} design(s) have no picture; ${skippedCompleted} skipped as completed` +
+        `${noPicture} use a garment outline (no picture yet); ${skippedCompleted} skipped as completed` +
         (errors.length ? `; ${errors.length} error(s)` : "") + ".",
       changes,
       ...(errors.length ? { errors } : {}),
@@ -6546,6 +6574,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   propagateRegionsToAllPartnersJob,
   backfillPartnerStockLocationsJob,
   reconcileOrderBalancesJob,
+  settleOverstatedPaymentCollectionsJob,
   cancelInactiveProductionRunsJob,
   warnExpiringProductionRunsJob,
   remirrorCancelledRunStatusJob,
@@ -6571,6 +6600,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   reverseWorkOrderFeesJob,
   backfillWorkOrdersJob,
   workOrderParityJob,
+  reconcileWorkOrderPartnerLinksJob,
   backfillRetailPartnerFeesJob,
   backfillStatsPanelWindowJob,
   backfillOrderPersonsJob,
@@ -6609,6 +6639,8 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   deleteOrphanStoreJob,
   restoreOrphanStoreJob,
   backfillPartnerEmailVerifiedJob,
+  sealPartnerPaymentSecretsJob,
+  backfillPartnerAdminPhoneLoginJob,
   backfillPartnerHostingProviderJob,
   repointPartnerStorefrontSharedJob,
   enableStripeConnectEurRegionsJob,
@@ -6636,6 +6668,11 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   recordPaymentLineRunJob,
   recordManualInventoryCorrectionJob,
   bankUnstockedRunJob,
+  closeReceivedInventoryOrdersJob,
+  markPartnerSalesChannelsJob,
+  cleanupOrphanedPartnerSalesChannelsJob,
+  refreshOpenRunSizePlanJob,
+  relinkRolledBackInventoryOrderPartnersJob,
   collateCustomerOrderRunsJob,
   applyCommittedConsumptionJob,
   backfillConsumptionAppliedColumnsJob,
@@ -6649,10 +6686,14 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   splitPartnerShippingProfileJob,
   normalizeArtisanProductsJob,
   linkArtisanDetailRowsJob,
+  repointDesignProductJob,
   setPlatformTaxIdentityActiveJob,
   backfillFulfilledRetailRunsJob,
   backfillParentRunProducedQuantityJob,
   backfillDesignOrderItemLinksJob,
+  linkDesignBuyersFromOrdersJob,
+  redactLoginCodeNotificationsJob,
+  sendPostDeliveryFeedbackJob,
   seedInvestorPanelsJob,
   seedPlatformStatsPanelJob,
   seedGoodsTransferTaskTemplateJob,
@@ -6661,9 +6702,17 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   auditDanglingOrderLineLinksJob,
   auditMoodboardBackfillJob,
   patchCartRecoveryCancelledGateJob,
+  patchCartRecoverySkipDesignOrdersJob,
+  designOrderFollowupJob,
+  installDesignOrderFollowupFlowJob,
   setDesignOrderCountryJob,
+  refreshDesignOrderCartTaxJob,
+  addMissingDesignOrderTaxJob,
+  reinstateBalanceFromCreditLineJob,
+  setOrderCountryJob,
   purgeAbandonedCartsJob,
   cloneAiPlatformRoleJob,
+  backfillCapabilitySearchJob,
 ]
 
 export const getMaintenanceJob = (id: string): MaintenanceJob | undefined =>

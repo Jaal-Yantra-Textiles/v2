@@ -26,6 +26,7 @@ import { DesignProductionSection } from "./components/design-production-section"
 import { DesignOwnerActionsSection } from "./components/design-owner-actions-section"
 import { DesignInventoryBomSection } from "./components/design-inventory-bom-section"
 import { DesignCostSection } from "./components/design-cost-section"
+import { DesignEstimatesSection } from "./components/design-estimates-section"
 
 type MarkLinkAttrs = { href?: string; target?: string }
 type Mark = {
@@ -447,6 +448,8 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
             for partners merely assigned to the design, whose cost fetch would
             403 anyway (#920). */}
         {design && design.is_owner && <DesignCostSection design={design} />}
+        {/* #2753 S2c — ask makers to price it; compare their firm estimates. */}
+        {design && design.is_owner && <DesignEstimatesSection design={design} />}
 
         {/* Start production now lives in the owner command header above
             (DesignOwnerActionsSection); the run list follows. */}

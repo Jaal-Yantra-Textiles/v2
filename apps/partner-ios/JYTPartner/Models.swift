@@ -63,6 +63,10 @@ struct PartnerOrder: Codable, Identifiable, Hashable {
   var production_runs: [ProductionRunRef]?
   /// Work status (assigned → … → completed) off the sidecar column.
   var unified_order_status: UnifiedOrderStatus?
+  /// How the order was built — "collated" = a bundle of designs (#2500).
+  var unified_order_kind: UnifiedOrderKind?
+  /// Read only for the pre-sidecar collated flag (see `isCollated`).
+  var metadata: OrderMetadata?
 
   var workStatus: WorkStatus? {
     unified_order_status?.partner_status.flatMap(WorkStatus.init(rawValue:))
@@ -84,6 +88,8 @@ struct PartnerOrderItem: Codable, Hashable, Identifiable {
   var thumbnail: String?
   var quantity: Int
   var total: Double
+  /// On a bundle's lines: the design and run the line belongs to.
+  var metadata: OrderLineMetadata?
 }
 
 struct PartnerOrderListResponse: Codable {
@@ -121,6 +127,13 @@ enum PartnerError: LocalizedError {
   case invalidResponse
   case decoding(String)
   case http(status: Int, message: String)
+  /// The email login refused the credentials. Only the login call maps a
+  /// 401 to this — on a data screen a 401 means the session, not a password.
+  case invalidCredentials
+  /// The token was refused and could not be refreshed; AuthStore signs out.
+  case sessionExpired
+
+  static let sessionExpiredMessage = "Your session expired, please sign in again."
 
   var errorDescription: String? {
     switch self {
@@ -128,11 +141,21 @@ enum PartnerError: LocalizedError {
       return "The server sent an unexpected response."
     case .decoding(let detail):
       return "The server sent an unexpected response (\(detail))."
+    case .invalidCredentials:
+      return "Invalid email or password."
+    case .sessionExpired:
+      return Self.sessionExpiredMessage
     case .http(let status, let message):
-      if status == 401 {
-        return "Invalid email or password."
-      }
       return message.isEmpty ? "Request failed (HTTP \(status))." : message
+    }
+  }
+
+  /// A 401 — the server refused who we are (not a validation error).
+  var isUnauthorized: Bool {
+    switch self {
+    case .sessionExpired: return true
+    case .http(let status, _): return status == 401
+    default: return false
     }
   }
 }

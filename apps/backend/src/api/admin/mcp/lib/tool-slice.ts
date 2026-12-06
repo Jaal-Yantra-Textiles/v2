@@ -53,6 +53,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   ["/admin/ops", "observability"],
   ["/admin/orders", "orders"],
   ["/admin/order-edits", "orders"],
+  // #2532 — an order's GST tax invoices (send / pdf by invoice id).
+  ["/admin/tax-invoices", "orders"],
   // B2B quotes (#1439). Pre-order rather than post-purchase, but this is the
   // sales slice — a quote is what becomes the cart, and the same conversation
   // covers both.
@@ -102,6 +104,7 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   ["/admin/partners", "partners"],
   ["/admin/designs", "designs"],
   ["/admin/design-work-orders", "designs"],
+  ["/admin/design-preview-links", "designs"],
   ["/admin/production-run-policy", "production"],
   ["/admin/production-runs", "production"],
   // Task templates ARE the dispatch vocabulary — every run tool that takes
@@ -116,6 +119,13 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   ["/admin/energy-rates", "production"],
   ["/admin/inventory-items", "inventory"],
   ["/admin/inventory-orders", "inventory"],
+  // #2732 S1c-b — a producer's purchase bill (credits, refunds).
+  ["/admin/purchase-bills", "inventory"],
+  // #2753 QC — makers' estimate jobs: billed like purchases, made like runs.
+  ["/admin/estimate-jobs", "production"],
+  // The Inbox (#2377): a supplier's order email is turned into an inventory
+  // order, so its tools ride the inventory slice.
+  ["/admin/inbound-emails", "inventory"],
   /**
    * Moving material we already own between two locations (#2144). Inventory,
    * not production: nothing is being made, and the ask that reaches these tools
@@ -181,6 +191,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
    * the exact failure `tool-slice.unit.spec.ts` names, and it caught these two.
    */
   ["/admin/messages", "partners"],
+  /** #2596 — who can make what, across partners: a partner ask. */
+  ["/admin/capabilities", "partners"],
   // The conversation surface itself — `request_partner_photos` lives here.
   // Without an entry it classifies as undefined and loads in NO slice, which
   // `tool-slice.unit.spec.ts` fails on by design; it caught exactly this for
@@ -221,6 +233,11 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
    * weaver to the partner" — not `customers`, which is the storefront buyer.
    */
   ["/admin/people", "partners"],
+  // `create_person` / `add_person_types` / `list_person_types` (#2480): the
+  // same directory under its other two route prefixes — "add these tailors
+  // under Sharlho" is a partner ask.
+  ["/admin/persons", "partners"],
+  ["/admin/persontypes", "partners"],
   /**
    * The entity graph (#2111 S2) — one entity's neighbours and, more to the
    * point, the edges the model EXPECTS and that are missing.
@@ -236,6 +253,12 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
    * that enforces this is the reason the gap was caught rather than shipped.
    */
   ["/admin/graph", "observability"],
+  /*
+   * #2625 S3 — the Pending work notes. CORE, not one domain: "work on N-12"
+   * can be about anything, and the session must be able to read the note
+   * before it knows which slice the work belongs to.
+   */
+  ["/admin/work-notes", "core"],
 ]
 
 /** Classify one tool by the route it wraps. */
@@ -346,6 +369,8 @@ const DOMAIN_KEYWORDS: Record<Exclude<AdminToolDomain, "core">, string[]> = {
     "material group", "material groups", "swatch", "swatches", "trim", "trims",
     "bolt", "bolts", "roll", "rolls", "composition", "gsm", "yardage",
     "meterage", "delivery note", "packing list", "unit cost", "moq",
+    // The Inbox (#2377): "turn this email into an order".
+    "inbox", "inbound email", "order email", "order confirmation",
   ],
   money: [
     "payment", "payments", "payout", "payouts", "invoice", "invoices",

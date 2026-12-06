@@ -7,6 +7,10 @@
 import { MedusaRequest, MedusaResponse, refetchEntity } from "@medusajs/framework";
 import { MedusaError } from "@medusajs/framework/utils";
 import { updateTaskWorkflow } from "../../../../../../workflows/tasks/update-task";
+import {
+    setTaskProductionRun,
+    withProductionRun,
+} from "../../../../../../workflows/production-runs/lib/run-partner-tasks";
 import { AdminUpdatePartnerTaskReq } from "../validators";
 
 async function getPartnerTask(req: MedusaRequest) {
@@ -39,7 +43,8 @@ async function getPartnerTask(req: MedusaRequest) {
  */
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     const task = await getPartnerTask(req);
-    return res.json({ task });
+    const [withRun] = await withProductionRun(req.scope, [task as any]);
+    return res.json({ task: withRun });
 };
 
 /**
@@ -51,10 +56,27 @@ export const PATCH = async (
     req: MedusaRequest<AdminUpdatePartnerTaskReq>,
     res: MedusaResponse
 ) => {
-    const { taskId } = req.params;
-    await getPartnerTask(req);
+    const { id: partnerId, taskId } = req.params;
+    const current = await getPartnerTask(req);
 
     const body = req.validatedBody;
+
+    // An admin marking a task done must stamp completed_at the way the partner's
+    // finish workflow does — otherwise the task reads completed with no date.
+    // Stamping only when it is unset keeps the original date on a re-save, and
+    // also lets a re-save backfill a task completed before this existed.
+    const completedAt =
+        body.status === "completed" && !(current as any).completed_at
+            ? new Date()
+            : undefined;
+    if (body.production_run_id !== undefined) {
+        await setTaskProductionRun(req.scope, {
+            task_id: taskId,
+            partner_id: partnerId,
+            production_run_id: body.production_run_id,
+        });
+    }
+
     const { result } = await updateTaskWorkflow(req.scope).run({
         input: {
             id: taskId,
@@ -62,6 +84,7 @@ export const PATCH = async (
                 title: body.title,
                 description: body.description,
                 status: body.status,
+                completed_at: completedAt,
                 priority: body.priority,
                 start_date: body.start_date
                     ? (typeof body.start_date === "string" ? new Date(body.start_date) : body.start_date)
@@ -79,5 +102,6 @@ export const PATCH = async (
     });
 
     const task = Array.isArray(result) ? result[0] : result;
-    return res.json({ task });
+    const [withRun] = await withProductionRun(req.scope, [task as any]);
+    return res.json({ task: withRun });
 };

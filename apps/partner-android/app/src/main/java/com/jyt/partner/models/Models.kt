@@ -2,6 +2,8 @@ package com.jyt.partner.models
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -41,6 +43,11 @@ data class UnifiedOrderStatus(
     @SerialName("partner_status") val partnerStatus: String? = null,
 )
 
+/** The typed order-kind sidecar: "collated" (one order, many designs — a
+ *  bundle) or "per_run". Served by both the list and detail routes. */
+@Serializable
+data class UnifiedOrderKind(val kind: String? = null)
+
 @Serializable
 data class PartnerOrder(
     val id: String,
@@ -59,9 +66,28 @@ data class PartnerOrder(
     /** Run refs attached by the detail read — the matching production runs. */
     @SerialName("production_runs") val productionRuns: List<ProductionRunRef>? = null,
     @SerialName("unified_order_status") val unifiedOrderStatus: UnifiedOrderStatus? = null,
+    @SerialName("unified_order_kind") val unifiedOrderKind: UnifiedOrderKind? = null,
+    /** Kept raw — read only for the pre-sidecar `collated_design_order` flag. */
+    val metadata: JsonObject? = null,
 ) {
     val workStatus: WorkStatus?
         get() = WorkStatus.from(unifiedOrderStatus?.partnerStatus)
+
+    /**
+     * A bundle: one collated work order carrying many designs (the web's
+     * isCollatedOrder). An ABSENT kind means "nobody said" — orders from
+     * before the sidecar — so it falls back to the metadata flag; only an
+     * explicit "per_run" may mean per-run, or a bundle would render as its
+     * first design alone.
+     */
+    val isCollated: Boolean
+        get() = when (unifiedOrderKind?.kind) {
+            "collated" -> true
+            "per_run" -> false
+            // Boolean true only, like the web's `=== true` — not the string "true".
+            else -> (metadata?.get("collated_design_order") as? JsonPrimitive)
+                ?.let { !it.isString && it.content == "true" } == true
+        }
 }
 
 @Serializable
@@ -75,7 +101,20 @@ data class PartnerOrderItem(
     val thumbnail: String? = null,
     val quantity: Int = 0,
     val total: Double = 0.0,
+    /** The work-order line's design — a typed column on the detail read.
+     *  (`metadata.design_id` is only a compatibility echo; don't read it.) */
+    @SerialName("design_id") val designId: String? = null,
 )
+
+/**
+ * The design an order is for. The order DETAIL read carries no `designs` list
+ * (only list rows do), so: the line's typed `design_id`, then a production
+ * run's `design_id`, then the list-row summary.
+ */
+fun PartnerOrder.resolveDesignId(runs: List<com.jyt.partner.models.ProductionRun>): String? =
+    items.orEmpty().firstNotNullOfOrNull { it.designId }
+        ?: runs.firstNotNullOfOrNull { it.designId }
+        ?: designs?.firstOrNull()?.id
 
 @Serializable
 data class PartnerOrderListResponse(
@@ -92,6 +131,10 @@ data class PartnerOrderDetailResponse(val order: PartnerOrder)
 data class PartnerMe(
     val admin: Admin? = null,
     @SerialName("partner_id") val partnerId: String? = null,
+    /** The partner's persona ("seller" | "manufacturer" | "individual" |
+     *  "designer") — drives which tabs the app shows, the same field the
+     *  partner-ui's resolveWorkspaceType routes on. */
+    @SerialName("workspace_type") val workspaceType: String? = null,
 ) {
     @Serializable
     data class Admin(
@@ -116,9 +159,14 @@ data class PartnerMe(
 sealed class PartnerException(message: String) : Exception(message) {
     object InvalidResponse : PartnerException("The server sent an unexpected response.")
     class Decoding(detail: String) : PartnerException("The server sent an unexpected response ($detail).")
-    class Http(val status: Int, message: String) : PartnerException(
+    /** [serverMessage] is the backend's own text, kept for callers that
+     *  need more than the generic 401 wording (phone login: locked vs wrong PIN). */
+    /** A 401 the token refresh could not recover from — the session is over
+     *  and the app signs out (PartnerApi.sessionExpired fires alongside). */
+    object SessionExpired : PartnerException("Your session expired, please sign in again.")
+    class Http(val status: Int, val serverMessage: String) : PartnerException(
         if (status == 401) "Invalid email or password."
-        else message.ifEmpty { "Request failed (HTTP $status)." }
+        else serverMessage.ifEmpty { "Something went wrong (error $status). Please try again." }
     )
 }
 

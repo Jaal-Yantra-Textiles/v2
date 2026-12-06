@@ -1,5 +1,5 @@
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import type { MedusaContainer } from "@medusajs/framework/types"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import type { IEventBusModuleService, MedusaContainer } from "@medusajs/framework/types"
 
 import { createProductionRunWorkflow } from "../production-runs/create-production-run"
 import { sendProductionRunToProductionWorkflow } from "../production-runs/send-production-run-to-production"
@@ -10,6 +10,13 @@ import {
 } from "../production-runs/dual-write-unified-run-order"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import type ProductionRunService from "../../modules/production_runs/service"
+import type { OutputLine } from "../production-runs/lib/run-output"
+import {
+  planDesignSizeSplit,
+  type DesignSizeFacts,
+  type PlannedSizeSplit,
+  type SizeSplitLine,
+} from "./lib/bundle-size-split"
 
 /**
  * #1263 — the template selection for ONE design.
@@ -25,6 +32,11 @@ export type ProduceDesignSelection = {
   design_id: string
   template_ids?: string[]
   quantity?: number
+  /**
+   * #2500 — the sender's own split per size (and colour). Wins over the
+   * default split; the quantity is its total. See `planDesignSizeSplit`.
+   */
+  planned_output?: OutputLine[] | null
 }
 
 export type ProduceDesignReport = {
@@ -40,6 +52,12 @@ export type ProduceDesignReport = {
   quantity?: number
   /** Why this design was not dispatched, when it was not. */
   reason?: string
+  /** #2500 — pieces per size this design's run makes (null = not sized). */
+  size_split?: SizeSplitLine[] | null
+  /** #2500 — the split stored on the run as its plan, when one is. */
+  planned_output?: OutputLine[] | null
+  /** #2500 — sizes a garment design must state before it can go. */
+  missing_sizes?: string[]
 }
 
 /**
@@ -78,12 +96,12 @@ export async function produceDesignsAsWorkOrder(
     /**
      * Where these runs' lines land (#1597).
      *
-     * - `"partner-open"` (**default**) — append to the partner's most recent
-     *   open collated work-order when there is one, so a partner sent four
-     *   designs across a week gets ONE order rather than four. Falls back to
-     *   minting a fresh order when there is nothing open to join.
-     * - `"new"` — always mint a fresh order. The behaviour before this option
-     *   existed; keep it for a batch that must be billed on its own.
+     * - `"new"` (**default**, since 2026-10-14) — mint a fresh order for this
+     *   batch. A new job is a new order: Sharlho's customer jacket for Dovra
+     *   landed as a third line on a 9-day-old stock order (#128), under that
+     *   order's old number and date, so it read as part of the old batch.
+     * - `"partner-open"` — opt in to appending to the partner's most recent
+     *   open work-order (#1597) when there is one; falls back to minting.
      */
     collate?: "partner-open" | "new"
     /** Override the collation window. See WORK_ORDER_COLLATION_WINDOW_DAYS. */
@@ -144,8 +162,35 @@ export async function produceDesignsAsWorkOrder(
         design_id: String(designId),
         template_ids: [...new Set(templateIds)],
         quantity: selection?.quantity ?? 1,
+        planned_output: selection?.planned_output ?? null,
+        split: null as PlannedSizeSplit | null,
       }
     })
+
+  // #2500 — pieces per size, per design, decided before anything is created
+  // so the preview shows exactly what the real send does.
+  const facts = await loadDesignSizeFacts(
+    container,
+    plan.map((r) => r.design_id)
+  )
+  for (const row of plan) {
+    const f = facts.get(row.design_id)
+    // An unknown design gets no split here; run creation reports it missing.
+    if (!f) continue
+    row.split = planDesignSizeSplit(f, {
+      quantity: row.planned_output ? (selectionsById.get(row.design_id)?.quantity ?? null) : row.quantity,
+      planned_output: row.planned_output,
+    })
+    if (row.split.ok) row.quantity = row.split.quantity
+  }
+  const sizeFields = (row: (typeof plan)[number]) =>
+    row.split?.ok
+      ? {
+          size_split: row.split.size_split,
+          planned_output: row.split.planned_output,        }
+      : row.split && !row.split.ok && row.split.missing_sizes
+        ? { missing_sizes: row.split.missing_sizes }
+        : {}
 
   // A dry run answers "which design gets which templates" — the question the
   // operator actually needs answered before messaging a partner.
@@ -156,9 +201,13 @@ export async function produceDesignsAsWorkOrder(
       template_ids: row.template_ids,
       dispatched: false,
       quantity: row.quantity,
-      reason: row.template_ids.length
-        ? "dry run — nothing was created"
-        : "no templates selected for this design",
+      ...sizeFields(row),
+      reason:
+        row.split && !row.split.ok
+          ? row.split.reason
+          : row.template_ids.length
+            ? "dry run — nothing was created"
+            : "no templates selected for this design",
     }))
 
     /**
@@ -171,7 +220,7 @@ export async function produceDesignsAsWorkOrder(
      * as "a new order" and is wrong exactly when collation is doing its job.
      */
     let plannedWorkOrderId: string | null = null
-    if ((options?.collate ?? "partner-open") === "partner-open") {
+    if ((options?.collate ?? "new") === "partner-open") {
       const open = await findOpenPartnerWorkOrder(container, partnerId, {
         withinDays: options?.collateWithinDays,
       })
@@ -193,11 +242,28 @@ export async function produceDesignsAsWorkOrder(
 
   for (const row of plan) {
     const designId = row.design_id
+    // #2500 — a garment with no sizes, or a split that does not add up, is
+    // refused here; the rest of the batch still goes.
+    if (row.split && !row.split.ok) {
+      reports.push({
+        design_id: designId,
+        run_id: null,
+        template_ids: row.template_ids,
+        quantity: row.quantity,
+        dispatched: false,
+        reason: row.split.reason,
+        ...sizeFields(row),
+      })
+      continue
+    }
     try {
       const { result } = await createProductionRunWorkflow(container).run({
         input: {
           design_id: designId,
           quantity: row.quantity,
+          ...(row.split?.ok && row.split.planned_output
+            ? { planned_output: row.split.planned_output }
+            : {}),
           partner_id: partnerId,
           // #1263 — a run being dispatched is born `approved`, because
           // dispatch REFUSES anything else ("must be approved before
@@ -255,7 +321,12 @@ export async function produceDesignsAsWorkOrder(
           input: {
             production_run_id: run.id,
             template_ids: row.template_ids,
-          } as any,
+            // The batch is collated below, once every run is dispatched —
+            // dispatch must not mint each run an order of its own first.
+            defer_work_order: true,
+            // #2500 — the partner hears about the batch ONCE, below.
+            in_bundle: true,
+          },
         })
         reports.push({
           design_id: designId,
@@ -263,6 +334,7 @@ export async function produceDesignsAsWorkOrder(
           template_ids: row.template_ids,
           quantity: row.quantity,
           dispatched: true,
+          ...sizeFields(row),
         })
       } catch (e: any) {
         logger.warn(
@@ -314,7 +386,8 @@ export async function produceDesignsAsWorkOrder(
   )
 
   /**
-   * #1597 — collate into the partner's open work-order by DEFAULT.
+   * #1597 — collate into the partner's open work-order, when ASKED to.
+   * (It was the default until 2026-10-14; see the `collate` option.)
    *
    * The habitual path is one design at a time, so a partner sent four designs
    * across a week ended up with four orders for what is operationally one batch
@@ -327,7 +400,7 @@ export async function produceDesignsAsWorkOrder(
    * order is the only outcome that leaves them visible — an exception here
    * would strand dispatched work with no line on any order.
    */
-  const collate = options?.collate ?? "partner-open"
+  const collate = options?.collate ?? "new"
   let projection: Awaited<ReturnType<typeof collateRunsIntoWorkOrder>> | null =
     null
   let joined = false
@@ -366,6 +439,12 @@ export async function produceDesignsAsWorkOrder(
     )
   }
 
+  await announceBundle(container, {
+    partnerId,
+    workOrderId,
+    dispatched: reports.filter((r) => r.dispatched && r.run_id),
+  })
+
   return {
     created: runIds.length,
     run_ids: runIds,
@@ -376,6 +455,80 @@ export async function produceDesignsAsWorkOrder(
     not_dispatched: notDispatched,
     work_order_joined: joined,
     work_order_problem: workOrderProblem,
+  }
+}
+
+/** #2500 — the size and colour facts each design's split is planned from. */
+const loadDesignSizeFacts = async (
+  container: MedusaContainer,
+  designIds: string[]
+): Promise<Map<string, DesignSizeFacts>> => {
+  const out = new Map<string, DesignSizeFacts>()
+  const ids = [...new Set(designIds.filter(Boolean))]
+  if (!ids.length) return out
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "designs",
+    fields: ["id", "product_type", "size_sets.size_label", "colors.name"],
+    filters: { id: ids },
+  })
+  const labels = (rows: any[] | null | undefined, key: string) => {
+    const seen = new Set<string>()
+    for (const r of rows ?? []) {
+      const v = String(r?.[key] ?? "").trim()
+      if (v) seen.add(v)
+    }
+    return [...seen]
+  }
+  for (const d of (data ?? []) as any[]) {
+    out.set(String(d.id), {
+      size_labels: labels(d.size_sets, "size_label"),
+      colors: labels(d.colors, "name"),
+      product_type: d.product_type ?? null,
+    })
+  }
+  return out
+}
+
+/**
+ * #2500 — one event for the whole batch. Its WhatsApp subscriber sends ONE
+ * message listing every design, and falls back to the per-design template for
+ * each run when that cannot go out, including when no work order was made.
+ *
+ * Only DISPATCHED runs are announced: an undispatched one has no tasks, so
+ * there is nothing for the partner to accept (it was never announced before
+ * either).
+ */
+const announceBundle = async (
+  container: MedusaContainer,
+  input: {
+    partnerId: string
+    workOrderId: string | null
+    dispatched: ProduceDesignReport[]
+  }
+) => {
+  if (!input.dispatched.length) {
+    return
+  }
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  try {
+    const eventBus = container.resolve(Modules.EVENT_BUS) as IEventBusModuleService
+    await eventBus.emit({
+      name: "work_order.sent_to_partner",
+      data: {
+        work_order_id: input.workOrderId,
+        partner_id: input.partnerId,
+        production_run_ids: input.dispatched.map((r) => r.run_id as string),
+        design_ids_by_run: Object.fromEntries(
+          input.dispatched.map((r) => [r.run_id as string, r.design_id])
+        ),
+      },
+    })
+  } catch (e: any) {
+    // The work WAS sent; only the courtesy message is lost. Say so loudly.
+    logger.error(
+      `[produce-designs-as-work-order] could not announce ${input.dispatched.length} dispatched run(s) to partner ${input.partnerId}: ${e?.message}`
+    )
   }
 }
 

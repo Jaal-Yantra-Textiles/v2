@@ -21,6 +21,8 @@ import {
   initialSpecChoices,
   leadTimePhrase,
   needsSecondStep,
+  offeredChoices,
+  specForVariant,
   summariseChoices,
   type SpecChoiceState,
   unansweredRequired,
@@ -30,6 +32,7 @@ import {
   type StoreProductSpec,
 } from "@lib/data/product-spec"
 import { useRouter } from "next/navigation"
+import { hasProductPhotos } from "@lib/util/product-photos"
 
 type ProductActionsProps = {
   product: HttpTypes.StoreProduct
@@ -53,7 +56,7 @@ const optionsAsKeymap = (
 export default function ProductActions({
   product,
   disabled,
-  spec = null,
+  spec: fullSpec = null,
 }: ProductActionsProps) {
   const router = useRouter()
   const pathname = usePathname()
@@ -62,6 +65,21 @@ export default function ProductActions({
   const [options, setOptions] = useState<Record<string, string | undefined>>({})
   const [isAdding, setIsAdding] = useState(false)
   const countryCode = useParams().countryCode as string
+
+  // #2456 — the spec as it applies to the chosen variant: a choice scoped to
+  // other variants (logo embroidery on the apron, not the kids' size) is not
+  // offered, not required and not sent.
+  const chosenVariantId = useMemo(
+    () =>
+      product.variants?.find((v) =>
+        isEqual(optionsAsKeymap(v.options), options)
+      )?.id,
+    [product.variants, options]
+  )
+  const spec = useMemo(
+    () => specForVariant(fullSpec, chosenVariantId),
+    [fullSpec, chosenVariantId]
+  )
 
   // #1365 — made-to-order selection lives HERE, beside the variant options,
   // because one button now decides between an ordinary purchase and a woven-to
@@ -169,13 +187,18 @@ export default function ProductActions({
     return false
   }, [selectedVariant])
 
+  // A product with no photos is not for sale yet: nobody should pay for a
+  // piece they cannot see. Read from the product itself, so the button comes
+  // back on its own as soon as a photo is uploaded.
+  const photosReady = hasProductPhotos(product)
+
   const actionsRef = useRef<HTMLDivElement>(null)
 
   const inView = useIntersection(actionsRef, "0px")
 
   // add the selected variant to the cart
   const handleAddToCart = async () => {
-    if (!selectedVariant?.id) return null
+    if (!selectedVariant?.id || !photosReady) return null
 
     setIsAdding(true)
     setSpecError(null)
@@ -204,7 +227,7 @@ export default function ProductActions({
           quantity: 1,
           color: specChoices.color,
           note: specChoices.note,
-          options: specChoices.options,
+          options: offeredChoices(spec, specChoices.options),
           countryCode,
         })
       } else {
@@ -294,6 +317,7 @@ export default function ProductActions({
             <Button
               onClick={handleAddToCart}
               disabled={
+                !photosReady ||
                 !inStock ||
                 !selectedVariant ||
                 !!disabled ||
@@ -307,7 +331,9 @@ export default function ProductActions({
               isLoading={isAdding}
               data-testid="add-product-button"
             >
-              {!selectedVariant && !(product.options || []).every((opt) => options[opt.id])
+              {!photosReady
+                ? "Photos coming soon"
+                : !selectedVariant && !(product.options || []).every((opt) => options[opt.id])
                 ? "Select variant"
                 : !inStock || !isValidVariant
                   ? "Out of stock"
@@ -359,6 +385,7 @@ export default function ProductActions({
           options={options}
           updateOptions={setOptionValue}
           inStock={inStock}
+          photosReady={photosReady}
           handleAddToCart={handleAddToCart}
           isAdding={isAdding}
           show={!inView}

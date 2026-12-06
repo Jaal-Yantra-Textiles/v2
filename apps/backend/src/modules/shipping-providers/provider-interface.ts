@@ -118,6 +118,11 @@ export type CreateShipmentInput = {
   /** Order sub-total (major units). Shiprocket requires it; also the COD amount. */
   sub_total?: number
   /**
+   * GST e-way bill number (12 digits) for a domestic parcel worth more than
+   * ₹50,000. DTDC sends it as `eway_bill`, Delhivery as `ewbn`.
+   */
+  eway_bill?: string
+  /**
    * ISO-4217 currency of the order amounts (#1111). Required by Shiprocket's
    * international create flow — the declared value / line prices are read in THIS
    * currency (not forced to INR). Ignored on domestic shipments. Shiprocket
@@ -198,6 +203,12 @@ export type RateOption = {
   currency_code: string
   estimated_days?: number
   cod_charges?: number
+  /**
+   * The courier accepts cash on delivery on this lane. Only set when the
+   * carrier says so per courier (Shiprocket domestic `cod: 1|0`); absent means
+   * unknown, never "no".
+   */
+  cod_available?: boolean
   is_recommended?: boolean
 }
 

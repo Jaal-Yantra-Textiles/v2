@@ -16,6 +16,10 @@ struct PartnerDesignRow: Codable, Identifiable, Hashable {
   var name: String?
   var status: String?
   var thumbnail_url: String?
+  /// The list spreads the design row, so its media come along — the
+  /// fallback picture when no thumbnail_url is set. Lenient: one malformed
+  /// entry on one design must not fail the whole list.
+  var media_files: LenientArray<MediaFile>?
   var created_at: Date?
   var updated_at: Date?
   var partner_info: PartnerInfo?
@@ -23,6 +27,13 @@ struct PartnerDesignRow: Codable, Identifiable, Hashable {
   var partner_engagement: String?
   var has_partner_run: Bool?
   var partner_run_count: Int?
+
+  /// thumbnail_url, else the flagged media thumbnail, else the first media file.
+  var displayThumbnail: String? {
+    if let url = thumbnail_url, !url.isEmpty { return url }
+    let files = media_files?.items ?? []
+    return (files.first { $0.isThumbnail == true } ?? files.first)?.url
+  }
 }
 
 struct PartnerDesignListResponse: Codable {
@@ -74,6 +85,89 @@ struct MoodboardScene: Codable, Hashable {
             let data = files[key]?.dataURL else { return nil }
       return (key, data)
     }
+  }
+}
+
+/// One board from `GET /partners/designs/:id/moodboards` (#2017). Boards are
+/// rows now; the old single `design.moodboard` blob is only a fallback the
+/// server folds in (`is_legacy`). Mirrors the Android `MoodboardBoard`.
+/// Decodes leniently: an odd scene becomes nil instead of failing the read.
+struct MoodboardBoard: Codable, Identifiable, Hashable {
+  let id: String
+  var owner_type: String?
+  var title: String?
+  var scene: MoodboardScene?
+  var is_own: Bool = false
+  var is_legacy: Bool = false
+
+  private enum Keys: String, CodingKey { case id, owner_type, title, scene, is_own, is_legacy }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: Keys.self)
+    id = try c.decode(String.self, forKey: .id)
+    owner_type = try? c.decodeIfPresent(String.self, forKey: .owner_type)
+    title = try? c.decodeIfPresent(String.self, forKey: .title)
+    scene = (try? c.decodeIfPresent(MoodboardScene.self, forKey: .scene)) ?? nil
+    is_own = ((try? c.decodeIfPresent(Bool.self, forKey: .is_own)) ?? nil) ?? false
+    is_legacy = ((try? c.decodeIfPresent(Bool.self, forKey: .is_legacy)) ?? nil) ?? false
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: Keys.self)
+    try c.encode(id, forKey: .id)
+    try c.encodeIfPresent(owner_type, forKey: .owner_type)
+    try c.encodeIfPresent(title, forKey: .title)
+    try c.encodeIfPresent(scene, forKey: .scene)
+    try c.encode(is_own, forKey: .is_own)
+    try c.encode(is_legacy, forKey: .is_legacy)
+  }
+}
+
+/// `own` is this partner's board; `others` are everyone else's (the admin's
+/// core board among them), read-only.
+struct MoodboardBoardsResponse: Codable, Hashable {
+  var own: MoodboardBoard?
+  var others: [MoodboardBoard] = []
+
+  private enum Keys: String, CodingKey { case own, others }
+
+  init(own: MoodboardBoard? = nil, others: [MoodboardBoard] = []) {
+    self.own = own
+    self.others = others
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: Keys.self)
+    own = (try? c.decodeIfPresent(MoodboardBoard.self, forKey: .own)) ?? nil
+    others = ((try? c.decodeIfPresent([MoodboardBoard].self, forKey: .others)) ?? nil) ?? []
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var c = encoder.container(keyedBy: Keys.self)
+    try c.encodeIfPresent(own, forKey: .own)
+    try c.encode(others, forKey: .others)
+  }
+
+  /// Every image across the boards, own first, each picture once. Falls back
+  /// to the design's legacy blob when the boards call failed or holds no
+  /// images, so a design that was never migrated still shows its board.
+  /// Same rule as Android's `MoodboardBoardsResponse.images`.
+  static func images(_ boards: MoodboardBoardsResponse?, legacy: MoodboardScene?) -> [String] {
+    var fromBoards: [String] = []
+    if let boards {
+      let all = (boards.own.map { [$0] } ?? []) + boards.others
+      for board in all {
+        for item in board.scene?.imageDataURLs ?? [] where !fromBoards.contains(item.data) {
+          fromBoards.append(item.data)
+        }
+      }
+    }
+    if !fromBoards.isEmpty { return fromBoards }
+    var fromLegacy: [String] = []
+    for item in legacy?.imageDataURLs ?? [] where !fromLegacy.contains(item.data) {
+      fromLegacy.append(item.data)
+    }
+    return fromLegacy
   }
 }
 
@@ -161,7 +255,15 @@ struct ProductionRun: Codable, Identifiable, Hashable {
   var status: String?
   var run_type: String?
   var role: String?
-  var quantity: Int?
+  /// The ORDERED quantity — a float column on the backend, and the payout
+  /// multiplier for a per-piece cost. Show it with `quantityText`.
+  var quantity: Double?
+  var produced_quantity: Double?
+  /// The partner's stated cost, its basis (`per_unit` | `total`) and the
+  /// currency it is in (lowercased code; null = not stated → INR).
+  var partner_cost_estimate: Double?
+  var cost_type: String?
+  var cost_currency: String?
   var design_id: String?
   var accepted_at: Date?
   var started_at: Date?
@@ -169,6 +271,106 @@ struct ProductionRun: Codable, Identifiable, Hashable {
   var completed_at: Date?
   var created_at: Date?
   var updated_at: Date?
+  /// The sizes/colours the run was commissioned for (#2271).
+  var snapshot: RunSnapshot?
+  var planned_output: OutputLines?
+  /// The materials THIS run was allotted — a subset of the design's bill of
+  /// materials. Sent by the run-detail route only; empty or absent means no
+  /// allotment was made and the whole BOM applies. See `RunMaterials`.
+  var materials: [RunMaterialAllocation]?
+  var materials_constrained: Bool?
+}
+
+/// One allotted material. Every field optional on purpose: a single odd row
+/// must not stop the whole run from decoding ("Couldn't load this run").
+struct RunMaterialAllocation: Codable, Hashable {
+  var inventory_item_id: String?
+  var planned_quantity: Double?
+  /// The admin's instruction for this material, e.g. which colour to cut.
+  var note: String?
+  var inventory_item: RunAllocatedItem?
+}
+
+struct RunAllocatedItem: Codable, Hashable {
+  var id: String?
+  var title: String?
+  var sku: String?
+}
+
+/// Which materials to offer when completing a run — the iOS twin of
+/// partner-ui's `resolveRunMaterialOptions`. The backend REFUSES consumption
+/// outside a run's allotment, and one refused item fails the whole completion,
+/// so an allotted run offers only its allotment. A run with no allotment is
+/// unconstrained (nobody chose, not "chose nothing") and keeps the full BOM.
+struct RunMaterialOptions {
+  var items: [DesignInventoryItem]
+  /// True when `items` is the run's allotment rather than the whole BOM.
+  var constrained: Bool
+  /// Allotment notes by inventory item id; empty when unconstrained.
+  var notes: [String: String]
+}
+
+enum RunMaterials {
+  static func options(run: ProductionRun?, design: DesignDetail?) -> RunMaterialOptions {
+    let allotted = (run?.materials ?? []).filter { ($0.inventory_item_id ?? "").isEmpty == false }
+    if !allotted.isEmpty {
+      var notes: [String: String] = [:]
+      for row in allotted {
+        let note = row.note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !note.isEmpty { notes[row.inventory_item_id!] = note }
+      }
+      return RunMaterialOptions(
+        items: allotted.map {
+          DesignInventoryItem(id: $0.inventory_item_id!, title: $0.inventory_item?.title, sku: $0.inventory_item?.sku)
+        },
+        constrained: true,
+        notes: notes
+      )
+    }
+    return RunMaterialOptions(items: design?.inventory_items ?? [], constrained: false, notes: [:])
+  }
+}
+
+extension ProductionRun {
+  /// "12" for a whole quantity, "12.5" otherwise.
+  var quantityText: String? { quantity.map(CompletionSplit.format) }
+
+  /// The currency the run's cost is in, uppercased — INR when unstated
+  /// (the backend's own fallback when it prices the run).
+  var costCurrencyCode: String {
+    let code = (cost_currency ?? "").trimmingCharacters(in: .whitespaces)
+    return code.isEmpty ? "INR" : code.uppercased()
+  }
+}
+
+/// `GET /partners/production-runs/:id/cost-summary` — the same numbers the
+/// admin sees (`computeRunCostSummary`). Only the fields the app shows.
+struct RunCostSummary: Codable {
+  struct Partner: Codable {
+    var estimate: Double?
+    var cost_type: String?
+    var total: Double?
+  }
+  struct Material: Codable {
+    var total: Double?
+  }
+  var currency: String?
+  var quantity: Double?
+  var produced_quantity: Double?
+  var partner: Partner?
+  var material: Material?
+  var grand_total: Double?
+  var cost_per_unit: Double?
+}
+
+struct RunCostSummaryResponse: Codable {
+  let cost_summary: RunCostSummary
+}
+
+/// `GET /partners/production-runs/:id/consumption-logs` — only the count
+/// is read (the Finish sheet's "no materials logged" nudge).
+struct ConsumptionLogCountResponse: Codable {
+  let count: Int
 }
 
 struct ProductionRunListResponse: Codable {
@@ -194,6 +396,34 @@ struct ProductionRunDetail: Codable {
 
 // MARK: - Lenient JSON scalars
 
+/// An array that skips elements it cannot decode, and reads a non-array
+/// value as empty, instead of failing its parent.
+struct LenientArray<Element: Codable & Hashable>: Codable, Hashable {
+  var items: [Element] = []
+
+  init(from decoder: Decoder) throws {
+    guard var c = try? decoder.unkeyedContainer() else { return }
+    while !c.isAtEnd {
+      if let item = try? c.decode(Element.self) {
+        items.append(item)
+      } else {
+        _ = try? c.decode(Skip.self)
+      }
+    }
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var c = encoder.unkeyedContainer()
+    try c.encode(contentsOf: items)
+  }
+
+  /// Consumes any one value — a string or number as well as an object — so
+  /// the loop always advances.
+  private struct Skip: Decodable {
+    init(from decoder: Decoder) throws {}
+  }
+}
+
 /// bigNumber columns and other numbers that may arrive as Double, Int, or
 /// numeric String — Medusa's query.graph is inconsistent here.
 struct FlexibleDouble: Codable, Hashable {
@@ -215,5 +445,136 @@ struct FlexibleDouble: Codable, Hashable {
   func encode(to encoder: Encoder) throws {
     var container = encoder.singleValueContainer()
     try container.encode(value)
+  }
+}
+
+// MARK: - Completion split (#2271)
+
+// #2271 — which sizes/colours a completed run made. The iOS twin of
+// partner-ui's lib/completion-split.ts.
+//
+// The run's snapshot states the sizes and colours it was commissioned for.
+// When it states several, the backend refuses Complete unless the partner
+// says how many of each were made (or the run's plan already adds up to the
+// good units), so goods reach stock as the right variant. The backend
+// re-checks all of this; this only decides what the sheet shows and sends.
+
+struct OutputLine: Codable, Hashable {
+  var size_label: String?
+  var color: String?
+  var quantity: Double
+}
+
+/// The parts of a run snapshot the split reads. Decodes leniently: an odd
+/// snapshot becomes empty instead of failing the whole run.
+struct RunSnapshot: Codable, Hashable {
+  var sizes: [String] = []
+  var colors: [String] = []
+
+  private enum Keys: String, CodingKey { case size_sets, colors, color_mode }
+  private struct Named: Decodable {
+    var size_label: String?
+    var name: String?
+  }
+
+  init(sizes: [String] = [], colors: [String] = []) {
+    self.sizes = sizes
+    self.colors = colors
+  }
+
+  init(from decoder: Decoder) throws {
+    guard let c = try? decoder.container(keyedBy: Keys.self) else { return }
+    let sizeRows = (try? c.decodeIfPresent([Named].self, forKey: .size_sets)) ?? nil
+    let colorRows = (try? c.decodeIfPresent([Named].self, forKey: .colors)) ?? nil
+    // #2500 — colours that are parts of one piece are not a colour axis: the
+    // sheet asks by size only, and the backend refuses a colour on such a line.
+    let colorMode = (try? c.decodeIfPresent(String.self, forKey: .color_mode)) ?? nil
+    sizes = CompletionSplit.dedupe((sizeRows ?? []).map { $0.size_label ?? "" })
+    colors = colorMode == "parts" ? [] : CompletionSplit.dedupe((colorRows ?? []).map { $0.name ?? "" })
+  }
+
+  func encode(to encoder: Encoder) throws {}
+}
+
+/// A run's planned_output, skipping malformed lines.
+struct OutputLines: Codable, Hashable {
+  var lines: [OutputLine] = []
+
+  init(_ lines: [OutputLine] = []) { self.lines = lines }
+
+  init(from decoder: Decoder) throws {
+    guard var c = try? decoder.unkeyedContainer() else { return }
+    while !c.isAtEnd {
+      if let line = try? c.decode(OutputLine.self) {
+        lines.append(line)
+      } else {
+        _ = try? c.decode(Skip.self)
+      }
+    }
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var c = encoder.unkeyedContainer()
+    try c.encode(contentsOf: lines)
+  }
+
+  private struct Skip: Decodable {}
+}
+
+struct SplitCombo: Hashable, Identifiable {
+  var size_label: String?
+  var color: String?
+  var id: String { "\(size_label ?? "")\u{0}\(color ?? "")" }
+  var label: String { [size_label, color].compactMap { $0 }.joined(separator: " · ") }
+}
+
+enum CompletionSplit {
+  static func dedupe(_ values: [String]) -> [String] {
+    var out: [String] = []
+    for raw in values {
+      let v = raw.trimmingCharacters(in: .whitespaces)
+      if !v.isEmpty && !out.contains(v) { out.append(v) }
+    }
+    return out
+  }
+
+  static func needed(_ s: RunSnapshot) -> Bool { s.sizes.count > 1 || s.colors.count > 1 }
+
+  /// Every size × colour combination the run is for, one row each.
+  static func combos(_ s: RunSnapshot) -> [SplitCombo] {
+    let sizes: [String?] = s.sizes.isEmpty ? [nil] : s.sizes
+    let colors: [String?] = s.colors.isEmpty ? [nil] : s.colors
+    return sizes.flatMap { size in colors.map { SplitCombo(size_label: size, color: $0) } }
+  }
+
+  /// Starting quantities: the plan when it adds up to `target` (the good
+  /// units); otherwise blank.
+  static func initial(planned: [OutputLine], snapshot: RunSnapshot, target: Double) -> [String: String] {
+    var values: [String: String] = [:]
+    if !planned.isEmpty && planned.reduce(0, { $0 + $1.quantity }) == target {
+      for line in planned {
+        let size = line.size_label?.trimmingCharacters(in: .whitespaces)
+        let color = line.color?.trimmingCharacters(in: .whitespaces)
+        let combo = SplitCombo(
+          size_label: (size?.isEmpty ?? true) ? nil : size,
+          color: (color?.isEmpty ?? true) ? nil : color)
+        values[combo.id] = format(line.quantity)
+      }
+    }
+    for combo in combos(snapshot) where values[combo.id] == nil { values[combo.id] = "" }
+    return values
+  }
+
+  /// The lines to send as produced_output, with their total.
+  static func plan(_ s: RunSnapshot, values: [String: String]) -> (lines: [OutputLine], total: Double) {
+    let lines = combos(s).compactMap { combo -> OutputLine? in
+      let q = Double(values[combo.id]?.trimmingCharacters(in: .whitespaces) ?? "") ?? 0
+      return q > 0 ? OutputLine(size_label: combo.size_label, color: combo.color, quantity: q) : nil
+    }
+    return (lines, lines.reduce(0) { $0 + $1.quantity })
+  }
+
+  static func format(_ q: Double) -> String {
+    q.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(q)) : String(q)
   }
 }

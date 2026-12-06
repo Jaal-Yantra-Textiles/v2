@@ -7,6 +7,9 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { partnerRunStatusFilter } from "../../lib/partner-cancelled-visibility"
+import { partnerVisibleRunTasks } from "../../lib/partner-visible-run-tasks"
+
 // #843 — the partner production-run listing, lifted out of
 // `GET /partners/production-runs` into a workflow so the admin inspection
 // mirror (`GET /admin/partners/:id/production-runs`) runs the *same* read
@@ -20,6 +23,8 @@ export type ListPartnerProductionRunsWorkflowInput = {
   role?: string
   run_type?: "production" | "sample"
   design_id?: string
+  // Cancelled runs are excluded unless this is true or `status` names them.
+  include_cancelled?: boolean
   offset: number
   limit: number
   /** Forwarded to `query.graph` for translated fields; the route reads it off the request. */
@@ -86,8 +91,9 @@ export const listPartnerProductionRunsStep = createStep(
     const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
 
     const filters: any = { partner_id: input.partnerId }
-    if (input.status) {
-      filters.status = input.status
+    const status = partnerRunStatusFilter(input.status, input.include_cancelled)
+    if (status !== undefined) {
+      filters.status = status
     }
     if (input.role) {
       filters.role = input.role
@@ -127,6 +133,7 @@ export const listPartnerProductionRunsWorkflow = createWorkflow(
       // accessor — tolerate both rather than betting on one shape.
       production_runs: (listed.runs as any[]).map((run: any) => ({
         ...run,
+        tasks: partnerVisibleRunTasks(run?.tasks, run?.status),
         unified_order_id: Array.isArray(run?.order)
           ? run.order[0]?.id
           : run?.order?.id,

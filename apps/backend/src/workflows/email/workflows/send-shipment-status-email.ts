@@ -23,6 +23,13 @@ const SHIPMENT_TEMPLATE_CONFIG: Record<
   },
 }
 
+/** A pickup order marked delivered = handed to the buyer in person. */
+export const PICKUP_HANDED_OVER = {
+  templateKey: "order-pickup-handed-over",
+  statusCopy: "Your order was handed to you in person.",
+  badgeColor: "bg-emerald-600",
+}
+
 export const sendShipmentStatusEmail = createWorkflow(
   { name: "send-shipment-status-email", store: true },
   (input: SendShipmentStatusEmailInput) => {
@@ -31,7 +38,12 @@ export const sendShipmentStatusEmail = createWorkflow(
     })
 
     const emailInput = transform({ shipmentData, input }, ({ shipmentData, input }) => {
-      const config = SHIPMENT_TEMPLATE_CONFIG[input.status] ?? SHIPMENT_TEMPLATE_CONFIG.shipped
+      const pickup = (shipmentData as any).pickup ?? null
+      // Handed over in person: "your parcel was delivered" is wrong copy.
+      const config =
+        pickup && input.status === "delivered"
+          ? PICKUP_HANDED_OVER
+          : SHIPMENT_TEMPLATE_CONFIG[input.status] ?? SHIPMENT_TEMPLATE_CONFIG.shipped
 
       const trackingLinks = shipmentData.trackingLinks || []
       const trackingNumbers = shipmentData.trackingNumbers || []
@@ -50,9 +62,17 @@ export const sendShipmentStatusEmail = createWorkflow(
           status_copy: config.statusCopy,
           status_badge_class: config.badgeColor,
           order_id: shipmentData.order.display_id || shipmentData.order.id,
+          // "#176" — ready to print; order_id stays the bare number for old templates.
+          order_display: shipmentData.order.display_id
+            ? `#${shipmentData.order.display_id}`
+            : shipmentData.order.id,
+          // When the parcel actually arrived (order_date is when it was PLACED).
+          delivered_at: shipmentData.fulfillment.delivered_at || null,
           order_date: shipmentData.order.created_at,
           fulfillment_id: shipmentData.fulfillment.id,
           shipment_status: input.status,
+          // { name, place } for an in-person handover, else null.
+          pickup,
           tracking_numbers: trackingNumbers,
           tracking_links: trackingLinks,
           items: formattedItems,

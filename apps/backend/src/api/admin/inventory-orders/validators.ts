@@ -5,6 +5,20 @@ import {
   INVENTORY_ORDER_STATUS_INPUT,
   type InventoryOrderInputStatus,
 } from "../../../modules/inventory_orders/constants";
+import { PAYMENT_TERMS } from "../../../modules/inventory_orders/lib/payment-terms";
+
+/** Mirrors the `inventory_shipment.status` enum (fullfilled_orders module). */
+export const INVENTORY_SHIPMENT_STATUS_FILTER = [
+  "booking_pending",
+  "created",
+  "pickup_scheduled",
+  "picked_up",
+  "in_transit",
+  "out_for_delivery",
+  "delivered",
+  "rto",
+  "cancelled",
+] as const;
 
 // Input schema for inventory order lines
 export const inventoryOrderLineInputSchema = z.object({
@@ -77,10 +91,43 @@ const inventoryOrdersBaseSchema = z.object({
   from_stock_location_id: z.string().optional(),
   to_stock_location_id: z.string().optional(),
   is_sample: z.boolean().optional().default(false),
+  /**
+   * When the supplier is paid (#2315). Omitted on create → the DB default,
+   * `on_receipt`. `advance` needs `advance_percent` (1–100).
+   */
+  payment_terms: z.enum(PAYMENT_TERMS).optional(),
+  advance_percent: z.number().int().min(1).max(100).nullable().optional(),
 });
+
+/**
+ * #2315 — an `advance` order must say how much. Without this, `advance` with no
+ * percent would save and quietly allow nothing early — terms that read as
+ * "paid in advance" and behave as "paid on receipt".
+ */
+const refinePaymentTerms = (
+  data: { payment_terms?: string; advance_percent?: number | null },
+  ctx: z.RefinementCtx
+) => {
+  if (data.payment_terms === "advance" && data.advance_percent == null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "advance_percent (1–100) is required when payment_terms is 'advance'",
+      path: ["advance_percent"],
+    })
+  }
+  if (data.payment_terms === "on_receipt" && data.advance_percent != null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "advance_percent must be omitted or null when payment_terms is 'on_receipt'",
+      path: ["advance_percent"],
+    })
+  }
+}
 
 // Input schema for creating inventory orders
 export const createInventoryOrdersSchema = inventoryOrdersBaseSchema.superRefine((data, ctx) => {
+  refinePaymentTerms(data, ctx);
+
   // A samples/swatch order legitimately starts empty: the box has to arrive
   // before anyone can say what is in it, and the lines are filled in
   // afterwards. Every other order still needs something to order.
@@ -142,7 +189,22 @@ export const ReadSingleInventoryOrderQuerySchema = z.object({
 // Re-declare as plain optional (no default) so omission stays omitted.
 export const updateInventoryOrdersSchema = inventoryOrdersBaseSchema
   .partial()
-  .extend({ is_sample: z.boolean().optional() });
+  .extend({
+    is_sample: z.boolean().optional(),
+    /**
+     * #2289 S2 — required when `status` becomes "Delivered" on a non-sample
+     * order: what was COUNTED per line. Only these quantities post stock.
+     */
+    received_lines: z
+      .array(
+        z.object({
+          order_line_id: z.string().min(1),
+          quantity: z.number().min(0),
+        })
+      )
+      .optional(),
+  })
+  .superRefine(refinePaymentTerms);
 
 // Type definitions for inventory orders
 export type UpdateInventoryOrder = z.infer<typeof updateInventoryOrdersSchema>;
@@ -179,6 +241,9 @@ const dateFilterSchema = z.union([
 // Query schema for listing inventory orders
 export const listInventoryOrdersQuerySchema = z.object({
   status: z.enum(INVENTORY_ORDER_STATUS).optional(),
+  // Orders with at least one shipment in this state, e.g. `booking_pending`
+  // (an India Post request waiting for staff to book it).
+  shipment_status: z.enum(INVENTORY_SHIPMENT_STATUS_FILTER).optional(),
   q: z.string().optional(),
   // Allow decimal filter for quantity in queries as well
   quantity: z.preprocess(
@@ -355,6 +420,27 @@ export type CreateInventoryOrderCharge = z.infer<
 >
 
 /**
+ * Correcting ONE charge (#2315): its amount and/or note. The type is fixed —
+ * a tax turned into a discount is a different fact; remove it and add another.
+ */
+export const updateInventoryOrderChargeSchema = z
+  .object({
+    amount: z
+      .number()
+      .positive("A charge amount must be positive — the type carries the direction")
+      .optional(),
+    note: z.string().nullable().optional(),
+  })
+  .strict()
+  .refine((d) => d.amount !== undefined || d.note !== undefined, {
+    message: "Send an amount or a note to change",
+  })
+
+export type UpdateInventoryOrderCharge = z.infer<
+  typeof updateInventoryOrderChargeSchema
+>
+
+/**
  * Rejecting a partner's proposed change (#1752) — the reason is optional (an
  * admin may refuse with no explanation), but when given it is shown to the partner.
  */
@@ -365,6 +451,49 @@ export const rejectInventoryOrderChangeSchema = z.object({
 export type RejectInventoryOrderChange = z.infer<
   typeof rejectInventoryOrderChangeSchema
 >
+
+/**
+ * #2659 — an admin sorting the NEW items a partner proposed, one at a time,
+ * before approving the change: rename/recolour one (`new_material`), or `drop`
+ * it so approval never creates it. Exactly one of the two.
+ */
+export const reviseProposedNewLineSchema = z
+  .object({
+    drop: z.literal(true).optional(),
+    new_material: z
+      .object({
+        name: z.string().trim().min(1).max(200).optional(),
+        color: z.string().trim().max(100).optional(),
+        composition: z.string().trim().max(200).optional(),
+        unit_of_measure: z.string().trim().max(30).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Where the item lands on approval — a colour group (existing id, or a
+     * new one by name) and/or a product variant. `null` clears it.
+     */
+    attach: z
+      .object({
+        raw_material_group_id: z.string().min(1).optional(),
+        new_group_name: z.string().trim().min(1).max(200).optional(),
+        variant_id: z.string().min(1).optional(),
+        required_quantity: z.number().positive().optional(),
+      })
+      .strict()
+      .refine((a) => !(a.raw_material_group_id && a.new_group_name), {
+        message: "Pick an existing colour group OR name a new one, not both",
+      })
+      .nullable()
+      .optional(),
+  })
+  .strict()
+  .refine(
+    (v) => (v.drop ? v.new_material === undefined && v.attach === undefined : v.new_material !== undefined || v.attach !== undefined),
+    { message: "Send drop: true alone, or new_material and/or attach" }
+  )
+
+export type ReviseProposedNewLine = z.infer<typeof reviseProposedNewLineSchema>
 
 /**
  * Which partner an inventory order belongs to (#1737).

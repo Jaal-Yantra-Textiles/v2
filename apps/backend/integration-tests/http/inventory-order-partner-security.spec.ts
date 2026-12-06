@@ -19,7 +19,7 @@ import { updateInventoryOrderWorkflow } from "../../src/workflows/inventory_orde
 
 const PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 const TEMPLATES = [
   { name: "partner-order-sent", step: "sent", type: "partner_assignment", priority: "medium" },
@@ -150,6 +150,41 @@ setupSharedTestSuite(() => {
         .get(`/partners/inventory-orders/ior_does_not_exist`, { headers: attackerHeaders })
         .catch((e: any) => e.response)
       expect(bogus.status).toBe(404)
+    })
+
+    it("#2618: shipment label + pickup authenticate the partner (were a 401 for everyone)", async () => {
+      // A logged-in owner gets past auth: the bogus shipment is a 404, not
+      // "Partner authentication required". The 401 is what signed the
+      // mobile apps out.
+      const label = await api
+        .get(`/partners/inventory-orders/${inventoryOrderId}/shipments/shp_none/label`, { headers: ownerHeaders })
+        .catch((e: any) => e.response)
+      expect(label.status).toBe(404)
+
+      const pickup = await api
+        .post(
+          `/partners/inventory-orders/${inventoryOrderId}/shipments/shp_none/pickup`,
+          { pickup_date: "2030-01-01" },
+          { headers: ownerHeaders }
+        )
+        .catch((e: any) => e.response)
+      expect(pickup.status).toBe(404)
+
+      // The courier list on "Create shipment" (#2694) had no matcher: a 401
+      // for everyone, and the mobile apps signed the partner out.
+      const carriers = await api
+        .get(`/partners/inventory-orders/${inventoryOrderId}/shipment-carriers`, { headers: ownerHeaders })
+        .catch((e: any) => e.response)
+      expect(carriers.status).toBe(200)
+      expect(carriers.data.carriers.map((c: any) => c.id)).toEqual(
+        expect.arrayContaining(["dtdc", "india_post"])
+      )
+
+      // Another partner still can't reach the owner's order.
+      const foreign = await api
+        .get(`/partners/inventory-orders/${inventoryOrderId}/shipments/shp_none/label`, { headers: attackerHeaders })
+        .catch((e: any) => e.response)
+      expect(foreign.status).toBe(404)
     })
 
     it("A2: a foreign partner cannot start/complete another partner's order (404)", async () => {

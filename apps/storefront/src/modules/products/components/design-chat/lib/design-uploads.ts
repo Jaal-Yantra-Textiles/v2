@@ -1,5 +1,11 @@
 "use client"
 
+import {
+  DesignRequestError,
+  describeDesignError,
+  designTokenHeaders,
+} from "./design-access"
+
 /**
  * Design reference uploads — the chat's file-upload utility.
  *
@@ -89,8 +95,18 @@ export type UploadReferencesResult = {
   references: DesignReference[]
   /** The design the photos landed on — new when the chat had none yet. */
   designId: string | null
+  /** Access token for `designId` (#2543) — keep it with the thread. */
+  designToken: string | null
   createdDesign: boolean
+  /** Maker-ready reason the whole batch failed (403 / 429 / other), if it did. */
+  error?: string
+  /** #2543 phase 2: the buyer must verify their email before photos can land. */
+  signInRequired?: boolean
 }
+
+export const SIGN_IN_TO_UPLOAD_MESSAGE =
+  "Verify your email first and I'll save these to your board."
+
 
 /**
  * ⚠️ `sdk.client.fetch` is not usable here: it defaults `content-type` to
@@ -110,35 +126,45 @@ const backendUrl = (): string =>
  */
 export const uploadDesignReferences = async (
   refs: DesignReference[],
-  opts: { email?: string | null; designId?: string | null }
+  opts: {
+    email?: string | null
+    designId?: string | null
+    designToken?: string | null
+  }
 ): Promise<UploadReferencesResult> => {
   const pending = refs.filter((r) => !(r.status === "ready" && r.publicUrl))
+  const keep = {
+    designId: opts.designId ?? null,
+    designToken: opts.designToken ?? null,
+  }
   if (!pending.length) {
-    return { references: refs, designId: opts.designId ?? null, createdDesign: false }
+    return { references: refs, ...keep, createdDesign: false }
   }
 
-  const email = (opts.email ?? "").trim().toLowerCase()
-  if (!email) {
-    // The route saves references against the maker's design, and a design
-    // belongs to a maker. Without an email there is nowhere to put them —
-    // say so rather than degrading to a preview that looks like it worked.
+  /**
+   * #2543 phase 2: photos land on a DESIGN, and a new design is only made for
+   * a signed-in buyer — which this browser-side call cannot prove (the
+   * session cookie is httpOnly). The caller resolves the design first
+   * (ensureStudioDesign, server-side) and uploads onto it with its token; no
+   * design here means the buyer has not verified their email yet.
+   */
+  if (!opts.designId) {
     return {
       references: refs.map((r) =>
         r.status === "ready" && r.publicUrl
           ? r
-          : {
-              ...r,
-              status: "error" as const,
-              error: "Tell me your email first and I'll save these to your board.",
-            }
+          : { ...r, status: "error" as const, error: SIGN_IN_TO_UPLOAD_MESSAGE }
       ),
-      designId: opts.designId ?? null,
+      ...keep,
       createdDesign: false,
+      error: SIGN_IN_TO_UPLOAD_MESSAGE,
+      signInRequired: true,
     }
   }
+  const email = (opts.email ?? "").trim().toLowerCase()
 
   const form = new FormData()
-  form.append("customer_email", email)
+  if (email) form.append("customer_email", email)
   if (opts.designId) form.append("design_id", opts.designId)
   for (const ref of pending) {
     form.append("files", ref.file, ref.file.name || "reference.jpg")
@@ -153,17 +179,30 @@ export const uploadDesignReferences = async (
         headers: {
           "x-publishable-api-key":
             process.env.NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY ?? "",
+          ...designTokenHeaders(opts.designToken),
         },
       }
     )
 
     if (!response.ok) {
       const text = await response.text().catch(() => "")
-      throw new Error(text || `HTTP ${response.status}`)
+      let message: string | undefined
+      try {
+        message = (JSON.parse(text) as { message?: string })?.message
+      } catch {
+        message = undefined
+      }
+      throw new DesignRequestError(
+        response.status === 401
+          ? SIGN_IN_TO_UPLOAD_MESSAGE
+          : describeDesignError(response.status, message, "Upload failed — try again."),
+        response.status
+      )
     }
 
     const data = (await response.json()) as {
       design_id: string | null
+      design_token?: string | null
       created_design: boolean
       references: Array<{
         url: string
@@ -204,18 +243,23 @@ export const uploadDesignReferences = async (
     return {
       references: merged,
       designId: data.design_id ?? opts.designId ?? null,
+      designToken: data.design_token ?? opts.designToken ?? null,
       createdDesign: Boolean(data.created_design),
     }
   } catch (error: any) {
     console.error("[design-uploads] reference upload failed:", error?.message ?? error)
+    const message =
+      error instanceof DesignRequestError ? error.message : "Upload failed — try again."
     return {
       references: refs.map((r) =>
         r.status === "ready" && r.publicUrl
           ? r
-          : { ...r, status: "error" as const, error: "Upload failed — try again." }
+          : { ...r, status: "error" as const, error: message }
       ),
-      designId: opts.designId ?? null,
+      ...keep,
       createdDesign: false,
+      error: message,
+      signInRequired: error instanceof DesignRequestError && error.status === 401,
     }
   }
 }

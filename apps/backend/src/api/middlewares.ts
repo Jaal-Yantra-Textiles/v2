@@ -19,6 +19,11 @@ import { parseCorsOrigins, ContainerRegistrationKeys } from "@medusajs/framework
 import cors from "cors";
 import { z } from "@medusajs/framework/zod";
 import { personSchema, listPersonsQuerySchema, UpdatePersonSchema, ReadPersonQuerySchema } from "./admin/persons/validators";
+import { listEmailEditorProductsQuerySchema } from "./admin/email-editor/products/validators";
+import { issueOrderTaxInvoiceSchema } from "./admin/orders/[id]/tax-invoices/validators";
+import { sendOrderRefundEmailSchema } from "./admin/orders/[id]/refund-email/validators";
+import { applyOrderCreditSchema } from "./admin/orders/[id]/apply-credit/validators";
+import { sendTaxInvoiceSchema } from "./admin/tax-invoices/[id]/send/validators";
 import { OpsMaintenanceRunSchema, OpsMaintenanceRunsQuerySchema, OpsMaintenanceBatchSchema, OpsMaintenanceBatchesQuerySchema } from "./admin/ops/maintenance-jobs/validators";
 import { AdminPostLocationOwnershipReq } from "./admin/location-ownership/validators";
 import { AdminUpdateTextileAnalysisSchema } from "./admin/textile-analyses/validators";
@@ -160,7 +165,7 @@ import { tagSchema, deleteTagSchema } from "./admin/persons/[id]/tags/validators
 import { rawMaterialSchema, UpdateRawMaterialSchema } from "./admin/inventory-items/[id]/rawmaterials/validators";
 import { splitInventorySchema } from "./admin/inventory-items/[id]/split/validators";
 import { CreateMaterialTypeSchema, ReadRawMaterialCategoriesSchema } from "./admin/categories/rawmaterials/validators";
-import { AttachDesignCustomerSchema, AttachDesignInventoryOrderSchema, CreateDesignLLMSchema, designSchema, LinkDesignPartnerSchema, ReadDesignsQuerySchema, UpdateDesignSchema } from "./admin/designs/validators";
+import { AttachDesignCustomerSchema, AttachDesignInventoryOrderSchema, CreateDesignLLMSchema, designSchema, LinkDesignPartnerSchema, ReadDesignsQuerySchema, RelinkDesignProductSchema, UpdateDesignSchema } from "./admin/designs/validators";
 import { DesignBriefSchema, UpdateDesignBriefSchema } from "./admin/designs/[id]/brief/validators";
 import { SegmentImageSchema } from "./admin/designs/[id]/segment/validators";
 import { DepthImageSchema } from "./partners/designs/[designId]/segment/depth/validators";
@@ -190,23 +195,32 @@ import {
   postPagesSchema,
 } from "./admin/websites/[id]/pages/validators";
 import { createBlocksSchema, ReadBlocksQuerySchema, updateBlockSchema } from "./admin/websites/[id]/pages/[pageId]/blocks/validators";
-import { AdminPostDesignInventoryReq, AdminDeleteDesignInventoryReq } from "./admin/designs/[id]/inventory/validators";
+import { AdminPostDesignInventoryReq, AdminDeleteDesignInventoryReq, AdminPatchDesignInventoryLinkReq } from "./admin/designs/[id]/inventory/validators";
 import { AdminPostConsumptionLogReq, AdminPostCommitConsumptionReq, AdminPatchConsumptionLogReq } from "./admin/designs/[id]/consumption-logs/validators";
 import { AdminPostRunConsumptionLogReq, AdminPostRunCommitConsumptionReq } from "./admin/production-runs/[id]/consumption-logs/validators";
+import { SetProfitShareSchema, RecordSaleSchema, RecordSettlementSchema } from "../workflows/production-runs/lib/profit-share-store";
 import { AdminAttachSubmissionDocumentsReq } from "./admin/payment-submissions/[id]/documents/validators";
 import { AdminPostDesignInquiryReq, AdminPostDesignInquiryPreviewReq, AdminPostCloseDesignInquiryReq } from "./admin/designs/[id]/inquiries/validators";
 import { AdminCreateEnergyRateReq, AdminUpdateEnergyRateReq } from "./admin/energy-rates/validators";
 import { partnerSchema, partnerUpdateSchema } from "./partners/validators";
 import { investorSchema, investorUpdateSchema, capTableSchema, capTableUpdateSchema, shareClassSchema, stakeSchema, fundingRoundSchema, pipelineSchema, callForSharesSchema, paymentSchema, documentSchema, companySchema, companyUpdateSchema, investorAdminSchema } from "./investors/validators";
 import { partnerPeopleSchema } from "./partners/[id]/validators";
-import { updatePartnerMeSchema } from "./partners/me/validators";
+import { setPartnerMePinSchema, updatePartnerMeSchema } from "./partners/me/validators";
 import { onboardingProfileUpdateSchema } from "./partners/onboarding-profile/validators";
 import { partnerUpdateOrderLinesSchema, partnerAddOrderChargeSchema } from "./partners/inventory-orders/change-schemas";
 import { registerDeviceTokenSchema, unregisterDeviceTokenSchema } from "./partners/device-tokens/validators";
 import { partnerReceiveIncomingSchema } from "./partners/incoming-deliveries/validators";
+import { partnerCreatePurchaseSchema, partnerListPurchasesQuerySchema } from "./partners/purchases/validators";
+import { partnerCreatePurchaseBillSchema } from "./partners/purchase-bills/validators";
+import { recordQualityCheckSchema } from "./admin/inventory-orders/[id]/quality-checks/validators";
+import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/replacements/validators";
+import { returnPurchaseMoneySchema } from "./admin/inventory-orders/[id]/return-to-producer/validators";
+import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/validators";
+import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema } from "./admin/estimate-jobs/validators";
+import { partnerEstimateJobCheckSchema } from "./partners/estimate-jobs/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
 import { AdminGetPartnersParamsSchema } from "./admin/persons/partner/validators";
-import { createInventoryOrdersSchema, listInventoryOrdersQuerySchema, ReadSingleInventoryOrderQuerySchema, updateInventoryOrdersSchema, updateInventoryOrderLinesSchema, createInventoryOrderChargeSchema, assignInventoryOrderPartnerSchema, rejectInventoryOrderChangeSchema } from "./admin/inventory-orders/validators";
+import { createInventoryOrdersSchema, listInventoryOrdersQuerySchema, ReadSingleInventoryOrderQuerySchema, updateInventoryOrdersSchema, updateInventoryOrderLinesSchema, createInventoryOrderChargeSchema, updateInventoryOrderChargeSchema, assignInventoryOrderPartnerSchema, rejectInventoryOrderChangeSchema, reviseProposedNewLineSchema } from "./admin/inventory-orders/validators";
 import { createRawMaterialGroupSchema, updateRawMaterialGroupSchema, listRawMaterialGroupsQuerySchema, addGroupColorSchema, addGroupColorFullSchema, linkGroupColorsSchema, createGroupOrderSchema, readGroupQuerySchema } from "./admin/raw-material-groups/validators";
 import { pinDesignGroupSchema, updateDesignGroupSchema } from "./admin/designs/[id]/material-groups/validators";
 // Import already defined above
@@ -219,11 +233,19 @@ import { PartnerAssistantSummarizeSchema } from "./partners/assistant/summarize/
 import { CreateConversationSchema as PartnerCreateConversationSchema, UpdateConversationSchema as PartnerUpdateConversationSchema } from "./partners/assistant/conversations/validators";
 import { CreateConversationSchema as AdminAssistantCreateConversationSchema, UpdateConversationSchema as AdminAssistantUpdateConversationSchema } from "./admin/assistant/conversations/validators";
 import { CreateDesignConversationSchema, UpdateDesignConversationSchema, DeleteDesignConversationSchema } from "./store/custom/design-assistant/conversations/validators";
+import { PickDesignCanvasSchema } from "./store/custom/design-assistant/pick/validators";
+import {
+  analyzeRateLimitMiddleware,
+  chatRateLimitMiddleware,
+  emailOtpSendRateLimitMiddleware,
+  referencesRateLimitMiddleware,
+} from "../lib/design-access/rate-limits";
 import { BulkHsCodesSchema } from "./admin/customs/hs-codes/validators";
 import { BulkUpdateProductsSchema } from "./admin/products/bulk-update/validators";
 import { BulkProductSpecReq } from "./admin/products/spec-bulk/validators";
 import {
   CreateExportLutSchema,
+  SetRegisteredAddressSchema,
   UpdateExportLutSchema,
 } from "./admin/platform-tax-identities/validators";
 import { CreatePlatformCostConfigSchema } from "./admin/platform-cost-config/validators";
@@ -239,6 +261,7 @@ import { listSocialPlatformsQuerySchema, SocialPlatformSchema, UpdateSocialPlatf
 import { CreateDeploymentAccountSchema, UpdateDeploymentAccountSchema, ListDeploymentAccountsQuerySchema } from "./admin/deployment-accounts/validators";
 import { StoreAiSearchSchema } from "./store/ai/search/validators";
 import { StoreShippingEstimateSchema } from "./store/shipping-estimate/validators";
+import { StoreDeliveryCheckSchema } from "./store/delivery-check/validators";
 import { StoreAiChatSchema } from "./store/ai/chat/validators";
 import { StoreGenerateAiImageReqSchema } from "./store/ai/imagegen/validators";
 import { StoreTryOnReqSchema } from "./store/ai/tryon/validators";
@@ -250,7 +273,8 @@ import { personContactRequestSchema } from "./web/persons/[id]/contact/validator
 import { LinkDesignValidator, UnlinkDesignValidator } from "./admin/products/[id]/linkDesign/validators";
 import { sendToPartnerSchema } from "./admin/inventory-orders/[id]/send-to-partner/validators";
 import { receiveInventoryOrderSchema } from "./admin/inventory-orders/[id]/receive/validators";
-import { createMaterialTransferSchema, receiveMaterialTransferSchema } from "./admin/inventory-transfers/validators";
+import { resolveShortfallSchema } from "./admin/inventory-orders/[id]/shortfalls/[shortfallId]/resolve/validators";
+import { cancelMaterialTransferSchema, createMaterialTransferSchema, receiveMaterialTransferSchema } from "./admin/inventory-transfers/validators";
 import { EmailTemplateQueryParams, EmailTemplateSchema, UpdateEmailTemplateSchema } from "./admin/email-templates/validators";
 import { CreateAgreementSchema, UpdateAgreementSchema } from "./admin/agreements/validators";
 import { AdminImageExtractionReq } from "./admin/ai/image-extraction/validators";
@@ -262,6 +286,7 @@ import {
 } from "./partners/people/id-extraction/batch/validators";
 import { AdminSendPersonAgreementReq } from "./admin/persons/[id]/agreements/validators";
 import { folderSchema, uploadMediaSchema } from "./admin/medias/validator";
+import { createHangTagBrandSchema, updateHangTagBrandSchema } from "./admin/hang-tag-settings/validators";
 import { ExtractFeaturesRequestSchema } from "./admin/medias/extract-features/validators";
 import { ExtractFolderFeaturesRequestSchema } from "./admin/medias/folder/[id]/extract-features/validators";
 import {
@@ -274,6 +299,11 @@ import {
 // Payments: schemas
 import { PaymentSchema, ListPaymentsQuerySchema, UpdatePaymentSchema, PaymentSettlesSchema, PaymentRecordsAgainstSchema } from "./admin/payments/validators";
 import { CreatePaymentAndLinkSchema } from "./admin/payments/link/validators";
+import {
+  CreateWorkNoteSchema,
+  ListWorkNotesQuerySchema,
+  UpdateWorkNoteSchema,
+} from "./admin/work-notes/validators";
 import { CreatePartnerCreditSchema } from "./admin/partners/[id]/credits/validators";
 import { ApplyPartnerCreditSchema } from "./admin/partners/[id]/credits/[creditId]/apply/validators";
 import { ListPaymentsByPersonQuerySchema } from "./admin/payments/persons/[id]/validators";
@@ -294,6 +324,7 @@ import {
 import {
   AdminListPaymentSubmissionsQuerySchema,
   AdminPayableRunsQuerySchema,
+  AdminPartnersOwedQuerySchema,
   AdminReviewPaymentSubmissionSchema,
   CreateAdminPaymentSubmissionSchema,
   SubmitPaymentSubmissionSchema as AdminSubmitPaymentSubmissionSchema,
@@ -319,10 +350,20 @@ import { AdminCreatePartnerTaskReq, AdminUpdatePartnerTaskReq } from "./admin/pa
 import {
   AdminListPartnerCapabilitiesQuery,
   AdminCreatePartnerCapabilityReq,
+  AdminUpdatePartnerCapabilityReq,
   AdminScanPartnerWebsiteReq,
   AdminCommitPartnerCapabilityScanReq,
   AdminAddPartnerCapabilityKnowledgeReq,
 } from "./admin/partners/[id]/capabilities/validators";
+import {
+  AdminCreateCapabilityRateReq,
+  AdminUpdateCapabilityRateReq,
+  AdminListCapabilityRatesQuery,
+} from "./admin/partners/[id]/capability-rates/validators";
+import {
+  AdminSearchCapabilitiesQuery,
+  AdminPreviewRecipeQuery,
+} from "./admin/capabilities/validators";
 import {
   ListPaymentsByPartnerQuerySchema as PartnerListPaymentsByPartnerQuerySchema,
   ListPaymentMethodsByPartnerQuerySchema as PartnerListPaymentMethodsByPartnerQuerySchema,
@@ -342,12 +383,18 @@ import { PartnerPostDesignTasksReq } from "./partners/designs/[designId]/tasks/v
 import { DesignBriefSchema as PartnerDesignBriefSchema, UpdateDesignBriefSchema as PartnerUpdateDesignBriefSchema } from "./partners/designs/[designId]/brief/validators";
 import { SavePartnerMoodboardSchema } from "./partners/designs/[designId]/moodboard/validators";
 import { AdminCreateDesignerInviteSchema } from "./admin/designs/[id]/designer-invites/validators";
+import { AdminCreateDesignPreviewLinkSchema } from "./admin/design-preview-links/validators";
 import { AcceptDesignerInviteSchema } from "./partners/designer-invites/[token]/accept/validators";
 import { PartnerPostProductionRunConsumptionLogReq } from "./partners/production-runs/[id]/consumption-logs/validators";
 import { listPartnersQuerySchema, PostPartnerSchema } from "./admin/partners/validators";
 import { AdminBroadcastNotificationSchema } from "./admin/partners/notifications/broadcast/validators";
 import { ListIdentitiesQuerySchema } from "./admin/users/identities/validators";
 import { ListInventoryItemRawMaterialsQuerySchema } from "./admin/inventory-items/raw-materials/validators";
+import {
+  PartnerAttachMaterialReq,
+  PartnerPostLocalMaterialReq,
+} from "./partners/inventory-items/raw-materials/validators";
+import { AdminDecidePartnerPriceReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
 import { ListInventoryCatalogQuerySchema } from "./admin/inventory-items/catalog/validators";
 import { BulkImportSchema } from "./admin/inventory-items/bulk-import/validators";
 import { PartnerCreateStoreReq } from "./partners/stores/validators";
@@ -356,12 +403,24 @@ import { PartnerCreateProductReq, PartnerArtisanProductDetailReq, PartnerProduct
 import { PartnerCreatePriceListReq, PartnerUpdatePriceListReq } from "./partners/price-lists/validators";
 import { AdjustQuoteReq, MintDesignVariantReq, PartnerMintQuoteReq, QuoteReadinessReq } from "./partners/quotes/validators";
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
+import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
+import { PartnerSearchMakersQuery } from "./partners/makers/validators";
+import { PartnerAcceptEstimateReq, PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteReq,
   AdminQuoteReadinessReq,
   AdminUpdateQuoteDraftReq,
 } from "./admin/quotes/validators";
+import {
+  AdminCreateQuoteBriefReq,
+  AdminOpenQuoteBriefReq,
+  AdminPostQuoteBriefUpdateReq,
+  AdminUpdateQuoteBriefChoiceReq,
+  AdminUpdateQuoteBriefReq,
+  StoreBriefFileReq,
+  StoreSubmitQuoteBriefReq,
+} from "./admin/quote-briefs/validators";
 import { BATCH_VARIANT_FIELDS } from "../workflows/partner/batch-partner-variants";
 import { StoreMadeToSpecReq } from "./store/carts/[id]/made-to-spec/validators";
 import {
@@ -398,10 +457,16 @@ import { AdminGetPaymentProvidersParams } from "@medusajs/medusa/api/admin/payme
 import { listTransformPaymentProvidersQueryConfig } from "@medusajs/medusa/api/admin/payments/query-config";
 import * as storeCollectionQueryConfig from "@medusajs/medusa/api/store/collections/query-config";
 import * as storeCategoryQueryConfig from "@medusajs/medusa/api/store/product-categories/query-config";
+import { ProductionRunRemindersSchema } from "./admin/production-runs/[id]/reminders/validators";
+import { setPersonSubscriptionSchema } from "./admin/persons/[id]/subscription/validators";
+import { PartnerBatchVariantInventoryItemsSchema } from "./partners/stores/[id]/products/[productId]/variants/inventory-items/batch/validators";
 import {
   listInboundEmailsQuerySchema,
   extractInboundEmailSchema,
   executeInboundEmailSchema,
+  linkInboundEmailInventoryOrderSchema,
+  setInboundMailboxesSchema,
+  createInboundMailboxSchema,
   syncInboundEmailsSchema,
   testConnectionSchema,
 } from "./admin/inbound-emails/validators";
@@ -466,6 +531,7 @@ import {
   UpdateCrmActivitySchema,
 } from "./admin/crm/activities/validators";
 import { VerifyWeaverSchema } from "./web/census/verify/validators";
+import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 
 /**
  * In-process per-IP rate limiter for public token-resolution routes.
@@ -589,6 +655,19 @@ async function getAllowedOriginsFromDb(scope: any): Promise<Set<string>> {
   }
 }
 
+// An env list can carry whitespace a human never sees: prod's PARTNER_CORS
+// was stored in SSM with a trailing newline, so its LAST origin
+// (invest.jaalyantra.com) never matched and every investor preflight fell
+// through to auth as a 401. Medusa's parser does not trim; we do.
+const parseEnvCorsOrigins = (value: string | undefined) =>
+  parseCorsOrigins(
+    (value ?? "")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter(Boolean)
+      .join(",")
+  )
+
 // Three-layer origin resolver used by both /web and /partners CORS:
 //   1. exact / regex matches from the *_CORS env var
 //   2. *.ROOT_DOMAIN regex (auto-provisioned partner subdomains)
@@ -621,11 +700,20 @@ function buildOriginAllowList(
 }
 
 // Utility function to create CORS middleware with configurable options
+/**
+ * Populate `auth_context` when the request carries a customer session/bearer,
+ * and let a guest through untouched. For public routes whose access rule is
+ * "a capability token OR the owning customer" (#2543 design chat).
+ */
+const optionalCustomer = authenticate("customer", ["session", "bearer"], {
+  allowUnauthenticated: true,
+})
+
 const createCorsMiddleware = (corsOptions?: cors.CorsOptions) => {
   return async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
     req.scope.resolve<ConfigModule>("configModule")
 
-    const envOrigins = parseCorsOrigins(process.env.WEB_CORS as string)
+    const envOrigins = parseEnvCorsOrigins(process.env.WEB_CORS)
     const rootRegexes = rootDomainOrigins()
     const dbAllowed = await getAllowedOriginsFromDb(req.scope)
 
@@ -650,7 +738,7 @@ const createCorsPartnerMiddleware = (corsOptions?: cors.CorsOptions) => {
       process.env.WEB_CORS ||
       ""
 
-    const envOrigins = parseCorsOrigins(partnerOrigins)
+    const envOrigins = parseEnvCorsOrigins(partnerOrigins)
     const rootRegexes = rootDomainOrigins()
     const dbAllowed = await getAllowedOriginsFromDb(req.scope)
 
@@ -880,6 +968,13 @@ const publicCors = cors({ origin: "*", credentials: false });
 
 export default defineMiddlewares({
   routes: [
+    {
+      // #2745: once a drop-ship option is in play, list only the options that
+      // can actually ship the cart's items (core lists all, fails at payment).
+      matcher: "/store/shipping-options",
+      method: "GET",
+      middlewares: [dropshipShippingOptionsFilter()],
+    },
     /**
      * Medusa 2.21 — every Store API route now returns ONLY fields on its
      * `allowed` list and SILENTLY strips the rest (a 200 with the data gone).
@@ -1172,12 +1267,14 @@ export default defineMiddlewares({
       bodyParser: { sizeLimit: "10mb" },
     },
     {
-      // Carrier tracking pushes (Shiprocket — #888). Gated by
-      // SHIPPING_WEBHOOK_SECRET (custom header configured in the carrier
-      // dashboard; Shiprocket has no HMAC), JSON body parsed normally.
+      // Carrier tracking pushes (Shiprocket #888, Delhivery). Gated by
+      // SHIPPING_WEBHOOK_SECRET (custom header configured with the carrier;
+      // neither signs). Raw body kept: Delhivery's pushes were not read as
+      // JSON and every one was dropped (see track/push-body.ts).
       matcher: "/webhooks/shipping/track",
       method: "POST",
       middlewares: [],
+      bodyParser: { preserveRawBody: true },
     },
     {
       // PayU posts application/x-www-form-urlencoded; preserve the raw body so
@@ -1218,6 +1315,15 @@ export default defineMiddlewares({
     {
       matcher: "/partners/wa-auth",
       method: "GET",
+      middlewares: [],
+    },
+    // Partner session refresh — PUBLIC on purpose: the bearer may be EXPIRED
+    // (up to 30 days), and `authenticate("partner", …)` would reject it before
+    // the handler runs. The route verifies the signature itself.
+    // 🔴 Never add authenticate() here or a wildcard that matches it.
+    {
+      matcher: "/partners/auth/refresh",
+      method: "POST",
       middlewares: [],
     },
     {
@@ -1263,6 +1369,24 @@ export default defineMiddlewares({
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(updatePartnerMeSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/me/pin",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // Phone login PIN (#2320)
+      matcher: "/partners/me/pin",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(setPartnerMePinSchema)),
       ],
     },
     {
@@ -1665,6 +1789,24 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
       ],
     },
+    // The balance card's read, and the buyer's verdict on a sample. Both
+    // validate ownership in the handler; the sample route its own zod.
+    {
+      matcher: "/partners/orders/:id/balance",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/orders/:id/sample-approval",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
     // 🔴 A partner route 401s until it is named HERE — auth is per-route, and
     // neither tsc nor a green suite says a word about the omission.
     {
@@ -1811,6 +1953,42 @@ export default defineMiddlewares({
       // #859 S2 (#861): an artisan re-submits a rejected product for review.
       matcher: "/partners/products/:id/resubmit",
       method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2732 "Ship for a seller": a supplier's drop-ship shipments + label.
+      matcher: "/partners/dropship-shipments*",
+      method: ["GET", "POST"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2732: products this partner makes, listed on other stores.
+      matcher: "/partners/maker-products",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2732: credit the people who made a product (owner or maker).
+      matcher: "/partners/products/:id/people",
+      method: ["GET", "POST", "DELETE"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2745: drop-ship a product from a supplier partner (read / switch on / off).
+      matcher: "/partners/products/:id/dropship",
+      method: ["GET", "POST", "DELETE"],
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
@@ -2351,6 +2529,39 @@ export default defineMiddlewares({
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
       ],
+    },
+    {
+      // A partner's LOCAL material (price recorded as pending) — 2026-12-05.
+      matcher: "/partners/inventory-items/raw-materials",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerPostLocalMaterialReq)),
+      ],
+    },
+    {
+      matcher: "/partners/designs/:designId/materials",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerAttachMaterialReq)),
+      ],
+    },
+    {
+      matcher: "/partners/production-runs/:id/materials",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerAttachMaterialReq)),
+      ],
+    },
+    {
+      matcher: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/partner-price",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminDecidePartnerPriceReq))],
     },
     {
       // Raw-material catalog picker for the design BOM (roadmap #6).
@@ -2928,32 +3139,68 @@ export default defineMiddlewares({
         validateAndTransformBody(wrapSchema(AdminAssistantUpdateConversationSchema)),
       ],
     },
-    // Storefront design-assistant conversation history (chat design editor)
-    // — server-persisted design threads, email-scoped (public, mirrors the
-    // chat flow's email gate — no customer auth). Validation only.
+    // Design-studio email sign-in (#2543 phase 2). The `email-otp` auth
+    // provider issues/verifies codes; code SENDS are capped per email and per
+    // IP here (429 + Retry-After) — numbers in lib/design-access/rate-limits.ts.
+    // `/register` runs the same provider path, so it is capped too.
+    {
+      matcher: "/auth/customer/email-otp",
+      method: "POST",
+      middlewares: [emailOtpSendRateLimitMiddleware],
+    },
+    {
+      matcher: "/auth/customer/email-otp/register",
+      method: "POST",
+      middlewares: [emailOtpSendRateLimitMiddleware],
+    },
+    {
+      // The signed-in buyer's open studio design (or a new one) + its token,
+      // for photos attached before the chat made a design (#2543 phase 2).
+      matcher: "/store/custom/design-assistant/designs",
+      method: "POST",
+      middlewares: [createCorsMiddleware(), authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      // Attach/create the customer for the verified email + adopt guest
+      // studio designs. Takes the actorless token a first sign-in returns.
+      matcher: "/store/custom/auth/email-otp/complete",
+      method: "POST",
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnregistered: true }),
+      ],
+    },
+    // Storefront design-assistant (chat design editor). Public — guest makers
+    // — but NOT email-scoped (#2543): every design-scoped call needs the
+    // design's access token (x-design-token) or a signed-in customer linked
+    // to the design, and conversations need their conversation token
+    // (x-conversation-token) or the signed-in customer. `optionalCustomer`
+    // only POPULATES auth_context when a session/bearer is present; it never
+    // rejects a guest.
     {
       matcher: "/store/custom/design-assistant/conversations",
       method: "GET",
-      middlewares: [createCorsMiddleware()],
+      middlewares: [createCorsMiddleware(), optionalCustomer],
     },
     {
       matcher: "/store/custom/design-assistant/conversations",
       method: "POST",
       middlewares: [
         createCorsMiddleware(),
+        optionalCustomer,
         validateAndTransformBody(wrapSchema(CreateDesignConversationSchema)),
       ],
     },
     {
       matcher: "/store/custom/design-assistant/conversations/:id",
       method: "GET",
-      middlewares: [createCorsMiddleware()],
+      middlewares: [createCorsMiddleware(), optionalCustomer],
     },
     {
       matcher: "/store/custom/design-assistant/conversations/:id",
       method: "PATCH",
       middlewares: [
         createCorsMiddleware(),
+        optionalCustomer,
         validateAndTransformBody(wrapSchema(UpdateDesignConversationSchema)),
       ],
     },
@@ -2962,6 +3209,7 @@ export default defineMiddlewares({
       method: "DELETE",
       middlewares: [
         createCorsMiddleware(),
+        optionalCustomer,
         validateAndTransformBody(wrapSchema(DeleteDesignConversationSchema)),
       ],
     },
@@ -2970,7 +3218,11 @@ export default defineMiddlewares({
       // chat flow's set_active_canvas write without a model turn.
       matcher: "/store/custom/design-assistant/pick",
       method: "POST",
-      middlewares: [createCorsMiddleware()],
+      middlewares: [
+        createCorsMiddleware(),
+        optionalCustomer,
+        validateAndTransformBody(wrapSchema(PickDesignCanvasSchema)),
+      ],
     },
     {
       /**
@@ -2981,22 +3233,35 @@ export default defineMiddlewares({
        * that endpoint is customer-authenticated — in a flow whose makers are
        * guests with an email. Every attached photo silently degraded to a
        * session-local preview and never existed server-side.
+       *
+       * Rate-limited per IP (#2543): every file is an upload + a vision call.
        */
       matcher: "/store/custom/design-assistant/references",
       method: "POST",
       bodyParser: false,
-      middlewares: [createCorsMiddleware(), maybeMulterArray("files")],
+      middlewares: [
+        createCorsMiddleware(),
+        referencesRateLimitMiddleware,
+        optionalCustomer,
+        maybeMulterArray("files"),
+      ],
     },
     {
-      // The board read. Public like the rest of the assistant's store mount and
-      // scoped by the maker's email — the board panel previously read through
-      // the CUSTOMER-authenticated `/store/custom/designs/:id`, which 401s for
-      // every guest, i.e. for everyone this flow is built for.
+      // One vision call per request — rate-limited per IP (#2543).
+      matcher: "/store/custom/design-assistant/references/analyze",
+      method: "POST",
+      middlewares: [createCorsMiddleware(), analyzeRateLimitMiddleware],
+    },
+    {
+      // The board read. Public like the rest of the assistant's store mount;
+      // the design token / customer session decides access (#2543). The
+      // board panel previously read through the CUSTOMER-authenticated
+      // `/store/custom/designs/:id`, which 401s for every guest.
       //
       // ⚠️ A route file without a matcher entry is not a route.
       matcher: "/store/custom/design-assistant/designs/:id",
       method: "GET",
-      middlewares: [createCorsMiddleware()],
+      middlewares: [createCorsMiddleware(), optionalCustomer],
     },
     // Customs HS/HSN codes — bulk gap scan + bulk fill. /admin/* is
     // admin-authenticated globally, so only the write body needs validation.
@@ -3053,6 +3318,12 @@ export default defineMiddlewares({
       middlewares: [
         validateAndTransformBody(wrapSchema(CreatePlatformCostConfigSchema)),
       ],
+    },
+    {
+      // #2532 — the seller address on GST tax invoices.
+      matcher: "/admin/platform-tax-identities/:id/registered-address",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(SetRegisteredAddressSchema))],
     },
     {
       matcher: "/admin/platform-tax-identities/:id/export-luts",
@@ -3472,6 +3743,17 @@ export default defineMiddlewares({
       ],
     },
     {
+      // Edit an existing variant's inventory kit. partner-ui's "Manage
+      // inventory items" form posted here long before the route existed.
+      matcher: "/partners/stores/:id/products/:productId/variants/inventory-items/batch",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerBatchVariantInventoryItemsSchema)),
+      ],
+    },
+    {
       matcher: "/partners/stores/:id/products/:productId/variants/:variantId",
       method: "GET",
       middlewares: [
@@ -3618,6 +3900,23 @@ export default defineMiddlewares({
       ],
     },
     {
+      matcher: "/partners/production-runs/:id/profit-share",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/production-runs/:id/profit-share/sales",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(RecordSaleSchema)),
+      ],
+    },
+    {
       matcher: "/partners/production-runs/:id/consumption-logs",
       method: "POST",
       middlewares: [
@@ -3714,6 +4013,87 @@ export default defineMiddlewares({
       ],
     },
     {
+      // #2732 — a producer's own material purchases (they are the buyer).
+      matcher: "/partners/purchases",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(wrapSchema(partnerListPurchasesQuerySchema), {}),
+      ],
+    },
+    {
+      // #2732 S1 — a producer orders materials from another partner.
+      matcher: "/partners/purchases",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerCreatePurchaseSchema)),
+      ],
+    },
+    {
+      // #2732 — who a producer can buy from, and whether they may buy at all.
+      matcher: "/partners/purchases/suppliers",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/purchases/suppliers/:id/materials",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/purchases/:id",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2732 S1b — put purchases on one bill and get its payment link.
+      matcher: "/partners/purchase-bills",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerCreatePurchaseBillSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/purchase-bills/:id",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/purchase-bills/:id/pay",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2753 QC — the producer passes or fails a maker's finished work.
+      matcher: "/partners/estimate-jobs/:jobId/quality-check",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerEstimateJobCheckSchema)),
+      ],
+    },
+    {
       matcher: "/partners/inventory-orders",
       method: "GET",
       middlewares: [
@@ -3791,6 +4171,62 @@ export default defineMiddlewares({
       matcher: "/partners/inventory-orders/:orderId/shipment",
       method: "POST",
       middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2618: label + pickup (#2614) shipped without this, so every call was
+      // a 401 and the mobile apps signed the partner out.
+      matcher: "/partners/inventory-orders/:orderId/shipments/:shipmentId/label",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/inventory-orders/:orderId/shipments/:shipmentId/pickup",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // The courier list on "Create shipment" (#2694) shipped without a
+      // matcher: authenticate("partner") never ran, the route answered 401,
+      // and the mobile apps signed the partner out (same defect as #2618).
+      // Guarded by partner-routes-authenticated.unit.spec.ts.
+      matcher: "/partners/inventory-orders/:orderId/shipment-carriers",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // Same gap: these read req.auth_context but had no matcher, so every
+      // call was a 401.
+      matcher: "/partners/:id/fees",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/shipping-profiles/:id",
+      method: ["GET", "POST", "DELETE"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/dns",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
       ],
     },
@@ -3947,6 +4383,22 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(UpdatePaymentSchema))],
     },
+    // #2625 S2 — notes on the Pending work board
+    {
+      matcher: "/admin/work-notes",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(wrapSchema(ListWorkNotesQuerySchema), {})],
+    },
+    {
+      matcher: "/admin/work-notes",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(CreateWorkNoteSchema))],
+    },
+    {
+      matcher: "/admin/work-notes/:ref",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(UpdateWorkNoteSchema))],
+    },
     // Create payment and link to persons/partners
     {
       matcher: "/admin/payments/link",
@@ -4089,6 +4541,12 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformQuery(wrapSchema(AdminPayableRunsQuerySchema), {})],
     },
     {
+      // "Who to pay" (#2480). Before the ":id" entries: first match wins.
+      matcher: "/admin/payment-submissions/partners-owed",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(wrapSchema(AdminPartnersOwedQuerySchema), {})],
+    },
+    {
       matcher: "/admin/payment-submissions/:id/review",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminReviewPaymentSubmissionSchema))],
@@ -4142,6 +4600,12 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(wrapSchema(CreateAdminPaymentSubmissionSchema))],
     },
 
+    // ── Manual-carrier booking (India Post): admin uploads the label PDF ────
+    {
+      matcher: "/admin/inventory-orders/:id/shipments/:shipmentId/manual-booking",
+      method: "POST",
+      middlewares: [maybeMulterArray("files")],
+    },
     // ── Payment Submissions (Partner) ───────────────────────────────────────
     {
       matcher: "/partners/payment-submissions/:submissionId/documents",
@@ -4245,6 +4709,18 @@ export default defineMiddlewares({
       matcher: "/admin/persons/:id",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(UpdatePersonSchema))],
+    },
+    // Pause/resume the daily partner reminders on one production run.
+    {
+      matcher: "/admin/production-runs/:id/reminders",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(ProductionRunRemindersSchema))],
+    },
+    // The newsletter switch on a person (admin-added people were never mailed).
+    {
+      matcher: "/admin/persons/:id/subscription",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(setPersonSubscriptionSchema))],
     },
     // person_property CRUD (module-service backed; swappable Postgres/Hyperbee DAL)
     {
@@ -4579,6 +5055,17 @@ export default defineMiddlewares({
       method: "PUT",
       middlewares: [],
     },
+    // White-label brand profiles (#2541)
+    {
+      matcher: "/admin/hang-tag-settings/brands",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(createHangTagBrandSchema))],
+    },
+    {
+      matcher: "/admin/hang-tag-settings/brands/:id",
+      method: "PUT",
+      middlewares: [validateAndTransformBody(wrapSchema(updateHangTagBrandSchema))],
+    },
 
     // Inventory Split
     {
@@ -4625,6 +5112,23 @@ export default defineMiddlewares({
      * otherwise claim this path. Same trap as `/settles` and
      * `/records-against` on the payments side.
      */
+    /**
+     * #2315 — correct or remove ONE charge. MUST precede the `/charges` POST:
+     * matching is prefix-based, and the create schema (which requires `type`)
+     * would otherwise claim this path and reject an amount-only edit.
+     */
+    {
+      matcher: "/admin/inventory-orders/:id/charges/:chargeId",
+      method: "POST",
+      middlewares: [
+        validateAndTransformBody(wrapSchema(updateInventoryOrderChargeSchema)),
+      ],
+    },
+    {
+      matcher: "/admin/inventory-orders/:id/charges/:chargeId",
+      method: "DELETE",
+      middlewares: [],
+    },
     {
       matcher: "/admin/inventory-orders/:id/charges",
       method: "POST",
@@ -4642,6 +5146,39 @@ export default defineMiddlewares({
       matcher: "/admin/inventory-orders/:id/invoice",
       method: "GET",
       middlewares: [],
+    },
+    // #2532 GST tax invoices for orders.
+    {
+      matcher: "/admin/orders/:id/tax-invoices",
+      method: "GET",
+      middlewares: [],
+    },
+    {
+      matcher: "/admin/orders/:id/tax-invoices",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(issueOrderTaxInvoiceSchema))],
+    },
+    // #2645 refund email: amount defaults to the latest refund; dry_run/preview render only.
+    {
+      matcher: "/admin/orders/:id/refund-email",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(sendOrderRefundEmailSchema))],
+    },
+    // #176 apply credit: credit line + schedule balance + buyer email; preview changes nothing.
+    {
+      matcher: "/admin/orders/:id/apply-credit",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(applyOrderCreditSchema))],
+    },
+    {
+      matcher: "/admin/tax-invoices/:id/pdf",
+      method: "GET",
+      middlewares: [],
+    },
+    {
+      matcher: "/admin/tax-invoices/:id/send",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(sendTaxInvoiceSchema))],
     },
     /**
      * #1752 — a partner's proposed revision (line edits + tax) awaiting approval.
@@ -4665,6 +5202,14 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [
         validateAndTransformBody(wrapSchema(rejectInventoryOrderChangeSchema)),
+      ],
+    },
+    {
+      // #2659 — rename or drop ONE partner-proposed new item before approval.
+      matcher: "/admin/inventory-orders/:id/changes/:changeId/new-lines/:key",
+      method: "POST",
+      middlewares: [
+        validateAndTransformBody(wrapSchema(reviseProposedNewLineSchema)),
       ],
     },
     {
@@ -4698,6 +5243,45 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(wrapSchema(receiveInventoryOrderSchema))],
     },
     {
+      // #2732 S1c — our quality check on a producer's purchase.
+      matcher: "/admin/inventory-orders/:id/quality-checks",
+      method: 'POST',
+      middlewares: [validateAndTransformBody(wrapSchema(recordQualityCheckSchema))],
+    },
+    // #2732 S1c-b — replace a failed producer purchase, or return its money.
+    {
+      matcher: "/admin/inventory-orders/:id/replacements",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(replaceProducerPurchaseSchema))],
+    },
+    {
+      matcher: "/admin/inventory-orders/:id/return-to-producer",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(returnPurchaseMoneySchema))],
+    },
+    {
+      matcher: "/admin/purchase-bills/:id/refunds",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(recordBillRefundSchema))],
+    },
+    // #2753 QC — JYT decides a maker job's check; switch off an unpaid bill link.
+    {
+      matcher: "/admin/estimate-jobs/:jobId/quality-check",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminEstimateJobCheckSchema))],
+    },
+    {
+      matcher: "/admin/purchase-bills/:id/cancel-link",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminCancelBillLinkSchema))],
+    },
+    // #2289 S3 — close a short delivery with what was done about it.
+    {
+      matcher: "/admin/inventory-orders/:id/shortfalls/:shortfallId/resolve",
+      method: 'POST',
+      middlewares: [validateAndTransformBody(wrapSchema(resolveShortfallSchema))],
+    },
+    {
       matcher: "/admin/inventory-transfers",
       method: 'POST',
       middlewares: [validateAndTransformBody(wrapSchema(createMaterialTransferSchema))],
@@ -4706,6 +5290,11 @@ export default defineMiddlewares({
       matcher: "/admin/inventory-transfers/:id/receive",
       method: 'POST',
       middlewares: [validateAndTransformBody(wrapSchema(receiveMaterialTransferSchema))],
+    },
+    {
+      matcher: "/admin/inventory-transfers/:id/cancel",
+      method: 'POST',
+      middlewares: [validateAndTransformBody(wrapSchema(cancelMaterialTransferSchema))],
     },
     {
       matcher: "/admin/inventory-orders/:id/send-to-partner",
@@ -4781,6 +5370,21 @@ export default defineMiddlewares({
       middlewares: [],
     },
     {
+      matcher: "/admin/inbound-emails/folders",
+      method: "GET",
+      middlewares: [],
+    },
+    {
+      matcher: "/admin/inbound-emails/mailboxes",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(setInboundMailboxesSchema))],
+    },
+    {
+      matcher: "/admin/inbound-emails/mailboxes/create",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(createInboundMailboxSchema))],
+    },
+    {
       matcher: "/admin/inbound-emails/setup-resend-webhook",
       method: "POST",
       middlewares: [],
@@ -4794,6 +5398,11 @@ export default defineMiddlewares({
       matcher: "/admin/inbound-emails/:id/execute",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(executeInboundEmailSchema))],
+    },
+    {
+      matcher: "/admin/inbound-emails/:id/link-inventory-order",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(linkInboundEmailInventoryOrderSchema))],
     },
     // Admin Partners routes
     {
@@ -4815,6 +5424,12 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id",
       method: "PUT",
       middlewares: [],
+    },
+    // Admin twin of the partner theme editor (#2061) — same schema.
+    {
+      matcher: "/admin/partners/:id/storefront/website/theme",
+      method: "PUT",
+      middlewares: [validateAndTransformBody(wrapSchema(websiteThemeSchema))],
     },
     {
       matcher: "/admin/partners",
@@ -4854,6 +5469,11 @@ export default defineMiddlewares({
     {
       matcher: "/admin/partners/:id/storefront",
       method: "GET",
+      middlewares: [],
+    },
+    {
+      matcher: "/admin/partners/:id/storefront",
+      method: "DELETE",
       middlewares: [],
     },
     {
@@ -4997,6 +5617,37 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/capabilities/:sampleId",
       method: "DELETE",
     },
+    {
+      matcher: "/admin/partners/:id/capabilities/:sampleId",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminUpdatePartnerCapabilityReq))],
+    },
+    // #2596 — rate estimates per technique, and search/recipes across partners.
+    {
+      matcher: "/admin/partners/:id/capability-rates",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(wrapSchema(AdminListCapabilityRatesQuery), {})],
+    },
+    {
+      matcher: "/admin/partners/:id/capability-rates",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminCreateCapabilityRateReq))],
+    },
+    {
+      matcher: "/admin/partners/:id/capability-rates/:rateId",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateCapabilityRateReq))],
+    },
+    {
+      matcher: "/admin/capabilities/search",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(wrapSchema(AdminSearchCapabilitiesQuery), {})],
+    },
+    {
+      matcher: "/admin/capabilities/recipe",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(wrapSchema(AdminPreviewRecipeQuery), {})],
+    },
     // Admin Partner Onboarding Profile — the upsert behind the admin-assistant
     // filing of questionnaire answers a partner gave outside the wizard. Same
     // schema the partner's own PUT registers, so the two surfaces cannot
@@ -5121,6 +5772,14 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(wrapSchema(AdminCreateDesignerInviteSchema))],
     },
 
+    // Design preview link (#2500): a read-only, no-login link to a bundle's
+    // (or one design's) moodboards. The page is GET /partners/design-previews/:token.
+    {
+      matcher: "/admin/design-preview-links",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminCreateDesignPreviewLinkSchema))],
+    },
+
     // Inventory linkin on designs
 
     /*
@@ -5136,6 +5795,12 @@ export default defineMiddlewares({
       matcher: "/admin/designs/:id/customer",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AttachDesignCustomerSchema))],
+    },
+    {
+      // #2477 part 2 — re-point a design at an existing product.
+      matcher: "/admin/designs/:id/products/relink",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(RelinkDesignProductSchema))],
     },
     {
       matcher: "/admin/designs/:id/inventory-orders",
@@ -5155,6 +5820,13 @@ export default defineMiddlewares({
       matcher: "/admin/designs/:id/inventory/delink",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminDeleteDesignInventoryReq))],
+    },
+    // The PATCH read `req.validatedBody ?? req.body` with nothing registered,
+    // so its schema never ran.
+    {
+      matcher: "/admin/designs/:id/inventory/:inventoryLinkId",
+      method: "PATCH",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminPatchDesignInventoryLinkReq))],
     },
 
     // Raw-material groups pinned to a design (#817 S4)
@@ -5253,6 +5925,22 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(wrapSchema(AdminPostRunConsumptionLogReq))],
     },
 
+    // #2322 — profit share on partner runs made with our material.
+    {
+      matcher: "/admin/production-runs/:id/profit-share",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(SetProfitShareSchema))],
+    },
+    {
+      matcher: "/admin/production-runs/:id/profit-share/sales",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(RecordSaleSchema))],
+    },
+    {
+      matcher: "/admin/production-runs/:id/profit-share/settlements",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(RecordSettlementSchema))],
+    },
     {
       matcher: "/admin/production-runs/:id/consumption-logs/commit",
       method: "POST",
@@ -5393,6 +6081,12 @@ export default defineMiddlewares({
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     {
+      // A customer cancels their own unpaid, unshipped order (self-cancel.ts).
+      matcher: "/store/orders/:id/cancel",
+      method: "POST",
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
       matcher: "/store/ai/accessfee/confirm",
       method: "POST",
       middlewares: [
@@ -5413,6 +6107,14 @@ export default defineMiddlewares({
         validateAndTransformQuery(wrapSchema(StoreShippingEstimateSchema), {}),
       ],
     },
+    {
+      // Storefront delivery check — read-only carrier lookups, never a 500.
+      matcher: "/store/delivery-check",
+      method: "GET",
+      middlewares: [
+        validateAndTransformQuery(wrapSchema(StoreDeliveryCheckSchema), {}),
+      ],
+    },
 
     // Store AI endpoints
     {
@@ -5430,8 +6132,16 @@ export default defineMiddlewares({
       method: "POST",
       // Public — same reasoning as /store/ai/search. visitor_id in the
       // body is the join key; we don't gate on a customer session.
+      //
+      // #2543: rate-limited per visitor id + per IP (every turn is a paid
+      // model call; numbers in lib/design-access/rate-limits.ts), and an
+      // OPTIONAL customer session so a signed-in maker can reach the designs
+      // linked to them. The limiter reads `visitor_id` from the parsed body,
+      // so it runs after validation.
       middlewares: [
         validateAndTransformBody(wrapSchema(StoreAiChatSchema)),
+        chatRateLimitMiddleware,
+        optionalCustomer,
       ],
     },
     {
@@ -5640,6 +6350,12 @@ export default defineMiddlewares({
     },
 
     {
+      matcher: "/admin/email-editor/products",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(wrapSchema(listEmailEditorProductsQuerySchema), {})],
+    },
+
+    {
       matcher: "/admin/websites/:id/pages/:pageId/blocks/:blockId",
       method: "PUT",
       middlewares: [validateAndTransformBody(wrapSchema(updateBlockSchema))],
@@ -5731,6 +6447,14 @@ export default defineMiddlewares({
       matcher: "/web/guide-visits/:token",
       method: "GET",
       middlewares: [createRateLimitMiddleware({ key: "guide-visit", max: 120 })],
+    },
+    {
+      // Public AWB tracking page backend. Per-IP limit stops AWB enumeration
+      // and keeps a refresh-happy client from becoming carrier API calls (the
+      // live answer is also cached 10 min per AWB in lib/public-tracking.ts).
+      matcher: "/web/shipments/track/:awb",
+      method: "GET",
+      middlewares: [createRateLimitMiddleware({ key: "public-track", max: 60 })],
     },
     {
       matcher: "/web/tour-visits/:token/share",
@@ -6177,6 +6901,33 @@ export default defineMiddlewares({
         validateAndTransformBody(wrapSchema(PartnerPostInquirySubmitReq)),
       ],
     },
+    // #2753 S2c — a producer asks makers to price their design.
+    {
+      matcher: "/partners/designs/:designId/estimate-requests",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCreateEstimateRequestReq)),
+      ],
+    },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId/accept",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerAcceptEstimateReq)),
+      ],
+    },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId/withdraw",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
 
     // The durable capability library the wizard's photo step deposits into.
     {
@@ -6193,6 +6944,84 @@ export default defineMiddlewares({
       middlewares: [
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerPostCapabilitySampleReq)),
+      ],
+    },
+    // #2753 S2b — a producer finds a maker (producer plan; opt-in makers only).
+    {
+      matcher: "/partners/makers",
+      method: "GET",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(wrapSchema(PartnerSearchMakersQuery), {}),
+      ],
+    },
+    {
+      matcher: "/partners/makers/:makerId",
+      method: "GET",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    // #2753 S2a — a maker keeps their own rate card + samples + opt-in.
+    {
+      matcher: "/partners/capabilities/rates",
+      method: "GET",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(wrapSchema(PartnerListCapabilityRatesQuery), {}),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/rates",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCreateCapabilityRateReq)),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/rates/:rateId",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerUpdateCapabilityRateReq)),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/rates/:rateId",
+      method: "DELETE",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/samples/:sampleId",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerUpdateCapabilitySampleReq)),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/samples/:sampleId",
+      method: "DELETE",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/settings",
+      method: "GET",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/capabilities/settings",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCapabilitySettingsReq)),
       ],
     },
 
@@ -6717,6 +7546,48 @@ export default defineMiddlewares({
      * after the parameterised one is matched as an id called "drafts", and the
      * body arrives unvalidated.
      */
+    /**
+     * Quote briefs (#2608 S1). The buyer half is /store/b2b/briefs/:token,
+     * unauthenticated like a quote: the token is the credential.
+     */
+    {
+      matcher: "/admin/quote-briefs",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminCreateQuoteBriefReq))],
+    },
+    {
+      matcher: "/admin/quote-briefs/:id/open",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminOpenQuoteBriefReq))],
+    },
+    {
+      matcher: "/admin/quote-briefs/:id/choices/:choiceId",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteBriefChoiceReq))],
+    },
+    {
+      matcher: "/admin/quote-briefs/:id/updates",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminPostQuoteBriefUpdateReq))],
+    },
+    {
+      matcher: "/admin/quote-briefs/:id",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteBriefReq))],
+    },
+    {
+      // Artwork upload: base64 JSON, so the body limit is raised for THIS route
+      // only (10 MB file ≈ 13.4 MB base64).
+      matcher: "/store/b2b/briefs/:token/files",
+      method: "POST",
+      bodyParser: { sizeLimit: "15mb" },
+      middlewares: [validateAndTransformBody(wrapSchema(StoreBriefFileReq))],
+    },
+    {
+      matcher: "/store/b2b/briefs/:token",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(StoreSubmitQuoteBriefReq))],
+    },
     {
       matcher: "/admin/quotes/drafts",
       method: "POST",

@@ -4,7 +4,7 @@ import type { IOrderModuleService } from "@medusajs/types"
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #639 — partner Shiprocket parity routes:

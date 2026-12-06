@@ -16,6 +16,8 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import { z } from "@medusajs/framework/zod";
 import { createInventoryOrderShipmentWorkflow } from "../../../../../workflows/inventory_orders/create-inventory-order-shipment";
 import { assertShipmentAllowed } from "../../../../../workflows/inventory_orders/lib/shipment-guard";
+import { isManualBookingCarrier } from "../../../../../workflows/inventory_orders/lib/manual-carriers";
+import { requestManualInventoryShipment } from "../../../../../workflows/inventory_orders/manual-inventory-shipment";
 
 /** The logged-in admin's email, used as the Shiprocket pickup contact. */
 const resolveActorEmail = async (
@@ -46,6 +48,13 @@ const bodySchema = z.object({
   // Requested carrier pickup date ("YYYY-MM-DD"). Optional — omit to let
   // Shiprocket pick the earliest slot.
   pickup_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  // "HH:mm". Delhivery will not book a pickup without one (default 14:00).
+  pickup_time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/).optional(),
+  // Declared value for this parcel (₹). Replaces the order total; at or under
+  // ₹50,000 no e-way bill is needed.
+  declared_value: z.number().positive().optional(),
+  // GST e-way bill number (12 digits); required above ₹50,000 declared.
+  eway_bill: z.string().trim().max(20).optional(),
 });
 
 export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse) {
@@ -67,6 +76,33 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
   }
   assertShipmentAllowed((data[0] as any).status);
 
+  /**
+   * India Post (manual carrier): no carrier API, so there is no provider to
+   * call — the request waits as `booking_pending` for the India Post bot or the
+   * team, exactly as when the partner asks for it in their app. Until this
+   * branch existed an admin asking for India Post got "No shipping provider
+   * registered for carrier india_post" (2026-12-05).
+   */
+  if (isManualBookingCarrier(parsed.data.carrier)) {
+    try {
+      const pending = await requestManualInventoryShipment(req.scope, {
+        orderId: id,
+        carrier: String(parsed.data.carrier),
+        pickupStockLocationId: parsed.data.pickup_stock_location_id,
+        weightGrams: parsed.data.weight_grams,
+        dimensionsCm: parsed.data.dimensions_cm as any,
+        pickupDate: parsed.data.pickup_date,
+        actingEmail: await resolveActorEmail(req),
+      });
+      return res.status(200).json({ shipment: pending });
+    } catch (err: any) {
+      const type = err?.type;
+      if (type === MedusaError.Types.NOT_FOUND) return res.status(404).json({ message: err.message });
+      if (type === MedusaError.Types.NOT_ALLOWED) return res.status(409).json({ message: err.message });
+      return res.status(400).json({ message: err?.message || "Booking request failed" });
+    }
+  }
+
   const { result, errors } = await createInventoryOrderShipmentWorkflow(req.scope).run({
     input: {
       orderId: id,
@@ -77,9 +113,13 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       preferredCourierId: parsed.data.preferred_courier_id,
       deliveredQuantities: parsed.data.delivered_quantities,
       pickupDate: parsed.data.pickup_date,
+      pickupTime: parsed.data.pickup_time,
+      declaredValue: parsed.data.declared_value,
+      ewayBill: parsed.data.eway_bill,
       // Record the acting admin's email as the Shiprocket pickup contact
       // rather than falling back to the generic account email.
       actingEmail: await resolveActorEmail(req),
+      actorType: "admin",
     },
     throwOnError: false,
   });

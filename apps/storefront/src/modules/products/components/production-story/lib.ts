@@ -114,6 +114,34 @@ export function nonZeroConsumptionMetrics(
   return metrics
 }
 
+/**
+ * The environmental cost of one piece, as the product page shows it: only the
+ * measured, non-zero lines. `measured: false` means the page says "not yet
+ * measured" instead of drawing zeros.
+ */
+export function impactPerPiece(story: ProductionStory | null | undefined): {
+  measured: boolean
+  piecesMade: number
+  metrics: { label: string; value: string }[]
+} {
+  const impact = story?.impact
+  const e = impact?.per_piece
+  const metrics: { label: string; value: string }[] = []
+  const push = (label: string, value: number | null | undefined, unit: string) => {
+    if (typeof value === "number" && value > 0) {
+      metrics.push({ label, value: `${formatNumber(value)} ${unit}` })
+    }
+  }
+  push("Electricity", e?.electricity_kwh, "kWh")
+  push("Water", e?.water_liters, "L")
+  push("Gas", e?.gas_cubic_meters, "m³")
+  return {
+    measured: Boolean(impact?.measured) && metrics.length > 0,
+    piecesMade: impact?.pieces_made ?? 0,
+    metrics,
+  }
+}
+
 /** Trim trailing-zero decimals: 12.0 → "12", 12.5 → "12.5". */
 export function formatNumber(value: number): string {
   if (!Number.isFinite(value)) return "0"
@@ -198,4 +226,119 @@ export function formatStoryDate(value: string | null | undefined): string | null
     month: "short",
     day: "numeric",
   })
+}
+
+/**
+ * The public timeline: the first and the last step, the rest counted. The
+ * backend already sends only this (`story.journey`); this condenses a full
+ * list too, so a page served by an older backend still shows no more.
+ */
+export function condenseJourney(steps: JourneyStep[]): {
+  steps: JourneyStep[]
+  hiddenSteps: number
+} {
+  if (steps.length <= 2) return { steps, hiddenSteps: 0 }
+  return {
+    steps: [steps[0], steps[steps.length - 1]],
+    hiddenSteps: steps.length - 2,
+  }
+}
+
+/** The teaser timeline for a product page, from the public story. */
+export function publicTimeline(
+  story: ProductionStory | null | undefined
+): { steps: JourneyStep[]; hiddenSteps: number } {
+  if (story?.journey) {
+    return {
+      steps: story.journey.steps.map((s) => ({
+        ...s,
+        done: s.label === "Completed",
+      })),
+      hiddenSteps: story.journey.hidden_steps,
+    }
+  }
+  return condenseJourney(summarizeProductionJourney(story?.runs)?.steps ?? [])
+}
+
+/** How a shopper reads each production stage: "Stitched by Sharlho". */
+const STAGE_VERBS: Record<string, string> = {
+  supplier: "Fabric from",
+  weaving: "Woven by",
+  dyeing: "Dyed by",
+  printing: "Printed by",
+  embroidery: "Embroidered by",
+  cutting: "Cut by",
+  stitching: "Stitched by",
+  finishing: "Finished by",
+  sampling: "Sampled by",
+}
+/** Stages that are not making the piece; never shown as a maker. */
+const NOT_MAKING = new Set(["photoshoot"])
+
+export type CraftedBy = {
+  /** "Organic Kala Cotton — Earthy Tones", and who supplied it when known */
+  fabrics: { id: string; name: string; supplier: string | null }[]
+  /** "Stitched by" + "Sharlho", in roster order */
+  makers: { id: string; verb: string; name: string }[]
+}
+
+/**
+ * Who made the piece and what it is made from, in plain words (#2442).
+ *
+ * A fabric's supplier comes from the purchase order that bought it (backend).
+ * A roster partner tagged `supplier` names the fabric only when no order did,
+ * and is otherwise not repeated as a maker. Unknown stages read "Made by".
+ */
+export function craftedBy(
+  story: ProductionStory | null | undefined,
+  fallbackPartners: { id?: string; name?: string | null }[] = []
+): CraftedBy {
+  // Two raw-material rows can carry one fabric's name (a re-entered colour,
+  // a second batch): the shopper reads it once.
+  const fabrics: CraftedBy["fabrics"] = []
+  const fabricKeys = new Set<string>()
+  for (const m of story?.materials ?? []) {
+    const name = m.name?.trim()
+    if (!name) continue
+    const supplier = m.supplier?.name?.trim() || null
+    const key = `${name.toLowerCase()}::${supplier ?? ""}`
+    if (fabricKeys.has(key)) continue
+    fabricKeys.add(key)
+    fabrics.push({ id: m.id, name, supplier })
+  }
+
+  const roster =
+    story?.partners && story.partners.length > 0
+      ? story.partners
+      : fallbackPartners.map((p) => ({ id: p.id ?? "", name: p.name ?? null, stage_role: null }))
+
+  const knownSuppliers = new Set(fabrics.map((f) => f.supplier).filter(Boolean))
+  const makers: CraftedBy["makers"] = []
+  const seen = new Set<string>()
+  for (const p of roster) {
+    const name = p.name?.trim()
+    const stage = p.stage_role ?? null
+    if (!name || (stage && NOT_MAKING.has(stage))) continue
+    if (stage === "supplier") {
+      // Named on the fabric already, or lend the name to fabrics with none.
+      if (knownSuppliers.has(name)) continue
+      if (fabrics.some((f) => !f.supplier)) {
+        for (const f of fabrics) if (!f.supplier) f.supplier = name
+        knownSuppliers.add(name)
+        continue
+      }
+    }
+    const verb = (stage && STAGE_VERBS[stage]) || "Made by"
+    const key = `${verb}::${name}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    makers.push({ id: p.id, verb, name })
+  }
+
+  return { fabrics, makers }
+}
+
+/** "a@b.co" yes, "a@b", "" and "a b@c.d" no. Server checks again. */
+export function looksLikeEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 }

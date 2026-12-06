@@ -3,11 +3,20 @@ import Foundation
 /// The partner API client — the Swift counterpart of the partner-ui hooks
 /// (`apps/partner-ui/src/hooks/api/*`). All requests run against the
 /// `/partners/*` surface with the JWT from the Keychain.
+///
+/// Every authenticated request goes through `authorizedData(_:)`, the one
+/// place that adds the bearer. A 401 there triggers one token refresh
+/// (shared by every request that hit the 401 at the same time) and one
+/// retry; if the token still can't be used, `.partnerSessionExpired` is
+/// posted and AuthStore signs the partner out.
 actor PartnerAPI {
   static let shared = PartnerAPI()
 
   private let decoder: JSONDecoder
   private let session: URLSession
+  /// The refresh in flight, if any — concurrent 401s await this one task
+  /// instead of each spending the old token on its own refresh.
+  private var refreshTask: Task<String, Error>?
 
   private init() {
     let d = JSONDecoder()
@@ -69,7 +78,12 @@ actor PartnerAPI {
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
     let (data, response) = try await session.data(for: request)
-    try Self.check(response, data: data)
+    do {
+      try Self.check(response, data: data)
+    } catch let error as PartnerError where error.isUnauthorized {
+      // Only here does a 401 mean the credentials were wrong.
+      throw PartnerError.invalidCredentials
+    }
 
     let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     if parsed?["verification_required"] as? Bool == true {
@@ -81,11 +95,70 @@ actor PartnerAPI {
       throw PartnerError.invalidResponse
     }
     Keychain.saveToken(token)
+    SessionClock.markRefreshed()
     return LoginOutcome(verificationRequired: false, email: email)
+  }
+
+  /// POST /auth/partner/phone-pin — phone number + 6-digit PIN (#2320).
+  /// The backend reads the number in any format and locks it after 5 wrong PINs.
+  func loginWithPhone(phone: String, pin: String) async throws {
+    let body: [String: String] = ["phone": phone, "pin": pin]
+    var request = URLRequest(url: Self.makeURL("auth/partner/phone-pin"))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: body)
+
+    let (data, response) = try await session.data(for: request)
+    try Self.check(response, data: data)
+
+    let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    guard let token = parsed?["token"] as? String
+            ?? (parsed?["access_token"] as? String) else {
+      throw PartnerError.invalidResponse
+    }
+    Keychain.saveToken(token)
+    SessionClock.markRefreshed()
   }
 
   nonisolated func logout() {
     Keychain.clearToken()
+    SessionClock.clear()
+  }
+
+  // MARK: - Token refresh
+
+  /// POST /partners/auth/refresh — swaps the stored JWT (which may already
+  /// be expired, up to 30 days) for a fresh one and saves it. Concurrent
+  /// callers share one request. Throws `PartnerError.http(401)` when the
+  /// token can't be refreshed; network/5xx errors propagate as they are.
+  @discardableResult
+  func refreshToken() async throws -> String {
+    if let refreshTask {
+      return try await refreshTask.value
+    }
+    guard let current = Keychain.loadToken() else {
+      throw PartnerError.http(status: 401, message: "")
+    }
+    let task = Task { try await self.performRefresh(token: current) }
+    refreshTask = task
+    defer { refreshTask = nil }
+    return try await task.value
+  }
+
+  private func performRefresh(token: String) async throws -> String {
+    var request = URLRequest(url: Self.makeURL("partners/auth/refresh"))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    let (data, response) = try await session.data(for: request)
+    try Self.check(response, data: data)
+    let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    guard let fresh = parsed?["token"] as? String, !fresh.isEmpty else {
+      throw PartnerError.invalidResponse
+    }
+    Keychain.saveToken(fresh)
+    SessionClock.markRefreshed()
+    return fresh
   }
 
   func me() async throws -> PartnerMe {
@@ -129,6 +202,12 @@ actor PartnerAPI {
     return wrapper.design
   }
 
+  /// The design's moodboards from this partner's view: their own plus
+  /// everyone else's (#2017). Same endpoint the Android app reads.
+  func designMoodboards(id: String) async throws -> MoodboardBoardsResponse {
+    try await get(path: "partners/designs/\(id)/moodboards")
+  }
+
   func productionRuns(designId: String? = nil, limit: Int = 20, offset: Int = 0) async throws -> ProductionRunListResponse {
     var path = "partners/production-runs?limit=\(limit)&offset=\(offset)"
     if let designId {
@@ -139,6 +218,79 @@ actor PartnerAPI {
 
   func productionRun(id: String) async throws -> ProductionRunDetail {
     try await get(path: "partners/production-runs/\(id)")
+  }
+
+  // MARK: - Add a material (catalog pick or the partner's own)
+  // See MaterialModels.swift. The partner's price is pending until an admin
+  // approves it; nothing here moves a cost.
+
+  /// The raw-material catalog, searchable. The partner's own local
+  /// materials are included, other partners' are not.
+  func catalogMaterials(query: String? = nil, limit: Int = 30, offset: Int = 0) async throws -> CatalogMaterialListResponse {
+    var path = "partners/inventory-items/raw-materials?limit=\(limit)&offset=\(offset)"
+    if let query, !query.isEmpty {
+      path += "&q=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query)"
+    }
+    return try await get(path: path)
+  }
+
+  /// Add a material to a run assigned to this partner. 404 when the run is
+  /// not theirs; refused once the run is completed or cancelled (the
+  /// server's message is thrown as is). The reply is read leniently: a 2xx
+  /// is success even if its body has an odd shape.
+  func addRunMaterial(runId: String, body: AddMaterialBody) async throws -> AddRunMaterialResponse? {
+    let data = try await postData(
+      path: "partners/production-runs/\(runId)/materials",
+      json: try JSONEncoder().encode(body)
+    )
+    return try? decoder.decode(AddRunMaterialResponse.self, from: data)
+  }
+
+  /// Add a material to a design this partner owns. The caller refetches
+  /// the design afterwards.
+  func addDesignMaterial(designId: String, body: AddMaterialBody) async throws -> AddDesignMaterialResponse? {
+    let data = try await postData(
+      path: "partners/designs/\(designId)/materials",
+      json: try JSONEncoder().encode(body)
+    )
+    return try? decoder.decode(AddDesignMaterialResponse.self, from: data)
+  }
+
+  // MARK: - Profit share (#2401)
+  // A run made with our material can carry a deal: the partner owes us a
+  // percent of what they sell its pieces for (#2322). Routes:
+  // apps/backend/src/api/partners/production-runs/[id]/profit-share.
+
+  func profitShare(runId: String) async throws -> ProfitShare {
+    let wrapper: ProfitShareResponse =
+      try await get(path: "partners/production-runs/\(runId)/profit-share")
+    return wrapper.profit_share
+  }
+
+  /// Report pieces sold. Returns the refreshed profit share so the sheet
+  /// redraws from the server's own sums.
+  func recordProfitShareSale(
+    runId: String,
+    body: RecordProfitShareSaleBody
+  ) async throws -> RecordProfitShareSaleResponse {
+    try await postDecoding(
+      path: "partners/production-runs/\(runId)/profit-share/sales",
+      json: try JSONEncoder().encode(body)
+    )
+  }
+
+  /// The run's cost rollup (partner rate/total, materials, cost per piece).
+  func runCostSummary(id: String) async throws -> RunCostSummary {
+    let wrapper: RunCostSummaryResponse =
+      try await get(path: "partners/production-runs/\(id)/cost-summary")
+    return wrapper.cost_summary
+  }
+
+  /// How many consumption logs the run has (only the count is fetched).
+  func runConsumptionLogCount(id: String) async throws -> Int {
+    let response: ConsumptionLogCountResponse =
+      try await get(path: "partners/production-runs/\(id)/consumption-logs?limit=1")
+    return response.count
   }
 
   // MARK: - Inventory orders
@@ -173,14 +325,201 @@ actor PartnerAPI {
     try await get(path: "partners/inventory-orders/\(id)/charges")
   }
 
+  /// #1752/#2659 — PROPOSE the order's lines: edit quantities/prices, remove
+  /// a line, add an item the order doesn't list, attach photos. Staged only;
+  /// an admin approves before anything changes.
+  func proposeInventoryOrderLines(id: String, body: ProposeOrderLinesBody) async throws {
+    var request = URLRequest(url: Self.makeURL("partners/inventory-orders/\(id)/order-lines"))
+    request.httpMethod = "PUT"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONEncoder().encode(body)
+    _ = try await authorizedData(request)
+  }
+
+  /// #2659 — upload photos to storage (`POST /partners/uploads`, multipart
+  /// `files`) and get their public URLs back.
+  func uploadPartnerFiles(parts: [MediaPart]) async throws -> [UploadedFile] {
+    let boundary = "JYTPartnerBoundary-\(UUID().uuidString)"
+    var request = URLRequest(url: Self.makeURL("partners/uploads"))
+    request.httpMethod = "POST"
+    request.setValue(
+      "multipart/form-data; boundary=\(boundary)",
+      forHTTPHeaderField: "Content-Type"
+    )
+    request.httpBody = Self.multipartBody(boundary: boundary, parts: parts)
+    let data = try await authorizedData(request)
+    do {
+      return try decoder.decode(UploadFilesResponse.self, from: data).files
+    } catch let error as DecodingError {
+      throw PartnerError.decoding(Self.summarize(error))
+    } catch {
+      throw PartnerError.invalidResponse
+    }
+  }
+
+  /// Upload ONE file straight to storage through presigned URLs — the
+  /// initiate → presigned parts → PUT → complete flow the shared folders use
+  /// on Android and the web. Returns the file's public URL. Only small JSON
+  /// calls go through our API; the bytes never meet Cloudflare's 100 MB proxy
+  /// cap, which turned a row of full-size photos into a bare 403 (#2659).
+  func uploadToStorage(filename: String, mimeType: String, data: Data) async throws -> String {
+    // 1. Initiate.
+    let initBody = try JSONSerialization.data(withJSONObject: [
+      "name": filename, "type": mimeType, "size": data.count,
+    ])
+    let initData = try await authorizedData(Self.jsonPost("partners/medias/uploads/initiate", body: initBody))
+    guard let initObj = try JSONSerialization.jsonObject(with: initData) as? [String: Any],
+          let uploadId = initObj["uploadId"] as? String,
+          let key = initObj["key"] as? String else {
+      throw PartnerError.invalidResponse
+    }
+    let partSize = max((initObj["partSize"] as? Int) ?? 0, 5 * 1024 * 1024)
+    let totalParts = max(1, (data.count + partSize - 1) / partSize)
+
+    // 2–4. Presign every part, PUT each, keep the ETags (unquoted).
+    var parts: [[String: Any]] = []
+    var partNumber = 1
+    while partNumber <= totalParts {
+      let batch = Array(partNumber...min(partNumber + 3, totalParts))
+      let partsBody = try JSONSerialization.data(withJSONObject: [
+        "uploadId": uploadId, "key": key, "partNumbers": batch,
+      ])
+      let partsData = try await authorizedData(Self.jsonPost("partners/medias/uploads/parts", body: partsBody))
+      guard let partsObj = try JSONSerialization.jsonObject(with: partsData) as? [String: Any],
+            let urls = partsObj["urls"] as? [[String: Any]] else {
+        throw PartnerError.invalidResponse
+      }
+      for pn in batch {
+        guard let urlString = urls.first(where: { ($0["partNumber"] as? Int) == pn })?["url"] as? String,
+              let url = URL(string: urlString) else {
+          throw PartnerError.invalidResponse
+        }
+        let start = (pn - 1) * partSize
+        let chunk = data.subdata(in: start..<min(start + partSize, data.count))
+        var put = URLRequest(url: url)
+        put.httpMethod = "PUT"
+        put.timeoutInterval = 300
+        // No Authorization header: the URL's signature is the credential.
+        let (_, response) = try await session.upload(for: put, from: chunk)
+        let status = Self.statusCode(response) ?? 0
+        guard (200..<300).contains(status) else {
+          throw PartnerError.http(status: status, message: "Upload to storage failed")
+        }
+        let etag = ((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag") ?? "")
+          .replacingOccurrences(of: "\"", with: "")
+        parts.append(["PartNumber": pn, "ETag": etag])
+      }
+      partNumber += batch.count
+    }
+
+    // 5. Complete — returns the public URL.
+    let completeBody = try JSONSerialization.data(withJSONObject: [
+      "uploadId": uploadId, "key": key, "parts": parts,
+      "name": filename, "type": mimeType, "size": data.count,
+    ])
+    let completeData = try await authorizedData(Self.jsonPost("partners/medias/uploads/complete", body: completeBody))
+    guard let completeObj = try JSONSerialization.jsonObject(with: completeData) as? [String: Any],
+          let s3 = completeObj["s3"] as? [String: Any],
+          let location = s3["location"] as? String else {
+      throw PartnerError.invalidResponse
+    }
+    return location
+  }
+
+  private static func jsonPost(_ path: String, body: Data) -> URLRequest {
+    var request = URLRequest(url: makeURL(path))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = body
+    return request
+  }
+
   /// Pending → Processing — the partner acknowledges the commission.
   func startInventoryOrder(id: String) async throws {
     try await post(path: "partners/inventory-orders/\(id)/start")
   }
 
-  /// Processing/Partial → Ready for Delivery — goods packed (#790).
+  /// Partial → Ready for Delivery — goods packed (#790). The backend allows
+  /// it ONLY from Partial: a delivery must be recorded first, and a full
+  /// delivery already moves the order to Shipped.
   func markInventoryOrderReadyForDelivery(id: String) async throws {
     try await post(path: "partners/inventory-orders/\(id)/ready-for-delivery")
+  }
+
+  /// Courier options for the order's shipment, cheapest first is the
+  /// caller's job. `weightGrams`/dimensions refine the quote.
+  func inventoryOrderShippingRates(
+    id: String,
+    carrier: String,
+    weightGrams: Int?,
+    dimensions: InventoryShipmentDimensions?
+  ) async throws -> InventoryShippingRatesResponse {
+    var path = "partners/inventory-orders/\(id)/shiprocket-rates?carrier=\(carrier)"
+    if let weightGrams { path += "&weight_grams=\(weightGrams)" }
+    if let length = dimensions?.length { path += "&length=\(CompletionSplit.format(length))" }
+    if let breadth = dimensions?.breadth { path += "&breadth=\(CompletionSplit.format(breadth))" }
+    if let height = dimensions?.height { path += "&height=\(CompletionSplit.format(height))" }
+    return try await get(path: path)
+  }
+
+  /// The carriers the partner can book for this order — which ones take
+  /// rates, a pickup date, or are booked manually by our team.
+  func inventoryOrderShipmentCarriers(id: String) async throws -> [InventoryShipmentCarrier] {
+    try await inventoryOrderShipmentOptions(id: id).carriers
+  }
+
+  /// The carriers plus `open_booking`: set when the order already has a
+  /// booking that is not cancelled and not yet picked up.
+  func inventoryOrderShipmentOptions(id: String) async throws -> InventoryShipmentCarriersResponse {
+    try await get(path: "partners/inventory-orders/\(id)/shipment-carriers")
+  }
+
+  /// Book a carrier shipment (AWB + label, optional pickup) for the order.
+  /// For a manual carrier (India Post) nothing is booked: the response is
+  /// the `booking_pending` request row.
+  func createInventoryOrderShipment(
+    id: String,
+    body: CreateInventoryShipmentBody
+  ) async throws -> CreatedInventoryShipment {
+    let response: CreateInventoryShipmentResponse = try await post(
+      path: "partners/inventory-orders/\(id)/shipment",
+      json: try JSONEncoder().encode(body)
+    )
+    return response.shipment
+  }
+
+  /// A fresh printable label for a shipment (Delhivery's link expires after 24h).
+  func inventoryShipmentLabel(orderID: String, shipmentID: String) async throws -> InventoryShipmentLabel {
+    try await get(path: "partners/inventory-orders/\(orderID)/shipments/\(shipmentID)/label")
+  }
+
+  /// Book the courier pickup for a shipment that has none yet.
+  func bookInventoryShipmentPickup(
+    orderID: String, shipmentID: String, body: BookInventoryPickupBody
+  ) async throws -> InventoryPickupBooking {
+    let response: BookInventoryPickupResponse = try await post(
+      path: "partners/inventory-orders/\(orderID)/shipments/\(shipmentID)/pickup",
+      json: try JSONEncoder().encode(body)
+    )
+    return response.pickup
+  }
+
+  // MARK: - Incoming deliveries (#2286)
+  // Goods delivered TO this partner's warehouse, whoever supplies them —
+  // the receiving side of inventory orders (no prices).
+
+  /// Default: only orders with something outstanding; `all` adds the
+  /// fully received ones. There is no single-delivery route.
+  func incomingDeliveries(all: Bool = false) async throws -> IncomingDeliveriesResponse {
+    try await get(path: all ? "partners/incoming-deliveries?all=true" : "partners/incoming-deliveries")
+  }
+
+  /// The receiving partner states what arrived, per line (0 allowed).
+  func receiveIncomingDelivery(orderId: String, body: ReceiveIncomingBody) async throws {
+    try await post(
+      path: "partners/incoming-deliveries/\(orderId)/receive",
+      json: try JSONEncoder().encode(body)
+    )
   }
 
   /// The goods receipt: what was actually delivered, per line, with the
@@ -223,12 +562,8 @@ actor PartnerAPI {
     var request = URLRequest(url: Self.makeURL("partners/device-tokens"))
     request.httpMethod = "DELETE"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    if let stored = Keychain.loadToken() {
-      request.setValue("Bearer \(stored)", forHTTPHeaderField: "Authorization")
-    }
     request.httpBody = try JSONEncoder().encode(Body(token: token))
-    let (data, response) = try await session.data(for: request)
-    try Self.check(response, data: data)
+    _ = try await authorizedData(request)
   }
 
   // MARK: - Run lifecycle actions
@@ -253,12 +588,14 @@ actor PartnerAPI {
     )
   }
 
-  /// `complete` output + cost — the CompleteRunForm essentials. The web form
-  /// also logs consumptions; those stay on the consumption surfaces, and the
-  /// backend accepts a completion without them.
+  /// `complete` — output, cost, and the materials consumed (logged with the
+  /// completion, as the web CompleteRunForm does).
   struct ConsumptionEntry: Codable {
     var inventory_item_id: String?
     var quantity: Double
+    /// What `quantity` measures: "total" (all this run used) or "per_piece".
+    /// Without it the server never takes the material off stock.
+    var quantity_basis: String? = nil
     var unit_cost: Double?
     var unit_of_measure: String?
     var consumption_type: String?
@@ -266,8 +603,8 @@ actor PartnerAPI {
   }
 
   struct CompleteRunBody: Codable {
-    var produced_quantity: Int?
-    var rejected_quantity: Int?
+    var produced_quantity: Double?
+    var rejected_quantity: Double?
     var rejection_reason: String?
     var rejection_notes: String?
     var partner_cost_estimate: Double?
@@ -275,6 +612,8 @@ actor PartnerAPI {
     var allow_shortfall: Bool?
     var notes: String?
     var consumptions: [ConsumptionEntry]?
+    /// Which sizes/colours were made — required when the run is for several (#2271).
+    var produced_output: [OutputLine]?
   }
 
   func completeRun(id: String, body: CompleteRunBody) async throws {
@@ -306,13 +645,9 @@ actor PartnerAPI {
       "multipart/form-data; boundary=\(boundary)",
       forHTTPHeaderField: "Content-Type"
     )
-    if let token = Keychain.loadToken() {
-      request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-    }
     request.httpBody = Self.multipartBody(boundary: boundary, parts: parts)
 
-    let (data, response) = try await session.data(for: request)
-    try Self.check(response, data: data)
+    let data = try await authorizedData(request)
     do {
       let decoded = try decoder.decode(UploadFilesResponse.self, from: data)
       return decoded.files
@@ -350,6 +685,96 @@ actor PartnerAPI {
   }
 
   private func post(path: String, json: Data? = nil) async throws {
+    _ = try await postData(path: path, json: json)
+  }
+
+  /// POST and hand back the raw body, for routes whose reply the caller reads.
+  private func postData(path: String, json: Data? = nil) async throws -> Data {
+    var request = URLRequest(url: Self.makeURL(path))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    if let json {
+      request.httpBody = json
+    }
+    return try await authorizedData(request)
+  }
+
+  private func post<T: Decodable>(path: String, json: Data? = nil) async throws -> T {
+    let data = try await postData(path: path, json: json)
+    return try decode(data)
+  }
+
+  // MARK: - Authenticated transport
+
+  /// The ONE place a bearer is added. On a 401: refresh once (shared with
+  /// any concurrent 401s), retry once. If the token still isn't accepted,
+  /// post `.partnerSessionExpired` and throw `.sessionExpired`. A refresh
+  /// that fails on the network or a 5xx is thrown as is — the partner stays
+  /// signed in and can retry.
+  private func authorizedData(_ request: URLRequest) async throws -> Data {
+    let token = Keychain.loadToken()
+    let (data, response) = try await session.data(for: Self.authorize(request, token: token))
+    guard Self.statusCode(response) == 401, let token else {
+      try Self.check(response, data: data)
+      return data
+    }
+
+    let fresh: String
+    if let stored = Keychain.loadToken(), stored != token {
+      // Another request refreshed while this one was in flight.
+      fresh = stored
+    } else {
+      do {
+        fresh = try await refreshToken()
+      } catch let error as PartnerError where Self.refreshWasRefused(error) {
+        Self.signalSessionExpired()
+        throw PartnerError.sessionExpired
+      }
+    }
+
+    let (retryData, retryResponse) = try await session.data(
+      for: Self.authorize(request, token: fresh))
+    if Self.statusCode(retryResponse) == 401 {
+      Self.signalSessionExpired()
+      throw PartnerError.sessionExpired
+    }
+    try Self.check(retryResponse, data: retryData)
+    return retryData
+  }
+
+  /// A refresh failure that means "this token is finished": any 4xx (401,
+  /// or a 404 while the route isn't deployed — the original call was already
+  /// refused). 5xx, network and parse failures are NOT a refusal.
+  private static func refreshWasRefused(_ error: PartnerError) -> Bool {
+    switch error {
+    case .sessionExpired, .invalidCredentials: return true
+    case .http(let status, _): return (400..<500).contains(status)
+    default: return false
+    }
+  }
+
+  private static func authorize(_ request: URLRequest, token: String?) -> URLRequest {
+    var request = request
+    if let token {
+      request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+    }
+    return request
+  }
+
+  private static func statusCode(_ response: URLResponse) -> Int? {
+    (response as? HTTPURLResponse)?.statusCode
+  }
+
+  private static func signalSessionExpired() {
+    Task { @MainActor in
+      NotificationCenter.default.post(name: .partnerSessionExpired, object: nil)
+    }
+  }
+
+  /// `post` that keeps and decodes the response body — `post` above
+  /// discards it, which suits the milestone calls but not a mutation whose
+  /// result the screen redraws from.
+  private func postDecoding<T: Decodable>(path: String, json: Data? = nil) async throws -> T {
     var request = URLRequest(url: Self.makeURL(path))
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -361,6 +786,13 @@ actor PartnerAPI {
     }
     let (data, response) = try await session.data(for: request)
     try Self.check(response, data: data)
+    do {
+      return try decoder.decode(T.self, from: data)
+    } catch let error as DecodingError {
+      throw PartnerError.decoding(Self.summarize(error))
+    } catch {
+      throw PartnerError.invalidResponse
+    }
   }
 
   // MARK: - Plumbing
@@ -390,11 +822,11 @@ actor PartnerAPI {
   private func get<T: Decodable>(path: String) async throws -> T {
     var request = URLRequest(url: Self.makeURL(path))
     request.httpMethod = "GET"
-    if let token = Keychain.loadToken() {
-      request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-    }
-    let (data, response) = try await session.data(for: request)
-    try Self.check(response, data: data)
+    let data = try await authorizedData(request)
+    return try decode(data)
+  }
+
+  private func decode<T: Decodable>(_ data: Data) throws -> T {
     do {
       return try decoder.decode(T.self, from: data)
     } catch let error as DecodingError {
@@ -427,15 +859,30 @@ actor PartnerAPI {
       throw PartnerError.invalidResponse
     }
     guard !(200...299).contains(http.statusCode) else { return }
-    var message = ""
-    if let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-       let msg = parsed["message"] as? String {
-      message = msg
-    } else if let s = String(data: data, encoding: .utf8), s.count < 300 {
-      message = s
-    }
-    throw PartnerError.http(status: http.statusCode, message: message)
+    throw PartnerError.http(status: http.statusCode, message: errorMessage(from: data))
   }
+
+  /// The error text a route sent: `message`, else `error`, else empty (the
+  /// caller then shows a generic line). Never the raw body — an HTML error
+  /// page or a stack trace is not something to put in front of a partner.
+  static func errorMessage(from data: Data) -> String {
+    guard let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+      return ""
+    }
+    for key in ["message", "error"] {
+      if let text = parsed[key] as? String,
+         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        return text
+      }
+    }
+    return ""
+  }
+}
+
+extension Notification.Name {
+  /// Posted when the token was refused and could not be refreshed.
+  /// AuthStore signs out and the login screen says why.
+  static let partnerSessionExpired = Notification.Name("partnerSessionExpired")
 }
 
 private extension ISO8601DateFormatter {

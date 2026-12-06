@@ -1557,6 +1557,43 @@
       "displayId": "Display ID",
       "refundableAmount": "Refundable amount",
       "returnableQuantity": "Returnable quantity"
+    },
+    "balance": {
+      "requested": "Balance requested",
+      "nothingToRequest": "Nothing to request",
+      "requestFailed": "Could not request the balance",
+      "sampleRejected": "Sample rejected",
+      "sampleRejectedHint": "Recorded. Nothing was asked of the buyer.",
+      "sampleApprovedRaised": "Sample approved — balance requested",
+      "sampleApproved": "Sample approved",
+      "decisionFailed": "Could not record the decision",
+      "triggerSample": "When the buyer approves a sample",
+      "triggerManual": "Only when you ask for it",
+      "triggerDispatch": "When the goods ship",
+      "paid": "Paid",
+      "due": "Due",
+      "notDue": "Not due yet",
+      "approveTitle": "Approve the sample?",
+      "approveDescription": "This asks your buyer for the balance and gives them a payment link. Do it only once they have approved the sample.",
+      "approveConfirm": "Approve and request the balance",
+      "title": "Balance",
+      "depositPaid": "Deposit (paid)",
+      "deposit": "Deposit",
+      "balance": "Balance",
+      "total": "Order total",
+      "dueWhen": "Balance due",
+      "sample": "Sample",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "noDecision": "No sample decided yet.",
+      "noSampleRun": "Once the sample run for this order exists, record your buyer's verdict here.",
+      "whichSample": "Which sample?",
+      "notesPlaceholder": "What the buyer said (e.g. indigo too light)",
+      "reject": "Reject",
+      "approve": "Approve",
+      "link": "Buyer's payment link",
+      "reissue": "Re-issue the payment link",
+      "request": "Request the balance"
     }
   },
   "draftOrders": {
@@ -2495,7 +2532,18 @@
       "header": "Edit Profile",
       "languageHint": "The language you want to use in the admin dashboard. This doesn't change the language of your store.",
       "languagePlaceholder": "Select language",
-      "usageInsightsHint": "Share usage insights and help us improve Medusa. You can read more about what we collect and how we use it in our <0>documentation</0>."
+      "usageInsightsHint": "Share usage insights and help us improve Medusa. You can read more about what we collect and how we use it in our <0>documentation</0>.",
+      "phoneHint": "You can log in with this number and a PIN.",
+      "pinLabel": "Login PIN",
+      "newPinLabel": "New login PIN",
+      "pinConfirmLabel": "Confirm PIN",
+      "pinHintUnset": "Set a 6-digit PIN to log in with your phone number instead of email.",
+      "pinHintSet": "A PIN is set. Enter a new one only if you want to change it.",
+      "pinErrors": {
+        "digits": "The PIN must be exactly 6 digits.",
+        "mismatch": "The PINs don't match.",
+        "needsPhone": "Add your phone number to use a PIN."
+      }
     },
     "toast": {
       "edit": "Profiles changes saved"
@@ -2890,7 +2938,21 @@
   "login": {
     "forgotPassword": "Forgot password? - <0>Reset</0>",
     "title": "Welcome to Partner Dashboard",
-    "hint": "Sign in to access the account area"
+    "hint": "Sign in to access the account area",
+    "sessionExpired": "Your session expired, please sign in again.",
+    "phone": {
+      "useEmail": "Email",
+      "usePhone": "Phone",
+      "numberPlaceholder": "Phone number",
+      "pinLabel": "PIN",
+      "pinPlaceholder": "6-digit PIN",
+      "submit": "Continue with phone",
+      "hint": "Set your phone number and PIN in your profile first. Forgot your PIN? Log in with email and set a new one.",
+      "errors": {
+        "invalid": "Wrong phone number or PIN.",
+        "locked": "Too many wrong PINs. Wait 15 minutes, or log in with your email."
+      }
+    }
   },
   "invite": {
     "title": "Welcome to Partner Dashboard",
@@ -3282,6 +3344,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Store",
+      "capabilities": "Capabilities & Rates",
       "productionRuns": "Production Runs",
       "regions": "Regions",
       "locationsShipping": "Locations & Shipping",
@@ -3470,7 +3533,20 @@
       "pickupFrom": "Pickup",
       "trackingLabel": "Label",
       "upcomingPickup": "Upcoming pickup",
+      "downloadLabel": "Download label",
+      "bookPickup": "Book pickup",
+      "pickupDate": "Pickup date",
+      "pickupTime": "Pickup time",
+      "pickupBooked": "Pickup booked for {{date}} at {{time}}",
+      "pickupNotBooked": "Pickup not booked: {{reason}}",
+      "labelUnavailable": "The label isn't ready yet. Try again in a minute.",
       "trackingHistory": "Tracking history",
+      "bookingRequested": "Booking requested",
+      "bookingRequestedOn": "Requested {{date}}",
+      "bookingPendingNote": "We're booking this with {{carrier}}. The AWB and label will appear here.",
+      "bookingStageBookingNote": "Booking with India Post. This takes about a minute.",
+      "bookingStageAwaitingLabelNote": "Booked with India Post. The AWB and label will appear here soon.",
+      "indiaPostDropOffHint": "Print the label and drop the parcel at your post office. India Post doesn't pick up.",
       "payments": "Payments",
       "noPayments": "No payments submitted yet.",
       "delivered": "Delivered",
@@ -3530,7 +3606,59 @@
       "bomSummary_one": "{{count}} material on this design",
       "bomSummary_other": "{{count}} materials on this design",
       "bomConsumed_one": "{{count}} with consumption recorded",
-      "bomConsumed_other": "{{count}} with consumption recorded"
+      "bomConsumed_other": "{{count}} with consumption recorded",
+      "profitShare": {
+        "button": "Profit share",
+        "title": "Profit share",
+        "description": "This run was made with JYT's material. You share {{percent}}% of what you sell it for.",
+        "loadError": "Couldn't load the profit share.",
+        "percent": "Share",
+        "sold": "Sold",
+        "soldOfRun": "{{sold}} of {{total}}",
+        "grossSales": "Gross sales",
+        "owed": "Owed to JYT",
+        "paid": "Paid",
+        "balance": "Balance",
+        "status": "Status",
+        "statuses": {
+          "none": "No deal",
+          "no_sales": "No sales yet",
+          "open": "Balance due",
+          "settled": "Settled",
+          "overpaid": "Overpaid"
+        },
+        "currencyMismatch": "These sales and payments are in different currencies, so the totals can't be added up. Please contact JYT to sort it out.",
+        "sales": "Sales",
+        "noSales": "No sales reported yet.",
+        "payments": "Payments",
+        "noPayments": "No payments recorded yet.",
+        "date": "Date",
+        "quantity": "Qty",
+        "unitPrice": "Unit price",
+        "lineTotal": "Total",
+        "note": "Note",
+        "reportedBy": "Reported by",
+        "reporter": {
+          "admin": "JYT",
+          "partner": "You"
+        },
+        "amount": "Amount",
+        "reference": "Reference",
+        "report": {
+          "heading": "Report a sale",
+          "quantity": "Pieces sold",
+          "unitPrice": "Price per piece",
+          "soldOn": "Date sold",
+          "note": "Note (optional)",
+          "submit": "Report sale",
+          "success": "Sale reported",
+          "errors": {
+            "quantity": "Enter how many pieces you sold (more than 0).",
+            "unitPrice": "Enter the price per piece (more than 0).",
+            "soldOn": "Pick the date of the sale."
+          }
+        }
+      }
     },
     "inventoryOrders": {
       "heading": "Inventory Orders",
@@ -3568,7 +3696,9 @@
           "item": "Item",
           "requested": "Requested",
           "fulfilled": "Fulfilled",
-          "remaining": "Remaining"
+          "remaining": "Remaining",
+          "awaitingCount": "{{qty}} sent, awaiting the receiver's count",
+          "shortCounted": "{{qty}} short when counted"
         },
         "activities": {
           "title": "Activities",
@@ -3820,10 +3950,12 @@
       "heading": "Payments",
       "subheading": "Payment methods",
       "create": "Create",
-      "recentHeading": "Recent payments",
-      "recentDescription": "View recent payments.",
+      "recentHeading": "Payments received",
+      "recentDescription": "Payment requests we have paid, then any other payments recorded for you.",
       "emptyMethods": "No payment methods",
-      "emptyPayments": "No payments",
+      "emptyPayments": "No payments yet",
+      "paidRequest": "Payment request",
+      "paidOn": "Paid {{date}}",
       "columns": {
         "type": "Type",
         "accountName": "Account Name",
@@ -3831,7 +3963,7 @@
         "bank": "Bank",
         "walletPrefix": "Wallet",
         "added": "Added",
-        "paymentId": "Payment ID",
+        "paymentId": "Paid for",
         "amount": "Amount",
         "currency": "Currency"
       },
@@ -4320,7 +4452,7 @@
         "inHouse": "In-house (you make it)",
         "outsourced": "Outsourced (hand to a sub-partner)",
         "executionHint": "In-house keeps the work with you; outsourced records the vendor for cost tracking.",
-        "subPartnerId": "Sub-partner ID",
+        "subPartnerId": "Who will make it",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "The partner you're handing this production to.",
         "createOrder": "Create design order",

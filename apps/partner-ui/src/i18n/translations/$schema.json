@@ -4160,6 +4160,118 @@
           ],
           "additionalProperties": false
         },
+        "balance": {
+          "type": "object",
+          "properties": {
+            "requested": {
+              "type": "string"
+            },
+            "nothingToRequest": {
+              "type": "string"
+            },
+            "requestFailed": {
+              "type": "string"
+            },
+            "sampleRejected": {
+              "type": "string"
+            },
+            "sampleRejectedHint": {
+              "type": "string"
+            },
+            "sampleApprovedRaised": {
+              "type": "string"
+            },
+            "sampleApproved": {
+              "type": "string"
+            },
+            "decisionFailed": {
+              "type": "string"
+            },
+            "triggerSample": {
+              "type": "string"
+            },
+            "triggerManual": {
+              "type": "string"
+            },
+            "triggerDispatch": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "string"
+            },
+            "due": {
+              "type": "string"
+            },
+            "notDue": {
+              "type": "string"
+            },
+            "approveTitle": {
+              "type": "string"
+            },
+            "approveDescription": {
+              "type": "string"
+            },
+            "approveConfirm": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "depositPaid": {
+              "type": "string"
+            },
+            "deposit": {
+              "type": "string"
+            },
+            "balance": {
+              "type": "string"
+            },
+            "total": {
+              "type": "string"
+            },
+            "dueWhen": {
+              "type": "string"
+            },
+            "sample": {
+              "type": "string"
+            },
+            "approved": {
+              "type": "string"
+            },
+            "rejected": {
+              "type": "string"
+            },
+            "noDecision": {
+              "type": "string"
+            },
+            "noSampleRun": {
+              "type": "string"
+            },
+            "whichSample": {
+              "type": "string"
+            },
+            "notesPlaceholder": {
+              "type": "string"
+            },
+            "reject": {
+              "type": "string"
+            },
+            "approve": {
+              "type": "string"
+            },
+            "link": {
+              "type": "string"
+            },
+            "reissue": {
+              "type": "string"
+            },
+            "request": {
+              "type": "string"
+            }
+          },
+          "required": ["requested", "nothingToRequest", "requestFailed", "sampleRejected", "sampleRejectedHint", "sampleApprovedRaised", "sampleApproved", "decisionFailed", "triggerSample", "triggerManual", "triggerDispatch", "paid", "due", "notDue", "approveTitle", "approveDescription", "approveConfirm", "title", "depositPaid", "deposit", "balance", "total", "dueWhen", "sample", "approved", "rejected", "noDecision", "noSampleRun", "whichSample", "notesPlaceholder", "reject", "approve", "link", "reissue", "request"],
+          "additionalProperties": false
+        },
         "balanceSettlement": {
           "type": "object",
           "properties": {
@@ -5910,6 +6022,7 @@
       "required": [
         "giftCardsStoreCreditLines",
         "creditLines",
+        "balance",
         "balanceSettlement",
         "domain",
         "claim",
@@ -9316,13 +9429,58 @@
             },
             "usageInsightsHint": {
               "type": "string"
+            },
+            "phoneHint": {
+              "type": "string"
+            },
+            "pinLabel": {
+              "type": "string"
+            },
+            "newPinLabel": {
+              "type": "string"
+            },
+            "pinConfirmLabel": {
+              "type": "string"
+            },
+            "pinHintUnset": {
+              "type": "string"
+            },
+            "pinHintSet": {
+              "type": "string"
+            },
+            "pinErrors": {
+              "type": "object",
+              "properties": {
+                "digits": {
+                  "type": "string"
+                },
+                "mismatch": {
+                  "type": "string"
+                },
+                "needsPhone": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "digits",
+                "mismatch",
+                "needsPhone"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
             "header",
             "languageHint",
             "languagePlaceholder",
-            "usageInsightsHint"
+            "usageInsightsHint",
+            "phoneHint",
+            "pinLabel",
+            "newPinLabel",
+            "pinConfirmLabel",
+            "pinHintUnset",
+            "pinHintSet",
+            "pinErrors"
           ],
           "additionalProperties": false
         },
@@ -10796,9 +10954,65 @@
         },
         "hint": {
           "type": "string"
+        },
+        "sessionExpired": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "object",
+          "properties": {
+            "useEmail": {
+              "type": "string"
+            },
+            "usePhone": {
+              "type": "string"
+            },
+            "numberPlaceholder": {
+              "type": "string"
+            },
+            "pinLabel": {
+              "type": "string"
+            },
+            "pinPlaceholder": {
+              "type": "string"
+            },
+            "submit": {
+              "type": "string"
+            },
+            "hint": {
+              "type": "string"
+            },
+            "errors": {
+              "type": "object",
+              "properties": {
+                "invalid": {
+                  "type": "string"
+                },
+                "locked": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "invalid",
+                "locked"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "useEmail",
+            "usePhone",
+            "numberPlaceholder",
+            "pinLabel",
+            "pinPlaceholder",
+            "submit",
+            "hint",
+            "errors"
+          ],
+          "additionalProperties": false
         }
       },
-      "required": ["forgotPassword", "title", "hint"],
+      "required": ["forgotPassword", "title", "hint", "sessionExpired", "phone"],
       "additionalProperties": false
     },
     "invite": {
@@ -12284,6 +12498,9 @@
             "store": {
               "type": "string"
             },
+            "capabilities": {
+              "type": "string"
+            },
             "productionRuns": {
               "type": "string"
             },
@@ -12323,6 +12540,7 @@
           },
           "required": [
             "store",
+            "capabilities",
             "productionRuns",
             "regions",
             "locationsShipping",
@@ -13004,7 +13222,46 @@
             "upcomingPickup": {
               "type": "string"
             },
+            "downloadLabel": {
+              "type": "string"
+            },
+            "bookPickup": {
+              "type": "string"
+            },
+            "pickupDate": {
+              "type": "string"
+            },
+            "pickupTime": {
+              "type": "string"
+            },
+            "pickupBooked": {
+              "type": "string"
+            },
+            "pickupNotBooked": {
+              "type": "string"
+            },
+            "labelUnavailable": {
+              "type": "string"
+            },
             "trackingHistory": {
+              "type": "string"
+            },
+            "bookingRequested": {
+              "type": "string"
+            },
+            "bookingRequestedOn": {
+              "type": "string"
+            },
+            "bookingPendingNote": {
+              "type": "string"
+            },
+            "bookingStageBookingNote": {
+              "type": "string"
+            },
+            "bookingStageAwaitingLabelNote": {
+              "type": "string"
+            },
+            "indiaPostDropOffHint": {
               "type": "string"
             },
             "payments": {
@@ -13241,7 +13498,20 @@
             "pickupFrom",
             "trackingLabel",
             "upcomingPickup",
+            "downloadLabel",
+            "bookPickup",
+            "pickupDate",
+            "pickupTime",
+            "pickupBooked",
+            "pickupNotBooked",
+            "labelUnavailable",
             "trackingHistory",
+            "bookingRequested",
+            "bookingRequestedOn",
+            "bookingPendingNote",
+            "bookingStageBookingNote",
+            "bookingStageAwaitingLabelNote",
+            "indiaPostDropOffHint",
             "payments",
             "noPayments",
             "delivered",

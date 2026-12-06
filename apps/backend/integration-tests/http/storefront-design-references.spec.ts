@@ -8,7 +8,11 @@ import {
   linkSalesChannelsToApiKeyWorkflow,
 } from "@medusajs/medusa/core-flows"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
+import jwt from "jsonwebtoken"
+
 import { DESIGN_MODULE } from "../../src/modules/designs"
+import { verifyDesignAccessToken } from "../../src/lib/design-access/token"
+import { runCreateDesign } from "../../src/mastra/agents/tools/storefront-design-flow"
 
 jest.setTimeout(240 * 1000)
 
@@ -69,9 +73,32 @@ setupSharedTestSuite(() => {
       storeHeaders = { "x-publishable-api-key": pubKey.token }
     })
 
+    /** A customer bearer exactly as the storefront forwards a signed-in session. */
+    const customerBearer = (customerId: string) => ({
+      authorization: `Bearer ${jwt.sign(
+        { actor_id: customerId, actor_type: "customer", auth_identity_id: "authid_test_2543" },
+        process.env.JWT_SECRET || "supersecret",
+        { expiresIn: "1h" }
+      )}`,
+    })
+
+    /**
+     * #2543 phase 2: a NEW design is only made for a signed-in customer. The
+     * account customer for `email`, as a bearer the storefront would forward.
+     */
+    const asMaker = async (makerEmail: string) => {
+      const customers: any = container().resolve(Modules.CUSTOMER)
+      const [existing] = await customers.listCustomers({ email: makerEmail, has_account: true })
+      const id =
+        existing?.id ??
+        (await customers.createCustomers({ email: makerEmail, has_account: true })).id
+      return customerBearer(id)
+    }
+
     const upload = async (
       fields: Record<string, string>,
-      files: Array<{ buf: Buffer; name: string; type?: string }>
+      files: Array<{ buf: Buffer; name: string; type?: string }>,
+      extraHeaders: Record<string, string> = {}
     ) => {
       const { api } = getSharedTestEnv()
       const form = new FormData()
@@ -84,7 +111,7 @@ setupSharedTestSuite(() => {
       }
       return api
         .post("/store/custom/design-assistant/references", form, {
-          headers: { ...form.getHeaders(), ...storeHeaders },
+          headers: { ...form.getHeaders(), ...storeHeaders, ...extraHeaders },
         })
         .catch((e: any) => e.response)
     }
@@ -97,10 +124,14 @@ setupSharedTestSuite(() => {
       ((await designOf(designId))?.moodboard as any) ?? null
 
     it("🔴 photos with no brief CREATE the design and land on its board", async () => {
-      const res = await upload({ customer_email: email }, [
-        { buf: PNG_1X1, name: "jacket-front.png" },
-        { buf: PNG_1X1, name: "jacket-back.png" },
-      ])
+      const res = await upload(
+        { customer_email: email },
+        [
+          { buf: PNG_1X1, name: "jacket-front.png" },
+          { buf: PNG_1X1, name: "jacket-back.png" },
+        ],
+        await asMaker(email)
+      )
 
       expect([res.status, String(res.data?.message ?? "")]).toEqual([201, ""])
       expect(res.data.created_design).toBe(true)
@@ -132,14 +163,23 @@ setupSharedTestSuite(() => {
     })
 
     it("adds to an EXISTING design rather than minting a second", async () => {
-      const first = await upload({ customer_email: email }, [
-        { buf: PNG_1X1, name: "a.png" },
-      ])
+      const first = await upload(
+        { customer_email: email },
+        [{ buf: PNG_1X1, name: "a.png" }],
+        await asMaker(email)
+      )
       expect(first.status).toBe(201)
+
+      // #2543: the new design's token comes back with it, and adding to the
+      // design needs it.
+      expect(
+        verifyDesignAccessToken(first.data.design_token, first.data.design_id)
+      ).toBeTruthy()
 
       const second = await upload(
         { customer_email: email, design_id: first.data.design_id },
-        [{ buf: PNG_1X1, name: "b.png" }]
+        [{ buf: PNG_1X1, name: "b.png" }],
+        { "x-design-token": first.data.design_token }
       )
 
       expect(second.status).toBe(201)
@@ -162,35 +202,64 @@ setupSharedTestSuite(() => {
      * only learns its id from the finished turn's tool output. A maker who
      * drags photos in before that lands sends no `design_id` — and this route
      * used to mint a SECOND design beside the one they were talking to.
+     *
+     * 🔴 #2543: adoption by email alone handed any visitor a stranger's open
+     * board. It now happens only for the SIGNED-IN customer who owns it; a
+     * guest with just the email gets a new design of their own.
      */
-    it("🔴 pins onto the maker's OPEN chat design when no design_id is sent", async () => {
-      const openEmail = `open-${Date.now()}@jyt.test`
-      const { runCreateDesign } = await import(
-        "../../src/mastra/agents/tools/storefront-design-flow"
-      )
-      const created = await runCreateDesign(
-        container(),
-        {
+    describe("open chat design, no design_id sent", () => {
+      const brief = {
+        product_type: "kurta",
+        concept_theme: "Indigo handwoven",
+        aesthetic_keywords: ["handwoven"],
+        color_palette: [{ name: "indigo", code: "#1e3a5f" }],
+      }
+
+      it("pins onto it for the signed-in customer who owns it", async () => {
+        const openEmail = `open-${Date.now()}@jyt.test`
+        const customers: any = container().resolve(Modules.CUSTOMER)
+        const { id: customer_id } = await customers.createCustomers({
           email: openEmail,
-          name: "Indigo Kurta",
-          brief: {
-            product_type: "kurta",
-            concept_theme: "Indigo handwoven",
-            aesthetic_keywords: ["handwoven"],
-            color_palette: [{ name: "indigo", code: "#1e3a5f" }],
-          },
-        },
-        undefined
-      )
+          has_account: true,
+        })
+        const created: any = await runCreateDesign(
+          container(),
+          { name: "Indigo Kurta", brief },
+          { customer_id }
+        )
 
-      // The client has not learned the id yet — no design_id in the body.
-      const res = await upload({ customer_email: openEmail }, [
-        { buf: PNG_1X1, name: "swatch.png" },
-      ])
+        const res = await upload(
+          { customer_email: openEmail },
+          [{ buf: PNG_1X1, name: "swatch.png" }],
+          customerBearer(customer_id)
+        )
 
-      expect(res.status).toBe(201)
-      expect(res.data.created_design).toBe(false)
-      expect(res.data.design_id).toBe(created.design_id)
+        expect(res.status).toBe(201)
+        expect(res.data.created_design).toBe(false)
+        expect(res.data.design_id).toBe(created.design_id)
+        expect(verifyDesignAccessToken(res.data.design_token, created.design_id)).toBeTruthy()
+      })
+
+      /**
+       * #2543 phase 2: a guest who types the email gets neither the owner's
+       * board NOR a design of their own — they are asked to verify their
+       * email, and nothing (no design, no guest customer) is created.
+       */
+      it("🔴 a guest who types the email is asked to sign in — no board, nothing created", async () => {
+        const openEmail = `open-guest-${Date.now()}@jyt.test`
+        const customers: any = container().resolve(Modules.CUSTOMER)
+        const { id: owner } = await customers.createCustomers({ email: openEmail, has_account: true })
+        await runCreateDesign(container(), { name: "Indigo Kurta", brief }, { customer_id: owner })
+
+        const res = await upload({ customer_email: openEmail }, [
+          { buf: PNG_1X1, name: "swatch.png" },
+        ])
+
+        expect(res.status).toBe(401)
+        expect(res.data.code).toBe("sign_in_required")
+        expect(res.data.design_id).toBeUndefined()
+        expect(await customers.listCustomers({ email: openEmail, has_account: false })).toHaveLength(0)
+      })
     })
 
     /**
@@ -200,10 +269,15 @@ setupSharedTestSuite(() => {
      * wrong photo — silently, since both are strings.
      */
     it("echoes each uploaded filename so the client can match them back", async () => {
-      const res = await upload({ customer_email: `names-${Date.now()}@jyt.test` }, [
-        { buf: PNG_1X1, name: "front.png" },
-        { buf: PNG_1X1, name: "back.png" },
-      ])
+      const namesEmail = `names-${Date.now()}@jyt.test`
+      const res = await upload(
+        { customer_email: namesEmail },
+        [
+          { buf: PNG_1X1, name: "front.png" },
+          { buf: PNG_1X1, name: "back.png" },
+        ],
+        await asMaker(namesEmail)
+      )
 
       expect(res.status).toBe(201)
       expect(res.data.references.map((r: any) => r.name)).toEqual([
@@ -212,27 +286,56 @@ setupSharedTestSuite(() => {
       ])
     })
 
-    it("🔴 refuses a design that is not this maker's", async () => {
-      const mine = await upload({ customer_email: email }, [
-        { buf: PNG_1X1, name: "mine.png" },
-      ])
+    it("🔴 refuses a design the caller holds no token for (403, nothing pinned)", async () => {
+      const mine = await upload(
+        { customer_email: email },
+        [{ buf: PNG_1X1, name: "mine.png" }],
+        await asMaker(email)
+      )
       expect(mine.status).toBe(201)
+      const otherEmail = `other-${Date.now()}@jyt.test`
+      const other = await upload(
+        { customer_email: otherEmail },
+        [{ buf: PNG_1X1, name: "other.png" }],
+        await asMaker(otherEmail)
+      )
+      expect(other.status).toBe(201)
+      const before = (await sceneOf(mine.data.design_id))?.elements?.length ?? 0
 
-      // A design_id in a public body is a string anyone can type.
-      const theirs = await upload(
-        {
-          customer_email: `someone-else-${Date.now()}@jyt.test`,
-          design_id: mine.data.design_id,
-        },
+      // A design_id in a public body is a string anyone can type — and so is
+      // the owner's email (#2543).
+      const noToken = await upload(
+        { customer_email: email, design_id: mine.data.design_id },
         [{ buf: PNG_1X1, name: "theirs.png" }]
       )
+      expect(noToken.status).toBe(403)
 
-      expect(theirs.status).toBe(404)
+      // A real token — for a DIFFERENT design.
+      const wrongToken = await upload(
+        { customer_email: email, design_id: mine.data.design_id },
+        [{ buf: PNG_1X1, name: "theirs.png" }],
+        { "x-design-token": other.data.design_token }
+      )
+      expect(wrongToken.status).toBe(403)
+
+      // A tampered token.
+      const tampered = await upload(
+        { customer_email: email, design_id: mine.data.design_id },
+        [{ buf: PNG_1X1, name: "theirs.png" }],
+        { "x-design-token": `${mine.data.design_token.slice(0, -2)}xx` }
+      )
+      expect(tampered.status).toBe(403)
+
+      const after = (await sceneOf(mine.data.design_id))?.elements?.length ?? 0
+      expect(after).toBe(before)
     })
 
-    it("requires an email, and requires an image", async () => {
-      const noEmail = await upload({}, [{ buf: PNG_1X1, name: "x.png" }])
-      expect(noEmail.status).toBe(400)
+    it("asks a guest with no design to sign in, and requires an image", async () => {
+      // #2543 phase 2: no session + no design → 401 sign_in_required (an
+      // email field no longer stands in for an account).
+      const guest = await upload({ customer_email: email }, [{ buf: PNG_1X1, name: "x.png" }])
+      expect(guest.status).toBe(401)
+      expect(guest.data.sign_in_required).toBe(true)
 
       const noFiles = await upload({ customer_email: email }, [])
       expect(noFiles.status).toBe(400)

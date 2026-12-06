@@ -138,8 +138,36 @@ export function planDetachedFulfillmentData(
  *
  * Keys are the lowercased carrier name as the operator types it.
  */
-export const EXTERNAL_CARRIER_TRACKING_URLS: Record<string, string> = {
-  dtdc: "https://www.dtdc.com/track-your-shipment/?awb={awb}",
+export const DEFAULT_PUBLIC_TRACKING_BASE_URL = "https://cicilabel.com/track"
+
+/**
+ * Base of OUR public tracking page (`<base>/<awb>`), from
+ * `PUBLIC_TRACKING_BASE_URL`. Read per call, not at import, so a config change
+ * needs no code path to re-import this module.
+ */
+export function publicTrackingBaseUrl(): string {
+  const configured = (process.env.PUBLIC_TRACKING_BASE_URL || "").trim()
+  return (configured || DEFAULT_PUBLIC_TRACKING_BASE_URL).replace(/\/+$/, "")
+}
+
+/**
+ * Carriers whose link points at our own tracking page instead of theirs.
+ *
+ * DTDC's public page sits behind a CAPTCHA and its per-AWB URL 404s; India Post
+ * has no per-AWB link at all. Our page (storefront `/track/<awb>`, backed by
+ * GET /web/shipments/track/:awb) reads the carrier's tracking API for DTDC and
+ * our stored status for India Post. Shiprocket and Delhivery keep their own
+ * links — those pages work.
+ */
+const OWN_TRACKING_PAGE_CARRIERS = ["dtdc", "india_post", "india post", "indiapost"]
+
+export const EXTERNAL_CARRIER_TRACKING_URLS: Record<string, string> = {}
+
+function trackingTemplateFor(carrier: string): string | undefined {
+  if (OWN_TRACKING_PAGE_CARRIERS.includes(carrier)) {
+    return `${publicTrackingBaseUrl()}/{awb}`
+  }
+  return EXTERNAL_CARRIER_TRACKING_URLS[carrier]
 }
 
 /**
@@ -158,7 +186,7 @@ export function resolveExternalTrackingUrl(
   const supplied = (explicit || "").trim()
   if (supplied) return supplied
   if (!awb) return ""
-  const template = EXTERNAL_CARRIER_TRACKING_URLS[carrier.trim().toLowerCase()]
+  const template = trackingTemplateFor(carrier.trim().toLowerCase())
   return template
     ? template.replace("{awb}", encodeURIComponent(awb))
     : ""

@@ -83,6 +83,12 @@ const ConsumptionLog = model.define("consumption_log", {
    */
   inventory_applied_at: model.dateTime().nullable(),
   inventory_applied_location_id: model.text().nullable(),
+  /**
+   * How much stock this log actually took off at that location. Can be less
+   * than `quantity` (a shortfall floors at 0) or more (a per-piece rate ×
+   * pieces). Needed to know what is LEFT of material on loan to a run.
+   */
+  inventory_applied_quantity: model.float().nullable(),
   metadata: model.json().nullable(),
 })
 

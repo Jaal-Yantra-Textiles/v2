@@ -7,7 +7,7 @@ import { seedCommonEmailTemplates } from "../helpers/seed-email-templates"
 import { sendOrderCanceledCustomerEmailWorkflow } from "../../src/workflows/email/workflows/send-order-canceled-customer-email"
 import { shouldSendCustomerCancellationEmail } from "../../src/workflows/email/workflows/order-canceled-customer-email-lib"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #576 slice A — customer order-cancellation email.

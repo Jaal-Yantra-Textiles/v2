@@ -209,20 +209,45 @@ describe("resolveExternalAwbNotify", () => {
 })
 
 describe("resolveExternalTrackingUrl", () => {
-  it("fills DTDC's per-AWB link so the mail has something to click", () => {
+  const ORIGINAL = process.env.PUBLIC_TRACKING_BASE_URL
+  afterEach(() => {
+    if (ORIGINAL === undefined) delete process.env.PUBLIC_TRACKING_BASE_URL
+    else process.env.PUBLIC_TRACKING_BASE_URL = ORIGINAL
+  })
+  beforeEach(() => {
+    delete process.env.PUBLIC_TRACKING_BASE_URL
+  })
+
+  it("points DTDC at OUR tracking page — DTDC's own is CAPTCHA'd and 404s", () => {
     // Order 79 shipped with an empty tracking_url and the customer got a bare
     // number. The operator remembering to paste a link is not a mechanism.
     expect(resolveExternalTrackingUrl("dtdc", "N40878729")).toBe(
-      "https://www.dtdc.com/track-your-shipment/?awb=N40878729"
+      "https://cicilabel.com/track/N40878729"
+    )
+  })
+
+  it("gives India Post a link too — it has no per-AWB page of its own", () => {
+    expect(resolveExternalTrackingUrl("india_post", "EK123456789IN")).toBe(
+      "https://cicilabel.com/track/EK123456789IN"
+    )
+    expect(resolveExternalTrackingUrl("India Post", "EK123456789IN")).toBe(
+      "https://cicilabel.com/track/EK123456789IN"
+    )
+  })
+
+  it("takes the base from PUBLIC_TRACKING_BASE_URL, trailing slash or not", () => {
+    process.env.PUBLIC_TRACKING_BASE_URL = "https://track.cicilabel.com/track/"
+    expect(resolveExternalTrackingUrl("dtdc", "N40878729")).toBe(
+      "https://track.cicilabel.com/track/N40878729"
     )
   })
 
   it("matches the carrier case-insensitively, as an operator types it", () => {
-    expect(resolveExternalTrackingUrl("DTDC", "N40878729")).toContain(
-      "awb=N40878729"
+    expect(resolveExternalTrackingUrl("DTDC", "N40878729")).toBe(
+      "https://cicilabel.com/track/N40878729"
     )
-    expect(resolveExternalTrackingUrl(" Dtdc ", "N40878729")).toContain(
-      "awb=N40878729"
+    expect(resolveExternalTrackingUrl(" Dtdc ", "N40878729")).toBe(
+      "https://cicilabel.com/track/N40878729"
     )
   })
 
@@ -232,15 +257,15 @@ describe("resolveExternalTrackingUrl", () => {
     ).toBe("https://example.com/x")
   })
 
-  it("returns empty for a carrier with no known pattern", () => {
+  it("returns empty for a carrier with no known pattern, or no AWB", () => {
     // "" is what every reader already treats as absent.
-    expect(resolveExternalTrackingUrl("india post", "IP2")).toBe("")
+    expect(resolveExternalTrackingUrl("shree maruti", "SM2")).toBe("")
     expect(resolveExternalTrackingUrl("dtdc", "")).toBe("")
   })
 
   it("url-encodes the waybill", () => {
     expect(resolveExternalTrackingUrl("dtdc", "N 40/878")).toBe(
-      "https://www.dtdc.com/track-your-shipment/?awb=N%2040%2F878"
+      "https://cicilabel.com/track/N%2040%2F878"
     )
   })
 })

@@ -38,6 +38,8 @@ export type CreateShipmentInput = {
   weight_grams: number
   dimensions_cm?: Dimensions
   sub_total?: number
+  /** GST e-way bill number (12 digits), required by DTDC above ₹50,000 declared. */
+  eway_bill?: string
   currency?: string
   product_description?: string
   tax_id?: string

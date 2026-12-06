@@ -26,6 +26,15 @@ import {
   type PlannedReceiptLine,
 } from "./lib/plan-inventory-order-receipt"
 import { resolveInventoryOrderDestination } from "./lib/order-destination"
+import {
+  isFullyReceived,
+  loadInventoryOrderFinishEvidence,
+} from "./lib/order-finished"
+import { signalPartnerWorkflowFinished } from "./lib/signal-partner-workflow"
+import { deliverOnFullReceipt } from "./lib/deliver-on-full-receipt"
+import { planShortfalls, sumDispatchedByLine } from "./lib/dispatch-ledger"
+import { createTasksFromTemplatesWorkflow } from "./create-tasks-from-templates"
+import { releaseRunsAwaitingInventoryOrder } from "../production-runs/lib/release-dependent-runs"
 
 /**
  * ADMIN RECEIPT — record that goods actually turned up, and put them on the
@@ -275,6 +284,237 @@ const recordReceiptActivityStep = createStep(
   }
 )
 
+/**
+ * #2324 — once a receipt covers every line, finish the partner workflow that is
+ * still waiting on this order (`await-order-start` / `await-order-completion`).
+ * Left waiting, it times out after 23 days and its compensation used to
+ * un-link the partner.
+ *
+ * Last step, no compensation, never throws: an order with no in-flight
+ * transaction is the common case and must not fail the receipt.
+ */
+const signalPartnerWorkflowAfterReceiptStep = createStep(
+  "receive-inventory-order-signal-partner-workflow",
+  async (input: { orderId: string }, { container }) => {
+    try {
+      const evidence = await loadInventoryOrderFinishEvidence(container, input.orderId)
+      if (!evidence || !isFullyReceived(evidence.lines)) {
+        return new StepResponse({ signalled: false, reason: "not fully received" })
+      }
+      const result = await signalPartnerWorkflowFinished(
+        container,
+        input.orderId,
+        "receive-inventory-order"
+      )
+      return new StepResponse({
+        signalled: result.outcomes.some((o) => o.ok),
+        reason: null,
+      })
+    } catch (e: any) {
+      return new StepResponse({ signalled: false, reason: e?.message ?? String(e) })
+    }
+  }
+)
+
+
+/**
+ * A receipt releases the runs that were waiting on these goods.
+ *
+ * The release used to hang only off `status-changed → Delivered`. An order
+ * from a supplier who is not on the platform never reaches `Delivered` — no
+ * tracked shipment — so its goods arrive as a count here, the stock posts, and
+ * the waiting run stayed parked with nothing having errored (Cherry's aprons:
+ * Woven Fabric Studio cloth → Prince's stitching run, 2026-10-29).
+ *
+ * Only on a FULL receipt, the same rule `resolveUnmetDependencies` applies, so
+ * the release and the dispatch guard cannot disagree. A partial receipt leaves
+ * the run waiting for the rest.
+ *
+ * 🔴 Last step, and it never throws: the receipt is a fact already recorded,
+ * and dispatch messages a partner, which cannot be recalled — nothing after it
+ * may roll back.
+ */
+const releaseWaitingRunsAfterReceiptStep = createStep(
+  "receive-inventory-order-release-waiting-runs",
+  async (input: { orderId: string }, { container }) => {
+    const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+    try {
+      const evidence = await loadInventoryOrderFinishEvidence(container, input.orderId)
+      if (!evidence || !isFullyReceived(evidence.lines)) {
+        return new StepResponse({ outcomes: [], reason: "not fully received" })
+      }
+      const outcomes = await releaseRunsAwaitingInventoryOrder(container, input.orderId)
+      return new StepResponse({ outcomes, reason: null })
+    } catch (e: any) {
+      logger?.error?.(
+        `[receive-inventory-order] failed to release runs waiting on ${input.orderId}: ${e?.message ?? String(e)}`
+      )
+      return new StepResponse({ outcomes: [], reason: e?.message ?? String(e) })
+    }
+  }
+)
+
+/**
+ * Goods counted in full → the order is Delivered (no partner message). Before
+ * this the status stayed at Shipped forever and needed the hand-run
+ * `close-received-inventory-orders` job (inv_order_01M896CN6Z7QNYB42GQ70E83GR).
+ * Last step, never throws.
+ */
+const deliverOnFullReceiptStep = createStep(
+  "receive-inventory-order-deliver-on-full-receipt",
+  async (input: { orderId: string }, { container }) => {
+    const outcome = await deliverOnFullReceipt(container, input.orderId, "receive-inventory-order")
+    return new StepResponse(outcome)
+  }
+)
+
+/**
+ * #2289 S3 — the receiver's count against what the supplier dispatched.
+ *
+ * A counted line that is still below its dispatch is SHORT: the receiver
+ * counted what arrived, so the rest is missing. That is recorded (it leaves the
+ * "awaiting count" list and the supplier sees it) and our admin team gets one
+ * task per receipt. Goods recorded short that turn up in a later count resolve
+ * their shortfall automatically.
+ *
+ * Lines the receiver did not count are not short, only not counted yet. A
+ * receipt with no `lines` receives everything outstanding, so it is never short.
+ *
+ * The task is best-effort: a shortfall without a task is still the record; a
+ * failed receipt because a task could not be created would lose the count.
+ */
+const recordShortfallsStep = createStep(
+  "receive-inventory-order-record-shortfalls",
+  async (
+    input: {
+      orderId: string
+      countedLineIds: string[]
+      received_by?: string | null
+      received_by_partner_id?: string | null
+    },
+    { container }
+  ) => {
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const fulfilled: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+    const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+
+    const [{ data: orders }, dispatches, shortfalls] = await Promise.all([
+      query.graph({
+        entity: "inventory_orders",
+        fields: [
+          "id",
+          "orderlines.id",
+          "orderlines.quantity",
+          "orderlines.line_fulfillments.quantity_delta",
+          "orderlines.inventory_items.title",
+        ],
+        filters: { id: input.orderId },
+      }),
+      fulfilled.listInventoryDispatches({ inventory_order_id: input.orderId }, { take: null }),
+      fulfilled.listInventoryShortfalls({ inventory_order_id: input.orderId }, { take: null, order: { created_at: "ASC" } }),
+    ])
+    const lines = ((orders?.[0]?.orderlines ?? []) as any[]).filter(Boolean)
+    if (!dispatches.length || !lines.length) {
+      return new StepResponse({ created: [] as string[], resolved: [] as any[] }, { created: [] as string[], resolved: [] as any[] })
+    }
+
+    const plan = planShortfalls(
+      lines,
+      sumDispatchedByLine(dispatches),
+      shortfalls,
+      new Set(input.countedLineIds)
+    )
+    const openShortfalls = (shortfalls as any[]).filter((x) => x.status === "open")
+
+    // Resolve first: goods that turned up after all.
+    const resolvedBefore: any[] = []
+    for (const r of plan.resolve) {
+      let left = r.quantity
+      for (const row of openShortfalls.filter((x: any) => x.inventory_order_line_id === r.line_id)) {
+        if (left <= 0.01) break
+        resolvedBefore.push({ id: row.id, quantity: row.quantity, status: row.status, resolved_at: row.resolved_at, resolution_note: row.resolution_note })
+        const qty = Number(row.quantity) || 0
+        if (qty <= left + 0.01) {
+          await fulfilled.updateInventoryShortfalls({
+            id: row.id,
+            status: "resolved",
+            resolved_at: new Date(),
+            resolution_note: "Arrived later and was counted on a receipt.",
+          })
+          left -= qty
+        } else {
+          await fulfilled.updateInventoryShortfalls({ id: row.id, quantity: Math.round((qty - left) * 1000) / 1000 })
+          left = 0
+        }
+      }
+    }
+
+    if (!plan.record.length) {
+      return new StepResponse({ created: [] as string[], resolved: resolvedBefore }, { created: [] as string[], resolved: resolvedBefore })
+    }
+
+    const created = await fulfilled.createInventoryShortfalls(
+      plan.record.map((r) => ({
+        inventory_order_id: input.orderId,
+        inventory_order_line_id: r.line_id,
+        quantity: r.quantity,
+        dispatched_quantity: r.dispatched,
+        received_quantity: r.received,
+        status: "open",
+        counted_by_partner_id: input.received_by_partner_id ?? null,
+        counted_by: input.received_by ?? null,
+      }))
+    )
+    const createdRows = (Array.isArray(created) ? created : [created]) as any[]
+    const createdIds = createdRows.map((c) => String(c.id))
+
+    try {
+      const titleOf = (lineId: string) => {
+        const ol = lines.find((l: any) => String(l.id) === lineId)
+        const item = Array.isArray(ol?.inventory_items) ? ol.inventory_items[0] : ol?.inventory_items
+        return item?.title ?? lineId
+      }
+      const summary = plan.record
+        .map((r) => `${titleOf(r.line_id)}: dispatched ${r.dispatched}, counted ${r.received}, short ${r.quantity}`)
+        .join("; ")
+      const { result } = await createTasksFromTemplatesWorkflow(container).run({
+        input: {
+          inventoryOrderId: input.orderId,
+          type: "task",
+          title: "Short delivery: received less than the supplier sent",
+          description: `${summary}. Follow up with the supplier: re-send, credit, or write off.`,
+          priority: "high",
+          metadata: {
+            type: "receipt_shortfall",
+            source: "receive-inventory-order",
+            shortfall_ids: createdIds,
+            counted_by_partner_id: input.received_by_partner_id ?? null,
+          },
+        } as any,
+      })
+      const tasks = (result as any)?.[1]
+      const taskId = Array.isArray(tasks) ? tasks[0]?.id : tasks?.id ?? tasks?.tasks?.[0]?.id
+      if (taskId) {
+        await fulfilled.updateInventoryShortfalls(createdIds.map((id) => ({ id, task_id: String(taskId) })))
+      }
+    } catch (e) {
+      logger?.warn?.(`[receive-inventory-order] shortfall task not created for ${input.orderId}: ${(e as Error).message}`)
+    }
+
+    return new StepResponse({ created: createdIds, resolved: resolvedBefore }, { created: createdIds, resolved: resolvedBefore })
+  },
+  async (rb, { container }) => {
+    if (!rb) return
+    const fulfilled: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+    try {
+      if (rb.created?.length) await fulfilled.deleteInventoryShortfalls(rb.created)
+      for (const r of rb.resolved || []) {
+        await fulfilled.updateInventoryShortfalls(r)
+      }
+    } catch {}
+  }
+)
+
 export const receiveInventoryOrderWorkflow = createWorkflow(
   "receive-inventory-order",
   (input: ReceiveInventoryOrderInput) => {
@@ -375,6 +615,23 @@ export const receiveInventoryOrderWorkflow = createWorkflow(
       received_by: input.received_by,
       received_by_partner_id: input.received_by_partner_id,
     })
+
+    // #2289 S3 — a counted line below its dispatch is short.
+    const countedLineIds = transform({ input }, ({ input }) =>
+      Array.isArray(input.lines) ? [...new Set(input.lines.map((l) => String(l.order_line_id)))] : []
+    )
+    recordShortfallsStep({
+      orderId: input.orderId,
+      countedLineIds: countedLineIds as unknown as string[],
+      received_by: input.received_by,
+      received_by_partner_id: input.received_by_partner_id,
+    })
+
+    signalPartnerWorkflowAfterReceiptStep({ orderId: input.orderId })
+
+    releaseWaitingRunsAfterReceiptStep({ orderId: input.orderId })
+
+    deliverOnFullReceiptStep({ orderId: input.orderId })
 
     return new WorkflowResponse({
       order_id: input.orderId,

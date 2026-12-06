@@ -267,7 +267,11 @@ export const resolvePartnerShipFromLocation = async (
         ],
         filters: { id: salesChannelId },
     })
-    const candidates = ((channels?.[0]?.stock_locations || []) as any[]).map(
+    // #2745: a supplier's drop-ship point is linked to the channel too, but it
+    // is never where the partner's OWN goods ship from.
+    const candidates = ((channels?.[0]?.stock_locations || []) as any[])
+        .filter((loc) => !(loc?.metadata as any)?.dropship_supplier_partner_id)
+        .map(
         (loc) => ({
             id: loc?.id,
             pickup_nickname:

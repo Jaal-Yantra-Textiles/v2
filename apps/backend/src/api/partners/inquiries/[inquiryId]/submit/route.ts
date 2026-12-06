@@ -10,6 +10,8 @@ import {
   loadInquiryForPartner,
 } from "../../../../../modules/design_inquiry/lib/partner-inquiry-access"
 import { saveInquiryAnswers } from "../../../../../modules/design_inquiry/lib/save-inquiry-answers"
+import { estimateFromSubmission } from "../../../../../modules/design_inquiry/lib/estimate"
+import { createPartnerNotification } from "../../../../../lib/notifications/create-partner-notification"
 import { getPartnerFromAuthContext } from "../../../helpers"
 import type { PartnerPostInquirySubmitReq } from "../../validators"
 
@@ -56,6 +58,28 @@ export const POST = async (
     req.body) as PartnerPostInquirySubmitReq
 
   /**
+   * #2753 S2c — an estimate request: the maker's price, built from its parts
+   * and firm for 14 days from THIS submission. Re-submitting while open
+   * replaces it and restarts the 14 days: the producer sees today's price.
+   */
+  const isEstimate = (inquiry as any).kind === "estimate"
+  let estimate: ReturnType<typeof estimateFromSubmission> | null = null
+  if (isEstimate) {
+    try {
+      estimate = estimateFromSubmission(
+        body,
+        {
+          quantity: Number((inquiry as any).facets?.quantity ?? 1),
+          unit: (response as any).prefill?.unit ?? null,
+        },
+        new Date()
+      )
+    } catch (e: any) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, e.message)
+    }
+  }
+
+  /**
    * Answers first, verdict second.
    *
    * If a question id is wrong or a photograph is not theirs to attach,
@@ -86,16 +110,45 @@ export const POST = async (
     id: response.id,
     verdict: body.verdict,
     lead_time_days: body.lead_time_days ?? null,
-    indicative_price: body.indicative_price ?? null,
+    indicative_price: estimate ? estimate.indicative_price : body.indicative_price ?? null,
     currency_code: body.currency_code
       ? String(body.currency_code).toLowerCase()
-      : null,
+      : estimate
+        ? ((response as any).prefill?.currency_code ?? "inr")
+        : null,
+    ...(estimate
+      ? {
+          quantity: estimate.quantity,
+          unit: estimate.unit,
+          unit_price: estimate.unit_price,
+          setup_fee: estimate.setup_fee,
+          firm_until: estimate.firm_until,
+        }
+      : {}),
     notes: body.notes ?? null,
     channel: "wizard",
     submitted_at: new Date(),
   } as any)
 
   const answers = await listResponseAnswers(req.scope, response.id)
+
+  // Tell the producer an estimate came in. Best-effort: the answer is saved.
+  const producerId = (inquiry as any).requested_by_partner_id
+  if (isEstimate && producerId) {
+    await createPartnerNotification(req.scope as any, {
+      partner_id: producerId,
+      title: body.verdict === "cannot_make" ? "A maker declined" : "New estimate",
+      description:
+        body.verdict === "cannot_make"
+          ? `${partner.name ?? "A maker"} can't make this one.`
+          : `${partner.name ?? "A maker"}: ₹${estimate?.indicative_price} for ${estimate?.quantity}, firm for 14 days.`,
+      url: `/designs/${(inquiry as any).design_id}`,
+      resource_type: "design_inquiry",
+      resource_id: inquiry.id,
+      trigger_type: "estimate_received",
+      idempotency_key: `estimate_received:${response.id}:${Date.now()}`,
+    } as any).catch(() => undefined)
+  }
 
   return res.json({
     response: updated ?? { ...response, verdict: body.verdict },

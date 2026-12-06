@@ -5,12 +5,18 @@ import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
 import { produceDesignsAsWorkOrder } from "../../src/workflows/designs/produce-designs-as-work-order"
+import { emitProductionRunReminderWorkflow } from "../../src/workflows/production-runs/emit-production-run-reminder"
+import { findRunBundle } from "../../src/workflows/production-runs/lib/run-bundle"
 import { PRODUCTION_RUNS_MODULE } from "../../src/modules/production_runs"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import partnerOrderLink from "../../src/links/partner-order"
 import designPartnerLink from "../../src/links/design-partners-link"
 
 jest.setTimeout(90 * 1000)
+
+// #2500 — a garment design with no sizes is refused by produce; the fixtures
+// that are not about sizes state one.
+const ONE_SIZE = [{ size_label: "M", measurements: { chest: 40 } }]
 
 /**
  * #826 — produceDesignsAsWorkOrder is the "Send to Production" path from the
@@ -68,6 +74,7 @@ setupSharedTestSuite(() => {
             status: "Approved",
             priority: "Medium",
             estimated_cost: 100 + i * 40,
+            size_sets: ONE_SIZE,
           },
           adminHeaders
         )
@@ -189,6 +196,7 @@ setupSharedTestSuite(() => {
             design_type: "Original",
             status: "Approved",
             priority: "Medium",
+            size_sets: ONE_SIZE,
           },
           adminHeaders
         )
@@ -255,6 +263,220 @@ setupSharedTestSuite(() => {
           })
           expect((data?.[0]?.tasks || []).length).toBeGreaterThan(0)
         }
+      })
+
+      it("tells the partner about the batch ONCE, not once per design (#2500)", async () => {
+        const container = getContainer()
+        const template = await createTemplate("bundle", "Production")
+        const batchDesignIds = [
+          await createDesign("Bundle A"),
+          await createDesign("Bundle B"),
+        ]
+
+        // Every event the batch emits, from the workflows and from the caller.
+        const eventBus: any = container.resolve(Modules.EVENT_BUS)
+        const seen: { name: string; data: any }[] = []
+        const originalEmit = eventBus.emit.bind(eventBus)
+        const spy = jest.spyOn(eventBus, "emit").mockImplementation(async (...args: any[]) => {
+          const list = Array.isArray(args[0]) ? args[0] : [args[0]]
+          for (const e of list) {
+            if (e?.name) seen.push({ name: e.name, data: e.data })
+          }
+          return originalEmit(...args)
+        })
+
+        let result: any
+        try {
+          result = await produceDesignsAsWorkOrder(container, batchDesignIds, partnerId, {
+            selections: batchDesignIds.map((id) => ({ design_id: id, template_ids: [template] })),
+          })
+        } finally {
+          spy.mockRestore()
+        }
+
+        expect(result.not_dispatched).toEqual([])
+        expect(result.dispatched).toHaveLength(2)
+        expect(result.work_order_id).toBeTruthy()
+
+        // Each design's dispatch is quiet: it says "sent in a bundle", which
+        // neither the WhatsApp flow nor the push listens to.
+        const inBundle = seen.filter((e) => e.name === "production_run.sent_in_bundle")
+        expect(inBundle.map((e) => e.data.production_run_id).sort()).toEqual(
+          [...result.run_ids].sort()
+        )
+        expect(
+          seen.filter(
+            (e) => e.name === "production_run.sent_to_partner" && e.data?.bundle_fallback !== true
+          )
+        ).toEqual([])
+
+        // And the batch is announced exactly once, naming its work order.
+        const announced = seen.filter((e) => e.name === "work_order.sent_to_partner")
+        expect(announced).toHaveLength(1)
+        expect(announced[0].data.work_order_id).toBe(result.work_order_id)
+        expect(announced[0].data.partner_id).toBe(partnerId)
+        expect([...announced[0].data.production_run_ids].sort()).toEqual(
+          [...result.run_ids].sort()
+        )
+      })
+
+      it("reminds a bundle's design through the bundle, and a lone design on its own (#2500)", async () => {
+        const container = getContainer()
+        const template = await createTemplate("remind", "Production")
+        const bundleDesigns = [await createDesign("Remind A"), await createDesign("Remind B")]
+        const loneDesign = await createDesign("Remind Lone")
+
+        const bundle = await produceDesignsAsWorkOrder(container, bundleDesigns, partnerId, {
+          selections: bundleDesigns.map((id) => ({ design_id: id, template_ids: [template] })),
+        })
+        const lone = await produceDesignsAsWorkOrder(container, [loneDesign], partnerId, {
+          selections: [{ design_id: loneDesign, template_ids: [template] }],
+        })
+        expect(bundle.dispatched).toHaveLength(2)
+        expect(lone.dispatched).toHaveLength(1)
+
+        const eventBus: any = container.resolve(Modules.EVENT_BUS)
+        const seen: { name: string; data: any }[] = []
+        const originalEmit = eventBus.emit.bind(eventBus)
+        const spy = jest.spyOn(eventBus, "emit").mockImplementation(async (...args: any[]) => {
+          const list = Array.isArray(args[0]) ? args[0] : [args[0]]
+          for (const e of list) {
+            if (e?.name) seen.push({ name: e.name, data: e.data })
+          }
+          return originalEmit(...args)
+        })
+        const remindRun = (runId: string) =>
+          emitProductionRunReminderWorkflow(container).run({
+            input: { production_run_id: runId, partner_id: partnerId, reminder_kind: "assignment_pending" },
+          })
+        try {
+          await remindRun(bundle.run_ids[0])
+          await remindRun(lone.run_ids[0])
+        } finally {
+          spy.mockRestore()
+        }
+
+        const bundled = seen.filter((e) => e.name === "production_run.reminder_in_bundle")
+        expect(bundled).toHaveLength(1)
+        expect(bundled[0].data).toMatchObject({
+          production_run_id: bundle.run_ids[0],
+          reminder_kind: "assignment_pending",
+          work_order_id: bundle.work_order_id,
+        })
+        const own = seen.filter(
+          (e) => e.name === "production_run.reminder_assignment_pending" && e.data?.bundle_fallback !== true
+        )
+        expect(own.map((e) => e.data.production_run_id)).toEqual([lone.run_ids[0]])
+
+        // The bundle reads back from the database: both designs, one work order.
+        const found = await findRunBundle(container, bundle.run_ids[1], partnerId)
+        expect(found?.work_order_id).toBe(bundle.work_order_id)
+        expect(found?.runs.map((r) => r.id).sort()).toEqual([...bundle.run_ids].sort())
+        expect(await findRunBundle(container, lone.run_ids[0], partnerId)).toBeNull()
+      })
+
+      it("splits each design's pieces across its own sizes, and refuses a garment with none (#2500)", async () => {
+        const container = getContainer()
+        const template = await createTemplate("sizes", "Production")
+        const sized = await api.post(
+          "/admin/designs",
+          {
+            name: `Produce Sized ${Date.now()}`,
+            description: "two sizes",
+            design_type: "Original",
+            status: "Approved",
+            priority: "Medium",
+            product_type: "jacket",
+            size_sets: [
+              { size_label: "38", measurements: { chest: 38 } },
+              { size_label: "40", measurements: { chest: 40 } },
+            ],
+          },
+          adminHeaders
+        )
+        const unsized = await api.post(
+          "/admin/designs",
+          {
+            name: `Produce Unsized ${Date.now()}`,
+            description: "no sizes",
+            design_type: "Original",
+            status: "Approved",
+            priority: "Medium",
+            product_type: "jacket",
+          },
+          adminHeaders
+        )
+        // Jacket No 1's shape: two sizes AND two colours that are parts of one
+        // piece (a natural base, contrast embroidery), not colourways.
+        const twoColour = await api.post(
+          "/admin/designs",
+          {
+            name: `Produce TwoColour ${Date.now()}`,
+            description: "two sizes, two colours",
+            design_type: "Original",
+            status: "Approved",
+            priority: "Medium",
+            product_type: "jacket",
+            size_sets: [
+              { size_label: "38", measurements: { chest: 38 } },
+              { size_label: "40", measurements: { chest: 40 } },
+            ],
+            colors: [
+              { name: "Natural base", hex_code: "#E3D7C3" },
+              { name: "Contrast embroidery", hex_code: "#8E2A2A" },
+            ],
+          },
+          adminHeaders
+        )
+        const sizedId = sized.data.design.id as string
+        const unsizedId = unsized.data.design.id as string
+        const twoColourId = twoColour.data.design.id as string
+
+        const result = await produceDesignsAsWorkOrder(
+          container,
+          [sizedId, unsizedId, twoColourId],
+          partnerId,
+          {
+            selections: [
+              { design_id: sizedId, template_ids: [template], quantity: 3 },
+              { design_id: unsizedId, template_ids: [template], quantity: 3 },
+              { design_id: twoColourId, template_ids: [template], quantity: 2 },
+            ],
+          }
+        )
+
+        // The sized designs go, each split across its own sizes and stored on
+        // the run — the two-colour one with no colour on its lines.
+        expect([...result.dispatched].sort()).toEqual([sizedId, twoColourId].sort())
+        const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
+        const runs = await runService.listProductionRuns(
+          { id: result.run_ids },
+          { select: ["id", "design_id", "quantity", "planned_output"] }
+        )
+        const run = runs.find((r: any) => r.design_id === sizedId)
+        expect(run.quantity).toBe(3)
+        expect(run.planned_output).toEqual([
+          { size_label: "38", color: null, quantity: 2 },
+          { size_label: "40", color: null, quantity: 1 },
+        ])
+        const twoColourRun = runs.find((r: any) => r.design_id === twoColourId)
+        expect(twoColourRun.quantity).toBe(2)
+        expect(twoColourRun.planned_output).toEqual([
+          { size_label: "38", color: null, quantity: 1 },
+          { size_label: "40", color: null, quantity: 1 },
+        ])
+
+        // The garment with no sizes is refused, naming the sizes it needs, and
+        // no run is created for it.
+        expect(result.not_dispatched).toHaveLength(1)
+        expect(result.not_dispatched[0]).toMatchObject({
+          design_id: unsizedId,
+          run_id: null,
+          dispatched: false,
+          missing_sizes: ["M", "L", "XL"],
+        })
+        expect(result.not_dispatched[0].reason).toMatch(/states no sizes/)
+        expect(result.run_ids).toHaveLength(2)
       })
 
       it("previews the design → templates plan without creating anything", async () => {
@@ -342,6 +564,7 @@ setupSharedTestSuite(() => {
             status: "Approved",
             priority: "Medium",
             estimated_cost: 500,
+            size_sets: ONE_SIZE,
           },
           adminHeaders
         )

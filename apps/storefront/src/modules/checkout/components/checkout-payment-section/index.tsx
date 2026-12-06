@@ -39,6 +39,13 @@ import { useRouter, useSearchParams } from "next/navigation"
 interface CheckoutPaymentSectionProps {
   cart: HttpTypes.StoreCart
   availablePaymentMethods: { id: string }[]
+  /**
+   * The cart's delivery is an in-person pickup. No billing address is asked
+   * for then: Stripe's PaymentElement collects the billing details it needs
+   * itself, PayU signs only the customer name (else "Customer") and email,
+   * and cash needs nothing.
+   */
+  isPickup?: boolean
 }
 
 function providerSubLabel(id: string) {
@@ -54,14 +61,26 @@ function providerSubLabel(id: string) {
 export default function CheckoutPaymentSection({
   cart,
   availablePaymentMethods,
+  isPickup = false,
 }: CheckoutPaymentSectionProps) {
   const router = useRouter()
   const searchParams = useSearchParams()
   const latestSession = cart.payment_collection?.payment_sessions?.[0]
 
+  // Only a method still on offer counts. Cash is offered for pickup only, so
+  // a cash session left over from pickup must not survive a switch to
+  // courier delivery (it would place a shipped order as cash).
+  const isOffered = (id?: string | null) =>
+    !!id && availablePaymentMethods.some((m) => m.id === id)
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState(
-    latestSession?.provider_id ?? ""
+    isOffered(latestSession?.provider_id) ? latestSession!.provider_id : ""
   )
+  useEffect(() => {
+    if (selectedPaymentMethod && !isOffered(selectedPaymentMethod)) {
+      setSelectedPaymentMethod("")
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [availablePaymentMethods, selectedPaymentMethod])
   const [error, setError] = useState<string | null>(null)
   const [, setPaymentComplete] = useState(false)
   const [billingOpen, setBillingOpen] = useState(false)
@@ -261,8 +280,8 @@ export default function CheckoutPaymentSection({
         </div>
       )}
 
-      {/* Billing address */}
-      {billingSameAsShipping && !showBillingDetails ? (
+      {/* Billing address — not asked for on a pickup (see `isPickup`). */}
+      {isPickup ? null : billingSameAsShipping && !showBillingDetails ? (
         <label className="flex items-center gap-x-2 cursor-pointer">
           <input
             type="checkbox"
@@ -310,6 +329,7 @@ export default function CheckoutPaymentSection({
         <PaymentButton
           cart={cart}
           selectedPaymentMethod={selectedPaymentMethod}
+          isPickup={isPickup}
           data-testid="submit-order-button"
         />
         <p className="txt-compact-xsmall text-ui-fg-subtle text-center px-2">

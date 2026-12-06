@@ -4,6 +4,7 @@ import {
 } from "@medusajs/framework/http"
 import { z } from "zod"
 import { produceDesignsAsWorkOrder } from "../../../../workflows/designs/produce-designs-as-work-order"
+import { OutputLinesSchema } from "../../production-runs/output-schema"
 
 /**
  * POST /admin/designs/produce
@@ -37,6 +38,12 @@ const ProduceBody = z
           design_id: z.string().min(1),
           template_ids: z.array(z.string().min(1)).optional(),
           quantity: z.number().int().positive().optional(),
+          /**
+           * #2500 — this design's own split per size (and colour). Without it
+           * the pieces are split across the design's sizes, and a garment
+           * with no sizes is refused.
+           */
+          planned_output: OutputLinesSchema.optional(),
         })
       )
       .min(1)
@@ -46,9 +53,9 @@ const ProduceBody = z
     /** Preview which design would get which templates; creates nothing. */
     dry_run: z.boolean().optional(),
     /**
-     * #1597 — where these designs' lines land. Omitted means `partner-open`:
-     * join the partner's most recent open collated work-order instead of
-     * minting another. Pass `"new"` for a batch that must be billed on its own.
+     * #1597 — where these designs' lines land. Omitted means `new`: this
+     * batch gets its own work-order. Pass `"partner-open"` to join the
+     * partner's most recent open work-order instead.
      */
     collate: z.enum(["partner-open", "new"]).optional(),
     collate_within_days: z.number().int().positive().max(365).optional(),

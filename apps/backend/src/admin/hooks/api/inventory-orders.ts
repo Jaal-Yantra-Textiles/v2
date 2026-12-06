@@ -53,6 +53,30 @@ export interface StockLocations {
 export interface AdminInventoryOrder {
   id: string;
   status: string;
+  /**
+   * #2289 — per line: ordered / dispatched by the supplier / received (counted)
+   * / awaiting count. A dispatch posts no stock; only a count does.
+   */
+  dispatch_ledger?: Array<{
+    line_id: string;
+    ordered: number;
+    dispatched: number;
+    received: number;
+    to_dispatch: number;
+    short?: number;
+    awaiting_count: number;
+  }>;
+  /** #2289 S3 — the receiver counted less than was dispatched. */
+  shortfalls?: Array<{
+    id: string;
+    inventory_order_line_id: string;
+    quantity: number;
+    dispatched_quantity: number;
+    received_quantity: number;
+    status: "open" | "resolved";
+    resolution_note?: string | null;
+    created_at?: string;
+  }>;
   quantity: number;
   total_price: number;
   expected_delivery_date: string;
@@ -61,6 +85,9 @@ export interface AdminInventoryOrder {
   stock_locations: StockLocations[];
   order_lines: OrderLine[];
   is_sample?: boolean;
+  /** #2315 — when the supplier is paid. */
+  payment_terms?: "on_receipt" | "advance";
+  advance_percent?: number | null;
   tasks?: any[];
   partner?: any;
   metadata?: Record<string, any> | null;
@@ -95,6 +122,9 @@ export interface AdminInventoryOrdersQuery {
   order_date?: string;
   expected_delivery_date?: string;
   q?: string;
+  // Only orders with a shipment in this status, e.g. "booking_pending" (an
+  // India Post request waiting for the team to book it).
+  shipment_status?: string;
   // Sort directive, e.g. "order_date:DESC" — parsed server-side by
   // parseOrderParam. Drives the table's default recent-first ordering and
   // column-header sorting (#784).
@@ -273,6 +303,10 @@ export interface CreateInventoryOrderShipmentPayload {
   delivered_quantities?: Record<string, number>;
   /** Requested carrier pickup date ("YYYY-MM-DD"). */
   pickup_date?: string;
+  /** Declared value for this parcel (₹); replaces the order total. */
+  declared_value?: number;
+  /** GST e-way bill number (12 digits); required above ₹50,000 declared. */
+  eway_bill?: string;
 }
 
 export interface CreateInventoryOrderShipmentResponse {
@@ -536,11 +570,32 @@ export const useInventoryOrderPayments = (
 // admin approval. Mirrors Medusa's order-change surface: a pending proposal is a
 // request, not a fact, until the operator approves or rejects it.
 export type InventoryOrderChangeLine = {
-  id: string
+  /** Absent on a partner-proposed NEW item (#2659). */
+  id?: string
   quantity?: number
   price?: number
   extra_cost?: number | null
   remove?: boolean
+  /** #2659 — cloth the order did not list, named by the partner. */
+  new_material?: {
+    name: string
+    color?: string
+    composition?: string
+    unit_of_measure?: string
+  }
+  /** #2659 — photo urls the partner attached to this line. */
+  photos?: string[]
+  /** #2659 — server handle for a proposed new item (rename/drop by key). */
+  key?: string
+  /** #2659 — admin-chosen landing place, applied on approval. */
+  attach?: InventoryOrderChangeAttach
+}
+
+export type InventoryOrderChangeAttach = {
+  raw_material_group_id?: string
+  new_group_name?: string
+  variant_id?: string
+  required_quantity?: number
 }
 
 export type InventoryOrderChangeCharge = {
@@ -629,6 +684,42 @@ export const useRejectInventoryOrderChange = (
 };
 
 /**
+ * #2659 — sort ONE partner-proposed new item before approving: rename it
+ * (`new_material`) or `drop` it so approval never creates it.
+ */
+export type ReviseProposedNewLineInput = {
+  changeId: string
+  key: string
+  drop?: true
+  new_material?: Partial<NonNullable<InventoryOrderChangeLine["new_material"]>>
+  /** Replace where the item lands on approval; `null` clears it. */
+  attach?: InventoryOrderChangeAttach | null
+}
+
+export const useReviseProposedNewLine = (
+  id: string,
+  options?: UseMutationOptions<
+    { change: AdminInventoryOrderChange },
+    FetchError,
+    ReviseProposedNewLineInput
+  >,
+) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ changeId, key, ...body }: ReviseProposedNewLineInput) =>
+      sdk.client.fetch<{ change: AdminInventoryOrderChange }>(
+        `/admin/inventory-orders/${id}/changes/${changeId}/new-lines/${key}`,
+        { method: "POST", body },
+      ),
+    ...options,
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: [INVENTORY_ORDER_QUERY_KEY, id, "changes"] });
+      options?.onSuccess?.(...args);
+    },
+  });
+};
+
+/**
  * RECEIVING GOODS — #2144.
  *
  * 🔴 `Delivered` is a CARRIER event. It comes from the Shiprocket webhook and
@@ -698,6 +789,50 @@ export const useReceiveInventoryOrder = (
       queryClient.invalidateQueries({ queryKey: ["inventory_items"] });
       queryClient.invalidateQueries({ queryKey: ["inventory-levels"] });
       options?.onSuccess?.(...args);
+    },
+  });
+};
+
+/** #2289 S2 — one order a supplier dispatched that nobody has counted yet. */
+export type AdminAwaitingCountOrder = {
+  id: string;
+  status: string;
+  partner_id: string | null;
+  partner_name: string | null;
+  destination_location_id: string | null;
+  destination_name: string | null;
+  first_dispatched_at: string | null;
+  last_dispatched_at: string | null;
+  days_since_dispatch: number | null;
+  carrier_delivered: boolean;
+  awaiting_quantity: number;
+  lines: Array<{ line_id: string; title: string | null; dispatched: number; received: number; awaiting_count: number }>;
+};
+
+export const useInventoryOrdersAwaitingCount = () => {
+  const { data, ...rest } = useQuery({
+    queryKey: [...inventoryOrderQueryKeys.lists(), "awaiting-count"],
+    queryFn: async () =>
+      sdk.client.fetch<{ orders: AdminAwaitingCountOrder[]; count: number; awaiting_quantity: number }>(
+        `/admin/inventory-orders/awaiting-count`,
+        { method: "GET" },
+      ),
+  });
+  return { ...data, orders: data?.orders ?? [], ...rest };
+};
+
+/** #2289 S3 — close a short delivery with what was done about it. */
+export const useResolveInventoryOrderShortfall = (orderId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ shortfallId, note }: { shortfallId: string; note: string }) =>
+      sdk.client.fetch<{ shortfall: unknown }>(
+        `/admin/inventory-orders/${orderId}/shortfalls/${shortfallId}/resolve`,
+        { method: "POST", body: { note } },
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: inventoryOrderQueryKeys.detail(orderId) });
+      queryClient.invalidateQueries({ queryKey: inventoryOrderQueryKeys.lists() });
     },
   });
 };

@@ -29,6 +29,37 @@ const DesignInquiryResponse = model.define("design_inquiry_response", {
 
   notes: model.text().nullable(),
 
+  /**
+   * #2753 S2c — a maker's ESTIMATE (only on `kind: estimate` inquiries).
+   * `indicative_price` above holds the total; these say how it was built:
+   * unit_price × quantity + setup_fee. `firm_until` is 14 days after the
+   * maker submits (founder 2026-12-04): accepted before then, that price
+   * stands.
+   */
+  quantity: model.number().nullable(),
+  unit: model.text().nullable(),
+  unit_price: model.bigNumber().nullable(),
+  setup_fee: model.bigNumber().nullable(),
+  firm_until: model.dateTime().nullable(),
+
+  /**
+   * What the maker's own rate card said when the request arrived — the
+   * figures their form was pre-filled with — so "the maker changed their
+   * price" is visible, and S2e can learn from the gap without ever
+   * rewriting their card. { rate_id, unit, unit_price, setup_fee,
+   * lead_days, total, fits_quantity } or null when no rate matched.
+   */
+  prefill: model.json().nullable(),
+
+  /**
+   * #2753 S2d — the producer took THIS estimate. Set once; the run it became
+   * is `production_run_id` (the maker's run, a child of the producer's). If
+   * the maker then declines that run, both are cleared again so the producer
+   * can take another firm estimate.
+   */
+  accepted_at: model.dateTime().nullable(),
+  production_run_id: model.text().nullable(),
+
   /** How this answer arrived — see PartnerCapabilitySample.source. */
   channel: model
     .enum(["wizard", "assistant", "whatsapp", "admin"])

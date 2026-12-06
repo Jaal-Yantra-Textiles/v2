@@ -1,4 +1,5 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { readPayuSalt } from "../../partner-payment-config/lib/credentials"
 
 export const PAYU_CONFIG_PROVIDER_ID = "pp_payu_payu"
 
@@ -83,12 +84,15 @@ export const resolvePartnerPayuCredentials = async (
     is_active: true,
   })
   const creds = configs?.[0]?.credentials
-  if (!creds?.merchant_key || !creds?.merchant_salt) return null
+  // The salt is stored sealed (#2717); readPayuSalt also accepts a legacy
+  // plaintext row until the backfill job has sealed it.
+  const salt = readPayuSalt(creds)
+  if (!creds?.merchant_key || !salt) return null
 
   return {
     partner_id: partnerId,
     merchant_key: creds.merchant_key,
-    merchant_salt: creds.merchant_salt,
+    merchant_salt: salt,
     mode: creds.mode,
   }
 }

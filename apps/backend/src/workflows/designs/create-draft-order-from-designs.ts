@@ -8,6 +8,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { DESIGN_MODULE } from "../../modules/designs"
 import { readHouseStore } from "../production-runs/house-store"
 import { resolveMintSalesChannel } from "./lib/mint-sales-channel"
+import { refreshDesignCartTax } from "./lib/refresh-design-cart-tax"
 import { applyRate, fetchExchangeRate } from "../../lib/fx/exchange-rate"
 import {
   estimateDesignCostWorkflow,
@@ -38,9 +39,9 @@ type CreateDraftOrderFromDesignsInput = {
   country_code?: string
 }
 
-import { resolveDesignThumbnail } from "../../lib/design-thumbnail"
+import { resolveDesignImage } from "../../lib/design-outline"
 
-type DesignEstimate = {
+export type DesignEstimate = {
   design_id: string
   name: string
   unit_price: number
@@ -87,7 +88,7 @@ export function estimateSourceCurrency(
 
 // ─── Step 1: Estimate costs for each design ──────────────────────────────────
 
-const estimateDesignCostsStep = createStep(
+export const estimateDesignCostsStep = createStep(
   "estimate-design-costs-step",
   async (
     input: {
@@ -110,7 +111,7 @@ const estimateDesignCostsStep = createStep(
         // the conversion step below falls back to the house store's currency
         // and a rupee estimate gets read as euros. #2176
         //
-        // The rest feed `resolveDesignThumbnail`. A design line has NO VARIANT,
+        // The rest feed `resolveDesignImage` (photo, else garment outline). A design line has NO VARIANT,
         // so the storefront's `item.variant.product.images[0]` fallback is null
         // by construction — if the line does not carry a thumbnail, the buyer
         // checks out looking at a grey placeholder, which is what every design
@@ -118,6 +119,7 @@ const estimateDesignCostsStep = createStep(
         fields: [
           "id",
           "name",
+          "product_type",
           "cost_currency",
           "thumbnail_url",
           "media_files",
@@ -137,7 +139,7 @@ const estimateDesignCostsStep = createStep(
           name: design.name,
           unit_price: overrides[design_id],
           confidence: "manual",
-          thumbnail: resolveDesignThumbnail(design as any),
+          thumbnail: resolveDesignImage(design as any),
           // Tag with the override currency so the conversion step knows
           source_currency: input.override_currency?.toLowerCase(),
         })
@@ -166,7 +168,7 @@ const estimateDesignCostsStep = createStep(
           name: design.name,
           unit_price: costEstimate.total_estimated,
           confidence: costEstimate.confidence,
-          thumbnail: resolveDesignThumbnail(design as any),
+          thumbnail: resolveDesignImage(design as any),
           /**
            * 🔴 The estimate is in the DESIGN'S cost currency, not the store's.
            *
@@ -206,7 +208,7 @@ const estimateDesignCostsStep = createStep(
 //   - Estimated prices: assumed to be in store default currency
 //   - Manual overrides: in override_currency (if provided), else store default
 
-const convertEstimateCurrencyStep = createStep(
+export const convertEstimateCurrencyStep = createStep(
   "convert-estimate-currency-step",
   async (
     input: {
@@ -452,6 +454,11 @@ const createDesignCartStep = createStep(
       }))
     )
 
+    // The module calls above write no tax lines, and checkout only recomputes
+    // them if the buyer changes a tax-relevant address field. A buyer who
+    // picks up in person changes nothing and paid with no GST (#148).
+    await refreshDesignCartTax(container, cart.id)
+
     return new StepResponse(
       { cart, lineItems },
       cart.id
@@ -470,7 +477,7 @@ const createDesignCartStep = createStep(
 
 // ─── Step 4: Link designs to cart line items ─────────────────────────────────
 
-const linkDesignsToLineItemsStep = createStep(
+export const linkDesignsToLineItemsStep = createStep(
   "link-designs-to-line-items-step",
   async (
     input: {

@@ -166,6 +166,24 @@ setupSharedTestSuite(() => {
       const acts = await svc.listInventoryOrderActivities({ inventory_order_id: order.id, kind: "goods_received" })
       expect(acts[0]?.actor_type).toBe("partner")
       expect(acts[0]?.partner_id).toBe(receiver.id)
+
+      // A SHORT count leaves the order Shipped — the rest may still turn up.
+      const statusOf = async () => (await svc.listInventoryOrders({ id: order.id }))[0]
+      expect((await statusOf()).status).toBe("Shipped")
+
+      // Counting the missing 0.5 m completes it: Delivered, no hand-run job
+      // needed (inv_order_01M896CN6Z7QNYB42GQ70E83GR sat at Shipped with 10/10 m).
+      const rest = await post(
+        `/partners/incoming-deliveries/${order.id}/receive`,
+        { lines: [{ order_line_id: linenLine, quantity: 0.5 }], notes: "rest of the linen" },
+        receiver.headers
+      )
+      expect(rest.status).toBe(200)
+      const done = await statusOf()
+      expect(done.status).toBe("Delivered")
+      expect(done.metadata?.delivered_on_full_receipt?.previous_status).toBe("Shipped")
+      const closing = await svc.listInventoryOrderActivities({ inventory_order_id: order.id, kind: "status_changed" })
+      expect(closing.some((a: any) => /Received in full: Shipped → Delivered/.test(a.summary))).toBe(true)
     })
 
     it("another partner can neither see nor confirm the delivery", async () => {
@@ -190,9 +208,9 @@ setupSharedTestSuite(() => {
       expect(await stockAt(item, receiverWh)).toBe(0)
     })
 
-    it("a SUPPLIER completing from the portal posts at the destination, not their own warehouse", async () => {
-      // partner-ui's Complete screen sends `lines` only — no location — so the
-      // workflow's own destination resolution is the one that decides.
+    it("a SUPPLIER's Complete posts NO stock; the receiver's count does, at the destination (#2289)", async () => {
+      // Founder decision 2026-10-08: a supplier's Complete records a dispatch.
+      // Only a receiver's count posts stock, so a lower count can be recorded.
       for (const name of ["partner-order-sent", "partner-order-received", "partner-order-shipped"]) {
         await post(
           "/admin/task-templates",
@@ -223,8 +241,133 @@ setupSharedTestSuite(() => {
       )
       expect(done.status).toBe(200)
 
-      expect(await stockAt(item, destWh)).toBe(10)
+      // The supplier's word moves nothing.
+      expect(await stockAt(item, destWh)).toBe(0)
       expect(await stockAt(item, supplierWh)).toBe(0)
+      const afterDispatch = await api.get(`/partners/inventory-orders/${order.id}`, supplier.headers)
+      expect(afterDispatch.data.inventoryOrder.order_lines[0].ledger).toEqual(
+        expect.objectContaining({ dispatched: 10, received: 0, to_dispatch: 0, awaiting_count: 10 })
+      )
+
+      // #2289 S2 — the admin's "awaiting count" list shows it, at its destination.
+      const waiting = await api.get(`/admin/inventory-orders/awaiting-count?destination_location_id=${destWh}`, adminHeaders)
+      expect(waiting.status).toBe(200)
+      const listed = waiting.data.orders.find((o: any) => o.id === order.id)
+      expect(listed).toEqual(
+        expect.objectContaining({ destination_location_id: destWh, awaiting_quantity: 10, partner_id: supplier.id })
+      )
+
+      // 🔴 Before #2289 this was impossible: the Complete had already written
+      // 10 as received, so a count of 9 failed "Nothing outstanding".
+      const counted = await post(
+        `/admin/inventory-orders/${order.id}/receive`,
+        { lines: [{ order_line_id: order.lineIds[0], quantity: 9 }] },
+        adminHeaders
+      )
+      expect(counted.status).toBe(200)
+      expect(await stockAt(item, destWh)).toBe(9)
+      expect(await stockAt(item, supplierWh)).toBe(0)
+      const afterCount = await api.get(`/partners/inventory-orders/${order.id}`, supplier.headers)
+      // #2289 S3 — counted 9 of 10 sent: 1 is SHORT, not awaiting, and the
+      // supplier sees it.
+      expect(afterCount.data.inventoryOrder.order_lines[0].ledger).toEqual(
+        expect.objectContaining({ dispatched: 10, received: 9, short: 1, awaiting_count: 0 })
+      )
+      const after = await api.get(`/admin/inventory-orders/awaiting-count`, adminHeaders)
+      expect(after.data.orders.map((o: any) => o.id)).not.toContain(order.id)
+
+      // The admin sees the shortfall, and our team has a task for it.
+      const adminView = await api.get(`/admin/inventory-orders/${order.id}`, adminHeaders)
+      const shortfalls = adminView.data.inventoryOrder.shortfalls
+      expect(shortfalls).toEqual([
+        expect.objectContaining({ quantity: 1, dispatched_quantity: 10, received_quantity: 9, status: "open" }),
+      ])
+      const tasks = await api.get(`/admin/inventory-orders/${order.id}/tasks`, adminHeaders)
+      const taskRows = tasks.data.tasks ?? tasks.data.inventory_order?.tasks ?? tasks.data.inventoryOrder?.tasks ?? []
+      expect(JSON.stringify(taskRows)).toMatch(/receipt_shortfall/)
+
+      // Resolving with a note closes it; it does not come back as awaiting.
+      const resolved = await post(
+        `/admin/inventory-orders/${order.id}/shortfalls/${shortfalls[0].id}/resolve`,
+        { note: "Credited 1 m on the next payout" },
+        adminHeaders
+      )
+      expect(resolved.status).toBe(200)
+      const final = await api.get(`/partners/inventory-orders/${order.id}`, supplier.headers)
+      expect(final.data.inventoryOrder.order_lines[0].ledger).toEqual(
+        expect.objectContaining({ short: 0, awaiting_count: 0 })
+      )
+      const finalList = await api.get(`/admin/inventory-orders/awaiting-count`, adminHeaders)
+      expect(finalList.data.orders.map((o: any) => o.id)).not.toContain(order.id)
+      // Stock is exactly what was counted.
+      expect(await stockAt(item, destWh)).toBe(9)
+    })
+
+    it("reminds the RECEIVING partner to count a delivery left uncounted for 3 days, once (#2289 S4)", async () => {
+      for (const name of ["partner-order-sent", "partner-order-received", "partner-order-shipped"]) {
+        await post(
+          "/admin/task-templates",
+          {
+            name,
+            description: `${name} template`,
+            priority: "medium",
+            estimated_duration: 30,
+            eventable: true,
+            notifiable: true,
+            metadata: { workflow_type: "partner_assignment" },
+          },
+          adminHeaders
+        ).catch(() => null)
+      }
+      const supplier = await makePartner("rem-supplier")
+      const receiver = await makePartner("rem-receiver")
+      const supplierWh = await makeLocation("Rem Supplier WH")
+      const receiverWh = await makeLocation("Rem Receiver WH")
+      await linkWarehouse(receiver.id, receiverWh)
+      const item = await makeItem("Reminder Wool")
+      const order = await makeOrder(supplierWh, receiverWh, [{ item, qty: 5 }])
+
+      await post(`/admin/inventory-orders/${order.id}/send-to-partner`, { partnerId: supplier.id, notes: "#2289 S4" }, adminHeaders)
+      await post(`/partners/inventory-orders/${order.id}/start`, {}, supplier.headers)
+      const sent = await post(
+        `/partners/inventory-orders/${order.id}/complete`,
+        { lines: [{ order_line_id: order.lineIds[0], quantity: 5 }] },
+        supplier.headers
+      )
+      expect(sent.status).toBe(200)
+
+      // Four days ago, with no carrier on the platform.
+      const fulfilled: any = getContainer().resolve("fullfilled_orders")
+      const rows = await fulfilled.listInventoryDispatches({ inventory_order_id: order.id })
+      await fulfilled.updateInventoryDispatches(
+        rows.map((r: any) => ({ id: r.id, dispatched_at: new Date(Date.now() - 4 * 86_400_000) }))
+      )
+
+      const { default: runReminders } = await import("../../src/jobs/send-uncounted-delivery-reminders")
+      const reminders = async (headers: any) => {
+        const res = await api.get("/partners/notifications?limit=50&trigger_type=inventory_order.count_reminder", headers)
+        return (res.data.notifications ?? []).filter((n: any) => JSON.stringify(n).includes(order.id))
+      }
+
+      await runReminders(getContainer())
+      const first = await reminders(receiver.headers)
+      expect(first.length).toBe(1)
+      expect(JSON.stringify(first[0])).toMatch(/Please count a delivery/)
+      // The supplier is not the one who counts.
+      expect(await reminders(supplier.headers)).toEqual([])
+
+      // Within the cooldown it does not ring again.
+      await runReminders(getContainer())
+      expect((await reminders(receiver.headers)).length).toBe(1)
+
+      // Counted, it drops out entirely.
+      await post(
+        `/partners/incoming-deliveries/${order.id}/receive`,
+        { lines: [{ order_line_id: order.lineIds[0], quantity: 5 }] },
+        receiver.headers
+      )
+      const list = await api.get(`/admin/inventory-orders/awaiting-count`, adminHeaders)
+      expect(list.data.orders.map((o: any) => o.id)).not.toContain(order.id)
     })
 
     it("the SUPPLIER's warehouse is never the destination (the stock_locations[0] bug)", async () => {

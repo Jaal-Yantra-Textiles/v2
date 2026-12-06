@@ -1,5 +1,7 @@
 import { z } from "@medusajs/framework/zod";
 
+import { DESIGN_PARTNER_STAGE_ROLES } from "../../../modules/designs/partner-stage-roles";
+
 const colorPaletteSchema = z.array(
   z.object({
     name: z.string(),
@@ -53,6 +55,9 @@ export const designSchema = z.object({
     "Superseded"
   ]).optional(),
   priority: z.enum(["Low", "Medium", "High", "Urgent"]).optional(),
+  // #2500 — `parts`: the colours are parts of one piece, so a run is planned
+  // and completed by size only. `variants` (default): one variant per colour.
+  color_mode: z.enum(["variants", "parts"]).optional(),
   target_completion_date: z.union([z.date(), z.string().datetime()]).optional().transform((val) => {
     if (!val) return null;
     return val instanceof Date ? val : new Date(val);
@@ -120,9 +125,29 @@ export const CreateDesignLLMSchema = z.object({
   existingValues: z.record(z.string(), z.any()).optional()
 });
 
-export const LinkDesignPartnerSchema = z.object({
-  partnerIds: z.array(z.string()),
-})
+/**
+ * Link partners to a design (#2306 S1).
+ *
+ * `partnerIds` is the original shape and still links with no stage. `partners`
+ * carries a stage per partner. On a partner already on the roster, an OMITTED
+ * `stage_role` leaves theirs alone and an explicit `null` clears it — so a
+ * re-link from an old caller can never wipe a stage someone chose.
+ */
+export const LinkDesignPartnerSchema = z
+  .object({
+    partnerIds: z.array(z.string().min(1)).optional(),
+    partners: z
+      .array(
+        z.object({
+          partner_id: z.string().min(1),
+          stage_role: z.enum(DESIGN_PARTNER_STAGE_ROLES).nullable().optional(),
+        })
+      )
+      .optional(),
+  })
+  .refine((b) => (b.partnerIds?.length ?? 0) + (b.partners?.length ?? 0) > 0, {
+    message: "Pass at least one partner in partnerIds or partners",
+  })
 
 export type Design = z.infer<typeof designSchema>;
 export type UpdateDesign = z.infer<typeof UpdateDesignSchema>;
@@ -165,6 +190,28 @@ export const AttachDesignInventoryOrderSchema = z.object({
   ),
   note: z.string().max(500).optional().nullable(),
 })
+
+/** MCP sends booleans as strings; same coercion as `notify_customer` above. */
+const looseBool = z.preprocess(
+  (v) => (v === "false" ? false : v === "true" ? true : v),
+  z.boolean().optional()
+)
+
+/**
+ * Re-point a design at an EXISTING product (#2477 part 2).
+ *
+ * `variant_ids` omitted keeps the design's variant links on the target product
+ * as they are; given, it REPLACES the design's variant links outright — the
+ * list is the whole answer, not an addition.
+ */
+export const RelinkDesignProductSchema = z.object({
+  product_id: z.string().min(1),
+  variant_ids: z.array(z.string().min(1)).max(100).optional(),
+  move_variants_from_other_designs: looseBool,
+  preview: looseBool,
+})
+
+export type RelinkDesignProduct = z.infer<typeof RelinkDesignProductSchema>
 
 export type AttachDesignCustomer = z.infer<typeof AttachDesignCustomerSchema>
 export type AttachDesignInventoryOrder = z.infer<

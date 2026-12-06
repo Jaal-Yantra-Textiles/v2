@@ -117,7 +117,7 @@ setupSharedTestSuite(() => {
 
     it("records the plan on the run, and a child covering the same total inherits it", async () => {
       const designId = await createSizedDesign()
-      const { partnerId } = await registerPartner("plan")
+      const { partnerId, headers } = await registerPartner("plan")
 
       const res = await api
         .post(
@@ -148,6 +148,12 @@ setupSharedTestSuite(() => {
       expect(parent.planned_output).toEqual(expected)
       expect(child.parent_run_id).toBe(parent.id)
       expect(child.planned_output).toEqual(expected)
+
+      // #2500 — the partner app shows the plan before completion, so the
+      // partner's own run read must carry it.
+      const seen = await api.get(`/partners/production-runs/${child.id}`, { headers })
+      expect(seen.status).toBe(200)
+      expect(seen.data.production_run.planned_output).toEqual(expected)
     })
 
     it("refuses a plan naming a size the design does not have", async () => {
@@ -224,6 +230,170 @@ setupSharedTestSuite(() => {
         { size_label: "S", color: null, quantity: 2 },
         { size_label: "M", color: null, quantity: 1 },
       ])
+    })
+
+    it("a design whose colours are parts of one piece completes by size only (#2500)", async () => {
+      const created = await api.post(
+        "/admin/designs",
+        {
+          name: `Jacket-like ${Date.now()}`,
+          design_type: "Original",
+          status: "In_Development",
+          priority: "Medium",
+          estimated_cost: 400,
+          color_mode: "parts",
+          size_sets: [
+            { size_label: "38", measurements: { chest: 38 } },
+            { size_label: "40", measurements: { chest: 40 } },
+          ],
+          colors: [
+            { name: "Natural", hex_code: "#E3D7C3" },
+            { name: "Contrast", hex_code: "#8E2A2A" },
+          ],
+        },
+        adminHeaders
+      )
+      expect(created.status).toBe(201)
+      expect(created.data.design.color_mode).toBe("parts")
+      const designId = created.data.design.id as string
+      const { partnerId, headers } = await registerPartner("parts")
+
+      const runRes = await api.post(
+        "/admin/production-runs",
+        { design_id: designId, partner_id: partnerId, quantity: 2 },
+        adminHeaders
+      )
+      const runId = runRes.data.production_run.id
+      expect((await readRun(runId)).snapshot.color_mode).toBe("parts")
+      await walkToFinished(runId, headers)
+
+      // A colour on a line is refused: colour is not an axis of this run.
+      const coloured = await api
+        .post(
+          `/partners/production-runs/${runId}/complete`,
+          {
+            produced_quantity: 2,
+            produced_output: [{ size_label: "38", color: "Natural", quantity: 2 }],
+          },
+          { headers }
+        )
+        .catch((e: any) => e.response)
+      expect(coloured.status).toBe(400)
+
+      const ok = await api
+        .post(
+          `/partners/production-runs/${runId}/complete`,
+          {
+            produced_quantity: 2,
+            produced_output: [
+              { size_label: "38", quantity: 1 },
+              { size_label: "40", quantity: 1 },
+            ],
+          },
+          { headers }
+        )
+        .catch((e: any) => e.response)
+      if (ok.status !== 200) {
+        throw new Error(`Complete failed ${ok.status}: ${JSON.stringify(ok.data)}`)
+      }
+      const run = await readRun(runId)
+      expect(run.status).toBe("completed")
+      expect(run.produced_output).toEqual([
+        { size_label: "38", color: null, quantity: 1 },
+        { size_label: "40", color: null, quantity: 1 },
+      ])
+    })
+
+    it("lets an admin correct a completed run's split, checked and audited", async () => {
+      const designId = await createSizedDesign()
+      const { partnerId, headers } = await registerPartner("fix-split")
+
+      const runRes = await api.post(
+        "/admin/production-runs",
+        { design_id: designId, partner_id: partnerId, quantity: 3 },
+        adminHeaders
+      )
+      const runId = runRes.data.production_run.id
+
+      // Not completed yet: the split is not a correction, it is the completion's.
+      const early = await api
+        .post(
+          `/admin/production-runs/${runId}`,
+          { produced_output: [{ size_label: "S", quantity: 3 }] },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(early.status).toBe(400)
+
+      await walkToFinished(runId, headers)
+      const done = await api
+        .post(
+          `/partners/production-runs/${runId}/complete`,
+          {
+            produced_quantity: 3,
+            produced_output: [
+              { size_label: "S", quantity: 2 },
+              { size_label: "M", quantity: 1 },
+            ],
+          },
+          { headers }
+        )
+        .catch((e: any) => e.response)
+      expect(done.status).toBe(200)
+
+      const unknownSize = await api
+        .post(
+          `/admin/production-runs/${runId}`,
+          { produced_output: [{ size_label: "XL", quantity: 3 }] },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(unknownSize.status).toBe(400)
+      expect(JSON.stringify(unknownSize.data)).toContain("XL")
+
+      const short = await api
+        .post(
+          `/admin/production-runs/${runId}`,
+          { produced_output: [{ size_label: "M", quantity: 2 }] },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(short.status).toBe(400)
+
+      const fixed = await api
+        .post(
+          `/admin/production-runs/${runId}`,
+          {
+            produced_output: [
+              { size_label: "S", quantity: 1 },
+              { size_label: "M", quantity: 2 },
+            ],
+            correction_reason: "Recorded as 2 S + 1 M; it was 1 S + 2 M",
+          },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      if (fixed.status !== 200) {
+        throw new Error(`Correction failed ${fixed.status}: ${JSON.stringify(fixed.data)}`)
+      }
+
+      const run = await readRun(runId)
+      expect(run.produced_output).toEqual([
+        { size_label: "S", color: null, quantity: 1 },
+        { size_label: "M", color: null, quantity: 2 },
+      ])
+      expect(run.produced_quantity).toBe(3)
+
+      const activities = await api.get(`/admin/production-runs/${runId}/activities`, adminHeaders)
+      const correction = activities.data.activities.find(
+        (a: any) => a.kind === "output_corrected"
+      )
+      expect(correction.payload.previous.produced_output).toEqual([
+        { size_label: "S", color: null, quantity: 2 },
+        { size_label: "M", color: null, quantity: 1 },
+      ])
+      expect(correction.payload.corrected.produced_output).toEqual(run.produced_output)
+      expect(correction.payload.reason).toBe("Recorded as 2 S + 1 M; it was 1 S + 2 M")
     })
 
     it("takes the plan when the partner confirms nothing and the plan adds up", async () => {
@@ -336,6 +506,10 @@ setupSharedTestSuite(() => {
       const run = await readRun(runId)
       expect(run.stocked_quantity).toBe(3)
       expect(run.stocked_at_location_id).toBe(locationId)
+      // #2753 — and exactly which items, so a write-off never guesses.
+      expect(Array.isArray(run.stocked_lines)).toBe(true)
+      expect(run.stocked_lines.reduce((n: number, l: any) => n + l.quantity, 0)).toBe(3)
+      expect(run.stocked_lines.every((l: any) => l.location_id === locationId && l.inventory_item_id)).toBe(true)
       expect(run.product_id).toBe(productIds[0])
 
       // A second run reuses S and M — no duplicate variants.

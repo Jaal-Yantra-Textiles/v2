@@ -159,7 +159,8 @@ export const createTasksFromTemplatesWorkflow = createWorkflow(
       (data) => {
         const { inventoryOrderId, ...taskInput } = data.input;
         // Workflow input metadata (including assignment_notes) is preserved here
-        // and merged with template metadata downstream.
+        // and merged with template metadata downstream. (Only true since #2771 —
+        // before it, a templated task dropped the caller's metadata entirely.)
         return taskInput;
       }
     );

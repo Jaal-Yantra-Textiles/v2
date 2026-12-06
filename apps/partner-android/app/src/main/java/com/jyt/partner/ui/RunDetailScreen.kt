@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
@@ -22,8 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,10 +39,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jyt.partner.api.PartnerApi
+import com.jyt.partner.models.AddMaterialForm
+import com.jyt.partner.models.RunMaterials
 import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.formatDate
 import com.jyt.partner.models.DesignDetail
 import com.jyt.partner.models.ProductionRunDetail
+import com.jyt.partner.models.ProfitShare
+import com.jyt.partner.models.profitShareStatusLabel
+import com.jyt.partner.models.RunCostSummary
 import com.jyt.partner.models.RunTask
 import kotlinx.coroutines.launch
 import java.util.Date
@@ -55,13 +59,24 @@ import java.util.Date
 fun RunDetailScreen(
     runId: String,
     onOpenDesign: (String) -> Unit,
+    onRequestPayment: (String) -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var detail by remember { mutableStateOf<ProductionRunDetail?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
+    var pulling by remember { mutableStateOf(false) }
+    var showPaymentPrompt by remember { mutableStateOf(false) }
     var design by remember { mutableStateOf<DesignDetail?>(null) }
+    // The design load used to fail silently, leaving the Complete sheet
+    // without materials and no hint why.
+    var designFailed by remember { mutableStateOf(false) }
+    var costSummary by remember { mutableStateOf<RunCostSummary?>(null) }
+    // Profit share (#2401): shown only when the run has a deal (percent set).
+    var profitShare by remember { mutableStateOf<ProfitShare?>(null) }
+    var showProfitShare by rememberSaveable { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var errorText by remember { mutableStateOf<String?>(null) }
 
@@ -69,18 +84,35 @@ fun RunDetailScreen(
     var actionError by remember { mutableStateOf<String?>(null) }
     var showFinish by rememberSaveable { mutableStateOf(false) }
     var showComplete by rememberSaveable { mutableStateOf(false) }
+    var showAddMaterial by rememberSaveable { mutableStateOf(false) }
+    var materialNotice by remember { mutableStateOf<String?>(null) }
 
-    suspend fun load() {
+    suspend fun loadDesign(designId: String) {
+        try {
+            design = PartnerApi.get(context).design(designId)
+            designFailed = false
+        } catch (e: Exception) {
+            designFailed = true
+        }
+    }
+
+    suspend fun load(reloadDesign: Boolean = false) {
         loading = detail == null
         try {
             val fetched = PartnerApi.get(context).productionRun(runId)
             detail = fetched
             errorText = null
             // The linked design carries the complete form's material options.
-            if (design == null) {
-                design = fetched.productionRun.designId
-                    ?.let { runCatching { PartnerApi.get(context).design(it) }.getOrNull() }
+            if (design == null || reloadDesign) {
+                fetched.productionRun.designId?.let { loadDesign(it) }
             }
+            // A completed run shows what it pays; the card hides if this fails.
+            costSummary = if (fetched.productionRun.status == "completed") {
+                runCatching { PartnerApi.get(context).productionRunCostSummary(runId) }.getOrNull()
+            } else null
+            // No deal, or the call fails: the entry stays hidden.
+            profitShare = runCatching { PartnerApi.get(context).profitShare(runId) }
+                .getOrNull()?.takeIf { it.hasDeal }
         } catch (e: Exception) {
             errorText = e.message
         }
@@ -88,6 +120,18 @@ fun RunDetailScreen(
     }
 
     LaunchedEffect(Unit) { load() }
+
+    // Re-read in place after an action: content and scroll stay, a thin bar
+    // runs along the top.
+    suspend fun reload() {
+        refreshing = true
+        try {
+            load(reloadDesign = true)
+            errorText?.let { if (detail != null) actionError = "Couldn't refresh: $it" }
+        } finally {
+            refreshing = false
+        }
+    }
 
     suspend fun run(action: RunAction, notes: String? = null, completeBody: PartnerApi.CompleteRunBody? = null) {
         if (acting) return
@@ -103,9 +147,7 @@ fun RunDetailScreen(
                 RunAction.FINISH -> api.finishRun(runId, notes)
                 RunAction.COMPLETE -> api.completeRun(runId, requireNotNull(completeBody))
             }
-            detail = null
-            design = null
-            load()
+            reload()
         } catch (e: Exception) {
             actionError = e.message
         } finally {
@@ -119,7 +161,7 @@ fun RunDetailScreen(
     val isSample = currentRun?.runType == "sample"
     androidx.compose.material3.Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text("Run") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -147,14 +189,22 @@ fun RunDetailScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                loading -> Box(Modifier.fillMaxSize()) {
-                CircularProgressIndicator(Modifier.align(Alignment.Center))
-            }
+                loading -> DetailSkeleton()
             current == null -> Box(Modifier.fillMaxSize().padding(24.dp)) {
                 ErrorState("Couldn't load this run", errorText ?: "") { scope.launch { load() } }
             }
-            else -> {
+            else -> Refreshable(
+                refreshing = pulling,
+                onRefresh = {
+                    scope.launch {
+                        pulling = true
+                        reload()
+                        pulling = false
+                    }
+                },
+            ) {
                 val run = current.productionRun
+                RefreshBar(refreshing && !pulling)
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
@@ -209,7 +259,42 @@ fun RunDetailScreen(
                                 StatRow("Type", if (it == "sample") "Sample" else "Production")
                             }
                             run.role?.takeIf { it.isNotBlank() }?.let { StatRow("Role", it) }
-                            run.quantity?.let { StatRow("Quantity", it.toString()) }
+                            run.quantity?.let { StatRow("Quantity", formatQuantity(it)) }
+                            run.producedQuantity?.let { StatRow("Produced", formatQuantity(it)) }
+                        }
+                    }
+
+                    costSummary?.let { summary ->
+                        item { RunCostCard(summary, fallbackCurrency = run.costCurrency) }
+                    }
+
+                    profitShare?.let { share ->
+                        item {
+                            SectionCard("Profit share") {
+                                ClickableRow(onClick = { showProfitShare = true }) {
+                                    Column(Modifier.weight(1f)) {
+                                        val owed = share.summary?.owed?.value
+                                        val currency = share.summary?.currencyCode
+                                            ?.trim()?.takeIf { it.isNotEmpty() }?.uppercase() ?: "INR"
+                                        Text(
+                                            if (owed != null && share.summary?.currencyMismatch != true) {
+                                                "Owed ${formatCurrency(owed, currency)}"
+                                            } else "Sales and payments",
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Text(
+                                            profitShareStatusLabel(share.summary?.status),
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -223,6 +308,84 @@ fun RunDetailScreen(
                                         Icons.AutoMirrored.Filled.ArrowForward,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (designFailed) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "Couldn't load materials",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.error,
+                                        )
+                                        Text(
+                                            " · ",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        JytTextButton(
+                                            onClick = { scope.launch { loadDesign(designId) } },
+                                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                                        ) { Text("Retry", fontSize = 12.sp) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // What this run uses: its allotment when there is one, else
+                    // the design's bill of materials. Partners add their own
+                    // (or a catalog item) while the run is open.
+                    val allotted = run.materials.orEmpty()
+                    val designMaterials = design?.inventoryItems.orEmpty()
+                    val canAddMaterial = run.status != "completed" && run.status != "cancelled"
+                    if (canAddMaterial || allotted.isNotEmpty() || designMaterials.isNotEmpty()) {
+                        item {
+                            SectionCard(
+                                "Materials",
+                                action = if (canAddMaterial) {
+                                    {
+                                        JytTextButton(onClick = { showAddMaterial = true }) {
+                                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Text("Add material", modifier = Modifier.padding(start = 4.dp))
+                                        }
+                                    }
+                                } else null,
+                            ) {
+                                when {
+                                    allotted.isNotEmpty() -> allotted.forEach { row ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                row.inventoryItem?.title ?: row.inventoryItem?.sku ?: "Material",
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                            listOfNotNull(
+                                                row.plannedQuantity?.let { "Planned ${formatQuantity(it)}" },
+                                                row.note?.trim()?.takeIf { it.isNotEmpty() },
+                                            ).takeIf { it.isNotEmpty() }?.let {
+                                                Text(
+                                                    it.joinToString(" · "),
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    designMaterials.isNotEmpty() -> designMaterials.forEach { material ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(material.displayName, fontWeight = FontWeight.Medium)
+                                            material.unitOfMeasure?.takeIf { it.isNotBlank() }?.let {
+                                                Text(
+                                                    it,
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    else -> Text(
+                                        "No materials yet. Add what you use, from the catalog or your own shelf.",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
@@ -290,10 +453,65 @@ fun RunDetailScreen(
 
     if (showComplete) {
         CompleteRunSheet(
-            orderedQuantity = current?.productionRun?.quantity ?: 0,
-            materials = design?.inventoryItems.orEmpty(),
-            onConfirm = { body -> scope.launch { run(RunAction.COMPLETE, completeBody = body) } },
+            orderedQuantity = current?.productionRun?.quantity ?: 0.0,
+            materials = RunMaterials.optionsFor(current?.productionRun, design),
+            run = current?.productionRun,
+            // Throws on failure, so the sheet keeps the input and shows why.
+            onSubmit = { body ->
+                PartnerApi.get(context).completeRun(runId, body)
+                showPaymentPrompt = true
+                scope.launch { reload() }
+            },
             onDismiss = { showComplete = false },
+        )
+    }
+
+    val share = profitShare
+    if (showProfitShare && share != null) {
+        ProfitShareSheet(
+            runId = runId,
+            profitShare = share,
+            onUpdated = { profitShare = it },
+            onDismiss = { showProfitShare = false },
+        )
+    }
+
+    if (showPaymentPrompt) {
+        RequestPaymentPrompt(
+            designs = 1,
+            onRequest = {
+                showPaymentPrompt = false
+                onRequestPayment(runId)
+            },
+            onDismiss = { showPaymentPrompt = false },
+        )
+    }
+
+    if (showAddMaterial) {
+        AddMaterialSheet(
+            target = "this run",
+            // Throws on failure (e.g. the run was just completed): the sheet
+            // keeps the input and shows the server's reason.
+            onSubmit = { body, priced ->
+                val response = PartnerApi.get(context).addRunMaterial(runId, body)
+                AddMaterialForm.runConfirmation(response, priced)
+            },
+            onDone = { confirmation ->
+                showAddMaterial = false
+                materialNotice = confirmation
+                // The line can land on the run or on the design's BOM: re-read both.
+                scope.launch { reload() }
+            },
+            onDismiss = { showAddMaterial = false },
+        )
+    }
+
+    materialNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = { materialNotice = null },
+            title = { Text("Material added") },
+            text = { Text(notice) },
+            confirmButton = { JytTextButton(onClick = { materialNotice = null }) { Text("OK") } },
         )
     }
 
@@ -302,7 +520,7 @@ fun RunDetailScreen(
             onDismissRequest = { actionError = null },
             title = { Text("Action failed") },
             text = { Text(actionError ?: "") },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }
@@ -331,5 +549,32 @@ fun LifecycleRow(label: String, date: Date?) {
             fontSize = 12.sp,
             color = if (date == null) Color.Gray else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** What a completed run pays — the partner's rate, their total, and the
+ *  all-in cost per piece. Only shown when the cost-summary call succeeds. */
+@Composable
+private fun RunCostCard(summary: RunCostSummary, fallbackCurrency: String?) {
+    val currency = (summary.currency ?: fallbackCurrency)
+        ?.trim()?.takeIf { it.isNotEmpty() }?.uppercase() ?: "INR"
+    val partner = summary.partner
+    SectionCard("Cost") {
+        partner?.estimate?.let { rate ->
+            StatRow(
+                "Your rate",
+                formatCurrency(rate, currency) +
+                    if (partner.costType == "per_unit") " per piece" else " total",
+            )
+        }
+        partner?.total?.let { StatRow("Your total", formatCurrency(it, currency)) }
+        summary.costPerUnit?.let { StatRow("Cost per piece", formatCurrency(it, currency)) }
+        if (partner?.estimate == null && partner?.total == null && summary.costPerUnit == null) {
+            Text(
+                "No cost was recorded for this run.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

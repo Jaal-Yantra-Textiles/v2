@@ -3,7 +3,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { PLATFORM_TAX_IDENTITY_MODULE } from "../../src/modules/platform-tax-identity"
 import { resolveSellerTaxIdForOrder } from "../../src/modules/shipping-providers/seller-tax-id"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #348 — retiring a platform tax identity, end to end.

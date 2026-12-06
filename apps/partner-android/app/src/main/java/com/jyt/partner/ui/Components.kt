@@ -2,6 +2,7 @@ package com.jyt.partner.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -36,6 +38,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,13 +47,19 @@ import com.jyt.partner.models.InventoryOrderStatus
 import com.jyt.partner.models.WorkStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.jyt.partner.ui.theme.JytShape
+import com.jyt.partner.ui.theme.JytSpacing
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
+import androidx.compose.ui.text.style.TextAlign
 import kotlin.math.roundToInt
 
 // Shared status badges + thumbnails — the DesignComponents/StatusBadges
-// counterpart, same color vocabulary: progress warm, completed green,
-// refusals red, admin cancels neutral.
+// counterpart, drawn as Medusa UI StatusBadges (DesignSystem.kt).
 
-private fun badgeColors(base: Color): Color = base
+/** What a status means for the partner; StatusBadge turns it into partner
+ *  web's dot colour: waiting on you, under way, done, stopped. */
+enum class BadgeTone { ACTION, ACTIVE, DONE, MUTED }
 
 /** Plain "2.5" / "3" text for editable quantity fields — never
  *  locale-formatted, so it round-trips through toDoubleOrNull cleanly. */
@@ -59,54 +68,61 @@ internal fun plainQuantity(value: Double): String =
 
 @Composable
 fun WorkStatusBadge(status: WorkStatus) {
-    val tint = when (status) {
-        WorkStatus.ASSIGNED -> Color(0xFF4C53A8)
-        WorkStatus.ACCEPTED -> Color(0xFF2F6FED)
-        WorkStatus.IN_PROGRESS, WorkStatus.PARTIAL -> Color(0xFFE8850C)
-        WorkStatus.FINISHED, WorkStatus.COMPLETED -> Color(0xFF2E7D32)
-        WorkStatus.DECLINED -> Color(0xFFC62828)
-        WorkStatus.CANCELLED -> Color(0xFF757575)
+    val tone = when (status) {
+        WorkStatus.ASSIGNED -> BadgeTone.ACTION
+        WorkStatus.ACCEPTED, WorkStatus.IN_PROGRESS, WorkStatus.PARTIAL -> BadgeTone.ACTIVE
+        WorkStatus.FINISHED, WorkStatus.COMPLETED -> BadgeTone.DONE
+        WorkStatus.DECLINED, WorkStatus.CANCELLED -> BadgeTone.MUTED
     }
-    StatusBadge(status.label, tint)
+    StatusBadge(status.label, tone)
 }
 
 @Composable
 fun RunStatusBadge(status: String) {
-    val tint = when (status) {
-        "in_progress" -> Color(0xFFE8850C)
-        "finished" -> Color(0xFF00897B)
-        "completed" -> Color(0xFF2E7D32)
-        "cancelled", "awaiting_reassignment" -> Color(0xFF757575)
-        "pending_review", "approved", "sent_to_partner" -> Color(0xFF4C53A8)
-        else -> Color(0xFF2F6FED)
+    val tone = when (status) {
+        "sent_to_partner" -> BadgeTone.ACTION
+        "completed" -> BadgeTone.DONE
+        "cancelled", "awaiting_reassignment" -> BadgeTone.MUTED
+        else -> BadgeTone.ACTIVE
     }
-    StatusBadge(status.replace('_', ' ').replaceFirstChar { it.uppercase() }, tint)
+    StatusBadge(status.replace('_', ' ').replaceFirstChar { it.uppercase() }, tone)
 }
 
 @Composable
 fun InventoryOrderStatusBadge(status: InventoryOrderStatus) {
-    val tint = when (status) {
-        InventoryOrderStatus.PENDING -> Color(0xFF4C53A8)
-        InventoryOrderStatus.PROCESSING, InventoryOrderStatus.PARTIAL -> Color(0xFFE8850C)
-        InventoryOrderStatus.READY_FOR_DELIVERY -> Color(0xFF00897B)
-        InventoryOrderStatus.SHIPPED -> Color(0xFF2F6FED)
-        InventoryOrderStatus.DELIVERED -> Color(0xFF2E7D32)
-        InventoryOrderStatus.CANCELLED -> Color(0xFF757575)
+    val tone = when (status) {
+        InventoryOrderStatus.PENDING -> BadgeTone.ACTION
+        InventoryOrderStatus.PROCESSING, InventoryOrderStatus.PARTIAL,
+        InventoryOrderStatus.READY_FOR_DELIVERY, InventoryOrderStatus.SHIPPED -> BadgeTone.ACTIVE
+        InventoryOrderStatus.DELIVERED -> BadgeTone.DONE
+        InventoryOrderStatus.CANCELLED -> BadgeTone.MUTED
     }
-    StatusBadge(status.raw, tint)
+    StatusBadge(status.raw, tone)
+}
+
+/** Draft waits on the partner; Pending / Under review are with us. */
+@Composable
+fun PaymentStatusBadge(status: String) {
+    val tone = when (status) {
+        "Draft" -> BadgeTone.ACTION
+        "Approved", "Paid", "Completed" -> BadgeTone.DONE
+        "Rejected", "Failed", "Cancelled" -> BadgeTone.MUTED
+        else -> BadgeTone.ACTIVE
+    }
+    StatusBadge(status.replace('_', ' '), tone)
 }
 
 @Composable
-private fun StatusBadge(label: String, tint: Color) {
-    Text(
-        text = label,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = tint,
-        modifier = Modifier
-            .background(badgeColors(tint).copy(alpha = 0.15f), RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
-    )
+fun StatusBadge(label: String, tone: BadgeTone) {
+    // Partner web's StatusBadge dot colours: orange = waiting on you,
+    // blue = under way, green = done, grey = stopped.
+    val color = when (tone) {
+        BadgeTone.ACTION -> JytBadgeColor.ORANGE
+        BadgeTone.ACTIVE -> JytBadgeColor.BLUE
+        BadgeTone.DONE -> JytBadgeColor.GREEN
+        BadgeTone.MUTED -> JytBadgeColor.NEUTRAL
+    }
+    JytStatusBadge(label, color)
 }
 
 /** The design's picture — flagged thumbnail resolved server-side, initial
@@ -117,7 +133,9 @@ fun DesignThumb(name: String?, thumbnail: String?, size: Int = 44) {
     Box(
         modifier = Modifier
             .size(dpSize)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(8.dp)),
+            .clip(JytShape.control)
+            .background(JytTheme.colors.bgComponent)
+            .border(1.dp, JytTheme.colors.borderBase, JytShape.control),
         contentAlignment = Alignment.Center,
     ) {
         val url = thumbnail?.takeIf { it.isNotBlank() }
@@ -131,9 +149,8 @@ fun DesignThumb(name: String?, thumbnail: String?, size: Int = 44) {
         } else {
             Text(
                 text = (name ?: "D").take(1).uppercase(),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = JytText.h2,
+                color = JytTheme.colors.fgMuted,
             )
         }
     }
@@ -145,14 +162,22 @@ fun StatPair(caption: String, value: String, modifier: Modifier = Modifier, alig
     Column(
         modifier = modifier,
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         Text(
-            text = caption.uppercase(),
-            fontSize = 10.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = caption,
+            style = JytText.compactXsmall,
+            color = JytTheme.colors.fgMuted,
         )
-        Text(text = value, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = value,
+            style = JytText.compactSmallPlus,
+            color = JytTheme.colors.fgBase,
+            // Bounded rows (weights) plus ellipsis — a long amount or date
+            // truncates instead of pushing its neighbours off-screen.
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -164,18 +189,20 @@ fun EmptyState(icon: androidx.compose.ui.graphics.vector.ImageVector, title: Str
             .fillMaxWidth()
             .padding(vertical = 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         androidx.compose.material3.Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = JytTheme.colors.fgMuted,
         )
-        Text(text = title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = title, style = JytText.h3, color = JytTheme.colors.fgBase)
         Text(
             text = subtitle,
-            fontSize = 14.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = JytText.small,
+            color = JytTheme.colors.fgSubtle,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = JytSpacing.xl),
         )
     }
 }
@@ -195,7 +222,7 @@ fun SlideToConfirmBar(
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
-    val knobSize = 48.dp
+    val knobSize = 44.dp
     val trackInset = 6.dp
     var trackWidthPx by remember { mutableStateOf(0) }
     val knobPx = with(density) { knobSize.toPx() }
@@ -208,17 +235,22 @@ fun SlideToConfirmBar(
 
     Box(
         modifier = modifier
+            // Edge-to-edge (targetSdk 36): keep the track above the system
+            // navigation bar on pushed screens. Zero where the tab host has
+            // already consumed that inset.
+            .navigationBarsPadding()
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 10.dp)
-            .height(60.dp)
-            .clip(RoundedCornerShape(30.dp))
+            .height(56.dp)
+            .clip(JytShape.container)
             .background(
                 if (enabled) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f + 0.5f * progress)
+                    JytTheme.colors.buttonInverted.copy(alpha = 0.08f + 0.5f * progress)
                 } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                    JytTheme.colors.bgDisabled
                 }
             )
+            .border(1.dp, JytTheme.colors.borderBase, JytShape.container)
             .onGloballyPositioned { trackWidthPx = it.size.width }
             .pointerInput(enabled, maxDrag) {
                 detectHorizontalDragGestures(
@@ -250,9 +282,8 @@ fun SlideToConfirmBar(
     ) {
         Text(
             text = text,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = JytText.compactMediumPlus,
+            color = if (enabled) JytTheme.colors.fgBase else JytTheme.colors.fgDisabled,
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 24.dp),
@@ -263,17 +294,17 @@ fun SlideToConfirmBar(
                 .padding(start = trackInset)
                 .offset { IntOffset(dragX.value.roundToInt(), 0) }
                 .size(knobSize)
-                .clip(CircleShape)
+                .clip(JytShape.control)
                 .background(
-                    if (enabled) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outline
+                    if (enabled) JytTheme.colors.buttonInverted
+                    else JytTheme.colors.fgDisabled
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowForward,
                 contentDescription = null,
-                tint = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.surface,
+                tint = if (enabled) JytTheme.colors.contrastFgPrimary else JytTheme.colors.bgBase,
             )
         }
     }

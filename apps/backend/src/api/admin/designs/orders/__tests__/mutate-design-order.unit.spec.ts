@@ -1,7 +1,9 @@
 import {
   blockingDesignIds,
+  decideAmend,
   decideCancel,
   decideCustomerAttach,
+  decideDeposit,
   decideReprice,
   isCancelled,
   isConverted,
@@ -432,5 +434,258 @@ describe("blockingDesignIds", () => {
         },
       })
     ).toEqual(["d1"])
+  })
+})
+
+describe("decideDeposit — a part payment through the same checkout link", () => {
+  const cart = { id: "cart_1", total: 8400, metadata: null }
+
+  it("takes 10% of the cart total, with the balance raised by hand by default", () => {
+    expect(decideDeposit({ cart, depositPct: 10 })).toEqual({
+      ok: true,
+      deposit_pct: 10,
+      deposit_amount: null,
+      balance_trigger: "manual",
+      total_due: 8400,
+      replaces_schedule: false,
+    })
+  })
+
+  // Cherry, 2026-10-28: ₹800 agreed against an ₹8,400 total — not 10%.
+  it("takes a fixed deposit_amount with no percentage", () => {
+    expect(decideDeposit({ cart, depositAmount: 800 })).toEqual({
+      ok: true,
+      deposit_pct: null,
+      deposit_amount: 800,
+      balance_trigger: "manual",
+      total_due: 8400,
+      replaces_schedule: false,
+    })
+  })
+
+  it.each([0, -1, 8400, 9000, "800", NaN])("refuses a deposit_amount of %p", (amt) => {
+    expect(decideDeposit({ cart, depositAmount: amt })).toMatchObject({
+      ok: false,
+      reason: "not_an_amount",
+    })
+  })
+
+  it("refuses a percentage and an amount together", () => {
+    expect(decideDeposit({ cart, depositPct: 10, depositAmount: 800 })).toMatchObject({
+      ok: false,
+      reason: "pct_and_amount",
+    })
+  })
+
+  it("replaces an unpaid manual deposit only when asked", () => {
+    const unpaidManual = { source_type: "manual", deposit_status: "pending" }
+    expect(
+      decideDeposit({ cart, depositAmount: 800, hasSchedule: true, existingSchedule: unpaidManual })
+    ).toMatchObject({ ok: false, reason: "already_has_deposit" })
+    expect(
+      decideDeposit({
+        cart,
+        depositAmount: 800,
+        hasSchedule: true,
+        replace: true,
+        existingSchedule: unpaidManual,
+      })
+    ).toMatchObject({ ok: true, deposit_amount: 800, replaces_schedule: true })
+  })
+
+  it.each([
+    { source_type: "manual", deposit_status: "paid" },
+    { source_type: "quote", deposit_status: "pending" },
+  ])("never replaces %p", (existingSchedule) => {
+    expect(
+      decideDeposit({ cart, depositAmount: 800, hasSchedule: true, replace: true, existingSchedule })
+    ).toMatchObject({ ok: false, reason: "already_has_deposit" })
+  })
+
+  it("accepts a dispatch-triggered balance", () => {
+    const d = decideDeposit({ cart, depositPct: 10, balanceTrigger: "dispatch" })
+    expect(d.ok && d.balance_trigger).toBe("dispatch")
+  })
+
+  // 0 mints a free checkout; 100 is no deposit; null/"" are Number() → 0.
+  it.each([0, 100, -5, 150, null, undefined, "10", NaN])(
+    "refuses a deposit_pct of %p",
+    (pct) => {
+      const d = decideDeposit({ cart, depositPct: pct })
+      expect(d).toMatchObject({ ok: false, reason: "not_a_pct" })
+    }
+  )
+
+  it("refuses an unknown balance trigger", () => {
+    expect(
+      decideDeposit({ cart, depositPct: 10, balanceTrigger: "sample_approved" })
+    ).toMatchObject({ ok: false, reason: "bad_balance_trigger" })
+  })
+
+  it("refuses a converted order", () => {
+    expect(
+      decideDeposit({ cart, depositPct: 10, hasLinkedOrder: true })
+    ).toMatchObject({ ok: false, reason: "cart_completed" })
+  })
+
+  it("refuses a cancelled order", () => {
+    expect(
+      decideDeposit({
+        cart: { ...cart, metadata: { cancelled_at: "2026-10-27T10:27:43.728Z" } },
+        depositPct: 10,
+      })
+    ).toMatchObject({ ok: false, reason: "cancelled" })
+  })
+
+  it("refuses a second schedule rather than replacing the first", () => {
+    expect(
+      decideDeposit({ cart, depositPct: 10, hasSchedule: true })
+    ).toMatchObject({ ok: false, reason: "already_has_deposit" })
+  })
+
+  it("refuses a cart with no total", () => {
+    expect(
+      decideDeposit({ cart: { ...cart, total: 0 }, depositPct: 10 })
+    ).toMatchObject({ ok: false, reason: "no_total" })
+    expect(
+      decideDeposit({ cart: { ...cart, total: null }, depositPct: 10 })
+    ).toMatchObject({ ok: false, reason: "no_total" })
+  })
+
+  it("refuses a missing cart", () => {
+    expect(decideDeposit({ cart: null, depositPct: 10 })).toMatchObject({
+      ok: false,
+      reason: "no_cart",
+    })
+  })
+})
+
+describe("a cancelled design order refuses every mutation", () => {
+  const cancelledCart = {
+    ...openCart,
+    metadata: { cancelled_at: "2026-10-29T03:00:00.000Z", cancelled_reason: "re-issued" },
+  }
+
+  it("refuses a reprice", () => {
+    const d = decideReprice({ cart: cancelledCart, currentUnitPrice: 60, unitPrice: 70 })
+    expect(d.ok).toBe(false)
+    if (d.ok) return
+    expect(d.reason).toBe("cancelled")
+  })
+
+  it("refuses attaching a buyer", () => {
+    const d = decideCustomerAttach({
+      designId: "des_1",
+      cart: cancelledCart,
+      linkedCustomerIds: [],
+      customer: buyer,
+    })
+    expect(d.ok).toBe(false)
+    if (d.ok) return
+    expect(d.reason).toBe("cancelled")
+  })
+
+  it("still reprices an open cart whose metadata carries no cancel stamp", () => {
+    const d = decideReprice({
+      cart: { ...openCart, metadata: { source: "admin" } },
+      currentUnitPrice: 60,
+      unitPrice: 70,
+    })
+    expect(d.ok).toBe(true)
+  })
+})
+
+describe("decideAmend — change what an unpaid design order holds", () => {
+  const lines = [
+    { line_item_id: "cali_a", design_id: "d_blazer" },
+    { line_item_id: "cali_b", design_id: "d_shirts" },
+  ]
+
+  it("adds new designs and reports the line count after", () => {
+    const d = decideAmend({
+      cart: openCart,
+      currentLines: lines,
+      addDesignIds: ["d_trouser", "d_wool_shirt", "d_trouser"],
+    })
+    expect(d).toEqual({
+      ok: true,
+      add_design_ids: ["d_trouser", "d_wool_shirt"],
+      remove_line_item_ids: [],
+      line_count_after: 4,
+    })
+  })
+
+  it("removes a line that is on the order", () => {
+    const d = decideAmend({ cart: openCart, currentLines: lines, removeLineItemIds: ["cali_b"] })
+    expect(d).toMatchObject({ ok: true, remove_line_item_ids: ["cali_b"], line_count_after: 1 })
+  })
+
+  it("refuses removing every line — that is a cancel", () => {
+    const d = decideAmend({
+      cart: openCart,
+      currentLines: lines,
+      removeLineItemIds: ["cali_a", "cali_b"],
+    })
+    expect(d).toMatchObject({ ok: false, reason: "would_empty" })
+  })
+
+  it("refuses a design already on the order, but allows swapping it back in", () => {
+    expect(
+      decideAmend({ cart: openCart, currentLines: lines, addDesignIds: ["d_blazer"] })
+    ).toMatchObject({ ok: false, reason: "already_in_order" })
+    expect(
+      decideAmend({
+        cart: openCart,
+        currentLines: lines,
+        addDesignIds: ["d_blazer"],
+        removeLineItemIds: ["cali_a"],
+      })
+    ).toMatchObject({ ok: true, line_count_after: 2 })
+  })
+
+  it("refuses a line that is not on the order", () => {
+    expect(
+      decideAmend({ cart: openCart, currentLines: lines, removeLineItemIds: ["cali_x"] })
+    ).toMatchObject({ ok: false, reason: "not_in_order" })
+  })
+
+  it("refuses nothing to change", () => {
+    expect(decideAmend({ cart: openCart, currentLines: lines })).toMatchObject({
+      ok: false,
+      reason: "nothing_to_change",
+    })
+    expect(
+      decideAmend({ cart: openCart, currentLines: lines, addDesignIds: "d_trouser" })
+    ).toMatchObject({ ok: false, reason: "nothing_to_change" })
+  })
+
+  it.each([0, -5, null, "", "100"])("refuses a price override of %p", (price) => {
+    const d = decideAmend({
+      cart: openCart,
+      currentLines: lines,
+      addDesignIds: ["d_trouser"],
+      priceOverrides: { d_trouser: price },
+    })
+    expect(d).toMatchObject({ ok: false, reason: "bad_price" })
+  })
+
+  it("refuses converted, cancelled, deposit and paid-into carts — in that order", () => {
+    const add = { currentLines: lines, addDesignIds: ["d_trouser"] }
+    expect(decideAmend({ ...add, cart: null })).toMatchObject({ reason: "no_cart" })
+    expect(decideAmend({ ...add, cart: openCart, hasLinkedOrder: true })).toMatchObject({
+      reason: "cart_completed",
+    })
+    expect(
+      decideAmend({ ...add, cart: { ...openCart, metadata: { cancelled_at: "2026-11-01" } } })
+    ).toMatchObject({ reason: "cancelled" })
+    expect(decideAmend({ ...add, cart: openCart, depositBlock: "paid" })).toMatchObject({
+      reason: "has_deposit",
+      message: "paid",
+    })
+    // An unpaid percentage deposit does not block (#2566) — the route re-splits it.
+    expect(decideAmend({ ...add, cart: openCart, depositBlock: null }).ok).toBe(true)
+    expect(
+      decideAmend({ ...add, cart: openCart, collectionHasPayments: true })
+    ).toMatchObject({ reason: "collection_has_payments" })
   })
 })

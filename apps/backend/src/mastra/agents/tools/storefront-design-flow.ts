@@ -7,8 +7,8 @@
  *   - save_brief          — validate + normalise the brief (product_type is
  *                           load-bearing: estimate + production spec derive from it)
  *   - generate_design_image — THE heart: resolves or creates the design (first
- *                           generation creates it — guest customer by email +
- *                           product-design link + moodboard seed), generates TWO
+ *                           generation creates it — for the SIGNED-IN customer
+ *                           (#2543 phase 2) + product-design link + moodboard seed), generates TWO
  *                           candidate canvases (A/B) and appends them to the
  *                           Excalidraw scene on design.moodboard
  *   - set_active_canvas   — the pick: scene marker + design.thumbnail_url
@@ -48,6 +48,14 @@ import { linkProductWithDesignWorkflow } from "../../../workflows/products/link-
 import { generateDesignAiImageWorkflow } from "../../../workflows/ai/generate-design-image"
 import { analyzeReferenceImages } from "./storefront-design-analysis"
 import designCustomerLink from "../../../links/design-customer-link"
+import {
+  DESIGN_ACCESS_DENIED_MESSAGE,
+  resolveDesignAccess,
+  type DesignAccessCredentials,
+  type DesignAccessGrant,
+} from "../../../lib/design-access/authorize"
+import { mintDesignAccessToken } from "../../../lib/design-access/token"
+import { consumeImageGeneration } from "../../../lib/design-access/rate-limits"
 
 // ── Shared resolvers ───────────────────────────────────────────────────
 
@@ -127,6 +135,39 @@ export const findOpenChatDesign = async (
 }
 
 /**
+ * The signed-in customer's open studio design, or a fresh empty one (#2543
+ * phase 2). Used where photos arrive before the chat has made a design — the
+ * reference upload route and `POST /store/custom/design-assistant/designs`.
+ *
+ * 🔑 Deliberately NOT inferring a `product_type`: that field is load-bearing
+ * (production spec and estimate derive from it) and belongs to `save_brief`.
+ */
+export const resolveOrCreateStudioDesignForCustomer = async (
+  container: MedusaContainer,
+  customerId: string,
+  name?: string
+): Promise<{ design_id: string; design_token: string; created: boolean }> => {
+  const open = await findOpenChatDesign(container, customerId)
+  if (open) {
+    return { design_id: open, design_token: mintDesignAccessToken(open, customerId), created: false }
+  }
+  const { result, errors } = await createDesignWorkflow(container as any).run({
+    input: {
+      name: name?.trim() || "New design from your photos",
+      description: "",
+      design_type: "Custom",
+      status: "Conceptual",
+      origin_source: "ai-other",
+      customer_id_for_link: customerId,
+      tags: ["custom", "customer-design", "chat-editor"],
+    } as any,
+  })
+  if (errors?.length) throw errors[0]
+  const designId = (result as any).id as string
+  return { design_id: designId, design_token: mintDesignAccessToken(designId, customerId), created: true }
+}
+
+/**
  * Resolve the design this turn should write to, creating one only if the maker
  * genuinely has none open.
  *
@@ -144,54 +185,104 @@ export const resolveOrCreateChatDesign = async (
     brief: DesignBrief
     context?: DesignContext
   }
-): Promise<{ design_id: string; created: boolean }> => {
+): Promise<{ design_id: string; created: boolean; design_token: string }> => {
   const { context, customerId, brief } = input
 
   const contextId = context?.design_id
   if (contextId) {
+    // 🔴 #2543: the context's design is only ours to reuse with a token for it
+    // (or a session that owns it). A design id alone is a string anyone types.
+    const grant = await assertToolDesignAccess(container, contextId, context)
     const designService = resolveDesignService(container)
     const existing = await designService
       .retrieveDesign(contextId)
       .catch(() => null)
-    if (existing) return { design_id: contextId, created: false }
+    if (existing) {
+      const token = tokenForGrant(contextId, grant, context)
+      return { design_id: contextId, created: false, design_token: token }
+    }
   }
 
-  const open = await findOpenChatDesign(container, customerId)
+  /**
+   * 🔴 #2543: adopting "the maker's open chat design" is keyed on the
+   * CUSTOMER — and for a guest the customer is whoever typed the email. Doing
+   * this for an email alone handed any visitor the design (and a fresh token
+   * for it) of whoever last chatted under that address. Only a signed-in
+   * session that IS that customer may adopt; a guest without a token gets a
+   * new design. (Same-turn duplicates (#1689) are still prevented by the
+   * context stamp below.)
+   */
+  const open =
+    context?.customer_id && context.customer_id === customerId
+      ? await findOpenChatDesign(container, customerId)
+      : null
   if (open) {
-    if (context) context.design_id = open
-    return { design_id: open, created: false }
+    const token = mintDesignAccessToken(open, customerId)
+    if (context) {
+      context.design_id = open
+      context.design_token = token
+    }
+    return { design_id: open, created: false, design_token: token }
   }
 
+  const designId = await createChatDesign(container, {
+    customerId,
+    name: input.name,
+    brief,
+  })
+  const token = mintDesignAccessToken(designId, customerId)
+  if (context) {
+    context.design_id = designId
+    context.design_token = token
+  }
+  return { design_id: designId, created: true, design_token: token }
+}
+
+/**
+ * Mint a chat design for the signed-in customer — no reuse, no lookup. The
+ * callers decide whether a new one is wanted: `resolveOrCreateChatDesign`
+ * only after finding none open, `start_new_design` because the maker asked
+ * for another piece.
+ */
+export const createChatDesign = async (
+  container: MedusaContainer,
+  input: { customerId: string; name?: string; brief?: DesignBrief | null }
+): Promise<string> => {
+  const brief = input.brief
   const { result, errors } = await createDesignWorkflow(container as any).run({
     input: {
       name:
         input.name?.trim() ||
-        brief.concept_theme ||
-        `${brief.product_type} design`,
-      description: brief.concept_theme || undefined,
+        brief?.concept_theme ||
+        (brief?.product_type ? `${brief.product_type} design` : "New design"),
+      // Required column — "" when the maker has not given a concept yet (it
+      // used to be `undefined` here, and a brief without one failed to save).
+      description: brief?.concept_theme || "",
       design_type: "Custom",
       status: "Conceptual",
       origin_source: "ai-other",
-      concept_theme: brief.concept_theme || undefined,
-      aesthetic_keywords: brief.aesthetic_keywords.length
+      ...(brief?.product_type ? { product_type: brief.product_type } : {}),
+      concept_theme: brief?.concept_theme || undefined,
+      aesthetic_keywords: brief?.aesthetic_keywords.length
         ? (brief.aesthetic_keywords as unknown as Record<string, any>)
         : undefined,
-      color_palette: brief.color_palette.length
+      color_palette: brief?.color_palette.length
         ? (brief.color_palette as unknown as Record<string, any>)
         : undefined,
-      customer_id_for_link: customerId,
+      customer_id_for_link: input.customerId,
       tags: ["custom", "customer-design", "chat-editor"],
     } as any,
   })
   if (errors?.length) throw errors[0]
-
-  const designId = (result as any).id
-  if (context) context.design_id = designId
-  return { design_id: designId, created: true }
+  return (result as any).id as string
 }
 
 /**
  * Find-or-create the guest customer keyed on the maker's email.
+ *
+ * ⚠️ #2543 phase 2: the chat tools and the reference-upload route no longer
+ * call this — an email typed into a public chat proves nothing. Kept for
+ * tests and for callers that already hold a verified address.
  * Pattern mirrors partner-quote mint-quote (#1507): exact email lookup,
  * adopt-or-create, never overwrite an adopted profile.
  */
@@ -238,11 +329,79 @@ const resolveProductImages = async (
   return [...new Set(urls)]
 }
 
-/** Design context the tools carry per-turn (from the chat request context). */
+/**
+ * Design context the tools carry per-turn (from the chat request context).
+ *
+ * 🔑 Built by the ROUTE, never by the model: `design_token` comes from the
+ * storefront request (and is replaced when a tool mints a design), while
+ * `customer_id` / `client_ip` are server-derived. Tools check every design id
+ * — including one the model passes as an argument — against these.
+ */
 export type DesignContext = {
   product_id?: string
   design_id?: string
   email?: string
+  /** Capability token for `design_id` (see lib/design-access/token.ts). */
+  design_token?: string
+  /** Authenticated customer actor id, when the shopper is signed in. */
+  customer_id?: string
+  /** Shopper IP, for the image-generation rate limit. */
+  client_ip?: string
+  /**
+   * The OTHER designs this conversation holds, each already access-checked
+   * by the route. `design_id` above is the active one; `start_new_design` and
+   * `switch_design` move designs between the two.
+   */
+  designs?: Array<{ design_id: string; design_token?: string }>
+}
+
+const credentialsOf = (
+  context?: DesignContext | DesignAccessCredentials
+): DesignAccessCredentials => {
+  const c: any = context ?? {}
+  return {
+    token: c.design_token ?? c.token ?? null,
+    customerId: c.customer_id ?? c.customerId ?? null,
+  }
+}
+
+/** The token to hand back for a granted design: the presented one, or a fresh
+ * one when access came through the signed-in customer instead. */
+export const tokenForGrant = (
+  designId: string,
+  grant: DesignAccessGrant,
+  context?: DesignContext
+): string =>
+  grant.via === "token" && context?.design_token
+    ? context.design_token
+    : mintDesignAccessToken(designId, grant.customer_id)
+
+/**
+ * What the MODEL sees of a tool result that carries a design token (#2543).
+ * The UI stream still gets the full output — that is how the storefront
+ * receives the token — but the model has no use for it and every reason not
+ * to repeat it into prose, logs or a later tool argument.
+ */
+export const withoutDesignToken = (output: unknown) => {
+  if (output && typeof output === "object" && "design_token" in output) {
+    const { design_token: _omit, ...rest } = output as Record<string, unknown>
+    return { type: "json" as const, value: rest as any }
+  }
+  return { type: "json" as const, value: (output ?? null) as any }
+}
+
+/**
+ * Tool-side ownership gate. Throws a plain Error (the AI SDK hands its message
+ * to the model, which relays it) rather than an HTTP error.
+ */
+export const assertToolDesignAccess = async (
+  container: MedusaContainer,
+  designId: string,
+  context?: DesignContext | DesignAccessCredentials
+): Promise<DesignAccessGrant> => {
+  const grant = await resolveDesignAccess(container, designId, credentialsOf(context))
+  if (!grant) throw new Error(DESIGN_ACCESS_DENIED_MESSAGE)
+  return grant
 }
 
 /** Load a design with its canvas scene (null when absent or not owned). */
@@ -446,21 +605,48 @@ export const createSaveBriefTool = () =>
     execute: async (args) => runSaveBrief(args as any),
   })
 
+// ── Sign-in gate (#2543 phase 2) ───────────────────────────────────────
+//
+// Creating a design and generating images are tied to a VERIFIED buyer: the
+// signed-in customer the chat route reads from the session
+// (`context.customer_id`). They used to find-or-create a guest customer from
+// whatever email the model passed — an address nobody had proven, which let
+// any visitor file designs (and paid generations) under someone else's email.
+// Without a session these tools now return this result instead of acting; the
+// storefront shows its "Verify your email" panel when it sees it.
+
+export const SIGN_IN_REQUIRED_MESSAGE =
+  "The maker needs to verify their email before I can save or generate a design. Ask them to use the \"Verify your email\" panel (they'll get a 6-digit code), then continue. Do NOT ask them to type their email in the chat."
+
+export type SignInRequiredResult = {
+  sign_in_required: true
+  action:
+    | "create_design"
+    | "generate_design_image"
+    | "start_new_design"
+    | "add_reference_link"
+  message: string
+}
+
+export const signInRequired = (
+  action: SignInRequiredResult["action"]
+): SignInRequiredResult => ({
+  sign_in_required: true,
+  action,
+  message: SIGN_IN_REQUIRED_MESSAGE,
+})
+
+export const isSignInRequired = (value: unknown): value is SignInRequiredResult =>
+  !!value && typeof value === "object" && (value as any).sign_in_required === true
+
 // ── create_design ──────────────────────────────────────────────────────
 //
 // Creates the design record EARLY — the moment the maker has expressed their
-// design (brief) and given an email — rather than lazily at first generation.
-// The email find-or-creates a guest customer and the workflow links it, so the
-// maker is "registered" + associated with the design before any expensive
-// image generation runs. Idempotent: if a design_id is already in context it
+// design (brief) — rather than lazily at first generation, linked to the
+// signed-in customer. Idempotent: if a design_id is already in context it
 // returns it without creating a duplicate.
 
 const CreateDesignSchema = z.object({
-  email: z
-    .string()
-    .max(200)
-    .optional()
-    .describe("The maker's email — REQUIRED to save + associate the design."),
   name: z
     .string()
     .min(1)
@@ -473,27 +659,24 @@ const CreateDesignSchema = z.object({
 export type CreateDesignResult = {
   design_id: string
   created: boolean
+  /** Capability token the storefront must keep and send back (#2543). */
+  design_token: string
 }
 
 export const runCreateDesign = async (
   container: MedusaContainer,
   args: z.infer<typeof CreateDesignSchema>,
   context?: DesignContext
-): Promise<CreateDesignResult> => {
-  const email = (args.email ?? context?.email)?.trim().toLowerCase()
-  if (!email) {
-    throw new Error(
-      "I need your email to save the design before we go further. What email should I use?"
-    )
-  }
+): Promise<CreateDesignResult | SignInRequiredResult> => {
+  // 🔴 #2543 phase 2: the customer is the SESSION's, never an email argument.
+  const customer_id = context?.customer_id
+  if (!customer_id) return signInRequired("create_design")
 
   const briefResult = await runSaveBrief(args.brief)
   if (!briefResult.ok) {
     throw new Error(briefResult.message)
   }
   const brief = briefResult.brief
-
-  const { customer_id } = await runEnsureGuestCustomer(container, email)
 
   /**
    * The resolver checks the context, then the maker's open chat design, then
@@ -515,9 +698,10 @@ export const createCreateDesignTool = (
 ) =>
   tool({
     description:
-      "Create the maker's design record NOW (before any image generation). Call once the maker has expressed their design (brief) and given an email — it registers a guest customer by email and links them to the design. Idempotent — returns the existing design_id if one is already in context. Do NOT call generate_design_image until the design exists and the maker has explicitly said to generate.",
+      "Create the maker's design record NOW (before any image generation), saved to the SIGNED-IN maker's account. Call once the maker has expressed their design (brief). If the maker has not verified their email yet it returns sign_in_required — then ask them to verify their email with the panel shown under the chat (never ask them to type an email in the chat) and stop. Idempotent — returns the existing design_id if one is already in context. Do NOT call generate_design_image until the design exists and the maker has explicitly said to generate.",
     inputSchema: CreateDesignSchema,
     execute: async (args) => runCreateDesign(container, args, context),
+    toModelOutput: withoutDesignToken,
   })
 
 // ── generate_design_image ──────────────────────────────────────────────
@@ -531,11 +715,6 @@ const GenerateSchema = z.object({
     .string()
     .optional()
     .describe("Base product the design is a variant of (its image seeds initial generation)."),
-  email: z
-    .string()
-    .max(200)
-    .optional()
-    .describe("The maker's email — REQUIRED when creating the design now."),
   name: z
     .string()
     .min(1)
@@ -586,6 +765,8 @@ const GenerateSchema = z.object({
 
 export type GenerateResult = {
   design_id: string
+  /** Capability token for the design (#2543) — the storefront keeps it. */
+  design_token: string
   created_design: boolean
   kind: string
   reference_used: string | null
@@ -610,7 +791,15 @@ export const runGenerateDesignImage = async (
    */
   args: z.input<typeof GenerateSchema>,
   context?: DesignContext
-): Promise<GenerateResult> => {
+): Promise<GenerateResult | SignInRequiredResult> => {
+  /**
+   * 🔴 #2543 phase 2: every call is two PAID generations. Only a signed-in
+   * customer generates — a design token alone (the guest capability) still
+   * reads and picks, but no longer spends.
+   */
+  const sessionCustomerId = context?.customer_id
+  if (!sessionCustomerId) return signInRequired("generate_design_image")
+
   const designService = resolveDesignService(container)
   const missingSetup: string[] = []
 
@@ -630,7 +819,6 @@ export const runGenerateDesignImage = async (
   const kind = args.kind ?? "initial"
 
   const productId = args.product_id ?? context?.product_id
-  const email = args.email ?? context?.email
 
   // ── Resolve or create the design ──
   let designId = args.design_id ?? context?.design_id
@@ -644,7 +832,19 @@ export const runGenerateDesignImage = async (
   }
   brief = briefResult.brief
 
+  let designToken: string | null = null
+  let grantCustomerId: string | null = null
+
   if (designId) {
+    // 🔴 #2543: a model-supplied (or client-supplied) design id is checked
+    // against the SESSION before anything is read or spent — the signed-in
+    // customer must be linked to the design. A token alone does not pay for
+    // generations (phase 2).
+    const grant = await assertToolDesignAccess(container, designId, {
+      customer_id: sessionCustomerId,
+    })
+    grantCustomerId = grant.customer_id
+    designToken = tokenForGrant(designId, grant, context)
     const loaded = await loadDesignScene(container, designId)
     if (!loaded) {
       throw new Error(`Design ${designId} not found or not accessible.`)
@@ -655,12 +855,7 @@ export const runGenerateDesignImage = async (
     // (#1689): the branch minted unconditionally, so any turn that reached it
     // with an empty context made another one. It now resolves the maker's
     // open chat design first and only creates when there genuinely is none.
-    if (!email) {
-      throw new Error(
-        "I need your email to save the design before I can generate. What email should I use?"
-      )
-    }
-    const { customer_id } = await runEnsureGuestCustomer(container, email)
+    const customer_id = sessionCustomerId
 
     const resolvedDesign = await resolveOrCreateChatDesign(container, {
       customerId: customer_id,
@@ -669,6 +864,8 @@ export const runGenerateDesignImage = async (
       context,
     })
     designId = resolvedDesign.design_id
+    designToken = resolvedDesign.design_token
+    grantCustomerId = customer_id
     createdDesign = resolvedDesign.created
     if (createdDesign) missingSetup.push("design")
 
@@ -771,12 +968,16 @@ export const runGenerateDesignImage = async (
   // only needs the prompt fragments).
   const materialsPrompt = args.materials_prompt
 
+  // ── Rate limit (#2543) — each call is two paid generations ──
+  consumeImageGeneration({ designId: designId as string, ip: context?.client_ip })
+
   // ── Generate TWO candidates (A/B) ──
   const generatedAt = new Date().toISOString()
+  const generationCustomerId = grantCustomerId ?? sessionCustomerId
   const runGeneration = async () =>
     generateDesignAiImageWorkflow(container as any).run({
       input: {
-        customer_id: (await runEnsureGuestCustomer(container, email as string)).customer_id,
+        customer_id: generationCustomerId,
         design_id: designId as string,
         mode: "commit",
         badges: args.badges,
@@ -864,6 +1065,7 @@ export const runGenerateDesignImage = async (
 
   return {
     design_id: designId as string,
+    design_token: designToken as string,
     created_design: createdDesign,
     kind,
     reference_used: referenceUsed,
@@ -889,9 +1091,10 @@ export const runGenerateDesignImage = async (
 export const createGenerateDesignImageTool = (container: MedusaContainer, context?: DesignContext) =>
   tool({
     description:
-      "Generate TWO candidate design canvases (A/B takes) and add them to the design board. The design is created on first generation (requires the maker's email). For revision/layer, pick an active canvas first — iteration builds on the picked take. Long-running (~20s each): tell the maker what you're doing before calling.",
+      "Generate TWO candidate design canvases (A/B takes) and add them to the design board. The design is created on first generation, saved to the SIGNED-IN maker (returns sign_in_required if they have not verified their email — then ask them to verify with the panel under the chat, and stop). For revision/layer, pick an active canvas first — iteration builds on the picked take. Long-running (~20s each): tell the maker what you're doing before calling.",
     inputSchema: GenerateSchema,
     execute: async (args) => runGenerateDesignImage(container, args, context),
+    toModelOutput: withoutDesignToken,
   })
 
 // ── set_active_canvas ──────────────────────────────────────────────────
@@ -903,8 +1106,11 @@ const SetActiveSchema = z.object({
 
 export const runSetActiveCanvas = async (
   container: MedusaContainer,
-  args: z.infer<typeof SetActiveSchema>
+  args: z.infer<typeof SetActiveSchema>,
+  /** Who is asking (#2543) — required; there is no unauthenticated pick. */
+  credentials: DesignContext | DesignAccessCredentials | undefined
 ): Promise<{ ok: boolean; thumbnail_url: string | null }> => {
+  await assertToolDesignAccess(container, args.design_id, credentials)
   const loaded = await loadDesignScene(container, args.design_id)
   if (!loaded) {
     throw new Error(`Design ${args.design_id} not found or not accessible.`)
@@ -934,12 +1140,15 @@ export const runSetActiveCanvas = async (
   return { ok: true, thumbnail_url: typeof imageUrl === "string" ? imageUrl : null }
 }
 
-export const createSetActiveCanvasTool = (container: MedusaContainer) =>
+export const createSetActiveCanvasTool = (
+  container: MedusaContainer,
+  context?: DesignContext
+) =>
   tool({
     description:
       "Record the maker's pick of one canvas take (A or B) as the active design. Call this when they choose a take — it stamps the picked image as the design's thumbnail and future iterations build on it.",
     inputSchema: SetActiveSchema,
-    execute: async (args) => runSetActiveCanvas(container, args),
+    execute: async (args) => runSetActiveCanvas(container, args, context),
   })
 
 // ── get_design_state ───────────────────────────────────────────────────
@@ -976,8 +1185,10 @@ export type DesignStateSummary = {
 
 export const runGetDesignState = async (
   container: MedusaContainer,
-  designId: string
+  designId: string,
+  credentials: DesignContext | DesignAccessCredentials | undefined
 ): Promise<DesignStateSummary> => {
+  await assertToolDesignAccess(container, designId, credentials)
   const loaded = await loadDesignScene(container, designId)
   if (!loaded) {
     throw new Error(`Design ${designId} not found or not accessible.`)
@@ -1036,10 +1247,14 @@ export const runGetDesignState = async (
   }
 }
 
-export const createGetDesignStateTool = (container: MedusaContainer) =>
+export const createGetDesignStateTool = (
+  container: MedusaContainer,
+  context?: DesignContext
+) =>
   tool({
     description:
       "Load a design's current state — brief, active canvas and the full take history on its board. Call this when resuming or editing an existing design so your guidance is grounded in what's already there.",
     inputSchema: GetStateSchema,
-    execute: async (args) => runGetDesignState(container, args.design_id),
+    execute: async (args) =>
+      runGetDesignState(container, args.design_id, context),
   })

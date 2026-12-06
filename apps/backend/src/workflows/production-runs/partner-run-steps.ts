@@ -350,6 +350,12 @@ export type StockFinishedGoodsInput = {
    * `legacy` keeps the single-variant path below exactly as it was.
    */
   target?: RunStockTarget | null
+  /**
+   * #2401 — pieces already reported sold that could not be left out of this
+   * banking (a sized run: a sale does not say which size). Logged, not guessed.
+   */
+  sold_not_deducted?: number
+  sold_not_deducted_reason?: string | null
 }
 
 type StockRollbackData =
@@ -377,11 +383,25 @@ export type StockFinishedGoodsResult = {
   location_id?: string | null
   inventory_item_id?: string | null
   quantity?: number
+  /**
+   * #2753 — exactly what was banked, item by item, so a later write-off (a
+   * maker's job that failed its last quality check) removes those units and
+   * never guesses which size went where.
+   */
+  lines?: Array<{ inventory_item_id: string; location_id: string; quantity: number }>
 }
 
 export const stockFinishedGoodsStep = createStep(
   "stock-finished-goods",
   async (input: StockFinishedGoodsInput, { container }) => {
+    if ((input.sold_not_deducted ?? 0) > 0) {
+      const log: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+      log?.warn?.(
+        `[stock-finished-goods] run ${input.production_run_id}: ${input.sold_not_deducted} ` +
+          `piece(s) already sold were banked anyway — ${input.sold_not_deducted_reason ?? "more sold than made"}`
+      )
+    }
+
     /**
      * Nothing to bank. A rejected-only run legitimately produces no good units,
      * and that is not a failure — it is an answer.
@@ -451,6 +471,7 @@ export const stockFinishedGoodsStep = createStep(
           location_id: input.location_id,
           inventory_item_id: banked.length === 1 ? banked[0].inventory_item_id : null,
           quantity: total,
+          lines: banked,
         } as StockFinishedGoodsResult,
         { lines: banked } as StockRollbackData
       )
@@ -650,6 +671,7 @@ export const stockFinishedGoodsStep = createStep(
         location_id: input.location_id,
         inventory_item_id: inventoryItemId,
         quantity: input.good_quantity,
+        lines: [{ inventory_item_id: inventoryItemId, location_id: input.location_id, quantity: input.good_quantity }],
       } as StockFinishedGoodsResult,
       { inventory_item_id: inventoryItemId, location_id: input.location_id, quantity: input.good_quantity } as StockRollbackData
     )
@@ -767,6 +789,7 @@ type RecordStockedLocationRollback = {
   stocked_at_location_id: string | null
   stocked_quantity: number | null
   stocked_at: Date | null
+  stocked_lines?: any
 } | null
 
 /**
@@ -800,10 +823,16 @@ type RecordStockedLocationRollback = {
 export const stockedLocationRecordFor = (
   result: StockFinishedGoodsResult | null | undefined,
   now: Date = new Date()
-): { stocked_at_location_id: string; stocked_quantity: number | null; stocked_at: Date } | null => {
+): {
+  stocked_at_location_id: string
+  stocked_quantity: number | null
+  stocked_at: Date
+  stocked_lines?: Array<{ inventory_item_id: string; location_id: string; quantity: number }>
+} | null => {
   if (!result?.stocked) return null
   if (!result.location_id) return null
   return {
+    ...(result.lines?.length ? { stocked_lines: result.lines } : {}),
     stocked_at_location_id: String(result.location_id),
     // `?? null`, not `|| null`: a banked quantity of 0 should never reach here
     // (the step returns early on `good_quantity <= 0`), but if it ever does,
@@ -850,6 +879,7 @@ export const recordStockedLocationStep = createStep(
           stocked_at_location_id: before?.stocked_at_location_id ?? null,
           stocked_quantity: before?.stocked_quantity ?? null,
           stocked_at: before?.stocked_at ?? null,
+          stocked_lines: before?.stocked_lines ?? null,
         } as RecordStockedLocationRollback
       )
     } catch (e: any) {
@@ -873,6 +903,7 @@ export const recordStockedLocationStep = createStep(
         stocked_at_location_id: rollback.stocked_at_location_id,
         stocked_quantity: rollback.stocked_quantity,
         stocked_at: rollback.stocked_at,
+        stocked_lines: rollback.stocked_lines ?? null,
       } as any)
     } catch (e: any) {
       // A compensation must not throw — it would mask the original failure.

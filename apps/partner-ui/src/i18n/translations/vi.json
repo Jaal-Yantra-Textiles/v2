@@ -3187,6 +3187,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Cửa hàng",
+      "capabilities": "Năng lực & Bảng giá",
       "regions": "Khu vực",
       "locationsShipping": "Địa điểm & Vận chuyển",
       "salesChannels": "Kênh bán hàng",
@@ -4129,7 +4130,7 @@
         "inHouse": "Nội bộ (bạn tự làm)",
         "outsourced": "Thuê ngoài (giao cho đối tác phụ)",
         "executionHint": "Nội bộ giữ công việc cho bạn; thuê ngoài ghi lại nhà cung cấp để theo dõi chi phí.",
-        "subPartnerId": "ID đối tác phụ",
+        "subPartnerId": "Ai sẽ làm",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Đối tác mà bạn giao đợt sản xuất này.",
         "createOrder": "Tạo đơn hàng thiết kế",

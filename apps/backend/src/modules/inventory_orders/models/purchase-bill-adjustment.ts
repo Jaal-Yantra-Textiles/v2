@@ -1,0 +1,45 @@
+import { model } from "@medusajs/framework/utils";
+import PurchaseBill from "./purchase-bill";
+
+/**
+ * #2732 S1c-b — money on a producer's bill that is not a payment.
+ *
+ * - `credit` lowers what the producer owes on the bill: our quality check gave
+ *   a partial credit, a replacement supplier was cheaper, or a purchase failed
+ *   and we gave up replacing it (the whole purchase comes off).
+ * - `refund` is money we actually sent back to the producer, recorded by an
+ *   admin after sending it (we never move money from here).
+ *
+ * What we owe back is derived, never stored: paid − refunded − (total − credits)
+ * (`billRefundDue`). A row is never edited; a changed decision cancels the old
+ * credit (`status: cancelled`) and books a new one.
+ */
+const PurchaseBillAdjustment = model.define("inventory_purchase_bill_adjustment", {
+  id: model.id({ prefix: "pbadj" }).primaryKey(),
+  kind: model.enum(["credit", "refund"]),
+  reason: model.enum([
+    "partial_credit",
+    "replacement_cheaper",
+    "replacements_exhausted",
+    "returned_to_producer",
+    "refund",
+    // #2753 S2e — the maker turned down a paid job; its amount comes off.
+    "maker_declined",
+  ]),
+  amount: model.bigNumber(),
+  status: model.enum(["active", "cancelled"]).default("active"),
+  /** The purchase a credit is for. Null on a refund (refunds are bill-wide). */
+  inventory_order_id: model.text().nullable(),
+  /** Refunds only: how the money went back (payu_refund, bank_transfer, upi, other). */
+  method: model.text().nullable(),
+  /** Refunds only: the PayU refund id, bank UTR, etc. */
+  reference: model.text().nullable(),
+  /** #2753 S2e — the job a `maker_declined` credit is for. */
+  purchase_bill_job_id: model.text().nullable(),
+  notes: model.text().nullable(),
+  created_by: model.text().nullable(),
+  bill: model.belongsTo(() => PurchaseBill, { mappedBy: "adjustments" }),
+  metadata: model.json().nullable(),
+});
+
+export default PurchaseBillAdjustment;

@@ -94,7 +94,12 @@ export class DtdcProviderAdapter implements ShippingProviderClient {
       height: input.dimensions_cm?.height ?? 5,
       weight: input.weight_grams / 1000,
       declared_value: input.sub_total ?? input.cod_amount ?? 500,
-      num_pieces: input.items.reduce((s, i) => s + i.quantity, 0),
+      ...(input.eway_bill ? { eway_bill: input.eway_bill } : {}),
+      // Boxes, not units. DTDC reads num_pieces as the parcel count, and more
+      // than 1 is a multi-piece booking that needs pieces_detail per box. Summing
+      // item quantities sent 180 "boxes" for 18 fabrics × 10 m. One consignment
+      // carries one set of dimensions and one weight, so it is one box.
+      num_pieces: 1,
       origin: input.from
         ? {
             name: input.from.name,
@@ -137,7 +142,7 @@ export class DtdcProviderAdapter implements ShippingProviderClient {
       awb,
       tracking_number: awb,
       tracking_url: awb
-        ? `https://www.dtdc.com/tracking.asp?awb=${awb}`
+        ? `https://www.dtdc.com/track-your-shipment/?awb=${encodeURIComponent(awb)}`
         : undefined,
       provider_refs: { awb },
       raw: result,

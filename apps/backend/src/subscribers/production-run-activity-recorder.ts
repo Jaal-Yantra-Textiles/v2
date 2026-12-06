@@ -25,6 +25,7 @@ import { createPartnerNotification } from "../lib/notifications/create-partner-n
 
 type EventName =
   | "production_run.sent_to_partner"
+  | "production_run.sent_in_bundle"
   | "production_run.accepted"
   | "production_run.started"
   | "production_run.finished"
@@ -33,6 +34,7 @@ type EventName =
   | "production_run.reminder_assignment_pending"
   | "production_run.reminder_not_started"
   | "production_run.reminder_idle"
+  | "production_run.reminder_in_bundle"
 
 type ReminderKind = "assignment_pending" | "not_started" | "idle"
 
@@ -73,8 +75,11 @@ const ESCALATION_SUMMARY_BY_EVENT: Record<string, string> = {
   "production_run.reminder_escalated": "Reminder cap reached — escalated to admin",
   // #1228 — the cap spent a retry instead of parking the run, and the manual
   // assignment that pulls a parked run back out.
+  // Nothing is sent on this path: emit-production-run-reminder only resets
+  // the count, and the next scheduled run sends reminder 1 again. It used to
+  // say "re-sent", which read as a message that never went out (2026-10-09).
   "production_run.reminder_retried_same_partner":
-    "Reminder cap reached — re-sent to the same partner",
+    "Reminder cap reached — reminders restart for the same partner (nothing sent now)",
   "production_run.partner_assigned": "Partner assigned by admin",
 }
 
@@ -93,6 +98,11 @@ export default async function productionRunActivityRecorder({
     null
 
   if (!productionRunId) {
+    return
+  }
+  // #2500 — the bundle's message could not go out, so each design was re-sent
+  // the per-run WhatsApp. Its `sent_in_bundle` row is already on the timeline.
+  if (eventData.bundle_fallback === true) {
     return
   }
 
@@ -117,20 +127,34 @@ export default async function productionRunActivityRecorder({
       reason: eventData.reason ?? null,
     }
   } else if (eventName.startsWith("production_run.reminder_")) {
-    const reminderKind = eventName.replace("production_run.reminder_", "") as ReminderKind
+    // #2500 — a bundled design's reminder carries its kind in the payload; the
+    // bundle sends one WhatsApp and one push, so this row pushes nothing.
+    const reminderKind = (
+      eventName === "production_run.reminder_in_bundle"
+        ? eventData.reminder_kind
+        : eventName.replace("production_run.reminder_", "")
+    ) as ReminderKind
     if (!REMINDER_TEMPLATE_BY_KIND[reminderKind]) {
       return
     }
     activityType = "reminder_sent"
     kind = reminderKind
     summary = REMINDER_SUMMARY_BY_KIND[reminderKind]
-    templateName = REMINDER_TEMPLATE_BY_KIND[reminderKind]
+    const inBundle = eventName === "production_run.reminder_in_bundle"
+    // A bundled reminder goes out as the bundle's one message, not this template.
+    templateName = inBundle ? null : REMINDER_TEMPLATE_BY_KIND[reminderKind]
     payload = {
       reminder_kind: reminderKind,
       design_id: eventData.design_id ?? null,
+      ...(inBundle ? { in_bundle: true, work_order_id: eventData.work_order_id ?? null } : {}),
     }
   } else {
-    const lifecycleKind = eventName.replace("production_run.", "")
+    // #2500 — a design dispatched as part of a bundle is still "sent to
+    // partner" on its own timeline; only the partner's message is per bundle.
+    const lifecycleKind =
+      eventName === "production_run.sent_in_bundle"
+        ? "sent_to_partner"
+        : eventName.replace("production_run.", "")
     if (!LIFECYCLE_SUMMARY_BY_KIND[lifecycleKind]) {
       return
     }
@@ -166,7 +190,7 @@ export default async function productionRunActivityRecorder({
     // nudge, so a partner without WhatsApp open still hears it. Escalations
     // and reassignment events are admin-facing — partnerId is null there,
     // and createPartnerNotification refuses a null partner anyway.
-    if (activityType === "reminder_sent" && partnerId) {
+    if (activityType === "reminder_sent" && partnerId && eventName !== "production_run.reminder_in_bundle") {
       await createPartnerNotification(container, {
         partner_id: partnerId,
         title: REMINDER_PUSH_TITLE_BY_KIND[kind as ReminderKind] ?? summary,
@@ -211,6 +235,7 @@ function pickLifecyclePayload(data: Record<string, any>): Record<string, any> | 
 export const config: SubscriberConfig = {
   event: [
     "production_run.sent_to_partner",
+    "production_run.sent_in_bundle",
     "production_run.accepted",
     "production_run.started",
     "production_run.finished",
@@ -219,6 +244,7 @@ export const config: SubscriberConfig = {
     "production_run.reminder_assignment_pending",
     "production_run.reminder_not_started",
     "production_run.reminder_idle",
+    "production_run.reminder_in_bundle",
     // #1093 — reminder cap escalations.
     "production_run.reassignment_needed",
     "production_run.reminder_escalated",

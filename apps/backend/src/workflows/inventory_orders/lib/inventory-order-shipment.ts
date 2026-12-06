@@ -159,6 +159,17 @@ export type BuildInventoryShipmentOpts = {
    * explicit `sampleDeclaredValue` and the order's `metadata.declared_value`.
    */
   defaultSampleDeclaredValue?: number
+  /**
+   * Operator-entered declared value for the whole parcel (major units). When
+   * set, it replaces the order's total as `sub_total` and the item prices are
+   * scaled to add up to it, so every carrier (DTDC reads `sub_total`,
+   * Delhivery sums the items) declares the same figure. This is the "lower the
+   * value to stay under the e-way bill limit" lever, and it is recorded on the
+   * shipment.
+   */
+  declaredValue?: number
+  /** GST e-way bill number (12 digits). Required above EWAY_BILL_THRESHOLD_INR. */
+  ewayBill?: string
 }
 
 const lineName = (l: InventoryOrderLineForShipment): string => {
@@ -167,6 +178,9 @@ const lineName = (l: InventoryOrderLineForShipment): string => {
     m.name ||
     m.description ||
     l.material_name ||
+    // The linked inventory item's own title — before this, a line with no
+    // metadata or material name (most lines) went out as "Inventory item".
+    (l as any).item_title ||
     m.sku ||
     l.sku ||
     "Inventory item") as string
@@ -299,8 +313,12 @@ export function buildInventoryOrderShipmentInput(
     )
   }
 
-  const declaredValue = sampleDeclaredValue(order, opts)
-  const items: ShipmentItem[] = synthesizeSampleLine
+  const override = positiveNumber(opts.declaredValue)
+  const declaredValue = sampleDeclaredValue(order, {
+    ...opts,
+    sampleDeclaredValue: override ?? opts.sampleDeclaredValue,
+  })
+  const builtItems: ShipmentItem[] = synthesizeSampleLine
     ? [
         {
           name: SAMPLE_SHIPMENT_ITEM_NAME,
@@ -312,12 +330,20 @@ export function buildInventoryOrderShipmentInput(
     : lineItems
 
   // A synthesised parcel declares the nominal value, never the order's own 0 —
-  // that is what customs reads. Real lines keep the order's recorded total.
+  // that is what customs reads. Real lines keep the order's recorded total,
+  // unless the operator typed a declared value for this parcel.
+  const items: ShipmentItem[] =
+    override != null && !synthesizeSampleLine
+      ? scaleItemsToValue(builtItems, override)
+      : builtItems
   const subTotal = synthesizeSampleLine
     ? declaredValue
-    : order.total_price != null
-      ? Number(order.total_price)
-      : items.reduce((s, i) => s + i.unit_price * i.quantity, 0)
+    : override != null
+      ? override
+      : order.total_price != null
+        ? Number(order.total_price)
+        : items.reduce((s, i) => s + i.unit_price * i.quantity, 0)
+  const ewayBill = normalizeEwayBill(opts.ewayBill)
 
   const name =
     [addr.first_name, addr.last_name].filter(Boolean).join(" ") || "Warehouse"
@@ -345,5 +371,82 @@ export function buildInventoryOrderShipmentInput(
     sub_total: subTotal,
     preferred_courier_id: opts.preferredCourierId,
     tax_id: opts.taxId,
+    ...(ewayBill ? { eway_bill: ewayBill } : {}),
+  }
+}
+
+const positiveNumber = (v: unknown): number | undefined => {
+  if (v === undefined || v === null || v === "") return undefined
+  const n = Number(v)
+  return Number.isFinite(n) && n > 0 ? n : undefined
+}
+
+const round2 = (n: number): number => Math.round(n * 100) / 100
+
+/**
+ * Re-price items so Σ unit_price × quantity ≈ `value`, keeping each line's share.
+ * Lines with no price share the value per unit. Pure & exported for tests.
+ */
+export function scaleItemsToValue(items: ShipmentItem[], value: number): ShipmentItem[] {
+  const sum = items.reduce((s, i) => s + (Number(i.unit_price) || 0) * i.quantity, 0)
+  if (sum > 0) {
+    const factor = value / sum
+    return items.map((i) => ({ ...i, unit_price: round2((Number(i.unit_price) || 0) * factor) }))
+  }
+  const units = items.reduce((s, i) => s + i.quantity, 0)
+  if (units <= 0) return items
+  const each = round2(value / units)
+  return items.map((i) => ({ ...i, unit_price: each }))
+}
+
+/**
+ * GST rule: goods worth more than ₹50,000 need an e-way bill to move. Carriers
+ * (DTDC, Delhivery) refuse or hold such a parcel without one.
+ */
+export const EWAY_BILL_THRESHOLD_INR = 50000
+
+/** Strip spaces and dashes people type; "" → undefined. */
+export function normalizeEwayBill(v: unknown): string | undefined {
+  if (v === undefined || v === null) return undefined
+  const s = String(v).replace(/[\s-]/g, "")
+  return s ? s : undefined
+}
+
+/** What the parcel is declared at: the larger of sub_total and Σ items. */
+export function shipmentDeclaredValue(input: CreateShipmentInput): number {
+  const fromItems = (input.items || []).reduce(
+    (s, i) => s + (Number(i.unit_price) || 0) * (Number(i.quantity) || 0),
+    0
+  )
+  return Math.max(Number(input.sub_total) || 0, fromItems)
+}
+
+const isDomesticIndia = (country: unknown): boolean => {
+  const c = String(country ?? "").trim().toUpperCase()
+  return c === "" || c === "IN" || c === "IND" || c === "INDIA"
+}
+
+/**
+ * Refuse a domestic shipment declared above ₹50,000 that has no valid e-way
+ * bill number, and refuse a malformed number at any value. The operator's two
+ * ways through: enter the 12-digit number, or lower the declared value.
+ */
+export function assertEwayBillForShipment(input: CreateShipmentInput): void {
+  const eway = normalizeEwayBill(input.eway_bill)
+  if (eway && !/^\d{12}$/.test(eway)) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `"${input.eway_bill}" is not a valid e-way bill number. It must be 12 digits.`
+    )
+  }
+  if (!isDomesticIndia(input.to?.country)) return
+  const value = shipmentDeclaredValue(input)
+  if (value > EWAY_BILL_THRESHOLD_INR && !eway) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `This shipment is declared at ₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}, ` +
+        `above ₹50,000, so it needs an e-way bill. Enter the 12-digit e-way bill number, ` +
+        `or lower the declared value to ₹50,000 or less.`
+    )
   }
 }

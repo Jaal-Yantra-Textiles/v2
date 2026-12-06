@@ -6,7 +6,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import designLineItemLink from "../../../../../../links/design-line-item-link"
 import designCustomerLink from "../../../../../../links/design-customer-link"
-import designOrderLink from "../../../../../../links/design-order-link"
+import { hasLinkedSaleOrder } from "../../linked-sale-order"
 import { DESIGN_MODULE } from "../../../../../../modules/designs"
 import { decideCustomerAttach } from "../../mutate-design-order"
 
@@ -72,7 +72,7 @@ export async function POST(
     const cart = lineItem?.cart_id
       ? await cartService
           .retrieveCart(lineItem.cart_id, {
-            select: ["id", "customer_id", "email", "completed_at"],
+            select: ["id", "customer_id", "email", "completed_at", "metadata"],
           })
           .catch(() => null)
       : null
@@ -109,18 +109,13 @@ export async function POST(
       .catch(() => ({ data: [] }))
 
     /** See the reprice route: completed_at alone does not say "converted". */
-    const { data: orderLinks = [] } = await query
-      .graph({
-        entity: designOrderLink.entryPoint,
-        filters: { design_id: designId },
-        fields: ["order_id"],
-      })
-      .catch(() => ({ data: [] }))
+    // Sale orders only — a partner's work order on this design is not a purchase.
+    const linkedSaleOrder = await hasLinkedSaleOrder(query, designId)
 
     const decision = decideCustomerAttach({
       designId,
       cart,
-      hasLinkedOrder: (orderLinks as any[]).some((l) => l?.order_id),
+      hasLinkedOrder: linkedSaleOrder,
       linkedCustomerIds: (existingLinks as any[])
         .map((l) => l?.customer_id)
         .filter(Boolean),
@@ -129,7 +124,9 @@ export async function POST(
 
     if (!decision.ok) {
       res
-        .status(decision.reason === "cart_completed" ? 409 : 404)
+        .status(
+          decision.reason === "cart_completed" || decision.reason === "cancelled" ? 409 : 404
+        )
         .json({ message: decision.message, reason: decision.reason })
       return
     }

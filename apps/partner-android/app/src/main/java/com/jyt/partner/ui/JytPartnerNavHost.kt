@@ -7,22 +7,34 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Checkroom
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItemDefaults
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -43,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import androidx.navigation.compose.rememberNavController
 import com.jyt.partner.AuthViewModel
 import com.jyt.partner.R
@@ -51,6 +64,7 @@ import com.jyt.partner.push.PushManager
 /** Top-level routes — login vs the tabbed partner area, plus detail pushes. */
 object Routes {
     const val LOGIN = "login"
+    const val SIGNUP = "signup"
     const val MAIN = "main"
     const val ORDER = "order/{orderId}"
     const val RUN = "run/{runId}"
@@ -58,12 +72,23 @@ object Routes {
     const val INVENTORY_ORDER = "inventory/{orderId}"
     const val INCOMING = "incoming"
     const val INCOMING_ORDER = "incoming/{orderId}"
+    const val PAYMENTS = "payments?runId={runId}"
+    const val PAYMENT = "payment/{submissionId}"
+    const val REQUEST_PAYMENT = "payments/request?runId={runId}"
+    const val TASK = "task/{taskId}"
+    const val FOLDER = "folder/{folderId}"
 
     fun order(id: String) = "order/$id"
     fun run(id: String) = "run/$id"
     fun design(id: String) = "design/$id"
     fun inventoryOrder(id: String) = "inventory/$id"
     fun incomingOrder(id: String) = "incoming/$id"
+    fun payments(runId: String? = null) = if (runId == null) "payments" else "payments?runId=$runId"
+    fun payment(id: String) = "payment/$id"
+    fun requestPayment(runId: String? = null) =
+        if (runId == null) "payments/request" else "payments/request?runId=$runId"
+    fun task(id: String) = "task/$id"
+    fun folder(id: String) = "folder/$id"
 }
 
 @Composable
@@ -83,12 +108,18 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
             val startSignedIn = state is AuthViewModel.State.SignedIn
             key(startSignedIn) {
                 val navController = rememberNavController()
-                val pendingRunId by PushManager.pendingRunId.collectAsState()
-                LaunchedEffect(pendingRunId, state) {
-                    val runId = pendingRunId ?: return@LaunchedEffect
+                val pendingTarget by PushManager.pendingTarget.collectAsState()
+                LaunchedEffect(pendingTarget, state) {
+                    val target = pendingTarget ?: return@LaunchedEffect
                     if (state is AuthViewModel.State.SignedIn) {
-                        PushManager.offerPendingRunId(null)
-                        navController.navigate(Routes.run(runId))
+                        PushManager.offerTarget(null)
+                        navController.navigate(
+                            when (target) {
+                                is PushManager.Target.Run -> Routes.run(target.id)
+                                is PushManager.Target.InventoryOrder -> Routes.inventoryOrder(target.id)
+                                is PushManager.Target.IncomingDelivery -> Routes.incomingOrder(target.id)
+                            }
+                        )
                     }
                 }
 
@@ -97,10 +128,19 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                     startDestination = if (startSignedIn) Routes.MAIN else Routes.LOGIN,
                 ) {
                     composable(Routes.LOGIN) {
-                        LoginScreen(auth = auth)
+                        LoginScreen(
+                            auth = auth,
+                            onCreateAccount = { navController.navigate(Routes.SIGNUP) },
+                        )
+                    }
+                    composable(Routes.SIGNUP) {
+                        SignUpScreen(auth = auth, onBack = { navController.popBackStack() })
                     }
                     composable(Routes.MAIN) {
-                        MainScaffold(auth = auth, navController = navController)
+                        // #2717 — first-run onboarding before the tabs.
+                        OnboardingGate(auth = auth) {
+                            MainScaffold(auth = auth, navController = navController)
+                        }
                     }
                     composable(Routes.ORDER) { entry ->
                         val orderId = entry.arguments?.getString("orderId").orEmpty()
@@ -109,6 +149,7 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                             orderId = orderId,
                             onOpenRun = { runId -> navController.navigate(Routes.run(runId)) },
                             onOpenDesign = { designId -> navController.navigate(Routes.design(designId)) },
+                            onRequestPayment = { runId -> navController.navigate(Routes.payments(runId)) },
                             onBack = { navController.popBackStack() },
                         )
                     }
@@ -117,6 +158,7 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                         RunDetailScreen(
                             runId = runId,
                             onOpenDesign = { designId -> navController.navigate(Routes.design(designId)) },
+                            onRequestPayment = { id -> navController.navigate(Routes.payments(id)) },
                             onBack = { navController.popBackStack() },
                         )
                     }
@@ -143,10 +185,52 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                             },
                         )
                     }
+                    composable(
+                        Routes.PAYMENTS,
+                        arguments = listOf(navArgument("runId") { nullable = true; defaultValue = null }),
+                    ) { entry ->
+                        PaymentsScreen(
+                            auth = auth,
+                            forRunId = entry.arguments?.getString("runId"),
+                            onOpenSubmission = { id -> navController.navigate(Routes.payment(id)) },
+                            onRequestPayment = { runId -> navController.navigate(Routes.requestPayment(runId)) },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(Routes.PAYMENT) { entry ->
+                        PaymentSubmissionScreen(
+                            submissionId = entry.arguments?.getString("submissionId").orEmpty(),
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(
+                        Routes.REQUEST_PAYMENT,
+                        arguments = listOf(navArgument("runId") { nullable = true; defaultValue = null }),
+                    ) { entry ->
+                        RequestPaymentScreen(
+                            preselectRunId = entry.arguments?.getString("runId"),
+                            onDone = { navController.popBackStack() },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                     composable(Routes.INCOMING_ORDER) { entry ->
                         val orderId = entry.arguments?.getString("orderId").orEmpty()
                         IncomingDeliveryDetailScreen(
                             deliveryId = orderId,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(Routes.TASK) { entry ->
+                        val taskId = entry.arguments?.getString("taskId").orEmpty()
+                        TaskDetailScreen(
+                            taskId = taskId,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(Routes.FOLDER) { entry ->
+                        val folderId = entry.arguments?.getString("folderId").orEmpty()
+                        SharedFolderDetailScreen(
+                            folderId = folderId,
                             onBack = { navController.popBackStack() },
                         )
                     }
@@ -157,7 +241,7 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
 }
 
 /** The brand gate shown while (or after) the session restores — the same
- *  navy + saffron mark the system splash uses. With [onRetry] non-null it
+ *  black-and-white mark the system splash uses. With [onRetry] non-null it
  *  doubles as the "couldn't reach the server" state: the stored token is
  *  kept and Retry re-runs the restore instead of forcing a sign-in. */
 @Composable
@@ -198,56 +282,122 @@ private fun RestoringGate(onRetry: (() -> Unit)?) {
                 modifier = Modifier.padding(horizontal = 40.dp),
             )
             Spacer(Modifier.height(18.dp))
-            Button(onClick = onRetry) { Text("Retry") }
+            Button(
+                onClick = onRetry,
+                shape = com.jyt.partner.ui.theme.JytShape.control,
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = LunaSilver,
+                    contentColor = LunaSky,
+                ),
+            ) { Text("Retry") }
         }
     }
 }
 
-// The Luna brand pair — charcoal night sky, silver moon.
-private val LunaSky = androidx.compose.ui.graphics.Color(0xFF14161E)
-private val LunaSilver = androidx.compose.ui.graphics.Color(0xFFEDEFF4)
-private val LunaMuted = androidx.compose.ui.graphics.Color(0xFF9AA0AF)
+// The Luna gate in black and white, matching the app theme and the splash.
+private val LunaSky = androidx.compose.ui.graphics.Color(0xFF000000)
+private val LunaSilver = androidx.compose.ui.graphics.Color(0xFFFFFFFF)
+private val LunaMuted = androidx.compose.ui.graphics.Color(0xFF9E9E9E)
 
 private enum class Tab(val label: String, val filled: androidx.compose.ui.graphics.vector.ImageVector, val outlined: androidx.compose.ui.graphics.vector.ImageVector) {
     ORDERS("Orders", Icons.Filled.Checkroom, Icons.Outlined.Checkroom),
+    DESIGNS("Designs", Icons.Filled.Palette, Icons.Outlined.Palette),
     INVENTORY("Inventory", Icons.Filled.Inventory2, Icons.Outlined.Inventory2),
+    TASKS("Tasks", Icons.Filled.Timeline, Icons.Outlined.Timeline),
+    FOLDERS("Folders", Icons.Filled.FolderOpen, Icons.Outlined.FolderOpen),
+    ASSISTANT("Assistant", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
     SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
 }
 
 @Composable
 private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation.NavHostController) {
-    var selectedTab by rememberSaveable { mutableStateOf(Tab.ORDERS) }
+    val state by auth.state.collectAsState()
+    val me = (state as? AuthViewModel.State.SignedIn)?.me
+
+    // The persona picks the surface, the same field the partner-ui's
+    // buildCoreRoutes routes on: an "individual" (model, freelancer…) gets
+    // their assigned tasks and media folders instead of the commerce tabs.
+    val tabs = if (me?.workspaceType == "individual") {
+        listOf(Tab.TASKS, Tab.FOLDERS, Tab.ASSISTANT, Tab.SETTINGS)
+    } else {
+        listOf(Tab.ORDERS, Tab.DESIGNS, Tab.INVENTORY, Tab.ASSISTANT, Tab.SETTINGS)
+    }
+
+    var selectedTab by rememberSaveable {
+        mutableStateOf(if (me?.workspaceType == "individual") Tab.TASKS else Tab.ORDERS)
+    }
+    // A persona switch (sign out → sign in as someone else) recreates this
+    // scaffold, but stay defensive: the selection must be one of the tabs.
+    if (selectedTab !in tabs) selectedTab = tabs.first()
 
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                Tab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = tab == selectedTab,
-                        onClick = { selectedTab = tab },
-                        icon = {
-                            Icon(
-                                imageVector = if (tab == selectedTab) tab.filled else tab.outlined,
-                                contentDescription = tab.label,
-                            )
-                        },
-                        label = { Text(tab.label) },
-                    )
+            // Partner web's sidebar in a phone's shape: white bar, a top
+            // hairline, the selected tab in fg-base on a neutral tag fill.
+            androidx.compose.foundation.layout.Column {
+                JytDivider()
+                NavigationBar(
+                    containerColor = JytTheme.colors.bgBase,
+                    tonalElevation = 0.dp,
+                ) {
+                    tabs.forEach { tab ->
+                        NavigationBarItem(
+                            selected = tab == selectedTab,
+                            onClick = { selectedTab = tab },
+                            icon = {
+                                Icon(
+                                    imageVector = if (tab == selectedTab) tab.filled else tab.outlined,
+                                    contentDescription = tab.label,
+                                )
+                            },
+                            label = { Text(tab.label, style = JytText.compactXsmallPlus) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = JytTheme.colors.fgBase,
+                                selectedTextColor = JytTheme.colors.fgBase,
+                                indicatorColor = JytTheme.colors.tagNeutral.bg,
+                                unselectedIconColor = JytTheme.colors.fgMuted,
+                                unselectedTextColor = JytTheme.colors.fgMuted,
+                            ),
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
-        androidx.compose.foundation.layout.Box(modifier = Modifier.padding(padding)) {
+        // consumeWindowInsets: the bottom bar's height is already padded here,
+        // so a screen's imePadding (the assistant composer) only adds the rest.
+        androidx.compose.foundation.layout.Column(
+            modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+        ) {
+            // Partner web titles every page; these tabs had no heading of
+            // their own (Tasks, Folders and Settings draw theirs).
             when (selectedTab) {
+                Tab.ORDERS -> JytPageHeading("Design orders")
+                Tab.DESIGNS -> JytPageHeading("Designs")
+                Tab.INVENTORY -> JytPageHeading("Inventory orders")
+                else -> Unit
+            }
+            when (selectedTab) {
+                Tab.TASKS -> TasksScreen(
+                    onOpenTask = { id -> navController.navigate(Routes.task(id)) },
+                )
+                Tab.FOLDERS -> SharedFoldersScreen(
+                    onOpenFolder = { id -> navController.navigate(Routes.folder(id)) },
+                )
                 Tab.ORDERS -> OrdersScreen(
                     onOpenOrder = { id -> navController.navigate(Routes.order(id)) },
+                )
+                Tab.DESIGNS -> DesignsScreen(
+                    onOpenDesign = { id -> navController.navigate(Routes.design(id)) },
                 )
                 Tab.INVENTORY -> InventoryOrdersScreen(
                     onOpenOrder = { id -> navController.navigate(Routes.inventoryOrder(id)) },
                 )
+                Tab.ASSISTANT -> AssistantScreen()
                 Tab.SETTINGS -> SettingsScreen(
                     auth = auth,
                     onOpenIncoming = { navController.navigate(Routes.INCOMING) },
+                    onOpenPayments = { navController.navigate(Routes.payments()) },
                 )
             }
         }

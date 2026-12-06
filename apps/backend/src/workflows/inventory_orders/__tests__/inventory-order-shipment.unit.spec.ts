@@ -1,4 +1,6 @@
 import {
+  assertEwayBillForShipment,
+  scaleItemsToValue,
   buildInventoryOrderShipmentInput,
   DEFAULT_INVENTORY_SHIPMENT_WEIGHT_GRAMS,
   DEFAULT_SAMPLE_DECLARED_VALUE,
@@ -326,5 +328,66 @@ describe("readEnvDeclaredValue (SSM → workflow, #2009)", () => {
         readEnvDeclaredValue({ SAMPLE_SHIPMENT_DECLARED_VALUE: raw } as any)
       ).toBeUndefined()
     }
+  })
+})
+
+describe("declared value override + e-way bill gate", () => {
+  const big = {
+    ...baseOrder,
+    total_price: 60000,
+    orderlines: [
+      { id: "ol_1", quantity: 100, price: 400, material_name: "Silk" },
+      { id: "ol_2", quantity: 50, price: 400, material_name: "Wool" },
+    ],
+  } as any
+
+  it("an entered declared value replaces the total and re-prices items to match", () => {
+    const input = buildInventoryOrderShipmentInput(big, { declaredValue: 45000 })
+    expect(input.sub_total).toBe(45000)
+    const fromItems = input.items.reduce((s, i) => s + i.unit_price * i.quantity, 0)
+    expect(fromItems).toBe(45000)
+    expect(() => assertEwayBillForShipment(input)).not.toThrow()
+  })
+
+  it("above ₹50,000 with no e-way bill is refused, with both ways through", () => {
+    const input = buildInventoryOrderShipmentInput(big, {})
+    expect(() => assertEwayBillForShipment(input)).toThrow(/needs an e-way bill.*12-digit.*lower the declared value/s)
+  })
+
+  it("exactly ₹50,000 needs no e-way bill", () => {
+    const input = buildInventoryOrderShipmentInput(big, { declaredValue: 50000 })
+    expect(() => assertEwayBillForShipment(input)).not.toThrow()
+  })
+
+  it("a valid 12-digit number lets it through and travels on the input", () => {
+    const input = buildInventoryOrderShipmentInput(big, { ewayBill: "1234-5678-9012" })
+    expect(input.eway_bill).toBe("123456789012")
+    expect(() => assertEwayBillForShipment(input)).not.toThrow()
+  })
+
+  it("a malformed number is refused at any value", () => {
+    const input = buildInventoryOrderShipmentInput(baseOrder, { ewayBill: "12345" })
+    expect(() => assertEwayBillForShipment(input)).toThrow(/12 digits/)
+  })
+
+  it("item prices above the total still count (the larger of the two is declared)", () => {
+    const input = buildInventoryOrderShipmentInput({ ...big, total_price: 1000 }, {})
+    expect(() => assertEwayBillForShipment(input)).toThrow(/e-way bill/)
+  })
+
+  it("an international destination is not gated", () => {
+    const input = buildInventoryOrderShipmentInput(
+      { ...big, shipping_address: { ...baseOrder.shipping_address, country_code: "au" } },
+      {}
+    )
+    expect(() => assertEwayBillForShipment(input)).not.toThrow()
+  })
+
+  it("scaleItemsToValue shares the value per unit when lines have no price", () => {
+    const out = scaleItemsToValue(
+      [{ name: "a", quantity: 2, unit_price: 0 }, { name: "b", quantity: 2, unit_price: 0 }],
+      400
+    )
+    expect(out.map((i) => i.unit_price)).toEqual([100, 100])
   })
 })

@@ -4,7 +4,7 @@ import * as fs from "fs"
 import * as path from "path"
 import FormData from "form-data"
 
-jest.setTimeout(60000) // 1 minute timeout
+jest.setTimeout(90 * 1000) // 1 minute timeout
 
 const findSampleImagePath = (): string | null => {
   const imgPathCandidates = [

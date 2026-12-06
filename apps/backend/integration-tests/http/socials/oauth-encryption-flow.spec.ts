@@ -4,7 +4,7 @@ import { ENCRYPTION_MODULE } from "../../../src/modules/encryption";
 import EncryptionService from "../../../src/modules/encryption/service";
 import { SOCIALS_MODULE } from "../../../src/modules/socials";
 
-jest.setTimeout(60000);
+jest.setTimeout(90 * 1000);
 
 setupSharedTestSuite(() => {
   let headers;

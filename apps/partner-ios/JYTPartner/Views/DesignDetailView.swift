@@ -2,8 +2,9 @@ import SwiftUI
 import UIKit
 
 /// The design manager, mobile counterpart of the partner-ui design-detail
-/// screen: overview + brief, media, moodboard images, colors, sizes, and
-/// the matching production runs (with their completion state).
+/// screen: overview + brief, media, moodboard images (every board the
+/// partner can see, #2017), colors, sizes, materials, and the matching
+/// production runs (with their completion state).
 struct DesignDetailView: View {
   let designID: String
   /// Row from the list — shown instantly while the full record loads.
@@ -11,9 +12,15 @@ struct DesignDetailView: View {
 
   @State private var design: DesignDetail?
   @State private var runs: [ProductionRun] = []
+  /// The design's boards (#2017). nil when the call failed — the legacy
+  /// `design.moodboard` blob is the fallback then.
+  @State private var boards: MoodboardBoardsResponse?
   @State private var loading = true
   @State private var errorText: String?
   @State private var viewerImage: MediaImage?
+  @State private var showAddMaterial = false
+  /// The confirmation shown in Materials after a material was added.
+  @State private var materialNotice: String?
 
   /// An image the full-screen viewer is showing — either a remote URL or a
   /// base64 data URL (moodboard images are embedded in the scene).
@@ -38,6 +45,7 @@ struct DesignDetailView: View {
           moodboardSection(design)
           colorsSection(design)
           sizesSection(design)
+          materialsSection(design)
           productionRunsSection
         }
         .navigationTitle(design.name ?? "Design")
@@ -54,12 +62,30 @@ struct DesignDetailView: View {
     .sheet(item: $viewerImage) { image in
       MediaViewer(image: image)
     }
+    .sheet(isPresented: $showAddMaterial) {
+      AddMaterialSheet(targetName: "design") { body in
+        // Throws back into the sheet, which stays open on failure.
+        let reply = try await PartnerAPI.shared.addDesignMaterial(designId: designID, body: body)
+        let priced: Bool
+        if case .local(let material) = body.source { priced = material.price_per_unit != nil } else { priced = false }
+        materialNotice = AddMaterialSheet.confirmation(
+          created: reply?.material_created,
+          addedToDesign: reply?.added_to_design,
+          addedToRun: nil,
+          priced: priced
+        )
+        await load()
+      }
+    }
   }
 
   @MainActor
   private func load() async {
     loading = design == nil
     errorText = nil
+    // The boards load alongside the design; a failed boards call falls back
+    // to the legacy blob on the design (as on Android).
+    async let boardsCall = try? PartnerAPI.shared.designMoodboards(id: designID)
     do {
       design = try await PartnerAPI.shared.design(id: designID)
       loading = false
@@ -71,8 +97,10 @@ struct DesignDetailView: View {
         self.errorText = (error as? LocalizedError)?.errorDescription
           ?? "Couldn't load this design."
       }
+      _ = await boardsCall
       return
     }
+    boards = await boardsCall
     // The matching production runs — the single source of truth for the
     // partner status + completion shown above.
     if let runsPage = try? await PartnerAPI.shared.productionRuns(designId: designID) {
@@ -126,6 +154,9 @@ struct DesignDetailView: View {
       if let created = design.created_at {
         LabeledContent("Created", value: Self.date.string(from: created) ?? "—")
       }
+      if let description = design.description, !description.isEmpty {
+        Text(description).font(.footnote)
+      }
       if let notes = design.designer_notes, !notes.isEmpty {
         Text(notes).font(.footnote).foregroundStyle(.secondary)
       }
@@ -171,7 +202,7 @@ struct DesignDetailView: View {
   }
 
   private func moodboardSection(_ design: DesignDetail) -> some View {
-    let images = design.moodboard?.imageDataURLs ?? []
+    let images = MoodboardBoardsResponse.images(boards, legacy: design.moodboard)
     return Section("Moodboard") {
       if images.isEmpty {
         Text("No moodboard images yet.")
@@ -179,19 +210,27 @@ struct DesignDetailView: View {
       } else {
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(spacing: 8) {
-            ForEach(images, id: \.id) { item in
+            ForEach(Array(images.enumerated()), id: \.offset) { _, source in
               Button {
-                viewerImage = .data(item.data)
+                viewerImage = Self.isDataURL(source) ? .data(source) : .url(source)
               } label: {
-                if let ui = Self.uiImage(fromDataURL: item.data) {
-                  Image(uiImage: ui)
-                    .resizable()
-                    .scaledToFill()
+                if Self.isDataURL(source) {
+                  if let ui = Self.uiImage(fromDataURL: source) {
+                    Image(uiImage: ui)
+                      .resizable()
+                      .scaledToFill()
+                  } else {
+                    moodboardPlaceholder
+                  }
                 } else {
-                  ZStack {
-                    Color(.tertiarySystemFill)
-                    Image(systemName: "photo.on.rectangle")
-                      .foregroundStyle(.tertiary)
+                  // A board image can be a hosted file rather than embedded.
+                  AsyncImage(url: URL(string: source)) { phase in
+                    switch phase {
+                    case .success(let image):
+                      image.resizable().scaledToFill()
+                    default:
+                      moodboardPlaceholder
+                    }
                   }
                 }
               }
@@ -204,6 +243,14 @@ struct DesignDetailView: View {
         }
         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
       }
+    }
+  }
+
+  private var moodboardPlaceholder: some View {
+    ZStack {
+      Color(.tertiarySystemFill)
+      Image(systemName: "photo.on.rectangle")
+        .foregroundStyle(.tertiary)
     }
   }
 
@@ -256,6 +303,51 @@ struct DesignDetailView: View {
     }
   }
 
+  /// The design's bill of materials — the inventory items linked to it,
+  /// already on the design read. Hidden when none are linked, unless the
+  /// partner owns the design: then it shows with "Add material".
+  private func materialsSection(_ design: DesignDetail) -> some View {
+    let items = design.inventory_items ?? []
+    // `is_owner` = owner_partner_id is this partner (designs/[designId]/route.ts).
+    let isOwner = design.is_owner == true
+    return Group {
+      if !items.isEmpty || isOwner {
+        Section("Materials") {
+          if items.isEmpty {
+            Text("No materials yet.")
+              .font(.footnote).foregroundStyle(.tertiary)
+          }
+          ForEach(items) { item in
+            VStack(alignment: .leading, spacing: 2) {
+              Text(item.displayName).font(.body)
+              let detail = [item.sku, item.unit_of_measure]
+                .compactMap { $0 }
+                .filter { !$0.isEmpty }
+              if item.title != nil, !detail.isEmpty {
+                Text(detail.joined(separator: "  ·  "))
+                  .font(.caption)
+                  .foregroundStyle(.secondary)
+              }
+            }
+          }
+          if let materialNotice {
+            Label(materialNotice, systemImage: "checkmark.circle.fill")
+              .font(.footnote)
+              .foregroundStyle(.green)
+          }
+          if isOwner {
+            Button {
+              materialNotice = nil
+              showAddMaterial = true
+            } label: {
+              Label("Add material", systemImage: "plus.circle")
+            }
+          }
+        }
+      }
+    }
+  }
+
   private var productionRunsSection: some View {
     Section("Production runs") {
       if runs.isEmpty {
@@ -274,6 +366,10 @@ struct DesignDetailView: View {
   }
 
   // MARK: - Helpers
+
+  static func isDataURL(_ source: String) -> Bool {
+    source.hasPrefix("data:")
+  }
 
   static func uiImage(fromDataURL dataURL: String) -> UIImage? {
     guard let comma = dataURL.firstIndex(of: ",") else { return nil }

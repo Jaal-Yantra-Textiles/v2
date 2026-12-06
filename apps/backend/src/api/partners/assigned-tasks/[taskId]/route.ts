@@ -101,6 +101,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { getPartnerFromAuthContext } from "../../helpers";
 import { TASKS_MODULE } from "../../../../modules/tasks";
 import TaskService from "../../../../modules/tasks/service";
+import { withProductionRun } from "../../../../workflows/production-runs/lib/run-partner-tasks";
+import { fetchTaskWithPartners } from "../lib";
 
 /**
  * GET /partners/assigned-tasks/[taskId]
@@ -125,23 +127,13 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       });
     }
 
-    const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
+    const task = await fetchTaskWithPartners(req.scope, taskId);
 
-    const { data: taskData } = await query.index({
-      entity: "task",
-      fields: ["*", "partners.*"],
-      filters: {
-        id: taskId,
-      },
-    }, { locale: req.locale });
-
-    if (!taskData || taskData.length === 0) {
+    if (!task) {
       return res.status(404).json({
         error: "Task not found",
       });
     }
-
-    const task = taskData[0] as any;
 
     const isLinked =
       task.partners &&
@@ -174,8 +166,10 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 
     ;(retrievedTask as any).subtasks = subtasks;
 
+    const [withRun] = await withProductionRun(req.scope, [retrievedTask as any], { forPartner: true })
+
     return res.status(200).json({
-      task: retrievedTask,
+      task: withRun,
     });
   } catch (error) {
     console.error("Error fetching task:", error);

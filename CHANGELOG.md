@@ -1,3 +1,376 @@
+## [13.185.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.185.0...v13.185.1) (2026-11-01)
+
+
+### Bug Fixes
+
+* **storefront:** a completed cart reads as no cart ([#2489](https://github.com/Jaal-Yantra-Textiles/v2/issues/2489)) ([80a6275](https://github.com/Jaal-Yantra-Textiles/v2/commit/80a62755acf4f59d17fd8e2501f26d85797d9e1d)), closes [#149](https://github.com/Jaal-Yantra-Textiles/v2/issues/149)
+* **payouts:** partner screen stops re-offering billed units; ledger ignores cancelled payments; person MCP tools ([#2480](https://github.com/Jaal-Yantra-Textiles/v2/issues/2480)) ([#2491](https://github.com/Jaal-Yantra-Textiles/v2/issues/2491)) ([1d03dac](https://github.com/Jaal-Yantra-Textiles/v2/commit/1d03daca84a4680a89df12f1fcdba895d370c867)), closes [#2486](https://github.com/Jaal-Yantra-Textiles/v2/issues/2486)
+
+# [13.185.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.184.1...v13.185.0) (2026-10-31)
+
+
+### Features
+
+* **payouts:** "Who to pay" — every partner we owe, most first ([#2480](https://github.com/Jaal-Yantra-Textiles/v2/issues/2480) S1) ([#2486](https://github.com/Jaal-Yantra-Textiles/v2/issues/2486)) ([6682e8c](https://github.com/Jaal-Yantra-Textiles/v2/commit/6682e8c2add3c9c90360d41ec82e7883c3f0f24d))
+
+## [13.184.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.184.0...v13.184.1) (2026-10-31)
+
+
+### Bug Fixes
+
+* **storefront:** long variant names no longer overflow their buttons ([#2484](https://github.com/Jaal-Yantra-Textiles/v2/issues/2484)) ([a820406](https://github.com/Jaal-Yantra-Textiles/v2/commit/a820406e6ec375373079e08468b3eba7fc6e767c))
+* **admin:** the admin feed no longer lists partners' bell notifications ([#2485](https://github.com/Jaal-Yantra-Textiles/v2/issues/2485)) ([05d1f1d](https://github.com/Jaal-Yantra-Textiles/v2/commit/05d1f1ddfe19530cee493467633969201d6b97f3))
+
+# [13.184.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.183.0...v13.184.0) (2026-10-31)
+
+
+### Bug Fixes
+
+* **storefront:** broken product photos from a doubled Cloudflare image prefix ([#2481](https://github.com/Jaal-Yantra-Textiles/v2/issues/2481)) ([ad9606a](https://github.com/Jaal-Yantra-Textiles/v2/commit/ad9606a83fd19c9759c88637b60d06c881e0e406))
+* **cart-recovery:** patch the canvas copy of the classify node, the one that runs ([#2472](https://github.com/Jaal-Yantra-Textiles/v2/issues/2472)) ([8261048](https://github.com/Jaal-Yantra-Textiles/v2/commit/8261048872247b2e75f3aeb0d03494c82b771e53)), closes [#2185](https://github.com/Jaal-Yantra-Textiles/v2/issues/2185)
+
+
+### Features
+
+* **production-runs:** a full receipt releases the runs waiting on those goods ([#2474](https://github.com/Jaal-Yantra-Textiles/v2/issues/2474)) ([d0b3852](https://github.com/Jaal-Yantra-Textiles/v2/commit/d0b385233e1c5938fe26f478e1c529c61e8c87c8)), closes [#2115](https://github.com/Jaal-Yantra-Textiles/v2/issues/2115) [#2286](https://github.com/Jaal-Yantra-Textiles/v2/issues/2286)
+* **production-runs:** admins can correct a completed run's per-size/colour split ([#2482](https://github.com/Jaal-Yantra-Textiles/v2/issues/2482)) ([6704bf6](https://github.com/Jaal-Yantra-Textiles/v2/commit/6704bf6094382861caf375370dc86c9d1e0b765b))
+* **design-orders:** cancelled design orders locked everywhere, MCP cancel tools, buyer told on cancel/revoke ([#2475](https://github.com/Jaal-Yantra-Textiles/v2/issues/2475)) ([d335573](https://github.com/Jaal-Yantra-Textiles/v2/commit/d33557387e32a8f87722c022cd968de0725cd959))
+* **orders:** email the buyer an itemised invoice with the balance pay link ([#2483](https://github.com/Jaal-Yantra-Textiles/v2/issues/2483)) ([b1778ca](https://github.com/Jaal-Yantra-Textiles/v2/commit/b1778ca1c5a66dc7614fcad2fde0abe3a50f1888)), closes [#101](https://github.com/Jaal-Yantra-Textiles/v2/issues/101)
+* **designs:** no product for a partner's design while their store is off ([#2477](https://github.com/Jaal-Yantra-Textiles/v2/issues/2477)) ([#2478](https://github.com/Jaal-Yantra-Textiles/v2/issues/2478)) ([6f6e30a](https://github.com/Jaal-Yantra-Textiles/v2/commit/6f6e30a0629fcff1d1457a9d6ca50cff007ed829))
+* **product-spec:** priced spec choices — logo embroidery setup fee + per-piece ([#2456](https://github.com/Jaal-Yantra-Textiles/v2/issues/2456)) ([#2470](https://github.com/Jaal-Yantra-Textiles/v2/issues/2470)) ([c7a5599](https://github.com/Jaal-Yantra-Textiles/v2/commit/c7a559977317a7aa8c3bd83c502e5855043a7114))
+* **designs:** re-point a design at an existing product ([#2477](https://github.com/Jaal-Yantra-Textiles/v2/issues/2477) part 2) ([#2479](https://github.com/Jaal-Yantra-Textiles/v2/issues/2479)) ([5e1f466](https://github.com/Jaal-Yantra-Textiles/v2/commit/5e1f466c4dd9f8c31643d54a96a3f1fd5472ce70))
+* **designs:** welcome letter when a customer is associated with a design ([#2471](https://github.com/Jaal-Yantra-Textiles/v2/issues/2471)) ([9ca3975](https://github.com/Jaal-Yantra-Textiles/v2/commit/9ca3975c9cd6b601b2a222d472ff4d8afc763d86))
+
+# [13.183.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.182.0...v13.183.0) (2026-10-28)
+
+
+### Bug Fixes
+
+* **design-orders:** add-missing-design-order-tax can re-state a line's quantity ([#2469](https://github.com/Jaal-Yantra-Textiles/v2/issues/2469)) ([8612308](https://github.com/Jaal-Yantra-Textiles/v2/commit/8612308106a4bc7c740d43a83471cdf67a0622dc)), closes [#148](https://github.com/Jaal-Yantra-Textiles/v2/issues/148) [#1937](https://github.com/Jaal-Yantra-Textiles/v2/issues/1937)
+* **design-orders:** GST on pickup design orders + approval email to the order desk ([#2467](https://github.com/Jaal-Yantra-Textiles/v2/issues/2467)) ([7d0b6e6](https://github.com/Jaal-Yantra-Textiles/v2/commit/7d0b6e602166500d748ff23d75f48147d1063758)), closes [#148](https://github.com/Jaal-Yantra-Textiles/v2/issues/148)
+
+
+### Features
+
+* **deposits:** fixed-amount design-order deposit + repair a placed order's missing GST ([#2468](https://github.com/Jaal-Yantra-Textiles/v2/issues/2468)) ([3fd2bb7](https://github.com/Jaal-Yantra-Textiles/v2/commit/3fd2bb7b38d2e8939a0c4ee3fc846d171679680c)), closes [#148](https://github.com/Jaal-Yantra-Textiles/v2/issues/148) [#2467](https://github.com/Jaal-Yantra-Textiles/v2/issues/2467)
+
+# [13.182.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.181.0...v13.182.0) (2026-10-27)
+
+
+### Bug Fixes
+
+* **deposits:** a design-order deposit is the % of the total at checkout, not when it was set ([#2465](https://github.com/Jaal-Yantra-Textiles/v2/issues/2465)) ([5bfee44](https://github.com/Jaal-Yantra-Textiles/v2/commit/5bfee443ce394f8e5b6d7f33f6355a7afdefb48a)), closes [#2462](https://github.com/Jaal-Yantra-Textiles/v2/issues/2462)
+
+
+### Features
+
+* **orders:** customer approves or rejects finished goods from an email link ([#2463](https://github.com/Jaal-Yantra-Textiles/v2/issues/2463)) ([#2464](https://github.com/Jaal-Yantra-Textiles/v2/issues/2464)) ([39e1ec5](https://github.com/Jaal-Yantra-Textiles/v2/commit/39e1ec55fdceca90d0316591398d503a8c8ce80d))
+* **design-orders:** take a deposit on a design order through its own checkout link ([#2462](https://github.com/Jaal-Yantra-Textiles/v2/issues/2462)) ([73e172d](https://github.com/Jaal-Yantra-Textiles/v2/commit/73e172d7747e98523efe3315ec3926ab5a3f6eb1))
+
+# [13.181.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.180.0...v13.181.0) (2026-10-27)
+
+
+### Bug Fixes
+
+* **admin:** design orders list shows cancelled quotes as Cancelled ([#2460](https://github.com/Jaal-Yantra-Textiles/v2/issues/2460)) ([bc8c629](https://github.com/Jaal-Yantra-Textiles/v2/commit/bc8c629bd8f29de37a51d8c59439deba96efa6cd))
+* **admin:** marking a partner task completed stamps completed_at ([#2461](https://github.com/Jaal-Yantra-Textiles/v2/issues/2461)) ([716636e](https://github.com/Jaal-Yantra-Textiles/v2/commit/716636e5a168ea17676a114c9694e63f5230ac4c))
+
+
+### Features
+
+* **ops:** data plumbing job to correct a placed order's shipping country ([#2458](https://github.com/Jaal-Yantra-Textiles/v2/issues/2458)) ([d48ee31](https://github.com/Jaal-Yantra-Textiles/v2/commit/d48ee318c096ae092584eb2ae0e4e017814c7acd)), closes [#123](https://github.com/Jaal-Yantra-Textiles/v2/issues/123)
+
+# [13.180.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.179.1...v13.180.0) (2026-10-26)
+
+
+### Bug Fixes
+
+* **admin:** inventory order lines show the item's current name, not the name it had when ordered ([#2454](https://github.com/Jaal-Yantra-Textiles/v2/issues/2454)) ([dba1f29](https://github.com/Jaal-Yantra-Textiles/v2/commit/dba1f2995d7e20695ceef55b2c1a450d4018b21d))
+
+
+### Features
+
+* **partner-tasks:** a partner task can be done for a production run, without becoming a run step ([#2451](https://github.com/Jaal-Yantra-Textiles/v2/issues/2451)) ([#2452](https://github.com/Jaal-Yantra-Textiles/v2/issues/2452)) ([22dc3cd](https://github.com/Jaal-Yantra-Textiles/v2/commit/22dc3cdb51ff3278adb57621e1b7eb6d2ea44ab4))
+
+## [13.179.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.179.0...v13.179.1) (2026-10-22)
+
+
+### Bug Fixes
+
+* **storefront:** impact per piece counts the same pieces once when each stage is its own batch ([#2450](https://github.com/Jaal-Yantra-Textiles/v2/issues/2450)) ([804b491](https://github.com/Jaal-Yantra-Textiles/v2/commit/804b49109c63901ce7aa2407f3245730cfdb6e2a))
+
+# [13.179.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.178.1...v13.179.0) (2026-10-22)
+
+
+### Bug Fixes
+
+* **production-runs:** an intermediate stage completes without minting a product or banking stock ([#2438](https://github.com/Jaal-Yantra-Textiles/v2/issues/2438)) ([b42fd9e](https://github.com/Jaal-Yantra-Textiles/v2/commit/b42fd9e74b77202d456aa53a1c0f393f8906ad1a))
+* **storefront:** product-page story names each fabric's supplier, refreshes, and stops flagging an empty email ([#2442](https://github.com/Jaal-Yantra-Textiles/v2/issues/2442)) ([#2443](https://github.com/Jaal-Yantra-Textiles/v2/issues/2443)) ([d9fbd0d](https://github.com/Jaal-Yantra-Textiles/v2/commit/d9fbd0d02ba9208abf2f134314e7250eb12be307)), closes [#2437](https://github.com/Jaal-Yantra-Textiles/v2/issues/2437)
+* **partner-ui:** run completion is three steps on a phone and no longer bleeds off the screen ([#2440](https://github.com/Jaal-Yantra-Textiles/v2/issues/2440)) ([#2441](https://github.com/Jaal-Yantra-Textiles/v2/issues/2441)) ([3d24aba](https://github.com/Jaal-Yantra-Textiles/v2/commit/3d24aba729ee05046eddbee5f048a106e399ecd0))
+
+
+### Features
+
+* **storefront:** opt-in public page per partner — what they make, pieces made, team roles, measured energy ([#2444](https://github.com/Jaal-Yantra-Textiles/v2/issues/2444)) ([#2445](https://github.com/Jaal-Yantra-Textiles/v2/issues/2445)) ([b264ca2](https://github.com/Jaal-Yantra-Textiles/v2/commit/b264ca20c0e92559af1650707299c0cee875d6c6)), closes [#697](https://github.com/Jaal-Yantra-Textiles/v2/issues/697)
+* **storefront:** product page shows each piece's measured energy, water and gas ([#2448](https://github.com/Jaal-Yantra-Textiles/v2/issues/2448)) ([d4fde05](https://github.com/Jaal-Yantra-Textiles/v2/commit/d4fde05333c988537f63b0045a4acac325615afc)), closes [#2437](https://github.com/Jaal-Yantra-Textiles/v2/issues/2437)
+* **storefront:** production-story teaser on the product page; full story by email ([#2437](https://github.com/Jaal-Yantra-Textiles/v2/issues/2437)) ([3692e01](https://github.com/Jaal-Yantra-Textiles/v2/commit/3692e016c533fb970880e72dd290062614059a51))
+
+## [13.178.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.178.0...v13.178.1) (2026-10-19)
+
+
+### Bug Fixes
+
+* **payouts:** a priced run whose payout draft is refused raises an admin alert ([#2433](https://github.com/Jaal-Yantra-Textiles/v2/issues/2433)) ([#2434](https://github.com/Jaal-Yantra-Textiles/v2/issues/2434)) ([28c9b8b](https://github.com/Jaal-Yantra-Textiles/v2/commit/28c9b8bff279aa7bbb23529fefe06329fd9bd831)), closes [#2202](https://github.com/Jaal-Yantra-Textiles/v2/issues/2202)
+* **investors:** reset link goes to the investor app; investor preflights stop failing on a newline in PARTNER_CORS ([#2435](https://github.com/Jaal-Yantra-Textiles/v2/issues/2435)) ([db51e29](https://github.com/Jaal-Yantra-Textiles/v2/commit/db51e2911f7a384b0ca9a3625292a1f1cbd1843e))
+
+# [13.178.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.177.1...v13.178.0) (2026-10-18)
+
+
+### Bug Fixes
+
+* **work-orders:** a new batch gets its own work order, joining is opt-in ([#2401](https://github.com/Jaal-Yantra-Textiles/v2/issues/2401)) ([#2427](https://github.com/Jaal-Yantra-Textiles/v2/issues/2427)) ([16b2c1d](https://github.com/Jaal-Yantra-Textiles/v2/commit/16b2c1d19f9b7977fed9bd2e84b52cbe76e07826)), closes [#132](https://github.com/Jaal-Yantra-Textiles/v2/issues/132) [#128](https://github.com/Jaal-Yantra-Textiles/v2/issues/128) [#128](https://github.com/Jaal-Yantra-Textiles/v2/issues/128) [#2425](https://github.com/Jaal-Yantra-Textiles/v2/issues/2425) [#2425](https://github.com/Jaal-Yantra-Textiles/v2/issues/2425)
+* **partners:** hide a re-dispatched run's cancelled steps; complete form offers only the run's allotted materials ([#2429](https://github.com/Jaal-Yantra-Textiles/v2/issues/2429)) ([3f073d8](https://github.com/Jaal-Yantra-Textiles/v2/commit/3f073d8301a4b020704d3445502cdb078d540646))
+* **dtdc:** keep the shipment description under DTDC's 250-character limit ([#2421](https://github.com/Jaal-Yantra-Textiles/v2/issues/2421)) ([be0ad33](https://github.com/Jaal-Yantra-Textiles/v2/commit/be0ad33e705e71b2c3df70cd81cc6d4aec9758a7)), closes [#2420](https://github.com/Jaal-Yantra-Textiles/v2/issues/2420)
+* **dtdc-plugin:** name the pickup hub, book one box, cap the description (0.3.1) ([#2423](https://github.com/Jaal-Yantra-Textiles/v2/issues/2423)) ([24a6a50](https://github.com/Jaal-Yantra-Textiles/v2/commit/24a6a50fc8fa1b3b7f67bae038293ec1e44f345b)), closes [#2421](https://github.com/Jaal-Yantra-Textiles/v2/issues/2421)
+* **partners:** payment-collection routes check the partner owns the order ([#2428](https://github.com/Jaal-Yantra-Textiles/v2/issues/2428)) ([463bc4b](https://github.com/Jaal-Yantra-Textiles/v2/commit/463bc4b0c49ceedc1d0de71b391f4a203679df9c))
+* **dtdc:** run plugin 0.3.0 in prod so a chosen service type reaches DTDC ([#2420](https://github.com/Jaal-Yantra-Textiles/v2/issues/2420)) ([3ad78a5](https://github.com/Jaal-Yantra-Textiles/v2/commit/3ad78a5d196a02ed2fc3257b797a1a732b5c7d8e)), closes [#1835](https://github.com/Jaal-Yantra-Textiles/v2/issues/1835)
+* **dtdc:** run plugin 0.3.1 in prod (pickup hub, one box) ([#2424](https://github.com/Jaal-Yantra-Textiles/v2/issues/2424)) ([a7f1247](https://github.com/Jaal-Yantra-Textiles/v2/commit/a7f1247fcf1b67571d249ebff4a53ec757390a6e)), closes [#2423](https://github.com/Jaal-Yantra-Textiles/v2/issues/2423)
+
+
+### Features
+
+* **inventory-orders:** attach a waybill booked outside the system ([#2425](https://github.com/Jaal-Yantra-Textiles/v2/issues/2425)) ([362fcf2](https://github.com/Jaal-Yantra-Textiles/v2/commit/362fcf2ef0b67ac7fb9a75b685d3ac052cce3cdb))
+* **partners:** hide cancelled runs, designs and work orders unless the partner asks ([#2430](https://github.com/Jaal-Yantra-Textiles/v2/issues/2430)) ([b62ba2e](https://github.com/Jaal-Yantra-Textiles/v2/commit/b62ba2e5e14231b170bfe8505b80872c489d4839))
+
+## [13.177.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.177.0...v13.177.1) (2026-10-13)
+
+
+### Bug Fixes
+
+* **inventory-orders:** send the ship-from address on inventory shipments ([#2419](https://github.com/Jaal-Yantra-Textiles/v2/issues/2419)) ([12c1d67](https://github.com/Jaal-Yantra-Textiles/v2/commit/12c1d6796ea3e492acb2fd2aa2412d7ae6e2e9d5))
+
+# [13.177.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.176.0...v13.177.0) (2026-10-13)
+
+
+### Bug Fixes
+
+* **tax:** 5% at exactly ₹2,500 and for fabric; add set_stock_location_sales_channels ([#2399](https://github.com/Jaal-Yantra-Textiles/v2/issues/2399)) ([bee88ff](https://github.com/Jaal-Yantra-Textiles/v2/commit/bee88ff815535e597fd26c6d793ed5018fc820af))
+* **partners:** admin sets a storefront's theme; update_partner forwards country/currency ([#2396](https://github.com/Jaal-Yantra-Textiles/v2/issues/2396)) ([35e7112](https://github.com/Jaal-Yantra-Textiles/v2/commit/35e711235921713835704b3c8ac5ad2df8b540bf)), closes [#2061](https://github.com/Jaal-Yantra-Textiles/v2/issues/2061) [#2061](https://github.com/Jaal-Yantra-Textiles/v2/issues/2061)
+* **consumption:** committed material comes off our stock automatically ([#2406](https://github.com/Jaal-Yantra-Textiles/v2/issues/2406)) ([#2407](https://github.com/Jaal-Yantra-Textiles/v2/issues/2407)) ([25ab173](https://github.com/Jaal-Yantra-Textiles/v2/commit/25ab173629663666b29f64f7af61ace45fd821f7))
+* **partner-android:** complete-run form scrolls and keeps the keyboard off the material boxes ([#2416](https://github.com/Jaal-Yantra-Textiles/v2/issues/2416)) ([d275020](https://github.com/Jaal-Yantra-Textiles/v2/commit/d275020556f4a0cc54fc97ed5375ce858798b8f4))
+* **storefront:** publish the Vercel TXT with platform Cloudflare creds, never overwrite a sibling; verify-domain + hourly job ([#2395](https://github.com/Jaal-Yantra-Textiles/v2/issues/2395)) ([46a1f36](https://github.com/Jaal-Yantra-Textiles/v2/commit/46a1f36339f2ab491f1dab96e1eca1ecfe6998e2))
+* **production-runs:** run completion no longer duplicates variants or consumption logs, and moves stock ([#2401](https://github.com/Jaal-Yantra-Textiles/v2/issues/2401) follow-up) ([#2417](https://github.com/Jaal-Yantra-Textiles/v2/issues/2417)) ([57955ef](https://github.com/Jaal-Yantra-Textiles/v2/commit/57955ef1c4097e9f3d5c137d2287ec1a6af113e7)), closes [#1857](https://github.com/Jaal-Yantra-Textiles/v2/issues/1857)
+* **consumption:** the "material stock" run note was never written ([#2406](https://github.com/Jaal-Yantra-Textiles/v2/issues/2406)) ([#2408](https://github.com/Jaal-Yantra-Textiles/v2/issues/2408)) ([7630967](https://github.com/Jaal-Yantra-Textiles/v2/commit/7630967dc23d3e4ac39da26840333332fe3208df))
+* **production-runs:** the reminder-cap retry no longer says "re-sent" ([#2390](https://github.com/Jaal-Yantra-Textiles/v2/issues/2390)) ([b0b9930](https://github.com/Jaal-Yantra-Textiles/v2/commit/b0b9930de8efed3a0a88e4ca5d94fc6428427a07))
+
+
+### Features
+
+* **production-runs:** an offline sale moves stock ([#2401](https://github.com/Jaal-Yantra-Textiles/v2/issues/2401)) ([#2412](https://github.com/Jaal-Yantra-Textiles/v2/issues/2412)) ([b8b5c5f](https://github.com/Jaal-Yantra-Textiles/v2/commit/b8b5c5f86a363c4bccbea87e0f2140e0186ddd9b))
+* **quotes:** balance released on sample approval; INR balance over PayU ([#2393](https://github.com/Jaal-Yantra-Textiles/v2/issues/2393)) ([867dc48](https://github.com/Jaal-Yantra-Textiles/v2/commit/867dc486e917b0aeb5f1e88910b15e269cc5c7a6)), closes [#1451](https://github.com/Jaal-Yantra-Textiles/v2/issues/1451)
+* **inventory-orders:** cancel a supplier shipment's AWB from admin and MCP ([#2392](https://github.com/Jaal-Yantra-Textiles/v2/issues/2392)) ([9367400](https://github.com/Jaal-Yantra-Textiles/v2/commit/9367400c55b40b7da34831065a08af1fa8727c3f))
+* **partner-android:** Designs tab ([#2402](https://github.com/Jaal-Yantra-Textiles/v2/issues/2402)) ([#2414](https://github.com/Jaal-Yantra-Textiles/v2/issues/2414)) ([ef4c91c](https://github.com/Jaal-Yantra-Textiles/v2/commit/ef4c91cab248b7c090d23d199ce192a21480f6dc))
+* **partner-ios:** Designs tab + multi-board moodboards ([#2402](https://github.com/Jaal-Yantra-Textiles/v2/issues/2402)) ([#2413](https://github.com/Jaal-Yantra-Textiles/v2/issues/2413)) ([264c15f](https://github.com/Jaal-Yantra-Textiles/v2/commit/264c15fc6a51471a042015a8331c2ecabeb52acb)), closes [#2017](https://github.com/Jaal-Yantra-Textiles/v2/issues/2017) [#2409](https://github.com/Jaal-Yantra-Textiles/v2/issues/2409)
+* **production-runs:** profit share on partner runs made with our material ([#2322](https://github.com/Jaal-Yantra-Textiles/v2/issues/2322)) ([#2400](https://github.com/Jaal-Yantra-Textiles/v2/issues/2400)) ([4eb1efe](https://github.com/Jaal-Yantra-Textiles/v2/commit/4eb1efe66e2688fc61530a3d3d3a89a1ca1c5960))
+* **ios:** profit share sheet on the run ([#2401](https://github.com/Jaal-Yantra-Textiles/v2/issues/2401)) ([#2409](https://github.com/Jaal-Yantra-Textiles/v2/issues/2409)) ([1114549](https://github.com/Jaal-Yantra-Textiles/v2/commit/1114549ca7e7478dd276a0dbd8b5734f03d58094)), closes [#2322](https://github.com/Jaal-Yantra-Textiles/v2/issues/2322)
+* **android:** profit share sheet on the run ([#2401](https://github.com/Jaal-Yantra-Textiles/v2/issues/2401)) ([#2410](https://github.com/Jaal-Yantra-Textiles/v2/issues/2410)) ([1182928](https://github.com/Jaal-Yantra-Textiles/v2/commit/1182928e54379602412d6605514f1b04e284e65a))
+* **partner-ui:** profit share sheet on the run ([#2401](https://github.com/Jaal-Yantra-Textiles/v2/issues/2401)) ([#2411](https://github.com/Jaal-Yantra-Textiles/v2/issues/2411)) ([6544daa](https://github.com/Jaal-Yantra-Textiles/v2/commit/6544daac3009d13b730b958a6898b9d51ae1991b))
+* **quotes:** sample approval and "balance due" in the admin and partner UIs ([#2394](https://github.com/Jaal-Yantra-Textiles/v2/issues/2394)) ([c6104a3](https://github.com/Jaal-Yantra-Textiles/v2/commit/c6104a3a345ba8327f85460f0cd50150bd59aa76))
+* **mcp:** set_sales_channel_products — sell one product on a second store ([#2397](https://github.com/Jaal-Yantra-Textiles/v2/issues/2397)) ([ed956e8](https://github.com/Jaal-Yantra-Textiles/v2/commit/ed956e81d6c12b9a1cfd71a008200841fadbbdb2))
+* **mcp:** update_product can replace a product's images ([#2398](https://github.com/Jaal-Yantra-Textiles/v2/issues/2398)) ([96510af](https://github.com/Jaal-Yantra-Textiles/v2/commit/96510af71a28fd4722b46470e09824a44de0fe76))
+
+# [13.176.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.175.0...v13.176.0) (2026-10-08)
+
+
+### Features
+
+* **inbound-email:** a supplier's order update is logged on the inventory order ([#2389](https://github.com/Jaal-Yantra-Textiles/v2/issues/2389)) ([99c6769](https://github.com/Jaal-Yantra-Textiles/v2/commit/99c6769b8e3150eecb2305230ef87c5ecb9559f2))
+* **partners:** create a partner with no login — no admin, no email ([#2386](https://github.com/Jaal-Yantra-Textiles/v2/issues/2386)) ([#2387](https://github.com/Jaal-Yantra-Textiles/v2/issues/2387)) ([2ee2c20](https://github.com/Jaal-Yantra-Textiles/v2/commit/2ee2c2086b719af2640f7be41272cabd231eb0dd))
+
+# [13.175.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.174.1...v13.175.0) (2026-10-08)
+
+
+### Bug Fixes
+
+* **inventory-orders:** a dispatch must not land in partner_delivered_lines ([#2289](https://github.com/Jaal-Yantra-Textiles/v2/issues/2289) S1 hotfix) ([#2370](https://github.com/Jaal-Yantra-Textiles/v2/issues/2370)) ([6419e64](https://github.com/Jaal-Yantra-Textiles/v2/commit/6419e647af28712f0b0804a2290426951da8cde1)), closes [#2369](https://github.com/Jaal-Yantra-Textiles/v2/issues/2369) [#2369](https://github.com/Jaal-Yantra-Textiles/v2/issues/2369)
+* **assistant:** keep the chat stream alive past the load balancer's 60 s idle cut ([#2385](https://github.com/Jaal-Yantra-Textiles/v2/issues/2385)) ([f0582b1](https://github.com/Jaal-Yantra-Textiles/v2/commit/f0582b102f1674d42e7946fa2cacf8998888e0f5))
+
+
+### Features
+
+* **persons:** a Newsletter switch on the person page ([#2381](https://github.com/Jaal-Yantra-Textiles/v2/issues/2381)) ([f03d756](https://github.com/Jaal-Yantra-Textiles/v2/commit/f03d7560ad3fea011919ac36418395beabc0f804))
+* **inventory-orders:** a supplier's Complete records a dispatch; only the receiver's count posts stock ([#2289](https://github.com/Jaal-Yantra-Textiles/v2/issues/2289) S1) ([#2369](https://github.com/Jaal-Yantra-Textiles/v2/issues/2369)) ([209cbf2](https://github.com/Jaal-Yantra-Textiles/v2/commit/209cbf2ed868976f1eea2f8bee2f8c94ac6a7cab))
+* **blog:** a test send can go to a real reader by hand (person_id) ([#2382](https://github.com/Jaal-Yantra-Textiles/v2/issues/2382)) ([29aebff](https://github.com/Jaal-Yantra-Textiles/v2/commit/29aebffe3de08597e42b128dc0d8692f49f2ac61))
+* **inbox:** admin Inbox — folders, list, reading pane, hand an email to the assistant ([#2377](https://github.com/Jaal-Yantra-Textiles/v2/issues/2377) S2) ([#2380](https://github.com/Jaal-Yantra-Textiles/v2/issues/2380)) ([276e8fd](https://github.com/Jaal-Yantra-Textiles/v2/commit/276e8fd665eb5fa5c726ef6cadc8c0fe048b7b26))
+* **production-runs:** pause the daily partner reminders on one run ([#2384](https://github.com/Jaal-Yantra-Textiles/v2/issues/2384)) ([352c38d](https://github.com/Jaal-Yantra-Textiles/v2/commit/352c38d0d6178744741e500b11ccf8288e525cf5))
+* **inbox:** poll every IMAP mailbox every 5 minutes; drop the listener that never ran ([#2377](https://github.com/Jaal-Yantra-Textiles/v2/issues/2377) S1) ([#2378](https://github.com/Jaal-Yantra-Textiles/v2/issues/2378)) ([6cd6d43](https://github.com/Jaal-Yantra-Textiles/v2/commit/6cd6d43e2062b3a872b1fd4b5e97724a37c97aa4))
+* **inventory-orders:** record short deliveries; admin task; supplier sees the short count ([#2289](https://github.com/Jaal-Yantra-Textiles/v2/issues/2289) S3) ([#2372](https://github.com/Jaal-Yantra-Textiles/v2/issues/2372)) ([aedcc30](https://github.com/Jaal-Yantra-Textiles/v2/commit/aedcc3000a2b06aef10dfc3d8bea0ead96835791))
+* **inventory-orders:** remind a receiving partner to count a delivery after 3 days ([#2289](https://github.com/Jaal-Yantra-Textiles/v2/issues/2289) S4) ([#2373](https://github.com/Jaal-Yantra-Textiles/v2/issues/2373)) ([b6842b6](https://github.com/Jaal-Yantra-Textiles/v2/commit/b6842b687a7cd7d24a0197b2144173ee3945715e))
+* **inbox:** the assistant reads an email and records the inventory order it became ([#2377](https://github.com/Jaal-Yantra-Textiles/v2/issues/2377) S3) ([#2379](https://github.com/Jaal-Yantra-Textiles/v2/issues/2379)) ([889b8d4](https://github.com/Jaal-Yantra-Textiles/v2/commit/889b8d40f0f2b125181032948bf82e064fad5464))
+* **partner-android:** zoomable full-screen photos; upload from the camera ([#2376](https://github.com/Jaal-Yantra-Textiles/v2/issues/2376)) ([ba5da8f](https://github.com/Jaal-Yantra-Textiles/v2/commit/ba5da8fa897e67d3c5134f9c0da370152bfb5826))
+
+## [13.174.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.174.0...v13.174.1) (2026-10-08)
+
+
+### Bug Fixes
+
+* **partner-ui:** Paid payouts show under Payments received ([#2367](https://github.com/Jaal-Yantra-Textiles/v2/issues/2367)) ([60dd72c](https://github.com/Jaal-Yantra-Textiles/v2/commit/60dd72c451b61b4eda494d2c1a682b9b36708e42)), closes [#1636](https://github.com/Jaal-Yantra-Textiles/v2/issues/1636) [#2366](https://github.com/Jaal-Yantra-Textiles/v2/issues/2366)
+* **kit:** untag every suppressed address on the tag, not just this audience's ([#2368](https://github.com/Jaal-Yantra-Textiles/v2/issues/2368)) ([dd61772](https://github.com/Jaal-Yantra-Textiles/v2/commit/dd617726c6880686f752740622933d4d08f75aa8))
+
+# [13.174.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.173.0...v13.174.0) (2026-10-07)
+
+
+### Bug Fixes
+
+* **produce:** dispatch with templates no longer mints per-run orders before collation ([#2365](https://github.com/Jaal-Yantra-Textiles/v2/issues/2365)) ([07a5a2f](https://github.com/Jaal-Yantra-Textiles/v2/commit/07a5a2fc190d4a20a4c1da8f5771f2380280a2f7)), closes [#2313](https://github.com/Jaal-Yantra-Textiles/v2/issues/2313) [#2306](https://github.com/Jaal-Yantra-Textiles/v2/issues/2306) [pre-#2313](https://github.com/pre-/issues/2313)
+
+
+### Features
+
+* **partner-android:** moodboards from board rows + Play Store release pipeline ([#2356](https://github.com/Jaal-Yantra-Textiles/v2/issues/2356)) ([cf1d6cb](https://github.com/Jaal-Yantra-Textiles/v2/commit/cf1d6cb9968c9257461dabc82abdabd7ea2bb09a)), closes [#2017](https://github.com/Jaal-Yantra-Textiles/v2/issues/2017)
+* **partner-ui:** multi-design orders — at-a-glance panel, all-designs actions, payment after completion ([#2363](https://github.com/Jaal-Yantra-Textiles/v2/issues/2363)) ([bd83c15](https://github.com/Jaal-Yantra-Textiles/v2/commit/bd83c15be9dd38e6ce172d9cf2ba31b30be07c41))
+* **partner-android:** multi-design orders, payments, loading states, B&W ([#2357](https://github.com/Jaal-Yantra-Textiles/v2/issues/2357)) ([#2362](https://github.com/Jaal-Yantra-Textiles/v2/issues/2362)) ([f48ce80](https://github.com/Jaal-Yantra-Textiles/v2/commit/f48ce80e855bad21210b60601223085cfec81448))
+* **partner-android:** readable notes, order filters + ongoing cards, B&W theme, keyboard-safe login ([#2357](https://github.com/Jaal-Yantra-Textiles/v2/issues/2357)) ([#2361](https://github.com/Jaal-Yantra-Textiles/v2/issues/2361)) ([bf6b356](https://github.com/Jaal-Yantra-Textiles/v2/commit/bf6b3569fa4f2410f1c49fca4d040a6ab68574c3))
+
+# [13.173.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.172.0...v13.173.0) (2026-10-06)
+
+
+### Bug Fixes
+
+* **whatsapp:** one WhatsApp number belongs to one partner ([#2350](https://github.com/Jaal-Yantra-Textiles/v2/issues/2350)) ([#2353](https://github.com/Jaal-Yantra-Textiles/v2/issues/2353)) ([d31b92b](https://github.com/Jaal-Yantra-Textiles/v2/commit/d31b92b261581ca3e69a91fe545023b102966bd9))
+
+
+### Features
+
+* **blog-email:** product cards + frame-matched templates in the Email tab ([#2349](https://github.com/Jaal-Yantra-Textiles/v2/issues/2349) S4) ([#2355](https://github.com/Jaal-Yantra-Textiles/v2/issues/2355)) ([8ef60aa](https://github.com/Jaal-Yantra-Textiles/v2/commit/8ef60aa9267ed57b0500dd4fd1f828f0d4fa65e0))
+
+# [13.172.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.171.0...v13.172.0) (2026-10-06)
+
+
+### Bug Fixes
+
+* **storefront:** default website pages speak as the partner's store ([#2346](https://github.com/Jaal-Yantra-Textiles/v2/issues/2346)) ([a93b05e](https://github.com/Jaal-Yantra-Textiles/v2/commit/a93b05e9cfc056fff2b3d592f8c87e499910ac5f))
+* **inventory-orders:** when the 23-day wait runs out, keep the partner and tell a person ([#2347](https://github.com/Jaal-Yantra-Textiles/v2/issues/2347)) ([a367e39](https://github.com/Jaal-Yantra-Textiles/v2/commit/a367e39f155c6b924dace3ec11f72263ae52999e))
+
+
+### Features
+
+* **production-runs:** a run can wait on another run after approval, across parents ([#2306](https://github.com/Jaal-Yantra-Textiles/v2/issues/2306)) ([#2343](https://github.com/Jaal-Yantra-Textiles/v2/issues/2343)) ([ab34ac2](https://github.com/Jaal-Yantra-Textiles/v2/commit/ab34ac29c2f7e122931cef83402ab764fdfc6e66))
+* **blog-email:** Email tab with the React Email editor + starter templates ([#2349](https://github.com/Jaal-Yantra-Textiles/v2/issues/2349)) ([#2351](https://github.com/Jaal-Yantra-Textiles/v2/issues/2351)) ([3702fbb](https://github.com/Jaal-Yantra-Textiles/v2/commit/3702fbb3d2d175c751f50d486b1c403317eb2e26)), closes [#33348](https://github.com/Jaal-Yantra-Textiles/v2/issues/33348)
+
+# [13.171.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.170.0...v13.171.0) (2026-10-05)
+
+
+### Bug Fixes
+
+* **partner-ui:** inventory kits land on the right variant and can be edited ([#2339](https://github.com/Jaal-Yantra-Textiles/v2/issues/2339)) ([643fdf1](https://github.com/Jaal-Yantra-Textiles/v2/commit/643fdf1354d2ab0a24b3d2d1128e03768592635b))
+
+
+### Features
+
+* **mcp:** book inventory-order couriers; keep group_id on new raw materials ([#2338](https://github.com/Jaal-Yantra-Textiles/v2/issues/2338)) ([042135d](https://github.com/Jaal-Yantra-Textiles/v2/commit/042135ddd74bc8e475b5c1777b3e14090d70584b)), closes [#817](https://github.com/Jaal-Yantra-Textiles/v2/issues/817)
+
+# [13.170.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.169.0...v13.170.0) (2026-10-05)
+
+
+### Bug Fixes
+
+* **production-runs:** admin complete works on a run that was only accepted ([#2336](https://github.com/Jaal-Yantra-Textiles/v2/issues/2336)) ([c002a36](https://github.com/Jaal-Yantra-Textiles/v2/commit/c002a36fa09d572dc0d6e1a0efe3b513f5e4a71f))
+* **partner-ui:** keep partners signed in past the 1-day token ([#2334](https://github.com/Jaal-Yantra-Textiles/v2/issues/2334)) ([2916d7a](https://github.com/Jaal-Yantra-Textiles/v2/commit/2916d7a6632df28c4b65c9748af6a38a7882bc9e)), closes [#2329](https://github.com/Jaal-Yantra-Textiles/v2/issues/2329)
+* **#2324:** the repair job ends a partner workflow only when the GOODS finished ([#2335](https://github.com/Jaal-Yantra-Textiles/v2/issues/2335)) ([a1266a3](https://github.com/Jaal-Yantra-Textiles/v2/commit/a1266a39b2cc99bacbfd042ee16925689e50054c)), closes [#2324](https://github.com/Jaal-Yantra-Textiles/v2/issues/2324)
+
+
+### Features
+
+* **partner-android:** stay signed in; run cost preview; inventory fixes; carrier shipments ([#2331](https://github.com/Jaal-Yantra-Textiles/v2/issues/2331)) ([902a916](https://github.com/Jaal-Yantra-Textiles/v2/commit/902a91622ce27347b54d95b630ece446cb4e50fc))
+* **inventory-orders:** tell the partner on WhatsApp, item by item, when an order is sent ([#2337](https://github.com/Jaal-Yantra-Textiles/v2/issues/2337)) ([4383134](https://github.com/Jaal-Yantra-Textiles/v2/commit/43831348f532843fa04f8abc850f9e55283101d0))
+
+# [13.169.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.168.1...v13.169.0) (2026-10-04)
+
+
+### Bug Fixes
+
+* **#2328:** design-order conversion captures the GST-inclusive total ([#2333](https://github.com/Jaal-Yantra-Textiles/v2/issues/2333)) ([752ac0f](https://github.com/Jaal-Yantra-Textiles/v2/commit/752ac0fc60bde2be397e53ae2c031c80dacbd2bb)), closes [#2328](https://github.com/Jaal-Yantra-Textiles/v2/issues/2328) [#124](https://github.com/Jaal-Yantra-Textiles/v2/issues/124) [#123](https://github.com/Jaal-Yantra-Textiles/v2/issues/123)
+* **#2324:** send-to-partner timeout no longer un-links a finished inventory order ([#2330](https://github.com/Jaal-Yantra-Textiles/v2/issues/2330)) ([035b5db](https://github.com/Jaal-Yantra-Textiles/v2/commit/035b5db9f8b2952c7897c6132bdded2a46bebe48)), closes [#2324](https://github.com/Jaal-Yantra-Textiles/v2/issues/2324)
+
+
+### Features
+
+* **partners:** POST /partners/auth/refresh renews a partner session from an expired token ([#2329](https://github.com/Jaal-Yantra-Textiles/v2/issues/2329)) ([22f2914](https://github.com/Jaal-Yantra-Textiles/v2/commit/22f29142a3dfe4b7e270ec258a03f73cc764da96))
+
+## [13.168.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.168.0...v13.168.1) (2026-10-04)
+
+
+### Bug Fixes
+
+* **#2326:** run completion reuses the shared Size option instead of re-creating it ([#2327](https://github.com/Jaal-Yantra-Textiles/v2/issues/2327)) ([7fcec3b](https://github.com/Jaal-Yantra-Textiles/v2/commit/7fcec3baf4f5c6ee7d95873084e4a0f870823d9d)), closes [#2326](https://github.com/Jaal-Yantra-Textiles/v2/issues/2326)
+
+# [13.168.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.167.0...v13.168.0) (2026-10-03)
+
+
+### Bug Fixes
+
+* **design orders:** a partner's work order on the design is not the customer's purchase ([#2323](https://github.com/Jaal-Yantra-Textiles/v2/issues/2323)) ([60cec78](https://github.com/Jaal-Yantra-Textiles/v2/commit/60cec783d63c82cc9692cab259fd13be891ee40d)), closes [#2306](https://github.com/Jaal-Yantra-Textiles/v2/issues/2306) [#119](https://github.com/Jaal-Yantra-Textiles/v2/issues/119) [#119](https://github.com/Jaal-Yantra-Textiles/v2/issues/119)
+
+
+### Features
+
+* **#2320:** partner admins log in with phone number + PIN (web, Android, iOS) ([#2321](https://github.com/Jaal-Yantra-Textiles/v2/issues/2321)) ([b162c05](https://github.com/Jaal-Yantra-Textiles/v2/commit/b162c05e326ebcd2bd44104dddcf61e08fa1bbe1)), closes [#2320](https://github.com/Jaal-Yantra-Textiles/v2/issues/2320) [#2320](https://github.com/Jaal-Yantra-Textiles/v2/issues/2320) [#2320](https://github.com/Jaal-Yantra-Textiles/v2/issues/2320) [#2320](https://github.com/Jaal-Yantra-Textiles/v2/issues/2320) [#2320](https://github.com/Jaal-Yantra-Textiles/v2/issues/2320)
+
+# [13.167.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.166.0...v13.167.0) (2026-10-01)
+
+
+### Features
+
+* **#2306 S3:** a work order waits for a partner — no more superseded orders ([#2313](https://github.com/Jaal-Yantra-Textiles/v2/issues/2313)) ([ad42f80](https://github.com/Jaal-Yantra-Textiles/v2/commit/ad42f80896f3eae2afe9307729f911be001585b2)), closes [#2306](https://github.com/Jaal-Yantra-Textiles/v2/issues/2306)
+* **#2315:** design fabric in fractional metres; agent can change and remove a design's fabric ([#2317](https://github.com/Jaal-Yantra-Textiles/v2/issues/2317)) ([6f74815](https://github.com/Jaal-Yantra-Textiles/v2/commit/6f74815641edab83af0b39568b4ec59ad4780065)), closes [#2315](https://github.com/Jaal-Yantra-Textiles/v2/issues/2315) [#1548](https://github.com/Jaal-Yantra-Textiles/v2/issues/1548)
+* **#2315:** supplier payment terms — an inventory order can be paid in advance ([#2316](https://github.com/Jaal-Yantra-Textiles/v2/issues/2316)) ([65ed55f](https://github.com/Jaal-Yantra-Textiles/v2/commit/65ed55fb2a2b30906ea32194e02c8697f7909401)), closes [#2315](https://github.com/Jaal-Yantra-Textiles/v2/issues/2315) [#2315](https://github.com/Jaal-Yantra-Textiles/v2/issues/2315) [#2315](https://github.com/Jaal-Yantra-Textiles/v2/issues/2315) [#2315](https://github.com/Jaal-Yantra-Textiles/v2/issues/2315) [#2315](https://github.com/Jaal-Yantra-Textiles/v2/issues/2315)
+
+# [13.166.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.165.0...v13.166.0) (2026-09-26)
+
+
+### Bug Fixes
+
+* **#2265 S3b:** a partner a run is moved away from loses its work order ([#2311](https://github.com/Jaal-Yantra-Textiles/v2/issues/2311)) ([08f095e](https://github.com/Jaal-Yantra-Textiles/v2/commit/08f095ecb86d00951b03def45bdf1e016dfaa1da)), closes [#2265](https://github.com/Jaal-Yantra-Textiles/v2/issues/2265)
+
+
+### Features
+
+* **#2306 S2:** approval prefills its stages from the design's partners ([#2312](https://github.com/Jaal-Yantra-Textiles/v2/issues/2312)) ([e1c237b](https://github.com/Jaal-Yantra-Textiles/v2/commit/e1c237be2188a912e25433b9e0cf3f61fab48fba)), closes [#2306](https://github.com/Jaal-Yantra-Textiles/v2/issues/2306)
+
+# [13.165.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.164.0...v13.165.0) (2026-09-26)
+
+
+### Features
+
+* **#2306 S1:** a design's partner roster carries a production stage ([#2309](https://github.com/Jaal-Yantra-Textiles/v2/issues/2309)) ([ab8b5c4](https://github.com/Jaal-Yantra-Textiles/v2/commit/ab8b5c4e4fdff21ef0d312467f9c97fd77ea1185)), closes [#2306](https://github.com/Jaal-Yantra-Textiles/v2/issues/2306) [#2306](https://github.com/Jaal-Yantra-Textiles/v2/issues/2306)
+* **payments:** bulk Approve All on the submissions table; list filters persist in the URL ([#2310](https://github.com/Jaal-Yantra-Textiles/v2/issues/2310)) ([0535f41](https://github.com/Jaal-Yantra-Textiles/v2/commit/0535f41c71195394de18374c719e45a08d6d1314))
+
+# [13.164.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.163.0...v13.164.0) (2026-09-26)
+
+
+### Bug Fixes
+
+* **#2281:** a dispatched customer-order run gets a work-order ([#2282](https://github.com/Jaal-Yantra-Textiles/v2/issues/2282)) ([923aca3](https://github.com/Jaal-Yantra-Textiles/v2/commit/923aca31f155c258111c3de1e2d9ca70ee7ca31f)), closes [#2281](https://github.com/Jaal-Yantra-Textiles/v2/issues/2281) [#1126](https://github.com/Jaal-Yantra-Textiles/v2/issues/1126) [#101](https://github.com/Jaal-Yantra-Textiles/v2/issues/101)
+* **mcp:** material-transfer and receive_inventory_order tools forward their body ([#2293](https://github.com/Jaal-Yantra-Textiles/v2/issues/2293)) ([2d960ad](https://github.com/Jaal-Yantra-Textiles/v2/commit/2d960adb773c5c76662227074d0db3f352769743)), closes [#2144](https://github.com/Jaal-Yantra-Textiles/v2/issues/2144) [#2271](https://github.com/Jaal-Yantra-Textiles/v2/issues/2271) [#2111](https://github.com/Jaal-Yantra-Textiles/v2/issues/2111) [#2292](https://github.com/Jaal-Yantra-Textiles/v2/issues/2292) [#2245](https://github.com/Jaal-Yantra-Textiles/v2/issues/2245)
+* **#2144:** material-transfer receipt reports the right shortfall and keeps the creation note ([#2297](https://github.com/Jaal-Yantra-Textiles/v2/issues/2297)) ([b4bb976](https://github.com/Jaal-Yantra-Textiles/v2/commit/b4bb976c56c1c6575219d0ecd5cf468facc104a8)), closes [#2144](https://github.com/Jaal-Yantra-Textiles/v2/issues/2144) [#2271](https://github.com/Jaal-Yantra-Textiles/v2/issues/2271)
+* **#2281:** the first run of a customer order gets its design↔partner link ([#2288](https://github.com/Jaal-Yantra-Textiles/v2/issues/2288)) ([b800f81](https://github.com/Jaal-Yantra-Textiles/v2/commit/b800f81b1951f4693865badfaa9af0f7a7ca4943)), closes [#2281](https://github.com/Jaal-Yantra-Textiles/v2/issues/2281) [#116](https://github.com/Jaal-Yantra-Textiles/v2/issues/116)
+* two Medusa 2.21.1 regressions (null store collections/categories; duplicate inventory items) ([#2295](https://github.com/Jaal-Yantra-Textiles/v2/issues/2295)) ([4fe1d38](https://github.com/Jaal-Yantra-Textiles/v2/commit/4fe1d388d0560f440bdfbe90f051453b8f74dc0f)), closes [#2279](https://github.com/Jaal-Yantra-Textiles/v2/issues/2279) [#2293](https://github.com/Jaal-Yantra-Textiles/v2/issues/2293)
+
+
+### Features
+
+* **#2271:** a variant per size/colour made, stock per line; repair job; completion preview; fix updateInventoryLevels ([#2273](https://github.com/Jaal-Yantra-Textiles/v2/issues/2273)) ([8fa238c](https://github.com/Jaal-Yantra-Textiles/v2/commit/8fa238c92d1b7462bbb039d38722861385d2f35e)), closes [#2271](https://github.com/Jaal-Yantra-Textiles/v2/issues/2271) [#2053](https://github.com/Jaal-Yantra-Textiles/v2/issues/2053) [#2271](https://github.com/Jaal-Yantra-Textiles/v2/issues/2271)
+* **#2264:** admin work-order reads from work_order, behind WORK_ORDER_READS (S2b) ([#2277](https://github.com/Jaal-Yantra-Textiles/v2/issues/2277)) ([35f073e](https://github.com/Jaal-Yantra-Textiles/v2/commit/35f073e287b46487c2b525c2caebf414f32cdfb9)), closes [#2264](https://github.com/Jaal-Yantra-Textiles/v2/issues/2264) [#2264](https://github.com/Jaal-Yantra-Textiles/v2/issues/2264) [#2264](https://github.com/Jaal-Yantra-Textiles/v2/issues/2264) [#2264](https://github.com/Jaal-Yantra-Textiles/v2/issues/2264) [#2264](https://github.com/Jaal-Yantra-Textiles/v2/issues/2264)
+* **#2286:** audit-postings-at-source, a read-only report of goods stocked at the supplier ([#2290](https://github.com/Jaal-Yantra-Textiles/v2/issues/2290)) ([5eeb123](https://github.com/Jaal-Yantra-Textiles/v2/commit/5eeb12346764832757b229b183183f48eb9c8e78)), closes [#2286](https://github.com/Jaal-Yantra-Textiles/v2/issues/2286) [#2287](https://github.com/Jaal-Yantra-Textiles/v2/issues/2287)
+* **ops:** close inventory orders already on the books as Delivered — no stock, no partner message ([#2308](https://github.com/Jaal-Yantra-Textiles/v2/issues/2308)) ([0030812](https://github.com/Jaal-Yantra-Textiles/v2/commit/003081264b6d52e71b7be9bc9d34610c46edfbb1))
+* native partner apps (iOS + Android) — push, goods receipt, incoming deliveries, Luna ([#2245](https://github.com/Jaal-Yantra-Textiles/v2/issues/2245)) ([97b37c8](https://github.com/Jaal-Yantra-Textiles/v2/commit/97b37c83636ac13b4c15b4eb7d8d0b4e40c93821)), closes [#1271](https://github.com/Jaal-Yantra-Textiles/v2/issues/1271) [#1339](https://github.com/Jaal-Yantra-Textiles/v2/issues/1339) [#1737](https://github.com/Jaal-Yantra-Textiles/v2/issues/1737) [#1271](https://github.com/Jaal-Yantra-Textiles/v2/issues/1271) [#2286](https://github.com/Jaal-Yantra-Textiles/v2/issues/2286) [#2286](https://github.com/Jaal-Yantra-Textiles/v2/issues/2286) [#2287](https://github.com/Jaal-Yantra-Textiles/v2/issues/2287)
+* **#2264:** partner work-order reads from work_order, behind WORK_ORDER_READS ([#2276](https://github.com/Jaal-Yantra-Textiles/v2/issues/2276)) ([5312050](https://github.com/Jaal-Yantra-Textiles/v2/commit/53120508053ac42f27f7400f30eb90c407944f69)), closes [#2264](https://github.com/Jaal-Yantra-Textiles/v2/issues/2264) [#2264](https://github.com/Jaal-Yantra-Textiles/v2/issues/2264) [#2261](https://github.com/Jaal-Yantra-Textiles/v2/issues/2261) [#2030](https://github.com/Jaal-Yantra-Textiles/v2/issues/2030)
+* **#2286:** receiving partners confirm deliveries and see their stock; goods land at the destination ([#2287](https://github.com/Jaal-Yantra-Textiles/v2/issues/2287)) ([ad98d5a](https://github.com/Jaal-Yantra-Textiles/v2/commit/ad98d5a071ee9143c3ba3e1376bd6ccea93ec20f)), closes [#2286](https://github.com/Jaal-Yantra-Textiles/v2/issues/2286) [#2286](https://github.com/Jaal-Yantra-Textiles/v2/issues/2286) [#2053](https://github.com/Jaal-Yantra-Textiles/v2/issues/2053) [#2286](https://github.com/Jaal-Yantra-Textiles/v2/issues/2286) [#2286](https://github.com/Jaal-Yantra-Textiles/v2/issues/2286)
+* **#2271:** runs plan and confirm output per size/colour; produced means good pieces ([#2272](https://github.com/Jaal-Yantra-Textiles/v2/issues/2272)) ([3b07ee6](https://github.com/Jaal-Yantra-Textiles/v2/commit/3b07ee6e9faec1d6c9369cc2dabdc23813f5c3c2)), closes [#2271](https://github.com/Jaal-Yantra-Textiles/v2/issues/2271) [#2271](https://github.com/Jaal-Yantra-Textiles/v2/issues/2271) [#2094](https://github.com/Jaal-Yantra-Textiles/v2/issues/2094) [#2271](https://github.com/Jaal-Yantra-Textiles/v2/issues/2271) [#2271](https://github.com/Jaal-Yantra-Textiles/v2/issues/2271) [#2271](https://github.com/Jaal-Yantra-Textiles/v2/issues/2271)
+* **#2264:** S2c, work-order back-pointers read work_order's own links ([#2285](https://github.com/Jaal-Yantra-Textiles/v2/issues/2285)) ([f340e0c](https://github.com/Jaal-Yantra-Textiles/v2/commit/f340e0c4959e01a9a0b469a12d4f8ed2207ea8c2)), closes [#2264](https://github.com/Jaal-Yantra-Textiles/v2/issues/2264)
+* **#2265:** S3a, partner retail order actions refuse work orders ([#2294](https://github.com/Jaal-Yantra-Textiles/v2/issues/2294)) ([21d8bf5](https://github.com/Jaal-Yantra-Textiles/v2/commit/21d8bf5a6590a3606740938a49448059c23ed145)), closes [#2265](https://github.com/Jaal-Yantra-Textiles/v2/issues/2265)
+
 # [13.163.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.162.1...v13.163.0) (2026-09-24)
 
 

@@ -1,5 +1,17 @@
 import { EMAIL_TEMPLATES_MODULE } from "../modules/email_templates";
 import { MedusaError } from "@medusajs/framework/utils";
+import {
+  ORDER_REFUNDED_FROM,
+  ORDER_REFUNDED_HTML,
+  ORDER_REFUNDED_SUBJECT,
+  ORDER_REFUNDED_VARIABLES,
+} from "../lib/payments/order-refunded-template";
+import {
+  ORDER_CREDIT_APPLIED_FROM,
+  ORDER_CREDIT_APPLIED_HTML,
+  ORDER_CREDIT_APPLIED_SUBJECT,
+  ORDER_CREDIT_APPLIED_VARIABLES,
+} from "../lib/payments/order-credit-applied-template";
 
 export const emailTemplatesData = [
   {
@@ -597,170 +609,89 @@ export const emailTemplatesData = [
     name: "Shipment Delivered",
     template_key: "order-shipment-delivered",
     from: "orders@jaalyantra.com",
-    subject: "Delivered: Order {{order_id}} 📦",
+    subject: "Delivered: order {{#if order_display}}{{order_display}}{{else}}#{{order_id}}{{/if}} 📦",
     html_content: `
-      <!doctype html>
-      <html lang="en">
-        <head>
-          <meta charset="UTF-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-          <style>
-            html, body { margin: 0; padding: 0; }
-            body { width: 100% !important; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }
-            * { box-sizing: border-box; }
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light only" />
+    <title>Your order has arrived</title>
+  </head>
+  <body style="margin:0; padding:0; background-color:#f4f2ee; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%;">
+    <div style="display:none; max-height:0; overflow:hidden; opacity:0;">Order {{#if order_display}}{{order_display}}{{else}}#{{order_id}}{{/if}} has arrived. We hope you love it.</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f2ee;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; background-color:#ffffff; border-radius:12px; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1c1b19;">
 
-            .font-sans { font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
-            .w-full { width: 100%; }
-            .max-w-2xl { max-width: 672px; }
-            .mx-auto { margin-left: auto; margin-right: auto; }
-
-            .bg-white { background-color: #ffffff; }
-            .bg-slate-50 { background-color: #f8fafc; }
-            .bg-slate-900 { background-color: #0f172a; }
-            .bg-emerald-50 { background-color: #ecfdf5; }
-            .bg-emerald-600 { background-color: #059669; }
-
-            .text-white { color: #ffffff; }
-            .text-slate-900 { color: #0f172a; }
-            .text-slate-700 { color: #334155; }
-            .text-slate-600 { color: #475569; }
-            .text-slate-500 { color: #64748b; }
-            .text-slate-400 { color: #94a3b8; }
-            .text-emerald-200 { color: #a7f3d0; }
-            .text-emerald-100 { color: #d1fae5; }
-            .text-emerald-600 { color: #059669; }
-
-            .text-xs { font-size: 12px; line-height: 16px; }
-            .text-sm { font-size: 14px; line-height: 20px; }
-            .text-lg { font-size: 18px; line-height: 28px; }
-            .text-4xl { font-size: 36px; line-height: 40px; }
-
-            .font-semibold { font-weight: 600; }
-
-            .uppercase { text-transform: uppercase; }
-            .tracking-widest { letter-spacing: 0.1em; }
-
-            .leading-relaxed { line-height: 1.625; }
-
-            .p-4 { padding: 16px; }
-            .p-6 { padding: 24px; }
-            .p-8 { padding: 32px; }
-            .p-10 { padding: 40px; }
-            .py-10 { padding-top: 40px; padding-bottom: 40px; }
-            .mt-2 { margin-top: 8px; }
-            .mt-5 { margin-top: 20px; }
-            .mt-10 { margin-top: 40px; }
-            .mt-12 { margin-top: 48px; }
-            .mb-2 { margin-bottom: 8px; }
-            .mb-3 { margin-bottom: 12px; }
-
-            .rounded-2xl { border-radius: 16px; }
-            .rounded-3xl { border-radius: 24px; }
-            .rounded-full { border-radius: 9999px; }
-
-            .border { border-width: 1px; border-style: solid; }
-            .border-slate-100 { border-color: #f1f5f9; }
-            .border-slate-200 { border-color: #e2e8f0; }
-            .border-emerald-100 { border-color: #d1fae5; }
-
-            .text-center { text-align: center; }
-            .flex { display: flex; }
-            .items-start { align-items: flex-start; }
-            .items-center { align-items: center; }
-            .justify-between { justify-content: space-between; }
-            .shadow-2xl { box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); }
-          </style>
-        </head>
-        <body class="bg-emerald-50 font-sans" style="margin:0; padding:0;">
-      <div class="bg-emerald-50 py-10">
-        <div class="max-w-2xl mx-auto bg-white rounded-3xl shadow-2xl overflow-hidden font-sans">
-          <div class="bg-emerald-600 p-10 text-white">
-            <p class="uppercase tracking-widest text-emerald-200 text-xs">Delivery confirmation</p>
-            <h1 class="text-4xl font-semibold mt-2">It’s here!</h1>
-            <p class="text-emerald-100 mt-2">Order {{order_id}} • Delivered on {{formatDate order_date}}</p>
-          </div>
-
-          <div class="p-10">
-            <div class="bg-emerald-50 border border-emerald-100 rounded-2xl p-6 flex items-start gap-4">
-              <span class="px-4 py-2 rounded-full text-xs font-semibold text-white {{status_badge_class}}">
-                {{capitalize shipment_status}}
-              </span>
-              <p class="text-slate-700 leading-relaxed">{{status_copy}}</p>
-            </div>
-
-            <div class="mt-10 space-y-4">
-              {{#each items}}
-              <div class="flex items-center justify-between p-4 border border-slate-100 rounded-2xl">
-                <div>
-                  <p class="text-slate-900 font-semibold">{{title}}</p>
-                  <p class="text-xs text-slate-500 mt-1">
-                    {{#if sku}}SKU: {{sku}} • {{/if}}Qty {{quantity}}
-                  </p>
-                </div>
-                <span class="text-emerald-600 text-sm font-semibold">Delivered</span>
-              </div>
-              {{/each}}
-            </div>
-
-            <div class="mt-12 grid gap-6 md:grid-cols-2">
-              <div class="border border-slate-100 rounded-2xl p-6">
-                <p class="text-xs uppercase tracking-[0.35em] text-slate-400 mb-3">Delivered to</p>
-                <p class="text-slate-900 font-semibold">{{shipping_address.first_name}} {{shipping_address.last_name}}</p>
-                <p class="text-slate-600 text-sm leading-relaxed mt-2">
-                  {{shipping_address.address_1}}<br/>
-                  {{#if shipping_address.address_2}}{{shipping_address.address_2}}<br/>{{/if}}
-                  {{shipping_address.city}}, {{shipping_address.postal_code}}<br/>
-                  {{shipping_address.country_code}}
+            <tr>
+              <td style="padding:36px 36px 8px 36px;">
+                <p style="margin:0; font-size:12px; line-height:16px; letter-spacing:0.12em; text-transform:uppercase; color:#2f6b4f; font-weight:600;">Delivered</p>
+                <h1 style="margin:10px 0 0 0; font-size:28px; line-height:34px; font-weight:600; color:#1c1b19;">Your order has arrived</h1>
+                <p style="margin:12px 0 0 0; font-size:15px; line-height:23px; color:#55524c;">
+                  Hi {{customer_name}}, order <strong style="color:#1c1b19;">{{#if order_display}}{{order_display}}{{else}}#{{order_id}}{{/if}}</strong> was delivered{{#if delivered_at}} on {{formatDate delivered_at dateStyle="long"}}{{/if}}. We hope you love it.
                 </p>
-                {{#if shipping_address.phone}}
-                  <p class="text-slate-500 text-sm mt-3">Phone: {{shipping_address.phone}}</p>
-                {{/if}}
-              </div>
+              </td>
+            </tr>
 
-              <div class="border border-slate-100 rounded-2xl p-6 bg-slate-50">
-                <p class="text-xs uppercase tracking-[0.35em] text-slate-400 mb-3">Order recap</p>
-                <p class="text-slate-600 text-sm leading-relaxed">Placed on {{formatDate order_date}}</p>
-                <dl class="mt-5 space-y-2 text-sm text-slate-600">
-                  <div class="flex justify-between">
-                    <dt>Subtotal</dt>
-                    <dd>{{formatMoney order_totals.currency_code order_totals.subtotal}}</dd>
-                  </div>
-                  <div class="flex justify-between">
-                    <dt>Shipping</dt>
-                    <dd>{{formatMoney order_totals.currency_code order_totals.shipping_total}}</dd>
-                  </div>
-                  <div class="flex justify-between">
-                    <dt>Tax</dt>
-                    <dd>{{formatMoney order_totals.currency_code order_totals.tax_total}}</dd>
-                  </div>
-                  <div class="flex justify-between text-base font-semibold text-slate-900 pt-3 border-t border-slate-200">
-                    <dt>Total</dt>
-                    <dd>{{formatMoney order_totals.currency_code order_totals.total}}</dd>
-                  </div>
-                </dl>
-              </div>
-            </div>
+            <tr>
+              <td style="padding:24px 36px 0 36px;">
+                <p style="margin:0 0 8px 0; font-size:12px; line-height:16px; letter-spacing:0.12em; text-transform:uppercase; color:#8a867e; font-weight:600;">In this delivery</p>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  {{#each items}}
+                  <tr>
+                    <td style="padding:12px 0; border-top:1px solid #ece9e3; font-size:15px; line-height:21px; color:#1c1b19;">{{title}}</td>
+                    <td align="right" style="padding:12px 0 12px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:21px; color:#8a867e; white-space:nowrap;">&times; {{quantity}}</td>
+                  </tr>
+                  {{/each}}
+                </table>
+              </td>
+            </tr>
 
-            <div class="mt-12 bg-slate-900 rounded-2xl p-8 text-white">
-              <p class="text-lg font-semibold mb-2">How did we do?</p>
-              <p class="text-slate-200 text-sm leading-relaxed">
-                Your feedback helps us craft better experiences. If anything looks off, reply to this email and we’ll make it right.
-              </p>
-            </div>
+            {{#if shipping_address}}
+            <tr>
+              <td style="padding:24px 36px 0 36px;">
+                <p style="margin:0 0 8px 0; font-size:12px; line-height:16px; letter-spacing:0.12em; text-transform:uppercase; color:#8a867e; font-weight:600;">Delivered to</p>
+                <p style="margin:0; font-size:14px; line-height:21px; color:#55524c;">
+                  <span style="color:#1c1b19; font-weight:600;">{{shipping_address.first_name}} {{shipping_address.last_name}}</span><br />
+                  {{shipping_address.address_1}}<br />
+                  {{#if shipping_address.address_2}}{{shipping_address.address_2}}<br />{{/if}}
+                  {{shipping_address.city}} {{shipping_address.postal_code}}{{#if shipping_address.country_code}}, <span style="text-transform:uppercase;">{{shipping_address.country_code}}</span>{{/if}}
+                </p>
+              </td>
+            </tr>
+            {{/if}}
 
-            <p class="mt-10 text-xs text-center text-slate-400">
-              © {{formatYear order_date}} Jaal Yantra Textiles • Crafted with care for you.
-            </p>
-          </div>
-        </div>
-      </div>
-        </body>
-      </html>
+            <tr>
+              <td style="padding:28px 36px 36px 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f2ee; border-radius:10px;">
+                  <tr>
+                    <td style="padding:18px 20px; font-size:14px; line-height:21px; color:#55524c;">
+                      <strong style="color:#1c1b19;">Something not right?</strong> Just reply to this email and we will sort it out.
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+          </table>
+          <p style="margin:20px 0 0 0; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:12px; line-height:18px; color:#8a867e;">
+            Jaal Yantra Textiles &middot; Handmade with care
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
     `,
     variables: {
       customer_name: "Customer name",
-      order_id: "Order display ID",
-      order_date: "ISO timestamp",
+      order_id: "Order display ID (bare number)",
+      order_display: "Order label ready to print, e.g. #176",
+      delivered_at: "ISO timestamp the parcel was delivered",
+      order_date: "ISO timestamp the order was placed",
       status_copy: "Status description",
       status_badge_class: "Tailwind class for badge background",
       shipment_status: "'shipped' or 'delivered'",
@@ -804,37 +735,48 @@ export const emailTemplatesData = [
      * supplies (customer_name, design_name, design_url, design_status). A
      * fifth would render empty.
      */
-    subject: "We have your design: {{design_name}}",
+    /*
+     * 2026-10-28: now the WELCOME LETTER — sent whenever a customer is
+     * associated with a design (create-with-customer, or attach afterwards),
+     * walking through the whole process. The internal status line was dropped:
+     * "Status: Conceptual" means nothing to a client. Mirrors the live row.
+     */
+    subject: "Welcome to Jaal Yantra: how {{design_name}} gets made",
     html_content: `
       <div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#18181b">
-        <h1 style="font-size:18px;margin:0 0 12px">We have your design</h1>
+        <h1 style="font-size:18px;margin:0 0 12px">Welcome to Jaal Yantra</h1>
         <p style="font-size:14px;line-height:1.6;color:#3f3f46">
-          Hi {{customer_name}}, <strong>{{design_name}}</strong> is with us now and we have started work on it.
+          Hi {{customer_name}}, thank you for choosing to have <strong>{{design_name}}</strong> made with us. It is with us now, and this is how it will come to life.
         </p>
         <div style="background:#f4f4f5;padding:16px 18px;border-radius:10px;margin:16px 0">
-          <p style="font-size:13px;line-height:1.7;color:#3f3f46;margin:0 0 10px"><strong>What happens next</strong></p>
+          <p style="font-size:13px;line-height:1.7;color:#3f3f46;margin:0 0 10px"><strong>How it works</strong></p>
           <p style="font-size:13px;line-height:1.7;color:#3f3f46;margin:0 0 8px">
-            First we source the cloth your piece needs, from the mills and weavers who make it.
+            <strong>1. Your design.</strong> We confirm the shape, the cloth and your measurements with you.
+          </p>
+          <p style="font-size:13px;line-height:1.7;color:#3f3f46;margin:0 0 8px">
+            <strong>2. Your order.</strong> We send you a secure link with the price. A deposit is what starts the work.
+          </p>
+          <p style="font-size:13px;line-height:1.7;color:#3f3f46;margin:0 0 8px">
+            <strong>3. Cloth and maker.</strong> We source the cloth from the mills and weavers who make it, and place your piece with the artisan who will cut and stitch it by hand.
+          </p>
+          <p style="font-size:13px;line-height:1.7;color:#3f3f46;margin:0 0 8px">
+            <strong>4. You approve it.</strong> When it is finished we email you photos and a link. You approve it, or tell us what to change.
           </p>
           <p style="font-size:13px;line-height:1.7;color:#3f3f46;margin:0">
-            Then we place it with the maker who will work it.
+            <strong>5. Balance and delivery.</strong> Once you approve, you pay the balance and we send the piece to you.
           </p>
         </div>
         <p style="font-size:14px;line-height:1.6;color:#3f3f46">
-          We will write to you at each of those steps — once when the material reaches the maker, and again when work actually begins. Both can take a little time, and we would rather tell you when it is true than guess at a date now.
+          We will write to you as each step happens. Some of them take a little time, and we would rather tell you when something is true than guess at a date now.
         </p>
-        <p style="font-size:14px;line-height:1.6;color:#3f3f46">Nothing is needed from you in the meantime.</p>
         {{#if design_url}}
         <p style="font-size:13px;margin:18px 0 0"><a href="{{design_url}}" style="color:#18181b">View your design</a></p>
         {{/if}}
-        {{#if design_status}}
-        <p style="font-size:12px;color:#a1a1aa;margin:14px 0 0">Status: {{design_status}}</p>
-        {{/if}}
         <p style="font-size:12px;color:#a1a1aa;margin-top:24px">
-          If anything here looks wrong, just reply to this email.<br/>Jaal Yantra Textiles
+          If you have a question at any point, just reply to this email.<br/>Jaal Yantra Textiles
         </p>
       </div>
-    `,
+`,
     variables: {
       customer_name: "Customer's first name",
       design_name: "Name of the assigned design",
@@ -1445,6 +1387,33 @@ export const emailTemplatesData = [
     template_type: "refund_processed",
     is_active: true
   },
+  {
+    // #2645: the buyer-facing refund email (automatic on payment.refunded, and
+    // POST /admin/orders/:id/refund-email with an admin note). House style of
+    // the live order-placed template. The HTML is also at
+    // src/scripts/templates/order-refunded.html for creating the live row.
+    name: "Order Refunded",
+    template_key: "order-refunded",
+    from: ORDER_REFUNDED_FROM,
+    subject: ORDER_REFUNDED_SUBJECT,
+    html_content: ORDER_REFUNDED_HTML,
+    variables: ORDER_REFUNDED_VARIABLES,
+    template_type: "transactional",
+    is_active: true
+  },
+  {
+    // #176: the buyer-facing "we've taken a credit off your order" email, sent
+    // by POST /admin/orders/:id/apply-credit (MCP apply_order_credit). House
+    // style of the order-refunded template.
+    name: "Order Credit Applied",
+    template_key: "order-credit-applied",
+    from: ORDER_CREDIT_APPLIED_FROM,
+    subject: ORDER_CREDIT_APPLIED_SUBJECT,
+    html_content: ORDER_CREDIT_APPLIED_HTML,
+    variables: ORDER_CREDIT_APPLIED_VARIABLES,
+    template_type: "transactional",
+    is_active: true
+  },
 
   // =========================================================================
   // MEDUSA-STYLED TEMPLATES — Using Medusa UI design tokens:
@@ -1855,6 +1824,103 @@ export const emailTemplatesData = [
     is_active: true,
   },
 
+  {
+    name: "Order Invoice",
+    template_key: "order-invoice",
+    from: "orders@jaalyantra.com",
+    subject: "Invoice for order #{{order_display_id}}",
+    html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
+<div style="max-width:640px;margin:0 auto;background:#FFFFFF;border:1px solid #E4E4E7;border-radius:12px;overflow:hidden;margin-top:24px;margin-bottom:24px;">
+  <div style="background:#27272A;padding:32px;text-align:center;">
+    <h1 style="color:#FFFFFF;font-size:20px;font-weight:600;margin:0;">Invoice</h1>
+    <p style="color:#A1A1AA;font-size:13px;margin:6px 0 0;">Order #{{order_display_id}}</p>
+  </div>
+  <div style="padding:32px;">
+    <p style="color:#18181B;font-size:16px;font-weight:500;margin:0;">Hi {{customer_first_name}},</p>
+    <p style="color:#52525B;font-size:14px;line-height:1.6;margin:12px 0 20px;">Here is the invoice for your order, with everything on it as it stands today.</p>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <tr style="border-bottom:1px solid #E4E4E7;">
+        <th style="text-align:left;padding:8px 0;color:#71717A;font-weight:500;">Item</th>
+        <th style="text-align:center;padding:8px 0;color:#71717A;font-weight:500;">Qty</th>
+        <th style="text-align:right;padding:8px 0;color:#71717A;font-weight:500;">Price</th>
+        <th style="text-align:right;padding:8px 0;color:#71717A;font-weight:500;">Total</th>
+      </tr>
+      {{#each lines}}
+      <tr style="border-bottom:1px solid #F4F4F5;">
+        <td style="padding:10px 0;color:#18181B;">{{title}}{{#if variant}}<br><span style="color:#71717A;font-size:12px;">{{variant}}</span>{{/if}}{{#if note}}<br><span style="color:#3B82F6;font-size:12px;">{{note}}</span>{{/if}}</td>
+        <td style="padding:10px 0;text-align:center;color:#18181B;">{{quantity}}</td>
+        <td style="padding:10px 0;text-align:right;color:#52525B;">{{unit_price}}</td>
+        <td style="padding:10px 0;text-align:right;color:#18181B;">{{line_total}}</td>
+      </tr>
+      {{/each}}
+    </table>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:16px;">
+      <tr><td style="padding:4px 0;color:#71717A;">Items</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{subtotal}}</td></tr>
+      <tr><td style="padding:4px 0;color:#71717A;">Shipping</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{shipping}}</td></tr>
+      <tr><td style="padding:6px 0;color:#18181B;font-weight:600;">Order total</td><td style="padding:6px 0;text-align:right;color:#18181B;font-weight:600;">{{order_total}}</td></tr>
+      <tr><td style="padding:4px 0;color:#71717A;">Paid</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{paid}}</td></tr>
+    </table>
+    {{#if balance_due}}
+    <div style="margin:24px 0 8px;padding:16px;background:#F4F4F5;border-radius:8px;text-align:center;">
+      <p style="color:#52525B;font-size:13px;margin:0;">Balance due</p>
+      <p style="color:#18181B;font-size:22px;font-weight:600;margin:6px 0 14px;">{{balance_due}}</p>
+      {{#if pay_url}}<a href="{{pay_url}}" style="display:inline-block;background:#27272A;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:500;padding:12px 28px;border-radius:8px;">Pay the balance</a>{{/if}}
+    </div>
+    {{else}}
+    <p style="color:#16A34A;font-size:14px;margin:24px 0 0;">This order is fully paid. Thank you.</p>
+    {{/if}}
+    <p style="color:#71717A;font-size:13px;margin-top:20px;">Questions about anything on this invoice? Just reply to this email.</p>
+  </div>
+  <div style="background:#FAFAFA;padding:20px 32px;text-align:center;border-top:1px solid #E4E4E7;">
+    <p style="color:#71717A;font-size:11px;margin:0;">&copy; {{current_year}} Jaal Yantra Textiles</p>
+  </div>
+</div></body></html>`,
+    variables: { customer_first_name: "Customer's first name", order_display_id: "Order display ID", lines: "Invoice lines (title, variant, quantity, unit_price, line_total, note)", subtotal: "Items total", shipping: "Shipping total", order_total: "Order total", paid: "Amount paid", balance_due: "Balance still owed (empty when fully paid)", pay_url: "Link to pay the balance", current_year: "Current year" },
+    template_type: "order_invoice",
+    is_active: true,
+  },
+
+  // #2532 — the GST tax invoice, sent on its own with the PDF attached.
+  {
+    name: "Order Tax Invoice",
+    template_key: "order-tax-invoice",
+    from: "orders@jaalyantra.com",
+    subject: "Tax invoice {{invoice_number}} for order #{{order_display_id}}",
+    html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
+<body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
+<div style="max-width:640px;margin:0 auto;background:#FFFFFF;border:1px solid #E4E4E7;border-radius:12px;overflow:hidden;margin-top:24px;margin-bottom:24px;">
+  <div style="background:#27272A;padding:32px;text-align:center;">
+    <h1 style="color:#FFFFFF;font-size:20px;font-weight:600;margin:0;">Tax invoice</h1>
+    <p style="color:#A1A1AA;font-size:13px;margin:6px 0 0;">{{invoice_number}} &middot; Order #{{order_display_id}}</p>
+  </div>
+  <div style="padding:32px;">
+    <p style="color:#18181B;font-size:16px;font-weight:500;margin:0;">Hi {{customer_first_name}},</p>
+    <p style="color:#52525B;font-size:14px;line-height:1.6;margin:12px 0 20px;">Thank you for your order. Your GST tax invoice is attached to this email as a PDF.</p>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+      <tr><td style="padding:4px 0;color:#71717A;">Invoice number</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{invoice_number}}</td></tr>
+      <tr><td style="padding:4px 0;color:#71717A;">Invoice date</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{invoice_date}}</td></tr>
+      <tr><td style="padding:4px 0;color:#71717A;">Taxable value</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{taxable}}</td></tr>
+      <tr><td style="padding:4px 0;color:#71717A;">GST</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{tax}}</td></tr>
+      <tr><td style="padding:6px 0;color:#18181B;font-weight:600;">Invoice total</td><td style="padding:6px 0;text-align:right;color:#18181B;font-weight:600;">{{grand_total}}</td></tr>
+      <tr><td style="padding:4px 0;color:#71717A;">Paid</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{paid}}</td></tr>
+    </table>
+    {{#if balance_due}}
+    <p style="color:#18181B;font-size:14px;margin:20px 0 0;">Balance due: <strong>{{balance_due}}</strong></p>
+    {{else}}
+    <p style="color:#16A34A;font-size:14px;margin:20px 0 0;">This invoice is fully paid. Thank you.</p>
+    {{/if}}
+    <p style="color:#71717A;font-size:13px;margin-top:20px;">Questions about this invoice? Just reply to this email.</p>
+  </div>
+  <div style="background:#FAFAFA;padding:20px 32px;text-align:center;border-top:1px solid #E4E4E7;">
+    <p style="color:#71717A;font-size:11px;margin:0;">&copy; {{current_year}} Jaal Yantra Textiles</p>
+  </div>
+</div></body></html>`,
+    variables: { customer_first_name: "Customer's first name", order_display_id: "Order display ID", invoice_number: "GST invoice number", invoice_date: "Invoice date", taxable: "Taxable value", tax: "GST total", grand_total: "Invoice total", paid: "Amount paid", balance_due: "Balance still owed (empty when fully paid)", current_year: "Current year" },
+    template_type: "order_tax_invoice",
+    is_active: true,
+  },
+
   // =========================================================================
   // DELIVERY & PARTNER EVENTS
   // =========================================================================
@@ -1948,6 +2014,626 @@ export const emailTemplatesData = [
 </div></body></html>`,
     variables: { customer_first_name: "Customer's first name", cart_url: "Cart recovery URL", unsubscribe_url: "Unsubscribe URL", current_year: "Current year" },
     template_type: "cart_abandoned",
+    is_active: true,
+  },
+
+  // =========================================================================
+  // STOREFRONT
+  // =========================================================================
+
+  {
+    name: "Production Story (shopper asked)",
+    template_key: "production-story",
+    from: "designs@jaalyantra.com",
+    subject: "How {{title}} was made",
+    html_content: `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta name="color-scheme" content="light">
+<title>How {{title}} was made</title>
+</head>
+<body style="margin:0;padding:0;background:#F4EFE8;-webkit-font-smoothing:antialiased;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">Every step, every pair of hands, everything that went into {{title}}.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F4EFE8;">
+<tr><td align="center" style="padding:32px 16px;">
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
+
+    <!-- Wordmark -->
+    <tr><td align="center" style="padding:0 0 20px;font-family:Georgia,'Times New Roman',serif;font-size:13px;letter-spacing:4px;text-transform:uppercase;color:#7A6F66;">
+      Jaal Yantra Textiles
+    </td></tr>
+
+    <!-- Card -->
+    <tr><td style="background:#FFFFFF;border:1px solid #E6DED3;border-radius:16px;overflow:hidden;">
+
+      <!-- Hero -->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr><td style="background:#1F1B17;padding:44px 40px 40px;">
+          <p style="margin:0 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#C9B79C;">The making story</p>
+          <h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:30px;line-height:1.25;font-weight:normal;color:#FFFFFF;">How {{title}} was made</h1>
+          <p style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#BDB3A8;">You asked to see the whole journey behind this piece. Here it is, step by step, with the people and materials that shaped it.</p>
+        </td></tr>
+      </table>
+
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr><td style="padding:36px 40px 8px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+
+          {{#if steps.length}}
+          <!-- Timeline -->
+          <p style="margin:0 0 18px;font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#9A8B7A;">Every step</p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            {{#each steps}}
+            <tr>
+              <td width="22" valign="top" style="padding:0;{{#unless @last}}background-image:linear-gradient(#E6DED3,#E6DED3);background-repeat:no-repeat;background-size:2px 100%;background-position:5px 0;{{/unless}}">
+                <div style="width:12px;height:12px;border-radius:12px;background:{{#if @last}}#2B3A67{{else}}#C9B79C{{/if}};margin-top:4px;"></div>
+              </td>
+              <td valign="top" style="padding:0 0 {{#if @last}}0{{else}}20px{{/if}} 10px;">
+                <p style="margin:0;font-size:15px;line-height:1.4;color:#1F1B17;font-weight:600;">{{label}}</p>
+                {{#if date}}<p style="margin:2px 0 0;font-size:13px;color:#9A8B7A;">{{date}}</p>{{/if}}
+              </td>
+            </tr>
+            {{/each}}
+          </table>
+          {{/if}}
+
+          {{#if makers.length}}
+          <!-- Makers -->
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:32px;border-top:1px solid #EFE8DE;">
+            <tr><td style="padding-top:24px;">
+              <p style="margin:0 0 10px;font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#9A8B7A;">Made with</p>
+              <p style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:18px;line-height:1.5;color:#1F1B17;">{{#each makers}}{{this}}{{#unless @last}} &middot; {{/unless}}{{/each}}</p>
+            </td></tr>
+          </table>
+          {{/if}}
+
+          {{#if people.length}}
+          <!-- People -->
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;">
+            <tr><td>
+              <p style="margin:0 0 10px;font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#9A8B7A;">The hands behind it</p>
+              {{#each people}}<p style="margin:0 0 4px;font-size:15px;line-height:1.5;color:#3D352F;">{{this}}</p>{{/each}}
+            </td></tr>
+          </table>
+          {{/if}}
+
+          {{#if materials.length}}
+          <!-- Materials -->
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;border-top:1px solid #EFE8DE;">
+            <tr><td style="padding-top:24px;">
+              <p style="margin:0 0 12px;font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#9A8B7A;">Materials</p>
+              {{#each materials}}<span style="display:inline-block;margin:0 6px 8px 0;padding:6px 14px;border-radius:999px;background:#F4EFE8;border:1px solid #E6DED3;font-size:13px;color:#3D352F;">{{this}}</span>{{/each}}
+            </td></tr>
+          </table>
+          {{/if}}
+
+          {{#if materials_consumed.length}}
+          <!-- What went into it -->
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px;">
+            <tr><td>
+              <p style="margin:0 0 10px;font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#9A8B7A;">What went into it</p>
+              {{#each materials_consumed}}<p style="margin:0 0 4px;font-size:14px;line-height:1.5;color:#3D352F;">{{this}}</p>{{/each}}
+            </td></tr>
+          </table>
+          {{/if}}
+
+          {{#if energy.length}}
+          <!-- Energy and time -->
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;background:#F8F5F0;border-radius:12px;">
+            <tr><td style="padding:20px 22px;">
+              <p style="margin:0 0 10px;font-size:11px;letter-spacing:2.5px;text-transform:uppercase;color:#9A8B7A;">Energy and time</p>
+              {{#each energy}}<p style="margin:0 0 4px;font-size:14px;line-height:1.5;color:#3D352F;">{{this}}</p>{{/each}}
+            </td></tr>
+          </table>
+          {{/if}}
+
+        </td></tr>
+
+        {{#if product_url}}
+        <!-- CTA -->
+        <tr><td align="center" style="padding:32px 40px 40px;">
+          <a href="{{product_url}}" style="display:inline-block;background:#1F1B17;color:#FFFFFF;text-decoration:none;padding:14px 32px;border-radius:999px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;letter-spacing:0.3px;">Back to {{title}}</a>
+        </td></tr>
+        {{else}}
+        <tr><td style="padding:0 0 32px;"></td></tr>
+        {{/if}}
+      </table>
+
+    </td></tr>
+
+    <!-- Footer -->
+    <tr><td align="center" style="padding:24px 24px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+      <p style="margin:0;font-size:12px;line-height:1.6;color:#9A8B7A;">You asked for this story on our store. We will not email you again unless you sign up.</p>
+      <p style="margin:6px 0 0;font-size:12px;color:#B5A898;">&copy; {{current_year}} Jaal Yantra Textiles</p>
+    </td></tr>
+
+  </table>
+
+</td></tr>
+</table>
+</body>
+</html>`,
+    variables: {
+      title: "Product or design name",
+      product_url: "Link back to the product page",
+      steps: "Every production step: [{ label, date }]",
+      makers: "Maker partner names",
+      people: "People who made it, with role",
+      materials: "Raw material names",
+      materials_consumed: "Materials used, with quantity",
+      energy: "Energy and labour lines",
+      current_year: "Current year",
+    },
+    template_type: "transactional",
+    is_active: true,
+  },
+  // Ops alerts for manual-carrier (India Post) inventory-order shipments.
+  // Sent by workflows/inventory_orders/lib/manual-booking-alert.ts to
+  // OPS_ALERT_EMAIL (default admin@jaalyantra.com).
+  {
+    name: "Admin — Manual Shipment Booking Requested",
+    template_key: "manual-booking-requested-admin",
+    from: "no-reply@jaalyantra.com",
+    subject: "📮 {{title}}: order {{order_id}}",
+    html_content: `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light only" />
+    <title>Booking requested</title>
+  </head>
+  <body style="margin:0; padding:0; background-color:#f4f2ee; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%;">
+    <div style="display:none; max-height:0; overflow:hidden; opacity:0;">{{title}}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f2ee;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; background-color:#ffffff; border-radius:12px; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1c1b19;">
+
+            <tr>
+              <td style="padding:36px 36px 8px 36px;">
+                <p style="margin:0; font-size:12px; line-height:16px; letter-spacing:0.12em; text-transform:uppercase; color:#b45309; font-weight:600;">Booking requested</p>
+                <h1 style="margin:10px 0 0 0; font-size:24px; line-height:30px; font-weight:600; color:#1c1b19;">{{carrier}} booking requested by {{partner_name}}</h1>
+                <p style="margin:12px 0 0 0; font-size:15px; line-height:23px; color:#55524c;">
+                  {{partner_name}} wants a shipment sent by <strong style="color:#1c1b19;">{{carrier}}</strong> on inventory order <strong style="color:#1c1b19;">{{order_id}}</strong>. Nothing is booked yet: someone on the team has to book it on the carrier's side, then fill in the AWB and label on the order.
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:24px 36px 0 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Partner</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><strong>{{partner_name}}</strong></td>
+                  </tr>
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Inventory order</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><a href="{{admin_url}}" style="color:#2f6b4f;">{{order_id}}</a></td>
+                  </tr>
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Carrier</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{carrier}}</td>
+                  </tr>
+                  {{#if weight}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Weight</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{weight}}</td>
+                  </tr>
+                  {{/if}}
+                  {{#if dimensions}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Dimensions (L × B × H)</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{dimensions}}</td>
+                  </tr>
+                  {{/if}}
+                  {{#if pickup_date}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Pickup date</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{formatDate pickup_date dateStyle="medium"}}</td>
+                  </tr>
+                  {{/if}}
+                  {{#if requested_at}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Requested</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{formatDate requested_at dateStyle="medium"}}{{#if requested_by}} by {{requested_by}}{{/if}}</td>
+                  </tr>
+                  {{/if}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Shipment id</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><span style="font-family:Menlo, Consolas, monospace; font-size:12px;">{{shipment_id}}</span></td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            {{#if notes}}
+            <tr>
+              <td style="padding:20px 36px 0 36px;">
+                <p style="margin:0 0 8px 0; font-size:12px; line-height:16px; letter-spacing:0.12em; text-transform:uppercase; color:#8a867e; font-weight:600;">Partner's notes</p>
+                <p style="margin:0; padding:14px 16px; background-color:#f4f2ee; border-radius:10px; font-size:14px; line-height:21px; color:#1c1b19; white-space:pre-line;">{{notes}}</p>
+              </td>
+            </tr>
+            {{/if}}
+
+            <tr>
+              <td style="padding:28px 36px 0 36px;">
+                <a href="{{admin_url}}" style="display:inline-block; background-color:#1c1b19; color:#ffffff; text-decoration:none; padding:12px 20px; border-radius:8px; font-size:14px; font-weight:600;">Open the order to book it</a>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:24px 36px 36px 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f2ee; border-radius:10px;">
+                  <tr>
+                    <td style="padding:16px 20px; font-size:13px; line-height:20px; color:#55524c;">
+                      <strong style="color:#1c1b19;">To finish:</strong> book the parcel with {{carrier}}, then fill in <em>Complete booking</em> on the order's Shipments card with the AWB and the label PDF. The partner sees them in their app straight away.
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+          </table>
+          <p style="margin:20px 0 0 0; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:12px; line-height:18px; color:#8a867e;">
+            Jaal Yantra Textiles &middot; internal ops alert &middot; {{current_year}}
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+`,
+    variables: {
+      title: "One-line summary (also the email preheader)",
+      event: "requested | booked | cancelled",
+      partner_name: "Partner name (falls back to partner id, then 'Unknown partner')",
+      partner_id: "Partner id, or null",
+      order_id: "Inventory order id",
+      admin_url: "Deep link to the admin inventory order (/app/orders/inventory/:id)",
+      shipment_id: "inventory_shipment id",
+      carrier: "Carrier display name, e.g. India Post",
+      carrier_code: "Carrier code, e.g. india_post",
+      weight_grams: "Parcel weight in grams, or null",
+      weight: "Display weight, e.g. '1.25 kg (1250 g)', or null",
+      dimensions: "Display dimensions, e.g. '30 × 20 × 10 cm', or null",
+      pickup_date: "Requested pickup date (YYYY-MM-DD), or null",
+      notes: "The partner's notes on the request, or null",
+      requested_at: "ISO time the partner requested it, or null",
+      requested_by: "Partner admin email that requested it, or null",
+      current_year: "Current year",
+    },
+    template_type: "transactional",
+    is_active: true,
+  },
+  // Ops alerts for manual-carrier (India Post) inventory-order shipments.
+  // Sent by workflows/inventory_orders/lib/manual-booking-alert.ts to
+  // OPS_ALERT_EMAIL (default admin@jaalyantra.com).
+  {
+    name: "Admin — Manual Shipment Booked",
+    template_key: "manual-booking-booked-admin",
+    from: "no-reply@jaalyantra.com",
+    subject: "✅ {{title}}",
+    html_content: `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light only" />
+    <title>Booking completed</title>
+  </head>
+  <body style="margin:0; padding:0; background-color:#f4f2ee; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%;">
+    <div style="display:none; max-height:0; overflow:hidden; opacity:0;">{{title}}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f2ee;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; background-color:#ffffff; border-radius:12px; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1c1b19;">
+
+            <tr>
+              <td style="padding:36px 36px 8px 36px;">
+                <p style="margin:0; font-size:12px; line-height:16px; letter-spacing:0.12em; text-transform:uppercase; color:#2f6b4f; font-weight:600;">Booked</p>
+                <h1 style="margin:10px 0 0 0; font-size:24px; line-height:30px; font-weight:600; color:#1c1b19;">{{carrier}} booked for {{partner_name}}: AWB {{awb}}</h1>
+                <p style="margin:12px 0 0 0; font-size:15px; line-height:23px; color:#55524c;">
+                  The {{carrier}} request on inventory order <strong style="color:#1c1b19;">{{order_id}}</strong> is booked{{#if booked_by}} by {{booked_by}}{{/if}}{{#if booked_at}} on {{formatDate booked_at dateStyle="medium"}}{{/if}}. The partner can now see the AWB and the label.
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:24px 36px 0 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Partner</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><strong>{{partner_name}}</strong></td>
+                  </tr>
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Inventory order</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><a href="{{admin_url}}" style="color:#2f6b4f;">{{order_id}}</a></td>
+                  </tr>
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Carrier</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{carrier}}</td>
+                  </tr>
+                  {{#if weight}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Weight</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{weight}}</td>
+                  </tr>
+                  {{/if}}
+                  {{#if dimensions}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Dimensions (L × B × H)</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{dimensions}}</td>
+                  </tr>
+                  {{/if}}
+                  {{#if pickup_date}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Pickup date</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{formatDate pickup_date dateStyle="medium"}}</td>
+                  </tr>
+                  {{/if}}
+                  {{#if requested_at}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Requested</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{formatDate requested_at dateStyle="medium"}}{{#if requested_by}} by {{requested_by}}{{/if}}</td>
+                  </tr>
+                  {{/if}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">AWB</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><strong style="font-family:Menlo, Consolas, monospace;">{{awb}}</strong></td>
+                  </tr>
+                  {{#if tracking_url}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Tracking</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><a href="{{tracking_url}}" style="color:#2f6b4f;">Track parcel</a></td>
+                  </tr>
+                  {{/if}}
+                  {{#if label_url}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Label</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><a href="{{label_url}}" style="color:#2f6b4f;">Download label (PDF)</a></td>
+                  </tr>
+                  {{/if}}
+                  {{#if booking_notes}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Booking notes</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{booking_notes}}</td>
+                  </tr>
+                  {{/if}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Shipment id</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><span style="font-family:Menlo, Consolas, monospace; font-size:12px;">{{shipment_id}}</span></td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            {{#if notes}}
+            <tr>
+              <td style="padding:20px 36px 0 36px;">
+                <p style="margin:0 0 8px 0; font-size:12px; line-height:16px; letter-spacing:0.12em; text-transform:uppercase; color:#8a867e; font-weight:600;">Partner's notes</p>
+                <p style="margin:0; padding:14px 16px; background-color:#f4f2ee; border-radius:10px; font-size:14px; line-height:21px; color:#1c1b19; white-space:pre-line;">{{notes}}</p>
+              </td>
+            </tr>
+            {{/if}}
+
+            <tr>
+              <td style="padding:28px 36px 0 36px;">
+                <a href="{{admin_url}}" style="display:inline-block; background-color:#1c1b19; color:#ffffff; text-decoration:none; padding:12px 20px; border-radius:8px; font-size:14px; font-weight:600;">Open the order</a>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:24px 36px 36px 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f2ee; border-radius:10px;">
+                  <tr>
+                    <td style="padding:16px 20px; font-size:13px; line-height:20px; color:#55524c;">
+                      No action needed. This closes the earlier "booking requested" alert for this shipment.
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+          </table>
+          <p style="margin:20px 0 0 0; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:12px; line-height:18px; color:#8a867e;">
+            Jaal Yantra Textiles &middot; internal ops alert &middot; {{current_year}}
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+`,
+    variables: {
+      title: "One-line summary (also the email preheader)",
+      event: "requested | booked | cancelled",
+      partner_name: "Partner name (falls back to partner id, then 'Unknown partner')",
+      partner_id: "Partner id, or null",
+      order_id: "Inventory order id",
+      admin_url: "Deep link to the admin inventory order (/app/orders/inventory/:id)",
+      shipment_id: "inventory_shipment id",
+      carrier: "Carrier display name, e.g. India Post",
+      carrier_code: "Carrier code, e.g. india_post",
+      weight_grams: "Parcel weight in grams, or null",
+      weight: "Display weight, e.g. '1.25 kg (1250 g)', or null",
+      dimensions: "Display dimensions, e.g. '30 × 20 × 10 cm', or null",
+      pickup_date: "Requested pickup date (YYYY-MM-DD), or null",
+      notes: "The partner's notes on the request, or null",
+      requested_at: "ISO time the partner requested it, or null",
+      requested_by: "Partner admin email that requested it, or null",
+      current_year: "Current year",
+      awb: "AWB / consignment number",
+      tracking_url: "Carrier tracking link, or null",
+      label_url: "Label PDF link, or null",
+      booked_by: "Admin email that booked it, or null",
+      booked_at: "ISO time it was booked",
+      booking_notes: "Admin's notes on the booking, or null",
+    },
+    template_type: "transactional",
+    is_active: true,
+  },
+  // Ops alerts for manual-carrier (India Post) inventory-order shipments.
+  // Sent by workflows/inventory_orders/lib/manual-booking-alert.ts to
+  // OPS_ALERT_EMAIL (default admin@jaalyantra.com).
+  {
+    name: "Admin — Manual Shipment Booking Cancelled",
+    template_key: "manual-booking-cancelled-admin",
+    from: "no-reply@jaalyantra.com",
+    subject: "❌ {{title}}: order {{order_id}}",
+    html_content: `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light only" />
+    <title>Booking cancelled</title>
+  </head>
+  <body style="margin:0; padding:0; background-color:#f4f2ee; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%;">
+    <div style="display:none; max-height:0; overflow:hidden; opacity:0;">{{title}}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f2ee;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; background-color:#ffffff; border-radius:12px; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1c1b19;">
+
+            <tr>
+              <td style="padding:36px 36px 8px 36px;">
+                <p style="margin:0; font-size:12px; line-height:16px; letter-spacing:0.12em; text-transform:uppercase; color:#b42318; font-weight:600;">Cancelled</p>
+                <h1 style="margin:10px 0 0 0; font-size:24px; line-height:30px; font-weight:600; color:#1c1b19;">{{carrier}} booking cancelled for {{partner_name}}</h1>
+                <p style="margin:12px 0 0 0; font-size:15px; line-height:23px; color:#55524c;">
+                  The {{carrier}} {{#if was_booked}}booking{{#if awb}} (AWB <strong style="color:#1c1b19;">{{awb}}</strong>){{/if}}{{else}}request (not yet booked){{/if}} on inventory order <strong style="color:#1c1b19;">{{order_id}}</strong> was cancelled{{#if cancelled_by}} by {{cancelled_by}}{{/if}}{{#if cancelled_at}} on {{formatDate cancelled_at dateStyle="medium"}}{{/if}}.
+                </p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:24px 36px 0 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Partner</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><strong>{{partner_name}}</strong></td>
+                  </tr>
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Inventory order</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><a href="{{admin_url}}" style="color:#2f6b4f;">{{order_id}}</a></td>
+                  </tr>
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Carrier</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{carrier}}</td>
+                  </tr>
+                  {{#if weight}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Weight</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{weight}}</td>
+                  </tr>
+                  {{/if}}
+                  {{#if dimensions}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Dimensions (L × B × H)</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{dimensions}}</td>
+                  </tr>
+                  {{/if}}
+                  {{#if pickup_date}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Pickup date</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{formatDate pickup_date dateStyle="medium"}}</td>
+                  </tr>
+                  {{/if}}
+                  {{#if requested_at}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Requested</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{formatDate requested_at dateStyle="medium"}}{{#if requested_by}} by {{requested_by}}{{/if}}</td>
+                  </tr>
+                  {{/if}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Was</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;">{{#if was_booked}}Booked{{else}}Waiting to be booked{{/if}}</td>
+                  </tr>
+                  {{#if awb}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">AWB</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><span style="font-family:Menlo, Consolas, monospace;">{{awb}}</span></td>
+                  </tr>
+                  {{/if}}
+                  <tr>
+                    <td style="padding:10px 0; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#8a867e; width:40%;">Shipment id</td>
+                    <td style="padding:10px 0 10px 16px; border-top:1px solid #ece9e3; font-size:14px; line-height:20px; color:#1c1b19;"><span style="font-family:Menlo, Consolas, monospace; font-size:12px;">{{shipment_id}}</span></td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            {{#if notes}}
+            <tr>
+              <td style="padding:20px 36px 0 36px;">
+                <p style="margin:0 0 8px 0; font-size:12px; line-height:16px; letter-spacing:0.12em; text-transform:uppercase; color:#8a867e; font-weight:600;">Partner's notes</p>
+                <p style="margin:0; padding:14px 16px; background-color:#f4f2ee; border-radius:10px; font-size:14px; line-height:21px; color:#1c1b19; white-space:pre-line;">{{notes}}</p>
+              </td>
+            </tr>
+            {{/if}}
+            <tr>
+              <td style="padding:20px 36px 0 36px;">
+                <p style="margin:0 0 8px 0; font-size:12px; line-height:16px; letter-spacing:0.12em; text-transform:uppercase; color:#8a867e; font-weight:600;">Reason</p>
+                <p style="margin:0; padding:14px 16px; background-color:#fdf3f2; border-radius:10px; font-size:14px; line-height:21px; color:#1c1b19; white-space:pre-line;">{{#if reason}}{{reason}}{{else}}No reason given.{{/if}}</p>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:28px 36px 0 36px;">
+                <a href="{{admin_url}}" style="display:inline-block; background-color:#1c1b19; color:#ffffff; text-decoration:none; padding:12px 20px; border-radius:8px; font-size:14px; font-weight:600;">Open the order</a>
+              </td>
+            </tr>
+
+            <tr>
+              <td style="padding:24px 36px 36px 36px;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f4f2ee; border-radius:10px;">
+                  <tr>
+                    <td style="padding:16px 20px; font-size:13px; line-height:20px; color:#55524c;">
+                      {{#if was_booked}}If the parcel was already booked with {{carrier}}, cancel it on the carrier's side too: this only marks our record cancelled.{{else}}Nothing was booked, so there is nothing to undo on the carrier's side.{{/if}}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+          </table>
+          <p style="margin:20px 0 0 0; font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:12px; line-height:18px; color:#8a867e;">
+            Jaal Yantra Textiles &middot; internal ops alert &middot; {{current_year}}
+          </p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
+`,
+    variables: {
+      title: "One-line summary (also the email preheader)",
+      event: "requested | booked | cancelled",
+      partner_name: "Partner name (falls back to partner id, then 'Unknown partner')",
+      partner_id: "Partner id, or null",
+      order_id: "Inventory order id",
+      admin_url: "Deep link to the admin inventory order (/app/orders/inventory/:id)",
+      shipment_id: "inventory_shipment id",
+      carrier: "Carrier display name, e.g. India Post",
+      carrier_code: "Carrier code, e.g. india_post",
+      weight_grams: "Parcel weight in grams, or null",
+      weight: "Display weight, e.g. '1.25 kg (1250 g)', or null",
+      dimensions: "Display dimensions, e.g. '30 × 20 × 10 cm', or null",
+      pickup_date: "Requested pickup date (YYYY-MM-DD), or null",
+      notes: "The partner's notes on the request, or null",
+      requested_at: "ISO time the partner requested it, or null",
+      requested_by: "Partner admin email that requested it, or null",
+      current_year: "Current year",
+      awb: "AWB when it had been booked, else null",
+      reason: "Cancellation reason, or null",
+      cancelled_by: "Admin email that cancelled it, or null",
+      cancelled_at: "ISO time of the cancellation",
+      previous_status: "Shipment status before the cancel (booking_pending, created, ...)",
+      was_booked: "true when it had been booked (had left booking_pending)",
+    },
+    template_type: "transactional",
     is_active: true,
   },
 ]

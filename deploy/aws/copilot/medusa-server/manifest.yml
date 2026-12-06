@@ -58,10 +58,10 @@ memory: 4096    # 4 GB. Was 2048 (bumped 2026-05-20 alongside the RDS
 # Autoscaling, re-enabled 2026-08-20 (was `count: 1`, disabled pending the
 # task #18 boot-stall investigation).
 #
-# The MIN of 2 is the part that matters for availability, and it is why this
-# changed. At count: 1 a single task death is a full outage — that is exactly
-# what the 23:42 OOM was: ~2 minutes of hard 503 on v3.jaalyantra.com while
-# ECS rescheduled. At min 2 the ALB simply stops routing to the dead target.
+# The MIN of 2 was the availability lesson of the 23:42 OOM (a single task
+# death at count: 1 was ~2 minutes of hard 503 on v3.jaalyantra.com).
+# Superseded 2026-11-22: min is back to 1 on a week of measured headroom —
+# see the note directly above `count:` for the data and the trade-off taken.
 #
 # Be honest about what the scaling rules do and do not cover: ECS target
 # tracking reacts over MINUTES. It would not have prevented either OOM, both of
@@ -70,10 +70,27 @@ memory: 4096    # 4 GB. Was 2048 (bumped 2026-05-20 alongside the RDS
 #
 # Connection math (the original reason autoscaling was switched off): observed
 # prod usage is 4-10 connections steady, 35 at its worst — against
-# max_connections 200. 4 server tasks + the worker + a rolling deploy's extra
+# max_connections 200. 2 server tasks + the worker + a rolling deploy's extra
 # task stays far inside that.
+# 2-4 → 1-2 on 2026-11-22, data-driven, cost-first. A week of CloudWatch
+# (Nov 15–22) says one task IS the whole load: service CPU average 3–7%,
+# per-task memory steady-state 27–33% of the 4 GB (~1.2 GB), with one spike
+# day (Nov 18) peaking at 69%. The second task is ~$28/mo of idle insurance.
+#
+# What min 1 gives up, honestly: the availability argument above was real in
+# August, but the *cause* (unbounded FX fanout) is fixed and bounded on the
+# worker, and memory now idles at ~1.2 GB against a 3072 heap cap. What
+# remains is the tail risk of a sudden task death = ~60–90s of 503s before
+# ECS reschedules, instead of zero impact with a warm spare. Accepted
+# deliberately: this cluster is scheduled to be decommissioned for the OCI
+# Ampere A1 migration (deploy/oracle), AWS credits cover the interim, and
+# capping max at 2 also bounds the worst-case bill at 2 × $27.76/mo (the old
+# max 4 was a $111/mo ceiling).
+#
+# Rollback: set range back to 2-4 and redeploy. Scale-in to 1 takes ~15 min
+# after deploy (300s cooldown + alarm evaluation), not instantly.
 count:
-  range: 2-4
+  range: 1-2
   cooldown:
     # Scale OUT fast, scale IN slowly: adding a task is cheap and reversible,
     # while dropping one under load is how you get a retry storm.
@@ -135,6 +152,15 @@ variables:
   # prod (105/105 match, admin lists identical). The mirror is still written, so
   # rollback is deleting this line and redeploying.
   WORK_ORDER_READS: "true"
+  # The admin MCP proxies every tool call to an admin route. With this unset it
+  # called back through the PUBLIC host (v3.jaalyantra.com → Cloudflare → ALB),
+  # and Cloudflare sometimes answered a bare 403 before the request reached the
+  # app (2026-09-25/26: three create_material_transfer calls and one GET). The
+  # MCP runs inside this task, so loop back to its own port instead. Only the
+  # admin surface is pointed here; no MCP tool builds URLs from the Host header
+  # (the two admin routes that do are webhook-setup routes, not tools).
+  # Rollback: delete this line and redeploy.
+  ADMIN_MCP_LOOPBACK_URL: http://127.0.0.1:9000
   # #707/#712 — base URL for partner-portal product links in WhatsApp confirmation
   # messages. Read by buildPartnerProductUrl (src/workflows/whatsapp/partner-product-url.ts),
   # which falls back to a hardcoded default if unset; this makes the prod value explicit.
@@ -182,7 +208,18 @@ variables:
 # Non-rotating config (CORS, URLs, etc.) comes from SSM Parameter Store — listed
 # in the SSM section below; ECS resolves both at task start.
 secrets:
+  # Partner push (FCM, Firebase project luna-d094c): the service account the
+  # notification-push provider signs its OAuth token with. SecureString, and it
+  # MUST carry the copilot-application=jyt / copilot-environment=prod tags or
+  # the execution role cannot read it and no task starts. Both services: pushes
+  # are sent from subscribers and jobs (worker) as well as routes (server).
+  FCM_SERVICE_ACCOUNT_JSON: /jyt/prod/FCM_SERVICE_ACCOUNT_JSON
   ADMIN_CORS: /jyt/prod/ADMIN_CORS
+  # India Post booking bot (indiapost-automation, https://ip.jaalyantra.com).
+  # Both set → partner India Post requests are booked by the bot in the
+  # background (subscriber, so the WORKER needs them too); unset → staff book.
+  INDIA_POST_PROXY_URL: /jyt/prod/INDIA_POST_PROXY_URL
+  INDIA_POST_PROXY_API_KEY: /jyt/prod/INDIA_POST_PROXY_API_KEY
   # #1092 — retire the legacy V4 admin chat (routes 410 → new MCP assistant).
   ADMIN_V4_CHAT_DEPRECATED: /jyt/prod/ADMIN_V4_CHAT_DEPRECATED
   # #1092 — expose the platform-destructive admin MCP tools (delete_product).

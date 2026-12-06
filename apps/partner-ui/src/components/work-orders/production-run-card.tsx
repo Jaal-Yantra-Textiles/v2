@@ -15,6 +15,7 @@ import { useAcceptPartnerProductionRun, useCompletePartnerProductionRun, useFini
 import { useMe } from "../../hooks/api/users"
 import { extractErrorMessage } from "../../lib/extract-error-message"
 import { getReassignmentNotice } from "../../lib/reassignment-notice"
+import { formatPlannedOutput } from "../../lib/planned-sizes"
 import { GoodsTransferSection } from "./goods-transfer-section"
 import { RunNextAction } from "./run-next-action"
 import type { RunActionKey } from "../../lib/run-phase"
@@ -25,6 +26,8 @@ import { InfoBanner } from "./run-info-banner"
 import { FinishRunForm } from "./finish-run-form"
 import { CompleteRunForm } from "./complete-run-form"
 import { TaskRow } from "./task-row"
+import { useOfferPaymentRequest } from "./use-offer-payment-request"
+import { RunProfitShareButton } from "./run-profit-share"
 
 /**
  * The work surface for a single production run: status, progress stepper,
@@ -62,6 +65,8 @@ export const ProductionRunCard = ({
   const status = String(run.status || "")
   const tasks = run.tasks || []
   const isSample = run.run_type === "sample"
+  // #2500 — the sizes this run is planned in, shown before completion.
+  const plannedSizes = formatPlannedOutput(run.planned_output)
   const prompt = usePrompt()
 
   // #1228 — how this run got here. Needs the viewer's own partner id to tell
@@ -91,11 +96,14 @@ export const ProductionRunCard = ({
       onActionSuccess?.()
     },
   })
+  // #2357 — after completing, offer the money step (opens the auto-draft).
+  const offerPayment = useOfferPaymentRequest()
   const complete = useCompletePartnerProductionRun(runId, {
     onSuccess: () => {
       toast.success("Run completed")
       setShowCompleteForm(false)
       onActionSuccess?.()
+      void offerPayment([runId])
     },
   })
 
@@ -239,6 +247,7 @@ export const ProductionRunCard = ({
           </div>
           <Text size="xsmall" className="text-ui-fg-subtle mt-1">
             Qty: {run.quantity ?? "-"}
+            {plannedSizes ? ` · Sizes: ${plannedSizes}` : ""}
             {run.role ? ` · ${run.role}` : ""}
             {totalTasks > 0 ? ` · ${completedTasks}/${totalTasks} tasks` : ""}
             {consumptionCount > 0 ? ` · ${consumptionCount} material${consumptionCount !== 1 ? "s" : ""} logged` : ""}
@@ -258,6 +267,12 @@ export const ProductionRunCard = ({
             </div>
           )}
         </div>
+
+        {/* #2401 — renders nothing unless the run has a profit-share deal. */}
+        <RunProfitShareButton
+          runId={runId}
+          profitSharePercent={run.profit_share_percent}
+        />
       </div>
 
       {/* #2018 — the action first. Above the reassignment notice, the stepper

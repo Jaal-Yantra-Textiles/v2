@@ -17,12 +17,25 @@ import {
   registerShiprocketPickup,
 } from "../../modules/shipping-providers/pickup-locations"
 import { resolvePlatformTaxIdForCountry } from "../../modules/shipping-providers/seller-tax-id"
+import { carrierPickupMetadataKey, ensureCarrierPickup } from "../../modules/shipping-providers/carrier-pickups"
+import { DEFAULT_SHIPMENT_PICKUP_TIME } from "./lib/inventory-shipment-actions"
+import { isInlineOriginCarrier } from "./lib/manual-carriers"
+import { labelBase64, storeLabelPdf } from "./lib/store-label-pdf"
+import { resolveExternalTrackingUrl } from "../orders/external-awb"
+import { pickDtdcService } from "./lib/dtdc-service"
+import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activity"
+import {
+  originAddressFromLocation,
+  resolveOriginAddress,
+} from "../../modules/shipping-providers/origin-address"
 import type {
   Dimensions,
   ShipmentResult,
 } from "../../modules/shipping-providers/provider-interface"
 import {
+  assertEwayBillForShipment,
   buildInventoryOrderShipmentInput,
+  shipmentDeclaredValue,
   missingDestinationAddressFields,
   normalizeDimensionsCm,
   resolveInventoryDestinationAddress,
@@ -81,12 +94,25 @@ export type CreateInventoryOrderShipmentInput = {
    * picks the earliest slot.
    */
   pickupDate?: string
+  /** "HH:mm" for the pickup; Delhivery needs one. Defaults to DEFAULT_SHIPMENT_PICKUP_TIME. */
+  pickupTime?: string
   /**
    * Declared value for the contents line synthesised when a SAMPLE order has no
    * lines yet (#2009). Falls back to the order's `metadata.declared_value`, then
    * to `DEFAULT_SAMPLE_DECLARED_VALUE`.
    */
   sampleDeclaredValue?: number
+  /** Who booked it, for the order timeline. Defaults to "system". */
+  actorType?: "admin" | "partner" | "system"
+  /** The booking partner, for the timeline row. */
+  partnerId?: string
+  /**
+   * Declared value for this parcel, typed by the admin or partner. Replaces the
+   * order total on the label; the way to keep a parcel at or under ₹50,000.
+   */
+  declaredValue?: number
+  /** GST e-way bill number (12 digits). Required above ₹50,000 declared. */
+  ewayBill?: string
 }
 
 export async function createInventoryOrderShipment(
@@ -144,11 +170,44 @@ export async function createInventoryOrderShipment(
   // from the from_location, so quoted origin and real origin agree.
   let pickupLocationName: string | undefined
   const pickupStockLocationId = input.pickupStockLocationId || fromLocation?.id
-  if (input.pickupStockLocationId) {
-    const reg = await registerShiprocketPickup(container, input.pickupStockLocationId, {
-      email: input.actingEmail,
-    })
-    pickupLocationName = reg.name
+  // 🔴 The pickup is the CARRIER's registry entry: Delhivery's warehouse name
+  // for Delhivery, Shiprocket's nickname for Shiprocket. This used to read and
+  // register Shiprocket's for every carrier, so a Delhivery shipment named a
+  // warehouse Delhivery may never have heard of (it only worked where the two
+  // registries happen to share a name).
+  const usesShiprocketRegistry = !carrierPickupMetadataKey(carrier) || carrier === "shiprocket"
+  if (isInlineOriginCarrier(carrier)) {
+    // DTDC / Blue Dart take the ship-from address inline (resolved below), so
+    // there is no carrier-side pickup to register — and touching Shiprocket's
+    // shared registry for them was a needless call that could fail the booking
+    // and recorded a Shiprocket nickname on a DTDC shipment. The record keeps
+    // the source location's name for the audit trail.
+    const sourceId = input.pickupStockLocationId || fromLocation?.id
+    if (sourceId) {
+      pickupLocationName =
+        (sourceId === fromLocation?.id ? fromLocation?.name : undefined) || sourceId
+    }
+  } else if (input.pickupStockLocationId) {
+    pickupLocationName = usesShiprocketRegistry
+      ? (await registerShiprocketPickup(container, input.pickupStockLocationId, {
+          email: input.actingEmail,
+        })).name
+      : await ensureCarrierPickup(container, carrier, input.pickupStockLocationId, {
+          email: input.actingEmail,
+          metadata: fromLocation?.id === input.pickupStockLocationId ? fromLocation.metadata : null,
+        })
+  } else if (fromLocation && !usesShiprocketRegistry) {
+    try {
+      pickupLocationName = await ensureCarrierPickup(container, carrier, fromLocation.id, {
+        email: input.actingEmail,
+        metadata: fromLocation.metadata,
+      })
+    } catch (e: any) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `The order's source location "${fromLocation.name || fromLocation.id}" could not be registered as a ${carrier} pickup: ${e?.message}. Complete its address (phone + pincode), then retry.`
+      )
+    }
   } else if (fromLocation) {
     const recordedNickname = (fromLocation.metadata as any)?.[
       SHIPROCKET_PICKUP_METADATA_KEY
@@ -216,17 +275,20 @@ export async function createInventoryOrderShipment(
   try {
     const { data: rows } = await query.graph({
       entity: "inventory_orders",
-      fields: ["orderlines.id", "orderlines.inventory_items.sku"],
+      fields: ["orderlines.id", "orderlines.inventory_items.sku", "orderlines.inventory_items.title"],
       filters: { id: order.id },
     })
     const skuByLine = new Map<string, string>()
+    const titleByLine = new Map<string, string>()
     for (const ol of rows?.[0]?.orderlines || []) {
-      const sku = (ol?.inventory_items || [])[0]?.sku
-      if (ol?.id && sku) skuByLine.set(String(ol.id), String(sku))
+      const item = (ol?.inventory_items || [])[0]
+      if (ol?.id && item?.sku) skuByLine.set(String(ol.id), String(item.sku))
+      if (ol?.id && item?.title) titleByLine.set(String(ol.id), String(item.title))
     }
     orderlines = orderlines.map((l) => ({
       ...l,
       sku: l.sku ?? skuByLine.get(String(l.id)) ?? null,
+      item_title: titleByLine.get(String(l.id)) ?? null,
     }))
   } catch {
     // best-effort — name-based distinctness (material_name + colour) still holds
@@ -249,7 +311,11 @@ export async function createInventoryOrderShipment(
     // Map breadth → width so the operator-entered breadth reaches the courier
     // (the client reads dimensions_cm.width); undefined dims still default.
     dimensionsCm: normalizeDimensionsCm(input.dimensionsCm as any),
-    preferredCourierId: input.preferredCourierId,
+    // DTDC: B2C SMART EXPRESS (cheapest) unless someone chose a service.
+    preferredCourierId: pickDtdcService({
+      carrier,
+      preferred: input.preferredCourierId,
+    }) as any,
     taxId,
     deliveredQuantities: input.deliveredQuantities,
     sampleDeclaredValue: input.sampleDeclaredValue,
@@ -258,27 +324,78 @@ export async function createInventoryOrderShipment(
     // compiled-in DEFAULT_SAMPLE_DECLARED_VALUE, which is deliberately the same
     // figure; this exists so the number can be changed without a deploy.
     defaultSampleDeclaredValue: readEnvDeclaredValue(),
+    declaredValue: input.declaredValue,
+    ewayBill: input.ewayBill,
   })
+  // Above ₹50,000 the parcel needs an e-way bill (GST). Refuse here, before any
+  // carrier booking, with the two ways through: the number, or a lower value.
+  assertEwayBillForShipment(shipmentInput)
+  const declaredValueForRecord = shipmentDeclaredValue(shipmentInput)
+  // The ship-from address. Shiprocket and Delhivery derive the origin from the
+  // registered pickup name, but DTDC and Blue Dart read `from` inline — left
+  // empty, DTDC refuses the booking ("Origin Address Line 1 should be present").
+  // Same location the pickup was resolved from: explicit input, else the
+  // order's own from_location.
+  const origin = input.pickupStockLocationId
+    ? await resolveOriginAddress(container, input.pickupStockLocationId)
+    : originAddressFromLocation(fromLocation)
+  if (origin) {
+    shipmentInput.from = origin
+  }
   const result = await provider.createShipment(shipmentInput)
 
   // Schedule the carrier pickup for the requested date (best-effort — the
   // shipment already exists; a scheduling hiccup must not fail the whole call).
   let pickup: { scheduled_date?: string; token?: string } | undefined
+  // Why a requested pickup did NOT get booked, in the carrier's words. Before
+  // this the error was swallowed and the shipment still claimed the date.
+  let pickupError: string | undefined
   if (input.pickupDate && provider.schedulePickup) {
     try {
       const scheduled = await provider.schedulePickup({
         pickup_location_name: pickupLocationName,
         ref: { awb: result.awb, provider_refs: result.provider_refs },
         pickup_date: input.pickupDate,
+        // Delhivery refuses a pickup without a time; Shiprocket ignores it.
+        pickup_time: input.pickupTime || DEFAULT_SHIPMENT_PICKUP_TIME,
+        expected_package_count: 1,
+        from: shipmentInput.from,
       })
       pickup = {
-        scheduled_date: scheduled.scheduled_date,
+        scheduled_date: scheduled.scheduled_date ?? input.pickupDate,
         token: scheduled.token,
       }
-    } catch {
-      // non-fatal — operator can reschedule from the carrier dashboard
+    } catch (e: any) {
+      pickupError = e?.message ? String(e.message) : "The carrier did not accept the pickup."
     }
   }
+
+  // The label, straight away, for carriers whose create call doesn't return one
+  // (Delhivery). Its link is signed for 24h, so screens fetch a fresh one via
+  // the shipment label route; this copy is for the success screen.
+  if (!result.label_url && provider.getLabel && result.awb) {
+    try {
+      const label = await provider.getLabel({ awb: result.awb, provider_refs: result.provider_refs } as any)
+      if (label?.label_url && (label as any).format !== "tracking_page") {
+        result.label_url = label.label_url
+      } else {
+        // DTDC hands the label back as base64 PDF bytes, not a link; it used
+        // to be dropped here, leaving the shipment with no label at all.
+        const bytes = labelBase64(label)
+        if (bytes) {
+          result.label_url = await storeLabelPdf(container, { awb: String(result.awb), base64: bytes })
+        }
+      }
+    } catch {
+      // the label route can fetch it later
+    }
+  }
+
+  // Our own public tracking link wins where we keep one: the DTDC plugin
+  // (0.3.1) returns dtdc.com/tracking.asp, which 404s (DTDC test, 2026-11-29).
+  const trackingUrl =
+    resolveExternalTrackingUrl(carrier, String(result.awb || "")) || result.tracking_url || null
+  result.tracking_url = trackingUrl ?? undefined
 
   // Persist the shipment as a first-class record linked to the order, so
   // multiple consignments coexist, the resolved pickup identity is auditable,
@@ -291,15 +408,20 @@ export async function createInventoryOrderShipment(
       carrier,
       awb: result.awb ?? null,
       tracking_number: result.tracking_number ?? null,
-      tracking_url: result.tracking_url ?? null,
+      tracking_url: trackingUrl,
       label_url: result.label_url ?? null,
       pickup_location_name: pickupLocationName,
       pickup_stock_location_id: pickupStockLocationId ?? null,
-      pickup_scheduled_date: pickup?.scheduled_date ?? input.pickupDate ?? null,
+      pickup_scheduled_date: pickup?.scheduled_date ?? null,
       status: pickup ? "pickup_scheduled" : "created",
       weight_grams: input.weightGrams ?? null,
       dimensions_cm: input.dimensionsCm ?? null,
       provider_refs: result.provider_refs ?? null,
+      metadata: {
+        declared_value: declaredValueForRecord,
+        ...(input.declaredValue != null ? { declared_value_entered: true } : {}),
+        ...(shipmentInput.eway_bill ? { eway_bill: shipmentInput.eway_bill } : {}),
+      },
     })
     shipmentRecordId = record.id
     const remoteLink: any = container.resolve(ContainerRegistrationKeys.LINK)
@@ -340,6 +462,31 @@ export async function createInventoryOrderShipment(
     )
   }
 
+  // Timeline. Until now a carrier booking left no entry at all.
+  await recordInventoryOrderActivity(container, {
+    inventory_order_id: order.id,
+    activity_type: "lifecycle_event",
+    kind: "shipment_created",
+    actor_type: input.actorType ?? "system",
+    actor_id: input.actingEmail ?? null,
+    partner_id: input.partnerId ?? null,
+    summary:
+      `${String(carrier).toUpperCase()} shipment booked: AWB ${result.awb ?? "(none)"}` +
+      (pickup ? `, pickup ${pickup.scheduled_date ?? "scheduled"}` : "") +
+      (pickupError ? ` (pickup not booked: ${pickupError})` : ""),
+    payload: {
+      shipment_id: shipmentRecordId ?? null,
+      awb: result.awb ?? null,
+      carrier,
+      tracking_url: result.tracking_url ?? null,
+      label_url: result.label_url ?? null,
+      pickup_location_name: pickupLocationName ?? null,
+      pickup_scheduled_date: pickup?.scheduled_date ?? null,
+      pickup_error: pickupError ?? null,
+      weight_grams: input.weightGrams ?? null,
+    },
+  })
+
   // Metadata mirror kept for back-compat readers (older UI surfaces read
   // metadata.shipment; free-text tracking number becomes the real AWB). Spread
   // the existing metadata so the whole blob isn't clobbered (Medusa replaces
@@ -353,10 +500,12 @@ export async function createInventoryOrderShipment(
         carrier,
         awb: result.awb,
         tracking_number: result.tracking_number,
-        tracking_url: result.tracking_url,
+        tracking_url: trackingUrl,
         label_url: result.label_url,
         provider_refs: result.provider_refs,
         pickup_location_name: pickupLocationName,
+        declared_value: declaredValueForRecord,
+        ...(shipmentInput.eway_bill ? { eway_bill: shipmentInput.eway_bill } : {}),
         ...(shipmentRecordId ? { shipment_id: shipmentRecordId } : {}),
         created_at: new Date().toISOString(),
         ...(pickup ? { pickup } : {}),
@@ -364,7 +513,12 @@ export async function createInventoryOrderShipment(
     },
   })
 
-  return { ...result, ...(pickup ? { pickup } : {}) }
+  return {
+    ...result,
+    ...(shipmentRecordId ? { shipment_id: shipmentRecordId } : {}),
+    ...(pickup ? { pickup } : {}),
+    ...(pickupError ? { pickup_error: pickupError } : {}),
+  } as ShipmentResult
 }
 
 const createInventoryOrderShipmentStep = createStep(

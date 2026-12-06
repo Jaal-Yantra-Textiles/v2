@@ -23,11 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +61,8 @@ fun IncomingDeliveryDetailScreen(
 
     var delivery by remember { mutableStateOf<IncomingDelivery?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var refreshing by remember { mutableStateOf(false) }
+    var pulling by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var showReceive by rememberSaveable { mutableStateOf(false) }
@@ -83,10 +81,21 @@ fun IncomingDeliveryDetailScreen(
 
     LaunchedEffect(Unit) { load() }
 
+    // Re-read in place after a receipt: content and scroll stay.
+    suspend fun reload() {
+        refreshing = true
+        try {
+            load()
+            errorText?.let { if (delivery != null) actionError = "Couldn't refresh: $it" }
+        } finally {
+            refreshing = false
+        }
+    }
+
     val current = delivery
     androidx.compose.material3.Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text("Incoming delivery") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -107,15 +116,24 @@ fun IncomingDeliveryDetailScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                loading -> Box(Modifier.fillMaxSize()) {
-                    CircularProgressIndicator(Modifier.align(Alignment.Center))
-                }
+                loading -> DetailSkeleton()
                 current == null -> Box(Modifier.fillMaxSize().padding(24.dp)) {
                     ErrorState("Couldn't load this delivery", errorText ?: "") {
                         scope.launch { load() }
                     }
                 }
-                else -> LazyColumn(
+                else -> Refreshable(
+                    refreshing = pulling,
+                    onRefresh = {
+                        scope.launch {
+                            pulling = true
+                            reload()
+                            pulling = false
+                        }
+                    },
+                ) {
+                RefreshBar(refreshing && !pulling)
+                LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -219,6 +237,7 @@ fun IncomingDeliveryDetailScreen(
                         }
                     }
                 }
+                }
             }
         }
     }
@@ -227,10 +246,7 @@ fun IncomingDeliveryDetailScreen(
         ReceiveIncomingSheet(delivery = current) { success ->
             showReceive = false
             if (success) {
-                scope.launch {
-                    delivery = null
-                    load()
-                }
+                scope.launch { reload() }
             }
         }
     }
@@ -240,7 +256,7 @@ fun IncomingDeliveryDetailScreen(
             onDismissRequest = { actionError = null },
             title = { Text("Couldn't record the receipt") },
             text = { Text(actionError ?: "") },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }
@@ -312,7 +328,7 @@ private fun ReceiveIncomingSheet(delivery: IncomingDelivery, onDone: (Boolean) -
                             IconButton(onClick = { step(line.id, line.outstanding, -1.0) }) {
                                 Icon(Icons.Filled.Remove, contentDescription = "Less")
                             }
-                            OutlinedTextField(
+                            JytTextField(
                                 value = quantityText[line.id] ?: "",
                                 onValueChange = { raw ->
                                     quantityText = quantityText + (line.id to raw)
@@ -334,10 +350,10 @@ private fun ReceiveIncomingSheet(delivery: IncomingDelivery, onDone: (Boolean) -
                     Text(
                         "Something is short — explain why. The shortfall stays outstanding on the order.",
                         fontSize = 12.sp,
-                        color = androidx.compose.ui.graphics.Color(0xFFE8850C),
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
-                OutlinedTextField(
+                JytTextField(
                     value = notes,
                     onValueChange = { notes = it },
                     label = {
@@ -354,7 +370,7 @@ private fun ReceiveIncomingSheet(delivery: IncomingDelivery, onDone: (Boolean) -
             if (sending) {
                 CircularProgressIndicator(Modifier.size(20.dp))
             } else {
-                TextButton(
+                JytTextButton(
                     onClick = {
                         sending = true
                         scope.launch {
@@ -383,7 +399,7 @@ private fun ReceiveIncomingSheet(delivery: IncomingDelivery, onDone: (Boolean) -
             }
         },
         dismissButton = {
-            OutlinedButton(onClick = { if (!sending) onDone(false) }) { Text("Cancel") }
+            JytSecondaryButton(onClick = { if (!sending) onDone(false) }) { Text("Cancel") }
         },
     )
 }

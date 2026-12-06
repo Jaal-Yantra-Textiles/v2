@@ -1,10 +1,18 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { previewDeposit } from "./preview-deposit"
 import { estimateDesignCostWorkflow, type EstimateCostOutput } from "../../../../../../workflows/designs/estimate-design-cost"
 
 type PreviewDesignOrderBody = {
   design_ids: string[]
   currency_code?: string
+  /** Agreed per-design unit prices, major units — what create will charge. */
+  price_overrides?: Record<string, number>
+  override_currency?: string
+  /** #2645 — previewed, not saved: how a deposit would split this total. */
+  deposit_pct?: number
+  deposit_amount?: number
+  balance_trigger?: "manual" | "dispatch"
 }
 
 type EstimatePreviewItem = {
@@ -26,7 +34,25 @@ export const POST = async (
   req: MedusaRequest<PreviewDesignOrderBody>,
   res: MedusaResponse
 ) => {
-  const { design_ids, currency_code } = req.validatedBody as PreviewDesignOrderBody
+  const {
+    design_ids,
+    currency_code,
+    price_overrides,
+    override_currency,
+    deposit_pct,
+    deposit_amount,
+    balance_trigger,
+  } = req.validatedBody as PreviewDesignOrderBody
+  /**
+   * 🔴 The preview used to ignore `price_overrides`, which create applies. So
+   * the one call meant to show the price BEFORE creating showed an estimate
+   * (or "unpriceable") for a design the admin had already priced — seen on
+   * 2026-11-22: a ₹1 override previewed as total 0, unpriceable. Same rule as
+   * `create-draft-order-from-designs`: an override wins and skips the estimator.
+   */
+  const overrides = price_overrides || {}
+  const orderCurrency = (currency_code || "inr").toLowerCase()
+  const overrideCurrency = (override_currency || orderCurrency).toLowerCase()
 
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY) as any
 
@@ -43,6 +69,20 @@ export const POST = async (
     if (!design) {
       res.status(404).json({ message: `Design not found: ${design_id}` })
       return
+    }
+
+    if (design_id in overrides) {
+      const price = Number(overrides[design_id])
+      estimates.push({
+        design_id,
+        name: design.name,
+        total_estimated: price,
+        unit_price: price,
+        confidence: "manual",
+        material_cost: 0,
+        production_cost: 0,
+      })
+      continue
     }
 
     const { result: costEstimate } = await estimateDesignCostWorkflow(
@@ -74,11 +114,28 @@ export const POST = async (
   const total = estimates.reduce((sum, e) => sum + (e.unit_price ?? 0), 0)
 
   res.json({
+    /** #2645 — the split a deposit would make on this pre-tax total; null without one. */
+    deposit: previewDeposit({
+      total,
+      complete: unpriceable.length === 0,
+      deposit_pct,
+      deposit_amount,
+      balance_trigger,
+    }),
     estimates,
     currency_code: currency_code || "inr",
     total,
     unpriceable,
     /** False when any line has no price — the total is partial. */
     total_is_complete: unpriceable.length === 0,
+    /**
+     * Set when an override is in a different currency from the order. Create
+     * converts it; this preview does not, so its total mixes currencies and
+     * says so rather than quietly adding rupees to euros.
+     */
+    currency_note:
+      Object.keys(overrides).length && overrideCurrency !== orderCurrency
+        ? `Overrides are in ${overrideCurrency.toUpperCase()} and the order is in ${orderCurrency.toUpperCase()}; create converts them, this preview does not.`
+        : null,
   })
 }

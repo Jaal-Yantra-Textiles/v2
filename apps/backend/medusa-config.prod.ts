@@ -3,6 +3,7 @@ import path from "path";
 import { parseFlatFallbackAmounts } from "./src/modules/shipping-providers/shiprocket/flat-fallback"
 import { SOCIALS_MODULE } from "./src/modules/socials"
 import { ENCRYPTION_MODULE } from "./src/modules/encryption"
+import { authModuleConfig } from "./src/lib/auth/auth-module-config"
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
@@ -113,6 +114,8 @@ module.exports = defineConfig({
   ],
 
   modules: [
+    // Auth: emailpass + phone-pin (#2320) + email-otp (#2543). Re-declares emailpass — see the helper.
+    authModuleConfig(),
     // Custom app modules
     {
       resolve: "./src/modules/census",
@@ -864,6 +867,9 @@ module.exports = defineConfig({
   {
     resolve: "./src/modules/platform-tax-identity",
   },
+  {
+    resolve: "./src/modules/tax_invoice",
+  },
   /**
    * #1939's economic policy table. It was added to `medusa-config.ts` by #1942
    * and never to this file, which the Dockerfile copies OVER that one — so in
@@ -884,6 +890,9 @@ module.exports = defineConfig({
   },
   {
     resolve: "./src/modules/investor",
+  },
+  {
+    resolve: "./src/modules/order-approval",
   },
 ],
 });

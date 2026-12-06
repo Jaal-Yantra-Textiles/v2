@@ -7,6 +7,9 @@ import {
   nonZeroConsumptionMetrics,
   formatNumber,
   formatStoryDate,
+  condenseJourney,
+  publicTimeline,
+  impactPerPiece,
 } from "../lib"
 import type { ProductionStory } from "@lib/data/designs"
 
@@ -150,5 +153,85 @@ describe("formatStoryDate", () => {
   it("returns null for null/garbage", () => {
     expect(formatStoryDate(null)).toBeNull()
     expect(formatStoryDate("not-a-date")).toBeNull()
+  })
+})
+
+describe("public timeline teaser", () => {
+  const step = (id: string, label: string) => ({ id, label, date: null, done: label === "Completed" })
+
+  it("keeps the first and last step and counts the rest", () => {
+    const out = condenseJourney([
+      step("1", "Sent to the maker"),
+      step("2", "Accepted by the maker"),
+      step("3", "Work started"),
+      step("4", "Completed"),
+    ])
+    expect(out.steps.map((s) => s.label)).toEqual(["Sent to the maker", "Completed"])
+    expect(out.hiddenSteps).toBe(2)
+  })
+
+  it("hides nothing when there are two steps or fewer", () => {
+    expect(condenseJourney([step("1", "Work started")]).hiddenSteps).toBe(0)
+  })
+
+  it("uses the backend teaser when present", () => {
+    const out = publicTimeline({
+      journey: {
+        steps: [
+          { id: "a", label: "Work started", date: null },
+          { id: "b", label: "Completed", date: null },
+        ],
+        hidden_steps: 3,
+      },
+    } as any)
+    expect(out.hiddenSteps).toBe(3)
+    expect(out.steps[1].done).toBe(true)
+  })
+
+  it("condenses a full story from an older backend too", () => {
+    const run = (n: number) => ({
+      id: `act${n}`,
+      activity_type: "lifecycle_event",
+      kind: "x",
+      summary: `Step ${n}`,
+      created_at: `2026-10-0${n}T00:00:00Z`,
+    })
+    const out = publicTimeline({ runs: [{ activity: [run(1), run(2), run(3), run(4), run(5)] }] } as any)
+    expect(out.steps.map((s) => s.label)).toEqual(["Step 1", "Step 5"])
+    expect(out.hiddenSteps).toBe(3)
+  })
+})
+
+describe("impactPerPiece", () => {
+  it("shows only the measured, non-zero lines per piece", () => {
+    const r = impactPerPiece({
+      ...emptyStory,
+      impact: {
+        measured: true,
+        pieces_made: 4,
+        per_piece: { electricity_kwh: 2.5, water_liters: 0, gas_cubic_meters: 0.25 },
+      },
+    })
+    expect(r.measured).toBe(true)
+    expect(r.piecesMade).toBe(4)
+    expect(r.metrics).toEqual([
+      { label: "Electricity", value: "2.5 kWh" },
+      { label: "Gas", value: "0.25 m³" },
+    ])
+  })
+
+  it("is not measured with no impact, or with only zeros", () => {
+    expect(impactPerPiece(emptyStory).measured).toBe(false)
+    expect(impactPerPiece(null).measured).toBe(false)
+    expect(
+      impactPerPiece({
+        ...emptyStory,
+        impact: {
+          measured: true,
+          pieces_made: 2,
+          per_piece: { electricity_kwh: 0, water_liters: 0, gas_cubic_meters: 0 },
+        },
+      }).measured
+    ).toBe(false)
   })
 })

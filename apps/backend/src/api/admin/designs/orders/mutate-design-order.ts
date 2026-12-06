@@ -39,6 +39,8 @@ export type DesignOrderCart = {
    * that gap. Kept as one signal, never as the only one. See `isConverted`.
    */
   completed_at?: string | Date | null
+  /** Carries `cancelled_at` once the order is cancelled. See `isCancelled`. */
+  metadata?: Record<string, unknown> | null
 }
 
 /**
@@ -117,6 +119,7 @@ export type AttachCustomerRefusal =
   | "cart_completed"
   | "no_cart"
   | "customer_not_found"
+  | "cancelled"
 
 export type AttachCustomerDecision =
   | {
@@ -175,6 +178,18 @@ export function decideCustomerAttach(input: {
     }
   }
 
+  /**
+   * A cancelled design order is retired: attaching a buyer would put a live
+   * customer on an order whose checkout link no longer works.
+   */
+  if (isCancelled(cart)) {
+    return {
+      ok: false,
+      reason: "cancelled",
+      message: "This design order is cancelled. Create a new design order for this buyer.",
+    }
+  }
+
   const targetId = customer?.id ?? null
   // `?? null`, not `|| null`: preserved so an empty-string email is normalised
   // to null rather than written as a present-but-unreachable address.
@@ -194,7 +209,12 @@ export function decideCustomerAttach(input: {
   }
 }
 
-export type RepriceRefusal = "cart_completed" | "no_cart" | "not_a_price" | "unchanged"
+export type RepriceRefusal =
+  | "cart_completed"
+  | "no_cart"
+  | "not_a_price"
+  | "unchanged"
+  | "cancelled"
 
 export type RepriceDecision =
   | { ok: true; unit_price: number; previous: number | null }
@@ -226,6 +246,13 @@ export function decideReprice(input: {
       message:
         "This design order has already been converted to an order. Reprice it " +
         "through an order edit, not the cart.",
+    }
+  }
+  if (isCancelled(cart)) {
+    return {
+      ok: false,
+      reason: "cancelled",
+      message: "This design order is cancelled. Create a new design order at the new price.",
     }
   }
 
@@ -376,4 +403,366 @@ export const isCancelled = (
 ): boolean => {
   const v = cart?.metadata?.cancelled_at
   return typeof v === "string" && v.trim().length > 0
+}
+
+export type DepositRefusal =
+  | "no_cart"
+  | "cart_completed"
+  | "cancelled"
+  | "already_has_deposit"
+  | "not_a_pct"
+  | "not_an_amount"
+  | "pct_and_amount"
+  | "bad_balance_trigger"
+  | "no_total"
+
+export type DepositBalanceTrigger = "manual" | "dispatch"
+
+export type DepositDecision =
+  | {
+      ok: true
+      /** Null when the deposit is a fixed amount. */
+      deposit_pct: number | null
+      /** Set only for a fixed deposit — it does not follow the total. */
+      deposit_amount: number | null
+      balance_trigger: DepositBalanceTrigger
+      /** The cart total the schedule is written against — tax included. */
+      total_due: number
+      /** True when an unpaid manual deposit is being replaced in place. */
+      replaces_schedule: boolean
+    }
+  | { ok: false; reason: DepositRefusal; message: string }
+
+/**
+ * Put a deposit on a design order: the buyer pays `deposit_pct` of the total
+ * through the SAME checkout link, and the rest is raised later as the balance.
+ *
+ * ## Why this reuses the quote's machinery
+ *
+ * A deposit already exists end to end for carts minted by accepting a B2B
+ * quote: a `payment_schedule` row keyed on the cart decides what the checkout
+ * collects (`planCartCollection`), `order-placed-mark-deposit` attaches the
+ * order and marks the deposit paid, and `request_order_balance` raises the
+ * rest. But a quote needs a partner and a catalogue variant, and a design order
+ * is our own made-to-order line with neither — Cherry's 10 aprons (2026-10-27)
+ * had no way to take 10% down. The schedule service already anticipated this
+ * with `source_type: "manual"`; nothing exposed it.
+ *
+ * ## What it refuses
+ *
+ * - a CONVERTED order: the cart no longer decides what is charged.
+ * - a CANCELLED one: its link is dead, so there is nothing to collect against.
+ * - a cart that already HAS a schedule: one schedule per cart, and silently
+ *   replacing one could change a figure a buyer was already shown — or paid.
+ *   `replace: true` replaces an UNPAID MANUAL deposit only (the founder agreed
+ *   a new figure with the buyer — Cherry's ₹800, 2026-10-28).
+ * - a fixed `deposit_amount` that is not above 0 and below the total.
+ * - a percentage that is not strictly between 0 and 100. 0 would mint a free
+ *   checkout (a completed order having paid nothing), and 100 is no deposit at
+ *   all — just leave the order as it is.
+ */
+export function decideDeposit(input: {
+  cart:
+    | (DesignOrderCart & {
+        metadata?: Record<string, unknown> | null
+        total?: number | string | null
+      })
+    | null
+    | undefined
+  depositPct?: unknown
+  balanceTrigger?: unknown
+  /** Does an order already exist for this design? See `isConverted`. */
+  hasLinkedOrder?: boolean
+  /** Does the cart already carry a payment schedule? */
+  hasSchedule?: boolean
+  /** A fixed deposit, in the cart's currency — instead of `depositPct`. */
+  depositAmount?: unknown
+  /**
+   * Replace the cart's existing schedule. Only an unpaid MANUAL deposit can
+   * be replaced: a quote's schedule is the deal the buyer accepted.
+   */
+  replace?: boolean
+  existingSchedule?: { source_type?: string | null; deposit_status?: string | null } | null
+}): DepositDecision {
+  const { cart } = input
+
+  if (!cart) {
+    return { ok: false, reason: "no_cart", message: "This design order has no cart." }
+  }
+
+  if (isConverted({ cart, hasLinkedOrder: input.hasLinkedOrder })) {
+    return {
+      ok: false,
+      reason: "cart_completed",
+      message:
+        "This design order has already been converted to an order, so its cart no " +
+        "longer decides what is charged. Raise a balance on the order instead.",
+    }
+  }
+
+  if (isCancelled(cart)) {
+    return {
+      ok: false,
+      reason: "cancelled",
+      message: "This design order is cancelled; its checkout link no longer works.",
+    }
+  }
+
+  const existing = input.existingSchedule
+  const replaceable =
+    input.replace === true &&
+    existing?.source_type === "manual" &&
+    existing?.deposit_status === "pending"
+  if (input.hasSchedule && !replaceable) {
+    return {
+      ok: false,
+      reason: "already_has_deposit",
+      message:
+        "This design order already has a payment schedule. One schedule per cart — " +
+        "replacing it could change a figure the buyer was already shown. An unpaid " +
+        "manual deposit can be replaced with `replace: true`.",
+    }
+  }
+
+  const hasPct = input.depositPct !== undefined && input.depositPct !== null
+  const hasAmount = input.depositAmount !== undefined && input.depositAmount !== null
+  if (hasPct && hasAmount) {
+    return {
+      ok: false,
+      reason: "pct_and_amount",
+      message: "Give deposit_pct OR deposit_amount, not both.",
+    }
+  }
+
+  let pct: number | null = null
+  let amount: number | null = null
+  if (hasAmount) {
+    amount = typeof input.depositAmount === "number" ? input.depositAmount : NaN
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return {
+        ok: false,
+        reason: "not_an_amount",
+        message: "deposit_amount must be a number greater than 0.",
+      }
+    }
+  } else {
+    // `typeof` first: Number(null) and Number("") are both 0, and a missing field
+    // must not arrive looking like a deliberate 0%.
+    pct = typeof input.depositPct === "number" ? input.depositPct : NaN
+    if (!Number.isFinite(pct) || pct <= 0 || pct >= 100) {
+      return {
+        ok: false,
+        reason: "not_a_pct",
+        message:
+          "deposit_pct must be a number greater than 0 and less than 100 — 0 would let " +
+          "the buyer check out paying nothing, and 100 is no deposit at all.",
+      }
+    }
+  }
+
+  const trigger = input.balanceTrigger ?? "manual"
+  if (trigger !== "manual" && trigger !== "dispatch") {
+    return {
+      ok: false,
+      reason: "bad_balance_trigger",
+      message: "balance_trigger must be 'manual' or 'dispatch'.",
+    }
+  }
+
+  const total = Number(cart.total)
+  if (cart.total === null || cart.total === undefined || !Number.isFinite(total) || total <= 0) {
+    return {
+      ok: false,
+      reason: "no_total",
+      message: "This design order has no total to take a deposit against.",
+    }
+  }
+
+  if (amount !== null && amount >= total) {
+    return {
+      ok: false,
+      reason: "not_an_amount",
+      message: `deposit_amount ${amount} must be less than the order total ${total}; the whole total is no deposit at all.`,
+    }
+  }
+
+  return {
+    ok: true,
+    deposit_pct: pct,
+    deposit_amount: amount,
+    balance_trigger: trigger,
+    total_due: total,
+    replaces_schedule: Boolean(input.hasSchedule),
+  }
+}
+
+export type AmendRefusal =
+  | "no_cart"
+  | "cart_completed"
+  | "cancelled"
+  | "has_deposit"
+  | "collection_has_payments"
+  | "nothing_to_change"
+  | "already_in_order"
+  | "not_in_order"
+  | "would_empty"
+  | "bad_price"
+
+export type AmendDecision =
+  | {
+      ok: true
+      /** Designs to add as new lines, de-duplicated, in the order given. */
+      add_design_ids: string[]
+      /** Cart line items to remove. */
+      remove_line_item_ids: string[]
+      /** How many lines the order will hold afterwards. */
+      line_count_after: number
+    }
+  | { ok: false; reason: AmendRefusal; message: string }
+
+/**
+ * Add designs to, or take lines off, a design order the buyer has NOT paid yet.
+ *
+ * ## Why this exists
+ *
+ * A design order could be repriced, given a buyer, a deposit, or cancelled —
+ * but never given another garment. A buyer who asked for "one more trouser"
+ * before paying (Sreeni Vasan, 2026-11-21) meant cancelling the whole order and
+ * re-issuing it: a new link, the old one dead, the reminder emails pointing at
+ * nothing. The cart can hold the extra line perfectly well; nothing let an
+ * admin write it.
+ *
+ * ## What it refuses
+ *
+ * - a CONVERTED order — the order is the live object; change it with an order
+ *   edit, not the cart.
+ * - a CANCELLED one — its link is dead.
+ * - a cart whose DEPOSIT cannot follow a new total — paid, from a quote, or a
+ *   fixed amount (`depositBlocksEdit`). An UNPAID percentage deposit is fine:
+ *   the route re-splits it on the new total (#2566).
+ * - a cart whose checkout already HOLDS A PAYMENT — money was taken against
+ *   the old total, and changing the total under it would leave the buyer
+ *   having paid for a different order.
+ * - removing every line — that is a cancel, and cancel requires a reason.
+ * - a design already on this order, or a line that is not on it.
+ * - a price override that is not > 0 (`Number(null)` is 0).
+ */
+export function decideAmend(input: {
+  cart: DesignOrderCart | null | undefined
+  hasLinkedOrder?: boolean
+  /**
+   * Why the cart's deposit cannot follow a new total, or null/absent when
+   * there is no deposit or it is an unpaid percentage (`depositBlocksEdit`).
+   */
+  depositBlock?: string | null
+  collectionHasPayments?: boolean
+  /** The order's current lines: cart line item id → design id. */
+  currentLines: Array<{ line_item_id: string; design_id: string | null }>
+  addDesignIds?: unknown
+  removeLineItemIds?: unknown
+  priceOverrides?: unknown
+}): AmendDecision {
+  const { cart } = input
+
+  if (!cart) {
+    return { ok: false, reason: "no_cart", message: "This design order has no cart." }
+  }
+  if (isConverted({ cart, hasLinkedOrder: input.hasLinkedOrder })) {
+    return {
+      ok: false,
+      reason: "cart_completed",
+      message:
+        "This design order has already been converted to an order. Change it " +
+        "through an order edit, not the cart.",
+    }
+  }
+  if (isCancelled(cart)) {
+    return {
+      ok: false,
+      reason: "cancelled",
+      message: "This design order is cancelled. Create a new design order instead.",
+    }
+  }
+  if (input.depositBlock) {
+    return { ok: false, reason: "has_deposit", message: input.depositBlock }
+  }
+  if (input.collectionHasPayments) {
+    return {
+      ok: false,
+      reason: "collection_has_payments",
+      message:
+        "The buyer's checkout already holds a payment against the current total. " +
+        "Resolve that payment before changing what is on the order.",
+    }
+  }
+
+  const strings = (v: unknown): string[] =>
+    Array.isArray(v)
+      ? v.filter((x): x is string => typeof x === "string").map((s) => s.trim()).filter(Boolean)
+      : []
+  const add = [...new Set(strings(input.addDesignIds))]
+  const remove = [...new Set(strings(input.removeLineItemIds))]
+
+  if (!add.length && !remove.length) {
+    return {
+      ok: false,
+      reason: "nothing_to_change",
+      message: "Give add_design_ids and/or remove_line_item_ids — there is nothing to change.",
+    }
+  }
+
+  const lineIds = new Set(input.currentLines.map((l) => l.line_item_id))
+  const missing = remove.filter((id) => !lineIds.has(id))
+  if (missing.length) {
+    return {
+      ok: false,
+      reason: "not_in_order",
+      message: `These lines are not on this design order: ${missing.join(", ")}.`,
+    }
+  }
+
+  // A design on a line being removed in the same call may be re-added.
+  const staying = input.currentLines.filter((l) => !remove.includes(l.line_item_id))
+  const present = new Set(staying.map((l) => l.design_id).filter(Boolean) as string[])
+  const dup = add.filter((id) => present.has(id))
+  if (dup.length) {
+    return {
+      ok: false,
+      reason: "already_in_order",
+      message:
+        `These designs are already on this order: ${dup.join(", ")}. ` +
+        "Reprice the existing line instead of adding a second one.",
+    }
+  }
+
+  const after = staying.length + add.length
+  if (after === 0) {
+    return {
+      ok: false,
+      reason: "would_empty",
+      message:
+        "That would leave the design order with no lines. Cancel it instead — a " +
+        "cancel records why.",
+    }
+  }
+
+  const overrides =
+    input.priceOverrides && typeof input.priceOverrides === "object"
+      ? (input.priceOverrides as Record<string, unknown>)
+      : {}
+  for (const [designId, price] of Object.entries(overrides)) {
+    if (!add.includes(designId)) continue
+    const n = typeof price === "number" ? price : NaN
+    if (!Number.isFinite(n) || n <= 0) {
+      return {
+        ok: false,
+        reason: "bad_price",
+        message:
+          `price_overrides[${designId}] must be a number greater than 0 — received ` +
+          `${JSON.stringify(price)}. A price of 0 is a claim, not a price.`,
+      }
+    }
+  }
+
+  return { ok: true, add_design_ids: add, remove_line_item_ids: remove, line_count_after: after }
 }

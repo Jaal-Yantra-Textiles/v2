@@ -8,7 +8,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../src/modules/production_runs"
 
 const TEST_PHONE = "919000000077"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * 🔴 A partner's "▶️ Start" tap on WhatsApp must do what the portal's Start

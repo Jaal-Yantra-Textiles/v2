@@ -27,7 +27,12 @@
  */
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { convertToModelMessages, streamText, stepCountIs } from "ai"
+import {
+  convertToModelMessages,
+  pipeUIMessageStreamToResponse,
+  streamText,
+  stepCountIs,
+} from "ai"
 import {
   buildStorefrontChatSystem,
   resolveStorefrontChatModel,
@@ -50,6 +55,15 @@ import {
   type DesignContext,
 } from "../../../../mastra/agents/tools/storefront-design-flow"
 import { createSaveMoodboardTool } from "../../../../mastra/agents/tools/storefront-design-moodboard"
+import {
+  createAddReferenceLinkTool,
+  createListMyDesignsTool,
+  createStartNewDesignTool,
+  createSwitchDesignTool,
+  MAX_DESIGNS_PER_CONVERSATION,
+  summarizeDesign,
+} from "../../../../mastra/agents/tools/storefront-design-multi"
+import { routeDesignTurn, serverActionNote, serverActionUIStream } from "./new-piece-lib"
 import { createSearchProductsTool } from "../../../../mastra/agents/tools/storefront-search-products"
 import {
   createGetCategoriesTool,
@@ -61,10 +75,75 @@ import { foldSystemForProvider } from "./system-fold-lib"
 import { parseChatProvider } from "./chat-usage-lib"
 import { logAiUsage } from "../../../../mastra/services/ai-platforms"
 import type { StoreAiChatReq } from "./validators"
+import {
+  DESIGN_ACCESS_DENIED_CODE,
+  DESIGN_ACCESS_DENIED_MESSAGE,
+  readDesignCredentials,
+  resolveDesignAccess,
+} from "../../../../lib/design-access/authorize"
+import { clientIpOf } from "../../../../lib/design-access/rate-limits"
+import { sessionCustomerEmail } from "../../../../lib/design-access/conversations"
 
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const logger: any = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
   const body = (req as any).validatedBody as StoreAiChatReq
+
+  // ── Design-editor mode ──
+  // When the request carries a design context (the chat runs inside
+  // /products/:handle/design or /design), the route server-resolves the
+  // referenced product + design (never trusting client prose), switches the
+  // agent into designer-guide mode, and binds the design tools. The concierge
+  // tools stay bound — makers wander into shopping mid-flow.
+  //
+  // 🔴 #2543: the context is assembled HERE, not trusted wholesale. The token
+  // comes from the storefront; the customer id and IP are server-derived; and
+  // a design id the caller cannot prove access to is refused before the
+  // design is read into the prompt or any tool is bound to it.
+  const designContext: DesignContext | undefined = body.context
+    ? {
+        product_id: body.context.product_id,
+        design_id: body.context.design_id,
+        email: body.context.email,
+        // Body context (what the storefront's chat transport sends) or the
+        // x-design-token header — same token either way.
+        design_token:
+          body.context.design_token ?? readDesignCredentials(req).token ?? undefined,
+        customer_id: readDesignCredentials(req).customerId ?? undefined,
+        client_ip: clientIpOf(req),
+      }
+    : undefined
+
+  if (designContext?.design_id) {
+    const grant = await resolveDesignAccess(req.scope as any, designContext.design_id, {
+      token: designContext.design_token,
+      customerId: designContext.customer_id,
+    })
+    if (!grant) {
+      res.status(403).json({
+        code: DESIGN_ACCESS_DENIED_CODE,
+        message: DESIGN_ACCESS_DENIED_MESSAGE,
+      })
+      return
+    }
+  }
+
+  // The conversation's other designs: keep the ones this caller can prove,
+  // drop the rest. A stale token for one old tab must not refuse the turn —
+  // only the ACTIVE design is a hard gate (above).
+  if (designContext && body.context?.designs?.length) {
+    const seen = new Set<string>(designContext.design_id ? [designContext.design_id] : [])
+    const kept: NonNullable<DesignContext["designs"]> = []
+    for (const d of body.context.designs) {
+      if (seen.has(d.design_id) || kept.length >= MAX_DESIGNS_PER_CONVERSATION - 1) continue
+      seen.add(d.design_id)
+      const grant = await resolveDesignAccess(req.scope as any, d.design_id, {
+        token: d.design_token,
+        customerId: designContext.customer_id,
+      })
+      if (grant) kept.push({ design_id: d.design_id, design_token: d.design_token })
+    }
+    designContext.designs = kept
+  }
 
   const resolved = await resolveStorefrontChatModel(req.scope as any)
   if (!resolved) {
@@ -75,14 +154,16 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     return
   }
 
-  // ── Design-editor mode ──
-  // When the request carries a design context (the chat runs inside
-  // /products/:handle/design or /design), the route server-resolves the
-  // referenced product + design (never trusting client prose), switches the
-  // agent into designer-guide mode, and binds the design tools. The concierge
-  // tools stay bound — makers wander into shopping mid-flow.
-  const designContext: DesignContext | undefined = body.context
-  const system = designContext
+  // #2556: when the maker clearly asks for another piece (or pressed "+ Another
+  // design"), start it HERE, before the model runs. Left to the model, it
+  // wrote "Design created ✅" with a made-up id instead of calling
+  // start_new_design (prod, 2026-11-19). The result is streamed to the page as
+  // an ordinary start_new_design tool part, so the tab appears the usual way.
+  const serverAction = designContext
+    ? await routeDesignTurn(req.scope as any, designContext, body)
+    : null
+
+  const baseSystem = designContext
     ? await buildDesignChatSystemResolved(
         req.scope as any,
         body.prefs,
@@ -90,6 +171,9 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
         body.messages
       )
     : buildStorefrontChatSystem(body.prefs)
+  const system = serverAction
+    ? `${baseSystem}\n\n${serverActionNote(serverAction)}`
+    : baseSystem
 
   const tools = {
     search_products: createSearchProductsTool(req.scope as any),
@@ -108,9 +192,27 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
             req.scope as any,
             designContext
           ),
-          set_active_canvas: createSetActiveCanvasTool(req.scope as any),
-          get_design_state: createGetDesignStateTool(req.scope as any),
-          save_moodboard: createSaveMoodboardTool(req.scope as any),
+          set_active_canvas: createSetActiveCanvasTool(
+            req.scope as any,
+            designContext
+          ),
+          get_design_state: createGetDesignStateTool(
+            req.scope as any,
+            designContext
+          ),
+          save_moodboard: createSaveMoodboardTool(
+            req.scope as any,
+            designContext
+          ),
+          // Already started this turn: offering it again invites a duplicate.
+          ...(serverAction
+            ? {}
+            : {
+                start_new_design: createStartNewDesignTool(req.scope as any, designContext),
+                switch_design: createSwitchDesignTool(req.scope as any, designContext),
+              }),
+          list_my_designs: createListMyDesignsTool(req.scope as any, designContext),
+          add_reference_link: createAddReferenceLinkTool(req.scope as any, designContext),
         }
       : {}),
   }
@@ -236,26 +338,34 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   // browser cannot tell apart from success (#1725). The status line is
   // already committed by the time anything can go wrong, so an error part is
   // the only channel left.
-  result.pipeUIMessageStreamToResponse(res as any, {
-    onError: (err: unknown) => {
-      logAiUsage(logger, {
-        feature: "store/ai/chat",
-        role: "ai_search_chat",
-        provider: usage.providerType,
-        source: usage.source,
-        platformId: usage.platformId,
-        model: usage.modelId,
-        ok: false,
-        ms: Date.now() - startedAt,
-        error: err,
-      })
-      // Deliberately generic: this reaches a shopper. The provider's own
-      // message is in the log line above.
-      return "The design assistant's connection dropped mid-turn. Please send that message again."
-    },
-  } as any)
-}
+  const onStreamError = (err: unknown) => {
+    logAiUsage(logger, {
+      feature: "store/ai/chat",
+      role: "ai_search_chat",
+      provider: usage.providerType,
+      source: usage.source,
+      platformId: usage.platformId,
+      model: usage.modelId,
+      ok: false,
+      ms: Date.now() - startedAt,
+      error: err,
+    })
+    // Deliberately generic: this reaches a shopper. The provider's own
+    // message is in the log line above.
+    return "The design assistant's connection dropped mid-turn. Please send that message again."
+  }
 
+  if (!serverAction) {
+    result.pipeUIMessageStreamToResponse(res as any, { onError: onStreamError } as any)
+    return
+  }
+
+  // The design the route started goes out FIRST, as a finished
+  // start_new_design step, then the model's reply. The page treats it exactly
+  // like the model calling the tool: a new tab, made active.
+  const stream = serverActionUIStream(result, serverAction, onStreamError)
+  pipeUIMessageStreamToResponse({ response: res as any, stream })
+}
 
 // ── Server-resolved design context for the system prompt ───────────────
 
@@ -272,10 +382,15 @@ const buildDesignChatSystemResolved = async (
   context: DesignContext,
   messages?: StoreAiChatReq["messages"]
 ): Promise<string> => {
+  // #2543 phase 2: the prompt's email is the SIGNED-IN customer's, read from
+  // the session server-side. A client-sent `context.email` is a typed address
+  // nobody verified, so it never reaches the prompt as "where designs save".
+  const sessionEmail = await sessionCustomerEmail(container, context.customer_id)
   const promptContext: DesignChatContext = {
     product_id: context.product_id,
     design_id: context.design_id,
-    email: context.email,
+    signed_in: Boolean(context.customer_id),
+    email: sessionEmail ?? undefined,
   }
 
   if (context.product_id) {
@@ -356,6 +471,20 @@ const buildDesignChatSystemResolved = async (
         inspirations,
       }
     }
+  }
+
+  // Every design this conversation holds, so the model knows which piece is
+  // which and can switch by name. The active one is marked.
+  const otherIds = (context.designs ?? []).map((d) => d.design_id)
+  if (otherIds.length) {
+    const designService: any = container.resolve("design" as any)
+    const rows: any[] = await designService
+      .listDesigns({ id: [context.design_id, ...otherIds].filter(Boolean) }, { take: 20 })
+      .catch(() => [])
+    const byId = new Map(rows.map((r) => [r.id, r]))
+    promptContext.designs = [context.design_id, ...otherIds]
+      .filter((id): id is string => !!id && byId.has(id))
+      .map((id) => summarizeDesign(byId.get(id), id === context.design_id))
   }
 
   return buildDesignChatSystem(prefs, promptContext, messages)

@@ -1,12 +1,31 @@
 import { StepResponse, createStep } from "@medusajs/framework/workflows-sdk"
 import { TestEmailResult } from "../types"
-import {
-  buildEmailData,
-  convertContentToHtml,
-} from "../utils/build-email-data"
+import { buildEmailData } from "../utils/build-email-data"
+import { resolveBlogEmailHtml } from "../utils/email-html"
 import { sendNotificationEmailWorkflow } from "../../../email/send-notification-email"
 
 export const sendTestEmailStepId = "send-test-email"
+
+/**
+ * Who a test send is addressed to. A preview goes to "Test User"; a send by
+ * hand to a real reader (catching up someone who missed the broadcast) is
+ * greeted by their name and carries their id, so the template's
+ * "Hello {{first_name}}" and unsubscribe link are theirs. Before this every
+ * test send said "Hello Test".
+ */
+export function testSendSubscriber(
+  email: string,
+  recipient?: { id: string; first_name?: string | null; last_name?: string | null }
+) {
+  return recipient
+    ? {
+        id: recipient.id,
+        email,
+        first_name: recipient.first_name || "",
+        last_name: recipient.last_name || "",
+      }
+    : { id: "test-user", email, first_name: "Test", last_name: "User" }
+}
 
 /**
  * This step sends a test email of a blog post to a specified email address.
@@ -29,6 +48,8 @@ interface SendTestEmailInput {
   blogData: any
   subject: string
   customMessage?: string
+  /** A real reader (see TestBlogEmailInput.recipient); absent for a preview. */
+  recipient?: { id: string; first_name?: string | null; last_name?: string | null }
 }
 
 export const sendTestEmailStep = createStep(
@@ -49,7 +70,7 @@ export const sendTestEmailStep = createStep(
       // Convert TipTap content to HTML via the shared helper
       let htmlContent = ''
       try {
-        htmlContent = convertContentToHtml(input.blogData.content)
+        htmlContent = resolveBlogEmailHtml(input.blogData)
         console.log('Converted blog content to HTML')
       } catch (contentError) {
         console.warn(`Failed to convert content to HTML: ${contentError.message}`)
@@ -60,19 +81,14 @@ export const sendTestEmailStep = createStep(
       // send so the test renders the redesigned template identically (UTM-tagged
       // links, personal note, two-doors CTAs, unsubscribe URL, etc.).
       const emailData = buildEmailData(
-        {
-          id: "test-user",
-          email: input.email,
-          first_name: "Test",
-          last_name: "User",
-        },
+        testSendSubscriber(input.email, input.recipient),
         input.blogData,
         htmlContent,
         {
           subject: input.subject,
           customMessage: input.customMessage,
         },
-        { isTest: true }
+        { isTest: !input.recipient }
       )
 
       // Send email using the email template workflow

@@ -263,3 +263,93 @@ describe("run output per size/colour (#2271)", () => {
     })
   })
 })
+
+describe("a PLAN may leave the colour out; what was MADE may not (#2500)", () => {
+  const axes = runOutputAxes(SIZED_AND_COLOURED)
+  const sizesOnly = [
+    { size_label: "S", quantity: 1 },
+    { size_label: "M", quantity: 1 },
+  ]
+
+  it("planned: a size split alone is a whole plan on a multi-colour run", () => {
+    expect(checkOutputLines(sizesOnly, axes, 2, "planned")).toEqual({
+      ok: true,
+      lines: [
+        { size_label: "S", color: null, quantity: 1 },
+        { size_label: "M", color: null, quantity: 1 },
+      ],
+    })
+  })
+
+  it("planned: a given colour must still be the run's, the size is still required, the total must match", () => {
+    expect(
+      checkOutputLines([{ size_label: "S", color: "Green", quantity: 2 }], axes, 2, "planned")
+    ).toMatchObject({ ok: false })
+    expect(checkOutputLines([{ quantity: 2 }], axes, 2, "planned")).toMatchObject({ ok: false })
+    expect(checkOutputLines(sizesOnly, axes, 3, "planned")).toMatchObject({ ok: false })
+  })
+
+  it("produced (the default): still needs a colour on every line", () => {
+    expect(checkOutputLines(sizesOnly, axes, 2)).toMatchObject({ ok: false })
+    expect(checkOutputLines(sizesOnly, axes, 2, "produced")).toMatchObject({ ok: false })
+  })
+
+  it("a colourless plan is never taken as what was made — completion asks", () => {
+    expect(
+      resolveProducedOutput({ planned_output: sizesOnly, snapshot: SIZED_AND_COLOURED, good_quantity: 2 })
+    ).toMatchObject({ ok: false, code: "split_required" })
+  })
+
+  it("a child takes a colourless plan, assigned or inherited", () => {
+    expect(childPlannedOutput({ parent: sizesOnly, snapshot: SIZED_AND_COLOURED, quantity: 2 })).toHaveLength(2)
+    expect(childPlannedOutput({ assignment: sizesOnly, snapshot: SIZED_AND_COLOURED, quantity: 2 })).toHaveLength(2)
+  })
+})
+
+describe("colours that are parts of one piece are not an axis (#2500)", () => {
+  const JACKET = {
+    size_sets: [{ size_label: "38" }, { size_label: "40" }],
+    colors: [{ name: "Natural" }, { name: "Contrast" }],
+  }
+
+  it("parts → sizes only; variants or missing → sizes and colours, as before", () => {
+    expect(runOutputAxes({ ...JACKET, color_mode: "parts" })).toEqual({
+      sizes: ["38", "40"],
+      colors: [],
+    })
+    expect(runOutputAxes({ ...JACKET, color_mode: "variants" }).colors).toEqual([
+      "Natural",
+      "Contrast",
+    ])
+    expect(runOutputAxes(JACKET).colors).toEqual(["Natural", "Contrast"])
+  })
+
+  it("what was made is accepted by size alone, and a colour is refused", () => {
+    const axes = runOutputAxes({ ...JACKET, color_mode: "parts" })
+    expect(
+      checkOutputLines(
+        [
+          { size_label: "38", quantity: 1 },
+          { size_label: "40", quantity: 1 },
+        ],
+        axes,
+        2
+      ).ok
+    ).toBe(true)
+    expect(
+      checkOutputLines([{ size_label: "38", color: "Natural", quantity: 2 }], axes, 2).ok
+    ).toBe(false)
+  })
+
+  it("one size and parts colours needs no split", () => {
+    expect(
+      soleCombination(
+        runOutputAxes({
+          size_sets: [{ size_label: "M" }],
+          colors: [{ name: "Natural" }, { name: "Contrast" }],
+          color_mode: "parts",
+        })
+      )
+    ).toEqual({ size_label: "M", color: null })
+  })
+})
