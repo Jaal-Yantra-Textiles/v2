@@ -68,6 +68,36 @@ Version and build number live in `JYTPartner.xcodeproj` (`MARKETING_VERSION`,
 `CURRENT_PROJECT_VERSION`). App Store Connect rejects duplicate build numbers,
 so bump `CURRENT_PROJECT_VERSION` for every upload.
 
+## Automated releases (GitHub Actions)
+
+`.github/workflows/partner-ios-release.yml` archives, exports, and uploads to
+TestFlight automatically:
+
+- **push to `main`** touching `apps/partner-ios/**` → build + upload
+- **Run workflow** (manual) → optional `version` override, or `skip_upload`
+
+Store these repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+| --- | --- |
+| `PARTNER_IOS_TEAM_ID` | Apple Developer Team ID |
+| `PARTNER_IOS_ASC_KEY_ID` | App Store Connect API Key ID |
+| `PARTNER_IOS_ASC_ISSUER_ID` | App Store Connect API Issuer ID |
+| `PARTNER_IOS_ASC_KEY_P8_BASE64` | `base64 -i AuthKey_<KEYID>.p8` |
+| `PARTNER_IOS_DIST_CERT_P12_BASE64` | `base64 -i distribution.p12` |
+| `PARTNER_IOS_DIST_CERT_PASSWORD` | password used when exporting the `.p12` |
+| `PARTNER_IOS_PROVISIONING_PROFILE_BASE64` | `base64 -i JYTPartner.mobileprovision` |
+
+Until all seven exist the job **skips with a notice** instead of failing.
+
+The CI build number is derived from the workflow run
+(`100 + run_number * 10 + run_attempt`), so uploads never collide with a
+previous build. The manual script above and CI can both be used; the build
+numbers stay independent and increasing.
+
+The distribution certificate and App Store provisioning profile expire yearly.
+When the profile expires, refresh `PARTNER_IOS_PROVISIONING_PROFILE_BASE64`.
+
 ## After upload
 
 1. Wait for **App Store Connect → TestFlight** processing to finish.
