@@ -7,6 +7,7 @@ import {
 import { DESIGN_INQUIRY_MODULE } from "../../../modules/design_inquiry"
 import type DesignInquiryService from "../../../modules/design_inquiry/service"
 import { getPartnerFromAuthContext } from "../helpers"
+import { resolveDesignThumbnail } from "../../../lib/design-thumbnail"
 
 /**
  * How many of one partner's inquiries are read whole before filtering.
@@ -106,7 +107,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   if (designIds.length) {
     const { data: designs = [] } = await query.graph({
       entity: "design",
-      fields: ["id", "name", "thumbnail_url"],
+      fields: ["id", "name", "thumbnail_url", "media_files", "moodboard", "metadata"],
       filters: { id: designIds },
     })
     for (const design of designs ?? []) designsById.set(design.id, design)
@@ -134,7 +135,9 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
         id: inquiry.id,
         design_id: inquiry.design_id,
         design_name: design?.name ?? null,
-        design_thumbnail: design?.thumbnail_url ?? null,
+        // #2732: a partner's design rarely has `thumbnail_url`; its picture is
+        // usually a media file or the moodboard — same rule as the orders list.
+        design_thumbnail: resolveDesignThumbnail(design),
         title: inquiry.title,
         brief_note: inquiry.brief_note ?? null,
         status: inquiry.status,

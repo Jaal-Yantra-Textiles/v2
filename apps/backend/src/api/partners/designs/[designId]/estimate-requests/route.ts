@@ -12,7 +12,7 @@ import { DESIGN_INQUIRY_MODULE } from "../../../../../modules/design_inquiry"
 import { estimateState } from "../../../../../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../../../../../modules/inventory_orders"
 import { billPaidSoFar, nextBillStep } from "../../../../../modules/inventory_orders/lib/purchase-bill"
-import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, reworkCount } from "../../../../../modules/inventory_orders/lib/purchase-bill-job"
+import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, estimateJobState, reworkCount } from "../../../../../modules/inventory_orders/lib/purchase-bill-job"
 import { createEstimateRequestWorkflow } from "../../../../../workflows/design-inquiries/create-estimate-request"
 import { assertPartnerOwnsDesign } from "../../helpers"
 import type { PartnerCreateEstimateRequestReq } from "./validators"
@@ -109,6 +109,8 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
         id: bill.id,
         status: bill.status,
         job_status: job.status,
+        /** Where the job stands (#2732): `job_status` stays `sent` after the check passes. */
+        job_state: estimateJobState(job),
         total: Number(bill.total),
         paid: billPaidSoFar(payments),
         payment_mode: bill.payment_mode,

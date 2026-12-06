@@ -45,6 +45,7 @@ export type EstimateBill = {
   id: string
   status: "awaiting_payment" | "deposit_paid" | "paid" | "cancelled"
   job_status: "awaiting_payment" | "sent" | "cancelled"
+  job_state: "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
   total: number
   paid: number
   payment_mode: "full" | "deposit"

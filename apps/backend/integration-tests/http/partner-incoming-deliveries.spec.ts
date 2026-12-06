@@ -186,6 +186,30 @@ setupSharedTestSuite(() => {
       expect(closing.some((a: any) => /Received in full: Shipped → Delivered/.test(a.summary))).toBe(true)
     })
 
+    it("names the supplier, not their warehouse, and shows the tracking number (#2732)", async () => {
+      const receiver = await makePartner("trk")
+      const supplier = await makePartner("seller")
+      const supplierWh = await makeLocation("Seller Godown")
+      const receiverWh = await makeLocation("Buyer WH")
+      await linkWarehouse(receiver.id, receiverWh)
+      const cloth = await makeItem("Kala Cotton")
+      const order = await makeOrder(supplierWh, receiverWh, [{ item: cloth, qty: 12 }])
+
+      const svc: any = getContainer().resolve(ORDER_INVENTORY_MODULE)
+      await svc.updateInventoryOrders({
+        id: order.id,
+        status: "Shipped",
+        supplier_partner_id: supplier.id,
+        metadata: { partner_tracking_number: "AWB123456789" },
+      })
+
+      const list = await api.get("/partners/incoming-deliveries", receiver.headers)
+      const row = list.data.incoming_deliveries.find((d: any) => d.id === order.id)
+      expect(row.from).toMatch(/^Incoming seller /)
+      expect(row.from_warehouse).toMatch(/^Seller Godown /)
+      expect(row.tracking).toEqual([{ number: "AWB123456789", url: null, carrier: null }])
+    })
+
     it("another partner can neither see nor confirm the delivery", async () => {
       const receiver = await makePartner("owner")
       const other = await makePartner("other")

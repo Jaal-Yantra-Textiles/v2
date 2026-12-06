@@ -13,6 +13,31 @@ import InventoryOrdersStockLocationsLink from "../../../links/inventory-orders-s
 
 const round = (n: number) => Math.round(n * 1000) / 1000
 
+export type IncomingTracking = { number: string; url: string | null; carrier: string | null }
+
+/**
+ * #2732 — every tracking number the buyer can follow: booked shipments (not
+ * cancelled) and the numbers a supplier typed when they marked it dispatched.
+ */
+export function trackingFor(o: any): IncomingTracking[] {
+  const out: IncomingTracking[] = []
+  const seen = new Set<string>()
+  const add = (number: unknown, url: unknown, carrier: unknown) => {
+    const n = typeof number === "string" ? number.trim() : ""
+    if (!n || seen.has(n)) return
+    seen.add(n)
+    out.push({ number: n, url: typeof url === "string" && url ? url : null, carrier: typeof carrier === "string" && carrier ? carrier : null })
+  }
+  for (const sh of (o.inventory_shipments ?? []) as any[]) {
+    if (!sh || sh.status === "cancelled") continue
+    add(sh.awb || sh.tracking_number, sh.tracking_url, sh.carrier)
+  }
+  const history = Array.isArray(o.metadata?.partner_dispatch_history) ? o.metadata.partner_dispatch_history : []
+  for (const h of history) add(h?.tracking_number, null, null)
+  add(o.metadata?.partner_tracking_number, null, null)
+  return out
+}
+
 export async function readIncomingDeliveries(container: any, locationId: string, includeAll: boolean) {
   const ids = await listInventoryOrderIdsDeliveredTo(container, locationId)
   if (!ids.length) return []
@@ -28,6 +53,12 @@ export async function readIncomingDeliveries(container: any, locationId: string,
       "is_sample",
       "created_at",
       "metadata",
+      "supplier_partner_id",
+      "inventory_shipments.awb",
+      "inventory_shipments.tracking_number",
+      "inventory_shipments.tracking_url",
+      "inventory_shipments.carrier",
+      "inventory_shipments.status",
       "orderlines.id",
       "orderlines.quantity",
       "orderlines.material_name",
@@ -50,6 +81,18 @@ export async function readIncomingDeliveries(container: any, locationId: string,
   for (const r of linkRows ?? []) {
     if (r?.from_location) sourceName.set(r.inventory_orders_id, r?.stock_location?.name ?? null)
   }
+  // #2732: name the SUPPLIER (the partner selling), not their warehouse.
+  const supplierIds = [...new Set((orders ?? []).map((o: any) => o.supplier_partner_id).filter(Boolean))]
+  const supplierName = new Map<string, string>()
+  if (supplierIds.length) {
+    const { data: partners } = await query.graph({
+      entity: "partner",
+      fields: ["id", "name"],
+      filters: { id: supplierIds },
+    })
+    for (const p of partners ?? []) if (p?.name) supplierName.set(p.id, p.name)
+  }
+
   // Belt and braces: only orders whose destination is still this location.
   const dest = pickInventoryOrderDestinations(linkRows ?? [])
 
@@ -79,7 +122,9 @@ export async function readIncomingDeliveries(container: any, locationId: string,
         order_date: o.order_date,
         expected_delivery_date: o.expected_delivery_date,
         is_sample: !!o.is_sample,
-        from: sourceName.get(o.id) ?? null,
+        from: (o.supplier_partner_id && supplierName.get(o.supplier_partner_id)) || sourceName.get(o.id) || null,
+        from_warehouse: sourceName.get(o.id) ?? null,
+        tracking: trackingFor(o),
         invoice_number: o.metadata?.invoice_number ?? null,
         lines,
         outstanding,

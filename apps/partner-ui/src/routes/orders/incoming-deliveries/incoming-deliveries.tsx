@@ -99,6 +99,22 @@ const DeliveryRow = ({ delivery: d }: { delivery: IncomingDelivery }) => (
         <Text size="xsmall" className="text-ui-fg-subtle">
           {d.invoice_number ? `Invoice ${d.invoice_number} · ` : ""}Ordered {date(d.order_date)} · Expected {date(d.expected_delivery_date)}
         </Text>
+        {(d.tracking ?? []).length > 0 && (
+          <Text size="xsmall" className="text-ui-fg-subtle">
+            Tracking{" "}
+            {d.tracking.map((t, i) => (
+              <span key={t.number}>
+                {i > 0 && ", "}
+                {t.carrier ? `${t.carrier} ` : ""}
+                {t.url ? (
+                  <a href={t.url} target="_blank" rel="noreferrer" className="text-ui-fg-interactive underline">{t.number}</a>
+                ) : (
+                  <span className="font-mono">{t.number}</span>
+                )}
+              </span>
+            ))}
+          </Text>
+        )}
       </div>
       {d.can_confirm && (
         <Button size="small" asChild>

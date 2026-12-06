@@ -9,7 +9,9 @@ import {
 import {
   MAKER_PAYOUT_HOLD_MESSAGE,
   MAX_REWORK_TRIES,
+  EstimateJobState,
   balanceHeldForQualityCheck,
+  estimateJobState,
   makerOwedForJob,
   makerPayoutHold,
   reworkCount,
@@ -23,18 +25,9 @@ import { PRODUCTION_RUNS_MODULE } from "../../../../modules/production_runs"
  * maker's payout. One shape for the admin list, the detail and the MCP tools.
  */
 
-export type EstimateJobState = "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
+export type { EstimateJobState }
 
 const real = (id: string | null | undefined) => (id && id !== "claiming" ? id : null)
-
-export function estimateJobState(job: any): EstimateJobState {
-  if (job.status === "cancelled") return "cancelled"
-  if (job.status === "awaiting_payment") return "awaiting_payment"
-  if (job.quality_checked_at) return "checked"
-  if (job.rework_task_id) return "rework"
-  if (real(job.quality_check_task_id)) return "awaiting_check"
-  return "with_maker"
-}
 
 async function shape(container: any, jobs: any[]) {
   if (!jobs.length) return []
