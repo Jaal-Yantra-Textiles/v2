@@ -902,6 +902,24 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/ai/describe-product-image.ts"
   },
+  "ai-design-from-prompt": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/ai/design-from-prompt.ts"
+  },
   "extract-and-create-inventory": {
     "fields": [
       {
@@ -914,6 +932,24 @@
     ],
     "source": "inferred",
     "sourceFile": "src/workflows/ai/extract-and-create-inventory.ts"
+  },
+  "ai-extraction-eval": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/ai/extraction-eval.ts"
   },
   "generate-design-ai-image": {
     "fields": [
@@ -1027,6 +1063,24 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/ai/id-extraction-batch.ts"
   },
+  "ai-image-extraction": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/ai/image-extraction-ai.ts"
+  },
   "image-extraction-medusa": {
     "fields": [
       {
@@ -1069,6 +1123,60 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/ai/image-extraction.ts"
   },
+  "ai-image-generation": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/ai/image-generation/index.ts"
+  },
+  "ai-product-description": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/ai/product-description.ts"
+  },
+  "ai-seo-metadata": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/ai/seo-metadata.ts"
+  },
   "textile-folder-extraction-processing": {
     "fields": [
       {
@@ -1100,21 +1208,21 @@
         "type": "number",
         "required": false,
         "placeholder": "0",
-        "description": "Medusa Long-Running Workflow for Folder-Wide Textile Feature Extraction Extracts features from EVERY image in a media folder as one long-running, rate-limited background job: 1. Trigger API returns transaction_id (202 status) 2. Async step suspends workflow until confirmed 3. Confirm API resumes workflow 4. Processing runs in the background, one photo at a time with a configurable interval (default: 1 photo per minute) so the AI provider is never rate limited. 5. Progress is mirrored to the folder's metadata (folder_extraction) so the admin UI can poll status while the job runs. / import { createStep, createWorkflow, StepResponse, WorkflowResponse, WorkflowData, transform, } from \"@medusajs/framework/workflows-sdk\"; import { MedusaError } from \"@medusajs/framework/utils\"; import { notifyOnFailureStep, sendNotificationsStep } from \"@medusajs/medusa/core-flows\"; import { MEDIA_MODULE } from \"../../modules/media\"; import MediaService from \"../../modules/media/service\"; import { runTextileMastraExtraction, persistTextileExtractionResult, TextileProductExtractionOutput, } from \"./textile-product-extraction\"; import { pendingFolderExtractionMedia } from \"./lib/folder-extraction-resume\"; // ============================================ // Types // ============================================ export type TextileFolderExtractionInput = { folder_id: string; hints?: string[]; gender?: \"female\" | \"male\" | \"unisex\"; persist?: boolean; /** Milliseconds to wait between photos. Default 60000 (1 photo/minute)."
+        "description": "Medusa Long-Running Workflow for Folder-Wide Textile Feature Extraction Extracts features from EVERY image in a media folder as one long-running, rate-limited background job: 1. Trigger API returns transaction_id (202 status) 2. Async step suspends workflow until confirmed 3. Confirm API resumes workflow 4. Processing runs in the background, one photo at a time with a configurable interval (default: 1 photo per minute) so the AI provider is never rate limited. 5. Progress is mirrored to the folder's metadata (folder_extraction) so the admin UI can poll status while the job runs. / import { createStep, createWorkflow, StepResponse, WorkflowResponse, WorkflowData, transform, } from \"@medusajs/framework/workflows-sdk\"; import { MedusaError } from \"@medusajs/framework/utils\"; import { notifyOnFailureStep, sendNotificationsStep } from \"@medusajs/medusa/core-flows\"; import { MEDIA_MODULE } from \"../../modules/media\"; import MediaService from \"../../modules/media/service\"; import { runTextileExtraction, persistTextileExtractionResult, TextileProductExtractionOutput, } from \"./textile-product-extraction\"; import { pendingFolderExtractionMedia } from \"./lib/folder-extraction-resume\"; // ============================================ // Types // ============================================ export type TextileFolderExtractionInput = { folder_id: string; hints?: string[]; gender?: \"female\" | \"male\" | \"unisex\"; persist?: boolean; /** Milliseconds to wait between photos. Default 60000 (1 photo/minute)."
       },
       {
         "name": "media_ids",
         "type": "array",
         "required": false,
         "placeholder": "{{ $last.media_ids }}",
-        "description": "Medusa Long-Running Workflow for Folder-Wide Textile Feature Extraction Extracts features from EVERY image in a media folder as one long-running, rate-limited background job: 1. Trigger API returns transaction_id (202 status) 2. Async step suspends workflow until confirmed 3. Confirm API resumes workflow 4. Processing runs in the background, one photo at a time with a configurable interval (default: 1 photo per minute) so the AI provider is never rate limited. 5. Progress is mirrored to the folder's metadata (folder_extraction) so the admin UI can poll status while the job runs. / import { createStep, createWorkflow, StepResponse, WorkflowResponse, WorkflowData, transform, } from \"@medusajs/framework/workflows-sdk\"; import { MedusaError } from \"@medusajs/framework/utils\"; import { notifyOnFailureStep, sendNotificationsStep } from \"@medusajs/medusa/core-flows\"; import { MEDIA_MODULE } from \"../../modules/media\"; import MediaService from \"../../modules/media/service\"; import { runTextileMastraExtraction, persistTextileExtractionResult, TextileProductExtractionOutput, } from \"./textile-product-extraction\"; import { pendingFolderExtractionMedia } from \"./lib/folder-extraction-resume\"; // ============================================ // Types // ============================================ export type TextileFolderExtractionInput = { folder_id: string; hints?: string[]; gender?: \"female\" | \"male\" | \"unisex\"; persist?: boolean; /** Milliseconds to wait between photos. Default 60000 (1 photo/minute). */ interval_ms?: number; /** When set, only these media files are extracted (instead of every image in the folder). Used by the \"retry failed\" endpoint to re-run just the files that failed a previous folder extraction."
+        "description": "Medusa Long-Running Workflow for Folder-Wide Textile Feature Extraction Extracts features from EVERY image in a media folder as one long-running, rate-limited background job: 1. Trigger API returns transaction_id (202 status) 2. Async step suspends workflow until confirmed 3. Confirm API resumes workflow 4. Processing runs in the background, one photo at a time with a configurable interval (default: 1 photo per minute) so the AI provider is never rate limited. 5. Progress is mirrored to the folder's metadata (folder_extraction) so the admin UI can poll status while the job runs. / import { createStep, createWorkflow, StepResponse, WorkflowResponse, WorkflowData, transform, } from \"@medusajs/framework/workflows-sdk\"; import { MedusaError } from \"@medusajs/framework/utils\"; import { notifyOnFailureStep, sendNotificationsStep } from \"@medusajs/medusa/core-flows\"; import { MEDIA_MODULE } from \"../../modules/media\"; import MediaService from \"../../modules/media/service\"; import { runTextileExtraction, persistTextileExtractionResult, TextileProductExtractionOutput, } from \"./textile-product-extraction\"; import { pendingFolderExtractionMedia } from \"./lib/folder-extraction-resume\"; // ============================================ // Types // ============================================ export type TextileFolderExtractionInput = { folder_id: string; hints?: string[]; gender?: \"female\" | \"male\" | \"unisex\"; persist?: boolean; /** Milliseconds to wait between photos. Default 60000 (1 photo/minute). */ interval_ms?: number; /** When set, only these media files are extracted (instead of every image in the folder). Used by the \"retry failed\" endpoint to re-run just the files that failed a previous folder extraction."
       },
       {
         "name": "scope",
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.scope }}",
-        "description": "Medusa Long-Running Workflow for Folder-Wide Textile Feature Extraction Extracts features from EVERY image in a media folder as one long-running, rate-limited background job: 1. Trigger API returns transaction_id (202 status) 2. Async step suspends workflow until confirmed 3. Confirm API resumes workflow 4. Processing runs in the background, one photo at a time with a configurable interval (default: 1 photo per minute) so the AI provider is never rate limited. 5. Progress is mirrored to the folder's metadata (folder_extraction) so the admin UI can poll status while the job runs. / import { createStep, createWorkflow, StepResponse, WorkflowResponse, WorkflowData, transform, } from \"@medusajs/framework/workflows-sdk\"; import { MedusaError } from \"@medusajs/framework/utils\"; import { notifyOnFailureStep, sendNotificationsStep } from \"@medusajs/medusa/core-flows\"; import { MEDIA_MODULE } from \"../../modules/media\"; import MediaService from \"../../modules/media/service\"; import { runTextileMastraExtraction, persistTextileExtractionResult, TextileProductExtractionOutput, } from \"./textile-product-extraction\"; import { pendingFolderExtractionMedia } from \"./lib/folder-extraction-resume\"; // ============================================ // Types // ============================================ export type TextileFolderExtractionInput = { folder_id: string; hints?: string[]; gender?: \"female\" | \"male\" | \"unisex\"; persist?: boolean; /** Milliseconds to wait between photos. Default 60000 (1 photo/minute). */ interval_ms?: number; /** When set, only these media files are extracted (instead of every image in the folder). Used by the \"retry failed\" endpoint to re-run just the files that failed a previous folder extraction. / media_ids?: string[]; /** Which images in the folder this run is for (#1742). - `\"all\"` (default) — every image, the original behaviour. - `\"pending\"` — only images with no `textile_analysis` row yet, which is what makes a re-run a RESUME rather than a full re-do. This is the same question `getAllUngeocodedAddressesStep` asks for the geocode backfill: derive the work from state and running twice becomes harmless. ⚠️ Applied AFTER `media_ids`, so the two compose: an explicit list is narrowed to the ones still outstanding rather than overriding the scope."
+        "description": "Medusa Long-Running Workflow for Folder-Wide Textile Feature Extraction Extracts features from EVERY image in a media folder as one long-running, rate-limited background job: 1. Trigger API returns transaction_id (202 status) 2. Async step suspends workflow until confirmed 3. Confirm API resumes workflow 4. Processing runs in the background, one photo at a time with a configurable interval (default: 1 photo per minute) so the AI provider is never rate limited. 5. Progress is mirrored to the folder's metadata (folder_extraction) so the admin UI can poll status while the job runs. / import { createStep, createWorkflow, StepResponse, WorkflowResponse, WorkflowData, transform, } from \"@medusajs/framework/workflows-sdk\"; import { MedusaError } from \"@medusajs/framework/utils\"; import { notifyOnFailureStep, sendNotificationsStep } from \"@medusajs/medusa/core-flows\"; import { MEDIA_MODULE } from \"../../modules/media\"; import MediaService from \"../../modules/media/service\"; import { runTextileExtraction, persistTextileExtractionResult, TextileProductExtractionOutput, } from \"./textile-product-extraction\"; import { pendingFolderExtractionMedia } from \"./lib/folder-extraction-resume\"; // ============================================ // Types // ============================================ export type TextileFolderExtractionInput = { folder_id: string; hints?: string[]; gender?: \"female\" | \"male\" | \"unisex\"; persist?: boolean; /** Milliseconds to wait between photos. Default 60000 (1 photo/minute). */ interval_ms?: number; /** When set, only these media files are extracted (instead of every image in the folder). Used by the \"retry failed\" endpoint to re-run just the files that failed a previous folder extraction. / media_ids?: string[]; /** Which images in the folder this run is for (#1742). - `\"all\"` (default) — every image, the original behaviour. - `\"pending\"` — only images with no `textile_analysis` row yet, which is what makes a re-run a RESUME rather than a full re-do. This is the same question `getAllUngeocodedAddressesStep` asks for the geocode backfill: derive the work from state and running twice becomes harmless. ⚠️ Applied AFTER `media_ids`, so the two compose: an explicit list is narrowed to the ones still outstanding rather than overriding the scope."
       }
     ],
     "source": "custom_ts",
@@ -1168,6 +1276,24 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/ai/textile-product-extraction.ts"
   },
+  "ai-textile-vision-extraction": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/ai/textile-vision-extraction.ts"
+  },
   "try-on-garment": {
     "fields": [
       {
@@ -1209,6 +1335,24 @@
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/ai/try-on-garment.ts"
+  },
+  "ai-visual-flow-codegen": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/ai/visual-flow-codegen.ts"
   },
   "create-analytics-event": {
     "fields": [

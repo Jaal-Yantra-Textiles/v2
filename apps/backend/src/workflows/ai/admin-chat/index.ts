@@ -1,6 +1,15 @@
-// @ts-nocheck
+// @ts-nocheck - carried over from the Mastra file (loose step payloads).
 /**
- * AI Chat Workflow
+ * AI Chat Workflow (the "V4" admin chat) — ported from the Mastra
+ * `aiChatWorkflow` (#2781). Same five steps in the same order.
+ *
+ * The Mastra steps got the Medusa container through a `mapiContainerRef`
+ * run option or `context.container` in the input. A Medusa step has its own
+ * `container`, so the route no longer puts the container in the input — which
+ * also keeps the input serializable.
+ *
+ * Still uses Mastra memory (save-to-memory step) and the hybrid resolver under
+ * `src/mastra/services`; those move in later PRs of #2781.
  *
  * Simplified AI chat workflow using the Hybrid Query Resolver.
  *
@@ -18,7 +27,11 @@
  * 5. learnFromResultStep - Stores successful patterns
  */
 
-import { createWorkflow, createStep } from "@mastra/core/workflows"
+import {
+  createStep,
+  createWorkflow,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk"
 import { z } from "@medusajs/framework/zod"
 import { v4 as uuidv4 } from "uuid"
 import { createOpenRouter } from "@openrouter/ai-sdk-provider"
@@ -33,9 +46,10 @@ import {
   ExecutionStep as ResolvedStep,
   ClarificationContext,
   ClarificationOption,
-} from "../../services/hybrid-query-resolver"
-import { resolveServiceKey } from "../../services/module-registry"
-import { memory } from "../../memory"
+} from "../../../mastra/services/hybrid-query-resolver"
+import { resolveServiceKey } from "../../../mastra/services/module-registry"
+import { memory } from "../../../mastra/memory"
+import { parseStepInput } from "../lib/parse-step-input"
 
 // Model rotation
 import {
@@ -46,17 +60,17 @@ import {
   markModelSuccess,
   waitForRateLimit,
   waitAfterRateLimit,
-} from "../../services/model-rotator"
+} from "../../../mastra/services/model-rotator"
 
 import {
   getAiPlatformForRole,
   buildChatModel,
   foldSystemContentMessages,
   logAiUsage,
-} from "../../services/ai-platforms"
+} from "../../../mastra/services/ai-platforms"
 
 // Logger
-import { workflowLogger as log } from "../../services/logger"
+import { workflowLogger as log } from "../../../mastra/services/logger"
 
 // Schemas
 const clarificationOptionSchema = z.object({
@@ -112,20 +126,12 @@ function safeJson(v: any, max = 2000): string {
 // STEP 1: Resolve Query with Hybrid Resolver
 // ============================================
 
-const resolveQueryStep = createStep({
-  id: "aiv4:resolve-query",
-  inputSchema,
-  outputSchema: inputSchema.extend({
-    requestId: z.string().optional(),
-    resolvedQuery: z.any().optional(),
-    resolveError: z.string().optional(),
-    resolveDurationMs: z.number().optional(),
-    // Human-in-the-loop fields
-    needsClarification: z.boolean().optional(),
-    clarificationMessage: z.string().optional(),
-    clarificationOptions: z.array(clarificationOptionSchema).optional(),
-  }),
-  execute: async ({ inputData }) => {
+export type AiChatInput = z.infer<typeof inputSchema>
+
+export const resolveQueryStep = createStep(
+  "ai-chat-v4-resolve-query",
+  async (rawInput: AiChatInput) => {
+    const inputData = parseStepInput(inputSchema, rawInput, "aiv4:resolve-query")
     const { message, context, clarification } = inputData
     const requestId = generateRequestId()
     const startTime = Date.now()
@@ -192,8 +198,8 @@ const resolveQueryStep = createStep({
         resolveDurationMs: durationMs,
       }
     }
-  },
-})
+  }
+)
 
 // ============================================
 // STEP 2: Execute the Resolved Plan
@@ -480,11 +486,9 @@ async function executeResolvedStep(
   }
 }
 
-const executeActionStep = createStep({
-  id: "aiv4:execute-action",
-  inputSchema: z.any(),
-  outputSchema: z.any(),
-  execute: async ({ inputData, mapiContainerRef }) => {
+export const executeActionStep = createStep(
+  "ai-chat-v4-execute-action",
+  async (inputData: any, { container: stepContainer }) => {
     const { resolvedQuery, context, resolveError, needsClarification } = inputData
 
     // Skip if clarification is needed (human-in-the-loop)
@@ -511,7 +515,7 @@ const executeActionStep = createStep({
     }
 
     // Get container
-    const container = mapiContainerRef?.deref?.() || (context as any)?.container
+    const container = stepContainer
     if (!container) {
       log.error("No container available for service calls")
       return {
@@ -596,18 +600,19 @@ const executeActionStep = createStep({
       executionError,
       queryPlanSuccess: !!finalData,
     }
-  },
-})
+  }
+)
 
 // ============================================
 // STEP 3: Generate Response with LLM
 // ============================================
 
-const generateResponseStep = createStep({
-  id: "aiv4:generate-response",
-  inputSchema: z.any(),
-  outputSchema,
-  execute: async ({ inputData }) => {
+export const generateResponseStep = createStep(
+  "ai-chat-v4-generate-response",
+  // `container` is the step's own: reading the admin's ai_search_chat platform
+  // needs it. Without it the lookup threw a ReferenceError inside its try and
+  // the reply silently fell back to the free-model rotation.
+  async (inputData: any, { container }) => {
     const {
       message,
       threadId,
@@ -873,8 +878,8 @@ const generateResponseStep = createStep({
       resolvedQuery: resolved,
       executionLogs,
     }
-  },
-})
+  }
+)
 
 /**
  * Build V4 system prompt
@@ -940,11 +945,9 @@ function buildV4SystemPrompt(
 // STEP 4: Save to Memory
 // ============================================
 
-const saveToMemoryStep = createStep({
-  id: "aiv4:save-to-memory",
-  inputSchema: z.any(),
-  outputSchema: z.any(),
-  execute: async ({ inputData }) => {
+export const saveToMemoryStep = createStep(
+  "ai-chat-v4-save-to-memory",
+  async (inputData: any) => {
     const { message, reply, threadId, resourceId, mode } = inputData
 
     if (!memory || !threadId) {
@@ -1005,18 +1008,16 @@ const saveToMemoryStep = createStep({
     }
 
     return inputData
-  },
-})
+  }
+)
 
 // ============================================
 // STEP 5: Learn from Result
 // ============================================
 
-const learnFromResultStep = createStep({
-  id: "aiv4:learn-from-result",
-  inputSchema: z.any(),
-  outputSchema,
-  execute: async ({ inputData }) => {
+export const learnFromResultStep = createStep(
+  "ai-chat-v4-learn-from-result",
+  async (inputData: any) => {
     const {
       reply,
       steps,
@@ -1050,23 +1051,25 @@ const learnFromResultStep = createStep({
       resolvedQuery,
       executionLogs,
     }
-  },
-})
+  }
+)
 
 // ============================================
 // WORKFLOW DEFINITION
 // ============================================
 
-export const aiChatWorkflow = createWorkflow({
-  id: "aiChatWorkflow",
-  inputSchema,
-  outputSchema,
-})
-  .then(resolveQueryStep)      // Step 1: Hybrid query resolution
-  .then(executeActionStep)      // Step 2: Execute the plan
-  .then(generateResponseStep)   // Step 3: Generate LLM response
-  .then(saveToMemoryStep)       // Step 4: Persist conversation
-  .then(learnFromResultStep)    // Step 5: Learn from success
-  .commit()
+export const AI_CHAT_WORKFLOW_ID = "ai-chat-v4"
+
+export const aiChatWorkflow = createWorkflow(
+  AI_CHAT_WORKFLOW_ID,
+  (input: AiChatInput) => {
+    const resolved = resolveQueryStep(input)            // Step 1: Hybrid query resolution
+    const executed = executeActionStep(resolved)        // Step 2: Execute the plan
+    const responded = generateResponseStep(executed)    // Step 3: Generate LLM response
+    const saved = saveToMemoryStep(responded)           // Step 4: Persist conversation
+    const learned = learnFromResultStep(saved)          // Step 5: Learn from success
+    return new WorkflowResponse(learned)
+  }
+)
 
 export default aiChatWorkflow

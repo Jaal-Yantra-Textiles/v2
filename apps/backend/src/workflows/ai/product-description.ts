@@ -1,13 +1,29 @@
-// @ts-nocheck - Ignore all TypeScript errors in this file
-import { createWorkflow, createStep } from "@mastra/core/workflows";
-import { z } from "zod";
-import { createProductDescriptionAgent } from "../../agents";
-import { getFreeVisionModels } from "../../providers/openrouter";
+/**
+ * Product title + description from an image — ported from the Mastra
+ * `productDescriptionWorkflow` (#2781).
+ *
+ * The Mastra step built a throwaway Mastra `Agent` per model just to call
+ * `.generate()`; this calls the AI SDK's `generateText` with the same model,
+ * the agent's instructions as the system prompt, and the same fallback ladder
+ * and rate-limit backoff.
+ */
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { Agent } from "@mastra/core/agent";
-import { PinoLogger } from "@mastra/loggers";
+import { generateText } from "ai";
+import { z } from "zod";
 
-const logger = new PinoLogger();
+import { getFreeVisionModels } from "../../mastra/providers/openrouter";
+import { parseStepInput } from "./lib/parse-step-input";
+
+const logger = {
+  info: (msg: string) => console.log(`[product-description] ${msg}`),
+  warn: (msg: string) => console.warn(`[product-description] ${msg}`),
+};
 
 // Rate limit handling config
 const MAX_RETRIES = 3;
@@ -28,20 +44,18 @@ function isRateLimitError(error: any): boolean {
 // Helper to sleep
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// Create agent with specific model
-async function createAgentWithModel(modelId: string): Promise<Agent> {
+// The instructions the per-model Mastra agent carried, now the system prompt.
+const PRODUCT_DESCRIPTION_SYSTEM =
+  "You are an expert product description writer. Given an image and product information, you will generate a compelling and accurate product description. Focus on highlighting key features and benefits that would appeal to the target audience.";
+
+function buildModel(modelId: string) {
   const openrouter = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
-  logger.info(`Creating agent with model: ${modelId}`);
-  return new Agent({
-    model: openrouter(modelId) as any,
-    name: "ProductDescriptionAgent",
-    instructions:
-      "You are an expert product description writer. Given an image and product information, you will generate a compelling and accurate product description. Focus on highlighting key features and benefits that would appeal to the target audience.",
-  });
+  logger.info(`Using model: ${modelId}`);
+  return openrouter(modelId) as any;
 }
 
 // 1. Define the input schema for the workflow
-const triggerSchema = z.object({
+export const productDescriptionInputSchema = z.object({
   imageUrl: z.string().url("A valid image URL is required."),
   hint: z.string().optional(),
   productData: z.object({
@@ -52,18 +66,23 @@ const triggerSchema = z.object({
 });
 
 // 2. Define the output schema for the AI-generated content
-const productDescriptionSchema = z.object({
+export const productDescriptionSchema = z.object({
   title: z.string(),
   description: z.string(),
 });
 
 // 4. Create the step to generate the description from the AI agent
-const generateDescriptionStep = createStep({
-  id: 'generateDescription',
-  inputSchema: triggerSchema,
-  outputSchema: productDescriptionSchema,
-  execute: async ({ inputData }) => {
-    const { imageUrl, productData, hint } = inputData;
+export type ProductDescriptionInput = z.input<typeof productDescriptionInputSchema>;
+export type ProductDescription = z.infer<typeof productDescriptionSchema>;
+
+export const generateProductDescriptionFromImageStep = createStep(
+  "ai-product-description-generate",
+  async (rawInput: ProductDescriptionInput) => {
+    const { imageUrl, productData, hint } = parseStepInput(
+      productDescriptionInputSchema,
+      rawInput,
+      "generateDescription"
+    );
 
     logger.info(`Generating product description for image: ${imageUrl}`);
 
@@ -92,7 +111,7 @@ const generateDescriptionStep = createStep({
             type: "text" as const,
             text: `Generate a product title and description. You MUST respond with ONLY a JSON object in this exact format, no other text:\n{"title": "your title here", "description": "your description here"}\n\n${hint ? `Writer hint: ${hint}\n` : ""}Product Details: ${JSON.stringify(productData || {}, null, 2)}`,
           },
-          { type: "image_url" as const, imageUrl: { url: imageUrl } },
+          { type: "image" as const, image: new URL(imageUrl) },
         ],
       },
     ];
@@ -107,10 +126,13 @@ const generateDescriptionStep = createStep({
 
       while (retryCount < MAX_RETRIES) {
         try {
-          const agent = await createAgentWithModel(currentModel);
           logger.info(`Attempting generation with model: ${currentModel} (attempt ${retryCount + 1})`);
 
-          const response = await agent.generate(messages);
+          const response = await generateText({
+            model: buildModel(currentModel),
+            system: PRODUCT_DESCRIPTION_SYSTEM,
+            messages,
+          });
 
           // Parse JSON from response (handles markdown code blocks)
           let parsed: { title: string; description: string };
@@ -135,7 +157,7 @@ const generateDescriptionStep = createStep({
           }
 
           logger.info(`Successfully generated description with model: ${currentModel}`);
-          return { title: parsed.title, description: parsed.description };
+          return new StepResponse({ title: parsed.title, description: parsed.description });
         } catch (error: any) {
           lastError = error;
           const errorMsg = error?.message || String(error);
@@ -174,15 +196,14 @@ const generateDescriptionStep = createStep({
     throw new Error(
       `All vision models exhausted after retries. Last error: ${lastError?.message || String(lastError)}`
     );
-  },
-});
+  }
+);
 
 // 5. Create a validation step
-const validateDescriptionStep = createStep({
-  id: 'validateDescription',
-  inputSchema: productDescriptionSchema,
-  outputSchema: productDescriptionSchema,
-  execute: async ({ inputData }) => {
+export const validateProductDescriptionStep = createStep(
+  "ai-product-description-validate",
+  async (rawData: ProductDescription) => {
+    const inputData = parseStepInput(productDescriptionSchema, rawData, "validateDescription");
     const { description } = inputData;
 
     if (description.length < 50) {
@@ -194,18 +215,15 @@ const validateDescriptionStep = createStep({
     }
 
     // Return the validated data
-    return inputData;
-  },
-});
+    return new StepResponse(inputData);
+  }
+);
 
-// 6. Create and export the workflow
-export const productDescriptionWorkflow = createWorkflow({
-    id: 'product-description-generation',
-    inputSchema: triggerSchema,
-    outputSchema: productDescriptionSchema,
-})
-.then(generateDescriptionStep)
-.then(validateDescriptionStep)
-.commit();
-
-export default productDescriptionWorkflow;
+export const productDescriptionFromImageWorkflow = createWorkflow(
+  "ai-product-description",
+  (input: ProductDescriptionInput) => {
+    const generated = generateProductDescriptionFromImageStep(input);
+    const validated = validateProductDescriptionStep(generated);
+    return new WorkflowResponse(validated);
+  }
+);

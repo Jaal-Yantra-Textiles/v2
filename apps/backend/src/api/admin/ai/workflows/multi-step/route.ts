@@ -35,8 +35,6 @@
  * @param {MultiStepWorkflowInput} request.body.required - Workflow input data
  * @returns {WorkflowSuspendedResponse} 200 - Workflow suspended for user input
  * @returns {WorkflowCompletedResponse} 200 - Workflow completed successfully
- * @throws {MedusaError} 500 - Mastra storage not initialized
- * @throws {MedusaError} 500 - Workflow not found
  * @throws {MedusaError} 500 - Workflow execution failed
  *
  * @example request
@@ -81,9 +79,12 @@
  */
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { mastra, mastraStorageInit } from "../../../../../mastra"
-import { runStorage } from "../../../../../mastra/run-storage"
 import { v4 as uuidv4 } from "uuid"
+
+import {
+    multiStepApiRequestWorkflow,
+    readSuspendPayload,
+} from "../../../../../workflows/ai/multi-step-api-request"
 
 /**
  * POST /admin/ai/workflows/multi-step
@@ -94,32 +95,13 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     const { message, threadId, context } = req.body as { message?: string; threadId?: string; context?: any }
 
     try {
-        const storageReady = await mastraStorageInit
-        if (!storageReady) {
-            return res.status(500).json({
-                message: "Mastra storage is not initialized. Snapshots are required for suspend/resume. Set a valid DATABASE_URL/MASTRA_DATABASE_URL.",
-            })
-        }
-
-        // Get workflow from Mastra
-        const workflow = mastra.getWorkflow("multiStepApiRequestWorkflow")
-
-        if (!workflow) {
-            return res.status(500).json({
-                message: "Workflow not found. Ensure workflow is registered with Mastra.",
-            })
-        }
-
-        // Create a new run
         const runId = uuidv4()
-        const run = await workflow.createRun({ runId })
 
-        // Store run instance for later resume
-        runStorage.set(runId, run)
-
-        // Start the workflow
-        const result = await run.start({
-            inputData: {
+        // The run id IS the Medusa transaction id — the resume route completes
+        // the waiting step by it. State lives in the workflow engine, so no
+        // in-process run registry is needed.
+        const { transaction, result } = await multiStepApiRequestWorkflow(req.scope).run({
+            input: {
                 message: message || "",
                 threadId,
                 context: {
@@ -130,28 +112,23 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
                     },
                 },
             },
+            context: { transactionId: runId },
         })
 
-        // If workflow suspended, return suspension info
-        if (result.status === "suspended") {
-            const suspendedFirst = (result as any).suspended?.[0]
-            const stepId = typeof suspendedFirst === "string" ? suspendedFirst : suspendedFirst?.stepId
-            const suspendPayload = stepId ? (result as any).steps?.[stepId]?.suspendPayload : null
-
+        // If workflow is waiting for the user, return suspension info
+        if (!transaction.hasFinished()) {
             return res.json({
                 status: "suspended",
                 runId,
-                suspendPayload,
+                suspendPayload: readSuspendPayload(transaction.getContext()),
                 message: "Workflow paused for user input",
             })
         }
 
         // Workflow completed immediately (no suspension)
-        runStorage.delete(runId)
-
         return res.json({
             status: "completed",
-            result: result.state?.[0]?.output,
+            result,
         })
     } catch (error: any) {
         const logger: any = req.scope.resolve(ContainerRegistrationKeys.LOGGER)

@@ -1,6 +1,24 @@
-// @ts-nocheck - Ignore all TypeScript errors in this file
-import { createWorkflow, createStep } from "@mastra/core/workflows";
+// @ts-nocheck - carried over from the Mastra file (agent responses are untyped).
+/**
+ * Two-pass textile extraction (observe what is visible → derive product
+ * fields from those observations) — ported from the Mastra
+ * `textileProductExtractionWorkflow` (#2781). Same steps, same prompts, same
+ * provider ladder.
+ *
+ * Still builds Mastra agents from `mastra/agents/textileExtractionAgent`, and
+ * still receives the admin-resolved vision models through its per-run map
+ * keyed by `run_id`; agents move off Mastra in PR 2 of #2781.
+ */
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  transform,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk";
 import { z } from "zod";
+
+import { readModelJsonOrThrow } from "../../lib/ai/model-json";
 import {
   createTextileAgentWithModel,
   createTextileAgentFromModel,
@@ -13,9 +31,8 @@ import {
   MAX_RETRIES,
   INITIAL_RETRY_DELAY_MS,
   MAX_RETRY_DELAY_MS,
-} from "../../agents/textileExtractionAgent";
-import { PinoLogger } from "@mastra/loggers";
-import { readModelJsonOrThrow } from "../../../lib/ai/model-json";
+} from "../../mastra/agents/textileExtractionAgent";
+import { parseStepInput } from "./lib/parse-step-input";
 
 /**
  * `sharp`, loaded LAZILY and never as a top-level import.
@@ -58,7 +75,11 @@ const loadSharp = async (logger: any): Promise<any | null> => {
   return sharpModule
 }
 
-const logger = new PinoLogger();
+const logger = {
+  info: (msg: string) => console.log(msg),
+  warn: (msg: string) => console.warn(msg),
+  error: (msg: string) => console.error(msg),
+};
 
 /**
  * Vision models on the free/rotating ladder routinely emit a SINGLE-value field
@@ -171,7 +192,7 @@ export const triggerSchema = z.object({
   threadId: z.string().optional(),
   resourceId: z.string().optional(),
   // Non-secret handle used to fetch the admin-resolved vision models that the
-  // Medusa layer stashed for this run (see setTextileModelsForRun).
+  // runner stashed for this run (see setTextileModelsForRun).
   run_id: z.string().optional(),
 });
 
@@ -282,7 +303,7 @@ export const textileProductSchema = z.object({
   model_characteristics: modelCharacteristicsSchema,
 });
 
-export type TextileProductExtractionInput = z.infer<typeof triggerSchema>;
+export type TextileProductExtractionInput = z.input<typeof triggerSchema>;
 export type TextileProductExtractionOutput = z.infer<typeof textileProductSchema>;
 
 // Helper to infer MIME type from URL
@@ -512,11 +533,10 @@ const runVisionExtraction = async <T>(
 // Deliberately does NOT ask for e-commerce fields so the model
 // reports what it sees instead of forcing generic answers.
 // ─────────────────────────────────────────────────────────────
-const observeVisibleFeaturesStep = createStep({
-  id: "observeVisibleFeatures",
-  inputSchema: triggerSchema,
-  outputSchema: visualObservationsSchema,
-  execute: async ({ inputData }) => {
+export const observeVisibleFeaturesStep = createStep(
+  "ai-textile-observe-visible-features",
+  async (rawInput: z.input<typeof triggerSchema>) => {
+    const inputData = parseStepInput(triggerSchema, rawInput, "observeVisibleFeatures");
     const { image_url, hints } = inputData;
 
     logger.info(`[TextileObservation] Starting visible-features observation for image: ${image_url.substring(0, 50)}...`);
@@ -578,9 +598,9 @@ Return ONLY a valid JSON object. Do not include markdown, commentary, or any tex
       { threadId: inputData.threadId, resourceId: inputData.resourceId, runId: inputData.run_id }
     );
 
-    return observations;
-  },
-});
+    return new StepResponse(observations);
+  }
+);
 
 // ─────────────────────────────────────────────────────────────
 // STEP 2 — Feedback pass: derive product fields FROM the
@@ -588,19 +608,20 @@ Return ONLY a valid JSON object. Do not include markdown, commentary, or any tex
 // as ground truth so derived fields stay anchored to what was
 // actually visible rather than generic guesses.
 // ─────────────────────────────────────────────────────────────
-const deriveProductFieldsStep = createStep({
-  id: "deriveProductFields",
-  inputSchema: z.object({
-    image_url: triggerSchema.shape.image_url,
-    hints: z.array(z.string()).optional().default([]),
-    gender: z.enum(["female", "male", "unisex"]).optional().default("unisex"),
-    threadId: z.string().optional(),
-    resourceId: z.string().optional(),
-    run_id: z.string().optional(),
-    observations: visualObservationsSchema,
-  }),
-  outputSchema: textileProductSchema,
-  execute: async ({ inputData }) => {
+const deriveInputSchema = z.object({
+  image_url: triggerSchema.shape.image_url,
+  hints: z.array(z.string()).optional().default([]),
+  gender: z.enum(["female", "male", "unisex"]).optional().default("unisex"),
+  threadId: z.string().optional(),
+  resourceId: z.string().optional(),
+  run_id: z.string().optional(),
+  observations: visualObservationsSchema,
+});
+
+export const deriveProductFieldsStep = createStep(
+  "ai-textile-derive-product-fields",
+  async (rawInput: z.input<typeof deriveInputSchema>) => {
+    const inputData = parseStepInput(deriveInputSchema, rawInput, "deriveProductFields");
     const { image_url, hints, gender, threadId, resourceId, run_id, observations } = inputData;
 
     logger.info(`[TextileDerivation] Deriving product fields from observations for image: ${image_url.substring(0, 50)}...`);
@@ -702,16 +723,15 @@ Return ONLY a valid JSON object. Do not include markdown, commentary, or any tex
       { threadId, resourceId, runId: run_id }
     );
 
-    return product;
-  },
-});
+    return new StepResponse(product);
+  }
+);
 
 // Step to validate and normalize extraction results
-const validateExtractionStep = createStep({
-  id: "validateTextileExtraction",
-  inputSchema: textileProductSchema,
-  outputSchema: textileProductSchema,
-  execute: async ({ inputData }) => {
+export const validateTextileExtractionStep = createStep(
+  "ai-textile-validate-extraction",
+  async (rawData: TextileProductExtractionOutput) => {
+    const inputData = parseStepInput(textileProductSchema, rawData, "validateTextileExtraction");
     logger.info(`[TextileExtraction] Validating extraction results...`);
 
     const normalized: TextileProductExtractionOutput = {
@@ -812,35 +832,30 @@ const validateExtractionStep = createStep({
     }
 
     logger.info(`[TextileExtraction] Validation complete. Confidence: ${normalized.confidence || "N/A"}`);
-    return normalized;
-  },
-});
+    return new StepResponse(normalized);
+  }
+);
 
 // Create and export the workflow
 // Observation pass first (what is visible), then the observations are
 // fed back into the product-field derivation pass (feedback-oriented).
-export const textileProductExtractionWorkflow = createWorkflow({
-  id: "textile-product-extraction",
-  inputSchema: triggerSchema,
-  outputSchema: textileProductSchema,
-})
-  .then(observeVisibleFeaturesStep)
-  .map(async ({ inputData, getInitData }) => {
-    // inputData = observations from the visible-features pass.
-    // getInitData() = the original trigger input (image URL, hints, gender).
-    const init = getInitData() as TextileProductExtractionInput;
-    return {
+export const textileVisionExtractionWorkflow = createWorkflow(
+  "ai-textile-vision-extraction",
+  (input: TextileProductExtractionInput) => {
+    const observations = observeVisibleFeaturesStep(input);
+    // The derivation pass gets the ORIGINAL trigger input (image URL, hints,
+    // gender) plus the observations — Mastra's `.map(getInitData)`.
+    const deriveInput = transform({ input, observations }, ({ input: init, observations }) => ({
       image_url: init.image_url,
       hints: init.hints || [],
       gender: init.gender || "unisex",
       threadId: init.threadId,
       resourceId: init.resourceId,
       run_id: (init as any).run_id,
-      observations: inputData,
-    };
-  })
-  .then(deriveProductFieldsStep)
-  .then(validateExtractionStep)
-  .commit();
-
-export default textileProductExtractionWorkflow;
+      observations,
+    }));
+    const derived = deriveProductFieldsStep(deriveInput);
+    const validated = validateTextileExtractionStep(derived);
+    return new WorkflowResponse(validated);
+  }
+);

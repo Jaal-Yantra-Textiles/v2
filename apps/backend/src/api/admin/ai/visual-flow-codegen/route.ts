@@ -85,7 +85,7 @@
  */
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
-import { mastra } from "../../../../mastra"
+import { visualFlowCodegenWorkflow } from "../../../../workflows/ai/visual-flow-codegen"
 import {
   AdminVisualFlowCodegenReq,
   AdminVisualFlowCodegenReqType,
@@ -134,37 +134,31 @@ export const POST = async (
       })
     }
 
-    const wf = mastra.getWorkflow("visualFlowCodegenWorkflow")
-    if (!wf || !(wf as any).createRun) {
-      throw new MedusaError(
-        MedusaError.Types.UNEXPECTED_STATE,
-        "visualFlowCodegenWorkflow is not available"
-      )
-    }
-    const run = await (wf as any).createRun()
-
-    const result = await run.start({
-      inputData: {
-        prompt: body.prompt,
-        desiredOutputKeys: body.desiredOutputKeys,
-        allowExternalPackages: body.allowExternalPackages,
-        context: {
-          ...(body.context || {}),
-          threadId: body.threadId,
-          resourceId: body.resourceId || "ai:visual-flow-codegen",
-          ui: "admin",
+    let out: any
+    try {
+      const { result } = await visualFlowCodegenWorkflow(req.scope).run({
+        input: {
+          prompt: body.prompt,
+          desiredOutputKeys: body.desiredOutputKeys,
+          allowExternalPackages: body.allowExternalPackages,
+          context: {
+            ...(body.context || {}),
+            threadId: body.threadId,
+            resourceId: body.resourceId || "ai:visual-flow-codegen",
+            ui: "admin",
+          },
         },
-      },
-    })
-
-    // Normalize output shape (Mastra may return direct output or nested step output)
-    const out: any =
-      (result as any)?.code && (result as any)?.outputKeys
-        ? result
-        : (result as any)?.steps?.generate?.output ||
-          (result as any)?.steps?.run?.output ||
-          (result as any)?.output ||
-          result
+      })
+      out = result
+    } catch (runErr: any) {
+      // A failed run used to come back from Mastra as a non-throwing "failed"
+      // result, which fell through to the empty-response error below. Keep
+      // that response; log the real reason.
+      console.error(
+        `[visual-flow-codegen] generation failed: ${runErr?.message ?? runErr}`
+      )
+      out = null
+    }
 
     if (!out || typeof out.code !== "string") {
       throw new MedusaError(

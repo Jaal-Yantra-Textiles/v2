@@ -9,7 +9,7 @@ import { DESIGN_MODULE } from "../../modules/designs";
 import DesignService from "../../modules/designs/service";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { sendNotificationsStep } from "@medusajs/medusa/core-flows";
-import { mastra } from "../../mastra";
+import { designFromPromptWorkflow } from "../ai/design-from-prompt";
 import {
   convertColorPaletteToColors,
   convertCustomSizesToSizeSets,
@@ -36,60 +36,18 @@ export const generateDesignDataStep = createStep(
         tags: ["summer", "floral", "vibrant"],
         designer_notes: "Use sustainable cotton fabrics with eco-friendly dyes"
       };
-      return new StepResponse(mockDesign);
+      return new StepResponse(mockDesign as Record<string, any>);
     }
 
 
     try {
-      // Call the Mastra designValidator workflow
-      const run = await mastra.getWorkflow('designValidationWorkflow').createRun();
-      const runResult = await run.start({
-        inputData: {
+      const { result: designData } = await designFromPromptWorkflow(container).run({
+        input: {
           designPrompt: input.designPrompt,
-          existingValues: input.existingValues || {}
-        }
+          existingValues: input.existingValues || {},
+        },
       });
-
-      if (runResult.steps.validateDesignData?.status !== 'success') {
-        const error = runResult.steps.validateDesignData.status;
-        throw new Error(`Design validation failed: ${error}`);
-      }
-
-      const designData = runResult.steps.validateDesignData.output;
-      return new StepResponse(designData);
-        
-     
-      // const response = await fetch(process.env.MASTRA_URL! + `/api/workflows/designValidationWorkflow`, {
-      //   method: 'POST',
-      //   headers: {
-      //     'Content-Type': 'application/json',
-      //   },
-      //   body: JSON.stringify({
-      //     triggerData: {
-      //       designPrompt: input.designPrompt,
-      //       existingValues: input.existingValues || {}
-      //     }
-      //   })
-      // });
-
-      // if (!response.ok) {
-      //   throw new Error(`Design generation request failed: ${response.statusText}`);
-      // }
-
-      // const workflowResult = await response.json();
-      
-      // // Check if workflow execution was successful
-      // if (workflowResult.results.validateDesignData?.status === 'failed') {
-      //   const error = workflowResult.results.validateDesignData.error;
-      //   throw new Error(`Design validation failed: ${error}`);
-      // }
-
-      // if (workflowResult.results.validateDesignData?.status === 'success') {
-      //   const designData = workflowResult.results.validateDesignData.output;
-      //   return new StepResponse(designData);
-      // }
-
-      // throw new Error('Design generation workflow execution failed');
+      return new StepResponse(designData as Record<string, any>);
     } catch (error) {
       console.error("Error generating design data:", error);
       throw error;

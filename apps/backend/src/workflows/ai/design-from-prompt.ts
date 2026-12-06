@@ -1,13 +1,31 @@
-// @ts-nocheck - Ignore all TypeScript errors in this file
-import { createWorkflow, createStep } from "@mastra/core/workflows";
+// @ts-nocheck - carried over from the Mastra file; the zod schemas below are
+// loose on purpose and the agent response is untyped.
+/**
+ * Design data from a free-text prompt — ported from the Mastra
+ * `designValidationWorkflow` (#2781). Same two steps, same prompt.
+ *
+ * Still calls the Mastra `designAgent`; agents move off Mastra in PR 2.
+ */
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk";
 import { z } from "zod";
-import { designAgent } from "../../agents";
-import { PinoLogger } from "@mastra/loggers";
-import { readModelJsonOrThrow } from "../../../lib/ai/model-json";
-const logger = new PinoLogger()
+
+import { readModelJsonOrThrow } from "../../lib/ai/model-json";
+import { designAgent } from "../../mastra/agents";
+import { parseStepInput } from "./lib/parse-step-input";
+
+const logger = {
+  info: (msg: string) => console.log(`[design-from-prompt] ${msg}`),
+  warn: (msg: string) => console.warn(`[design-from-prompt] ${msg}`),
+  error: (msg: string) => console.error(`[design-from-prompt] ${msg}`),
+};
 
 // Schema definitions for design validation
-const triggerSchema = z.object({
+export const designFromPromptInputSchema = z.object({
   designPrompt: z.string(),
   existingValues: z.record(z.string(), z.any()).optional()
 });
@@ -24,7 +42,7 @@ const editorJsSchema = z.object({
   version: z.string()
 });
 
-const designSchema = z.object({
+export const designSchema = z.object({
   name: z.string(),
   description: z.string(),
   inspiration_sources: z.array(z.string()).optional(),
@@ -53,12 +71,14 @@ const designSchema = z.object({
 });
 
 // Design generation step
-const generateDesignData = createStep({
-  id: 'generateDesignData',
-  inputSchema: triggerSchema,
-  outputSchema: designSchema,
-  execute: async ({ inputData }) => {
-    const { designPrompt, existingValues } = inputData;
+export const generateDesignDataFromPromptStep = createStep(
+  "ai-design-generate-data",
+  async (rawInput: { designPrompt: string; existingValues?: Record<string, any> }) => {
+    const { designPrompt, existingValues } = parseStepInput(
+      designFromPromptInputSchema,
+      rawInput,
+      "generateDesignData"
+    );
     
     logger.info(`Generating design data from prompt: ${designPrompt}...`);
     
@@ -114,17 +134,15 @@ const generateDesignData = createStep({
     // pool and several of those ignore structured output entirely, returning a
     // correct answer as prose with `object` UNDEFINED. Reading `.object` alone
     // made every call on such a model return undefined. See lib/ai/model-json.
-    return readModelJsonOrThrow(response, "designValidator.generateDesignData");
+    return new StepResponse(readModelJsonOrThrow(response, "designValidator.generateDesignData"));
   }
-});
+);
 
 // Validation step
-const validateDesignData = createStep({
-  id: 'validateDesignData',
-  inputSchema: designSchema,
-  outputSchema: designSchema,
-  execute: async ({ inputData }) => {
-    const designData = inputData;
+export const validateDesignDataStep = createStep(
+  "ai-design-validate-data",
+  async (rawData: Record<string, any>) => {
+    const designData = parseStepInput(designSchema, rawData, "validateDesignData");
 
     try {
       
@@ -171,22 +189,19 @@ const validateDesignData = createStep({
         logger.info("Converted designer_notes to EditorJS format");
       }
       
-      return designData;
+      return new StepResponse(designData);
     } catch (error) {
       logger.error("Design validation failed");
       throw new Error(`Validation failed: ${error instanceof Error ? error.message : "Unknown error"}`);
     }
   }
-});
+);
 
-// Create and export the workflow
-export const designValidationWorkflow = createWorkflow({
-  id: 'design-validation',
-  inputSchema: triggerSchema,
-  outputSchema: designSchema
-})
-.then(generateDesignData)
-.then(validateDesignData)
-.commit();
-
-export default designValidationWorkflow;
+export const designFromPromptWorkflow = createWorkflow(
+  "ai-design-from-prompt",
+  (input: { designPrompt: string; existingValues?: Record<string, any> }) => {
+    const generated = generateDesignDataFromPromptStep(input);
+    const validated = validateDesignDataStep(generated);
+    return new WorkflowResponse(validated);
+  }
+);

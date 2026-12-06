@@ -2,7 +2,7 @@ import { z } from "@medusajs/framework/zod"
 import { generateText } from "ai"
 import { OperationDefinition, OperationContext, OperationResult } from "./types"
 import { interpolateString } from "./utils"
-import { extractionEvalWorkflow } from "../../../mastra/workflows/extractionEval"
+import { extractionEvalWorkflow } from "../../../workflows/ai/extraction-eval"
 import {
   resolveRoleTextModel,
   buildGenerateArgs,
@@ -141,10 +141,8 @@ export const aiExtractOperation: OperationDefinition = {
         const input = interpolateString(options.input, context.dataChain)
         console.log("[ai_extract] Delegating to extractionEvalWorkflow")
 
-        const run = await extractionEvalWorkflow.createRun();
-        
-        const  result  = await run.start({
-          inputData: {
+        const { result } = await extractionEvalWorkflow(context.container as any).run({
+          input: {
             input,
             system_prompt: options.system_prompt,
             schema_fields: options.schema_fields ?? [],
@@ -154,16 +152,21 @@ export const aiExtractOperation: OperationDefinition = {
           },
         })
 
-        // Surface eval metadata as top-level keys alongside the extracted fields
+        // Surface eval metadata as top-level keys alongside the extracted fields.
+        //
+        // ⚠️ This read `result.steps.extracted_data` / `result.steps.score`,
+        // which never existed on a Mastra run result (steps are keyed by step
+        // id), so this path returned `{ _eval: { all undefined } }` and NO
+        // extracted fields. It now reads the workflow's actual output (#2781).
         return {
           success: true,
           data: {
-            ...result.steps.extracted_data, // The extracted JSON object from the model
+            ...(result?.extraction ?? {}),
             _eval: {
-              score: result.steps.score,
-              quality: result.steps.quality,
-              was_refined: result.steps.was_refined,
-              missing_fields: result.steps.missing_fields,
+              score: result?.score,
+              quality: result?.quality,
+              was_refined: result?.was_refined,
+              missing_fields: result?.missing_fields,
             },
           },
         }

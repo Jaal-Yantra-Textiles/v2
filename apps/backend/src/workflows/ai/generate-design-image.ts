@@ -6,7 +6,7 @@ import {
   when,
   transform,
 } from "@medusajs/framework/workflows-sdk";
-import { mastra } from "../../mastra";
+import { imageGenerationWorkflow } from "./image-generation";
 import { uploadAndOrganizeMediaWorkflow } from "../media/upload-and-organize-media";
 import { createDesignWorkflow } from "../designs/create-design";
 import { DESIGN_MODULE } from "../../modules/designs";
@@ -51,7 +51,7 @@ export type GenerateDesignAiImageInput = {
    *
    * 🔴 Without it the prompt enhancer builds its style context from `badges`
    * alone and falls back to the literal string "casual fashion", so the image
-   * is of a garment nobody described. See `design_brief` on the mastra trigger
+   * is of a garment nobody described. See `design_brief` on the image-generation trigger
    * schema for what that looked like in practice.
    */
   design_brief?: {
@@ -66,7 +66,7 @@ export type GenerateDesignAiImageInput = {
   preview_cache_key?: string;
 };
 
-type MastraImageGenResult = {
+type ImageGenResult = {
   image_url?: string;
   prompt_used: string;
   quota_remaining?: number;
@@ -77,20 +77,14 @@ type UploadResult = {
   media_url: string;
 };
 
-// Step 1: Invoke Mastra workflow for image generation
-const invokeMastraImageGenStep = createStep(
-  "invoke-mastra-image-gen-step",
-  async (input: GenerateDesignAiImageInput, { container }): Promise<StepResponse<MastraImageGenResult, { imageUrl?: string; mode: string }>> => {
+// Step 1: Run the image-generation workflow
+const invokeImageGenStep = createStep(
+  "invoke-image-gen-step",
+  async (input: GenerateDesignAiImageInput, { container }): Promise<StepResponse<ImageGenResult, { imageUrl?: string; mode: string }>> => {
     try {
-      const workflow = mastra.getWorkflow("imageGenerationWorkflow");
-
-      if (!workflow) {
-        throw new Error("Image generation workflow not found in Mastra");
-      }
-
       // Resolve the image-gen provider: admin-configured External Platform
-      // (ai_image_gen) first, then the Cloudflare env fallback. The Mastra
-      // runtime has no Medusa container, so we hand the credentials down.
+      // (ai_image_gen) first, then the Cloudflare env fallback, handed down
+      // to the image-generation workflow as plain config.
       let image_gen_config: any = null;
       try {
         const platform = await getAiPlatformForRole(container as any, "ai_image_gen");
@@ -157,42 +151,33 @@ const invokeMastraImageGenStep = createStep(
         }
       }
 
-      // Create run and start workflow
-      const run = await workflow.createRun();
-      const result = await run.start({
-        inputData: {
-          mode: input.mode,
-          badges: input.badges,
-          // The garment. Everything else here is an adjustment TO it.
-          design_brief: input.design_brief,
-          materials_prompt: input.materials_prompt,
-          reference_images: input.reference_images,
-          canvas_snapshot: input.canvas_snapshot,
-          preview_cache_key: input.preview_cache_key,
-          customer_id: input.customer_id,
-          image_gen_config,
-          prompt_model_config,
-        },
-      });
-
-      // Check workflow status
-      if (result.status === "failed") {
-        throw new Error("Image generation workflow failed");
-      }
-
-      // The workflow output is the final step's output (only available on success)
-      if (result.status !== "success") {
-        throw new Error("Image generation workflow did not complete successfully");
-      }
-
-      // Now TypeScript knows result.status === "success", so result.result exists
-      const output = result.result as {
+      let output: {
         image_url?: string;
         enhanced_prompt: string;
         style_context: string;
         quota_remaining: number;
         error?: string;
       } | undefined;
+      try {
+        const { result } = await imageGenerationWorkflow(container).run({
+          input: {
+            mode: input.mode,
+            badges: input.badges,
+            // The garment. Everything else here is an adjustment TO it.
+            design_brief: input.design_brief,
+            materials_prompt: input.materials_prompt,
+            reference_images: input.reference_images,
+            canvas_snapshot: input.canvas_snapshot,
+            preview_cache_key: input.preview_cache_key,
+            customer_id: input.customer_id,
+            image_gen_config,
+            prompt_model_config,
+          },
+        });
+        output = result;
+      } catch (runErr: any) {
+        throw new Error(`Image generation workflow failed: ${runErr?.message ?? runErr}`);
+      }
 
       if (!output) {
         throw new Error("No output from image generation workflow");
@@ -211,7 +196,7 @@ const invokeMastraImageGenStep = createStep(
         { imageUrl: output?.image_url, mode: input.mode }
       );
     } catch (error: any) {
-      throw new Error(`Mastra workflow failed: ${error?.message || error}`);
+      throw new Error(`Image generation failed: ${error?.message || error}`);
     }
   },
   async () => {
@@ -411,28 +396,28 @@ export const shouldCreateHistoryDesign = (data: {
 export const generateDesignAiImageWorkflow = createWorkflow(
   "generate-design-ai-image",
   (input: GenerateDesignAiImageInput) => {
-    // Step 1: Generate image via Mastra
-    const mastraResult = invokeMastraImageGenStep(input);
+    // Step 1: Generate the image
+    const imageGenResult = invokeImageGenStep(input);
 
     // Step 2: Always upload to media storage (both preview and commit modes)
     // This ensures we return a proper URL instead of a large base64 string
     // Use transform to prepare input from step results
     const uploadInput = transform(
-      { input, mastraResult },
+      { input, imageGenResult },
       (data) => ({
-        image_url: data.mastraResult.image_url || "",
+        image_url: data.imageGenResult.image_url || "",
         customer_id: data.input.customer_id,
         badges: data.input.badges,
         materials_prompt: data.input.materials_prompt,
-        prompt_used: data.mastraResult.prompt_used,
+        prompt_used: data.imageGenResult.prompt_used,
       })
     );
 
     // Always upload if we have an image URL
     const uploadResult = when(
       "upload-generated-image",
-      { mastraResult },
-      (data) => !!data.mastraResult.image_url
+      { imageGenResult },
+      (data) => !!data.imageGenResult.image_url
     ).then(() => {
       return uploadGeneratedImageStep(uploadInput);
     });
@@ -440,14 +425,14 @@ export const generateDesignAiImageWorkflow = createWorkflow(
     // Step 3: If commit mode AND design_id provided, update design metadata
     // Use transform to prepare input from previous step results
     const updateDesignInput = transform(
-      { input, mastraResult, uploadResult },
+      { input, imageGenResult, uploadResult },
       (data) => ({
         design_id: data.input.design_id || "",
         media_id: data.uploadResult?.media_id || "",
         media_url: data.uploadResult?.media_url || "",
         badges: data.input.badges,
         materials_prompt: data.input.materials_prompt,
-        prompt_used: data.mastraResult.prompt_used,
+        prompt_used: data.imageGenResult.prompt_used,
       })
     );
 
@@ -478,7 +463,7 @@ export const generateDesignAiImageWorkflow = createWorkflow(
     // path is a second creator that fix never touched — enumerate every creator
     // before calling a duplicate-record bug closed.
     const createDesignInput = transform(
-      { input, mastraResult, uploadResult },
+      { input, imageGenResult, uploadResult },
       (data) => {
         const timestamp = new Date().toISOString();
         const shortTimestamp = new Date().toLocaleString("en-US", {
@@ -490,7 +475,7 @@ export const generateDesignAiImageWorkflow = createWorkflow(
 
         return {
           name: `AI Design - ${shortTimestamp}`,
-          description: data.mastraResult.prompt_used || "AI-generated design",
+          description: data.imageGenResult.prompt_used || "AI-generated design",
           design_type: "Custom" as const,
           status: "Conceptual" as const,
           priority: "Medium" as const,
@@ -511,7 +496,7 @@ export const generateDesignAiImageWorkflow = createWorkflow(
               preview_url: data.uploadResult?.media_url || "",
               badges: data.input.badges || {},
               materials_prompt: data.input.materials_prompt || "",
-              prompt_used: data.mastraResult.prompt_used,
+              prompt_used: data.imageGenResult.prompt_used,
               generated_at: timestamp,
             },
           },
@@ -535,11 +520,11 @@ export const generateDesignAiImageWorkflow = createWorkflow(
     // Return response using transform for runtime value access
     // Always return the uploaded media URL instead of the base64 image_url
     const response = transform(
-      { input, mastraResult, uploadResult, createDesignResult },
+      { input, imageGenResult, uploadResult, createDesignResult },
       (data) => ({
         mode: data.input.mode,
         // Always use the uploaded media URL if available
-        preview_url: data.uploadResult?.media_url || data.mastraResult.image_url,
+        preview_url: data.uploadResult?.media_url || data.imageGenResult.image_url,
         media_id: data.uploadResult?.media_id,
         // createDesignWorkflow returns the design object directly with an id
         // property. ⚠️ Falls back to the design the caller named: Step 4 no
@@ -548,11 +533,11 @@ export const generateDesignAiImageWorkflow = createWorkflow(
         // caller that reads it — the duplicate would be gone and the answer
         // would be wrong in a new way.
         design_id: data.createDesignResult?.id || data.input.design_id,
-        prompt_used: data.mastraResult.prompt_used,
+        prompt_used: data.imageGenResult.prompt_used,
         badges: data.input.badges,
         materials_prompt: data.input.materials_prompt,
         generated_at: new Date().toISOString(),
-        quota_remaining: data.mastraResult.quota_remaining,
+        quota_remaining: data.imageGenResult.quota_remaining,
       })
     );
 

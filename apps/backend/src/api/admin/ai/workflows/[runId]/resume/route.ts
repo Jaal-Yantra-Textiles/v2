@@ -37,21 +37,30 @@
  * @property {string} message - Error message
  */
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { mastra, mastraStorageInit } from "../../../../../../mastra"
-import { runStorage } from "../../../../../../mastra/run-storage"
+import {
+    ContainerRegistrationKeys,
+    Modules,
+    TransactionHandlerType,
+} from "@medusajs/framework/utils"
+import { StepResponse } from "@medusajs/framework/workflows-sdk"
+
 import { generalChatAgent } from "../../../../../../mastra/agents"
+import {
+    CONFIRM_SELECTION_STEP_ID,
+    confirmSelectionResumeSchema,
+    MULTI_STEP_API_REQUEST_WORKFLOW_ID,
+    readSuspendPayload,
+} from "../../../../../../workflows/ai/multi-step-api-request"
 
 /**
  * POST /admin/ai/workflows/:runId/resume
  * 
- * Resume a suspended HITL workflow with user input
- * 
- * Note: Mastra doesn't have getRun() method. We need to either:
- * 1. Store run instances in memory/database
- * 2. Use Mastra's built-in run management
- * 
- * For now, using in-memory storage (production should use Redis/DB)
+ * Resume a suspended HITL workflow with user input.
+ *
+ * The run waits at the async `confirm-selection` step of the Medusa
+ * `multi-step-api-request` workflow; resuming completes that step with the
+ * user's choice (`setStepSuccess`) and runs the rest. State lives in the
+ * workflow engine, keyed by the run id (= transaction id).
  */
 
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
@@ -59,53 +68,66 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     const { step, resumeData } = req.body as { step?: string; resumeData?: any }
 
     try {
-        const storageReady = await mastraStorageInit
-        if (!storageReady) {
-            return res.status(500).json({
-                message: "Mastra storage is not initialized. Snapshots are required for suspend/resume. Set a valid DATABASE_URL/MASTRA_DATABASE_URL.",
-            })
-        }
+        const workflowEngine: any = req.scope.resolve(Modules.WORKFLOW_ENGINE)
+        const stepId = step || CONFIRM_SELECTION_STEP_ID
 
-        // Retrieve run from storage
-        let run = runStorage.get(runId)
-        if (!run) {
-            const workflow = mastra.getWorkflow("multiStepApiRequestWorkflow")
-            run = await workflow.createRun({ runId })
-        }
-
-        // Resume the workflow
-        const result = await run.resume({
-            step: step || "confirm-selection",
-            resumeData: {
-                ...(resumeData || {}),
-                context: {
-                    ...((resumeData as any)?.context || {}),
-                    auth_headers: {
-                        authorization: req.headers.authorization,
-                        cookie: req.headers.cookie,
-                    },
+        const fullResumeData = {
+            ...(resumeData || {}),
+            context: {
+                ...((resumeData as any)?.context || {}),
+                auth_headers: {
+                    authorization: req.headers.authorization,
+                    cookie: req.headers.cookie,
                 },
             },
-        })
+        }
 
-        // Check if workflow suspended again
-        if (result.status === "suspended") {
-            const suspendedFirst = (result as any).suspended?.[0]
-            const stepId = typeof suspendedFirst === "string" ? suspendedFirst : suspendedFirst?.stepId
-            const suspendPayload = stepId ? (result as any).steps?.[stepId]?.suspendPayload : null
+        // Mastra validated resume data against the step's resumeSchema.
+        const parsedResume = confirmSelectionResumeSchema.safeParse(fullResumeData)
+        if (!parsedResume.success) {
+            const lines = parsedResume.error.issues
+                .map((e) => `- ${e.path?.join(".")}: ${e.message}`)
+                .join("\n")
+            throw new Error(`Step resume data validation failed: \n${lines}`)
+        }
 
+        // Not confirmed: Mastra re-ran the step, which suspended again with the
+        // same options. Leave the run waiting and hand the options back.
+        if (!parsedResume.data.confirmed) {
+            const waiting = await workflowEngine.getRunningTransaction(
+                MULTI_STEP_API_REQUEST_WORKFLOW_ID,
+                runId
+            )
             return res.json({
                 status: "suspended",
                 runId,
-                suspendPayload,
+                suspendPayload: readSuspendPayload(waiting?.getContext?.()),
                 message: "Workflow paused again for user input",
             })
         }
 
-        // Workflow completed - clean up storage
-        runStorage.delete(runId)
+        const { transaction, result } = await workflowEngine.setStepSuccess({
+            idempotencyKey: {
+                action: TransactionHandlerType.INVOKE,
+                transactionId: runId,
+                stepId,
+                workflowId: MULTI_STEP_API_REQUEST_WORKFLOW_ID,
+            },
+            stepResponse: new StepResponse(parsedResume.data),
+            options: { container: req.scope },
+        })
 
-        const workflowOutput = (result as any)?.result
+        // Check if workflow is still waiting
+        if (transaction && !transaction.hasFinished()) {
+            return res.json({
+                status: "suspended",
+                runId,
+                suspendPayload: readSuspendPayload(transaction.getContext()),
+                message: "Workflow paused again for user input",
+            })
+        }
+
+        const workflowOutput = result as any
         const finalData = (workflowOutput as any)?.result ?? workflowOutput
 
         let reply: string | undefined

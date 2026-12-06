@@ -4,7 +4,7 @@ import {
   StepResponse,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
-import { mastra } from "../../mastra";
+import { productDescriptionFromImageWorkflow } from "../ai/product-description";
 
 // 1. Define the input type for the workflow
 export type GenerateProductDescriptionInput = {
@@ -17,39 +17,21 @@ export type GenerateProductDescriptionInput = {
   };
 };
 
-// 2. Define the step that calls the Mastra workflow
+// 2. Define the step that runs the AI description workflow
 export const generateProductDescriptionStep = createStep(
   "generate-product-description-step",
   async (input: GenerateProductDescriptionInput, { container }) => {
     try {
-      const run = await mastra.getWorkflow('productDescriptionWorkflow').createRun();
-      const workflowResult = await run.start({
-        inputData: {
+      const { result: descriptionData } = await productDescriptionFromImageWorkflow(
+        container
+      ).run({
+        input: {
           imageUrl: input.imageUrl,
           productData: input.productData || {},
           hint: input.hint,
         },
       });
-
-      // Check if validateDescription step succeeded
-      if (workflowResult.steps.validateDescription?.status === 'success') {
-        const descriptionData = workflowResult.steps.validateDescription.output;
-        return new StepResponse(descriptionData);
-      }
-
-      // Check if validateDescription step failed
-      if (workflowResult.steps.validateDescription?.status === 'failed') {
-        const error = workflowResult.steps.validateDescription.error || 'Unknown validation error';
-        throw new Error(`Product description validation failed: ${error}`);
-      }
-
-      // Fallback: try to get from generateDescription step
-      if (workflowResult.steps.generateDescription?.status === 'success') {
-        const descriptionData = workflowResult.steps.generateDescription.output;
-        return new StepResponse(descriptionData);
-      }
-
-      throw new Error('Mastra workflow did not complete successfully');
+      return new StepResponse(descriptionData);
     } catch (error) {
       console.error("Error generating product description:", error);
       throw error;
