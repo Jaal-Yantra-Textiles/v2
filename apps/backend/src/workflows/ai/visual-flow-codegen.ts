@@ -1,7 +1,20 @@
-// @ts-nocheck - Ignore all TypeScript errors in this file
-import { createWorkflow, createStep } from "@mastra/core/workflows"
+/**
+ * Visual Flow `execute_code` snippet generation — ported from the Mastra
+ * `visualFlowCodegenWorkflow` (#2781). One step, same prompt.
+ *
+ * Still calls the Mastra `visualFlowCodegenAgent`; agents move off Mastra in
+ * PR 2 of #2781.
+ */
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk"
 import { z } from "zod"
-import { visualFlowCodegenAgent } from "../../agents"
+
+import { visualFlowCodegenAgent } from "../../mastra/agents"
+import { parseStepInput } from "./lib/parse-step-input"
 
 const inputSchema = z.object({
   prompt: z.string().min(1, "prompt is required"),
@@ -48,11 +61,13 @@ function tryParseJson(text: string): any {
   return null
 }
 
-const generateStep = createStep({
-  id: "generate",
-  inputSchema,
-  outputSchema,
-  execute: async ({ inputData }) => {
+export type VisualFlowCodegenInput = z.input<typeof inputSchema>
+export type VisualFlowCodegenOutput = z.infer<typeof outputSchema>
+
+export const generateVisualFlowCodeStep = createStep(
+  "ai-visual-flow-codegen-generate",
+  async (rawInput: VisualFlowCodegenInput) => {
+    const inputData = parseStepInput(inputSchema, rawInput, "generate")
     const desired = Array.isArray(inputData.desiredOutputKeys) ? inputData.desiredOutputKeys : []
 
     const instruction = [
@@ -87,17 +102,17 @@ const generateStep = createStep({
 
     // Safety: if external packages are disallowed, force packages=[]
     if (!inputData.allowExternalPackages) {
-      return { code, packages: [], outputKeys, notes }
+      return new StepResponse<VisualFlowCodegenOutput>({ code, packages: [], outputKeys, notes })
     }
 
-    return { code, packages, outputKeys, notes }
-  },
-})
+    return new StepResponse<VisualFlowCodegenOutput>({ code, packages, outputKeys, notes })
+  }
+)
 
-export const visualFlowCodegenWorkflow = createWorkflow({
-  id: "visual-flow-codegen",
-  inputSchema,
-  outputSchema,
-})
-  .then(generateStep)
-  .commit()
+export const visualFlowCodegenWorkflow = createWorkflow(
+  "ai-visual-flow-codegen",
+  (input: VisualFlowCodegenInput) => {
+    const generated = generateVisualFlowCodeStep(input)
+    return new WorkflowResponse(generated)
+  }
+)

@@ -18,8 +18,8 @@ import {
   transform,
 } from "@medusajs/framework/workflows-sdk";
 import { MedusaError } from "@medusajs/framework/utils";
+import { randomUUID } from "crypto";
 import { notifyOnFailureStep, sendNotificationsStep } from "@medusajs/medusa/core-flows";
-import { mastra } from "../../mastra";
 import MediaService from "../../modules/media/service";
 import type { MedusaContainer } from "@medusajs/framework";
 import { persistTextileAnalysis } from "../../modules/textile-analysis/lib/persist";
@@ -31,6 +31,7 @@ import {
   clearTextileCooldownForRun,
 } from "../../mastra/agents/textileExtractionAgent";
 import { summarizeAiStepError } from "./image-extraction";
+import { textileVisionExtractionWorkflow } from "./textile-vision-extraction";
 
 /** Vision role the textile extraction resolves its provider ladder from. */
 const TEXTILE_VISION_ROLE = "ai_image_extraction";
@@ -146,33 +147,53 @@ export const waitConfirmationTextileExtractionStep = createStep(
 );
 
 /**
- * Shared runner for the Mastra textile extraction workflow.
- * Used by the per-media workflow step and the folder-wide
- * rate-limited extraction workflow.
+ * The engine call behind `runTextileExtraction` — runs the two-pass
+ * `textileVisionExtractionWorkflow` and returns its validated output.
+ *
+ * Held on an object so integration specs can swap `start` for a stub and keep
+ * every vision call inside the test process (they used to monkey-patch
+ * `mastra.getWorkflow("textileProductExtractionWorkflow")`). The argument
+ * keeps the `{ inputData }` shape of the old Mastra `run.start()`.
  */
-export const runTextileMastraExtraction = async (input: {
+export const textileExtractionEngine = {
+  start: async (
+    { inputData }: { inputData: Record<string, any> },
+    container?: MedusaContainer
+  ): Promise<TextileProductExtractionOutput> => {
+    const { result } = await textileVisionExtractionWorkflow(container as any).run({
+      input: inputData as any,
+    });
+    return result as TextileProductExtractionOutput;
+  },
+};
+
+/**
+ * Shared runner for the textile extraction workflow.
+ * Used by the per-media workflow step, the folder-wide rate-limited
+ * extraction workflow and the WhatsApp photo offer.
+ */
+export const runTextileExtraction = async (input: {
   image_url: string;
   hints?: string[];
   gender?: string;
   threadId?: string;
   resourceId?: string;
 }, container?: MedusaContainer): Promise<TextileProductExtractionOutput> => {
-  const workflow = mastra.getWorkflow("textileProductExtractionWorkflow");
-  const run = await workflow.createRun();
+  // Non-secret handle for the per-run vision-model hand-off below.
+  const runId = `textile-run-${randomUUID()}`;
 
   // Generate threadId and resourceId if not provided (required for Memory)
   const threadId = input.threadId || `textile-thread-${Date.now()}`;
   const resourceId = input.resourceId || `textile-extraction:${Date.now()}`;
 
   // Resolve the admin-configured vision ladder (Cloudflare → Groq → …) and
-  // hand the built models to the Mastra workflow by runId (the Mastra runtime
-  // has no container). Falls back to the OpenRouter `:free` ladder inside the
-  // workflow when no platform is configured.
+  // hand the built models to the extraction steps by runId. Falls back to the
+  // OpenRouter `:free` ladder inside the steps when no platform is configured.
   if (container) {
     try {
       const resolved = await resolveRoleVisionModels(container, TEXTILE_VISION_ROLE);
       if (resolved.length) {
-        setTextileModelsForRun(run.runId, resolved.map((r) => r.model));
+        setTextileModelsForRun(runId, resolved.map((r) => r.model));
       }
     } catch (e: any) {
       console.warn(
@@ -181,69 +202,59 @@ export const runTextileMastraExtraction = async (input: {
     }
   }
 
-  // Execute the workflow
-  let workflowResult: any;
+  let output: TextileProductExtractionOutput | undefined;
   try {
-    workflowResult = await run.start({
-      inputData: {
-        image_url: input.image_url,
-        hints: input.hints || [],
-        gender: (input.gender as any) || "unisex",
-        threadId,
-        resourceId,
-        run_id: run.runId,
+    output = await textileExtractionEngine.start(
+      {
+        inputData: {
+          image_url: input.image_url,
+          hints: input.hints || [],
+          gender: (input.gender as any) || "unisex",
+          threadId,
+          resourceId,
+          run_id: runId,
+        },
       },
-    });
+      container
+    );
+  } catch (err: any) {
+    // ⚠️ A failed run throws a SERIALIZED error (plain object), so printing it
+    // directly yields "[object Object]" and buries the reason the operator
+    // needs (which model/format/size actually failed). `summarizeAiStepError`
+    // digs the provider's real message out of the AI SDK error shape.
+    throw new MedusaError(
+      MedusaError.Types.UNEXPECTED_STATE,
+      `Textile extraction failed: ${summarizeAiStepError(err)}`
+    );
   } finally {
     if (container) {
-      clearTextileModelsForRun(run.runId);
-      clearTextileCooldownForRun(run.runId);
+      clearTextileModelsForRun(runId);
+      clearTextileCooldownForRun(runId);
     }
   }
 
-  // Check validation step result
-  if (workflowResult.steps.validateTextileExtraction?.status === "success") {
-    const output = workflowResult.steps.validateTextileExtraction.output as TextileProductExtractionOutput;
-    return output;
-  }
-
-  // Fallback: check derivation step
-  if (workflowResult.steps.deriveProductFields?.status === "success") {
-    const output = workflowResult.steps.deriveProductFields.output as TextileProductExtractionOutput;
-    return output;
-  }
-
-  // Check for errors
-  const failedStep = Object.entries(workflowResult.steps).find(([, step]) => (step as any).status === "failed");
-  if (failedStep) {
-    // ⚠️ The step VALUE here is a `{ status, output, error }` object — printing
-    // it directly yields "[object Object]" and buries the reason the operator
-    // needs (which model/format/size actually failed). `summarizeAiStepError`
-    // digs the provider's real message out of the AI SDK error shape.
-    const detail = summarizeAiStepError((failedStep[1] as any)?.error)
+  if (!output) {
     throw new MedusaError(
       MedusaError.Types.UNEXPECTED_STATE,
-      `Textile extraction failed at step ${failedStep[0]}: ${detail}`
+      "Textile extraction workflow completed but no valid output found"
     );
   }
-
-  throw new MedusaError(
-    MedusaError.Types.UNEXPECTED_STATE,
-    "Textile extraction workflow completed but no valid output found"
-  );
+  return output;
 };
 
 /**
- * Step to run the Mastra textile extraction workflow
+ * Step to run the textile extraction workflow
  */
-const runMastraTextileExtractionStep = createStep(
+const runTextileExtractionStep = createStep(
+  // Step id kept from the Mastra era: this step lives in a stored workflow,
+  // and an in-flight transaction must still find it after a deploy.
   "run-mastra-textile-extraction",
   async (
     input: { image_url: string; hints?: string[]; gender?: string; threadId?: string; resourceId?: string },
     { container }
   ) => {
     try {
-      return new StepResponse(await runTextileMastraExtraction(input, container));
+      return new StepResponse(await runTextileExtraction(input, container));
     } catch (error: any) {
       if (error instanceof MedusaError) throw error;
       throw new MedusaError(
@@ -376,7 +387,7 @@ type TextileExtractionProcessingInput = {
 export const textileExtractionProcessingWorkflow = createWorkflow(
   "textile-extraction-processing",
   (input: WorkflowData<TextileExtractionProcessingInput>) => {
-    // Run Mastra extraction
+    // Run the AI extraction
     const extractionInput = transform({ input }, (data) => ({
       image_url: data.input.image_url,
       hints: data.input.hints,
@@ -385,7 +396,7 @@ export const textileExtractionProcessingWorkflow = createWorkflow(
       resourceId: data.input.resourceId,
     }));
 
-    const extractionResult = runMastraTextileExtractionStep(extractionInput);
+    const extractionResult = runTextileExtractionStep(extractionInput);
 
     // Persist results if requested
     const persistInput = transform({ input, extractionResult }, (data) => ({
@@ -461,7 +472,7 @@ export const textileProductExtractionMedusaWorkflow = createWorkflow(
 
     notifyOnFailureStep(failureNotification);
 
-    // Run Mastra extraction workflow in background
+    // Run the extraction workflow in background
     const extractionInput = transform({ input }, (data) => ({
       image_url: data.input.image_url,
       hints: data.input.hints,

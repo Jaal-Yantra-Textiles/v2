@@ -6,10 +6,9 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { MedusaError } from "@medusajs/framework/utils";
 import { describeFetchError } from "../../utils/describe-fetch-error";
-import { mastra } from "../../mastra";
 
 /**
- * Pull the most actionable message out of a failed Mastra step error so the
+ * Pull the most actionable message out of a failed AI step error so the
  * route returns the REAL reason instead of a generic "workflow failed" (#769).
  *
  * The vision call surfaces AI SDK `APICallError`s whose `responseBody` carries
@@ -48,14 +47,9 @@ export function summarizeAiStepError(err: unknown): string {
   return `${prefix}${base}`.slice(0, 500)
 }
 import {
-  resolveRoleVisionModel,
-  logAiUsage,
-} from "../../mastra/services/ai-platforms";
-import {
-  createImageExtractionAgent,
-  setExtractionAgentForRun,
-  takeExtractionAgentForRun,
-} from "../../mastra/agents";
+  IMAGE_EXTRACTION_VALIDATION_FAILED,
+  imageExtractionAiWorkflow,
+} from "./image-extraction-ai";
 
 // Input mirrors AdminImageExtractionReqType to keep coupling minimal
 export type ImageExtractionInput = {
@@ -131,108 +125,50 @@ const deriveResourceId = createStep(
 )
 
 
-const runMastraExtraction = createStep(
-  "run-mastra-extraction",
+const runImageExtraction = createStep(
+  "run-image-extraction",
   async (input: ImageExtractionInput, { container }) => {
-    // Resolve the vision provider via the role-based AI platform registry
-    // (#769) — admin-configured "External Platform" for ai_image_extraction,
-    // else the auto-rotating OpenRouter free vision model. The Mastra workflow
-    // has no container, so we build the agent here and hand it off by runId.
-    let logger: any
-    try { logger = container.resolve("logger") } catch { /* optional */ }
-
-    const run = await mastra.getWorkflow("imageExtractionWorkflow").createRun()
-    let providerType: any = "openrouter"
-    let source: any = "free"
-    let modelId: string | undefined
-    let platformId: string | undefined
-    const started = Date.now()
+    // Provider resolution + AI usage logging live in the extract step of
+    // `imageExtractionAiWorkflow` now — it has the container (#769, #2781).
+    let out: any
     try {
-      const resolved = await resolveRoleVisionModel(container, "ai_image_extraction")
-      providerType = resolved.providerType
-      source = resolved.source
-      modelId = resolved.modelId
-      platformId = resolved.platformId
-      const agent = await createImageExtractionAgent(resolved.model)
-      setExtractionAgentForRun(run.runId, agent)
-    } catch (e: any) {
-      // Provider resolution itself failed — let the Mastra step fall back to
-      // its own free-vision factory rather than blocking extraction.
-      console.warn(
-        `[image-extraction] vision provider resolution failed, using free fallback: ${e?.message ?? e}`
-      )
-    }
-
-    let workflowResult: any
-    try {
-      workflowResult = await run.start({ inputData: {
-        image_url: input.image_url,
-        entity_type: input.entity_type || "raw_material",
-        notes: input.notes,
-        threadId: input.threadId,
-        resourceId: input.resourceId,
-        run_id: run.runId,
-      } })
-    } finally {
-      // If the Mastra step never consumed the agent (early failure), drop it.
-      takeExtractionAgentForRun(run.runId)
-    }
-
-    const extractOk =
-      workflowResult.steps.validateExtraction?.status === "success" ||
-      workflowResult.steps.extractItems?.status === "success"
-    logAiUsage(logger, {
-      feature: "inventory/image-extraction",
-      role: "ai_image_extraction",
-      provider: providerType,
-      source,
-      model: modelId,
-      platformId,
-      ok: extractOk,
-      ms: Date.now() - started,
-    })
-
-    // Validate steps
-    if (workflowResult.steps.validateExtraction?.status === "failed") {
-      const error = workflowResult.steps.validateExtraction.error
-      throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, `Image extraction validation failed: ${error}`)
-    }
-
-    if (workflowResult.steps.validateExtraction?.status === "success") {
-      const out = workflowResult.steps.validateExtraction.output as any
-      return new StepResponse({
-        entity_type: out.entity_type,
-        items: out.items || [],
-        summary: out.summary,
+      const { result } = await imageExtractionAiWorkflow(container).run({
+        input: {
+          image_url: input.image_url,
+          entity_type: input.entity_type || "raw_material",
+          notes: input.notes,
+          threadId: input.threadId,
+          resourceId: input.resourceId,
+        },
       })
-    }
-
-    // Fallback: attempt to read from extractItems if validate step missing
-    if (workflowResult.steps.extractItems?.status === "success") {
-      const out = workflowResult.steps.extractItems.output as any
-      return new StepResponse({
-        entity_type: out.entity_type,
-        items: out.items || [],
-        summary: out.summary,
-      })
-    }
-
-    // Surface the REAL failure instead of a generic message (#769). The vision
-    // call lives in extractItems; its error carries the provider's actual reason
-    // (e.g. "cannot identify image file", auth/quota, network), which is what an
-    // operator needs to fix their AI-platform config or the source image.
-    const extractErr = (workflowResult.steps.extractItems as any)?.error
-    if (workflowResult.steps.extractItems?.status === "failed" && extractErr) {
+      out = result
+    } catch (err: any) {
+      const message = String(err?.message ?? "")
+      if (message.startsWith(IMAGE_EXTRACTION_VALIDATION_FAILED)) {
+        throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, message)
+      }
+      // Surface the REAL failure instead of a generic message (#769). The
+      // vision call's error carries the provider's actual reason (e.g. "cannot
+      // identify image file", auth/quota, network), which is what an operator
+      // needs to fix their AI-platform config or the source image.
       throw new MedusaError(
         MedusaError.Types.UNEXPECTED_STATE,
-        `Image extraction failed: ${summarizeAiStepError(extractErr)}`
+        `Image extraction failed: ${summarizeAiStepError(err)}`
       )
     }
 
-    throw new MedusaError(
-      MedusaError.Types.UNEXPECTED_STATE,
-      "Image extraction produced no result (no items and no step error)"
-    )
+    if (!out) {
+      throw new MedusaError(
+        MedusaError.Types.UNEXPECTED_STATE,
+        "Image extraction produced no result (no items and no step error)"
+      )
+    }
+
+    return new StepResponse({
+      entity_type: out.entity_type,
+      items: out.items || [],
+      summary: out.summary,
+    })
   }
 )
 
@@ -292,7 +228,7 @@ export const imageExtractionMedusaWorkflow = createWorkflow(
   (input: ImageExtractionInput) => {
     const withId = deriveResourceId(input)
     const enhanced = buildEnhancedNotes(withId)
-    const extracted = runMastraExtraction(enhanced)
+    const extracted = runImageExtraction(enhanced)
     const verified = verifyExtraction({ data: extracted, rules: input.verify })
 
     return new WorkflowResponse(verified)

@@ -1,6 +1,8 @@
-// @ts-nocheck
+// @ts-nocheck - carried over from the Mastra file (loose step payloads).
 /**
- * Extraction Eval Workflow
+ * Extraction Eval Workflow — ported from the Mastra `extractionEvalWorkflow`
+ * (#2781). Same three steps; the prompt-alignment scorer is still Mastra's
+ * (`@mastra/evals`) until the Mastra packages go in PR 4.
  *
  * Generic eval-enhanced extraction workflow usable for any text → structured JSON task.
  * It mirrors the `ai_extract` visual-flow operation's input schema so it can serve as
@@ -20,12 +22,19 @@
  *   was_refined  — whether a refinement pass ran
  */
 
-import { createWorkflow, createStep } from "@mastra/core/workflows"
-import { z } from "zod"
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk"
+import { createPromptAlignmentScorerLLM } from "@mastra/evals/scorers/prebuilt"
 import { createOpenRouter } from "@openrouter/ai-sdk-provider"
 import { generateText } from "ai"
-import { createPromptAlignmentScorerLLM } from "@mastra/evals/scorers/prebuilt"
-import { dynamicFreeTextModel } from "../../providers/dynamic-text-model"
+import { z } from "zod"
+
+import { dynamicFreeTextModel } from "../../mastra/providers/dynamic-text-model"
+import { parseStepInput } from "./lib/parse-step-input"
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -129,18 +138,32 @@ async function callModel(
 
 // ─── Step 1: Extract ──────────────────────────────────────────────────────────
 
-const extractStep = createStep({
-  id: "extract",
-  inputSchema: triggerSchema,
-  outputSchema: z.object({
-    extraction: z.record(z.string(), z.any()),
-    input: z.string(),
-    system_prompt: z.string().optional(),
-    schema_fields: z.array(schemaFieldSchema),
-    model: z.string().optional(),
-    built_system_prompt: z.string(),
-  }),
-  execute: async ({ inputData }) => {
+const extractedSchema = z.object({
+  extraction: z.record(z.string(), z.any()),
+  input: z.string(),
+  system_prompt: z.string().optional(),
+  schema_fields: z.array(schemaFieldSchema),
+  model: z.string().optional(),
+  built_system_prompt: z.string(),
+})
+
+const scoredSchema = z.object({
+  extraction: z.record(z.string(), z.any()),
+  score: z.number(),
+  missing_fields: z.array(z.string()),
+  input: z.string(),
+  system_prompt: z.string().optional(),
+  schema_fields: z.array(schemaFieldSchema),
+  model: z.string().optional(),
+  built_system_prompt: z.string(),
+})
+
+export type ExtractionEvalInput = z.input<typeof triggerSchema>
+
+export const extractionEvalExtractStep = createStep(
+  "ai-extraction-eval-extract",
+  async (rawInput: ExtractionEvalInput) => {
+    const inputData = parseStepInput(triggerSchema, rawInput, "extract")
     const { input, system_prompt, schema_fields, model } = inputData
     const hint = buildSchemaHint(schema_fields)
     const builtPrompt = [(system_prompt ?? "").trim(), hint].join("").trim()
@@ -153,33 +176,16 @@ const extractStep = createStep({
     })
 
     console.log("[extractionEval:extract] result:", extraction)
-    return { extraction, input, system_prompt, schema_fields, model, built_system_prompt: builtPrompt }
-  },
-})
+    return new StepResponse({ extraction, input, system_prompt, schema_fields, model, built_system_prompt: builtPrompt })
+  }
+)
 
 // ─── Step 2: Eval ─────────────────────────────────────────────────────────────
 
-const evalStep = createStep({
-  id: "eval",
-  inputSchema: z.object({
-    extraction: z.record(z.string(), z.any()),
-    input: z.string(),
-    system_prompt: z.string().optional(),
-    schema_fields: z.array(schemaFieldSchema),
-    model: z.string().optional(),
-    built_system_prompt: z.string(),
-  }),
-  outputSchema: z.object({
-    extraction: z.record(z.string(), z.any()),
-    score: z.number(),
-    missing_fields: z.array(z.string()),
-    input: z.string(),
-    system_prompt: z.string().optional(),
-    schema_fields: z.array(schemaFieldSchema),
-    model: z.string().optional(),
-    built_system_prompt: z.string(),
-  }),
-  execute: async ({ inputData }) => {
+export const extractionEvalScoreStep = createStep(
+  "ai-extraction-eval-score",
+  async (rawData: z.infer<typeof extractedSchema>) => {
+    const inputData = parseStepInput(extractedSchema, rawData, "eval")
     const { extraction, input, schema_fields, built_system_prompt, ...rest } = inputData
 
     const required = requiredFields(schema_fields)
@@ -213,30 +219,20 @@ const evalStep = createStep({
     const score = completenessScore * 0.6 + alignmentScore * 0.4
 
     console.log("[extractionEval:eval]", { completenessScore, alignmentScore, score, missing })
-    return { extraction, score, missing_fields: missing, input, schema_fields, built_system_prompt, ...rest }
-  },
-})
+    return new StepResponse({ extraction, score, missing_fields: missing, input, schema_fields, built_system_prompt, ...rest })
+  }
+)
 
 // ─── Step 3: Refine ───────────────────────────────────────────────────────────
 
-const refineStep = createStep({
-  id: "refine",
-  inputSchema: z.object({
-    extraction: z.record(z.string(), z.any()),
-    score: z.number(),
-    missing_fields: z.array(z.string()),
-    input: z.string(),
-    system_prompt: z.string().optional(),
-    schema_fields: z.array(schemaFieldSchema),
-    model: z.string().optional(),
-    built_system_prompt: z.string(),
-  }),
-  outputSchema: evalResultSchema,
-  execute: async ({ inputData }) => {
+export const extractionEvalRefineStep = createStep(
+  "ai-extraction-eval-refine",
+  async (rawData: z.infer<typeof scoredSchema>) => {
+    const inputData = parseStepInput(scoredSchema, rawData, "refine")
     const { extraction, score, missing_fields, input, schema_fields, model, built_system_prompt } = inputData
 
     if (score >= QUALITY_THRESHOLD || missing_fields.length === 0) {
-      return { extraction, score, quality: qualityLabel(score), missing_fields, was_refined: false }
+      return new StepResponse<ExtractionEvalResult>({ extraction, score, quality: qualityLabel(score), missing_fields, was_refined: false })
     }
 
     console.log("[extractionEval:refine] Score below threshold, refining. Missing:", missing_fields)
@@ -273,26 +269,24 @@ ${JSON.stringify(extraction, null, 2)}`
       ? 1
       : (required.length - finalMissing.length) / required.length
 
-    return {
+    return new StepResponse<ExtractionEvalResult>({
       extraction: merged,
       score: finalScore,
       quality: qualityLabel(finalScore),
       missing_fields: finalMissing,
       was_refined: true,
-    }
-  },
-})
+    })
+  }
+)
 
 // ─── Workflow ─────────────────────────────────────────────────────────────────
 
-export const extractionEvalWorkflow = createWorkflow({
-  id: "extraction-eval",
-  inputSchema: triggerSchema,
-  outputSchema: evalResultSchema,
-})
-  .then(extractStep)
-  .then(evalStep)
-  .then(refineStep)
-  .commit()
-
-export default extractionEvalWorkflow
+export const extractionEvalWorkflow = createWorkflow(
+  "ai-extraction-eval",
+  (input: ExtractionEvalInput) => {
+    const extracted = extractionEvalExtractStep(input)
+    const scored = extractionEvalScoreStep(extracted)
+    const refined = extractionEvalRefineStep(scored)
+    return new WorkflowResponse(refined)
+  }
+)

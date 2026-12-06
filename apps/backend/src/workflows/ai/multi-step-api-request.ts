@@ -1,6 +1,19 @@
-// @ts-nocheck
+// @ts-nocheck - carried over from the Mastra file (loose step payloads).
 /**
- * Multi-Step API Request Workflow with Human-in-the-Loop
+ * Multi-Step API Request Workflow with Human-in-the-Loop — ported from the
+ * Mastra `multiStepApiRequestWorkflow` (#2781).
+ *
+ * Mastra's `suspend()` / `run.resume()` becomes Medusa's long-running pattern:
+ *
+ *   detect-multi-step → query-matches → prepare-selection
+ *     → [confirm-selection: ASYNC, only when the user must pick]
+ *     → execute-final-api → finalize-output
+ *
+ * `prepare-selection` is the non-resume half of Mastra's `confirm-selection`
+ * (auto-confirm a single match, or build the suspend payload). When the user
+ * must pick, the run stops at the async `confirm-selection` step; the resume
+ * route completes it with `setStepSuccess`, passing the resume data as the
+ * step's output, and the rest of the workflow runs.
  * 
  * Handles complex API requests that require disambiguation or ID resolution.
  * 
@@ -12,8 +25,23 @@
  * 5. Executes final API with confirmed ID (RESUME)
  */
 
-import { createWorkflow, createStep } from "@mastra/core/workflows"
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  transform,
+  when,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk"
 import { z } from "@medusajs/framework/zod"
+
+import { parseStepInput } from "./lib/parse-step-input"
+
+export const MULTI_STEP_API_REQUEST_WORKFLOW_ID = "multi-step-api-request"
+/** The async step the resume route completes (Mastra's suspend point). */
+export const CONFIRM_SELECTION_STEP_ID = "confirm-selection"
+/** The step whose output carries the suspend payload while the run waits. */
+export const PREPARE_SELECTION_STEP_ID = "prepare-selection"
 
 // Input/Output schemas
 export const MultiStepApiRequestInput = z.object({
@@ -36,13 +64,12 @@ function getBackendUrl(): string {
 }
 
 // Step 1: Detect if request needs multi-step handling (GENERAL-PURPOSE)
-const detectMultiStepIntent = createStep({
-    id: "detect-multi-step",
-    inputSchema: z.object({
-        message: z.string(),
-        context: z.record(z.string(), z.any()).optional(),
-    }),
-    outputSchema: z.object({
+const detectInputSchema = z.object({
+    message: z.string(),
+    context: z.record(z.string(), z.any()).optional(),
+})
+
+const detectOutputSchema = z.object({
         needsDisambiguation: z.boolean(),
         intent: z.enum(["list", "search", "detail"]).optional(), // NEW: Intent type
         resource: z.string().optional(),
@@ -52,8 +79,12 @@ const detectMultiStepIntent = createStep({
         searchField: z.string().optional(),
         linkQueryKey: z.string().optional(),
         context: z.record(z.string(), z.any()).optional(),
-    }),
-    execute: async ({ inputData }) => {
+})
+
+export const detectMultiStepIntentStep = createStep(
+    "detect-multi-step",
+    async (rawInput: z.input<typeof detectInputSchema>) => {
+        const inputData = parseStepInput(detectInputSchema, rawInput, "detect-multi-step")
         const message = inputData.message
 
         const normalizeIdentifier = (raw: string): string => {
@@ -209,7 +240,7 @@ const detectMultiStepIntent = createStep({
         } catch { }
         return out
     }
-})
+)
 
 // Helper: Detect resource from name
 function detectResourceFromName(name: string): string | undefined {
@@ -269,25 +300,19 @@ function getSearchField(resource: string): string {
 
 
 // Step 2: Query for matches (GENERAL-PURPOSE)
-const queryForMatches = createStep({
-    id: "query-matches",
-    inputSchema: z.object({
-        needsDisambiguation: z.boolean().optional(),
-        resource: z.string(),
-        identifier: z.string(),
-        searchField: z.string().optional(),
-        intent: z.enum(["list", "search", "detail"]).optional(),
-        context: z.record(z.string(), z.any()).optional(),
-    }),
-    outputSchema: z.object({
-        matches: z.array(z.object({
-            id: z.string(),
-            display: z.string(),
-            metadata: z.record(z.string(), z.any()),
-        })),
-        totalCount: z.number().optional(),
-    }),
-    execute: async ({ inputData }) => {
+const queryInputSchema = z.object({
+    needsDisambiguation: z.boolean().optional(),
+    resource: z.string(),
+    identifier: z.string(),
+    searchField: z.string().optional(),
+    intent: z.enum(["list", "search", "detail"]).optional(),
+    context: z.record(z.string(), z.any()).optional(),
+})
+
+export const queryForMatchesStep = createStep(
+    "query-matches",
+    async (rawInput: z.input<typeof queryInputSchema>) => {
+        const inputData = parseStepInput(queryInputSchema, rawInput, "query-matches")
         const { needsDisambiguation, resource, identifier, searchField, intent } = inputData
 
         if (needsDisambiguation === false) {
@@ -360,131 +385,168 @@ const queryForMatches = createStep({
             return { matches: [], totalCount: 0 }
         }
     }
-})
+)
 
 // Step 3: Confirm selection (HITL - Human-in-the-Loop)
-const confirmSelection = createStep({
-    id: "confirm-selection",
-    inputSchema: z.object({
-        needsDisambiguation: z.boolean().optional(),
-        matches: z.array(z.object({
-            id: z.string(),
-            display: z.string(),
-            metadata: z.record(z.string(), z.any()),
-        })),
-        resource: z.string(),
-        intent: z.enum(["list", "search", "detail"]).optional(),
-        totalCount: z.number().optional(),
-    }),
-    outputSchema: z.object({
-        selectedId: z.string(),
-        action: z.string().optional(), // "view-all" or "select"
-        selectedDisplay: z.string().optional(),
-        selectedMetadata: z.record(z.string(), z.any()).optional(),
-        context: z.record(z.string(), z.any()).optional(),
-    }),
-    resumeSchema: z.object({
-        selectedId: z.string(),
-        confirmed: z.boolean(),
-        action: z.string().optional(),
-        selectedDisplay: z.string().optional(),
-        selectedMetadata: z.record(z.string(), z.any()).optional(),
-        context: z.record(z.string(), z.any()).optional(),
-    }),
-    suspendSchema: z.object({
-        reason: z.string(),
-        options: z.array(z.object({
-            id: z.string(),
-            display: z.string(),
-        })),
-        actions: z.array(z.object({
-            id: z.string(),
-            label: z.string(),
-        })).optional(),
-        totalCount: z.number().optional(),
-    }),
-    execute: async ({ inputData, resumeData, suspend }) => {
-        const { needsDisambiguation, matches, resource, intent, totalCount } = inputData
+const matchSchema = z.object({
+    id: z.string(),
+    display: z.string(),
+    metadata: z.record(z.string(), z.any()),
+})
 
-        if (needsDisambiguation === false) {
-            return { selectedId: "" }
-        }
+const confirmInputSchema = z.object({
+    needsDisambiguation: z.boolean().optional(),
+    matches: z.array(matchSchema),
+    resource: z.string(),
+    intent: z.enum(["list", "search", "detail"]).optional(),
+    totalCount: z.number().optional(),
+})
 
-        // If already confirmed via resume, return selected ID
-        if (resumeData?.confirmed) {
-            const found = matches.find((m) => m.id === resumeData.selectedId)
-            return {
-                selectedId: resumeData.selectedId,
-                action: resumeData.action,
-                selectedDisplay: resumeData.selectedDisplay || found?.display,
-                selectedMetadata: resumeData.selectedMetadata || found?.metadata,
-                context: (resumeData as any)?.context,
-            }
-        }
+/** What the user sends to resume (Mastra's `resumeSchema`, unchanged). */
+export const confirmSelectionResumeSchema = z.object({
+    selectedId: z.string(),
+    confirmed: z.boolean(),
+    action: z.string().optional(),
+    selectedDisplay: z.string().optional(),
+    selectedMetadata: z.record(z.string(), z.any()).optional(),
+    context: z.record(z.string(), z.any()).optional(),
+})
 
-        // If no matches found, return empty selection (caller can surface error)
-        if (matches.length === 0) {
-            return { selectedId: "" }
-        }
+export type ConfirmSelectionResume = z.infer<typeof confirmSelectionResumeSchema>
 
-        // If exactly one match and not a list intent, auto-confirm
-        if (matches.length === 1 && intent !== "list") {
-            console.log(`[multiStep] Auto-confirming single match: ${matches[0].display}`)
-            return {
+type Selection = {
+    selectedId: string
+    action?: string
+    selectedDisplay?: string
+    selectedMetadata?: Record<string, any>
+    context?: Record<string, any>
+}
+
+export type SuspendPayload = {
+    reason: string
+    options: Array<{ id: string; display: string }>
+    actions?: Array<{ id: string; label: string }>
+    totalCount?: number
+}
+
+export type PreparedSelection =
+    | { outcome: "selected"; selection: Selection }
+    | { outcome: "suspend"; suspendPayload: SuspendPayload }
+
+/**
+ * PURE. The first-pass half of Mastra's `confirm-selection` step: either a
+ * selection that needs no human (nothing to disambiguate, no matches, or one
+ * match on a non-list intent) or the payload the user must choose from.
+ */
+export function prepareSelection(input: z.infer<typeof confirmInputSchema>): PreparedSelection {
+    const { needsDisambiguation, matches, resource, intent, totalCount } = input
+
+    if (needsDisambiguation === false) {
+        return { outcome: "selected", selection: { selectedId: "" } }
+    }
+
+    // If no matches found, return empty selection (caller can surface error)
+    if (matches.length === 0) {
+        return { outcome: "selected", selection: { selectedId: "" } }
+    }
+
+    // If exactly one match and not a list intent, auto-confirm
+    if (matches.length === 1 && intent !== "list") {
+        console.log(`[multiStep] Auto-confirming single match: ${matches[0].display}`)
+        return {
+            outcome: "selected",
+            selection: {
                 selectedId: matches[0].id,
                 selectedDisplay: matches[0].display,
                 selectedMetadata: matches[0].metadata,
-            }
+            },
         }
+    }
 
-        // Multiple matches or list intent - suspend and ask user to select
-        console.log(`[multiStep] Suspending for user selection (${matches.length} matches, intent: ${intent})`)
+    // Multiple matches or list intent - suspend and ask user to select
+    console.log(`[multiStep] Suspending for user selection (${matches.length} matches, intent: ${intent})`)
 
-        // Build reason message
-        const resourceLabel = resource || "items"
-        let reason = ""
-        if (intent === "list") {
-            reason = totalCount && totalCount > matches.length
-                ? `Showing ${matches.length} of ${totalCount} ${resourceLabel}. Select one to view details:`
-                : `Found ${matches.length} ${resourceLabel}. Select one to view details:`
-        } else {
-            reason = `Found ${matches.length} ${resourceLabel}. Please select one:`
-        }
+    // Build reason message
+    const resourceLabel = resource || "items"
+    let reason = ""
+    if (intent === "list") {
+        reason = totalCount && totalCount > matches.length
+            ? `Showing ${matches.length} of ${totalCount} ${resourceLabel}. Select one to view details:`
+            : `Found ${matches.length} ${resourceLabel}. Select one to view details:`
+    } else {
+        reason = `Found ${matches.length} ${resourceLabel}. Please select one:`
+    }
 
-        // Build actions for list intent
-        const actions = intent === "list" && totalCount && totalCount > matches.length
-            ? [{ id: "view-all", label: `View all ${totalCount} ${resourceLabel}` }]
-            : undefined
+    // Build actions for list intent
+    const actions = intent === "list" && totalCount && totalCount > matches.length
+        ? [{ id: "view-all", label: `View all ${totalCount} ${resourceLabel}` }]
+        : undefined
 
-        return await suspend({
+    return {
+        outcome: "suspend",
+        suspendPayload: {
             reason,
             options: matches.map(m => ({ id: m.id, display: m.display })),
             actions,
             totalCount,
-        })
+        },
     }
-})
+}
+
+/**
+ * PURE. The resumed half of Mastra's `confirm-selection`: the user's choice,
+ * with display/metadata filled from the matches when the client omitted them.
+ */
+export function selectionFromResume(
+    resume: ConfirmSelectionResume,
+    matches: Array<z.infer<typeof matchSchema>>
+): Selection {
+    const found = (matches || []).find((m) => m.id === resume.selectedId)
+    return {
+        selectedId: resume.selectedId,
+        action: resume.action,
+        selectedDisplay: resume.selectedDisplay || found?.display,
+        selectedMetadata: resume.selectedMetadata || found?.metadata,
+        context: resume.context,
+    }
+}
+
+export const prepareSelectionStep = createStep(
+    PREPARE_SELECTION_STEP_ID,
+    async (rawInput: z.input<typeof confirmInputSchema>) => {
+        return new StepResponse(
+            prepareSelection(parseStepInput(confirmInputSchema, rawInput, CONFIRM_SELECTION_STEP_ID))
+        )
+    }
+)
+
+/**
+ * The suspend point. Has no body: the run stops here until the resume route
+ * calls `setStepSuccess` with the user's `ConfirmSelectionResume` as output.
+ */
+export const confirmSelectionStep = createStep(
+    { name: CONFIRM_SELECTION_STEP_ID, async: true },
+    async () => {
+        // Empty — completed externally via workflowEngine.setStepSuccess().
+    }
+)
 
 // Step 4: Execute final API call
-const executeFinalApi = createStep({
-    id: "execute-final-api",
-    inputSchema: z.object({
-        needsDisambiguation: z.boolean().optional(),
-        targetEndpoint: z.string(),
-        targetMethod: z.string(),
-        selectedId: z.string(),
-        linkQueryKey: z.string().optional(),
-        context: z.record(z.string(), z.any()).optional(),
-        selectedDisplay: z.string().optional(),
-        selectedMetadata: z.record(z.string(), z.any()).optional(),
-    }),
-    outputSchema: z.object({
-        needsDisambiguation: z.boolean().optional(),
-        result: z.any().optional(),
-        meta: z.record(z.string(), z.any()).optional(),
-        error: z.string().optional(),
-    }),
-    execute: async ({ inputData }) => {
+const executeInputSchema = z.object({
+    needsDisambiguation: z.boolean().optional(),
+    targetEndpoint: z.string(),
+    targetMethod: z.string(),
+    selectedId: z.string(),
+    linkQueryKey: z.string().optional(),
+    context: z.record(z.string(), z.any()).optional(),
+    selectedDisplay: z.string().optional(),
+    selectedMetadata: z.record(z.string(), z.any()).optional(),
+})
+
+export const executeFinalApiStep = createStep(
+    "execute-final-api",
+    async (rawInput: z.input<typeof executeInputSchema>) => {
+        const inputData = parseStepInput(executeInputSchema, rawInput, "execute-final-api")
         let targetEndpoint = (inputData as any)?.targetEndpoint
         const targetMethod = String((inputData as any)?.targetMethod || "GET")
         const selectedId = String((inputData as any)?.selectedId || "")
@@ -581,70 +643,131 @@ const executeFinalApi = createStep({
             throw error
         }
     }
+)
+
+const finalizeInputSchema = z.object({
+    needsDisambiguation: z.boolean(),
+    result: z.any().optional(),
+    meta: z.record(z.string(), z.any()).optional(),
+    error: z.string().optional(),
 })
 
-const finalizeOutput = createStep({
-    id: "finalize-output",
-    inputSchema: z.object({
-        needsDisambiguation: z.boolean(),
-        result: z.any().optional(),
-        meta: z.record(z.string(), z.any()).optional(),
-        error: z.string().optional(),
-    }),
-    outputSchema: MultiStepApiRequestOutput,
-    execute: async ({ inputData }) => {
-        return {
+export const finalizeOutputStep = createStep(
+    "finalize-output",
+    async (rawInput: z.input<typeof finalizeInputSchema>) => {
+        const inputData = parseStepInput(finalizeInputSchema, rawInput, "finalize-output")
+        return new StepResponse<z.infer<typeof MultiStepApiRequestOutput>>({
             needsDisambiguation: inputData.needsDisambiguation,
             result: inputData.result,
             meta: inputData.meta,
             error: inputData.error,
-        }
+        })
+    }
+)
+
+export type MultiStepApiRequestInputType = z.infer<typeof MultiStepApiRequestInput>
+
+export const multiStepApiRequestWorkflow = createWorkflow(
+    {
+        name: MULTI_STEP_API_REQUEST_WORKFLOW_ID,
+        // The run may wait for a human between requests (async step).
+        store: true,
     },
-})
+    (input: MultiStepApiRequestInputType) => {
+        const detect = detectMultiStepIntentStep(
+            transform({ input }, ({ input }) => ({
+                message: input.message,
+                context: (input as any).context,
+            }))
+        )
 
-const unwrapStepOutput = (val: any) => (val as any)?.output ?? val
+        const query = queryForMatchesStep(
+            transform({ input, detect }, ({ input, detect }) => ({
+                needsDisambiguation: detect?.needsDisambiguation,
+                resource: String(detect?.resource || ""),
+                identifier: String(detect?.identifier || ""),
+                searchField: detect?.searchField,
+                intent: detect?.intent,
+                context: detect?.context ?? (input as any)?.context,
+            }))
+        )
 
-// Compose workflow with conditional branching
-export const multiStepApiRequestWorkflow = createWorkflow({
-    id: "multi-step-api-request",
-    inputSchema: MultiStepApiRequestInput,
-    outputSchema: MultiStepApiRequestOutput,
-})
-    .then(detectMultiStepIntent, {
-        message: ({ inputData }) => inputData.message,
-        context: ({ inputData }) => (inputData as any).context,
-    })
-    .then(queryForMatches, {
-        needsDisambiguation: ({ ["detect-multi-step"]: detect }: any) => unwrapStepOutput(detect)?.needsDisambiguation,
-        resource: ({ ["detect-multi-step"]: detect }: any) => String(unwrapStepOutput(detect)?.resource || ""),
-        identifier: ({ ["detect-multi-step"]: detect }: any) => String(unwrapStepOutput(detect)?.identifier || ""),
-        searchField: ({ ["detect-multi-step"]: detect }: any) => unwrapStepOutput(detect)?.searchField,
-        intent: ({ ["detect-multi-step"]: detect }: any) => unwrapStepOutput(detect)?.intent,
-        context: ({ inputData, ["detect-multi-step"]: detect }: any) =>
-            unwrapStepOutput(detect as any)?.context ?? (inputData as any)?.context,
-    })
-    .then(confirmSelection, {
-        needsDisambiguation: ({ ["detect-multi-step"]: detect }: any) => unwrapStepOutput(detect)?.needsDisambiguation,
-        matches: ({ ["query-matches"]: q }: any) => unwrapStepOutput(q)?.matches,
-        resource: ({ ["detect-multi-step"]: detect }: any) => String(unwrapStepOutput(detect)?.resource || ""),
-        intent: ({ ["detect-multi-step"]: detect }: any) => unwrapStepOutput(detect)?.intent,
-        totalCount: ({ ["query-matches"]: q }: any) => unwrapStepOutput(q)?.totalCount,
-    })
-    .then(executeFinalApi, {
-        needsDisambiguation: ({ ["detect-multi-step"]: detect }: any) => unwrapStepOutput(detect)?.needsDisambiguation,
-        targetEndpoint: ({ ["detect-multi-step"]: detect }: any) => String(unwrapStepOutput(detect)?.targetEndpoint || ""),
-        targetMethod: ({ ["detect-multi-step"]: detect }: any) => String(unwrapStepOutput(detect)?.targetMethod || "GET"),
-        selectedId: ({ ["confirm-selection"]: c }: any) => String(unwrapStepOutput(c)?.selectedId || ""),
-        linkQueryKey: ({ ["detect-multi-step"]: detect }: any) => unwrapStepOutput(detect as any)?.linkQueryKey,
-        context: ({ inputData, ["detect-multi-step"]: detect, ["confirm-selection"]: c }: any) =>
-            unwrapStepOutput(c as any)?.context ?? unwrapStepOutput(detect as any)?.context ?? (inputData as any)?.context,
-        selectedDisplay: ({ ["confirm-selection"]: c }: any) => unwrapStepOutput(c as any)?.selectedDisplay,
-        selectedMetadata: ({ ["confirm-selection"]: c }: any) => unwrapStepOutput(c as any)?.selectedMetadata,
-    })
-    .then(finalizeOutput, {
-        needsDisambiguation: ({ ["detect-multi-step"]: detect }: any) => Boolean(unwrapStepOutput(detect)?.needsDisambiguation),
-        result: ({ ["execute-final-api"]: ex }: any) => unwrapStepOutput(ex as any)?.result,
-        meta: ({ ["execute-final-api"]: ex }: any) => unwrapStepOutput(ex as any)?.meta,
-        error: ({ ["execute-final-api"]: ex }: any) => unwrapStepOutput(ex as any)?.error,
-    })
-    .commit()
+        const prepared = prepareSelectionStep(
+            transform({ detect, query }, ({ detect, query }) => ({
+                needsDisambiguation: detect?.needsDisambiguation,
+                matches: query?.matches,
+                resource: String(detect?.resource || ""),
+                intent: detect?.intent,
+                totalCount: query?.totalCount,
+            }))
+        )
+
+        const resumed = when(
+            "wait-for-user-selection",
+            { prepared },
+            ({ prepared }) => prepared.outcome === "suspend"
+        ).then(() => confirmSelectionStep())
+
+        const selection = transform(
+            { prepared, resumed, query },
+            ({ prepared, resumed, query }): Selection =>
+                prepared.outcome === "selected"
+                    ? prepared.selection
+                    : selectionFromResume(resumed as ConfirmSelectionResume, query?.matches ?? [])
+        )
+
+        const executed = executeFinalApiStep(
+            transform({ input, detect, selection }, ({ input, detect, selection }) => ({
+                needsDisambiguation: detect?.needsDisambiguation,
+                targetEndpoint: String(detect?.targetEndpoint || ""),
+                targetMethod: String(detect?.targetMethod || "GET"),
+                selectedId: String(selection?.selectedId || ""),
+                linkQueryKey: detect?.linkQueryKey,
+                context: selection?.context ?? detect?.context ?? (input as any)?.context,
+                selectedDisplay: selection?.selectedDisplay,
+                selectedMetadata: selection?.selectedMetadata,
+            }))
+        )
+
+        const output = finalizeOutputStep(
+            transform({ detect, executed }, ({ detect, executed }) => ({
+                needsDisambiguation: Boolean(detect?.needsDisambiguation),
+                result: executed?.result,
+                meta: executed?.meta,
+                error: executed?.error,
+            }))
+        )
+
+        return new WorkflowResponse(output)
+    }
+)
+
+/**
+ * PURE. A step's output as stored in a transaction context.
+ *
+ * The engine stores a `StepResponse` as `{ __type, output, compensateInput }`
+ * under `invoke[stepId].output`, and a plain return as the value itself — the
+ * same unwrapping the workflows SDK does when it resolves a step reference.
+ */
+export function readStepOutput<T = any>(
+  transactionContext: { invoke?: Record<string, any> } | undefined,
+  stepId: string
+): T | undefined {
+  const stored = transactionContext?.invoke?.[stepId]
+  const output = stored?.output ?? stored
+  if (output && typeof output === "object" && "__type" in output && "output" in output) {
+    return output.output as T
+  }
+  return output as T | undefined
+}
+
+/** The suspend payload of a run waiting at `confirm-selection`, if any. */
+export function readSuspendPayload(
+  transactionContext: { invoke?: Record<string, any> } | undefined
+): SuspendPayload | null {
+  const prepared = readStepOutput<PreparedSelection>(
+    transactionContext,
+    PREPARE_SELECTION_STEP_ID
+  )
+  return prepared?.outcome === "suspend" ? prepared.suspendPayload : null
+}

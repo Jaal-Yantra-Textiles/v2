@@ -1,8 +1,33 @@
-// @ts-nocheck - Ignore all TypeScript errors in this file
-import { createWorkflow, createStep } from "@mastra/core/workflows";
+// @ts-nocheck - carried over from the Mastra file; the agent response and the
+// model's item shapes are untyped.
+/**
+ * Inventory items from an image — ported from the Mastra
+ * `imageExtractionWorkflow` (#2781). Same two steps, same prompt.
+ *
+ * The Mastra runtime had no container, so the Medusa bridge step resolved the
+ * vision provider, built the agent and handed it over through a per-run map
+ * (`setExtractionAgentForRun` / `takeExtractionAgentForRun`, #769). A Medusa
+ * step HAS the container, so the extract step now resolves the provider and
+ * logs its usage itself — the hand-off map is no longer used from here.
+ *
+ * Still calls the Mastra image-extraction agent (it carries Mastra memory);
+ * agents move off Mastra in PR 2 of #2781.
+ */
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk";
 import { z } from "zod";
-import { createImageExtractionAgent, takeExtractionAgentForRun } from "../../agents";
-import { readModelJson } from "../../../lib/ai/model-json";
+
+import { readModelJson } from "../../lib/ai/model-json";
+import { createImageExtractionAgent } from "../../mastra/agents";
+import { logAiUsage, resolveRoleVisionModel } from "../../mastra/services/ai-platforms";
+import { parseStepInput } from "./lib/parse-step-input";
+
+/** Prefix the caller uses to tell a validation failure from a provider failure. */
+export const IMAGE_EXTRACTION_VALIDATION_FAILED = "Image extraction validation failed";
 
 // Trigger: image to analyze and optional entity type
 export const triggerSchema = z.object({
@@ -22,9 +47,6 @@ export const triggerSchema = z.object({
   // Optional memory context
   threadId: z.string().optional(),
   resourceId: z.string().optional(),
-  // Mastra runId handed in by the Medusa bridge step so we can pick up the
-  // provider-resolved agent for this run (#769). Non-secret handle.
-  run_id: z.string().optional(),
 });
 
 // Item structure extracted from the image
@@ -43,12 +65,16 @@ export const extractionResultSchema = z.object({
   summary: z.string().optional(),
 });
 
+export type ImageExtractionAiInput = z.input<typeof triggerSchema>;
+export type ImageExtractionAiResult = z.infer<typeof extractionResultSchema>;
+
 // Step: Ask the vision-capable agent to extract structured data
-const extractItems = createStep({
-  id: "extractItems",
-  inputSchema: triggerSchema,
-  outputSchema: extractionResultSchema,
-  execute: async ({ inputData }) => {
+export const extractImageItemsStep = createStep(
+  "ai-image-extract-items",
+  async (rawInput: ImageExtractionAiInput, { container }) => {
+    const inputData = parseStepInput(triggerSchema, rawInput, "extractItems");
+    let logger: any
+    try { logger = container.resolve("logger") } catch { /* optional */ }
     const system =
       "Extract a structured list of items from the provided image. " +
       "Return JSON that matches the output schema. " +
@@ -110,37 +136,72 @@ const extractItems = createStep({
       : 'image-extraction:inventory-extraction'
       console.log(stableResourceId)
 
-    // Prefer the agent built by the Medusa bridge step from the role-resolved
-    // vision provider (#769); fall back to the free-vision factory.
-    const agent =
-      takeExtractionAgentForRun(inputData.run_id) ??
-      (await createImageExtractionAgent());
+    // Resolve the vision provider via the role-based AI platform registry
+    // (#769) — admin-configured "External Platform" for ai_image_extraction,
+    // else the auto-rotating OpenRouter free vision model.
+    let providerType: any = "openrouter"
+    let source: any = "free"
+    let modelId: string | undefined
+    let platformId: string | undefined
+    const started = Date.now()
+    let agent: any
+    try {
+      const resolved = await resolveRoleVisionModel(container, "ai_image_extraction")
+      providerType = resolved.providerType
+      source = resolved.source
+      modelId = resolved.modelId
+      platformId = resolved.platformId
+      agent = await createImageExtractionAgent(resolved.model)
+    } catch (e: any) {
+      // Provider resolution itself failed — fall back to the free-vision
+      // factory rather than blocking extraction.
+      console.warn(
+        `[image-extraction] vision provider resolution failed, using free fallback: ${e?.message ?? e}`
+      )
+    }
 
-    const response = await agent.generate(
-      [
+    let ok = false
+    let response: any
+    try {
+      agent ??= await createImageExtractionAgent()
+      response = await agent.generate(
+        [
+          {
+            role: "user",
+            content: [
+              { type: "image", image: imageForAgent, mimeType },
+              {
+                type: "text",
+                text:
+                  `You are given an inventory image.\n` +
+                  `Entity Type: ${inputData.entity_type}\n` +
+                  `Notes: ${inputData.notes || ""}\n\n` +
+                  `Extract a structured list of items from the image. Return JSON that matches the schema: ` +
+                  `{ entity_type: string, items: Array<{ name: string, quantity: number, unit?: string, sku?: string, confidence?: number, metadata?: object }>, summary?: string }.`,
+              },
+            ],
+          },
+        ],
         {
-          role: "user",
-          content: [
-            { type: "image", image: imageForAgent, mimeType },
-            {
-              type: "text",
-              text:
-                `You are given an inventory image.\n` +
-                `Entity Type: ${inputData.entity_type}\n` +
-                `Notes: ${inputData.notes || ""}\n\n` +
-                `Extract a structured list of items from the image. Return JSON that matches the schema: ` +
-                `{ entity_type: string, items: Array<{ name: string, quantity: number, unit?: string, sku?: string, confidence?: number, metadata?: object }>, summary?: string }.`,
-            },
-          ],
-        },
-      ],
-      {
-        output: extractionResultSchema,
-        // Pass through optional memory context
-        threadId: inputData.threadId,
-        resourceId: stableResourceId,
-      } as any
-    )
+          output: extractionResultSchema,
+          // Pass through optional memory context
+          threadId: inputData.threadId,
+          resourceId: stableResourceId,
+        } as any
+      )
+      ok = true
+    } finally {
+      logAiUsage(logger, {
+        feature: "inventory/image-extraction",
+        role: "ai_image_extraction",
+        provider: providerType,
+        source,
+        model: modelId,
+        platformId,
+        ok,
+        ms: Date.now() - started,
+      })
+    }
 
     // Widen and normalize possible shapes
     // `response.object || {}` turned a model that answered in prose into a
@@ -184,17 +245,21 @@ const extractItems = createStep({
       summary: raw.summary,
     }
 
-    console.log("[mastra:imageExtraction] extractItems output:", JSON.stringify(object, null, 2))
-    return object
-  },
-});
+    console.log("[imageExtraction] extractItems output:", JSON.stringify(object, null, 2))
+    return new StepResponse(object)
+  }
+);
 
 // Step: Extra validations/normalizations
-const validateExtraction = createStep({
-  id: "validateExtraction",
-  inputSchema: extractionResultSchema,
-  outputSchema: extractionResultSchema,
-  execute: async ({ inputData }) => {
+export const validateImageExtractionStep = createStep(
+  "ai-image-validate-extraction",
+  async (rawData: ImageExtractionAiResult) => {
+    let inputData: ImageExtractionAiResult
+    try {
+      inputData = parseStepInput(extractionResultSchema, rawData, "validateExtraction");
+    } catch (e: any) {
+      throw new Error(`${IMAGE_EXTRACTION_VALIDATION_FAILED}: ${e?.message ?? e}`)
+    }
     const normalized = {
       ...inputData,
       items: (inputData.items || []).map((i) => ({
@@ -203,17 +268,16 @@ const validateExtraction = createStep({
         unit: i.unit || undefined,
       })),
     };
-    console.log("[mastra:imageExtraction] validateExtraction normalized:", JSON.stringify(normalized, null, 2));
-    return normalized;
-  },
-});
+    console.log("[imageExtraction] validateExtraction normalized:", JSON.stringify(normalized, null, 2));
+    return new StepResponse(normalized);
+  }
+);
 
-// Compose workflow
-export const imageExtractionWorkflow = createWorkflow({
-  id: "image-extraction",
-  inputSchema: triggerSchema,
-  outputSchema: extractionResultSchema,
-})
-  .then(extractItems)
-  .then(validateExtraction)
-  .commit();
+export const imageExtractionAiWorkflow = createWorkflow(
+  "ai-image-extraction",
+  (input: ImageExtractionAiInput) => {
+    const extracted = extractImageItemsStep(input);
+    const validated = validateImageExtractionStep(extracted);
+    return new WorkflowResponse(validated);
+  }
+);

@@ -13,7 +13,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 import { v4 as uuidv4 } from "uuid"
-import { mastra, mastraStorageInit } from "../../../../../mastra"
+import { aiChatWorkflow } from "../../../../../workflows/ai/admin-chat"
 import { AdminAiChatReq, AdminAiChatReqType } from "./validators"
 import { isV4ChatDeprecated, respondV4Deprecated } from "../deprecation"
 
@@ -85,32 +85,20 @@ export const POST = async (req: MedusaRequest<AdminAiChatReqType>, res: MedusaRe
       throw new MedusaError(MedusaError.Types.INVALID_DATA, message || "Invalid request body")
     }
 
-    // Ensure Mastra storage is initialized
-    await mastraStorageInit
-
-    // Get the V4 workflow
-    const wf = mastra.getWorkflow("aiChatWorkflow")
-    if (!wf || !(wf as any).createRun) {
-      throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "aiChatWorkflow not found")
-    }
-
     const body = parsed.data
-
-    // Create and start the workflow run
-    const run = await (wf as any).createRun({ runId })
 
     const startTime = Date.now()
 
-    const result = await run.start({
-      inputData: {
+    // The container is NOT part of the input any more: each step gets
+    // `req.scope` as its own container, and the input stays serializable.
+    const { result } = await aiChatWorkflow(req.scope).run({
+      input: {
         message: body.message,
         threadId: body.threadId || `thread_${Date.now()}`,
         resourceId: body.resourceId || "ai:v4",
         // Pass clarification context if user selected an option
         clarification: body.clarification,
         context: {
-          // Pass container reference for service calls
-          container: req.scope,
           // Pass auth headers for authenticated service calls
           auth_headers: {
             authorization: req.headers.authorization,
@@ -118,14 +106,11 @@ export const POST = async (req: MedusaRequest<AdminAiChatReqType>, res: MedusaRe
           },
         },
       },
-      // Pass container reference for step execution
-      mapiContainerRef: { deref: () => req.scope },
+      context: { transactionId: runId },
     })
+    const output = result as any
 
     const durationMs = Date.now() - startTime
-
-    // Extract the result from workflow output
-    const output = (result as any)?.result ?? (result as any)?.state?.[0]?.output ?? result
 
     // Check if clarification is needed (human-in-the-loop)
     if (output?.needsClarification) {
@@ -193,8 +178,7 @@ export const POST = async (req: MedusaRequest<AdminAiChatReqType>, res: MedusaRe
 export const GET = async (_req: MedusaRequest, res: MedusaResponse) => {
   try {
     // Check if workflow exists
-    const wf = mastra.getWorkflow("aiChatWorkflow")
-    const workflowAvailable = !!(wf && (wf as any).createRun)
+    const workflowAvailable = typeof aiChatWorkflow === "function"
 
     // Check if hybrid resolver is configured
     const llmConfigured = !!process.env.OPENROUTER_API_KEY
@@ -209,6 +193,7 @@ export const GET = async (_req: MedusaRequest, res: MedusaResponse) => {
       replacement: "/app/assistant",
       workflow: {
         available: workflowAvailable,
+        // Kept as the Mastra-era name: it is part of this route's response.
         name: "aiChatWorkflow",
       },
       config: {

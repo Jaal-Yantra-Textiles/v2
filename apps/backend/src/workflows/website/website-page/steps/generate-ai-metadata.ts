@@ -1,5 +1,5 @@
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk";
-import { mastra } from "../../../../mastra";
+import { generateSeoMetadataWorkflow } from "../../../ai/seo-metadata";
 
 type PageContext = {
   title: string;
@@ -20,21 +20,9 @@ export const generateAIMetadataStep = createStep(
       return new StepResponse(json);
     }
 
-    // Run the Mastra SEO workflow directly (not via fetch) 
-    const run = await mastra.getWorkflow('seoWorkflow').createRun();
-    const workflowResult = await run.start({ inputData: input.pageContext });
-
-    // Check if workflow execution was successful
-    if (workflowResult.steps.validateMetadata?.status === 'failed') {
-      const error = workflowResult.steps.validateMetadata.error;
-      throw new Error(`Metadata validation failed: ${error}`);
-    }
-
-    if (workflowResult.steps.generateMetadata?.status === 'success') {
-      const metadata = workflowResult.steps.generateMetadata.output;
-      return new StepResponse(metadata);
-    }
-
-    throw new Error('Workflow execution failed');
+    const { result: metadata } = await generateSeoMetadataWorkflow(container).run({
+      input: input.pageContext,
+    });
+    return new StepResponse(metadata);
   }
 );

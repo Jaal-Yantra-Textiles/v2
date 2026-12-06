@@ -5,7 +5,7 @@
  * which use entity-specific keys like { products: [...] } or { orders: [...] }
  *
  * Run with:
- *   npx jest src/mastra/workflows/aiV4/__tests__/entity-key-detection.test.ts
+ *   npx jest src/workflows/ai/admin-chat/__tests__/entity-key-detection.test.ts
  */
 
 describe("Entity Key Detection", () => {

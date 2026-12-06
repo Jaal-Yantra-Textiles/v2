@@ -19,7 +19,7 @@
  * human still decides whether we buy it.
  */
 
-import { runTextileMastraExtraction } from "../ai/textile-product-extraction"
+import { runTextileExtraction } from "../ai/textile-product-extraction"
 import { persistTextileAnalysis } from "../../modules/textile-analysis/lib/persist"
 
 export type InventoryOfferFiling = {
@@ -59,7 +59,7 @@ export async function fileInventoryOfferAnalysis(
 
   try {
     const extraction = await Promise.race([
-      runTextileMastraExtraction(
+      runTextileExtraction(
         {
           image_url: input.imageUrl,
           // The admin's note is a HINT, never an answer. "the leftover pashmina

@@ -1,10 +1,16 @@
-// @ts-nocheck - Ignore all TypeScript errors in this file
-import { createWorkflow, createStep } from "@mastra/core/workflows";
-import { z } from "zod";
-import { generateText } from "ai";
+// @ts-nocheck - carried over from the Mastra file (provider configs are loose).
 import { createOpenAI } from "@ai-sdk/openai";
-import { Agent } from "@mastra/core/agent";
-import { dynamicFreeTextModel } from "../../providers/dynamic-text-model";
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk";
+import { generateText } from "ai";
+import { z } from "zod";
+
+import { dynamicFreeTextModel } from "../../../mastra/providers/dynamic-text-model";
+import { parseStepInput } from "../lib/parse-step-input";
 import {
   generateWithCloudflare,
   type CloudflareImageConfig,
@@ -31,10 +37,11 @@ import {
 } from "./rate-limit-manager";
 
 /**
- * Design Image Generation Workflow
+ * Design Image Generation Workflow — ported from the Mastra
+ * `imageGenerationWorkflow` (#2781). Same three steps.
  *
  * This workflow generates fashion design images using:
- * - Step 1: Mastra Agent for prompt enhancement (text generation)
+ * - Step 1: AI SDK `generateText` for prompt enhancement
  * - Step 2: Quota check
  * - Step 3: Multi-provider image generation with fallback
  *
@@ -55,18 +62,6 @@ import {
  * @see https://docs.mistral.ai/agents/tools/built-in/image_generation
  * @see https://ai-sdk.dev/providers/ai-sdk-providers/fireworks
  */
-
-// Create a dedicated agent for prompt enhancement (text generation only)
-// Uses the dynamic free text model so expired/paid models are never used by accident.
-const promptEnhancerAgent = new Agent({
-  name: "prompt-enhancer-agent",
-  model: dynamicFreeTextModel,
-  instructions:
-    "You are an expert fashion design AI assistant. " +
-    "When given style preferences, materials, and reference images, you enhance and optimize prompts for fashion design image generation. " +
-    "You understand fashion terminology, fabric properties, and design aesthetics. " +
-    "Create detailed, professional prompts suitable for text-to-image generation.",
-});
 
 /**
  * A platform's credentials, handed down from the Medusa container because the
@@ -294,11 +289,14 @@ function buildPromptModel(cfg: {
   return client.chat(id);
 }
 
-const buildPromptStep = createStep({
-  id: "buildPrompt",
-  inputSchema: triggerSchema,
-  outputSchema: step1OutputSchema,
-  execute: async ({ inputData }) => {
+export type ImageGenerationInput = z.input<typeof triggerSchema>;
+export type ImageGenerationOutput = z.infer<typeof outputSchema>;
+type Step1Output = z.infer<typeof step1OutputSchema>;
+
+export const buildImagePromptStep = createStep(
+  "ai-image-gen-build-prompt",
+  async (rawInput: ImageGenerationInput) => {
+    const inputData = parseStepInput(triggerSchema, rawInput, "buildPrompt");
     const {
       badges,
       design_brief,
@@ -375,14 +373,14 @@ const buildPromptStep = createStep({
     // save credits (and so CI has no dependency on a token).
     if (isTestEnvironment() && !hasConfiguredImageCreds(image_gen_config)) {
       console.log(`[ImageGen] Test environment detected - returning mock prompt`);
-      return {
+      return new StepResponse<Step1Output>({
         enhanced_prompt: `Test fashion design: ${styleContext}. ${materials_prompt || ""}`.trim(),
         style_context: styleContext,
         technical_details: "Test mode - no AI enhancement",
         mode,
         customer_id,
         image_gen_config,
-      };
+      });
     }
 
     /**
@@ -431,16 +429,16 @@ const buildPromptStep = createStep({
       console.warn(`[ImageGen] prompt enhancement failed, using raw prompt: ${(e as any)?.message ?? e}`);
     }
 
-    return {
+    return new StepResponse<Step1Output>({
       enhanced_prompt: enhanced,
       style_context: styleContext,
       technical_details: undefined,
       mode,
       customer_id,
       image_gen_config,
-    };
-  },
-});
+    });
+  }
+);
 
 // Step 2: Check quota
 // Input: step1 output, Output: add quota info
@@ -449,11 +447,10 @@ const step2OutputSchema = step1OutputSchema.extend({
   quota_remaining: z.number(),
 });
 
-const checkQuotaStep = createStep({
-  id: "checkQuota",
-  inputSchema: step1OutputSchema,
-  outputSchema: step2OutputSchema,
-  execute: async ({ inputData }) => {
+export const checkImageQuotaStep = createStep(
+  "ai-image-gen-check-quota",
+  async (rawData: Step1Output) => {
+    const inputData = parseStepInput(step1OutputSchema, rawData, "checkQuota");
     const { mode } = inputData;
 
     // Simple quota check - can be enhanced with Redis/DB
@@ -463,13 +460,13 @@ const checkQuotaStep = createStep({
         ? { allowed: true, remaining: 45 }
         : { allowed: true, remaining: 8 };
 
-    return {
+    return new StepResponse({
       ...inputData,
       quota_allowed: quotaData.allowed,
       quota_remaining: quotaData.remaining,
-    };
-  },
-});
+    });
+  }
+);
 
 /**
  * Generate image using provider chain with automatic fallback
@@ -637,11 +634,20 @@ async function generateWithProviderChain(
 
 // Step 3: Generate image using provider chain
 // Input: step2 output, Output: final result
-const generateImageStep = createStep({
-  id: "generateImage",
-  inputSchema: step2OutputSchema,
-  outputSchema: outputSchema,
-  execute: async ({ inputData }) => {
+export const generateImageStep = createStep(
+  "ai-image-gen-generate",
+  async (rawData: z.infer<typeof step2OutputSchema>) => {
+    const out = await generateImageFromPrompt(
+      parseStepInput(step2OutputSchema, rawData, "generateImage")
+    );
+    return new StepResponse<ImageGenerationOutput>(out);
+  }
+);
+
+/** The body of the generate step — returns the workflow output object. */
+async function generateImageFromPrompt(
+  inputData: z.infer<typeof step2OutputSchema>
+): Promise<ImageGenerationOutput> {
     const {
       enhanced_prompt,
       style_context,
@@ -787,16 +793,14 @@ const generateImageStep = createStep({
         error: error?.message || "Image generation failed",
       };
     }
-  },
-});
+}
 
-// Main workflow using .then() for proper chaining
-export const imageGenerationWorkflow = createWorkflow({
-  id: "image-generation",
-  inputSchema: triggerSchema,
-  outputSchema: outputSchema,
-})
-  .then(buildPromptStep)
-  .then(checkQuotaStep)
-  .then(generateImageStep)
-  .commit();
+export const imageGenerationWorkflow = createWorkflow(
+  "ai-image-generation",
+  (input: ImageGenerationInput) => {
+    const prompt = buildImagePromptStep(input);
+    const quota = checkImageQuotaStep(prompt);
+    const generated = generateImageStep(quota);
+    return new WorkflowResponse(generated);
+  }
+);

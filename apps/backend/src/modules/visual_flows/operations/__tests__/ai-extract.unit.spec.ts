@@ -1,7 +1,7 @@
 jest.mock("ai", () => ({
   generateText: jest.fn(async () => ({ text: '{"order_number":"JH27228"}' })),
 }))
-jest.mock("../../../../mastra/workflows/extractionEval", () => ({ extractionEvalWorkflow: {} }))
+jest.mock("../../../../workflows/ai/extraction-eval", () => ({ extractionEvalWorkflow: jest.fn() }))
 jest.mock("../../../../mastra/services/ai-platforms", () => ({
   resolveRoleTextModel: jest.fn(async () => ({
     model: {},
@@ -14,6 +14,7 @@ jest.mock("../../../../mastra/services/ai-platforms", () => ({
 }))
 
 import { resolveRoleTextModel } from "../../../../mastra/services/ai-platforms"
+import { extractionEvalWorkflow } from "../../../../workflows/ai/extraction-eval"
 import { aiExtractOperation } from "../ai-extract"
 
 describe("aiExtractOperation (platform migration)", () => {
@@ -49,5 +50,35 @@ describe("aiExtractOperation (platform migration)", () => {
     expect(res).toEqual({ success: true, data: { order_number: "JH27228" } })
     expect(resolveRoleTextModel).toHaveBeenCalledWith({}, "ai_search_chat")
     expect((resolveRoleTextModel as jest.Mock).mock.calls[0]).toHaveLength(2)
+  })
+
+  it("use_mastra_eval returns the eval workflow's extraction plus _eval metadata (#2781)", async () => {
+    const run = jest.fn(async () => ({
+      result: {
+        extraction: { order_number: "JH27228", total: 1200 },
+        score: 0.8,
+        quality: "good",
+        missing_fields: [],
+        was_refined: false,
+      },
+    }))
+    ;(extractionEvalWorkflow as unknown as jest.Mock).mockReturnValue({ run })
+
+    const container = { marker: true }
+    const res = await aiExtractOperation.execute(
+      { role: "ai_search_chat", input: "Order {{ n }}", use_mastra_eval: true, schema_fields: [] },
+      { container, dataChain: { n: "JH27228" } } as any
+    )
+
+    expect(extractionEvalWorkflow).toHaveBeenCalledWith(container)
+    expect((run.mock.calls[0] as any)[0].input.input).toBe("Order JH27228")
+    expect(res).toEqual({
+      success: true,
+      data: {
+        order_number: "JH27228",
+        total: 1200,
+        _eval: { score: 0.8, quality: "good", was_refined: false, missing_fields: [] },
+      },
+    })
   })
 })
