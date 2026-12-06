@@ -317,7 +317,13 @@ export const GraphWorkspace = ({ spine, id, title = "Graph", selfHref }: Props) 
             </RouteDrawer.Description>
             <NodeInspectorHeader node={active} isPlaceholder={isPlaceholder} />
           </RouteDrawer.Header>
-          <RouteDrawer.Body className="p-0">
+          {/*
+            Medusa UI's Drawer.Body is only `flex-1 px-6 py-4` — no overflow.
+            The drawer is a fixed-height column, so without this a long list
+            (the Pending work board's Notes) ran off the bottom and could not
+            be scrolled. min-h-0 lets the flex child shrink below its content.
+          */}
+          <RouteDrawer.Body className="min-h-0 overflow-y-auto p-0">
             <NodeInspectorBody node={active} edge={activeEdge} />
             {/*
               The members, and the only place in the graph that can take one
