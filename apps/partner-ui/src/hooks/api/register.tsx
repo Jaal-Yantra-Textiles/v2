@@ -35,7 +35,7 @@ export type RegisterPartnerResponse = {
 export const useRegisterPartner = (
   options?: UseMutationOptions<RegisterPartnerResponse, FetchError, RegisterPartnerPayload>
 ) => {
-  return useMutation({
+  return useMutation<RegisterPartnerResponse, FetchError, RegisterPartnerPayload>({
     mutationFn: async (payload) => {
       const {
         company_name,
@@ -108,9 +108,6 @@ export const useRegisterPartner = (
         verificationRequired,
         email,
       }
-    },
-    onSuccess: (data, variables, context) => {
-      options?.onSuccess?.(data, variables, context)
     },
     ...options,
   })
