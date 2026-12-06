@@ -55,7 +55,7 @@ function getPgVector(): PgVector {
   const conn =
     process.env.POSTGRES_CONNECTION_STRING || process.env.DATABASE_URL
   if (!conn) throw new Error("Missing DATABASE_URL for pgvector")
-  return new PgVector({ connectionString: conn })
+  return new PgVector({ id: "test-embedding-search-vector", connectionString: conn })
 }
 
 async function ensureIndex(store: PgVector) {

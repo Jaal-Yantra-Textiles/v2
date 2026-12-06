@@ -151,7 +151,7 @@ function getPgVector(): PgVector {
     )
   }
 
-  pgVectorInstance = new PgVector({ connectionString: conn })
+  pgVectorInstance = new PgVector({ id: "spec-store-vector", connectionString: conn })
   return pgVectorInstance
 }
 
