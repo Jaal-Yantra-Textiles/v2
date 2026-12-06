@@ -7,6 +7,32 @@
 # Built from the repo root context: `docker build -f apps/backend/Dockerfile .`
 # -----------------------------------------------------------------------------
 
+# -----------------------------------------------------------------------------
+# Manifests only — so a code-only commit reuses the dependency layers.
+#
+# Until 2026-12-06 the builder did `COPY . .` BEFORE `pnpm install`, so every
+# commit re-ran install (69 s) and `pnpm deploy` (61 s), re-created the
+# multi-GB node_modules layers, and spent ~5 min uploading them to the build
+# cache — a cache no later build could use, because the next commit busted the
+# same layers again. This stage copies the whole context, then keeps only
+# what install reads: every package.json, plus packages/ in full
+# (mikrohyperbee's `prepare: tsc` compiles during install, so it needs its
+# source; the folder is small and rarely changes). BuildKit keys the
+# `COPY --from=manifests` below on CONTENT, so it is a cache hit whenever no
+# manifest changed, however much source did.
+# -----------------------------------------------------------------------------
+FROM node:22-slim AS manifests
+WORKDIR /src
+COPY . .
+# Only what the BACKEND install reads: the root manifest (its pnpm overrides and
+# the dev types the build leans on), apps/backend's manifest, and packages/.
+# The other apps (partner-ui, storefronts, investor-ui, analytics…) never enter
+# the image, so a change to them can neither bust this cache nor slow a build.
+RUN mkdir -p /out/apps/backend \
+    && cp package.json .npmrc pnpm-lock.yaml pnpm-workspace.yaml /out/ \
+    && cp apps/backend/package.json /out/apps/backend/ \
+    && cp -r packages /out/
+
 FROM node:22-slim AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -58,25 +84,21 @@ ENV VITE_STOREFRONT_URL=${VITE_STOREFRONT_URL}
 COPY pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN pnpm fetch --store-dir "$PNPM_STORE_DIR"
 
-# Now bring in the full workspace. .dockerignore trims node_modules/.medusa/etc.
-COPY . .
+# Manifests (+ packages/) only — see the `manifests` stage. Cached unless a
+# package.json, the lockfile or packages/ changed.
+COPY --from=manifests /out/ ./
 
-# Use the production Medusa config for the build.
-RUN cp apps/backend/medusa-config.prod.ts apps/backend/medusa-config.ts
-
-# --offline: resolve entirely from the store `pnpm fetch` populated — no network,
-# so this stays fast even when the layer re-runs on a source change.
-RUN pnpm install --frozen-lockfile --offline --store-dir "$PNPM_STORE_DIR"
-
-# Root build proxies to `pnpm --filter @jyt/backend build`, which runs from
-# apps/backend and produces apps/backend/.medusa/server. The workflow-schema
-# scan (build:schemas) + tsc type-resolution (resolve:aliases) push Node past
-# its ~2GB default old-space heap on this project, so raise the limit to avoid
-# a `JavaScript heap out of memory` (SIGABRT, exit 134) build crash.
-ENV NODE_OPTIONS="--max-old-space-size=6144"
-RUN pnpm run build
+# --offline: resolve entirely from the store `pnpm fetch` populated — no network.
+# --filter: the backend, the workspace packages it depends on (`...`), and the
+# root project — never the other apps' dependency trees.
+RUN pnpm install --frozen-lockfile --offline --store-dir "$PNPM_STORE_DIR" \
+      --filter "@jyt/backend..." --filter jyt-commerce-api
 
 # --- runtime dependency tree ------------------------------------------------
+# Runs BEFORE the source is copied in (2026-12-06): it reads only manifests,
+# the lockfile and the store, so on a code-only commit this layer, and the
+# runtime image's node_modules layer copied from it, is reused rather than
+# rebuilt and re-uploaded.
 # The runtime stage used to run its own `pnpm install --prod` against the
 # package.json `medusa build` generates. That stage has no lockfile, so pnpm
 # re-resolved ~2.5k ranges against registry.npmjs.org on every build — which is
@@ -144,6 +166,23 @@ RUN set -eu; \
       done; \
     done
 
+# Now bring in the backend's source — and only the backend's. .dockerignore
+# trims node_modules/.medusa/etc. Everything below re-runs on every commit;
+# everything above should not.
+COPY apps/backend ./apps/backend
+
+# Use the production Medusa config for the build.
+RUN cp apps/backend/medusa-config.prod.ts apps/backend/medusa-config.ts
+
+
+# Root build proxies to `pnpm --filter @jyt/backend build`, which runs from
+# apps/backend and produces apps/backend/.medusa/server. The workflow-schema
+# scan (build:schemas) + tsc type-resolution (resolve:aliases) push Node past
+# its ~2GB default old-space heap on this project, so raise the limit to avoid
+# a `JavaScript heap out of memory` (SIGABRT, exit 134) build crash.
+ENV NODE_OPTIONS="--max-old-space-size=6144"
+RUN pnpm run build
+
 # `medusa build` copies apps/backend's dependencies verbatim into
 # .medusa/server/package.json, so the tree above is exactly what the compiled
 # server needs. That is an assumption about Medusa's build, not a guarantee —
@@ -207,9 +246,13 @@ WORKDIR /app
 # (needed for shamefully-hoist so Medusa's phantom deps resolve at runtime).
 # patches/ is intentionally excluded — the sole patch targets `medusa develop`
 # (dev-only) and is gitignored.
+# node_modules FIRST: it only changes when dependencies do, and a layer can be
+# reused only if every layer under it is unchanged. Copied after the compiled
+# server (until 2026-12-06), it was re-created and re-pushed on every commit.
+COPY --from=builder /prod-deps/node_modules ./.medusa/server/node_modules
+COPY --from=builder /app/.npmrc ./.npmrc
 COPY --from=builder /app/apps/backend/.medusa ./.medusa
 COPY --from=builder /app/apps/backend/workflow-schemas.json ./workflow-schemas.json
-COPY --from=builder /app/.npmrc ./.npmrc
 
 # Medusa compiles into .medusa/server with its own package.json, and expects its
 # deps in a node_modules beside it. That tree is built in the builder stage from
@@ -218,8 +261,6 @@ COPY --from=builder /app/.npmrc ./.npmrc
 # lockfile. @jytextiles/mikrohyperbee comes along inside it, injected by the
 # deploy rather than hand-vendored.
 WORKDIR /app/.medusa/server
-
-COPY --from=builder /prod-deps/node_modules ./node_modules
 
 # The generated package.json still declares mikrohyperbee as `workspace:*`,
 # which nothing in this image can resolve. Nothing installs here so it is inert,
