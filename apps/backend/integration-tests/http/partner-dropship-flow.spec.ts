@@ -12,9 +12,24 @@
  * ENABLE_CARRIER_FULFILLMENT=1 at boot, so this file sets it before the app
  * boots (each spec file boots its own app).
  */
-process.env.ENABLE_CARRIER_FULFILLMENT = "1"
-process.env.DELHIVERY_API_TOKEN = "test-delhivery-token"
-process.env.DELHIVERY_STUB = "1"
+// Tests run in one process (--runInBand): put these back after this file so
+// no later spec boots with a carrier provider it did not ask for.
+const FLOW_B_ENV = {
+  ENABLE_CARRIER_FULFILLMENT: "1",
+  DELHIVERY_API_TOKEN: "test-delhivery-token",
+  DELHIVERY_STUB: "1",
+} as const
+const savedEnv: Record<string, string | undefined> = {}
+for (const [k, v] of Object.entries(FLOW_B_ENV)) {
+  savedEnv[k] = process.env[k]
+  process.env[k] = v
+}
+afterAll(() => {
+  for (const [k, v] of Object.entries(savedEnv)) {
+    if (v === undefined) delete process.env[k]
+    else process.env[k] = v
+  }
+})
 
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
