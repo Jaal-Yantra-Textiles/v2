@@ -8,6 +8,7 @@ import {
   usePartnerPurchases,
   usePurchaseSuppliers,
 } from "../../../hooks/api/partner-purchases"
+import { DeliveryAddressForm } from "../common/delivery-address-form"
 import { formatMoney, purchaseStatusBadge } from "../common/purchase-format"
 
 /**
@@ -55,12 +56,13 @@ export const PurchaseList = () => {
               Order fabric and materials from weavers and suppliers on JYT, have them checked by us, and turn them into
               your own products. This is part of the Growth plan (₹2,000/month).
             </Text>
+            <Button size="small" variant="secondary" className="mt-3" asChild>
+              <Link to="/settings/plan?for=producer">See the Growth plan</Link>
+            </Button>
           </div>
         ) : !eligibilityPending && !has_warehouse ? (
-          <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">
-              Set up your warehouse first, so we know where to deliver your materials. Please contact JYT.
-            </Text>
+          <div className="max-w-[560px] px-6 py-4">
+            <DeliveryAddressForm />
           </div>
         ) : null}
 

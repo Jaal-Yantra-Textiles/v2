@@ -4043,6 +4043,15 @@ export default defineMiddlewares({
       ],
     },
     {
+      // #2732 — the material catalogue across suppliers (photos, price, seller).
+      matcher: "/partners/purchases/materials",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       matcher: "/partners/purchases/suppliers/:id/materials",
       method: "GET",
       middlewares: [

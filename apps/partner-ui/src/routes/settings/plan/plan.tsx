@@ -12,7 +12,7 @@ import { Fragment, useEffect, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 import { useSearchParams } from "react-router-dom"
 import { SingleColumnPage } from "../../../components/layout/pages"
-import { GeneralSectionSkeleton, Skeleton } from "../../../components/common/skeleton"
+import { Skeleton } from "../../../components/common/skeleton"
 import {
   usePartnerSubscription,
   useSubscribeToPlan,
@@ -55,11 +55,6 @@ function renderFeatureValueFactory(
   }
 }
 
-const planColor = (slug: string): "grey" | "blue" | "purple" => {
-  if (slug === "growth") return "blue"
-  if (slug === "enterprise") return "purple"
-  return "grey"
-}
 
 export const SettingsPlan = () => {
   const { t } = useTranslation()
@@ -72,6 +67,9 @@ export const SettingsPlan = () => {
   const prompt = usePrompt()
 
   const [searchParams, setSearchParams] = useSearchParams()
+  // Sent here from "Buy material" or the producer sign-up: point at the plan
+  // that unlocks buying materials and hiring makers.
+  const forProducer = searchParams.get("for") === "producer"
 
   const FEATURE_ROWS = useMemo(
     () => [
@@ -110,7 +108,7 @@ export const SettingsPlan = () => {
     [t]
   )
 
-  const renderFeatureValue = useMemo(() => renderFeatureValueFactory(t), [t])
+  const renderFeatureValue = useMemo(() => renderFeatureValueFactory((k: string) => t(k as any) as string), [t])
   const freeLabel = t("partner.plan.comparison.values.free")
   const fmt = (price: number, currency: string) => formatPrice(price, currency, freeLabel)
   const providerLabel =
@@ -304,16 +302,28 @@ export const SettingsPlan = () => {
             </Text>
           </div>
 
+          {forProducer && (
+            <div className="px-6 py-3 border-b border-ui-border-base bg-ui-bg-subtle">
+              <Text size="small">
+                To buy handwoven material and have makers make your designs, choose a plan marked{" "}
+                <span className="font-medium">Buy materials &amp; hire makers</span>.
+              </Text>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-0 divide-x divide-ui-border-base">
             {plans.map((plan) => {
               const isCurrentPlan = currentPlanId === plan.id
-              const features = (plan.features || {}) as Record<string, unknown>
+              const features = (plan.features || {}) as Record<string, any>
               const slug = (plan as any).slug || plan.name.toLowerCase()
+              const producerPlan = features.producer === true
 
               return (
                 <div
                   key={plan.id}
-                  className={`p-6 flex flex-col ${isCurrentPlan ? "bg-ui-bg-highlight" : ""}`}
+                  className={`p-6 flex flex-col ${isCurrentPlan ? "bg-ui-bg-highlight" : ""} ${
+                    forProducer && producerPlan && !isCurrentPlan ? "ring-2 ring-inset ring-ui-border-interactive" : ""
+                  }`}
                 >
                   {/* Plan header */}
                   <div className="mb-4">
@@ -324,9 +334,14 @@ export const SettingsPlan = () => {
                           {t("partner.plan.badges.current")}
                         </Badge>
                       )}
-                      {slug === "growth" && !isCurrentPlan && (
+                      {slug === "growth" && !isCurrentPlan && !forProducer && (
                         <Badge color="blue" size="2xsmall">
                           {t("partner.plan.badges.popular")}
+                        </Badge>
+                      )}
+                      {producerPlan && forProducer && (
+                        <Badge color="purple" size="2xsmall">
+                          Buy materials &amp; hire makers
                         </Badge>
                       )}
                     </div>
@@ -390,6 +405,9 @@ export const SettingsPlan = () => {
                       )}
                       {features.jyt_emails && (
                         <FeatureItem text={t("partner.plan.features.jytEmails")} included />
+                      )}
+                      {producerPlan && (
+                        <FeatureItem text="Buy handwoven material and hire makers through JYT" included />
                       )}
                       {features.live_shipping && (
                         <FeatureItem text={t("partner.plan.features.liveShipping")} included />
