@@ -31,6 +31,10 @@ import {
   resolveRunStockTarget,
   type RunStockTarget,
 } from "./lib/run-output-variants"
+import {
+  ESTIMATE_PARENT_ACTION_MESSAGE,
+  findEstimateMakerRun,
+} from "./lib/estimate-job-parent"
 
 export {
   pickPartnerLocation,
@@ -80,6 +84,19 @@ export const retrieveAndValidatePartnerRunStep = createStep(
       throw new MedusaError(
         MedusaError.Types.NOT_FOUND,
         `Production run ${input.production_run_id} not found`
+      )
+    }
+
+    // #2767 — a producer's estimate-job run follows the maker's run; nobody
+    // starts, finishes or completes it directly (the child cascades it).
+    const makerRun = await findEstimateMakerRun(
+      productionRunService as any,
+      (run as any).id
+    )
+    if (makerRun) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        ESTIMATE_PARENT_ACTION_MESSAGE
       )
     }
 

@@ -18,6 +18,7 @@ import { getReassignmentNotice } from "../../lib/reassignment-notice"
 import { formatPlannedOutput } from "../../lib/planned-sizes"
 import { GoodsTransferSection } from "./goods-transfer-section"
 import { RunNextAction } from "./run-next-action"
+import { EstimateJobTracking } from "./estimate-job-tracking"
 import type { RunActionKey } from "../../lib/run-phase"
 import { durationBetween, formatCost, getTargetDateStatus, runStatusColor } from "../../lib/run-formatting"
 import { ProgressStepper } from "./run-progress-stepper"
@@ -115,7 +116,10 @@ export const ProductionRunCard = ({
   // guards runs that predate that fix). The run's own status still gates
   // the individual transitions below.
   const assignmentCancelled = design?.partner_info?.partner_status === "cancelled"
-  const actionable = !isCancelled && !assignmentCancelled
+  // #2767 — a producer's run of an accepted maker estimate only mirrors the
+  // maker's run: the maker starts, finishes and completes; this one follows.
+  const estimateJob = (run as any)?.estimate_job ?? null
+  const actionable = !isCancelled && !assignmentCancelled && !estimateJob
   const canAccept = actionable && status === "sent_to_partner"
   const canStart = actionable && status === "in_progress" && !run.started_at
   const canFinish = actionable && status === "in_progress" && !!run.started_at && !run.finished_at
@@ -277,13 +281,17 @@ export const ProductionRunCard = ({
 
       {/* #2018 — the action first. Above the reassignment notice, the stepper
           and every section: this is what the partner came here to do. */}
-      <RunNextAction
-        run={run}
-        isSample={isSample}
-        actionable={actionable}
-        isPending={actionPending}
-        onAction={runAction}
-      />
+      {estimateJob ? (
+        <EstimateJobTracking job={estimateJob} />
+      ) : (
+        <RunNextAction
+          run={run}
+          isSample={isSample}
+          actionable={actionable}
+          isPending={actionPending}
+          onAction={runAction}
+        />
+      )}
 
       {/* #1228 — how this run reached the partner. Sits ABOVE the stepper: a
           re-sent run and a fresh one are otherwise identical on screen, and
@@ -298,7 +306,23 @@ export const ProductionRunCard = ({
       )}
 
       {/* Progress stepper */}
-      <ProgressStepper run={run} />
+      {/* #2767 — on a producer's estimate job the bar follows the MAKER's run:
+          the parent sits at in_progress from the maker's accept, which the
+          stepper would show as "Started" before the maker starts. */}
+      <ProgressStepper
+        run={
+          estimateJob
+            ? {
+                ...estimateJob.maker_run,
+                status: estimateJob.maker_run.started_at
+                  ? estimateJob.maker_run.status
+                  : estimateJob.maker_run.status === "in_progress"
+                    ? "accepted"
+                    : estimateJob.maker_run.status,
+              }
+            : run
+        }
+      />
 
       {/* Sample run emphasis — shown from accept onwards (not just after start) */}
       {isSample && !isCancelled && !isCompleted && run.accepted_at && (

@@ -109,6 +109,48 @@ import type ProductionRunService from "../../../../modules/production_runs/servi
 import { readRunAllocation } from "../../../../lib/production-run-allocation"
 import { partnerVisibleRunTasks } from "../../../../lib/partner-visible-run-tasks"
 import { workOrderIdForRun, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders"
+import { findEstimateMakerRun } from "../../../../workflows/production-runs/lib/estimate-job-parent"
+import { readEstimateJob } from "../../../admin/estimate-jobs/lib/read-estimate-jobs"
+
+/**
+ * #2767 — on the PRODUCER's run of an accepted maker estimate, what the
+ * producer follows instead of driving the run: who makes it, the maker's
+ * step, and the bill. Never the maker's payout or the check audit trail.
+ */
+async function producerEstimateJob(scope: any, service: ProductionRunService, runId: string) {
+  const makerRun = await findEstimateMakerRun(service as any, runId)
+  if (!makerRun) return null
+  const jobId = (makerRun.metadata as any)?.purchase_bill_job_id
+  const job = jobId ? await readEstimateJob(scope, jobId).catch(() => null) : null
+  return {
+    state: job?.state ?? null,
+    maker: { id: makerRun.partner_id ?? null, name: job?.maker?.name ?? null },
+    maker_run: {
+      id: makerRun.id,
+      status: makerRun.status,
+      accepted_at: makerRun.accepted_at ?? null,
+      started_at: makerRun.started_at ?? null,
+      finished_at: makerRun.finished_at ?? null,
+      completed_at: makerRun.completed_at ?? null,
+    },
+    amount: job?.amount ?? Number(makerRun.partner_cost_estimate ?? 0),
+    currency_code: makerRun.cost_currency ?? null,
+    quality_check_task_id: job?.quality_check_task_id ?? null,
+    reworks_used: job?.reworks_used ?? 0,
+    reworks_allowed: job?.reworks_allowed ?? null,
+    bill: job?.bill
+      ? {
+          id: job.bill.id,
+          total: job.bill.total,
+          paid: job.bill.paid,
+          due_now: job.bill.due_now,
+          balance_on_hold: job.bill.balance_on_hold,
+          refund_due: job.bill.refund_due,
+          pay_url: job.bill.open_link?.url ?? null,
+        }
+      : null,
+  }
+}
 
 export async function GET(
   req: AuthenticatedMedusaRequest & { params: { id: string } },
@@ -203,11 +245,16 @@ export async function GET(
   // copies of the list drop them, or the partner sees every step twice.
   const tasks = partnerVisibleRunTasks((node as any)?.tasks, (node as any)?.status)
 
+  const estimateJob = isOriginator
+    ? await producerEstimateJob(req.scope, productionRunService, id)
+    : null
+
   const runWithMaterials = {
     ...(node as any),
     tasks,
     materials: allocation,
     materials_constrained: allocation.length > 0,
+    estimate_job: estimateJob,
   }
 
   return res.status(200).json({
@@ -216,5 +263,6 @@ export async function GET(
     unified_order_id: unifiedOrderId,
     materials: allocation,
     materials_constrained: allocation.length > 0,
+    estimate_job: estimateJob,
   })
 }
