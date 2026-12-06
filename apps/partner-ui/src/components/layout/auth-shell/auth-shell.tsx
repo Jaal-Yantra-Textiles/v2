@@ -21,6 +21,12 @@ type AuthShellProps = {
   footer?: ReactNode
   /** Below the card, outside it (e.g. the language picker). */
   below?: ReactNode
+  /**
+   * Replaces the default left column (e.g. the producer / maker pricing panel
+   * on /register?for=…). Unlike the default it also shows on a phone, under
+   * the card, because it carries what the visitor is signing up for.
+   */
+  aside?: ReactNode
 }
 
 const POINTS = [
@@ -41,11 +47,14 @@ const POINTS = [
   },
 ]
 
-export const AuthShell = ({ logo, title, subtitle, children, footer, below }: AuthShellProps) => {
+export const AuthShell = ({ logo, title, subtitle, children, footer, below, aside }: AuthShellProps) => {
   return (
     <div className="bg-ui-bg-subtle flex min-h-dvh w-full flex-col">
       <div className="flex flex-1 items-center justify-center px-4 py-10">
-        <div className="grid w-full max-w-[920px] grid-cols-1 items-center gap-x-16 lg:grid-cols-2">
+        <div className="grid w-full max-w-[920px] grid-cols-1 items-center gap-x-16 gap-y-10 lg:grid-cols-2">
+          {aside ? (
+            <aside className="order-2 flex flex-col gap-y-8 lg:order-1">{aside}</aside>
+          ) : (
           <aside className="hidden flex-col gap-y-8 lg:flex">
             <Heading level="h2" className="text-ui-fg-base max-w-[340px]">
               JYT helps makers sell, produce and get paid, all in one place
@@ -73,8 +82,9 @@ export const AuthShell = ({ logo, title, subtitle, children, footer, below }: Au
               <div className="h-px flex-1 border-b border-dotted" />
             </div>
           </aside>
+          )}
 
-          <div className="mx-auto flex w-full max-w-[400px] flex-col gap-y-4">
+          <div className="order-1 mx-auto flex w-full max-w-[400px] flex-col gap-y-4 lg:order-2">
             <div className="bg-ui-bg-base shadow-elevation-card-rest flex flex-col overflow-hidden rounded-xl">
               <div className="flex flex-col items-center px-8 pb-8 pt-10">
                 {logo}

@@ -9,6 +9,15 @@ export const partnerSchema = z.object({
     // are stripped, so a partner sending them is silently ignored.
     workspace_type: z.enum(['seller', 'manufacturer', 'individual', 'designer']).optional(),
     whatsapp_number: z.string().optional(),
+    // Where the sign-up came from (e.g. jaalyantra.com "Have it made" →
+    // ?for=producer|maker). A RECORD for us to follow up on — stored under
+    // partner.metadata.signup and never read to decide anything.
+    signup: z.object({
+        intent: z.enum(['producer', 'maker']),
+        about: z.string().max(1000).optional(),
+        contact_phone: z.string().max(32).optional(),
+        source: z.string().max(200).optional(),
+    }).strict().optional(),
     admin: z.object({
         email: z.string(),
         first_name: z.string().optional(),

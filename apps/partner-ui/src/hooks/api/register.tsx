@@ -15,6 +15,13 @@ export type RegisterPartnerPayload = {
   last_name: string
   email: string
   password: string
+  /** Set when the visitor came from a jaalyantra.com page (?for=producer|maker). */
+  signup?: {
+    intent: "producer" | "maker"
+    about?: string
+    contact_phone?: string
+    source?: string
+  }
 }
 
 export type RegisterPartnerResponse = {
@@ -30,8 +37,15 @@ export const useRegisterPartner = (
 ) => {
   return useMutation({
     mutationFn: async (payload) => {
-      const { company_name, handle, first_name, last_name, email, password } =
-        payload
+      const {
+        company_name,
+        handle,
+        first_name,
+        last_name,
+        email,
+        password,
+        signup,
+      } = payload
 
       await sdk.client.fetch<void>("/auth/partner/emailpass/register", {
         method: "POST",
@@ -61,6 +75,7 @@ export const useRegisterPartner = (
       const createPartnerPayload = {
         name: company_name,
         handle,
+        ...(signup ? { signup } : {}),
         admin: {
           email,
           first_name,
