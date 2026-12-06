@@ -4,11 +4,13 @@ import { Button, Text, Textarea } from "@medusajs/ui"
 import { useState, useTransition } from "react"
 
 import { decideOrderApproval } from "@lib/data/approvals"
-import type { OrderApprovalView } from "@lib/data/approvals"
+import type { ApprovalAnswer, OrderApprovalView } from "@lib/data/approvals"
 
 /**
- * Approve or reject, once (#2463). After an answer the page shows what was
- * decided — and, on an approval that raised the balance, the pay link.
+ * Approve, reject, or keep what's made and cancel the rest — once (#2463,
+ * #149). After an answer the page shows what was decided — and, on an
+ * approval that raised the balance, the pay link. Cancelling the rest is a
+ * request: we confirm it and nothing more is charged until we do.
  */
 const ApprovalPanel = ({
   token,
@@ -18,12 +20,14 @@ const ApprovalPanel = ({
   initial: OrderApprovalView
 }) => {
   const [approval, setApproval] = useState(initial)
-  const [rejecting, setRejecting] = useState(false)
+  // Which written answer is open: feedback on what isn't right, or a request
+  // to cancel the pieces not yet made.
+  const [writing, setWriting] = useState<null | "rejected" | "cancel_requested">(null)
   const [reason, setReason] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
-  const submit = (decision: "approved" | "rejected") =>
+  const submit = (decision: ApprovalAnswer) =>
     startTransition(async () => {
       setError(null)
       const res = await decideOrderApproval(token, decision, reason)
@@ -72,6 +76,21 @@ const ApprovalPanel = ({
     )
   }
 
+  if (approval.status === "cancel_requested") {
+    return (
+      <div className="rounded-lg border border-ui-border-base p-6" data-testid="approval-cancel-requested">
+        <Text className="txt-large-plus">We've got your request to cancel the rest.</Text>
+        {approval.decision_reason && (
+          <Text className="txt-medium text-ui-fg-subtle mt-2">"{approval.decision_reason}"</Text>
+        )}
+        <Text className="txt-medium text-ui-fg-subtle mt-2">
+          You keep what's already been made. We'll confirm with you before anything else
+          happens, and you won't be asked to pay for pieces we don't make.
+        </Text>
+      </div>
+    )
+  }
+
   if (!approval.answerable) {
     return (
       <div className="rounded-lg border border-ui-border-base p-6" data-testid="approval-unavailable">
@@ -85,8 +104,8 @@ const ApprovalPanel = ({
   return (
     <div className="rounded-lg border border-ui-border-base p-6" data-testid="approval-panel">
       <Text className="txt-large-plus">Is everything right?</Text>
-      {!rejecting ? (
-        <div className="flex flex-col small:flex-row gap-3 mt-4">
+      {!writing ? (
+        <div className="flex flex-col small:flex-row small:flex-wrap gap-3 mt-4">
           <Button
             size="large"
             isLoading={pending}
@@ -99,16 +118,27 @@ const ApprovalPanel = ({
             size="large"
             variant="secondary"
             disabled={pending}
-            onClick={() => setRejecting(true)}
+            onClick={() => setWriting("rejected")}
             data-testid="approval-start-reject"
           >
             Something isn't right
+          </Button>
+          <Button
+            size="large"
+            variant="transparent"
+            disabled={pending}
+            onClick={() => setWriting("cancel_requested")}
+            data-testid="approval-start-cancel-rest"
+          >
+            Keep what's made, cancel the rest
           </Button>
         </div>
       ) : (
         <div className="mt-4 flex flex-col gap-3">
           <Text className="txt-medium text-ui-fg-subtle">
-            Tell us what isn't right, so we can fix it.
+            {writing === "rejected"
+              ? "Tell us what isn't right, so we can fix it."
+              : "You keep what's already been made and we stop work on the rest. Tell us why, if you like. We'll confirm with you before anything changes."}
           </Text>
           <Textarea
             value={reason}
@@ -121,17 +151,17 @@ const ApprovalPanel = ({
               size="large"
               variant="danger"
               isLoading={pending}
-              disabled={!reason.trim()}
-              onClick={() => submit("rejected")}
-              data-testid="approval-reject"
+              disabled={writing === "rejected" && !reason.trim()}
+              onClick={() => submit(writing)}
+              data-testid={writing === "rejected" ? "approval-reject" : "approval-cancel-rest"}
             >
-              Send feedback
+              {writing === "rejected" ? "Send feedback" : "Ask to cancel the rest"}
             </Button>
             <Button
               size="large"
               variant="transparent"
               disabled={pending}
-              onClick={() => setRejecting(false)}
+              onClick={() => setWriting(null)}
             >
               Back
             </Button>

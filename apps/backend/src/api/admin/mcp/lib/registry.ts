@@ -9475,6 +9475,41 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_order_balance"],
   },
   {
+    name: "cancel_order_remaining",
+    description:
+      "The buyer keeps what was already made and the REST of a deposit order is cancelled: stop the remaining balance so nothing asks them for it again (the payment schedule's balance becomes 'waived'). Sensitive: requires confirm:true. " +
+      "🔑 Run with preview:true FIRST: it shows the balance that would be stopped, what stays paid, and warnings, and writes nothing. " +
+      "Usually follows a buyer pressing 'Cancel the rest' on their approval page (list_order_approvals shows status cancel_requested). " +
+      "Does NOT change the order's total: if the order still shows money outstanding, edit the order to remove the cancelled pieces (create_order_edit). " +
+      "Refuses when the balance is paid (that is a refund), already raised with a live pay link, already stopped, or the deposit is unpaid (cancel the order instead).",
+    method: "POST",
+    path: "/admin/orders/:id/cancel-remaining",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    // The route refuses a real run without confirm:true, so the rail's confirm
+    // is forwarded rather than consumed.
+    bodyParams: ["reason", "preview", "confirm"],
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        reason: STR("Why the rest is cancelled — ideally the buyer's own words. Required."),
+        preview: {
+          type: "boolean",
+          description: "Show what would be stopped without writing. Do this first.",
+        },
+        confirm: {
+          type: "boolean",
+          description: "Must be true to stop the balance: it gives up money the order was priced at. Forwarded to the route.",
+        },
+      },
+      ["id", "reason"]
+    ),
+    sideEffects:
+      "Marks the order's payment schedule balance 'waived' and records who, when and why on it. Sends nothing.",
+    nextSteps: ["get_order_balance", "create_order_edit"],
+  },
+  {
     name: "send_order_invoice",
     description:
       "Email the buyer an itemised invoice for an order: every line at the price on the order (a zero-priced replacement shows as 'No charge'), shipping, total, what is paid, and the balance with its pay link. Sensitive: requires confirm:true. " +

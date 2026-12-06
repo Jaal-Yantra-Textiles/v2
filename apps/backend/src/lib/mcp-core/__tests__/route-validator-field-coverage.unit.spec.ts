@@ -109,6 +109,11 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   /** Same shape as the invoice route: `preview` + `confirm` read off the body. */
   "admin:send_order_payment_link",
   /**
+   * #149 — `orders/[id]/cancel-remaining/route.ts` reads `reason`, `preview`
+   * and `confirm` off the body; `planCancelRemaining` refuses an empty reason.
+   */
+  "admin:cancel_order_remaining",
+  /**
    * #1970 PR10 — the three design-order mutations validate INSIDE the handler,
    * so `middlewares.ts` binds nothing for this file to match against. Read, not
    * inferred:
