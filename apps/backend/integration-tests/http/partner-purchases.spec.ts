@@ -250,6 +250,77 @@ setupSharedTestSuite(() => {
       expect(denied.status).toBe(400)
     })
 
+    it("the material catalogue shows photos, the listed price and who sells it, across suppliers", async () => {
+      const { producer, supplier, silk } = await setup()
+      await subscribe(producer.id, true)
+
+      // A second supplier in a named town, selling a photographed, priced cotton.
+      const weaver = await makePartner("weaver")
+      const partners: any = getContainer().resolve(PARTNER_MODULE)
+      await partners.updatePartners({ id: weaver.id, status: "active" })
+      const weaverWh = (
+        await post(
+          "/admin/stock-locations",
+          { name: `Weaver WH ${unique}`, address: { address_1: "1 Loom Lane", city: "Bhuj", province: "GJ", country_code: "in" } },
+          adminHeaders
+        )
+      ).data.stock_location.id as string
+      await linkWarehouse(weaver.id, weaverWh)
+      const kala = await makeItem("Kala Cotton")
+      await stockItemAt(kala, weaverWh, 40)
+      await post(
+        `/admin/inventory-items/${kala}/rawmaterials`,
+        {
+          rawMaterialData: {
+            name: "Kala Cotton",
+            composition: "100% Kala cotton",
+            unit_of_measure: "Meter",
+            unit_cost: 300,
+            cost_currency: "INR",
+            color: "Rust",
+            width: "50",
+            minimum_order_quantity: 3,
+            lead_time_days: 10,
+            media: { files: ["https://cdn.jyt.test/kala-1.jpg", "https://cdn.jyt.test/kala-2.jpg"] },
+            status: "Active",
+          },
+        },
+        adminHeaders
+      )
+
+      const res = await api.get("/partners/purchases/materials", producer.headers)
+      const rows = res.data.materials as any[]
+      expect(res.data.count).toBe(rows.length)
+
+      const cotton = rows.find((r) => r.id === kala && r.supplier.id === weaver.id)
+      expect(cotton).toMatchObject({
+        title: "Kala Cotton",
+        photos: ["https://cdn.jyt.test/kala-1.jpg", "https://cdn.jyt.test/kala-2.jpg"],
+        unit: "Meter",
+        unit_price: 300,
+        currency_code: "inr",
+        composition: "100% Kala cotton",
+        width: "50",
+        minimum_order_quantity: 3,
+        lead_time_days: 10,
+        supplier: { id: weaver.id, name: `Purchase weaver ${unique}`, place: "Bhuj, GJ" },
+      })
+      // Stock counts stay the supplier's business.
+      expect(cotton.stocked_quantity).toBeUndefined()
+
+      // An unpriced, unphotographed material still shows, after the ones a buyer can judge.
+      const plain = rows.find((r) => r.id === silk && r.supplier.id === supplier.id)
+      expect(plain).toMatchObject({ photos: [], unit_price: null })
+      expect(rows.indexOf(cotton)).toBeLessThan(rows.indexOf(plain))
+
+      // Never offers the producer's own stock.
+      expect(rows.some((r) => r.supplier.id === producer.id)).toBe(false)
+
+      await subscribe(producer.id, false)
+      const denied = await api.get("/partners/purchases/materials", producer.headers).catch((e: any) => e.response)
+      expect(denied.status).toBe(400)
+    })
+
     it("another partner cannot read a producer's purchase", async () => {
       const { producer, supplier, silk } = await setup()
       await subscribe(producer.id, true)

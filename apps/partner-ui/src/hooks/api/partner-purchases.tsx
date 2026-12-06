@@ -80,6 +80,73 @@ export type SupplierMaterial = {
   color: string | null
 }
 
+/** One row of the material catalogue: a material and the supplier who sells it. */
+export type CatalogMaterial = {
+  id: string
+  title: string
+  sku: string | null
+  thumbnail: string | null
+  photos: string[]
+  /** Raw-material unit: Meter, Yard, Kilogram, Gram, Piece, Roll, Other. */
+  unit: string | null
+  color: string | null
+  composition: string | null
+  width: string | null
+  /** The material's listed price per unit; null when none is listed. */
+  unit_price: number | null
+  currency_code: string | null
+  minimum_order_quantity: number | null
+  lead_time_days: number | null
+  supplier: { id: string; name: string; logo: string | null; place: string | null }
+}
+
+export const usePurchaseCatalog = (
+  options?: QOpts<{ materials: CatalogMaterial[]; count: number }>
+) => {
+  const { data, ...rest } = useQuery({
+    queryKey: purchaseSuppliersQueryKeys.list({ catalog: true }),
+    queryFn: async () =>
+      sdk.client.fetch<{ materials: CatalogMaterial[]; count: number }>(
+        `/partners/purchases/materials`,
+        { method: "GET" }
+      ),
+    ...options,
+  })
+  return { ...rest, materials: data?.materials ?? [] }
+}
+
+/** A delivery address that needs no store (`POST /partners/warehouses`, #2061). */
+export type CreateWarehousePayload = {
+  name: string
+  address: {
+    address_1: string
+    address_2?: string | null
+    city?: string | null
+    province?: string | null
+    postal_code?: string | null
+    country_code: string
+    phone?: string | null
+    company?: string | null
+  }
+}
+
+export const useCreatePartnerWarehouse = (
+  options?: UseMutationOptions<{ warehouse: { id: string } }, FetchError, CreateWarehousePayload>
+) =>
+  useMutation({
+    mutationFn: async (payload) =>
+      sdk.client.fetch<{ warehouse: { id: string } }>(`/partners/warehouses`, {
+        method: "POST",
+        body: payload,
+      }),
+    onSuccess: (data, variables, onMutateResult, context) => {
+      // `has_warehouse` comes back with the supplier list.
+      queryClient.invalidateQueries({ queryKey: purchaseSuppliersQueryKeys.all })
+      options?.onSuccess?.(data, variables, onMutateResult, context)
+    },
+    ...options,
+  })
+
 export type CreatePurchasePayload = {
   supplier_partner_id: string
   order_lines: { inventory_item_id: string; quantity: number; price: number }[]
