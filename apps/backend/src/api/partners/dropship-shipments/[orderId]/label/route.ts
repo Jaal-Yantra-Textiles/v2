@@ -1,6 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { ensureDropshipManualOption } from "../../../../../lib/dropship"
 import { loadSupplierShipments } from "../../../../../lib/dropship-supplier"
 import {
   isSupportedCarrier,
@@ -67,6 +68,9 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
   const dimensionsCm = length && width && height ? { length, width, height } : undefined
 
   const locationId = shipment.ship_from.location_id
+  // Points made before #2732 Flow B have no manual option on the drop-ship
+  // profile, and the fulfilment below needs one. Idempotent.
+  await ensureDropshipManualOption(req.scope, locationId)
   const fulfillmentId = await ensureOrderFulfillment(req.scope, shipment.order_id, { locationId })
 
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
