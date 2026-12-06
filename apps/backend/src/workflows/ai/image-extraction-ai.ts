@@ -23,8 +23,11 @@ import { z } from "zod";
 
 import { readModelJson } from "../../lib/ai/model-json";
 import { createImageExtractionAgent } from "../../mastra/agents";
+import { openrouterModel } from "../../mastra/providers/dynamic-text-model";
+import { getFreeVisionModels, getVisionModelId } from "../../mastra/providers/openrouter";
 import { logAiUsage, resolveRoleVisionModel } from "../../mastra/services/ai-platforms";
 import { parseStepInput } from "./lib/parse-step-input";
+import { tryModels } from "./lib/try-models";
 
 /** Prefix the caller uses to tell a validation failure from a provider failure. */
 export const IMAGE_EXTRACTION_VALIDATION_FAILED = "Image extraction validation failed";
@@ -163,8 +166,13 @@ export const extractImageItemsStep = createStep(
     let ok = false
     let response: any
     try {
-      agent ??= await createImageExtractionAgent()
-      response = await agent.generate(
+      if (!agent) {
+        // Name the free model up front, so the fallbacks below skip it.
+        modelId = await getVisionModelId()
+        agent = await createImageExtractionAgent(openrouterModel(modelId))
+      }
+      const firstAgent = agent
+      const ask = (a: any) => a.generate(
         [
           {
             role: "user",
@@ -189,6 +197,30 @@ export const extractImageItemsStep = createStep(
           resourceId: stableResourceId,
         } as any
       )
+      /**
+       * A free vision model is often rate-limited upstream (429 from
+       * particle-ai/particle-1:free, 3 runs out of 3 on 2026-12-06). Before
+       * failing, try two OTHER free vision models.
+       */
+      const fallbackIds = (await getFreeVisionModels().catch(() => []))
+        .map((m) => m.id)
+        .filter((id) => id !== modelId)
+        .slice(0, 2)
+      const won = await tryModels(
+        ["(configured)", ...fallbackIds],
+        async (id) =>
+          id === "(configured)"
+            ? await ask(firstAgent)
+            : await ask(await createImageExtractionAgent(openrouterModel(id))),
+        "image-extraction"
+      )
+      response = won.value
+      if (won.modelId !== "(configured)") {
+        source = "free"
+        providerType = "openrouter"
+        modelId = won.modelId
+        platformId = undefined
+      }
       ok = true
     } finally {
       logAiUsage(logger, {
