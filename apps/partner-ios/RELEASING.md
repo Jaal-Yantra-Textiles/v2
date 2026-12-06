@@ -34,9 +34,8 @@ export ASC_KEY_PATH=/absolute/path/to/AuthKey_XXXXXXXXXX.p8
 ./scripts/release-testflight.sh
 ```
 
-The script archives with automatic signing (creating the Apple Distribution
-certificate and provisioning profile via the API key), exports an App Store
-`.ipa`, and uploads it to App Store Connect.
+The script archives, exports an App Store `.ipa`, validates it, and uploads it
+to App Store Connect.
 
 Useful options:
 
@@ -46,7 +45,24 @@ SKIP_UPLOAD=1 ./scripts/release-testflight.sh
 
 # Override version/build for this run
 VERSION=0.4.0 BUILD_NUMBER=5 ./scripts/release-testflight.sh
+
+# Manual distribution signing (needed when the team has no registered device,
+# so automatic signing cannot create a development profile)
+SIGNING_STYLE=manual \
+PROVISIONING_PROFILE="JYT Partner App Store" \
+SIGNING_CERTIFICATE="Apple Distribution" \
+KEYCHAIN_PATH=/path/to/build.keychain-db \
+./scripts/release-testflight.sh
 ```
+
+### Manual signing setup (first release / no registered devices)
+
+Automatic signing requires a registered device to mint a development profile.
+For a team with no devices, create an Apple Distribution certificate and an
+`IOS_APP_STORE` provisioning profile once via the App Store Connect API (or the
+developer portal), install the identity into a keychain, and pass
+`SIGNING_STYLE=manual` as above. The generated cert/profile are reusable for
+subsequent uploads.
 
 Version and build number live in `JYTPartner.xcodeproj` (`MARKETING_VERSION`,
 `CURRENT_PROJECT_VERSION`). App Store Connect rejects duplicate build numbers,
