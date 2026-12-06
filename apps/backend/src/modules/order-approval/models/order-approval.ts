@@ -15,7 +15,9 @@ const OrderApproval = model.define("order_approval", {
   // sha256(raw token). The raw token only ever exists in the emailed link.
   token_hash: model.text().unique(),
   status: model
-    .enum(["pending", "approved", "rejected", "superseded"])
+    // cancel_requested: the buyer keeps what's made and asks us to cancel the
+    // rest. A request only — the balance stops when an admin confirms it.
+    .enum(["pending", "approved", "rejected", "superseded", "cancel_requested"])
     .default("pending"),
   // The photos as they were when the request was sent — [{ url, filename? }].
   // A snapshot, so what the customer approved stays on record even if the

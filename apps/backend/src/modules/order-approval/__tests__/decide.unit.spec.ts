@@ -32,8 +32,18 @@ describe("decideApproval — answerable once, a reason to reject", () => {
     })
   })
 
+  // #149 — "keep what's made, cancel the rest" is its own answer, no reason needed.
+  it("records a cancel-the-rest request, reason optional", () => {
+    expect(
+      decideApproval({ approval: pending, decision: "cancel_requested", reason: "", now })
+    ).toEqual({ ok: true, decision: "cancel_requested", reason: null })
+    expect(
+      decideApproval({ approval: pending, decision: "cancel_requested", reason: " fabric ", now })
+    ).toEqual({ ok: true, decision: "cancel_requested", reason: "fabric" })
+  })
+
   // A second answer must not flip an approval we already raised a balance on.
-  it.each(["approved", "rejected"])("refuses a request already %s", (status) => {
+  it.each(["approved", "rejected", "cancel_requested"])("refuses a request already %s", (status) => {
     expect(
       decideApproval({ approval: { status }, decision: "rejected", reason: "x", now })
     ).toMatchObject({ ok: false, refusal: "already_decided" })
