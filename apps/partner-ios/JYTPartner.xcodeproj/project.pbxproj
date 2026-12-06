@@ -333,7 +333,7 @@
 				INFOPLIST_FILE = JYTPartner/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 1.0.0;
 				PARTNER_BACKEND_URL = "http://localhost:9000";
 				PRODUCT_BUNDLE_IDENTIFIER = com.jyt.partner;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -356,7 +356,7 @@
 				INFOPLIST_FILE = JYTPartner/Info.plist;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks");
-				MARKETING_VERSION = 0.3.0;
+				MARKETING_VERSION = 1.0.0;
 				PARTNER_BACKEND_URL = "https://v3.jaalyantra.com";
 				PRODUCT_BUNDLE_IDENTIFIER = com.jyt.partner;
 				PRODUCT_NAME = "$(TARGET_NAME)";
