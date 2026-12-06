@@ -757,6 +757,77 @@ setupSharedTestSuite(() => {
     expect((await submissions.retrievePaymentSubmission(draft.id)).status).toBe("Approved")
   })
 
+  it("#2767: the producer's job only follows the maker — no start/finish/complete on it, tracking instead", async () => {
+    const container = getContainer()
+    await ensureHouseStoreRegion(container)
+
+    const producer = await login("producer-track")
+    await makeProducer(producer.id)
+    const maker = await login("maker-track")
+    await rate(maker.id, { price_low: 500, setup_fee: 0 })
+    const designId = await design(producer, "Tracked quilt")
+
+    const created = await api.post(
+      `/partners/designs/${designId}/estimate-requests`,
+      { maker_ids: [maker.id], facets: FACETS },
+      producer.headers
+    )
+    const request = created.data.estimate_request
+    await api.post(`/partners/inquiries/${request.id}/submit`, { verdict: "can_make", unit_price: 500 }, maker.headers)
+    const took = await api.post(
+      `/partners/designs/${designId}/estimate-requests/${request.id}/accept`,
+      { response_id: request.estimates[0].response_id },
+      producer.headers
+    )
+    const billId = took.data.bill.id as string
+    await webhook(await pendingPaymentId(billId), payuPaid)
+
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const runs: any = container.resolve("production_runs")
+    const [job] = await bills.listPurchaseBillJobs({ bill_id: billId })
+    const makerRun = await runs.retrieveProductionRun(job.production_run_id)
+    const parentId = makerRun.parent_run_id as string
+
+    await api.post(`/partners/production-runs/${makerRun.id}/accept`, {}, maker.headers)
+    expect((await runs.retrieveProductionRun(parentId)).status).toBe("in_progress")
+
+    // The producer sees who makes it, the maker's step and the bill.
+    const detail = await api.get(`/partners/production-runs/${parentId}`, producer.headers)
+    expect(detail.data.estimate_job).toMatchObject({
+      maker: { id: maker.id },
+      maker_run: { id: makerRun.id, status: "in_progress" },
+      bill: { id: billId, balance_on_hold: true },
+    })
+    expect(detail.data.estimate_job.maker.name).toBeTruthy()
+    expect(detail.data.estimate_job.bill.paid).toBeGreaterThan(0)
+    expect(detail.data.production_run.estimate_job).toBeTruthy()
+    // Not the maker's payout or the check trail.
+    expect(detail.data.estimate_job.payouts).toBeUndefined()
+    expect(detail.data.estimate_job.checks).toBeUndefined()
+
+    // The maker's own run carries no estimate_job (it isn't a parent).
+    const makerView = await api.get(`/partners/production-runs/${makerRun.id}`, maker.headers)
+    expect(makerView.data.estimate_job).toBeNull()
+
+    // Start / finish / complete on the producer's run are refused.
+    for (const action of ["start", "finish", "complete"]) {
+      const r = await api
+        .post(`/partners/production-runs/${parentId}/${action}`, action === "complete" ? { produced_quantity: 12 } : {}, producer.headers)
+        .catch((e) => e.response)
+      expect(r.status).toBe(400)
+      expect(r.data.message).toMatch(/being made by the maker/)
+    }
+    const parent = await runs.retrieveProductionRun(parentId)
+    expect(parent.started_at).toBeNull()
+
+    // The maker's work still drives it: their completion completes the parent.
+    await api.post(`/partners/production-runs/${makerRun.id}/start`, {}, maker.headers)
+    await api.post(`/partners/production-runs/${makerRun.id}/finish`, {}, maker.headers)
+    const done = await api.post(`/partners/production-runs/${makerRun.id}/complete`, { produced_quantity: 12 }, maker.headers)
+    expect(done.data.production_run.status).toBe("completed")
+    expect((await runs.retrieveProductionRun(parentId)).status).toBe("completed")
+  })
+
   it("two accepts at once on one request make exactly one bill", async () => {
     const producer = await login("producer-race")
     await makeProducer(producer.id)
