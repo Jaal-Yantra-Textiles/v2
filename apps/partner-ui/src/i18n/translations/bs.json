@@ -3189,6 +3189,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Trgovina",
+      "capabilities": "Mogućnosti i cijene",
       "regions": "Regije",
       "locationsShipping": "Lokacije i dostava",
       "salesChannels": "Prodajni kanali",
@@ -4131,7 +4132,7 @@
         "inHouse": "Interno (vi pravite)",
         "outsourced": "Vanjski saradnik (predajte podpartneru)",
         "executionHint": "Interno zadržava posao kod vas; vanjski saradnik bilježi dobavljača radi praćenja troškova.",
-        "subPartnerId": "ID podpartnera",
+        "subPartnerId": "Ko će to izraditi",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Partner kojem predajete ovu proizvodnju.",
         "createOrder": "Kreiraj nalog dizajna",

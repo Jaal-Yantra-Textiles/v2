@@ -22,13 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Inventory2
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -191,7 +189,7 @@ internal fun InventoryOrderFilters(
     statusFilter: InventoryOrderStatus?,
     onStatusChange: (InventoryOrderStatus?) -> Unit,
 ) {
-    OutlinedTextField(
+    JytTextField(
         value = search,
         onValueChange = onSearchChange,
         placeholder = { Text("Search orders…") },
@@ -226,9 +224,8 @@ internal fun InventoryOrderFilters(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun InventoryOrderRow(order: PartnerInventoryOrder, onClick: () -> Unit) {
-    Card(
+    JytCard(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp),
@@ -250,7 +247,7 @@ internal fun InventoryOrderRow(order: PartnerInventoryOrder, onClick: () -> Unit
             }
             // Weighted columns bound each stat's width, so a big quantity or
             // amount ellipsizes instead of pushing "Created" off the card.
-            Row {
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 order.quantity?.let {
                     StatPair(
                         "Goods",
@@ -329,12 +326,14 @@ private fun StatusFilterChip(label: String, selected: Boolean, onClick: () -> Un
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(label, fontSize = 12.sp) },
+        label = { Text(label) },
+        // The same chip as the Orders filters: white with a hairline, the
+        // chosen one on Medusa's neutral tag fill.
         colors = FilterChipDefaults.filterChipColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-            selectedLabelColor = MaterialTheme.colorScheme.surface,
+            containerColor = com.jyt.partner.ui.theme.JytTheme.colors.bgBase,
+            labelColor = com.jyt.partner.ui.theme.JytTheme.colors.fgSubtle,
+            selectedContainerColor = com.jyt.partner.ui.theme.JytTheme.colors.tagNeutral.bg,
+            selectedLabelColor = com.jyt.partner.ui.theme.JytTheme.colors.fgBase,
         ),
     )
 }

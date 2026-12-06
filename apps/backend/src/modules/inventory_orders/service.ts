@@ -10,6 +10,12 @@ import OrderLine from "./models/orderline";
 import InventoryOrderActivity from "./models/inventory-order-activity";
 import OrderCharge from "./models/order-charge";
 import OrderChange from "./models/order-change";
+import PurchaseBill from "./models/purchase-bill";
+import PurchaseBillPayment from "./models/purchase-bill-payment";
+import QualityCheck from "./models/quality-check";
+import PurchaseBillAdjustment from "./models/purchase-bill-adjustment";
+import PurchaseBillJob from "./models/purchase-bill-job";
+import PurchaseBillJobCheck from "./models/purchase-bill-job-check";
 import type { InventoryOrderInputStatus } from "./constants";
 
 import { InferTypeOf, Context } from "@medusajs/framework/types"
@@ -57,6 +63,12 @@ class InventoryOrderService extends MedusaService({
   InventoryOrderActivity,
   OrderCharge,
   OrderChange,
+  PurchaseBill,
+  PurchaseBillPayment,
+  QualityCheck,
+  PurchaseBillAdjustment,
+  PurchaseBillJob,
+  PurchaseBillJobCheck,
 }) {
   constructor() {
     super(...arguments)

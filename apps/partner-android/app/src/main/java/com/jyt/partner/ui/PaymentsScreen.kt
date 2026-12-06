@@ -10,25 +10,22 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -122,7 +119,7 @@ fun PaymentsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text("Payments") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -133,9 +130,9 @@ fun PaymentsScreen(
         },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
-                Button(
+                JytPrimaryButton(
                     onClick = { onRequestPayment(null) },
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.navigationBarsPadding().fillMaxWidth().padding(16.dp),
                 ) { Text("Request payment") }
             }
         },
@@ -285,7 +282,7 @@ private const val TRIM = 5
 @Composable
 private fun ShowAll(size: Int, expanded: Boolean, onToggle: () -> Unit) {
     if (size <= TRIM) return
-    TextButton(onClick = onToggle) {
+    JytTextButton(onClick = onToggle) {
         Text(if (expanded) "Show fewer" else "Show all ($size)")
     }
 }
@@ -339,7 +336,7 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
     val current = submission
     Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text(if (current?.isDraft == true) "Payment request (draft)" else "Payment request") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -351,10 +348,10 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
         bottomBar = {
             if (current?.isDraft == true) {
                 Surface(tonalElevation = 3.dp) {
-                    Button(
+                    JytPrimaryButton(
                         onClick = { confirmSubmit = true },
                         enabled = !sending,
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        modifier = Modifier.navigationBarsPadding().fillMaxWidth().padding(16.dp),
                     ) { Text(if (sending) "Submitting…" else "Submit for review") }
                 }
             }
@@ -420,7 +417,7 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
                     if (current.isDraft) {
                         item {
                             SectionCard("Note for the team (optional)") {
-                                OutlinedTextField(
+                                JytTextField(
                                     value = notes,
                                     onValueChange = { notes = it },
                                     modifier = Modifier.fillMaxWidth(),
@@ -444,7 +441,7 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
             title = { Text("Submit ${inr(current.totalAmount, current.currency)} for review?") },
             text = { Text("Our team reviews it and pays it out. You can't change it from the app after this.") },
             confirmButton = {
-                TextButton(onClick = {
+                JytTextButton(onClick = {
                     confirmSubmit = false
                     scope.launch {
                         sending = true
@@ -459,7 +456,7 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
                     }
                 }) { Text("Submit") }
             },
-            dismissButton = { TextButton(onClick = { confirmSubmit = false }) { Text("Cancel") } },
+            dismissButton = { JytTextButton(onClick = { confirmSubmit = false }) { Text("Cancel") } },
         )
     }
     actionError?.let {
@@ -467,7 +464,7 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
             onDismissRequest = { actionError = null },
             title = { Text("Couldn't submit") },
             text = { Text(it) },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }
@@ -516,7 +513,7 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
 
     Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text("Request payment") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -527,10 +524,10 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
         },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
-                Button(
+                JytPrimaryButton(
                     onClick = { confirm = true },
                     enabled = chosen.isNotEmpty() && !sending,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.navigationBarsPadding().fillMaxWidth().padding(16.dp),
                 ) {
                     Text(
                         when {
@@ -585,7 +582,7 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
                         }
                         item {
                             SectionCard("Note for the team (optional)") {
-                                OutlinedTextField(
+                                JytTextField(
                                     value = notes,
                                     onValueChange = { notes = it },
                                     modifier = Modifier.fillMaxWidth(),
@@ -631,7 +628,7 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                JytTextButton(onClick = {
                     confirm = false
                     scope.launch {
                         sending = true
@@ -647,7 +644,7 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
                     }
                 }) { Text("Request") }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } },
+            dismissButton = { JytTextButton(onClick = { confirm = false }) { Text("Cancel") } },
         )
     }
     actionError?.let {
@@ -655,7 +652,7 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
             onDismissRequest = { actionError = null },
             title = { Text("Couldn't send the request") },
             text = { Text(it) },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }
@@ -698,7 +695,7 @@ fun RequestPaymentPrompt(designs: Int, onRequest: () -> Unit, onDismiss: () -> U
                     "is already prepared — you just check it and submit."
             )
         },
-        confirmButton = { TextButton(onClick = onRequest) { Text("Request payment") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Later") } },
+        confirmButton = { JytTextButton(onClick = onRequest) { Text("Request payment") } },
+        dismissButton = { JytTextButton(onClick = onDismiss) { Text("Later") } },
     )
 }

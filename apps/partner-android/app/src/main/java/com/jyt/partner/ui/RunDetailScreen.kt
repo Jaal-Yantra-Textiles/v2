@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
@@ -22,8 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jyt.partner.api.PartnerApi
+import com.jyt.partner.models.AddMaterialForm
 import com.jyt.partner.models.RunMaterials
 import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.formatDate
@@ -84,6 +84,8 @@ fun RunDetailScreen(
     var actionError by remember { mutableStateOf<String?>(null) }
     var showFinish by rememberSaveable { mutableStateOf(false) }
     var showComplete by rememberSaveable { mutableStateOf(false) }
+    var showAddMaterial by rememberSaveable { mutableStateOf(false) }
+    var materialNotice by remember { mutableStateOf<String?>(null) }
 
     suspend fun loadDesign(designId: String) {
         try {
@@ -159,7 +161,7 @@ fun RunDetailScreen(
     val isSample = currentRun?.runType == "sample"
     androidx.compose.material3.Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text("Run") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -320,11 +322,71 @@ fun RunDetailScreen(
                                             fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
-                                        TextButton(
+                                        JytTextButton(
                                             onClick = { scope.launch { loadDesign(designId) } },
                                             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
                                         ) { Text("Retry", fontSize = 12.sp) }
                                     }
+                                }
+                            }
+                        }
+                    }
+
+                    // What this run uses: its allotment when there is one, else
+                    // the design's bill of materials. Partners add their own
+                    // (or a catalog item) while the run is open.
+                    val allotted = run.materials.orEmpty()
+                    val designMaterials = design?.inventoryItems.orEmpty()
+                    val canAddMaterial = run.status != "completed" && run.status != "cancelled"
+                    if (canAddMaterial || allotted.isNotEmpty() || designMaterials.isNotEmpty()) {
+                        item {
+                            SectionCard(
+                                "Materials",
+                                action = if (canAddMaterial) {
+                                    {
+                                        JytTextButton(onClick = { showAddMaterial = true }) {
+                                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Text("Add material", modifier = Modifier.padding(start = 4.dp))
+                                        }
+                                    }
+                                } else null,
+                            ) {
+                                when {
+                                    allotted.isNotEmpty() -> allotted.forEach { row ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(
+                                                row.inventoryItem?.title ?: row.inventoryItem?.sku ?: "Material",
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                            listOfNotNull(
+                                                row.plannedQuantity?.let { "Planned ${formatQuantity(it)}" },
+                                                row.note?.trim()?.takeIf { it.isNotEmpty() },
+                                            ).takeIf { it.isNotEmpty() }?.let {
+                                                Text(
+                                                    it.joinToString(" · "),
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    designMaterials.isNotEmpty() -> designMaterials.forEach { material ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(material.displayName, fontWeight = FontWeight.Medium)
+                                            material.unitOfMeasure?.takeIf { it.isNotBlank() }?.let {
+                                                Text(
+                                                    it,
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    else -> Text(
+                                        "No materials yet. Add what you use, from the catalog or your own shelf.",
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                             }
                         }
@@ -425,12 +487,40 @@ fun RunDetailScreen(
         )
     }
 
+    if (showAddMaterial) {
+        AddMaterialSheet(
+            target = "this run",
+            // Throws on failure (e.g. the run was just completed): the sheet
+            // keeps the input and shows the server's reason.
+            onSubmit = { body, priced ->
+                val response = PartnerApi.get(context).addRunMaterial(runId, body)
+                AddMaterialForm.runConfirmation(response, priced)
+            },
+            onDone = { confirmation ->
+                showAddMaterial = false
+                materialNotice = confirmation
+                // The line can land on the run or on the design's BOM: re-read both.
+                scope.launch { reload() }
+            },
+            onDismiss = { showAddMaterial = false },
+        )
+    }
+
+    materialNotice?.let { notice ->
+        AlertDialog(
+            onDismissRequest = { materialNotice = null },
+            title = { Text("Material added") },
+            text = { Text(notice) },
+            confirmButton = { JytTextButton(onClick = { materialNotice = null }) { Text("OK") } },
+        )
+    }
+
     if (actionError != null) {
         AlertDialog(
             onDismissRequest = { actionError = null },
             title = { Text("Action failed") },
             text = { Text(actionError ?: "") },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }

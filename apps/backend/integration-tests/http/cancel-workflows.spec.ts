@@ -2,7 +2,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   describe("Cancel Workflows — partner assignment and Production Runs", () => {

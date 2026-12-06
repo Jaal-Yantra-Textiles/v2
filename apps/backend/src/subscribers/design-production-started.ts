@@ -1,6 +1,6 @@
 import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { sendDesignStatusUpdateEmailWorkflow } from "../workflows/email"
+import { queueDesignNotice } from "../lib/design-notices"
 
 export default async function designProductionStartedHandler({
   event: { data },
@@ -23,17 +23,14 @@ export default async function designProductionStartedHandler({
       ? `${process.env.STORE_URL || ""}/products/${design.metadata.base_product_handle}/design?designId=${design.id}`
       : undefined
 
-    await sendDesignStatusUpdateEmailWorkflow(container).run({
-      input: {
-        designId: design.id,
-        designName: design.name,
-        templateKey: "design-production-started",
-        designStatus: "In Production",
-        designUrl,
-        extraData: {
-          production_run_id: data.production_run_id,
-        },
-      },
+    // Queued, not sent: jobs/flush-design-notices sends ONE email per customer
+    // for all their designs that reached this stage together (2026-12-05).
+    await queueDesignNotice(container, {
+      kind: "production_started",
+      design_id: design.id,
+      design_name: design.name,
+      design_url: designUrl ?? null,
+      payload: { production_run_id: data.production_run_id },
     })
   } catch (error) {
     logger.warn(

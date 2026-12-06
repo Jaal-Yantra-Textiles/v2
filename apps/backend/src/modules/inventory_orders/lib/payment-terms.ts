@@ -1,3 +1,5 @@
+import { qualityGate, type QualityCheckLike } from "./quality-check"
+
 /**
  * When a supplier may be paid for an inventory order (#2315).
  *
@@ -16,6 +18,14 @@ export type OrderPaymentTerms = {
   payment_terms?: PaymentTerms | string | null
   advance_percent?: number | string | null
   is_sample?: boolean | null
+  /**
+   * #2732 S1c — a producer's purchase. When set, the supplier may bill only
+   * what our latest quality check allows (`quality-check.ts`). Callers must
+   * fetch both fields; unfetched they read as "our own order" and are not gated,
+   * so every caller that bills a producer purchase fetches them.
+   */
+  buyer_partner_id?: string | null
+  quality_checks?: QualityCheckLike[] | null
 }
 
 /**
@@ -27,7 +37,16 @@ export type OrderPaymentTerms = {
  * - `advance`: nothing received yet, the order's terms allow this share early.
  * - `awaiting_receipt`: nothing received yet and the order is paid on receipt.
  */
-export type BillableBasis = "received" | "sample" | "advance" | "awaiting_receipt"
+export type BillableBasis =
+  | "received"
+  | "sample"
+  | "advance"
+  | "awaiting_receipt"
+  // #2732 S1c — a producer's purchase, decided by our quality check.
+  | "awaiting_quality_check"
+  | "quality_passed"
+  | "quality_partial_credit"
+  | "quality_failed"
 
 export type BillableLimit = {
   /** The most this order may have billed IN TOTAL, across every live claim. */
@@ -73,6 +92,20 @@ export const orderBillableLimit = (
   receivedQuantity: number
 ): BillableLimit => {
   const advance_percent = orderAdvancePercent(order)
+
+  /**
+   * 🔴 #2732 S1c — a producer's purchase is billable only once the goods have
+   * ARRIVED and our quality check has decided. No advance, no sample bypass:
+   * the producer's money is held by us until then. A partial credit lowers the
+   * limit by the credit; a failed-and-returned order allows nothing.
+   */
+  const gate = qualityGate(order, ceiling)
+  if (gate.gated) {
+    if (!(receivedQuantity > 0)) {
+      return { limit: 0, basis: "awaiting_receipt", advance_percent: 0 }
+    }
+    return { limit: gate.limit, basis: gate.basis, advance_percent: 0 }
+  }
 
   if (order?.is_sample) {
     return { limit: ceiling, basis: "sample", advance_percent }

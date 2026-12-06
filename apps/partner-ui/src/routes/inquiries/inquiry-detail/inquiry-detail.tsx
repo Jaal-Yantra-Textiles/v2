@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 
 import { RouteFocusModal } from "../../../components/modals"
+import { EstimateAnswer } from "./estimate-answer"
 import { Skeleton } from "../../../components/common/skeleton"
 import { FileUpload, type FileType } from "../../../components/common/file-upload"
 import {
@@ -323,6 +324,15 @@ export const InquiryDetail = () => {
           </div>
         </RouteFocusModal.Body>
       </RouteFocusModal>
+    )
+  }
+
+  // #2753 S2c — a producer's estimate request: no question wizard, a price form.
+  if (inquiry?.kind === "estimate" && inquiry.facets) {
+    return (
+      <EstimateAnswer
+        detail={{ inquiry, design, questions, response, answers } as any}
+      />
     )
   }
 

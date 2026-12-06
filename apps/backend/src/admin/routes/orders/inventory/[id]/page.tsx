@@ -15,6 +15,7 @@ import { INVENTORY_ORDER_DETAIL_FIELDS } from "./constants";
 import InventoryOrderIDSection from "../../../../components/inventory-orders/inventory-order-general-orderId";
 import InventoryOrderReceiptSection from "../../../../components/inventory-orders/inventory-order-receipt-section";
 import InventoryOrderChargesSection from "../../../../components/inventory-orders/inventory-order-charges-section";
+import InventoryOrderQualitySection from "../../../../components/inventory-orders/inventory-order-quality-section";
 
 const InventoryOrderDetailPage = () => {
   const initialData = useLoaderData() as Awaited<AdminInventoryOrderResponse>
@@ -59,6 +60,9 @@ const InventoryOrderDetailPage = () => {
       {/* #2144 — above feedbacks on purpose: when an order is Delivered and
           uncounted, this is the only thing on the page that needs doing. */}
       <InventoryOrderReceiptSection inventoryOrder={inventoryOrder} />
+      {/* #2732 S1c — a producer's purchase: our check gates the supplier's pay;
+          a failure is replaced or refunded here. Renders nothing otherwise. */}
+      <InventoryOrderQualitySection inventoryOrder={inventoryOrder} />
       <InventoryOrderFeedbacksSection orderId={inventoryOrder.id} />
       </TwoColumnPage.Main>
       <TwoColumnPage.Sidebar>

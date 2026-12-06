@@ -35,6 +35,7 @@ import { TwoColumnPageSkeleton } from "../../../components/table/skeleton"
 import { ProductionRunChildrenSection } from "../../../components/production-runs/production-run-children-section"
 import { ProductionRunActivityTimeline } from "../../../components/production-runs/production-run-activity-timeline"
 import { GoodsTransferSection } from "../../../components/production-runs/goods-transfer-section"
+import { MaterialLoanSection } from "../../../components/production-runs/material-loan-section"
 import { ProfitShareSection } from "../../../components/production-runs/profit-share-section"
 import { RunPartnerTasksSection } from "../../../components/production-runs/run-partner-tasks-section"
 import { EntityGraph } from "../../../components/graph/entity-graph"
@@ -805,6 +806,16 @@ const ProductionRunDetailPage = () => {
           </Container>
         )}
 
+        {/*
+          #2719 — material ON LOAN to this run: its inputs coming in (and the
+          leftover going home), beside its output moving on above.
+        */}
+        {!isParent && (
+          <Container className="divide-y p-0">
+            <MaterialLoanSection runId={id} />
+          </Container>
+        )}
+
         {/* #2322 — partner made these on our material and pays us a share. */}
         {!isParent && run?.partner_id && (
           <Container className="divide-y p-0">
@@ -836,7 +847,7 @@ const ProductionRunDetailPage = () => {
                       <Link
                         key={taskId}
                         to={`tasks/${taskId}`}
-                        className="outline-none focus-within:shadow-borders-interactive-with-focus rounded-md [&:hover>div]:bg-ui-bg-component-hover"
+                        className="outline-hidden focus-within:shadow-borders-interactive-with-focus rounded-md [&:hover>div]:bg-ui-bg-component-hover"
                       >
                         <div className="shadow-elevation-card-rest bg-ui-bg-component rounded-md px-3 py-2 transition-colors">
                           <div className="flex items-center justify-between gap-x-2">

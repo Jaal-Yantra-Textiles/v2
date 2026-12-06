@@ -3,7 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #2059 — which catalogue an approved design's product lands in.

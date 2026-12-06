@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -62,8 +61,7 @@ fun SkeletonBox(
 fun ListSkeleton(rows: Int = 6, thumb: Boolean = true) {
     Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         repeat(rows) {
-            Card(
-                shape = RoundedCornerShape(14.dp),
+            JytCard(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
             ) {
                 Row(
@@ -90,8 +88,7 @@ fun DetailSkeleton(sections: Int = 3) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         repeat(sections) { i ->
-            Card(
-                shape = RoundedCornerShape(16.dp),
+            JytCard(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

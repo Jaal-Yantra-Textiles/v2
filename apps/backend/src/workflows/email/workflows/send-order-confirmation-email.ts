@@ -12,6 +12,7 @@ import {
   confirmationTotals,
 } from "./order-confirmation-email-lib"
 import { platformFallbackOrigin } from "../../../lib/carts/resolve-cart-link"
+import { resolvePickupPoint } from "../lib/pickup-point"
 
 /**
  * Retrieve the order with what the confirmation renders (#2578): the lines,
@@ -42,6 +43,7 @@ const retrieveOrderStep = createStep(
         "shipping_address.*",
         "billing_address.*",
         "shipping_methods.name",
+        "shipping_methods.shipping_option_id",
         "payment_collections.captured_amount",
         "payment_collections.authorized_amount",
         "payment_collections.payments.provider_id",
@@ -152,7 +154,13 @@ const buildOrderConfirmationVarsStep = createStep(
       items: confirmationLines(items, order?.currency_code),
       ...confirmationTotals(order),
       payment: confirmationPayment(order),
-      delivery: confirmationDelivery(order),
+      delivery: confirmationDelivery(
+        order,
+        await resolvePickupPoint(
+          container,
+          (order?.shipping_methods || []).map((m: any) => m?.shipping_option_id)
+        )
+      ),
     }
 
     return new StepResponse(vars)

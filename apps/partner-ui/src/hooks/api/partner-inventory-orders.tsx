@@ -303,6 +303,74 @@ export type PartnerCreateShipmentPayload = {
   pickup_date?: string
   /** "HH:mm" — Delhivery will not book a pickup without one (server default 14:00). */
   pickup_time?: string
+  /** Free-text notes for a manually booked carrier (India Post). Max 500. */
+  notes?: string
+  /** Declared value for this parcel (₹); replaces the order total. */
+  declared_value?: number
+  /** GST e-way bill number (12 digits); required above ₹50,000 declared. */
+  eway_bill?: string
+}
+
+/**
+ * A carrier the partner may ship this order with. `booking: "manual"` means
+ * nothing is booked by the API — our team books it (India Post) and the AWB
+ * and label land on the shipment row later.
+ */
+export type PartnerShipmentCarrier = {
+  id: string
+  label: string
+  booking: "api" | "manual"
+  rates: boolean
+  pickup: boolean
+}
+
+/**
+ * A booking on this order that is not cancelled and not yet picked up. While
+ * one exists the partner cannot book another (the server answers 409).
+ */
+export type PartnerOpenBooking = {
+  id: string
+  carrier: string | null
+  awb: string | null
+  status: string
+}
+
+export type PartnerShipmentCarriersResponse = {
+  carriers: PartnerShipmentCarrier[]
+  open_booking?: PartnerOpenBooking | null
+  open_booking_message?: string | null
+}
+
+export const usePartnerInventoryOrderShipmentCarriers = (
+  orderId: string,
+  options?: Omit<
+    UseQueryOptions<
+      PartnerShipmentCarriersResponse,
+      FetchError,
+      PartnerShipmentCarriersResponse,
+      QueryKey
+    >,
+    "queryFn" | "queryKey"
+  >
+) => {
+  const { data, ...rest } = useQuery({
+    queryKey: [...partnerInventoryOrdersQueryKeys.detail(orderId), "shipment-carriers"],
+    queryFn: async () => {
+      return await sdk.client.fetch<PartnerShipmentCarriersResponse>(
+        `/partners/inventory-orders/${orderId}/shipment-carriers`,
+        { method: "GET" }
+      )
+    },
+    enabled: !!orderId,
+    ...options,
+  })
+
+  return {
+    carriers: data?.carriers,
+    openBooking: data?.open_booking ?? null,
+    openBookingMessage: data?.open_booking_message ?? null,
+    ...rest,
+  }
 }
 
 /**

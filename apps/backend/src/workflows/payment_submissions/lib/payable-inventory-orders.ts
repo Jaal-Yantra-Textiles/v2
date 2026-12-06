@@ -147,6 +147,12 @@ export const listPayableInventoryOrders = async (
       // When the order may be billed (#2315) — see `orderBillableLimit`.
       "inventory_orders.payment_terms",
       "inventory_orders.advance_percent",
+      // 🔴 #2732 S1c — producer purchases wait for our quality check.
+      "inventory_orders.buyer_partner_id",
+      "inventory_orders.quality_checks.result",
+      "inventory_orders.quality_checks.outcome",
+      "inventory_orders.quality_checks.credit_amount",
+      "inventory_orders.quality_checks.created_at",
       "inventory_orders.orderlines.id",
       "inventory_orders.orderlines.quantity",
       "inventory_orders.orderlines.price",
@@ -283,13 +289,23 @@ export const listPayableInventoryOrders = async (
       const advanceLeft =
         Math.round(Math.max(0, terms.limit - claimedTotal) * 100) / 100
 
-      const amount = isAdvance
+      const offered = isAdvance
         ? remaining == null
           ? advanceLeft
           : Math.round(Math.min(advanceLeft, remaining) * 100) / 100
         : remaining == null
           ? unclaimedReceipts
           : Math.round(Math.min(unclaimedReceipts, remaining) * 100) / 100
+
+      /**
+       * 🔴 #2732 S1c — a producer's purchase offers no more than our quality
+       * check allows (0 until it passes; less any partial credit), from the
+       * same `orderBillableLimit` the submit guard enforces. Without this the
+       * receipts-based offer would show money the guard then refuses.
+       */
+      const amount = order.buyer_partner_id
+        ? Math.round(Math.min(offered, Math.max(0, terms.limit - claimedTotal)) * 100) / 100
+        : offered
 
       /**
        * ⚠️ Computed per order and REPORTED, never folded into `amount`. See

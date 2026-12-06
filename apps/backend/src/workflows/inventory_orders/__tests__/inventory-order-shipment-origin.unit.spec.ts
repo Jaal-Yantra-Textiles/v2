@@ -80,6 +80,8 @@ describe("inventory order shipment ship-from address", () => {
         orderId: "inv_order_1",
         carrier: "dtdc",
         weightGrams: 26000,
+        // ₹70,000 order: above the e-way bill limit.
+        ewayBill: "123456789012",
       } as any)
     ).rejects.toBe(STOP)
 
@@ -93,7 +95,56 @@ describe("inventory order shipment ship-from address", () => {
         phone: "9586757384",
       })
     )
-    // The pickup handle Shiprocket books against is unchanged.
-    expect(sent.pickup_location_name).toBe("warehouse-AATFMF00")
+    // DTDC takes the origin inline and has no pickup registry, so it no longer
+    // borrows the location's Shiprocket nickname (warehouse-AATFMF00): the
+    // record names the source location itself, and Shiprocket is not involved.
+    expect(sent.pickup_location_name).toBe(FROM.name)
+    expect(sent.pickup_location_name).not.toBe("warehouse-AATFMF00")
+  })
+})
+
+describe("inventory order shipment e-way bill (above ₹50,000)", () => {
+  beforeEach(() => {
+    createShipment.mockReset().mockRejectedValue(STOP)
+  })
+
+  it("refuses a ₹70,000 parcel with no e-way bill, before any carrier call", async () => {
+    await expect(
+      createInventoryOrderShipment(container(), {
+        orderId: "inv_order_1",
+        carrier: "dtdc",
+        weightGrams: 26000,
+      } as any)
+    ).rejects.toMatchObject({
+      type: "invalid_data",
+      message: expect.stringContaining("needs an e-way bill"),
+    })
+    expect(createShipment).not.toHaveBeenCalled()
+  })
+
+  it("sends the e-way bill number to the carrier", async () => {
+    await expect(
+      createInventoryOrderShipment(container(), {
+        orderId: "inv_order_1",
+        carrier: "dtdc",
+        weightGrams: 26000,
+        ewayBill: "1234 5678 9012",
+      } as any)
+    ).rejects.toBe(STOP)
+    expect(createShipment.mock.calls[0][0].eway_bill).toBe("123456789012")
+  })
+
+  it("books without one when the declared value is lowered to ₹50,000", async () => {
+    await expect(
+      createInventoryOrderShipment(container(), {
+        orderId: "inv_order_1",
+        carrier: "dtdc",
+        weightGrams: 26000,
+        declaredValue: 50000,
+      } as any)
+    ).rejects.toBe(STOP)
+    const sent = createShipment.mock.calls[0][0]
+    expect(sent.sub_total).toBe(50000)
+    expect(sent.eway_bill).toBeUndefined()
   })
 })

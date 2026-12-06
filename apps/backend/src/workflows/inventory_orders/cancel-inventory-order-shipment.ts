@@ -2,7 +2,10 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
-import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
+import { isSupportedCarrier, resolveShippingProvider } from "../../modules/shipping-providers/resolver"
+import { isManualBookingCarrier } from "./lib/manual-carriers"
+import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activity"
+import { sendManualBookingAlert } from "./lib/manual-booking-alert"
 
 /**
  * Cancel one carrier shipment (AWB) on an inventory order.
@@ -24,7 +27,7 @@ import { resolveShippingProvider } from "../../modules/shipping-providers/resolv
  */
 
 /** Statuses where the parcel has not entered the carrier network yet. */
-const CANCELLABLE_STATUSES = new Set(["created", "pickup_scheduled"])
+const CANCELLABLE_STATUSES = new Set(["booking_pending", "created", "pickup_scheduled"])
 
 export type CancelInventoryOrderShipmentInput = {
   orderId: string
@@ -87,6 +90,8 @@ export async function cancelInventoryOrderShipment(
       "inventory_shipments.status",
       "inventory_shipments.provider_refs",
       "inventory_shipments.metadata",
+      "inventory_shipments.weight_grams",
+      "inventory_shipments.dimensions_cm",
     ],
     filters: { id: input.orderId },
   })
@@ -111,18 +116,26 @@ export async function cancelInventoryOrderShipment(
   assertInventoryShipmentCancellable(previousStatus, input.force === true)
 
   // 1) Carrier first. A refusal throws and leaves every row as it was.
-  const provider = await resolveShippingProvider(container, shipment.carrier)
-  let carrierResponse: any
-  try {
-    carrierResponse = await provider.cancelShipment({
-      awb: shipment.awb ?? undefined,
-      provider_refs: shipment.provider_refs ?? undefined,
-    })
-  } catch (e: any) {
-    throw new MedusaError(
-      MedusaError.Types.UNEXPECTED_STATE,
-      `The carrier refused to cancel AWB ${shipment.awb ?? "(none)"}: ${e?.message || e}. Nothing was changed here.`
-    )
+  // A pending request (nothing booked yet) and a manual carrier (booked by
+  // staff, no API) have no carrier-side order to cancel: only our row moves.
+  let carrierResponse: any = null
+  const carrierSide =
+    previousStatus !== "booking_pending" &&
+    !isManualBookingCarrier(shipment.carrier) &&
+    isSupportedCarrier(shipment.carrier)
+  if (carrierSide) {
+    const provider = await resolveShippingProvider(container, shipment.carrier)
+    try {
+      carrierResponse = await provider.cancelShipment({
+        awb: shipment.awb ?? undefined,
+        provider_refs: shipment.provider_refs ?? undefined,
+      })
+    } catch (e: any) {
+      throw new MedusaError(
+        MedusaError.Types.UNEXPECTED_STATE,
+        `The carrier refused to cancel AWB ${shipment.awb ?? "(none)"}: ${e?.message || e}. Nothing was changed here.`
+      )
+    }
   }
 
   const cancelledAt = new Date().toISOString()
@@ -153,37 +166,56 @@ export async function cancelInventoryOrderShipment(
       ...(Array.isArray(meta.cancelled_shipments) ? meta.cancelled_shipments : []),
       { ...meta.shipment, ...cancellation, carrier_response: undefined },
     ]
-    delete meta.shipment
+    // NULL, not `delete`: Medusa MERGES metadata on update, so a deleted key
+    // survives the write. (DTDC test 2026-11-29: AWB 7X118428138 was archived
+    // into cancelled_shipments yet stayed in metadata.shipment.)
+    meta.shipment = null
     if (meta.partner_tracking_number === shipment.awb) {
-      delete meta.partner_tracking_number
+      meta.partner_tracking_number = null
     }
     await inventoryOrders.updateInventoryOrders({ id: order.id, metadata: meta })
   }
 
   // 4) Timeline. Best-effort: the cancel already happened at the carrier.
-  try {
-    await inventoryOrders.createInventoryOrderActivities({
-      inventory_order_id: order.id,
-      activity_type: "lifecycle_event",
-      kind: "shipment_cancelled",
-      actor_type: "admin",
-      actor_id: input.actingEmail ?? null,
-      summary:
-        `Shipment AWB ${shipment.awb ?? "(none)"} cancelled` +
-        (input.reason ? `: ${input.reason}` : ""),
-      payload: {
-        shipment_id: shipment.id,
-        awb: shipment.awb ?? null,
-        carrier: shipment.carrier,
-        ...cancellation,
-        carrier_response: undefined,
-      },
+  await recordInventoryOrderActivity(container, {
+    inventory_order_id: order.id,
+    activity_type: "lifecycle_event",
+    kind: "shipment_cancelled",
+    actor_type: "admin",
+    actor_id: input.actingEmail ?? null,
+    summary:
+      `Shipment AWB ${shipment.awb ?? "(none)"} cancelled` +
+      (input.reason ? `: ${input.reason}` : ""),
+    payload: {
+      shipment_id: shipment.id,
+      awb: shipment.awb ?? null,
+      carrier: shipment.carrier,
+      ...cancellation,
+      carrier_response: undefined,
+    },
+  })
+
+  // 5) A manual (India Post) request or booking: tell the team, so nobody
+  // books, or keeps chasing, a parcel that is no longer going.
+  if (isManualBookingCarrier(shipment.carrier)) {
+    const mb = (shipment.metadata as any)?.manual_booking || {}
+    await sendManualBookingAlert(container, "cancelled", {
+      orderId: order.id,
+      shipmentId: shipment.id,
+      carrier: shipment.carrier,
+      partnerId: mb.requested_by_partner_id ?? null,
+      weightGrams: shipment.weight_grams ?? null,
+      dimensionsCm: shipment.dimensions_cm ?? null,
+      pickupDate: mb.pickup_date ?? null,
+      notes: mb.notes ?? null,
+      requestedAt: mb.requested_at ?? null,
+      requestedBy: mb.requested_by ?? null,
+      awb: shipment.awb ?? null,
+      reason: input.reason ?? null,
+      cancelledBy: input.actingEmail ?? null,
+      cancelledAt,
+      previousStatus,
     })
-  } catch (e) {
-    const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
-    logger.warn(
-      `Shipment ${shipment.id} cancelled but the activity row failed: ${(e as Error)?.message}`
-    )
   }
 
   return {

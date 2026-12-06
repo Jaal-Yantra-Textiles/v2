@@ -31,6 +31,9 @@ struct InventoryOrderDetailView: View {
   @State private var editsKey: String?
   @State private var editing: EditableLine?
   @State private var sendingEdits = false
+  /// Photos already uploaded from this phone, so a retry after a failed send
+  /// only uploads what is still missing (#2659 follow-up).
+  @State private var uploadedPhotos: [String: String] = [:]
 
   private var editedCount: Int {
     lineEdits.values.filter(\.edited).count
@@ -64,7 +67,15 @@ struct InventoryOrderDetailView: View {
     case createShipment
   }
 
+  /// One open booking at a time: "Create shipment" is hidden while a booking
+  /// is neither cancelled nor picked up (the server refuses it too).
   private var nextSteps: [NextStep] {
+    let steps = stepsByStatus
+    guard detail?.open_booking != nil else { return steps }
+    return steps.filter { $0 != .createShipment }
+  }
+
+  private var stepsByStatus: [NextStep] {
     switch display.statusEnum {
     case .pending: return [.start]
     case .processing: return [.recordDelivery, .createShipment]
@@ -220,13 +231,21 @@ struct InventoryOrderDetailView: View {
   @ViewBuilder
   private var nextStepSection: some View {
     let steps = nextSteps
-    if !steps.isEmpty {
+    let openBooking = detail?.open_booking
+    if !steps.isEmpty || openBooking != nil {
       Section {
         VStack(alignment: .leading, spacing: 8) {
           Text("Your next step").font(.body.weight(.semibold))
           // The buttons live in the bar pinned to the bottom.
-          Text(nextStepHint(steps))
-            .font(.footnote).foregroundStyle(.secondary)
+          if !steps.isEmpty {
+            Text(nextStepHint(steps))
+              .font(.footnote).foregroundStyle(.secondary)
+          }
+          // Say why "Create shipment" is gone.
+          if let openBooking {
+            Text(openBooking.message)
+              .font(.footnote).foregroundStyle(.secondary)
+          }
         }
       }
     }
@@ -280,9 +299,64 @@ struct InventoryOrderDetailView: View {
   private func shipmentsSection(_ shipments: [InventoryShipment]) -> some View {
     Section("Shipments") {
       ForEach(shipments) { shipment in
+        if shipment.isBookingPending {
+          bookingPendingRow(shipment)
+        } else {
+          shipmentRow(shipment)
+        }
+      }
+    }
+  }
+
+  /// A manual-carrier request (India Post) our team hasn't booked yet: no
+  /// AWB, label, pickup or cancel — just who, when, and what happens next.
+  private func bookingPendingRow(_ shipment: InventoryShipment) -> some View {
+    let name = carrierLabel(shipment.carrier).isEmpty
+      ? carrierLabel("india_post") : carrierLabel(shipment.carrier)
+    return VStack(alignment: .leading, spacing: 4) {
+      HStack {
+        Text(name).font(.body.weight(.medium))
+        Spacer()
+        Text("Booking requested")
+          .font(.caption2.weight(.semibold))
+          .padding(.horizontal, 8)
+          .padding(.vertical, 3)
+          .background(Color.orange.opacity(0.15), in: Capsule())
+          .foregroundStyle(Color.orange)
+      }
+      if let requested = Self.displayDate(shipment.bookingRequestedAt) {
+        Text("Requested \(requested)").font(.caption).foregroundStyle(.secondary)
+      }
+      Text(bookingPendingNote(stage: shipment.booking_stage, carrierName: name))
+        .font(.caption).foregroundStyle(.secondary)
+    }
+    .padding(.vertical, 2)
+  }
+
+  /// An ISO timestamp as "29 Nov 2026 at 2:05 PM"; the raw string if it
+  /// doesn't parse, nil if empty.
+  private static func displayDate(_ raw: String?) -> String? {
+    guard let raw, !raw.isEmpty else { return nil }
+    for formatter in isoFormatters {
+      if let date = formatter.date(from: raw) {
+        return date.formatted(date: .abbreviated, time: .shortened)
+      }
+    }
+    return raw
+  }
+
+  private static let isoFormatters: [ISO8601DateFormatter] = {
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let standard = ISO8601DateFormatter()
+    standard.formatOptions = [.withInternetDateTime]
+    return [fractional, standard]
+  }()
+
+  private func shipmentRow(_ shipment: InventoryShipment) -> some View {
         VStack(alignment: .leading, spacing: 4) {
           HStack {
-            Text((shipment.carrier ?? "Carrier").capitalized)
+            Text(carrierLabel(shipment.carrier).isEmpty ? "Carrier" : carrierLabel(shipment.carrier))
               .font(.body.weight(.medium))
             Spacer()
             if let status = shipment.status {
@@ -293,6 +367,9 @@ struct InventoryOrderDetailView: View {
           if let awb = shipment.awb ?? shipment.tracking_number, !awb.isEmpty {
             Text("AWB \(awb)").font(.footnote).monospaced()
               .textSelection(.enabled)
+          }
+          if shipment.isBookedIndiaPost {
+            Text(indiaPostDropOffHint).font(.caption).foregroundStyle(.secondary)
           }
           if let pickup = shipment.pickup_scheduled_date, !pickup.isEmpty {
             Text("Pickup \(pickup)").font(.caption).foregroundStyle(.secondary)
@@ -307,12 +384,11 @@ struct InventoryOrderDetailView: View {
             InventoryShipmentActions(
               orderID: orderID,
               shipmentID: shipment.id,
-              hasPickup: !(shipment.pickup_scheduled_date ?? "").isEmpty)
+              hasPickup: !(shipment.pickup_scheduled_date ?? "").isEmpty,
+              canBookPickup: shipment.pickup_supported != false)
           }
         }
         .padding(.vertical, 2)
-      }
-    }
   }
 
   private func linesSection(_ lines: [InventoryOrderLine]) -> some View {
@@ -549,13 +625,27 @@ struct InventoryOrderDetailView: View {
           continue
         }
         var photos = row.photoURLs
-        if !row.newPhotos.isEmpty {
-          let uploaded = try await PartnerAPI.shared.uploadPartnerFiles(
-            parts: row.newPhotos.map {
-              PartnerAPI.MediaPart(filename: $0.filename, mimeType: $0.mimeType, data: $0.data)
-            }
-          )
-          photos.append(contentsOf: uploaded.map(\.url))
+        // ONE photo at a time, shrunk first, straight to storage through
+        // presigned URLs. Through our API a whole row of camera photos in one
+        // request went over Cloudflare's 100 MB body cap and came back as a
+        // bare 403 before reaching the server.
+        for photo in row.newPhotos {
+          let key = "\(photo.filename)|\(photo.data.count)|\(photo.data.hashValue)"
+          if let url = uploadedPhotos[key] {
+            photos.append(url)
+            continue
+          }
+          let part = PhotoShrinker.part(for: photo)
+          do {
+            let url = try await PartnerAPI.shared.uploadToStorage(
+              filename: part.filename, mimeType: part.mimeType, data: part.data
+            )
+            uploadedPhotos[key] = url
+            photos.append(url)
+          } catch PartnerError.http {
+            actionError = "A photo for \(row.label) could not be uploaded. Try again, or remove that photo."
+            return
+          }
         }
         lines.append(.init(
           id: row.lineID,

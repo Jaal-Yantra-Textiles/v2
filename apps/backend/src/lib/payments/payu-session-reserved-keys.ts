@@ -19,6 +19,7 @@ export const RESERVED_PAYU_SESSION_KEYS = [
   "verified",
   "partner_merchant_key",
   "partner_merchant_salt",
+  "partner_merchant_salt_sealed",
   "partner_mode",
   // "Already paid out-of-band" — set only by a paid link's server completion.
   // Courier cash on delivery trusts it to NOT collect at the door (2026-11-27).

@@ -166,6 +166,24 @@ setupSharedTestSuite(() => {
       const acts = await svc.listInventoryOrderActivities({ inventory_order_id: order.id, kind: "goods_received" })
       expect(acts[0]?.actor_type).toBe("partner")
       expect(acts[0]?.partner_id).toBe(receiver.id)
+
+      // A SHORT count leaves the order Shipped — the rest may still turn up.
+      const statusOf = async () => (await svc.listInventoryOrders({ id: order.id }))[0]
+      expect((await statusOf()).status).toBe("Shipped")
+
+      // Counting the missing 0.5 m completes it: Delivered, no hand-run job
+      // needed (inv_order_01M896CN6Z7QNYB42GQ70E83GR sat at Shipped with 10/10 m).
+      const rest = await post(
+        `/partners/incoming-deliveries/${order.id}/receive`,
+        { lines: [{ order_line_id: linenLine, quantity: 0.5 }], notes: "rest of the linen" },
+        receiver.headers
+      )
+      expect(rest.status).toBe(200)
+      const done = await statusOf()
+      expect(done.status).toBe("Delivered")
+      expect(done.metadata?.delivered_on_full_receipt?.previous_status).toBe("Shipped")
+      const closing = await svc.listInventoryOrderActivities({ inventory_order_id: order.id, kind: "status_changed" })
+      expect(closing.some((a: any) => /Received in full: Shipped → Delivered/.test(a.summary))).toBe(true)
     })
 
     it("another partner can neither see nor confirm the delivery", async () => {

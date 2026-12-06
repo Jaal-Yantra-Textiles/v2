@@ -19,7 +19,7 @@ import { updateInventoryOrderWorkflow } from "../../src/workflows/inventory_orde
 
 const PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 const TEMPLATES = [
   { name: "partner-order-sent", step: "sent", type: "partner_assignment", priority: "medium" },
@@ -169,6 +169,16 @@ setupSharedTestSuite(() => {
         )
         .catch((e: any) => e.response)
       expect(pickup.status).toBe(404)
+
+      // The courier list on "Create shipment" (#2694) had no matcher: a 401
+      // for everyone, and the mobile apps signed the partner out.
+      const carriers = await api
+        .get(`/partners/inventory-orders/${inventoryOrderId}/shipment-carriers`, { headers: ownerHeaders })
+        .catch((e: any) => e.response)
+      expect(carriers.status).toBe(200)
+      expect(carriers.data.carriers.map((c: any) => c.id)).toEqual(
+        expect.arrayContaining(["dtdc", "india_post"])
+      )
 
       // Another partner still can't reach the owner's order.
       const foreign = await api

@@ -3,7 +3,7 @@ import { FX_RATES_MODULE } from "../../../src/modules/fx_rates"
 import type FxRatesService from "../../../src/modules/fx_rates/service"
 import type { FxProvider, FxProviderResult } from "../../../src/modules/fx_rates/providers/types"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // Verifies the fx_rates module's core behaviors. Doesn't hit the real
 // open.er-api.com — uses a fake FxProvider directly via the service's

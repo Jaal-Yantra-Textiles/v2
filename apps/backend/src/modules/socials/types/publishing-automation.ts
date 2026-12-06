@@ -155,8 +155,14 @@ export interface CampaignItem {
   /** Scheduled publish time */
   scheduled_at: Date
   
-  /** Item status */
-  status: "pending" | "publishing" | "published" | "failed" | "skipped"
+  /** Item status. "removed" = published, then taken down (its post deleted). */
+  status: "pending" | "publishing" | "published" | "failed" | "skipped" | "removed"
+
+  /** When the published post was taken down */
+  removed_at?: string
+
+  /** Why it was taken down */
+  removed_reason?: string | null
   
   /** Generated content (populated during preview) */
   generated_content?: GeneratedContent

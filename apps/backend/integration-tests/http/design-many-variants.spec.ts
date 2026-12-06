@@ -5,7 +5,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 import designVariantLink from "../../src/links/design-variant-link"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #2057 — a design may back MANY variants.

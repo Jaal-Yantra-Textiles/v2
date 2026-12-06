@@ -134,6 +134,76 @@ class AuthViewModel : ViewModel() {
         }
     }
 
+    /** Re-read /partners/me (#2717): the essentials step changes the
+     *  workspace type, which decides the tabs. A failure keeps the old one. */
+    fun refreshMe() {
+        if (_state.value !is State.SignedIn) return
+        viewModelScope.launch {
+            runCatching { PartnerApi.get(appContext).me() }
+                .onSuccess { _state.value = State.SignedIn(it) }
+        }
+    }
+
+    /** #2717 — a new account is waiting on its emailed verification link. */
+    val awaitingVerificationFor = MutableStateFlow<String?>(null)
+
+    /** Create a partner account (#2717). On success either signs in, or
+     *  parks on "check your email" when verification is on. */
+    fun signUp(
+        context: Context,
+        email: String,
+        password: String,
+        businessName: String,
+        firstName: String,
+        lastName: String,
+    ) {
+        if (signingIn.value) return
+        signingIn.value = true
+        viewModelScope.launch {
+            loginError.value = null
+            val api = PartnerApi.get(context)
+            try {
+                val outcome = api.signUp(
+                    email = email.trim(),
+                    password = password,
+                    businessName = businessName.trim(),
+                    firstName = firstName.trim().ifEmpty { null },
+                    lastName = lastName.trim().ifEmpty { null },
+                )
+                if (outcome.verificationRequired) {
+                    awaitingVerificationFor.value = email.trim()
+                } else {
+                    _state.value = State.SignedIn(api.me())
+                }
+            } catch (e: PartnerException.Http) {
+                loginError.value = when {
+                    e.status == 401 -> "That email already has an account with a different password. Sign in instead."
+                    else -> e.message ?: "Sign up failed."
+                }
+            } catch (e: Exception) {
+                loginError.value = e.message ?: "Sign up failed."
+            } finally {
+                signingIn.value = false
+            }
+        }
+    }
+
+    /** Resend the verification email. [onDone] gets a line to show. */
+    fun resendVerification(context: Context, email: String, password: String, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val message = try {
+                if (PartnerApi.get(context).resendVerification(email.trim(), password)) {
+                    "Sent again. Check your inbox and spam folder."
+                } else {
+                    "Your email is already verified. Sign in."
+                }
+            } catch (e: Exception) {
+                e.message ?: "Could not resend. Try again in a minute."
+            }
+            onDone(message)
+        }
+    }
+
     /** Phone number + PIN (#2320). */
     fun loginWithPhone(context: Context, phone: String, pin: String) {
         if (signingIn.value) return

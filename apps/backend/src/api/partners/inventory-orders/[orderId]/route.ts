@@ -143,6 +143,8 @@ import { getPartnerFromAuthContext } from "../../helpers";
 import { workOrderForInventoryOrder, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders";
 import { FULLFILLED_ORDERS_MODULE } from "../../../../modules/fullfilled_orders";
 import { lineLedger, sumDispatchedByLine } from "../../../../workflows/inventory_orders/lib/dispatch-ledger";
+import { carrierSupportsPickup, findOpenBooking, partnerBookingStage } from "../../../../workflows/inventory_orders/lib/manual-carriers";
+import { normalizeLineInventoryItems } from "./normalize-line-items";
 
 export async function GET(
     req: AuthenticatedMedusaRequest,
@@ -297,11 +299,8 @@ export async function GET(
             updated_at: line.updated_at,
             deleted_at: line.deleted_at ?? null,
             // Normalize inventory_items to an array and pass through nested raw_materials
-            inventory_items: (() => {
-                const items = line.inventory_items;
-                if (!items) return [] as any[];
-                return Array.isArray(items) ? items : [items];
-            })(),
+            // Arrays all the way down — the apps decode raw_materials as a list.
+            inventory_items: normalizeLineInventoryItems(line.inventory_items),
             // Normalize line_fulfillments to an array
             line_fulfillments: (() => {
                 const fulf = line.line_fulfillments;
@@ -312,6 +311,12 @@ export async function GET(
             ledger: lineLedger(line, dispatchedByLine, shortfalls),
         })),
         stock_locations: order.stock_locations,
+        // The booking (not cancelled, not yet picked up) that stops the
+        // partner booking another shipment; null when they may book.
+        open_booking: (() => {
+            const raw = (order as any).inventory_shipments
+            return findOpenBooking(!raw ? [] : Array.isArray(raw) ? raw : [raw])
+        })(),
         // Carrier shipments, newest first (#772 follow-up).
         shipments: (() => {
             const raw = (order as any).inventory_shipments
@@ -322,9 +327,17 @@ export async function GET(
                     String(b.created_at || "").localeCompare(String(a.created_at || ""))
                 )
                 // last_webhook is the raw carrier payload kept for admin debugging (#888) — never ship it to the partner.
-                .map((s: any) =>
-                    ({ ...s, metadata: s?.metadata ? { ...s.metadata, last_webhook: undefined } : s?.metadata })
-                )
+                .map((s: any) => ({
+                    ...s,
+                    // auto_booking is the India Post bot's staff-only record (booking ref, payment, errors).
+                    metadata: s?.metadata
+                        ? { ...s.metadata, last_webhook: undefined, auto_booking: undefined }
+                        : s?.metadata,
+                    // Partner-safe progress of a waiting India Post request.
+                    booking_stage: partnerBookingStage(s),
+                    // Whether "Book pickup" can work for this carrier (DTDC / India Post: no).
+                    pickup_supported: carrierSupportsPickup(s?.carrier),
+                }))
         })(),
         // #342 — submitted payments for the Payments section (newest first).
         payments: (() => {

@@ -81,3 +81,18 @@ describe("stockedLocationRecordFor", () => {
     expect(record?.stocked_quantity).toBe(0)
   })
 })
+
+describe("#2753 stockedLocationRecordFor — the banked lines", () => {
+  it("records each banked item and quantity when the step says what it banked", () => {
+    const lines = [
+      { inventory_item_id: "iitem_s", location_id: "sloc_m", quantity: 2 },
+      { inventory_item_id: "iitem_m", location_id: "sloc_m", quantity: 3 },
+    ]
+    expect(stockedLocationRecordFor({ stocked: true, location_id: "sloc_m", quantity: 5, lines }, AT)).toEqual({
+      stocked_at_location_id: "sloc_m",
+      stocked_quantity: 5,
+      stocked_at: AT,
+      stocked_lines: lines,
+    })
+  })
+})

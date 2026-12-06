@@ -21,6 +21,8 @@ export const PartnerArtisanProductDetailReq = z
     lead_time_label: z.string().trim().max(120).nullable().optional(),
     min_order_quantity: z.number().int().min(1).max(100000).nullable().optional(),
     maker_story: z.string().trim().max(5000).nullable().optional(),
+    // #2732: process / workshop photos, uploaded first via /partners/uploads.
+    production_photos: z.array(z.string().url().max(2000)).max(24).nullable().optional(),
   })
   .strict()
 
@@ -148,7 +150,8 @@ export const PartnerProductSpecReq = z
       .max(3650)
       .nullable()
       .optional(),
-    colors: z.array(PartnerProductSpecColorReq).max(60).optional(),
+    // 80: a natural-dye maker's swatch card runs ~70 numbered shades (GOF).
+    colors: z.array(PartnerProductSpecColorReq).max(80).optional(),
     fields: z.array(PartnerProductSpecFieldReq).max(40).optional(),
     // Replaces wholesale when present, exactly like colors/fields.
     options: z.array(PartnerProductSpecOptionReq).max(12).optional(),

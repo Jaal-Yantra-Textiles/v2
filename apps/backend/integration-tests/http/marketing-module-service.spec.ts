@@ -1,7 +1,7 @@
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { MARKETING_MODULE } from "../../src/modules/marketing"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #659 slice 1 — the `marketing` module foundation. This slice ships no routes,

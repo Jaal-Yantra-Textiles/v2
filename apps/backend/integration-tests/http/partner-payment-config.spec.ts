@@ -1,9 +1,11 @@
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { PARTNER_PAYMENT_CONFIG_MODULE } from "../../src/modules/partner-payment-config"
+import { readPayuSalt } from "../../src/modules/partner-payment-config/lib/credentials"
 
 const TEST_PARTNER_PASSWORD = "supersecret"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()
@@ -83,9 +85,82 @@ setupSharedTestSuite(() => {
       expect(res.data.payment_config.provider_id).toBe("pp_payu_payu")
       expect(res.data.payment_config.is_active).toBe(true)
 
-      // Credentials should be masked in response
+      // Credentials should be masked in response; the salt is never shown
       expect(res.data.payment_config.credentials.merchant_key).toContain("****")
-      expect(res.data.payment_config.credentials.merchant_salt).toContain("****")
+      expect(res.data.payment_config.credentials.merchant_salt).toBe("••••••")
+      expect(JSON.stringify(res.data)).not.toContain("test_merchant_salt_456")
+    })
+
+    it("stores the salt SEALED, never as plaintext (#2717)", async () => {
+      const created = await api.post(
+        "/partners/payment-config",
+        {
+          provider_id: "pp_payu_payu",
+          credentials: {
+            merchant_key: "sealed_key_1",
+            merchant_salt: "sealed_salt_secret_1",
+            mode: "live",
+          },
+        },
+        { headers: partnerHeaders }
+      )
+
+      // Read the ROW, not the response.
+      const row = await getContainer()
+        .resolve(PARTNER_PAYMENT_CONFIG_MODULE)
+        .retrievePartnerPaymentConfig(created.data.payment_config.id)
+      expect(row.credentials.merchant_salt).toBeUndefined()
+      expect(row.credentials.merchant_salt_sealed?.encrypted).toBeTruthy()
+      expect(JSON.stringify(row.credentials)).not.toContain("sealed_salt_secret_1")
+      // …and the server can still open it for checkout
+      expect(readPayuSalt(row.credentials)).toBe("sealed_salt_secret_1")
+      expect(row.credentials.merchant_key).toBe("sealed_key_1")
+      expect(row.credentials.mode).toBe("live")
+    })
+
+    it("GET by id masks the credentials too (#2717)", async () => {
+      const created = await api.post(
+        "/partners/payment-config",
+        {
+          provider_id: "pp_payu_payu",
+          credentials: { merchant_key: "byid_key_123", merchant_salt: "byid_salt_secret" },
+        },
+        { headers: partnerHeaders }
+      )
+      const res = await api.get(
+        `/partners/payment-config/${created.data.payment_config.id}`,
+        { headers: partnerHeaders }
+      )
+      expect(res.status).toBe(200)
+      expect(JSON.stringify(res.data)).not.toContain("byid_salt_secret")
+      expect(JSON.stringify(res.data)).not.toContain("encrypted")
+      expect(res.data.payment_config.credentials.merchant_salt).toBe("••••••")
+    })
+
+    it("an update that only changes mode keeps the salt (#2717)", async () => {
+      const created = await api.post(
+        "/partners/payment-config",
+        {
+          provider_id: "pp_payu_payu",
+          credentials: { merchant_key: "mode_key", merchant_salt: "mode_salt_keep", mode: "test" },
+        },
+        { headers: partnerHeaders }
+      )
+      const id = created.data.payment_config.id
+
+      const res = await api.post(
+        `/partners/payment-config/${id}`,
+        { credentials: { mode: "live" } },
+        { headers: partnerHeaders }
+      )
+      expect(res.status).toBe(200)
+
+      const row = await getContainer()
+        .resolve(PARTNER_PAYMENT_CONFIG_MODULE)
+        .retrievePartnerPaymentConfig(id)
+      expect(row.credentials.mode).toBe("live")
+      expect(row.credentials.merchant_key).toBe("mode_key")
+      expect(readPayuSalt(row.credentials)).toBe("mode_salt_keep")
     })
 
     it("should list payment configs after creation", async () => {
@@ -213,22 +288,23 @@ setupSharedTestSuite(() => {
       expect(list.data.payment_configs.length).toBe(0)
     })
 
-    it("should create a Stripe payment config", async () => {
-      const res = await api.post(
-        "/partners/payment-config",
-        {
-          provider_id: "pp_stripe_stripe",
-          credentials: {
-            api_key: "sk_test_abc123def456",
+    it("rejects a pasted Stripe key — Stripe goes through Connect (#2717)", async () => {
+      // Checkout never used a pasted Stripe secret key; storing it was all risk.
+      const res = await api
+        .post(
+          "/partners/payment-config",
+          {
+            provider_id: "pp_stripe_stripe",
+            credentials: { api_key: "sk_test_abc123def456" },
           },
-        },
-        { headers: partnerHeaders }
-      )
+          { headers: partnerHeaders }
+        )
+        .catch((e) => e.response)
 
-      expect(res.status).toBe(201)
-      expect(res.data.payment_config.provider_id).toBe("pp_stripe_stripe")
-      // API key should be masked
-      expect(res.data.payment_config.credentials.api_key).toContain("****")
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(res.data)).toContain("Stripe Connect")
+      const list = await api.get("/partners/payment-config", { headers: partnerHeaders })
+      expect(list.data.payment_configs.length).toBe(0)
     })
 
     it("should reject invalid provider_id", async () => {

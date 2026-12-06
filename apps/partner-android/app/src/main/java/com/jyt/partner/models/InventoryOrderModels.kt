@@ -131,6 +131,9 @@ data class PartnerInventoryOrder(
     @SerialName("partner_info") val partnerInfo: InventoryOrderPartnerInfo? = null,
     /** Carrier shipments, newest first (the partner GET detail route). */
     val shipments: List<InventoryShipment>? = null,
+    /** The booking (not cancelled, not yet picked up) that stops another
+     *  booking; null when the partner may book. */
+    @SerialName("open_booking") val openBooking: OpenBooking? = null,
     /** #1752/#2659 — the partner's own proposal awaiting admin approval. */
     @SerialName("pending_change") val pendingChange: InventoryOrderPendingChange? = null,
     @SerialName("created_at") val createdAt: String? = null,
@@ -257,12 +260,33 @@ data class InventoryShipment(
     val awb: String? = null,
     @SerialName("tracking_number") val trackingNumber: String? = null,
     @SerialName("tracking_url") val trackingUrl: String? = null,
-    /** created | pickup_scheduled | picked_up | in_transit | out_for_delivery
-     *  | delivered | rto | cancelled */
+    /** booking_pending | created | pickup_scheduled | picked_up | in_transit
+     *  | out_for_delivery | delivered | rto | cancelled. booking_pending =
+     *  a manual carrier (India Post) our team still has to book: no AWB yet. */
     val status: String? = null,
     @SerialName("pickup_scheduled_date") val pickupScheduledDate: String? = null,
+    /** Backend: false when "Book pickup" cannot work for this carrier (DTDC,
+     *  India Post). Missing on older servers = allowed. */
+    @SerialName("pickup_supported") val pickupSupported: Boolean? = null,
     @SerialName("created_at") val createdAt: String? = null,
-)
+    /** Free-form; only `manual_booking.requested_at` is read. Kept raw so an
+     *  unexpected shape never fails the whole order's decode. */
+    val metadata: JsonElement? = null,
+    /** Where a waiting India Post request stands: "booking" | "awaiting_label"
+     *  | "requested"; null when not waiting or from an older server. The only
+     *  bot detail partners see (never payment status or errors). */
+    @SerialName("booking_stage") val bookingStage: String? = null,
+) {
+    val isBookingPending: Boolean get() = isBookingPendingStatus(status)
+
+    /** Booked India Post parcel — the partner drops it at a post office. */
+    val isBookedIndiaPost: Boolean
+        get() = isBookedIndiaPost(carrier, status, awb ?: trackingNumber)
+
+    /** When the partner asked our team to book it, else when the row was made. */
+    val bookingRequestedAt: String?
+        get() = metadataString(metadata, "manual_booking", "requested_at") ?: createdAt
+}
 
 /** GET /partners/inventory-orders/:id/shiprocket-rates. */
 @Serializable
@@ -300,6 +324,12 @@ data class CreateShipmentBody(
     @SerialName("pickup_date") val pickupDate: String? = null,
     /** "HH:mm" — Delhivery won't book a pickup without one (server default 14:00). */
     @SerialName("pickup_time") val pickupTime: String? = null,
+    /** Manual carriers only (India Post): a note for our team, max 500. */
+    val notes: String? = null,
+    /** Rupees, > 0. Left out, the server declares the order total. */
+    @SerialName("declared_value") val declaredValue: Double? = null,
+    /** 12 digits (spaces/dashes stripped server-side). The server requires it above ₹50,000. */
+    @SerialName("eway_bill") val ewayBill: String? = null,
 ) {
     @Serializable
     data class Dimensions(
@@ -315,7 +345,12 @@ data class CreateShipmentResponse(val shipment: CreatedShipment)
 
 @Serializable
 data class CreatedShipment(
+    /** Set on a manual (India Post) request; API bookings return [shipmentId]. */
+    val id: String? = null,
     val carrier: String? = null,
+    /** "booking_pending" for a manual request (nothing booked, awb null). */
+    val status: String? = null,
+    val pending: Boolean? = null,
     val awb: String? = null,
     @SerialName("tracking_number") val trackingNumber: String? = null,
     @SerialName("tracking_url") val trackingUrl: String? = null,
@@ -325,9 +360,13 @@ data class CreatedShipment(
     @SerialName("shipment_id") val shipmentId: String? = null,
     /** Why the requested pickup was NOT booked, in the carrier's words. */
     @SerialName("pickup_error") val pickupError: String? = null,
+    /** Manual request: "booking" when our India Post bot took it, else "requested". */
+    @SerialName("booking_stage") val bookingStage: String? = null,
 ) {
     @Serializable
     data class Pickup(@SerialName("scheduled_date") val scheduledDate: String? = null)
+
+    val isBookingPending: Boolean get() = pending == true || isBookingPendingStatus(status)
 }
 
 /** GET /partners/inventory-orders/:id/shipments/:shipmentId/label — a fresh link (Delhivery's lasts 24h). */

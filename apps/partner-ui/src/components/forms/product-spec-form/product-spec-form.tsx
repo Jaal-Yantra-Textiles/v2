@@ -47,6 +47,9 @@ export type ProductSpecFormProps = {
   /** Hidden in the create wizard: a product with no orders yet cannot sensibly
    *  be "accepting custom orders" until it has been saved. */
   showCustomOrderSection?: boolean
+  /** Hidden for a product's MAKER on another seller's store (#2732): what the
+   *  buyer can choose is the seller's decision. */
+  showOptionsSection?: boolean
 }
 
 const emptyColor = (order: number): ProductSpecColor => ({
@@ -90,6 +93,7 @@ export const ProductSpecForm = ({
   families = [],
   isLoading,
   showCustomOrderSection = true,
+  showOptionsSection = true,
 }: ProductSpecFormProps) => {
   const technique = useMemo(
     () => techniques.find((t) => t.slug === value.weave_technique),
@@ -474,6 +478,7 @@ export const ProductSpecForm = ({
       </section>
 
       {/* ── Options the customer chooses ───────────────────────────────── */}
+      {showOptionsSection && (
       <section className="flex flex-col gap-y-4">
         <div>
           <Heading level="h2">Choices you offer</Heading>
@@ -633,6 +638,7 @@ export const ProductSpecForm = ({
           </Button>
         </div>
       </section>
+      )}
 
       {/* ── Partner-defined fields ─────────────────────────────────────── */}
       <section className="flex flex-col gap-y-4">

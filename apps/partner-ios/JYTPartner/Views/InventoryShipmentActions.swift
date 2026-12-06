@@ -11,6 +11,8 @@ struct InventoryShipmentActions: View {
   let orderID: String
   let shipmentID: String
   let hasPickup: Bool
+  /// False for a carrier that books no pickup (DTDC) — hides "Book pickup".
+  var canBookPickup: Bool = true
   var onPickupBooked: () -> Void = {}
 
   @Environment(\.openURL) private var openURL
@@ -35,13 +37,13 @@ struct InventoryShipmentActions: View {
         .buttonStyle(.bordered)
         .disabled(labelLoading)
 
-        if !(hasPickup || booked) && !showForm {
+        if canBookPickup && !(hasPickup || booked) && !showForm {
           Button("Book pickup") { showForm = true }
             .buttonStyle(.bordered)
         }
       }
 
-      if showForm && !(hasPickup || booked) {
+      if canBookPickup && showForm && !(hasPickup || booked) {
         DatePicker("Pickup date", selection: $date,
                    in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
         Picker("Pickup time", selection: $time) {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,18 +71,11 @@ fun SharedFoldersScreen(onOpenFolder: (String) -> Unit) {
         .eachCount()
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-        ) {
-            Text("Folders", fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.weight(1f))
+        JytPageHeading("Folders") {
             if (folders.isNotEmpty()) {
                 Text(
                     "${folders.size} folder${if (folders.size == 1) "" else "s"}",
-                    fontSize = 13.sp,
+                    style = com.jyt.partner.ui.theme.JytText.compactSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -128,9 +120,8 @@ fun SharedFoldersScreen(onOpenFolder: (String) -> Unit) {
 
 @Composable
 private fun FolderRow(folder: SharedFolder, activeUploads: Int, onClick: () -> Unit) {
-    Card(
+    JytCard(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp),

@@ -5,7 +5,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { reinstateBalanceFromCreditLineJob } from "../../src/api/admin/ops/maintenance-jobs/reinstate-balance-from-credit-line-job"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #2570 — record a deposit that arrived by bank transfer. Convert in

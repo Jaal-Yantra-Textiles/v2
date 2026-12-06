@@ -91,7 +91,7 @@ let lastIngestAt = 0
 function getPgVector() {
   const conn = process.env.POSTGRES_CONNECTION_STRING || process.env.DATABASE_URL
   if (!conn) throw new Error("Missing POSTGRES_CONNECTION_STRING or DATABASE_URL for pgvector")
-  return new PgVector({ connectionString: conn })
+  return new PgVector({ id: "admin-catalog-vector", connectionString: conn })
 }
 
 async function ensurePgIndexExists(store: any, indexName: string, dimension: number) {

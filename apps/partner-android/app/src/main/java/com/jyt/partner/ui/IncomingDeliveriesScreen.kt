@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,7 +77,7 @@ fun IncomingDeliveriesScreen(onBack: () -> Unit, onOpenDelivery: (String) -> Uni
 
     // No Scaffold here: TopAppBar pads the status bar, this pads the navigation bar.
     Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-        TopAppBar(
+        JytTopBar(
             title = { Text("Incoming deliveries") },
             navigationIcon = {
                 IconButton(onClick = onBack) {
@@ -147,9 +146,8 @@ fun IncomingDeliveriesScreen(onBack: () -> Unit, onOpenDelivery: (String) -> Uni
 
 @Composable
 private fun IncomingDeliveryRow(delivery: IncomingDelivery, onClick: () -> Unit) {
-    Card(
+    JytCard(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp),

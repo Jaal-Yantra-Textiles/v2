@@ -61,6 +61,7 @@ const getItemStatusColor = (status: CampaignItem["status"]): "green" | "orange" 
     case "failed": return "red"
     case "publishing": return "blue"
     case "skipped": return "grey"
+    case "removed": return "grey"
     case "pending": return "orange"
     default: return "grey"
   }
@@ -299,6 +300,13 @@ const CampaignItemsSection = ({ campaign }: CampaignItemsSectionProps) => {
                 <Text size="small" className="text-ui-fg-subtle">
                   {new Date(item.scheduled_at).toLocaleString()}
                 </Text>
+                {item.status === "removed" && (
+                  <Text size="small" className="text-ui-fg-subtle mt-1">
+                    Taken down
+                    {item.removed_at ? ` ${new Date(item.removed_at).toLocaleDateString()}` : ""}
+                    {item.removed_reason ? `: ${item.removed_reason}` : ""}
+                  </Text>
+                )}
                 {item.error_message && (
                   <div className="mt-1">
                     <InlineTip variant="error" label="Error">

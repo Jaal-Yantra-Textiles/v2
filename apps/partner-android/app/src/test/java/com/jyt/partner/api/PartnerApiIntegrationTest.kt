@@ -780,6 +780,25 @@ class PartnerApiIntegrationTest {
     }
 
     @Test
+    fun `create shipment sends the declared value and e-way bill when filled`() = runBlocking {
+        enqueueJson("""{"shipment": {"awb": "A2"}}""")
+
+        api.createInventoryOrderShipment(
+            "inv-1",
+            com.jyt.partner.models.CreateShipmentBody(
+                carrier = "delhivery",
+                declaredValue = 65000.0,
+                ewayBill = "1234 5678 9012",
+            ),
+        )
+
+        assertEquals(
+            """{"carrier":"delhivery","declared_value":65000.0,"eway_bill":"1234 5678 9012"}""",
+            take().body.readUtf8(),
+        )
+    }
+
+    @Test
     fun `a shipment error shows the server message as is`() = runBlocking {
         val message = "Pickup address must include a house/flat/road number."
         enqueueJson("""{"message":"$message"}""", code = 400)

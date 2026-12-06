@@ -27,6 +27,9 @@ struct RunDetailView: View {
   /// shows for a run that carries a deal.
   @State private var profitShare: ProfitShare?
   @State private var showProfitShareSheet = false
+  @State private var showAddMaterial = false
+  /// The confirmation shown in Materials after a material was added.
+  @State private var materialNotice: String?
 
   /// A deal exists only with a percent; `owed == nil` means NO deal, which
   /// must never be shown as ₹0 owed.
@@ -45,6 +48,13 @@ struct RunDetailView: View {
 
   private var isSample: Bool {
     detail?.production_run.run_type == "sample"
+  }
+
+  /// Materials can be added until the run is completed or cancelled (the
+  /// server refuses after that).
+  private var canAddMaterial: Bool {
+    guard let status = detail?.production_run.status else { return false }
+    return !["completed", "cancelled"].contains(status)
   }
 
   var body: some View {
@@ -73,6 +83,8 @@ struct RunDetailView: View {
               LabeledContent("Quantity", value: qty)
             }
           }
+
+          materialsSection(detail.production_run)
 
           if let share = dealShare {
             Section("Profit share") {
@@ -202,6 +214,24 @@ struct RunDetailView: View {
         await load()
       }
     }
+    .sheet(isPresented: $showAddMaterial) {
+      AddMaterialSheet(targetName: "run") { body in
+        // Throws back into the sheet, which stays open on failure.
+        let reply = try await PartnerAPI.shared.addRunMaterial(runId: runID, body: body)
+        let priced: Bool
+        if case .local(let material) = body.source { priced = material.price_per_unit != nil } else { priced = false }
+        materialNotice = AddMaterialSheet.confirmation(
+          created: reply?.material_created,
+          addedToDesign: reply?.added_to_design,
+          addedToRun: reply?.added_to_run,
+          priced: priced
+        )
+        NotificationCenter.default.post(name: .runDidMutate, object: nil)
+        await load()
+        // The material may have joined the design's list too.
+        await loadDesign()
+      }
+    }
     .sheet(isPresented: $showProfitShareSheet) {
       if let share = dealShare {
         ProfitShareSheet(runID: runID, share: share) { updated in
@@ -228,6 +258,62 @@ struct RunDetailView: View {
       Text(date.flatMap { Self.date.string(from: $0) } ?? "Not yet")
         .font(.footnote)
         .foregroundStyle(date == nil ? Color.gray : Color.secondary)
+    }
+  }
+
+  /// What this run uses: its allotted materials, or (no allotment) the
+  /// design's list. "Add material" while the run is open.
+  @ViewBuilder
+  private func materialsSection(_ run: ProductionRun) -> some View {
+    let allotted = run.materials ?? []
+    let designItems = design?.inventory_items ?? []
+    if !allotted.isEmpty || !designItems.isEmpty || canAddMaterial || materialNotice != nil {
+      Section {
+        if !allotted.isEmpty {
+          ForEach(Array(allotted.enumerated()), id: \.offset) { _, line in
+            VStack(alignment: .leading, spacing: 2) {
+              HStack {
+                Text(line.inventory_item?.title ?? line.inventory_item?.sku ?? "Material")
+                Spacer()
+                if let qty = line.planned_quantity {
+                  Text(ProfitShareSheet.quantity(qty))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+              }
+              if let note = line.note, !note.isEmpty {
+                Text(note).font(.caption).foregroundStyle(.secondary)
+              }
+            }
+          }
+        } else if !designItems.isEmpty {
+          ForEach(designItems) { item in
+            Text(item.displayName)
+          }
+        } else {
+          Text("No materials yet.")
+            .font(.footnote).foregroundStyle(.tertiary)
+        }
+        if let materialNotice {
+          Label(materialNotice, systemImage: "checkmark.circle.fill")
+            .font(.footnote)
+            .foregroundStyle(.green)
+        }
+        if canAddMaterial {
+          Button {
+            materialNotice = nil
+            showAddMaterial = true
+          } label: {
+            Label("Add material", systemImage: "plus.circle")
+          }
+        }
+      } header: {
+        Text("Materials")
+      } footer: {
+        if allotted.isEmpty && !designItems.isEmpty {
+          Text("From the design. This run has no fixed list.")
+        }
+      }
     }
   }
 

@@ -159,7 +159,7 @@ describe("order confirmation details (#2578)", () => {
   })
 
   it("delivery: a design-only order is made to order; a bare country is not an address", () => {
-    expect(confirmationDelivery(order158)).toEqual({ method: null, address_lines: [], made_to_order: true })
+    expect(confirmationDelivery(order158)).toEqual({ method: null, address_lines: [], made_to_order: true, pickup: null })
   })
 
   it("delivery: shipping method and a full address as lines", () => {
@@ -180,6 +180,7 @@ describe("order confirmation details (#2578)", () => {
       method: "Standard shipping",
       address_lines: ["Asha Rao", "12 MG Road", "Bengaluru, KA, 560001", "IN"],
       made_to_order: false,
+      pickup: null,
     })
   })
 

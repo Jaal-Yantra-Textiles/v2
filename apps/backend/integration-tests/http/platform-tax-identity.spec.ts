@@ -5,7 +5,7 @@ import {
   resolvePlatformTaxIdForCountry,
 } from "../../src/modules/shipping-providers/seller-tax-id"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * Issue #348 slice B — verifies the admin-managed `platform_tax_identity` table

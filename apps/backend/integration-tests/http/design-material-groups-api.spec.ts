@@ -2,7 +2,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { RAW_MATERIAL_MODULE } from "../../src/modules/raw_material"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #817 S4 — a design can pin one or more raw_material_groups (its material

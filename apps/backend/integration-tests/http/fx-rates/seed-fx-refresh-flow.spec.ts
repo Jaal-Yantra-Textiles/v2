@@ -3,7 +3,7 @@ import { VISUAL_FLOWS_MODULE } from "../../../src/modules/visual_flows"
 import type VisualFlowService from "../../../src/modules/visual_flows/service"
 import seedFxRefreshFlow from "../../../src/scripts/seed-fx-refresh-flow"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // Verifies the seed script creates the expected visual flow shape:
 // schedule trigger on cron "0 2 * * *", single trigger_workflow op

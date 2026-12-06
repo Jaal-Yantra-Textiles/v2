@@ -114,6 +114,69 @@ export function redactApiConfig(
     }
   }
 
+  // Credentials also live below the top level: the Facebook/Instagram rows
+  // cache every managed page under `metadata.pages[]`, each with its own page
+  // `access_token`. Those came back in plaintext until 2026-12-02.
+  if (!reveal) {
+    for (const key of Object.keys(out)) {
+      if (!SECRET_KEYS.has(key)) out[key] = redactNested(out[key])
+    }
+  }
+
+  return out
+}
+
+const SECRET_KEYS = new Set<string>([
+  ...PLAINTEXT_SECRET_FIELDS,
+  ...PLAINTEXT_SECRET_FIELDS.map(encKey),
+  ...NESTED_SECRET_FIELDS,
+  ...NESTED_SECRET_FIELDS.map(encKey),
+])
+
+/** Strip secret keys at any depth, leaving a `<field>_present` hint. */
+function redactNested(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactNested)
+  if (!value || typeof value !== "object") return value
+  const out: Record<string, unknown> = {}
+  for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+    if (SECRET_KEYS.has(key)) {
+      if (child) out[`${key.replace(/_encrypted$/, "")}_present`] = true
+      continue
+    }
+    out[key] = redactNested(child)
+  }
+  return out
+}
+
+/**
+ * Put back nested secrets a redacted save left out. Arrays of objects with an
+ * `id` (cached pages, ig_accounts) match by id, so a reordered or trimmed
+ * list never hands one page's token to another; other arrays match by index.
+ */
+function restoreNested(incoming: unknown, prev: unknown): unknown {
+  if (Array.isArray(incoming)) {
+    const prevList = Array.isArray(prev) ? prev : []
+    return incoming.map((item, i) => {
+      const id = item && typeof item === "object" ? (item as any).id : undefined
+      const match =
+        id !== undefined
+          ? prevList.find((p) => p && typeof p === "object" && (p as any).id === id)
+          : prevList[i]
+      return restoreNested(item, match)
+    })
+  }
+  if (!incoming || typeof incoming !== "object") return incoming
+  const before = prev && typeof prev === "object" && !Array.isArray(prev) ? (prev as Record<string, unknown>) : {}
+  const out: Record<string, unknown> = {}
+  for (const [key, child] of Object.entries(incoming as Record<string, unknown>)) {
+    if (key.endsWith("_present")) continue
+    out[key] = SECRET_KEYS.has(key) ? child : restoreNested(child, before[key])
+  }
+  for (const key of SECRET_KEYS) {
+    const submitted = out[key]
+    const blank = submitted === undefined || submitted === null || submitted === ""
+    if (blank && before[key] !== undefined && before[key] !== null) out[key] = before[key]
+  }
   return out
 }
 
@@ -200,6 +263,10 @@ export function preserveExistingSecrets(
   // Never persist the UI-only presence hints.
   for (const k of Object.keys(merged)) {
     if (k.endsWith("_present")) delete merged[k]
+  }
+  // Nested secrets (metadata.pages[].access_token) the redacted form dropped.
+  for (const k of Object.keys(merged)) {
+    if (!SECRET_KEYS.has(k)) merged[k] = restoreNested(merged[k], prev[k])
   }
   return merged
 }

@@ -106,10 +106,12 @@
  * }
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework";
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
 import { getPartnerFromAuthContext, assertPartnerOwnsInventoryOrder } from "../../../helpers";
 import { partnerCompleteInventoryOrderWorkflow } from "../../../../../workflows/inventory_orders/partner-complete-inventory-order";
 import { createInventoryOrderShipmentWorkflow } from "../../../../../workflows/inventory_orders/create-inventory-order-shipment";
+import { findOpenBooking, openBookingMessage } from "../../../../../workflows/inventory_orders/lib/manual-carriers";
 
 // Accept both snake_case and camelCase for backward compatibility, then normalize
 const requestBodySchema = z.object({
@@ -136,6 +138,9 @@ const requestBodySchema = z.object({
         height: z.number().positive(),
     }).partial().optional(),
     preferred_courier_id: z.union([z.string(), z.number()]).optional(),
+    // Shipment only: declared value (₹) and GST e-way bill (above ₹50,000).
+    declared_value: z.number().positive().optional(),
+    eway_bill: z.string().trim().max(20).optional(),
 });
 
 export async function POST(
@@ -153,7 +158,7 @@ export async function POST(
         });
     }
     
-    const { notes, deliveryDate, delivery_date, trackingNumber, tracking_number, stock_location_id, stockLocationId, lines, generate_shipment, pickup_stock_location_id, weight_grams, dimensions_cm, preferred_courier_id } = validation.data;
+    const { notes, deliveryDate, delivery_date, trackingNumber, tracking_number, stock_location_id, stockLocationId, lines, generate_shipment, pickup_stock_location_id, weight_grams, dimensions_cm, preferred_courier_id, declared_value, eway_bill } = validation.data;
     const normalizedDeliveryDate = deliveryDate || delivery_date;
     const normalizedTrackingNumber = trackingNumber || tracking_number;
     const normalizedStockLocationId = stock_location_id || stockLocationId;
@@ -201,7 +206,28 @@ export async function POST(
         // rather than 500-ing.
         let shipment: any = undefined;
         let shipment_error: string | undefined = undefined;
+        // One open booking at a time (same rule as POST .../shipment): the
+        // completion stands, only the extra booking is skipped.
+        let openBooking: ReturnType<typeof findOpenBooking> = null;
         if (generate_shipment) {
+            const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY);
+            const { data: shipRows } = await query.graph({
+                entity: "inventory_orders",
+                fields: [
+                    "id",
+                    "inventory_shipments.id",
+                    "inventory_shipments.carrier",
+                    "inventory_shipments.awb",
+                    "inventory_shipments.status",
+                    "inventory_shipments.created_at",
+                ],
+                filters: { id: orderId },
+            });
+            const raw = (shipRows?.[0] as any)?.inventory_shipments;
+            openBooking = findOpenBooking(!raw ? [] : Array.isArray(raw) ? raw : [raw]);
+            if (openBooking) shipment_error = openBookingMessage(openBooking);
+        }
+        if (generate_shipment && !openBooking) {
             const deliveredQuantities = lines.reduce(
                 (acc: Record<string, number>, l) => {
                     acc[l.order_line_id] = (acc[l.order_line_id] || 0) + l.quantity;
@@ -220,12 +246,16 @@ export async function POST(
                     weightGrams: weight_grams,
                     dimensionsCm: dimensions_cm as any,
                     preferredCourierId: preferred_courier_id,
+                    declaredValue: declared_value,
+                    ewayBill: eway_bill,
                     deliveredQuantities,
                     // Contact email recorded on the Shiprocket pickup. The email
                     // lives on the partner's admin(s), not the partner org row
                     // (partner.email is undefined), so pull the first admin's
                     // email — else it silently falls back to the account email.
                     actingEmail: (partner as any)?.admins?.[0]?.email || undefined,
+                    actorType: "partner",
+                    partnerId: partner.id,
                 },
                 throwOnError: false,
             });

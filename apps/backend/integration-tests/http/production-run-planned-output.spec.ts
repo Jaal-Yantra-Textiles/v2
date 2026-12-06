@@ -506,6 +506,10 @@ setupSharedTestSuite(() => {
       const run = await readRun(runId)
       expect(run.stocked_quantity).toBe(3)
       expect(run.stocked_at_location_id).toBe(locationId)
+      // #2753 — and exactly which items, so a write-off never guesses.
+      expect(Array.isArray(run.stocked_lines)).toBe(true)
+      expect(run.stocked_lines.reduce((n: number, l: any) => n + l.quantity, 0)).toBe(3)
+      expect(run.stocked_lines.every((l: any) => l.location_id === locationId && l.inventory_item_id)).toBe(true)
       expect(run.product_id).toBe(productIds[0])
 
       // A second run reuses S and M — no duplicate variants.

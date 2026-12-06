@@ -2,6 +2,7 @@ import { AuthenticatedMedusaRequest } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { tryGetPartnerSalesChannelId } from "../../helpers"
 import partnerProductLink from "../../../../links/partner-product"
+import { isMakerOf } from "../../../../lib/maker-products"
 
 const LINK_ENTRY = partnerProductLink.entryPoint
 
@@ -22,7 +23,20 @@ const LINK_ENTRY = partnerProductLink.entryPoint
 export const assertProductOwnership = async (
   req: AuthenticatedMedusaRequest,
   productId: string
-) => {
+) => (await assertProductAccess(req, productId)).partner
+
+/**
+ * Ownership, or — only when the route opts in with `allowMaker` — being the
+ * product's recorded maker (#2732: the supplier edits production details of a
+ * product listed on someone else's store). `via` tells the route which, so it
+ * can narrow what a maker may write. Callers that do not opt in keep the
+ * owner-only rule above unchanged.
+ */
+export const assertProductAccess = async (
+  req: AuthenticatedMedusaRequest,
+  productId: string,
+  opts: { allowMaker?: boolean } = {}
+): Promise<{ partner: any; via: "owner" | "maker" }> => {
   if (!req.auth_context?.actor_id) {
     throw new MedusaError(
       MedusaError.Types.UNAUTHORIZED,
@@ -44,7 +58,7 @@ export const assertProductOwnership = async (
 
   const { data: products = [] } = await query.graph({
     entity: "product",
-    fields: ["id", "sales_channels.id"],
+    fields: ["id", "metadata", "sales_channels.id"],
     filters: { id: productId },
   })
   const product = products[0]
@@ -65,11 +79,14 @@ export const assertProductOwnership = async (
     ownedViaLink = ownerLinks.some((l: any) => l.partner_id === partner.id)
   }
 
-  if (!product || (!inPartnerChannel && !ownedViaLink)) {
-    throw new MedusaError(
-      MedusaError.Types.NOT_FOUND,
-      `Product ${productId} not found`
-    )
+  if (product && (inPartnerChannel || ownedViaLink)) {
+    return { partner, via: "owner" }
   }
-  return partner
+  if (product && opts.allowMaker && isMakerOf(product.metadata, partner.id)) {
+    return { partner, via: "maker" }
+  }
+  throw new MedusaError(
+    MedusaError.Types.NOT_FOUND,
+    `Product ${productId} not found`
+  )
 }

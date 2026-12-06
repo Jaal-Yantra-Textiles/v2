@@ -1,0 +1,378 @@
+import {
+  StepResponse,
+  WorkflowResponse,
+  createStep,
+  createWorkflow,
+  transform,
+} from "@medusajs/framework/workflows-sdk"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
+import partnerOrderLink from "../../links/partner-order"
+import { PARTNER_MODULE } from "../../modules/partner"
+
+import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
+import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
+import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { billHasAnyPayment } from "../../modules/inventory_orders/lib/purchase-bill"
+import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
+import type ProductionRunService from "../../modules/production_runs/service"
+import { linkDesignPartnerWorkflow } from "../designs/partner/link-design-to-partner"
+import { resolveUnifiedOrderIdByLink } from "../inventory_orders/dual-write-unified-order"
+import { createProductionRunWorkflow } from "../production-runs/create-production-run"
+import { projectRunToUnifiedOrder } from "../production-runs/dual-write-unified-run-order"
+import { sendPartnerText } from "../whatsapp/send-partner-text"
+import { ESTIMATE_RUN_ROLE, ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
+
+/**
+ * #2753 S2e — the producer's money is in: give the maker the job.
+ *
+ * Runs once per billed job, after PayU confirms a payment on its bill (the
+ * deposit, or the full amount). Two runs, the shape an admin split uses:
+ *
+ *  · the PRODUCER's run (parent): their own production, so
+ *    `metadata.source: "partner.self_serve"` — the agreed total shows as THEIR
+ *    expense and is never a payable (#2028). It waits at `approved` until the
+ *    maker accepts; the existing accept flips a parent to `in_progress`.
+ *
+ *  · the MAKER's run (child): `partner_id` = the maker, `sent_to_partner`,
+ *    carrying the agreed total as `partner_cost_estimate`. The maker accepts /
+ *    declines / starts / finishes it with the screens they already have, and
+ *    on completion it is ordinary commissioned work we pay through a payout.
+ *
+ * The price is the estimate's, frozen at acceptance — never recomputed from a
+ * rate card that may have moved since.
+ *
+ * 🔴 PayU sends its webhook twice. The job is claimed with ONE conditional
+ * UPDATE (awaiting_payment → sent), so two settles cannot make two jobs; the
+ * loser stops at the claim.
+ */
+
+export const JOB_ALREADY_STARTED = "This job has already been sent to the maker"
+
+type JobContext = {
+  job_id: string
+  bill_id: string
+  producer_partner_id: string
+  design_id: string
+  design_name: string
+  inquiry_id: string
+  response_id: string
+  maker_id: string
+  quantity: number
+  unit: string
+  unit_price: number
+  setup_fee: number
+  total: number
+  currency_code: string
+  lead_time_days: number | null
+  firm_until: string | null
+}
+
+const claimBilledJobStep = createStep(
+  "claim-billed-estimate-job",
+  async (input: { job_id: string }, { container }) => {
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    // 🔴 Raw SQL on purpose: a service update with a status selector is a
+    // read-then-write (see send-to-partner's claim, #780).
+    const claimed = await pg.raw(
+      `update inventory_purchase_bill_job set status = 'sent', updated_at = now()
+        where id = ? and status = 'awaiting_payment' and deleted_at is null
+        returning id`,
+      [input.job_id]
+    )
+    if (!(claimed?.rows ?? []).length) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, JOB_ALREADY_STARTED)
+    }
+    return new StepResponse(true, input.job_id)
+  },
+  async (jobId: string | undefined, { container }) => {
+    if (!jobId) return
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    await pg.raw(
+      `update inventory_purchase_bill_job set status = 'awaiting_payment', production_run_id = null, updated_at = now()
+        where id = ? and status = 'sent'`,
+      [jobId]
+    )
+  }
+)
+
+const loadBilledJobStep = createStep(
+  "load-billed-estimate-job",
+  async (input: { job_id: string }, { container }) => {
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const job: any = await bills.retrievePurchaseBillJob(input.job_id, { relations: ["bill"] })
+    const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
+    const response: any = await inquiries.retrieveDesignInquiryResponse(job.design_inquiry_response_id)
+
+    let designName = "your design"
+    try {
+      const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+      const { data } = await query.graph({ entity: "design", fields: ["id", "name"], filters: { id: job.design_id } })
+      designName = data?.[0]?.name || designName
+    } catch {
+      /* a job without its design's name still goes out */
+    }
+
+    const ctx: JobContext = {
+      job_id: job.id,
+      bill_id: job.bill_id ?? job.bill?.id,
+      producer_partner_id: job.bill?.buyer_partner_id,
+      design_id: job.design_id,
+      design_name: designName,
+      inquiry_id: job.design_inquiry_id,
+      response_id: job.design_inquiry_response_id,
+      maker_id: job.maker_partner_id,
+      quantity: Number(job.quantity),
+      unit: response.unit ?? "piece",
+      unit_price: Number(response.unit_price ?? 0),
+      setup_fee: Number(response.setup_fee ?? 0),
+      // The estimate's own total (paise and all) is what the maker is owed;
+      // the bill carries it rounded to whole rupees for PayU.
+      total: Number(response.indicative_price ?? job.amount),
+      currency_code: String(job.bill?.currency_code || "inr").toLowerCase(),
+      lead_time_days: response.lead_time_days ?? null,
+      firm_until: response.firm_until ? new Date(response.firm_until).toISOString() : null,
+    }
+    return new StepResponse(ctx)
+  }
+)
+
+const createMakerRunStep = createStep(
+  "create-maker-run-from-estimate",
+  async (input: { parent_run_id: string; job: JobContext }, { container }) => {
+    const runs: ProductionRunService = container.resolve(PRODUCTION_RUNS_MODULE)
+    const parent: any = await runs.retrieveProductionRun(input.parent_run_id)
+    const a = input.job
+    const child: any = await runs.createProductionRuns({
+      parent_run_id: parent.id,
+      role: ESTIMATE_RUN_ROLE,
+      design_id: parent.design_id,
+      partner_id: a.maker_id,
+      quantity: a.quantity,
+      snapshot: parent.snapshot,
+      captured_at: parent.captured_at,
+      run_type: parent.run_type ?? "production",
+      status: "sent_to_partner",
+      partner_cost_estimate: a.total,
+      cost_type: "total",
+      cost_currency: a.currency_code,
+      metadata: {
+        source: ESTIMATE_RUN_SOURCE,
+        producer_partner_id: a.producer_partner_id,
+        design_inquiry_id: a.inquiry_id,
+        design_inquiry_response_id: a.response_id,
+        purchase_bill_id: a.bill_id,
+        purchase_bill_job_id: a.job_id,
+        estimate: {
+          unit: a.unit,
+          unit_price: a.unit_price,
+          setup_fee: a.setup_fee,
+          total: a.total,
+          lead_time_days: a.lead_time_days,
+          firm_until: a.firm_until,
+        },
+      },
+    } as any)
+    return new StepResponse(child, child.id)
+  },
+  async (childId: string | undefined, { container }) => {
+    if (!childId) return
+    const runs: ProductionRunService = container.resolve(PRODUCTION_RUNS_MODULE)
+    await runs.deleteProductionRuns(childId)
+  }
+)
+
+/**
+ * The PRODUCER owns their run's work order (the D3 partner↔order link), so
+ * "View job" opens it. The projection only links a partner once a run is
+ * sent / in progress, and this run waits at `approved` for the maker — so,
+ * found in the browser run 2026-12-05, the producer's own job 404'd. Only the
+ * producer is linked here: the maker works their own run's order, and linking
+ * them as a sub-partner would show them the same job twice.
+ */
+const linkProducerToJobOrderStep = createStep(
+  "link-producer-to-estimate-job-order",
+  async (input: { parent_run_id: string; producer_partner_id: string }, { container }) => {
+    const orderId = (await resolveUnifiedOrderIdByLink(container as any, "production_runs", input.parent_run_id)) ?? null
+    if (!orderId) return new StepResponse<{ linked: boolean; order_id: string | null }>({ linked: false, order_id: null })
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: existing } = await query.graph({
+      entity: partnerOrderLink.entryPoint,
+      fields: ["order_id"],
+      filters: { partner_id: input.producer_partner_id, order_id: orderId },
+    }).catch(() => ({ data: [] }))
+    if (!(existing ?? []).length) {
+      const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+      await link.create([
+        {
+          [PARTNER_MODULE]: { partner_id: input.producer_partner_id },
+          [Modules.ORDER]: { order_id: orderId },
+          data: { partner_id: input.producer_partner_id, order_id: orderId, assigned_at: new Date().toISOString() },
+        },
+      ])
+    }
+    return new StepResponse<{ linked: boolean; order_id: string | null }>({ linked: true, order_id: orderId })
+  }
+)
+
+/** The maker's work-order line, so the run shows in their orders. Idempotent. */
+const projectMakerRunStep = createStep(
+  "project-maker-run-to-work-order",
+  async (input: { run_id: string }, { container }) => {
+    const result = await projectRunToUnifiedOrder(container as any, input.run_id)
+    return new StepResponse(result)
+  }
+)
+
+const recordJobStartedStep = createStep(
+  "record-estimate-job-started",
+  async (input: { job_id: string; response_id: string; run_id: string }, { container }) => {
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
+    await bills.updatePurchaseBillJobs({ id: input.job_id, production_run_id: input.run_id })
+    await inquiries.updateDesignInquiryResponses({ id: input.response_id, production_run_id: input.run_id })
+    return new StepResponse(true, input.response_id)
+  },
+  async (responseId: string | undefined, { container }) => {
+    if (!responseId) return
+    const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
+    await inquiries.updateDesignInquiryResponses({ id: responseId, production_run_id: null })
+  }
+)
+
+const notifyMakerOfJobStep = createStep(
+  "notify-maker-estimate-job",
+  async (input: { run_id: string; job: JobContext }, { container }) => {
+    const base = (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/$/, "")
+    const url = `/production-runs/${input.run_id}`
+    const a = input.job
+    const money = `₹${a.total.toLocaleString("en-IN")}`
+    const what = `${a.quantity} ${a.unit}${a.quantity === 1 ? "" : "s"}`
+    const sent = { bell: false, whatsapp: false }
+    try {
+      await createPartnerNotification(container as any, {
+        partner_id: a.maker_id,
+        title: "Your estimate was accepted",
+        description: `${a.design_name}: ${what} for ${money}. Accept the job to start.`,
+        url,
+        resource_type: "production_run",
+        resource_id: input.run_id,
+        trigger_type: "estimate_accepted",
+        idempotency_key: `estimate_accepted:${a.response_id}`,
+      } as any)
+      sent.bell = true
+    } catch {
+      /* best-effort */
+    }
+    try {
+      const out = await sendPartnerText(container as any, {
+        partner_id: a.maker_id,
+        context_type: "estimate_accepted",
+        context_id: a.response_id,
+        compose: ({ greet_name }) =>
+          `Namaste ${greet_name}, your estimate for "${a.design_name}" was accepted: ` +
+          `${what} for ${money}. Please accept the job to start: ${base}${url}`,
+      })
+      sent.whatsapp = Boolean(out.sent)
+    } catch {
+      /* best-effort */
+    }
+    return new StepResponse(sent)
+  }
+)
+
+export const startEstimateJobWorkflow = createWorkflow(
+  "start-estimate-job",
+  function (input: { job_id: string }) {
+    claimBilledJobStep(input)
+    const job = loadBilledJobStep(input)
+
+    const parentInput = transform({ job }, ({ job }) => ({
+      design_id: job.design_id,
+      partner_id: job.producer_partner_id,
+      quantity: job.quantity,
+      run_type: "production" as const,
+      // Waits for the maker; their accept moves it to in_progress.
+      status: "approved" as const,
+      execution_mode: "outsourced" as const,
+      sub_partner_id: job.maker_id,
+      metadata: {
+        source: "partner.self_serve",
+        design_inquiry_id: job.inquiry_id,
+        design_inquiry_response_id: job.response_id,
+        purchase_bill_id: job.bill_id,
+      },
+    }))
+    const parent = createProductionRunWorkflow.runAsStep({ input: parentInput })
+
+    const parentId = transform({ parent }, ({ parent }) => String((parent as any).id))
+    linkProducerToJobOrderStep(
+      transform({ parentId, job }, ({ parentId, job }) => ({
+        parent_run_id: parentId,
+        producer_partner_id: job.producer_partner_id,
+      }))
+    )
+    const child = createMakerRunStep(
+      transform({ parentId, job }, ({ parentId, job }) => ({ parent_run_id: parentId, job }))
+    )
+    const childId = transform({ child }, ({ child }) => String((child as any).id))
+    projectMakerRunStep(transform({ childId }, ({ childId }) => ({ run_id: childId })))
+    recordJobStartedStep(
+      transform({ job, childId }, ({ job, childId }) => ({
+        job_id: job.job_id,
+        response_id: job.response_id,
+        run_id: childId,
+      }))
+    )
+    const notified = notifyMakerOfJobStep(
+      transform({ childId, job }, ({ childId, job }) => ({ run_id: childId, job }))
+    )
+    return new WorkflowResponse({ parent, maker_run: child, notified })
+  }
+)
+
+/**
+ * Send every job on a paid bill that has not gone out yet. Each on its own —
+ * one failure must not hold back the others, and the money is already real.
+ * Safe to repeat (PayU's second webhook): a job already sent stops at the claim.
+ */
+export async function startBillJobs(container: any, billId: string): Promise<string[]> {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+  const jobs: any[] = await bills.listPurchaseBillJobs({ bill_id: billId, status: "awaiting_payment" })
+  if (!jobs.length) return []
+  const payments: any[] = await bills.listPurchaseBillPayments({ bill_id: billId })
+  if (!billHasAnyPayment(payments as any)) return []
+
+  const started: string[] = []
+  for (const job of jobs) {
+    try {
+      await startEstimateJobWorkflow(container).run({ input: { job_id: job.id } })
+      started.push(job.id)
+      // The maker now works this design: a full design link, not the prospect
+      // view the request gave them. Best-effort, like a self-serve outsourced run.
+      await linkDesignPartnerWorkflow(container)
+        .run({ input: { design_id: job.design_id, partners: [{ partner_id: job.maker_partner_id }] } })
+        .catch(() => null)
+    } catch (e: any) {
+      if (String(e?.message ?? "").includes(JOB_ALREADY_STARTED)) continue
+      logger?.error?.(`[estimate-job] bill=${billId} paid but job=${job.id} could not be sent: ${e?.message ?? e}`)
+      try {
+        const notifications: any = container.resolve(Modules.NOTIFICATION)
+        await notifications.createNotifications([
+          {
+            to: "",
+            channel: "feed",
+            template: "admin-ui",
+            data: {
+              title: "Paid maker job not sent",
+              description: `Bill ${billId} is paid but the maker's job ${job.id} could not be sent: ${e?.message ?? e}. A repeat PayU webhook will retry; otherwise ask engineering.`,
+            },
+          },
+        ])
+      } catch {
+        /* the log line above still records it */
+      }
+    }
+  }
+  return started
+}

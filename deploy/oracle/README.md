@@ -146,10 +146,36 @@ The box deploys itself. GitHub cannot SSH in (the security list admits port 22
 only from a few fixed addresses), so `jyt-auto-deploy.timer` runs
 `/opt/jyt/auto-deploy.sh auto` every 2 minutes. When `latest-arm64` (pushed by
 "Build ARM64 Image (Oracle A1)" on each merge) points at a new image it: pulls it →
-runs `pnpm predeploy:force` with it while the old server serves → pins `JYT_IMAGE`
-to its digest in `/opt/jyt/.env` → restarts server + worker + tunnel → waits for
-`/health` → on failure restores the previous image. Every outcome goes to ntfy.
-A failed image is not retried; the next build is.
+runs `pnpm predeploy:force` with it while the live slot serves → boots it in the
+**idle** slot → waits for `/health` → switches `edge` to it → drains the old slot
+(90 s) → stops it. Every outcome goes to ntfy. A failed image is not retried; the
+next build is.
+
+### Blue/green (2026-12-04)
+Two app slots, `app-blue` and `app-green`; exactly one serves. `edge` (Caddy) owns
+the name `server` and `127.0.0.1:9000`, so cloudflared, Gatus, hc-ping and
+`deploy.sh` did not change. The live slot is in `/opt/jyt/ACTIVE_COLOR` and in
+`edge/active.caddy`; each slot's image is `JYT_IMAGE_BLUE` / `JYT_IMAGE_GREEN` in
+`/opt/jyt/.env` (`JYT_IMAGE` = the live one, which the worker runs).
+
+- A deploy causes **no restart for users**. A new image that never gets healthy is
+  never switched to; users stay on the old one the whole time.
+- The **worker pauses** while the new slot boots (two app processes + worker do not
+  fit beside Postgres in 12 GB). Jobs wait a few minutes; nothing is lost.
+- **Migrations are not undone** by a failed deploy or a rollback (same as before).
+  Keep them additive so the previous code still runs on the new schema.
+- `edge` passes `X-Forwarded-For` through unchanged; analytics routes store it whole.
+
+**One-time cutover** (from the single `server` container): run `deploy.sh` from the
+laptop (copies the files; on a live box it no longer recreates anything), then
+`ssh ubuntu@130.61.141.163 /opt/jyt/cutover-blue-green.sh`. It boots the live image
+in `blue` beside the old server, waits for health, then swaps the old server for
+`edge` — a gap of about a second while port 9000 changes hands. Until it has run,
+`auto` logs "not on blue/green yet" and deploys nothing.
+
+Rehearsed 2026-12-04 on a laptop with stand-in images under a traffic probe
+(5 req/s): cutover 2 failed requests in one second; normal deploy, never-healthy
+image, failed migration, unsigned image and rollback all 0 failed requests.
 
 **Signed images only.** `build-arm64.yml` signs each image's digest with cosign,
 keyless (GitHub OIDC; no key to leak; logged in Sigstore's transparency log).
@@ -161,7 +187,9 @@ pinned cosign binary on the box.
 
 - `auto-deploy.sh check` — what is pinned and running; changes nothing.
 - `auto-deploy.sh deploy ghcr.io/jaal-yantra-textiles/v2:sha-<commit>-arm64` — deploy
-  or roll back to one build by hand.
+  one build by hand (same blue/green path).
+- `auto-deploy.sh rollback` — put the idle slot's image (the previous version) back,
+  same blue/green path.
 - Log: `/opt/jyt/deploy.log`.
 
 Two locks, both set in the cutover window after ECS is at 0:
@@ -172,5 +200,5 @@ Two locks, both set in the cutover window after ECS is at 0:
 
 ## Not covered yet
 - Database migrations: `RUN_MIGRATIONS_ON_BOOT` stays off. After cutover they have to
-  run on the box (`docker compose run --rm server pnpm predeploy:force`), since the
+  run on the box (`docker compose --profile blue run --rm app-blue pnpm predeploy:force`), since the
   Fargate migration task can no longer reach the database.

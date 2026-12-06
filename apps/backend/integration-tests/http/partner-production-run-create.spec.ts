@@ -1,9 +1,10 @@
 /**
  * Partner-originated production runs (roadmap #6, Phase 4).
  *
- * A partner creates a SELF-APPROVED production run for their own design,
- * in_house or outsourced. execution_mode + sub_partner_id are recorded;
- * outsourced mirrors the design link to the sub-partner.
+ * A partner creates a SELF-APPROVED production run for their own design and
+ * makes it themselves. #2753 (founder 2026-12-05): `outsourced` is retired —
+ * another maker makes a design through maker estimates — so the route refuses
+ * it with a pointer there. Outsourced runs made before keep their read access.
  *
  * Run:
  *   pnpm test:integration:http:shared ./integration-tests/http/partner-production-run-create
@@ -13,6 +14,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import designPartnersLink from "../../src/links/design-partners-link"
+import { PARTNER_MODULE } from "../../src/modules/partner"
+import { createProductionRunWorkflow } from "../../src/workflows/production-runs/create-production-run"
 
 const PARTNER_PASSWORD = "supersecret"
 jest.setTimeout(180_000)
@@ -47,6 +50,11 @@ async function createPartner(api: any, label: string) {
   })
   headers = { Authorization: `Bearer ${login.data.token}` }
   return { partnerId: partnerRes.data.partner.id as string, partnerHeaders: headers }
+}
+
+/** #2753 — only an active partner who takes work from other partners can be a run's maker. */
+async function openAsMaker(container: any, partnerId: string) {
+  await container.resolve(PARTNER_MODULE).updatePartners({ id: partnerId, status: "active", accepts_partner_work: true })
 }
 
 setupSharedTestSuite(() => {
@@ -117,30 +125,27 @@ setupSharedTestSuite(() => {
       ).toContain(run.id)
     })
 
-    it("creates an outsourced run + mirrors the design link to the sub-partner", async () => {
+    it("refuses outsourced (retired, #2753): points to maker estimates, creates nothing", async () => {
       const { partnerHeaders: owner } = await createPartner(api, "owner")
       const { partnerId: subId } = await createPartner(api, "vendor")
+      await openAsMaker(getContainer(), subId)
       const designId = await ownDesign(owner)
 
-      const res = await api.post(
-        `/partners/designs/${designId}/production-runs`,
+      for (const body of [
         { quantity: 2, execution_mode: "outsourced", sub_partner_id: subId },
-        { headers: owner }
-      )
-      expect(res.status).toBe(201)
-      const run = res.data.production_run
-      expect(run.execution_mode).toBe("outsourced")
-      expect(run.sub_partner_id).toBe(subId)
+        { quantity: 2, execution_mode: "outsourced" },
+        { quantity: 2, execution_mode: "in_house", sub_partner_id: subId },
+      ]) {
+        const res = await api.post(`/partners/designs/${designId}/production-runs`, body, {
+          headers: owner,
+          validateStatus: () => true,
+        })
+        expect(res.status).toBe(400)
+        expect(JSON.stringify(res.data)).toMatch(/Ask makers/)
+      }
 
-      // design → sub-partner link mirrored.
-      const container = getContainer()
-      const query = container.resolve(ContainerRegistrationKeys.QUERY)
-      const { data: links } = await query.graph({
-        entity: designPartnersLink.entryPoint,
-        filters: { design_id: designId, partner_id: subId },
-        fields: ["design_id", "partner_id"],
-      })
-      expect((links || []).length).toBe(1)
+      const runs: any = getContainer().resolve("production_runs")
+      expect(await runs.listProductionRuns({ design_id: designId })).toHaveLength(0)
     })
 
     /**
@@ -156,21 +161,29 @@ setupSharedTestSuite(() => {
      * a 200 with a thinner body. So this asserts the SHAPE, not just the status.
      */
     it("lets the outsourced sub-partner read the run they are executing", async () => {
-      const { partnerHeaders: owner } = await createPartner(api, "src")
+      const { partnerId: ownerId, partnerHeaders: owner } = await createPartner(api, "src")
       const { partnerId: subId, partnerHeaders: sub } = await createPartner(
         api,
         "exec"
       )
       const { partnerHeaders: stranger } = await createPartner(api, "outsider")
+      await openAsMaker(getContainer(), subId)
       const designId = await ownDesign(owner)
 
-      const created = await api.post(
-        `/partners/designs/${designId}/production-runs`,
-        { quantity: 1, execution_mode: "outsourced", sub_partner_id: subId },
-        { headers: owner }
-      )
-      expect(created.status).toBe(201)
-      const runId = created.data.production_run.id as string
+      // Made the way the retired route used to (#2753): runs like this exist.
+      const { result: legacy } = await createProductionRunWorkflow(getContainer()).run({
+        input: {
+          design_id: designId,
+          partner_id: ownerId,
+          quantity: 1,
+          run_type: "production",
+          status: "in_progress",
+          execution_mode: "outsourced",
+          sub_partner_id: subId,
+          metadata: { source: "partner.self_serve" },
+        } as any,
+      })
+      const runId = (legacy as any).id as string
 
       const asSub = await api.get(`/partners/production-runs/${runId}`, {
         headers: sub,
@@ -280,18 +293,10 @@ setupSharedTestSuite(() => {
       // why it was extracted rather than the logic being written twice.
     })
 
-    it("rejects outsourced without a sub_partner_id, and blocks non-owners", async () => {
+    it("blocks non-owners", async () => {
       const { partnerHeaders: owner } = await createPartner(api, "validate")
       const { partnerHeaders: intruder } = await createPartner(api, "intruder")
       const designId = await ownDesign(owner)
-
-      // Missing sub_partner_id on outsourced → 400 validation.
-      const bad = await api.post(
-        `/partners/designs/${designId}/production-runs`,
-        { execution_mode: "outsourced" },
-        { headers: owner, validateStatus: () => true }
-      )
-      expect(bad.status).toBe(400)
 
       // Non-owner can't create a run on someone else's design.
       const intruderRes = await api.post(

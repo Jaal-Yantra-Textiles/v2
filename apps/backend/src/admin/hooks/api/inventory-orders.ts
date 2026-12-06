@@ -122,6 +122,9 @@ export interface AdminInventoryOrdersQuery {
   order_date?: string;
   expected_delivery_date?: string;
   q?: string;
+  // Only orders with a shipment in this status, e.g. "booking_pending" (an
+  // India Post request waiting for the team to book it).
+  shipment_status?: string;
   // Sort directive, e.g. "order_date:DESC" — parsed server-side by
   // parseOrderParam. Drives the table's default recent-first ordering and
   // column-header sorting (#784).
@@ -300,6 +303,10 @@ export interface CreateInventoryOrderShipmentPayload {
   delivered_quantities?: Record<string, number>;
   /** Requested carrier pickup date ("YYYY-MM-DD"). */
   pickup_date?: string;
+  /** Declared value for this parcel (₹); replaces the order total. */
+  declared_value?: number;
+  /** GST e-way bill number (12 digits); required above ₹50,000 declared. */
+  eway_bill?: string;
 }
 
 export interface CreateInventoryOrderShipmentResponse {

@@ -220,6 +220,42 @@ actor PartnerAPI {
     try await get(path: "partners/production-runs/\(id)")
   }
 
+  // MARK: - Add a material (catalog pick or the partner's own)
+  // See MaterialModels.swift. The partner's price is pending until an admin
+  // approves it; nothing here moves a cost.
+
+  /// The raw-material catalog, searchable. The partner's own local
+  /// materials are included, other partners' are not.
+  func catalogMaterials(query: String? = nil, limit: Int = 30, offset: Int = 0) async throws -> CatalogMaterialListResponse {
+    var path = "partners/inventory-items/raw-materials?limit=\(limit)&offset=\(offset)"
+    if let query, !query.isEmpty {
+      path += "&q=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query)"
+    }
+    return try await get(path: path)
+  }
+
+  /// Add a material to a run assigned to this partner. 404 when the run is
+  /// not theirs; refused once the run is completed or cancelled (the
+  /// server's message is thrown as is). The reply is read leniently: a 2xx
+  /// is success even if its body has an odd shape.
+  func addRunMaterial(runId: String, body: AddMaterialBody) async throws -> AddRunMaterialResponse? {
+    let data = try await postData(
+      path: "partners/production-runs/\(runId)/materials",
+      json: try JSONEncoder().encode(body)
+    )
+    return try? decoder.decode(AddRunMaterialResponse.self, from: data)
+  }
+
+  /// Add a material to a design this partner owns. The caller refetches
+  /// the design afterwards.
+  func addDesignMaterial(designId: String, body: AddMaterialBody) async throws -> AddDesignMaterialResponse? {
+    let data = try await postData(
+      path: "partners/designs/\(designId)/materials",
+      json: try JSONEncoder().encode(body)
+    )
+    return try? decoder.decode(AddDesignMaterialResponse.self, from: data)
+  }
+
   // MARK: - Profit share (#2401)
   // A run made with our material can carry a deal: the partner owes us a
   // percent of what they sell its pieces for (#2322). Routes:
@@ -321,6 +357,83 @@ actor PartnerAPI {
     }
   }
 
+  /// Upload ONE file straight to storage through presigned URLs — the
+  /// initiate → presigned parts → PUT → complete flow the shared folders use
+  /// on Android and the web. Returns the file's public URL. Only small JSON
+  /// calls go through our API; the bytes never meet Cloudflare's 100 MB proxy
+  /// cap, which turned a row of full-size photos into a bare 403 (#2659).
+  func uploadToStorage(filename: String, mimeType: String, data: Data) async throws -> String {
+    // 1. Initiate.
+    let initBody = try JSONSerialization.data(withJSONObject: [
+      "name": filename, "type": mimeType, "size": data.count,
+    ])
+    let initData = try await authorizedData(Self.jsonPost("partners/medias/uploads/initiate", body: initBody))
+    guard let initObj = try JSONSerialization.jsonObject(with: initData) as? [String: Any],
+          let uploadId = initObj["uploadId"] as? String,
+          let key = initObj["key"] as? String else {
+      throw PartnerError.invalidResponse
+    }
+    let partSize = max((initObj["partSize"] as? Int) ?? 0, 5 * 1024 * 1024)
+    let totalParts = max(1, (data.count + partSize - 1) / partSize)
+
+    // 2–4. Presign every part, PUT each, keep the ETags (unquoted).
+    var parts: [[String: Any]] = []
+    var partNumber = 1
+    while partNumber <= totalParts {
+      let batch = Array(partNumber...min(partNumber + 3, totalParts))
+      let partsBody = try JSONSerialization.data(withJSONObject: [
+        "uploadId": uploadId, "key": key, "partNumbers": batch,
+      ])
+      let partsData = try await authorizedData(Self.jsonPost("partners/medias/uploads/parts", body: partsBody))
+      guard let partsObj = try JSONSerialization.jsonObject(with: partsData) as? [String: Any],
+            let urls = partsObj["urls"] as? [[String: Any]] else {
+        throw PartnerError.invalidResponse
+      }
+      for pn in batch {
+        guard let urlString = urls.first(where: { ($0["partNumber"] as? Int) == pn })?["url"] as? String,
+              let url = URL(string: urlString) else {
+          throw PartnerError.invalidResponse
+        }
+        let start = (pn - 1) * partSize
+        let chunk = data.subdata(in: start..<min(start + partSize, data.count))
+        var put = URLRequest(url: url)
+        put.httpMethod = "PUT"
+        put.timeoutInterval = 300
+        // No Authorization header: the URL's signature is the credential.
+        let (_, response) = try await session.upload(for: put, from: chunk)
+        let status = Self.statusCode(response) ?? 0
+        guard (200..<300).contains(status) else {
+          throw PartnerError.http(status: status, message: "Upload to storage failed")
+        }
+        let etag = ((response as? HTTPURLResponse)?.value(forHTTPHeaderField: "ETag") ?? "")
+          .replacingOccurrences(of: "\"", with: "")
+        parts.append(["PartNumber": pn, "ETag": etag])
+      }
+      partNumber += batch.count
+    }
+
+    // 5. Complete — returns the public URL.
+    let completeBody = try JSONSerialization.data(withJSONObject: [
+      "uploadId": uploadId, "key": key, "parts": parts,
+      "name": filename, "type": mimeType, "size": data.count,
+    ])
+    let completeData = try await authorizedData(Self.jsonPost("partners/medias/uploads/complete", body: completeBody))
+    guard let completeObj = try JSONSerialization.jsonObject(with: completeData) as? [String: Any],
+          let s3 = completeObj["s3"] as? [String: Any],
+          let location = s3["location"] as? String else {
+      throw PartnerError.invalidResponse
+    }
+    return location
+  }
+
+  private static func jsonPost(_ path: String, body: Data) -> URLRequest {
+    var request = URLRequest(url: makeURL(path))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = body
+    return request
+  }
+
   /// Pending → Processing — the partner acknowledges the commission.
   func startInventoryOrder(id: String) async throws {
     try await post(path: "partners/inventory-orders/\(id)/start")
@@ -349,7 +462,21 @@ actor PartnerAPI {
     return try await get(path: path)
   }
 
+  /// The carriers the partner can book for this order — which ones take
+  /// rates, a pickup date, or are booked manually by our team.
+  func inventoryOrderShipmentCarriers(id: String) async throws -> [InventoryShipmentCarrier] {
+    try await inventoryOrderShipmentOptions(id: id).carriers
+  }
+
+  /// The carriers plus `open_booking`: set when the order already has a
+  /// booking that is not cancelled and not yet picked up.
+  func inventoryOrderShipmentOptions(id: String) async throws -> InventoryShipmentCarriersResponse {
+    try await get(path: "partners/inventory-orders/\(id)/shipment-carriers")
+  }
+
   /// Book a carrier shipment (AWB + label, optional pickup) for the order.
+  /// For a manual carrier (India Post) nothing is booked: the response is
+  /// the `booking_pending` request row.
   func createInventoryOrderShipment(
     id: String,
     body: CreateInventoryShipmentBody

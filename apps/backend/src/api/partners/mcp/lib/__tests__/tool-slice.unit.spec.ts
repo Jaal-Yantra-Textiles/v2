@@ -411,6 +411,7 @@ describe("partner-mcp per-ask tool slicing", () => {
       // partner opened the chat about.
       "/partners/inquiries": "they asked if I can make this — what are the questions",
       "/partners/capabilities": "show the photos of what I have made before",
+      "/partners/makers": "find a maker who can do kantha embroidery on my quilt design",
       /**
        * Batch ID extraction (#1816). The founder's own words for this were
        * "if we upload like 10 photos can it handle this" — no partner says

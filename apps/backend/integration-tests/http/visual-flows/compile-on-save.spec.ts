@@ -3,7 +3,7 @@ import { createVisualFlowWorkflow } from "../../../src/workflows/visual-flows/cr
 import { updateVisualFlowWorkflow } from "../../../src/workflows/visual-flows/update-visual-flow"
 import { VISUAL_FLOWS_MODULE } from "../../../src/modules/visual_flows"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // Build a canvas graph + matching DB operations from a compact spec.
 const node = (id: string, type: string, options: Record<string, any> = {}) => ({

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -16,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -24,8 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -33,10 +32,9 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,7 +54,12 @@ import androidx.compose.ui.window.DialogProperties
 import com.jyt.partner.api.PartnerApi
 import com.jyt.partner.models.CreateShipmentBody
 import com.jyt.partner.models.CreatedShipment
+import com.jyt.partner.models.FALLBACK_SHIPMENT_CARRIERS
+import com.jyt.partner.models.ShipmentCarrierOption
+import com.jyt.partner.models.openBookingMessage
 import com.jyt.partner.models.ShippingRate
+import com.jyt.partner.models.carrierLabel
+import com.jyt.partner.models.INDIA_POST_CREATE_HELPER
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -64,13 +67,17 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** The carriers the shipment route books with. */
-private enum class ShipmentCarrier(val raw: String, val label: String) {
-    SHIPROCKET("shiprocket", "Shiprocket"),
-    DELHIVERY("delhivery", "Delhivery"),
-}
-
 private const val DAY_MILLIS = 86_400_000L
+
+/** The server caps a manual-booking note at 500 characters. */
+private const val NOTES_MAX = 500
+
+/** The chosen carrier's capabilities: the server's row, else the fallback's,
+ *  else a bare API carrier with no rates or pickup. */
+internal fun resolveCarrier(carriers: List<ShipmentCarrierOption>, id: String): ShipmentCarrierOption =
+    carriers.firstOrNull { it.id == id }
+        ?: FALLBACK_SHIPMENT_CARRIERS.firstOrNull { it.id == id }
+        ?: ShipmentCarrierOption(id = id, label = carrierLabel(id), booking = "api")
 
 /** "Oct 5, 2026" for a "2026-10-05" date; the raw text if it isn't one. */
 internal fun formatYmd(raw: String): String =
@@ -91,6 +98,11 @@ internal fun preselectedCourier(rates: List<ShippingRate>): String? =
  * success it shows the AWB and calls [onCreated] so the order reloads.
  * Errors are the server's own message, shown as is (a common one: the
  * pickup address is missing a house/road number).
+ *
+ * The carriers come from the server (falling back to Shiprocket/Delhivery).
+ * A manual carrier (India Post) books nothing here: the partner sends a
+ * request with an optional note, the sheet calls [onBookingRequested] and
+ * our team adds the AWB and label to the order later.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,15 +110,37 @@ fun CreateShipmentSheet(
     orderId: String,
     onDismiss: () -> Unit,
     onCreated: () -> Unit,
+    /** Called with the response's `booking_stage` ("booking" / "requested" / null). */
+    onBookingRequested: (bookingStage: String?) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var carrier by rememberSaveable { mutableStateOf(ShipmentCarrier.SHIPROCKET) }
+    var carriers by remember { mutableStateOf(FALLBACK_SHIPMENT_CARRIERS) }
+    // Set when the order already has an open booking: the sheet explains
+    // instead of offering a second booking.
+    var blockedBy by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(orderId) {
+        try {
+            val res = PartnerApi.get(context).inventoryOrderShipmentCarriers(orderId)
+            res.openBooking?.let { blockedBy = res.openBookingMessage ?: openBookingMessage(it) }
+            val fromServer = res.carriers
+            if (fromServer.isNotEmpty()) carriers = fromServer
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Keep the fallback list — the two carriers that always worked.
+        }
+    }
+    var carrierId by rememberSaveable { mutableStateOf("shiprocket") }
+    val carrier = resolveCarrier(carriers, carrierId)
+    var notes by rememberSaveable { mutableStateOf("") }
     var weightGramsText by rememberSaveable { mutableStateOf("") }
     var length by rememberSaveable { mutableStateOf("") }
     var breadth by rememberSaveable { mutableStateOf("") }
     var height by rememberSaveable { mutableStateOf("") }
+    var declaredValueText by rememberSaveable { mutableStateOf("") }
+    var ewayBill by rememberSaveable { mutableStateOf("") }
     val todayEpochDay = remember { LocalDate.now().toEpochDay() }
     // Optional pickup (web parity) — null lets the courier pick the earliest slot.
     var pickupEpochDay by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -149,11 +183,22 @@ fun CreateShipmentSheet(
 
     Dialog(
         onDismissRequest = { if (!submitting) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        // decorFitsSystemWindows = false: a Compose Dialog only hands its
+        // content the real system-bar / keyboard insets in this mode. With
+        // the default (true) the insets read ZERO while the window still
+        // draws behind the navigation bar on Android 15+, so the padding
+        // below did nothing and the Create button sat under the back/home
+        // bar (founder, 2026-12-06, after #2778).
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
         Surface(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                TopAppBar(
+            // Keep the top bar clear of the status bar and the Create button
+            // clear of the navigation bar and the keyboard.
+            Column(modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding()) {
+                JytTopBar(
                     title = { Text(if (created == null) "Create shipment" else "Shipment created") },
                     navigationIcon = {
                         IconButton(onClick = onDismiss, enabled = !submitting) {
@@ -167,11 +212,31 @@ fun CreateShipmentSheet(
                     ShipmentCreatedView(
                         orderId = orderId,
                         shipment = done,
-                        carrierLabel = carrier.label,
+                        fallbackCarrierLabel = carrier.displayLabel,
                         requestedPickup = pickupYmd,
+                        pickupSupported = carrier.pickup,
                         onDone = onDismiss,
                         onPickupBooked = onCreated,
                     )
+                    return@Column
+                }
+
+                val blocked = blockedBy
+                if (blocked != null) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(blocked, fontWeight = FontWeight.Medium)
+                        Text(
+                            "Its AWB, label and pickup are in the Shipments section of this order.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        JytSecondaryButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                            Text("Close")
+                        }
+                    }
                     return@Column
                 }
 
@@ -189,23 +254,62 @@ fun CreateShipmentSheet(
                     )
 
                     Text("Carrier", fontWeight = FontWeight.SemiBold)
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        ShipmentCarrier.entries.forEachIndexed { index, option ->
-                            SegmentedButton(
-                                selected = carrier == option,
-                                onClick = {
-                                    if (carrier != option) {
-                                        carrier = option
-                                        invalidateRates()
+                    // A radio list, not a segmented row: four carriers don't fit
+                    // side by side on a phone.
+                    Column {
+                        carriers.forEach { option ->
+                            val selected = option.id == carrier.id
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectable(
+                                        selected = selected,
+                                        enabled = !submitting,
+                                        onClick = {
+                                            if (carrierId != option.id) {
+                                                carrierId = option.id
+                                                // Courier, quotes and pickup belong to one carrier.
+                                                invalidateRates()
+                                                pickupEpochDay = null
+                                            }
+                                        },
+                                    )
+                                    .padding(vertical = 2.dp),
+                            ) {
+                                RadioButton(selected = selected, onClick = null, enabled = !submitting)
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(option.displayLabel, fontWeight = FontWeight.Medium)
+                                    if (option.isManual) {
+                                        Text(
+                                            "Booked by our team",
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                     }
-                                },
-                                shape = SegmentedButtonDefaults.itemShape(index, ShipmentCarrier.entries.size),
-                            ) { Text(option.label) }
+                                }
+                            }
+                        }
+                    }
+                    if (carrier.isManual) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                if (carrier.id == "india_post") INDIA_POST_CREATE_HELPER
+                                else "${carrier.displayLabel} is booked by our team. Send the details and we'll book it; the AWB and label will appear on this order, usually within a day.",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
                         }
                     }
 
                     Text("Parcel", fontWeight = FontWeight.SemiBold)
-                    OutlinedTextField(
+                    JytTextField(
                         value = weightGramsText,
                         onValueChange = {
                             weightGramsText = decimal(it)
@@ -227,7 +331,7 @@ fun CreateShipmentSheet(
                             Triple("Breadth", breadth) { v: String -> breadth = v },
                             Triple("Height", height) { v: String -> height = v },
                         ).forEach { (label, value, set) ->
-                            OutlinedTextField(
+                            JytTextField(
                                 value = value,
                                 onValueChange = {
                                     set(decimal(it))
@@ -241,16 +345,16 @@ fun CreateShipmentSheet(
                         }
                     }
 
-                    // Live courier quotes — Shiprocket only (web parity: the
-                    // Delhivery booking has no on-demand rate picker).
-                    if (carrier == ShipmentCarrier.SHIPROCKET) {
+                    // Live courier quotes — only carriers that offer them
+                    // (today Shiprocket; web parity).
+                    if (carrier.rates) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Courier", fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.weight(1f))
                             if (ratesLoading) {
                                 CircularProgressIndicator(Modifier.size(20.dp))
                             } else {
-                                TextButton(
+                                JytTextButton(
                                     enabled = !submitting && !badWeight,
                                     onClick = {
                                         ratesLoading = true
@@ -259,7 +363,7 @@ fun CreateShipmentSheet(
                                             try {
                                                 val quote = PartnerApi.get(context).inventoryOrderShippingRates(
                                                     orderId = orderId,
-                                                    carrier = carrier.raw,
+                                                    carrier = carrier.id,
                                                     weightGrams = weightGrams,
                                                     length = lengthCm,
                                                     breadth = breadthCm,
@@ -287,7 +391,7 @@ fun CreateShipmentSheet(
                                 color = MaterialTheme.colorScheme.error,
                             )
                             quoted == null -> Text(
-                                "Optional — tap Get rates to choose a courier, or leave it for ${carrier.label} to assign one.",
+                                "Optional — tap Get rates to choose a courier, or leave it for ${carrier.displayLabel} to assign one.",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -337,39 +441,78 @@ fun CreateShipmentSheet(
                         }
                     }
 
-                    Text("Pickup date", fontWeight = FontWeight.SemiBold)
-                    OutlinedButton(
-                        onClick = { showDatePicker = true },
-                        enabled = !submitting,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(pickupYmd?.let { formatYmd(it) } ?: "Choose pickup date (optional)")
-                    }
-                    Text(
-                        "Optional — leave blank to book the pickup later from the shipment.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (pickupYmd != null) {
-                        Text("Pickup time", fontWeight = FontWeight.SemiBold)
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            PICKUP_TIMES.forEachIndexed { index, slot ->
-                                SegmentedButton(
-                                    selected = pickupTime == slot,
-                                    onClick = { pickupTime = slot },
-                                    shape = SegmentedButtonDefaults.itemShape(index, PICKUP_TIMES.size),
-                                ) { Text(slot, fontSize = 12.sp) }
+                    if (carrier.pickup) {
+                        Text("Pickup date", fontWeight = FontWeight.SemiBold)
+                        JytSecondaryButton(
+                            onClick = { showDatePicker = true },
+                            enabled = !submitting,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(pickupYmd?.let { formatYmd(it) } ?: "Choose pickup date (optional)")
+                        }
+                        Text(
+                            "Optional — leave blank to book the pickup later from the shipment.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (pickupYmd != null) {
+                            Text("Pickup time", fontWeight = FontWeight.SemiBold)
+                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                PICKUP_TIMES.forEachIndexed { index, slot ->
+                                    SegmentedButton(
+                                        selected = pickupTime == slot,
+                                        onClick = { pickupTime = slot },
+                                        shape = SegmentedButtonDefaults.itemShape(index, PICKUP_TIMES.size),
+                                    ) { Text(slot, fontSize = 12.sp) }
+                                }
                             }
                         }
+                    }
+
+                    if (!carrier.isManual) {
+                        JytTextField(
+                            value = declaredValueText,
+                            onValueChange = { declaredValueText = decimal(it) },
+                            label = { Text("Declared value (₹)") },
+                            placeholder = { Text("Order total") },
+                            supportingText = { Text("Optional. Leave blank to declare the order total.") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        JytTextField(
+                            value = ewayBill,
+                            onValueChange = { ewayBill = it },
+                            label = { Text("E-way bill number") },
+                            placeholder = { Text("12 digits") },
+                            supportingText = {
+                                Text("Needed when the parcel is worth more than ₹50,000. Or lower the declared value to ₹50,000 or less.")
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    if (carrier.isManual) {
+                        JytTextField(
+                            value = notes,
+                            onValueChange = { notes = it.take(NOTES_MAX) },
+                            label = { Text("Notes") },
+                            placeholder = { Text("Optional — anything our team should know (parcel contents, timing…)") },
+                            supportingText = { Text("${notes.length}/$NOTES_MAX") },
+                            minLines = 3,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
 
                     submitError?.let {
                         Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
                     }
 
-                    Button(
+                    JytPrimaryButton(
                         enabled = !submitting && !badWeight,
                         onClick = {
                             submitting = true
@@ -377,24 +520,36 @@ fun CreateShipmentSheet(
                             val dims = if (lengthCm != null || breadthCm != null || heightCm != null) {
                                 CreateShipmentBody.Dimensions(lengthCm, breadthCm, heightCm)
                             } else null
+                            val manual = carrier.isManual
+                            val pickupDate = pickupYmd?.takeIf { carrier.pickup }
+                            val body = CreateShipmentBody(
+                                carrier = carrier.id,
+                                weightGrams = weightGrams,
+                                dimensionsCm = dims,
+                                preferredCourierId = courierId?.takeIf { carrier.rates && !manual },
+                                pickupDate = pickupDate?.takeIf { !manual },
+                                pickupTime = if (pickupDate != null && !manual) pickupTime else null,
+                                notes = notes.trim().take(NOTES_MAX).takeIf { manual && it.isNotEmpty() },
+                                declaredValue = positive(declaredValueText)?.takeIf { !manual },
+                                ewayBill = ewayBill.trim().takeIf { !manual && it.isNotEmpty() },
+                            )
                             scope.launch {
                                 try {
-                                    created = PartnerApi.get(context).createInventoryOrderShipment(
-                                        orderId,
-                                        CreateShipmentBody(
-                                            carrier = carrier.raw,
-                                            weightGrams = weightGrams,
-                                            dimensionsCm = dims,
-                                            preferredCourierId = courierId,
-                                            pickupDate = pickupYmd,
-                                            pickupTime = if (pickupYmd != null) pickupTime else null,
-                                        ),
-                                    )
+                                    val result = PartnerApi.get(context).createInventoryOrderShipment(orderId, body)
+                                    if (manual || result.isBookingPending) {
+                                        // Nothing is booked yet, so there is no AWB or label to show.
+                                        submitting = false
+                                        onBookingRequested(result.bookingStage)
+                                        return@launch
+                                    }
+                                    created = result
                                     onCreated()
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
-                                    submitError = e.message ?: "Couldn't create the shipment."
+                                    // The server's words — incl. the 409 for a second open India Post
+                                    // request and the 400 for a parcel above ₹50,000 with no e-way bill.
+                                    submitError = e.message ?: if (manual) "Couldn't request the booking." else "Couldn't create the shipment."
                                 }
                                 submitting = false
                             }
@@ -408,7 +563,7 @@ fun CreateShipmentSheet(
                                 strokeWidth = 2.dp,
                             )
                         } else {
-                            Text("Create shipment", fontWeight = FontWeight.SemiBold)
+                            Text(if (carrier.isManual) "Request booking" else "Create shipment", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -431,13 +586,13 @@ fun CreateShipmentSheet(
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
-                TextButton(onClick = {
+                JytTextButton(onClick = {
                     pickerState.selectedDateMillis?.let { pickupEpochDay = it / DAY_MILLIS }
                     showDatePicker = false
                 }) { Text("OK") }
             },
             dismissButton = {
-                TextButton(onClick = {
+                JytTextButton(onClick = {
                     // Optional pickup — blank hands the slot to the courier.
                     pickupEpochDay = null
                     showDatePicker = false
@@ -454,8 +609,9 @@ fun CreateShipmentSheet(
 private fun ShipmentCreatedView(
     orderId: String,
     shipment: CreatedShipment,
-    carrierLabel: String,
+    fallbackCarrierLabel: String,
     requestedPickup: String?,
+    pickupSupported: Boolean,
     onDone: () -> Unit,
     onPickupBooked: () -> Unit,
 ) {
@@ -472,7 +628,7 @@ private fun ShipmentCreatedView(
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        StatRow("Carrier", shipment.carrier?.replaceFirstChar { it.uppercase() } ?: carrierLabel)
+        StatRow("Carrier", carrierLabel(shipment.carrier).ifEmpty { fallbackCarrierLabel })
         val awb = shipment.awb?.takeIf { it.isNotBlank() }
         StatRow("AWB", awb ?: "—")
         shipment.trackingNumber?.takeIf { it.isNotBlank() && it != awb }?.let {
@@ -486,7 +642,7 @@ private fun ShipmentCreatedView(
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.error,
             )
-            requestedPickup == null -> Text(
+            pickupSupported && requestedPickup == null -> Text(
                 "No pickup yet — book one below when the parcel is packed.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -497,22 +653,23 @@ private fun ShipmentCreatedView(
             ShipmentActions(
                 orderId = orderId,
                 shipmentId = id,
-                hasPickup = scheduled != null,
+                // No "Book pickup" for a carrier without pickups (DTDC).
+                hasPickup = scheduled != null || !pickupSupported,
                 onPickupBooked = onPickupBooked,
             )
         } ?: shipment.labelUrl?.takeIf { it.startsWith("http") }?.let { url ->
-            OutlinedButton(
+            JytSecondaryButton(
                 onClick = { runCatching { uriHandler.openUri(url) } },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Open label") }
         }
         shipment.trackingUrl?.takeIf { it.startsWith("http") }?.let { url ->
-            OutlinedButton(
+            JytSecondaryButton(
                 onClick = { runCatching { uriHandler.openUri(url) } },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Open tracking") }
         }
-        Button(onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        JytPrimaryButton(onClick = onDone, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text("Done", fontWeight = FontWeight.SemiBold)
         }
     }

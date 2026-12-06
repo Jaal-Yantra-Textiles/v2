@@ -1,0 +1,48 @@
+import { model } from "@medusajs/framework/utils";
+import PurchaseBill from "./purchase-bill";
+import PurchaseBillJobCheck from "./purchase-bill-job-check";
+
+/**
+ * #2753 S2e — a maker's job on a producer's bill.
+ *
+ * The producer accepts a maker's firm estimate; the job is billed on the same
+ * purchase bill (same PayU link, same deposit / balance arithmetic, same
+ * credits and refunds) as material purchases. Nothing reaches the maker until
+ * PayU confirms money on the bill — then the job's runs are made and the maker
+ * is told (`status: sent`).
+ *
+ * The estimate is the price: `amount` is the estimate's total as the maker sent
+ * it, frozen at acceptance. The ids point into other modules as plain text
+ * (like an order's `supplier_partner_id`).
+ *
+ * `awaiting_payment` → `sent` (runs made) · `cancelled` (withdrawn before
+ * payment, or the maker declined — then the amount is credited on the bill).
+ *
+ * #2753 QC — when the maker finishes, the PRODUCER checks the work through a
+ * "Maker job quality check" task (founder, 2026-12-05). Until it is done the
+ * balance is not asked for and the maker's payout cannot be approved.
+ */
+const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
+  id: model.id({ prefix: "pbjob" }).primaryKey(),
+  design_id: model.text(),
+  design_inquiry_id: model.text(),
+  design_inquiry_response_id: model.text(),
+  maker_partner_id: model.text(),
+  quantity: model.number(),
+  amount: model.bigNumber(),
+  status: model.enum(["awaiting_payment", "sent", "cancelled"]).default("awaiting_payment"),
+  /** The MAKER's run, once made. */
+  production_run_id: model.text().nullable(),
+  /** The producer's quality-check task, made when the maker's run completes. */
+  quality_check_task_id: model.text().nullable(),
+  /** When the producer finished that task — the balance becomes payable. */
+  quality_checked_at: model.dateTime().nullable(),
+  /** The maker's open rework task after a failed check (cleared when they finish it). */
+  rework_task_id: model.text().nullable(),
+  /** Every check decision on this job, newest last. */
+  checks: model.hasMany(() => PurchaseBillJobCheck, { mappedBy: "job" }),
+  bill: model.belongsTo(() => PurchaseBill, { mappedBy: "jobs" }),
+  metadata: model.json().nullable(),
+});
+
+export default PurchaseBillJob;

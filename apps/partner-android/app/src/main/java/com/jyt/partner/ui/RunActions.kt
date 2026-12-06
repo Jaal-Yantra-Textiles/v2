@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -21,15 +20,12 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -174,7 +170,7 @@ fun FinishRunSheet(
                         )
                     }
                 }
-                OutlinedTextField(
+                JytTextField(
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text("Notes (optional)") },
@@ -183,7 +179,7 @@ fun FinishRunSheet(
             }
         },
         confirmButton = {
-            TextButton(
+            JytTextButton(
                 onClick = {
                     onConfirm(notes.takeIf { it.isNotBlank() })
                     onDismiss()
@@ -191,7 +187,7 @@ fun FinishRunSheet(
                 enabled = !hasPending || acknowledged,
             ) { Text("Confirm") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { JytTextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
 
@@ -345,7 +341,7 @@ fun CompleteRunSheet(
         ) {
             Text(title, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
             Text("Ordered: ${formatQuantity(ordered)}", fontSize = 13.sp)
-            OutlinedTextField(
+            JytTextField(
                 value = producedQty,
                 onValueChange = { producedQty = it.filter { c -> c.isDigit() } },
                 label = { Text("Good pieces produced") },
@@ -353,7 +349,7 @@ fun CompleteRunSheet(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            JytTextField(
                 value = rejectedQty,
                 onValueChange = { rejectedQty = it.filter { c -> c.isDigit() } },
                 label = { Text("Rejected") },
@@ -373,6 +369,7 @@ fun CompleteRunSheet(
                         label = { Text("Rejection reason") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(reasonMenuOpen) },
                         modifier = Modifier.menuAnchor().fillMaxWidth(),
+                        colors = jytTextFieldColors(),
                     )
                     ExposedDropdownMenu(expanded = reasonMenuOpen, onDismissRequest = { reasonMenuOpen = false }) {
                         RejectionReason.entries.forEach { reason ->
@@ -386,7 +383,7 @@ fun CompleteRunSheet(
                         }
                     }
                 }
-                OutlinedTextField(
+                JytTextField(
                     value = rejectionNotes,
                     onValueChange = { rejectionNotes = it },
                     label = { Text("Rejection notes") },
@@ -401,7 +398,7 @@ fun CompleteRunSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 CompletionSplit.combos(axes).forEach { combo ->
-                    OutlinedTextField(
+                    JytTextField(
                         value = splitMap[combo.key] ?: "",
                         onValueChange = { text ->
                             splitMap = splitMap + (combo.key to text.filter { c -> c.isDigit() })
@@ -450,7 +447,7 @@ fun CompleteRunSheet(
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.error,
                 )
-                OutlinedTextField(
+                JytTextField(
                     value = shortfallExplanation,
                     onValueChange = { shortfallExplanation = it },
                     label = { Text("Why the shortfall?") },
@@ -458,7 +455,7 @@ fun CompleteRunSheet(
                 )
             }
             Text("Your cost", fontWeight = FontWeight.SemiBold)
-            OutlinedTextField(
+            JytTextField(
                 value = costText,
                 onValueChange = { costText = it.filter { c -> c.isDigit() || c == '.' } },
                 label = { Text("Amount ($currency)") },
@@ -501,7 +498,7 @@ fun CompleteRunSheet(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            OutlinedTextField(
+            JytTextField(
                 value = notes,
                 onValueChange = { notes = it },
                 label = { Text("Notes (optional)") },
@@ -515,12 +512,12 @@ fun CompleteRunSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedButton(
+                JytSecondaryButton(
                     onClick = onDismiss,
                     enabled = !submitting,
                     modifier = Modifier.weight(1f),
                 ) { Text("Cancel") }
-                Button(
+                JytPrimaryButton(
                     onClick = { submitRun() },
                     enabled = canSubmit,
                     modifier = Modifier.weight(1f),
@@ -566,7 +563,7 @@ private fun MaterialUsedRow(
     note: String? = null,
 ) {
     val unit = item.unitOfMeasure?.takeIf { it.isNotBlank() } ?: "units"
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+    JytCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -584,7 +581,7 @@ private fun MaterialUsedRow(
             }
             if (used) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    JytTextField(
                         value = qty,
                         onValueChange = onQtyChange,
                         label = { Text("Qty ($unit)") },
@@ -595,7 +592,7 @@ private fun MaterialUsedRow(
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
+                    JytTextField(
                         value = unitCost,
                         onValueChange = onUnitCostChange,
                         label = { Text("Price/$unit") },

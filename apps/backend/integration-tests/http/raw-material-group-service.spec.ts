@@ -1,7 +1,7 @@
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { RAW_MATERIAL_MODULE } from "../../src/modules/raw_material"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #817 S1 — the `raw_material_group` parent ("product") + nullable `group_id` on

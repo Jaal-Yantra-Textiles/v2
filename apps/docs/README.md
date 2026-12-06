@@ -1,41 +1,17 @@
-# Website
+# Internal docs
 
-This website is built using [Docusaurus](https://docusaurus.io/), a modern static website generator.
+Plain markdown for the team. **Not published anywhere.**
 
-## Installation
+- `notes/` — analyses, audits, the platform roadmap (`notes/PLATFORM_ROADMAP_2026_05.md`), root-cause write-ups
+- `docs/implementation`, `docs/reference`, `docs/protocol`, `docs/guides` — implementation notes and internal how-tos
+- `marketing/` — marketing specs
 
-```bash
-yarn
-```
+## Public guides live on the website
 
-## Local Development
+The Docusaurus site that served docs.jaalyantra.com was retired on 2026-12-02 (#2722).
+Public, customer- and partner-facing guides now live in the **jyt-web** repo
+(`content/docs/guides/<section>/<guide>.md`) and are served at
+**https://www.jaalyantra.com/docs**. docs.jaalyantra.com redirects there (Cloudflare rule).
 
-```bash
-yarn start
-```
-
-This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
-
-## Build
-
-```bash
-yarn build
-```
-
-This command generates static content into the `build` directory and can be served using any static contents hosting service.
-
-## Deployment
-
-Using SSH:
-
-```bash
-USE_SSH=true yarn deploy
-```
-
-Not using SSH:
-
-```bash
-GIT_USER=<Your GitHub username> yarn deploy
-```
-
-If you are using GitHub pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.
+To publish a guide: write it in jyt-web `content/docs/guides/`, check it has no ids,
+emails, keys or internal notes, and push. Screenshots go in jyt-web `public/docs-img/`.

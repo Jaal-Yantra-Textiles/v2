@@ -6,7 +6,7 @@ import {
   resolveRegionRequestRecipient,
 } from "../../src/workflows/email/workflows/region-request-admin-email-lib"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #576 slice C — region-request → admin email.

@@ -1,0 +1,438 @@
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  Modules,
+} from "@medusajs/framework/utils"
+import {
+  createShippingOptionsWorkflow,
+  linkSalesChannelsToStockLocationWorkflow,
+  updateProductsWorkflow,
+} from "@medusajs/medusa/core-flows"
+
+import { resolvePartnerHomeLocationById } from "../api/partners/lib/partner-home-location"
+import { ensureCarrierPickup } from "../modules/shipping-providers/carrier-pickups"
+import { DELHIVERY_WAREHOUSE_METADATA_KEY } from "../modules/shipping-providers/delhivery/warehouse-name"
+import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "./partner-plan-features"
+
+/**
+ * #2745 — a producer partner's store sells a SUPPLIER partner's item and the
+ * supplier ships it straight to the buyer (first case: order #182, a quilt).
+ *
+ * Native Medusa does the work once three things exist:
+ *   1. a shipping profile per supplier ("Drop-ship · <supplier>"), which the
+ *      product moves onto;
+ *   2. a DROP-SHIP POINT: a stock location at the supplier's address that
+ *      carries only that profile's "Courier cost" option;
+ *   3. that point linked to the producer's sales channel.
+ * Checkout then quotes from the supplier's pincode, the fulfilment and the
+ * label pickup sit at the supplier, and a mixed cart gets two shipping lines.
+ *
+ * 🔴 Why a separate point, not the supplier's own warehouse: linking the
+ * supplier's warehouse to the producer's channel would also offer the
+ * supplier's OTHER options (on the shared partner profile) for the producer's
+ * own products — the same leak as linking Dharamshala to a partner channel.
+ * The point is never linked to the supplier partner either: a second typed
+ * link would make their home warehouse ambiguous (it resolves to nothing).
+ */
+
+export const DROPSHIP_PROFILE_TYPE = "dropship"
+export const DROPSHIP_PROVIDER = "delhivery_delhivery"
+/** stock_location.metadata key that marks a drop-ship point, holding the supplier partner id. */
+export const DROPSHIP_POINT_KEY = "dropship_supplier_partner_id"
+
+export type DropshipState = {
+  supplier_partner_id: string
+  supplier_name: string
+  location_id: string
+  shipping_profile_id: string
+  previous_shipping_profile_id: string | null
+  enabled_at: string
+}
+
+// ── pure ────────────────────────────────────────────────────────────────────
+
+/** Profile names are unique, so the supplier id's tail keeps two "Studio"s apart. */
+export function dropshipProfileName(supplierName: string, supplierId: string): string {
+  return `Drop-ship · ${supplierName} (${supplierId.slice(-6)})`
+}
+
+export function isDropshipPoint(location: { metadata?: any } | null | undefined): boolean {
+  return !!(location?.metadata as any)?.[DROPSHIP_POINT_KEY]
+}
+
+/** The profile already made for this supplier, if any. */
+export function pickDropshipProfile(profiles: any[], supplierId: string): any | null {
+  return (
+    (profiles || []).find(
+      (p) => p?.type === DROPSHIP_PROFILE_TYPE && (p?.metadata as any)?.supplier_partner_id === supplierId
+    ) ?? null
+  )
+}
+
+/** The drop-ship point already made for this supplier, if any (oldest first, deterministic). */
+export function pickDropshipPoint(locations: any[], supplierId: string): any | null {
+  return (
+    [...(locations || [])]
+      .filter((l) => (l?.metadata as any)?.[DROPSHIP_POINT_KEY] === supplierId)
+      .sort((a, b) => String(a.created_at ?? a.id).localeCompare(String(b.created_at ?? b.id)))[0] ?? null
+  )
+}
+
+export function readDropshipState(metadata: any): DropshipState | null {
+  const d = (metadata as any)?.dropship
+  return d && typeof d === "object" && d.location_id && d.supplier_partner_id ? (d as DropshipState) : null
+}
+
+/**
+ * Where an order's label is booked from (the partner label route).
+ *
+ * - An existing fulfilment decides it: it already holds the stock move, and
+ *   the label must match where the goods actually are.
+ * - Every line drop-shipped from ONE point → that point.
+ * - No drop-ship line → the partner's own warehouse.
+ * - A mix → refuse: one label cannot come from two places. Each part is
+ *   fulfilled on its own from the order page.
+ */
+export function chooseOrderShipFrom(args: {
+  own_location_id: string | null
+  existing_fulfillment_location_id: string | null
+  line_points: Array<string | null>
+}):
+  | { location_id: string; source: "fulfillment" | "dropship" | "own" }
+  | { error: string } {
+  if (args.existing_fulfillment_location_id) {
+    return { location_id: args.existing_fulfillment_location_id, source: "fulfillment" }
+  }
+  const points = new Set(args.line_points.map((p) => p ?? "own"))
+  if (points.size > 1) {
+    return {
+      error:
+        "This order ships from more than one place (your warehouse and a supplier's, or two suppliers). Fulfil each part from the order page, choosing where it ships from, then book each label.",
+    }
+  }
+  const only = [...points][0]
+  if (only && only !== "own") return { location_id: only, source: "dropship" }
+  if (!args.own_location_id) {
+    return {
+      error:
+        "No stock location is linked to your sales channel to ship from. Add a location (with phone + pincode) to your store before generating a label.",
+    }
+  }
+  return { location_id: args.own_location_id, source: "own" }
+}
+
+// ── container ───────────────────────────────────────────────────────────────
+
+type Ctx = { container: any; producer_partner_id: string; product_id: string }
+
+async function producerChannelId(container: any, partnerId: string): Promise<string> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "partners",
+    fields: ["id", "stores.default_sales_channel_id"],
+    filters: { id: partnerId },
+  })
+  const scId = (data?.[0]?.stores || [])[0]?.default_sales_channel_id
+  if (!scId) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Your store has no sales channel yet, so nothing can be sold from it.")
+  }
+  return scId
+}
+
+async function readProduct(container: any, productId: string) {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "product",
+    fields: [
+      "id",
+      "metadata",
+      "shipping_profile.id",
+      "sales_channels.id",
+      "variants.id",
+      "variants.inventory_items.inventory_item_id",
+    ],
+    filters: { id: productId },
+  })
+  const product = data?.[0]
+  if (!product) throw new MedusaError(MedusaError.Types.NOT_FOUND, `Product ${productId} not found`)
+  return product
+}
+
+async function ensureProfile(container: any, supplier: { id: string; name: string }): Promise<string> {
+  const fulfillment: any = container.resolve(Modules.FULFILLMENT)
+  const profiles = await fulfillment.listShippingProfiles({ type: DROPSHIP_PROFILE_TYPE })
+  const existing = pickDropshipProfile(profiles, supplier.id)
+  if (existing) return existing.id
+  const created = await fulfillment.createShippingProfiles({
+    name: dropshipProfileName(supplier.name, supplier.id),
+    type: DROPSHIP_PROFILE_TYPE,
+    metadata: { supplier_partner_id: supplier.id },
+  })
+  return (Array.isArray(created) ? created[0] : created).id
+}
+
+/** The supplier's drop-ship point, created at their warehouse address the first time. */
+async function ensurePoint(container: any, supplier: { id: string; name: string }) {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const stockLocations: any = container.resolve(Modules.STOCK_LOCATION)
+
+  const home = await resolvePartnerHomeLocationById(container, supplier.id)
+  if (!home.location_id) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `${supplier.name} has no warehouse address yet, so there is nowhere for the courier to collect from.`
+    )
+  }
+  const { data: homes } = await query.graph({
+    entity: "stock_location",
+    fields: ["id", "name", "metadata", "address.*"],
+    filters: { id: home.location_id },
+  })
+  const warehouse = homes?.[0]
+  const addr = warehouse?.address || {}
+  if (!addr.postal_code || !addr.phone || !addr.address_1 || !addr.city) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `${supplier.name}'s warehouse needs an address line, city, pincode and phone before a courier can collect from it.`
+    )
+  }
+
+  const all = await stockLocations.listStockLocations({}, { select: ["id", "metadata", "created_at"] })
+  let point = pickDropshipPoint(all, supplier.id)
+  if (!point) {
+    point = await stockLocations.createStockLocations({
+      name: `${supplier.name} · drop-ship`,
+      address: {
+        address_1: addr.address_1,
+        address_2: addr.address_2 ?? null,
+        city: addr.city,
+        province: addr.province ?? null,
+        postal_code: addr.postal_code,
+        country_code: addr.country_code,
+        phone: addr.phone,
+      },
+      metadata: { [DROPSHIP_POINT_KEY]: supplier.id, supplier_warehouse_id: warehouse.id },
+    })
+  }
+  return { point, warehouse, country_code: String(addr.country_code || "in").toLowerCase() }
+}
+
+/**
+ * The point's own fulfilment set, zone and one "Courier cost" option for the
+ * supplier's profile. Idempotent: everything is found before it is made.
+ */
+async function ensureOption(container: any, pointId: string, countryCode: string, profileId: string) {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const fulfillment: any = container.resolve(Modules.FULFILLMENT)
+  const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+
+  const { data } = await query.graph({
+    entity: "stock_location",
+    fields: [
+      "id",
+      "fulfillment_providers.id",
+      "fulfillment_sets.id",
+      "fulfillment_sets.type",
+      "fulfillment_sets.service_zones.id",
+      "fulfillment_sets.service_zones.shipping_options.id",
+      "fulfillment_sets.service_zones.shipping_options.shipping_profile_id",
+    ],
+    filters: { id: pointId },
+  })
+  const loc = data?.[0] || {}
+
+  if (!(loc.fulfillment_providers || []).some((p: any) => p?.id === DROPSHIP_PROVIDER)) {
+    await link.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: pointId },
+      [Modules.FULFILLMENT]: { fulfillment_provider_id: DROPSHIP_PROVIDER },
+    })
+  }
+
+  let set = (loc.fulfillment_sets || []).find((s: any) => s?.type === "shipping")
+  if (!set) {
+    const suffix = pointId.slice(-8)
+    set = await fulfillment.createFulfillmentSets({
+      name: `Drop-ship (${suffix})`,
+      type: "shipping",
+      service_zones: [{ name: `Drop-ship zone (${suffix})`, geo_zones: [{ country_code: countryCode, type: "country" }] }],
+    })
+    await link.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: pointId },
+      [Modules.FULFILLMENT]: { fulfillment_set_id: set.id },
+    })
+    const sets = await fulfillment.listFulfillmentSets({ id: set.id }, { relations: ["service_zones"] })
+    set = sets?.[0] ?? set
+  }
+  const zone = (set.service_zones || [])[0]
+  if (!zone?.id) throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, `Drop-ship point ${pointId} has no service zone`)
+
+  const has = (zone.shipping_options || []).some((o: any) => o?.shipping_profile_id === profileId)
+  if (!has) {
+    await createShippingOptionsWorkflow(container).run({
+      input: [
+        {
+          name: "Courier cost",
+          service_zone_id: zone.id,
+          shipping_profile_id: profileId,
+          provider_id: DROPSHIP_PROVIDER,
+          price_type: "calculated",
+          data: {},
+          type: {
+            label: "Courier",
+            description: "Shipped by the maker straight to you, live courier rate",
+            code: `dropship-${pointId.slice(-8)}`,
+          },
+          rules: [
+            { attribute: "enabled_in_store", value: "true", operator: "eq" },
+            { attribute: "is_return", value: "false", operator: "eq" },
+          ],
+        },
+      ] as any,
+    })
+  }
+}
+
+/**
+ * Give the point a stock level for each inventory item, so the order can be
+ * fulfilled there. A supplier's count is what they CAN supply, not stock on a
+ * shelf (founder, 2026-12-03), so the point takes the highest count already
+ * listed for the item and never touches the existing levels.
+ */
+async function ensureLevels(container: any, pointId: string, inventoryItemIds: string[]) {
+  if (!inventoryItemIds.length) return
+  const inventory: any = container.resolve(Modules.INVENTORY)
+  const levels = await inventory.listInventoryLevels({ inventory_item_id: inventoryItemIds })
+  const toCreate = inventoryItemIds
+    .filter((id) => !levels.some((l: any) => l.inventory_item_id === id && l.location_id === pointId))
+    .map((id) => ({
+      inventory_item_id: id,
+      location_id: pointId,
+      stocked_quantity: Math.max(
+        0,
+        ...levels.filter((l: any) => l.inventory_item_id === id).map((l: any) => Number(l.stocked_quantity) || 0)
+      ),
+    }))
+  if (toCreate.length) await inventory.createInventoryLevels(toCreate)
+}
+
+export async function enableDropship(ctx: Ctx & { supplier_partner_id: string }): Promise<{
+  dropship: DropshipState
+  pickup: { registered: boolean; name: string | null; error: string | null }
+}> {
+  const { container, producer_partner_id, product_id, supplier_partner_id } = ctx
+  if (supplier_partner_id === producer_partner_id) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "You can't drop-ship from your own store.")
+  }
+  if (!(await partnerHasPlanFeature(container, producer_partner_id, PLAN_FEATURE_PRODUCER))) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "Selling a maker's work shipped from their workshop is part of the producer plan. Upgrade to Growth to use it."
+    )
+  }
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data: suppliers } = await query.graph({
+    entity: "partners",
+    fields: ["id", "name", "status"],
+    filters: { id: supplier_partner_id },
+  })
+  const supplier = suppliers?.[0]
+  if (!supplier || supplier.status !== "active") {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "That supplier is not an active partner.")
+  }
+
+  const channelId = await producerChannelId(container, producer_partner_id)
+  const product = await readProduct(container, product_id)
+  if (!(product.sales_channels || []).some((c: any) => c?.id === channelId)) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "This product is not listed in your store.")
+  }
+
+  const profileId = await ensureProfile(container, supplier)
+  const { point, warehouse, country_code } = await ensurePoint(container, supplier)
+  await ensureOption(container, point.id, country_code, profileId)
+  await linkSalesChannelsToStockLocationWorkflow(container).run({
+    input: { id: point.id, add: [channelId], remove: [] },
+  })
+  const itemIds = (product.variants || []).flatMap((v: any) =>
+    (v.inventory_items || []).map((i: any) => i.inventory_item_id).filter(Boolean)
+  )
+  await ensureLevels(container, point.id, Array.from(new Set(itemIds)))
+
+  // The courier collects from the supplier's address. Register it once on
+  // their own warehouse and share the name, so both point at one registration.
+  const pickup = { registered: false, name: null as string | null, error: null as string | null }
+  try {
+    const name =
+      (point.metadata as any)?.[DELHIVERY_WAREHOUSE_METADATA_KEY] ||
+      (await ensureCarrierPickup(container, "delhivery", warehouse.id, { metadata: warehouse.metadata }))
+    if (!(point.metadata as any)?.[DELHIVERY_WAREHOUSE_METADATA_KEY]) {
+      const stockLocations: any = container.resolve(Modules.STOCK_LOCATION)
+      await stockLocations.updateStockLocations(point.id, {
+        metadata: { ...(point.metadata || {}), [DELHIVERY_WAREHOUSE_METADATA_KEY]: name },
+      })
+    }
+    pickup.registered = true
+    pickup.name = name
+  } catch (e: any) {
+    // Not fatal: checkout and the fulfilment work; only the label needs it,
+    // and the label step registers on its own when it can.
+    pickup.error = String(e?.message ?? e)
+  }
+
+  const previous = readDropshipState(product.metadata)
+  const state: DropshipState = {
+    supplier_partner_id: supplier.id,
+    supplier_name: supplier.name,
+    location_id: point.id,
+    shipping_profile_id: profileId,
+    previous_shipping_profile_id:
+      previous?.previous_shipping_profile_id ??
+      (product.shipping_profile?.id && product.shipping_profile.id !== profileId ? product.shipping_profile.id : null),
+    enabled_at: previous?.enabled_at ?? new Date().toISOString(),
+  }
+  await updateProductsWorkflow(container).run({
+    input: {
+      selector: { id: product_id },
+      update: { shipping_profile_id: profileId, metadata: { ...(product.metadata || {}), dropship: state } },
+    } as any,
+  })
+  return { dropship: state, pickup }
+}
+
+export async function disableDropship(ctx: Ctx): Promise<{ restored_shipping_profile_id: string | null }> {
+  const { container, producer_partner_id, product_id } = ctx
+  const product = await readProduct(container, product_id)
+  const state = readDropshipState(product.metadata)
+  if (!state) return { restored_shipping_profile_id: product.shipping_profile?.id ?? null }
+
+  const { dropship: _drop, ...rest } = (product.metadata || {}) as any
+  await updateProductsWorkflow(container).run({
+    input: {
+      selector: { id: product_id },
+      update: {
+        ...(state.previous_shipping_profile_id ? { shipping_profile_id: state.previous_shipping_profile_id } : {}),
+        // `null` clears the key: the product module MERGES metadata, so a key
+        // left out would survive.
+        metadata: { ...rest, dropship: null },
+      },
+    } as any,
+  })
+
+  // Unlink the point from this store only when no other product of the store
+  // still ships from this supplier.
+  const channelId = await producerChannelId(container, producer_partner_id)
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "shipping_profile",
+    fields: ["id", "products.id", "products.sales_channels.id"],
+    filters: { id: state.shipping_profile_id },
+  })
+  const stillUsed = (data?.[0]?.products || []).some(
+    (p: any) => p?.id !== product_id && (p.sales_channels || []).some((c: any) => c?.id === channelId)
+  )
+  if (!stillUsed) {
+    await linkSalesChannelsToStockLocationWorkflow(container).run({
+      input: { id: state.location_id, add: [], remove: [channelId] },
+    })
+  }
+  return { restored_shipping_profile_id: state.previous_shipping_profile_id }
+}

@@ -3191,6 +3191,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Parduotuvė",
+      "capabilities": "Gebėjimai ir kainos",
       "regions": "Regionai",
       "locationsShipping": "Vietos ir pristatymas",
       "salesChannels": "Pardavimo kanalai",
@@ -4133,7 +4134,7 @@
         "inHouse": "Vidaus gamyba (gaminiate jūs)",
         "outsourced": "Išleidžiama (perduodama sub-partneriui)",
         "executionHint": "Vidaus gamyba palieka darbą jumیں۔ Išleidžiant — registruojamas tiekėjas kainų sekimui.",
-        "subPartnerId": "Sub-partnerio ID",
+        "subPartnerId": "Kas tai pagamins",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Partneris, kuriam perduodate šią gamybą.",
         "createOrder": "Sukurti projekto užsakymą",

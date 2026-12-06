@@ -4,6 +4,7 @@ import { z } from "zod"
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
 import { mirrorInventoryOrderStatusToUnified } from "../../../../workflows/inventory_orders/dual-write-unified-order"
 import { planCloseAsReceived } from "../../../../workflows/inventory_orders/lib/plan-close-as-received"
+import { isFullyReceived } from "../../../../workflows/inventory_orders/lib/order-finished"
 import { signalPartnerWorkflowFinished } from "../../../../workflows/inventory_orders/lib/signal-partner-workflow"
 import type {
   MaintenanceChange,
@@ -142,7 +143,18 @@ export const closeReceivedInventoryOrdersJob: MaintenanceJob = {
         errors.push({ id, message: "inventory order not found" })
         continue
       }
-      if (waitingRun.has(id)) {
+      // A run that lists this order is only still WAITING while goods are
+      // outstanding. Once a real receipt covered every line, that receipt
+      // already released it (receive-inventory-order) — refusing then left
+      // inv_order_01M896CN6Z7QNYB42GQ70E83GR stuck at Shipped with 10/10 m in.
+      const typedLines = ((order.orderlines ?? []) as any[]).filter(Boolean).map((ol) => ({
+        quantity: ol.quantity,
+        received: ((ol.line_fulfillments ?? []) as any[]).reduce(
+          (sum, f) => sum + (Number(f?.quantity_delta) || 0),
+          0
+        ),
+      }))
+      if (waitingRun.has(id) && !isFullyReceived(typedLines)) {
         errors.push({
           id,
           message: `production run ${waitingRun.get(id)} waits on this order — receive it for real so the run is released`,

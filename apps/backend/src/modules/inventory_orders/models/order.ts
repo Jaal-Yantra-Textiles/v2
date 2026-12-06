@@ -2,6 +2,8 @@ import { model } from "@medusajs/framework/utils";
 import OrderLine from "./orderline";
 import OrderCharge from "./order-charge";
 import OrderChange from "./order-change";
+import PurchaseBill from "./purchase-bill";
+import QualityCheck from "./quality-check";
 
 const InventoryOrder = model.define("inventory_orders", {
   id: model.id({prefix: 'inv_order'}).primaryKey(),
@@ -33,6 +35,11 @@ const InventoryOrder = model.define("inventory_orders", {
   charges: model.hasMany(() => OrderCharge),
   /** Partner-proposed revisions awaiting admin approval (#1752). */
   changes: model.hasMany(() => OrderChange),
+  /**
+   * #2732 S1c — our quality checks on a producer's purchase, newest last.
+   * The latest decides whether the supplier may bill (`lib/quality-check.ts`).
+   */
+  quality_checks: model.hasMany(() => QualityCheck),
   metadata: model.json().nullable(),
   shipping_address: model.json().nullable(),
   is_sample: model.boolean().default(false),
@@ -67,6 +74,32 @@ const InventoryOrder = model.define("inventory_orders", {
   payment_terms: model.enum(["on_receipt", "advance"]).default("on_receipt"),
   /** 1–100. Read only when `payment_terms` is `advance`. */
   advance_percent: model.number().nullable(),
+  /**
+   * #2732 — the partner who is BUYING (a producer). Null = we (JYT) are the
+   * buyer, which is every order created before #2732 and every admin order.
+   * A typed column, not metadata: it decides who may read the order's prices,
+   * who pays, and (later slices) whose ledger is credited.
+   */
+  buyer_partner_id: model.text().nullable(),
+  /**
+   * #2732 — the supplier the producer CHOSE, recorded at create. The
+   * partner↔inventory_order link (the supplier the order was SENT to) is only
+   * written when the order is sent after payment, so an unpaid order never
+   * reaches the supplier's screen. Once sent, the link is the truth and the
+   * send must match this.
+   */
+  supplier_partner_id: model.text().nullable(),
+  /**
+   * #2732 S1b — the bill the producer pays this purchase on. Null for every
+   * order we buy, and for a purchase not yet put on a bill.
+   */
+  bill: model.belongsTo(() => PurchaseBill, { mappedBy: "orders" }).nullable(),
+  /**
+   * #2732 S1c-b — set on a replacement: the purchase that failed our quality
+   * check and that this one replaces (same bill, same money, another supplier).
+   * Following it back gives the try number; we stop after two.
+   */
+  replaces_order_id: model.text().nullable(),
 }).cascades({
   delete: ['orderlines']
 });

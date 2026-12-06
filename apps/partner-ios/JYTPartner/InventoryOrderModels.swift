@@ -112,6 +112,9 @@ struct PartnerInventoryOrder: Codable, Identifiable, Hashable {
   var partner_info: InventoryOrderPartnerInfo?
   /// Carrier shipments, newest first — detail read only.
   var shipments: [InventoryShipment]?
+  /// The booking (not cancelled, not yet picked up) that stops another
+  /// booking; nil when the partner may book. Detail read only.
+  var open_booking: InventoryOpenBooking?
   /// #1752/#2659 — the partner's own proposal awaiting admin approval, if any.
   var pending_change: InventoryOrderPendingChange?
   var created_at: Date?
@@ -236,6 +239,153 @@ struct InventoryShipment: Codable, Identifiable, Hashable {
   var status: String?
   /// "YYYY-MM-DD".
   var pickup_scheduled_date: String?
+  /// Backend: false when "Book pickup" cannot work for this carrier (DTDC,
+  /// India Post). Missing on older servers = allowed.
+  var pickup_supported: Bool?
+  var created_at: String?
+  /// Only `manual_booking.requested_at` is read; the rest is ignored.
+  var metadata: InventoryShipmentMetadata?
+  /// Where a waiting India Post request stands: "booking" (our bot is
+  /// booking it now), "awaiting_label" (booked; the team is fetching the
+  /// label) or "requested" (the team books it by hand). Nil when not
+  /// waiting, or from an older server. The only bot detail partners see.
+  var booking_stage: String?
+
+  /// A booked India Post parcel (AWB in hand, not cancelled). India Post
+  /// does not collect, so the partner drops it at a post office.
+  var isBookedIndiaPost: Bool {
+    guard (carrier ?? "").lowercased() == "india_post" else { return false }
+    let s = (status ?? "").lowercased()
+    if s == "booking_pending" || s == "cancelled" { return false }
+    return !((awb ?? tracking_number) ?? "").isEmpty
+  }
+
+  /// A manual-carrier request (India Post) our team has yet to book — no
+  /// AWB, no label, no pickup. Staff fill those in and it becomes `created`.
+  var isBookingPending: Bool { (status ?? "").lowercased() == "booking_pending" }
+
+  /// When the booking was requested: `metadata.manual_booking.requested_at`,
+  /// else the row's `created_at`.
+  var bookingRequestedAt: String? {
+    let requested = metadata?.manual_booking?.requested_at
+    if let requested, !requested.isEmpty { return requested }
+    return created_at
+  }
+}
+
+/// The slice of a shipment's free-form `metadata` the app reads. Decoded
+/// leniently: an unexpected shape yields nil instead of failing the whole
+/// order detail.
+struct InventoryShipmentMetadata: Codable, Hashable {
+  struct ManualBooking: Codable, Hashable {
+    var requested_at: String?
+
+    init(requested_at: String? = nil) { self.requested_at = requested_at }
+
+    init(from decoder: Decoder) throws {
+      let c = try? decoder.container(keyedBy: CodingKeys.self)
+      requested_at = (try? c?.decodeIfPresent(String.self, forKey: .requested_at)) ?? nil
+    }
+  }
+
+  var manual_booking: ManualBooking?
+
+  init(manual_booking: ManualBooking? = nil) { self.manual_booking = manual_booking }
+
+  init(from decoder: Decoder) throws {
+    let c = try? decoder.container(keyedBy: CodingKeys.self)
+    manual_booking = (try? c?.decodeIfPresent(ManualBooking.self, forKey: .manual_booking)) ?? nil
+  }
+}
+
+/// Shown under a booked India Post shipment.
+let indiaPostDropOffHint = "Print the label and drop the parcel at your post office. India Post doesn't pick up."
+
+/// The note under a "Booking requested" row, chosen by `booking_stage`.
+/// A missing or unknown stage (older servers) reads as "requested".
+/// Mirrors partner-ui `bookingPendingNoteKey` in `lib/carrier-label.ts`.
+func bookingPendingNote(stage: String?, carrierName: String) -> String {
+  switch (stage ?? "").lowercased() {
+  case "booking":
+    return "Booking with India Post. This takes about a minute."
+  case "awaiting_label":
+    return "Booked with India Post. The AWB and label will appear here soon."
+  default:
+    return "We're booking this with \(carrierName). The AWB and label will appear here."
+  }
+}
+
+/// Human name for a carrier id stored on a shipment row ("india_post" →
+/// "India Post"); unknown ids are title-cased so a new backend carrier never
+/// shows as a raw snake_case id. Mirrors partner-ui `lib/carrier-label.ts`.
+func carrierLabel(_ id: String?) -> String {
+  let key = (id ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+  if key.isEmpty { return "" }
+  let known = [
+    "shiprocket": "Shiprocket",
+    "delhivery": "Delhivery",
+    "dtdc": "DTDC",
+    "india_post": "India Post",
+  ]
+  if let label = known[key] { return label }
+  return key
+    .split(whereSeparator: { $0 == "_" || $0 == "-" || $0 == " " })
+    .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+    .joined(separator: " ")
+}
+
+/// One carrier from `GET .../shipment-carriers`. `booking` is "api" (booked
+/// by the server, AWB returned) or "manual" (our team books it, e.g. India
+/// Post); `rates` / `pickup` say whether "Get rates" and a pickup date apply.
+struct InventoryShipmentCarrier: Codable, Hashable, Identifiable {
+  let id: String
+  var label: String?
+  var booking: String?
+  var rates: Bool?
+  var pickup: Bool?
+
+  var displayName: String {
+    if let label, !label.isEmpty { return label }
+    return carrierLabel(id)
+  }
+  var isManual: Bool { booking == "manual" }
+  var supportsRates: Bool { rates == true }
+  var supportsPickup: Bool { pickup == true }
+
+  /// Offered while the list loads or if it fails — the two carriers this
+  /// screen had before the list came from the server.
+  static let fallback: [InventoryShipmentCarrier] = [
+    InventoryShipmentCarrier(id: "shiprocket", label: "Shiprocket", booking: "api", rates: true, pickup: true),
+    InventoryShipmentCarrier(id: "delhivery", label: "Delhivery", booking: "api", rates: false, pickup: true),
+  ]
+}
+
+/// A booking on the order that is not cancelled and not yet picked up. While
+/// one exists the partner cannot book another (the server answers 409).
+struct InventoryOpenBooking: Codable, Hashable {
+  var id: String
+  var carrier: String?
+  var awb: String?
+  var status: String?
+
+  /// Fallback wording when the server sends no message.
+  var message: String {
+    let name = carrierLabel(carrier ?? "")
+    let ref = (awb?.isEmpty == false) ? " (AWB \(awb!))" : ""
+    return "This order already has an open \(name.isEmpty ? "courier" : name) booking\(ref). Cancel it before booking another shipment."
+  }
+}
+
+struct InventoryShipmentCarriersResponse: Codable {
+  var carriers: [InventoryShipmentCarrier]
+  var open_booking: InventoryOpenBooking?
+  var open_booking_message: String?
+
+  /// What to show instead of the form, or nil when booking is allowed.
+  var blockedMessage: String? {
+    guard let open_booking else { return nil }
+    return open_booking_message ?? open_booking.message
+  }
 }
 
 /// A string or a number in JSON — Shiprocket courier ids arrive as either.
@@ -302,6 +452,13 @@ struct CreateInventoryShipmentBody: Codable {
   var pickup_date: String?
   /// "HH:mm" — Delhivery won't book a pickup without one (server default 14:00).
   var pickup_time: String?
+  /// For manual carriers (India Post): anything our team should know. Max 500.
+  var notes: String?
+  /// Rupees, > 0. Left out, the server declares the order total.
+  var declared_value: Double?
+  /// 12 digits (spaces/dashes stripped server-side). Required by the server
+  /// when the parcel is declared above ₹50,000.
+  var eway_bill: String?
 }
 
 /// The workflow's result (create-inventory-order-shipment.ts): the
@@ -319,6 +476,14 @@ struct CreatedInventoryShipment: Codable, Hashable {
   var shipment_id: String?
   /// Why the requested pickup was NOT booked, in the carrier's words.
   var pickup_error: String?
+  /// Manual carriers (India Post) return the requested row instead:
+  /// `{ id, carrier, status: "booking_pending", awb: null, pending: true }`.
+  var id: String?
+  var carrier: String?
+  var status: String?
+  var pending: Bool?
+  /// "booking" when our India Post bot took the request, else "requested".
+  var booking_stage: String?
 }
 
 /// GET …/shipments/:id/label — a fresh link (Delhivery's PDF lasts 24 hours).

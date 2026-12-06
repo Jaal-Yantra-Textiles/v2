@@ -3192,6 +3192,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Negozio",
+      "capabilities": "Competenze e tariffe",
       "regions": "Regioni",
       "locationsShipping": "Sedi e spedizioni",
       "salesChannels": "Canali di vendita",
@@ -4134,7 +4135,7 @@
         "inHouse": "In-house (prodotto da te)",
         "outsourced": "Esternalizzato (affidato a un sub-partner)",
         "executionHint": "L'opzione in-house mantiene la lavorazione a tuo carico; l'opzione esternalizzato registra il fornitore per il tracciamento dei costi.",
-        "subPartnerId": "ID sub-partner",
+        "subPartnerId": "Chi lo realizzerà",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "Il partner a cui stai affidando questa produzione.",
         "createOrder": "Crea ordine di design",

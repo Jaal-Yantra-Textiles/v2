@@ -61,6 +61,26 @@ class OpsRulesTest {
     }
 
     @Test
+    fun `an open booking hides create shipment and nothing else`() {
+        assertEquals(
+            listOf(OrderStep.RECORD_DELIVERY, OrderStep.READY_FOR_DELIVERY),
+            orderSteps(InventoryOrderStatus.PARTIAL, hasOpenBooking = true),
+        )
+        assertTrue(orderSteps(InventoryOrderStatus.SHIPPED, hasOpenBooking = true).isEmpty())
+        assertEquals(listOf(OrderStep.START), orderSteps(InventoryOrderStatus.PENDING, hasOpenBooking = true))
+    }
+
+    @Test
+    fun `open booking message names the carrier and AWB`() {
+        assertEquals(
+            "This order already has an open Delhivery booking (AWB 41712510000151). Cancel it before booking another shipment.",
+            com.jyt.partner.models.openBookingMessage(
+                com.jyt.partner.models.OpenBooking(id = "s", carrier = "delhivery", awb = "41712510000151", status = "created"),
+            ),
+        )
+    }
+
+    @Test
     fun `ready for delivery is offered only on a partial order`() {
         InventoryOrderStatus.entries.forEach { status ->
             assertEquals(

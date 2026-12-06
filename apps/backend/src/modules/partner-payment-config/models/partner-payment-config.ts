@@ -5,9 +5,10 @@ const PartnerPaymentConfig = model.define("partner_payment_config", {
   partner_id: model.text(),
   provider_id: model.text(), // e.g. "pp_payu_payu", "pp_stripe_stripe"
   is_active: model.boolean().default(true),
-  // Encrypted credentials JSON — structure depends on provider
-  // PayU: { merchant_key, merchant_salt, mode }
-  // Stripe: { api_key }
+  // PayU: { merchant_key, mode, merchant_salt_sealed } — the salt is SEALED
+  // (AES-256-GCM, lib/credentials.ts), never plaintext. Rows from before
+  // #2717 may still hold a plaintext merchant_salt / api_key until the
+  // "seal-partner-payment-secrets" job runs. Stripe Connect rows: {}.
   credentials: model.json(),
   // --- JYT Stripe Connect (Standard account) ---
   // These are load-bearing, webhook-mutated fields, so they are typed columns

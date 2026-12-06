@@ -15,13 +15,13 @@ import {
 
 const CreatePaymentConfigSchema = z
   .object({
-    provider_id: z.enum(["pp_payu_payu", "pp_stripe_stripe"]),
-    // PayU fields
+    // #2717 — your own PayU account only. Stripe connects through Stripe
+    // Connect (the card on the payment providers page); a pasted Stripe key
+    // was never used by checkout and the API no longer accepts it.
+    provider_id: z.literal("pp_payu_payu"),
     merchant_key: z.string().optional(),
     merchant_salt: z.string().optional(),
     mode: z.enum(["test", "live"]).optional(),
-    // Stripe fields
-    api_key: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.provider_id === "pp_payu_payu") {
@@ -37,15 +37,6 @@ const CreatePaymentConfigSchema = z
           code: z.ZodIssueCode.custom,
           message: "Merchant salt is required for PayU",
           path: ["merchant_salt"],
-        })
-      }
-    }
-    if (data.provider_id === "pp_stripe_stripe") {
-      if (!data.api_key) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "API key is required for Stripe",
-          path: ["api_key"],
         })
       }
     }
@@ -68,11 +59,10 @@ const PaymentConfigCreateForm = () => {
 
   const form = useForm<FormValues>({
     defaultValues: {
-      provider_id: "pp_stripe_stripe",
+      provider_id: "pp_payu_payu",
       merchant_key: "",
       merchant_salt: "",
       mode: "test",
-      api_key: "",
     },
     resolver: zodResolver(CreatePaymentConfigSchema),
   })
@@ -80,26 +70,14 @@ const PaymentConfigCreateForm = () => {
   const selectedProvider = form.watch("provider_id")
 
   const handleSubmit = form.handleSubmit(async (values) => {
-    let payload: CreatePaymentConfigPayload
-
-    if (values.provider_id === "pp_payu_payu") {
-      payload = {
-        provider_id: "pp_payu_payu",
-        credentials: {
-          merchant_key: values.merchant_key,
-          merchant_salt: values.merchant_salt,
-          mode: values.mode,
-        },
-        is_active: true,
-      }
-    } else {
-      payload = {
-        provider_id: "pp_stripe_stripe",
-        credentials: {
-          api_key: values.api_key,
-        },
-        is_active: true,
-      }
+    const payload: CreatePaymentConfigPayload = {
+      provider_id: "pp_payu_payu",
+      credentials: {
+        merchant_key: values.merchant_key,
+        merchant_salt: values.merchant_salt,
+        mode: values.mode,
+      },
+      is_active: true,
     }
 
     await createConfig(payload, {
@@ -141,9 +119,6 @@ const PaymentConfigCreateForm = () => {
                         <Select.Value />
                       </Select.Trigger>
                       <Select.Content>
-                        <Select.Item value="pp_stripe_stripe">
-                          Stripe
-                        </Select.Item>
                         <Select.Item value="pp_payu_payu">PayU</Select.Item>
                       </Select.Content>
                     </Select>
@@ -214,29 +189,6 @@ const PaymentConfigCreateForm = () => {
                   )}
                 />
               </>
-            )}
-
-            {selectedProvider === "pp_stripe_stripe" && (
-              <Form.Field
-                control={form.control}
-                name="api_key"
-                render={({ field }) => (
-                  <Form.Item>
-                    <Form.Label>{t("partner.paymentProviders.form.stripeApiKey")}</Form.Label>
-                    <Form.Control>
-                      <Input
-                        type="password"
-                        placeholder={t("partner.paymentProviders.form.stripeApiKeyPlaceholder")}
-                        {...field}
-                      />
-                    </Form.Control>
-                    <Form.Hint>
-                      {t("partner.paymentProviders.form.stripeApiKeyHint")}
-                    </Form.Hint>
-                    <Form.ErrorMessage />
-                  </Form.Item>
-                )}
-              />
             )}
           </div>
         </RouteFocusModal.Body>

@@ -1,0 +1,14 @@
+import { z } from "@medusajs/framework/zod"
+
+/**
+ * #2753 QC — the producer's verdict on a maker's finished work. Passing is
+ * also done by finishing the "Maker job quality check" task; failing needs a
+ * note, because the maker reads it to rework the pieces.
+ */
+export const partnerEstimateJobCheckSchema = z.object({
+  result: z.enum(["passed", "failed"]),
+  notes: z.string().trim().max(2000).optional(),
+  photos: z.array(z.string().url()).max(20).optional(),
+})
+
+export type PartnerEstimateJobCheckReq = z.infer<typeof partnerEstimateJobCheckSchema>

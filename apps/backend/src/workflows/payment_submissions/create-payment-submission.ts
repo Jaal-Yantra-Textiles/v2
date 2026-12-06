@@ -1393,6 +1393,13 @@ const validateInventoryOrderLinesStep = createStep(
         "payment_terms",
         "advance_percent",
         "is_sample",
+        // 🔴 #2732 S1c — a producer's purchase is billable only after our
+        // quality check. Unfetched, it would read as our own order: ungated.
+        "buyer_partner_id",
+        "quality_checks.result",
+        "quality_checks.outcome",
+        "quality_checks.credit_amount",
+        "quality_checks.created_at",
         "partner.id",
         "orderlines.id",
         "orderlines.quantity",

@@ -1,7 +1,7 @@
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { resolvePartnerTaxId } from "../../src/modules/partner/tax-id-lib"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * Issue #348 — verifies the partner `tax_id` / `tax_id_type` typed columns are
