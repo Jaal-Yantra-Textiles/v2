@@ -306,7 +306,23 @@ export const ProductionRunCard = ({
       )}
 
       {/* Progress stepper */}
-      <ProgressStepper run={run} />
+      {/* #2767 — on a producer's estimate job the bar follows the MAKER's run:
+          the parent sits at in_progress from the maker's accept, which the
+          stepper would show as "Started" before the maker starts. */}
+      <ProgressStepper
+        run={
+          estimateJob
+            ? {
+                ...estimateJob.maker_run,
+                status: estimateJob.maker_run.started_at
+                  ? estimateJob.maker_run.status
+                  : estimateJob.maker_run.status === "in_progress"
+                    ? "accepted"
+                    : estimateJob.maker_run.status,
+              }
+            : run
+        }
+      />
 
       {/* Sample run emphasis — shown from accept onwards (not just after start) */}
       {isSample && !isCancelled && !isCompleted && run.accepted_at && (
