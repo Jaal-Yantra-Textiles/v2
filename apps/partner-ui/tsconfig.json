@@ -14,6 +14,15 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "types": ["vite/client"],
+    /* One React type set. The app runs React 18, but since the Medusa 2.23
+       upgrade (#2657) @medusajs/ui resolves @types/react 19, and every
+       component failed as "cannot be used as a JSX component" (TS2786). */
+    "paths": {
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "react-dom": ["./node_modules/@types/react-dom"],
+      "react-dom/*": ["./node_modules/@types/react-dom/*"]
+    },
 
     /* Linting */
     "strict": true,

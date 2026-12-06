@@ -1,9 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Alert, Button, Hint, Input, toast } from "@medusajs/ui"
+import { Alert, Button, Hint, Input, Textarea, toast } from "@medusajs/ui"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
-import { Link } from "react-router-dom"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { z as z } from "@medusajs/framework/zod"
 
 import { Form } from "../../components/common/form"
@@ -12,6 +11,11 @@ import { AuthShell } from "../../components/layout/auth-shell"
 import { useRegisterPartner } from "../../hooks/api"
 import { isFetchError } from "../../lib/is-fetch-error"
 import { resendPartnerVerification } from "../../lib/partner-verification"
+import {
+  SignupIntentPanel,
+  parseSignupIntent,
+  type SignupIntent,
+} from "./signup-intent-panel"
 
 const RegisterSchema = z.object({
   company_name: z.string().min(1, "Company name is required"),
@@ -20,6 +24,8 @@ const RegisterSchema = z.object({
   last_name: z.string().min(1, "Last name is required"),
   email: z.string().email("Invalid email address"),
   password: z.string().min(8, "Password must be at least 8 characters"),
+  about: z.string().max(1000).optional(),
+  contact_phone: z.string().max(32).optional(),
 })
 
 type RegisterValues = z.infer<typeof RegisterSchema>
@@ -31,6 +37,11 @@ export const Register = () => {
   >(null)
   const [resendPending, setResendPending] = useState(false)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  // Set when the visitor came from jaalyantra.com (?for=producer|maker).
+  const [intent, setIntent] = useState<SignupIntent | null>(() =>
+    parseSignupIntent(searchParams.get("for"))
+  )
 
   const form = useForm<RegisterValues>({
     resolver: zodResolver(RegisterSchema),
@@ -41,13 +52,24 @@ export const Register = () => {
       last_name: "",
       email: "",
       password: "",
+      about: "",
+      contact_phone: "",
     },
   })
 
   const { mutateAsync, isPending } = useRegisterPartner()
 
-  const handleSubmit = form.handleSubmit(async (values) => {
-    await mutateAsync(values, {
+  const handleSubmit = form.handleSubmit(async (formValues) => {
+    const { about, contact_phone, ...values } = formValues
+    const signup = intent
+      ? {
+          intent,
+          about: about?.trim() || undefined,
+          contact_phone: contact_phone?.trim() || undefined,
+          source: searchParams.get("src")?.slice(0, 200) || undefined,
+        }
+      : undefined
+    await mutateAsync({ ...values, signup }, {
       onSuccess: (data) => {
         setSuccess(true)
 
@@ -152,13 +174,24 @@ export const Register = () => {
     form.formState.errors.first_name?.message ||
     form.formState.errors.last_name?.message ||
     form.formState.errors.email?.message ||
-    form.formState.errors.password?.message
+    form.formState.errors.password?.message ||
+    form.formState.errors.about?.message ||
+    form.formState.errors.contact_phone?.message
 
   return (
     <AuthShell
       logo={<AvatarBox checked={success} />}
-      title="Become a partner"
+      title={
+        intent === "producer"
+          ? "Join as a producer"
+          : intent === "maker"
+            ? "Join as a maker"
+            : "Become a partner"
+      }
       subtitle="Create your partner account to get started."
+      aside={
+        intent ? <SignupIntentPanel intent={intent} onChange={setIntent} /> : undefined
+      }
       footer={
         <>
           Already have an account?{" "}
@@ -285,6 +318,51 @@ export const Register = () => {
                     </Form.Item>
                   )}
                 />
+
+                {intent ? (
+                  <>
+                    <Form.Field
+                      control={form.control}
+                      name="about"
+                      render={({ field }) => (
+                        <Form.Item>
+                          <Form.Control>
+                            <Textarea
+                              {...field}
+                              rows={3}
+                              className="bg-ui-bg-field-component"
+                              placeholder={
+                                intent === "producer"
+                                  ? "What do you design and sell? (optional)"
+                                  : "What do you make? Crafts, techniques, pieces a month (optional)"
+                              }
+                            />
+                          </Form.Control>
+                          <Form.ErrorMessage />
+                        </Form.Item>
+                      )}
+                    />
+
+                    <Form.Field
+                      control={form.control}
+                      name="contact_phone"
+                      render={({ field }) => (
+                        <Form.Item>
+                          <Form.Control>
+                            <Input
+                              {...field}
+                              type="tel"
+                              autoComplete="tel"
+                              className="bg-ui-bg-field-component"
+                              placeholder="Phone or WhatsApp (optional)"
+                            />
+                          </Form.Control>
+                          <Form.ErrorMessage />
+                        </Form.Item>
+                      )}
+                    />
+                  </>
+                ) : null}
 
                 {validationError ? (
                   <div className="mt-6 text-center">

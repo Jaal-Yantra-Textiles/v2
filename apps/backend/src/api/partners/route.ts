@@ -122,7 +122,7 @@ export const POST = async (
         )
     }
 
-    const { admin, ...partnerData } = partnerSchema.parse(req.body)
+    const { admin, signup, ...partnerData } = partnerSchema.parse(req.body)
 
     const authIdentityId = req.auth_context?.auth_identity_id
     if (!authIdentityId) {
@@ -136,7 +136,14 @@ export const POST = async (
     const { result } = await createPartnerAdminWorkflow(req.scope)
         .run({
             input: {
-                partner: partnerData,
+                partner: signup
+                    ? {
+                          ...partnerData,
+                          metadata: {
+                              signup: { ...signup, at: new Date().toISOString() },
+                          },
+                      }
+                    : partnerData,
                 admin,
                 authIdentityId,
             },
