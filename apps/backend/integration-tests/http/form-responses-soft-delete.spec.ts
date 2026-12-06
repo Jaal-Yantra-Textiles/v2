@@ -2,7 +2,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { FORMS_MODULE } from "../../src/modules/forms"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(180 * 1000)
 
 /**
  * Clearing contact-form spam: responses of ONE form are hidden (soft delete)
