@@ -27,7 +27,7 @@ const SEARCH_DIRS = ["src/modules", "src/api", "src/workflows", "src/links"]
 
 // OpenRouter config
 const OPENROUTER_API_KEY = process.env.OPENROUTER_API_KEY
-const MODEL = "anthropic/claude-sonnet-4"
+const MODEL = process.env.HYBRID_RESOLVER_MODEL || "anthropic/claude-haiku-5.5"
 
 interface SearchHit {
   file: string

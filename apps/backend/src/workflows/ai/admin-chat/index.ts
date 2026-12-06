@@ -609,7 +609,10 @@ export const executeActionStep = createStep(
 
 export const generateResponseStep = createStep(
   "ai-chat-v4-generate-response",
-  async (inputData: any) => {
+  // `container` is the step's own: reading the admin's ai_search_chat platform
+  // needs it. Without it the lookup threw a ReferenceError inside its try and
+  // the reply silently fell back to the free-model rotation.
+  async (inputData: any, { container }) => {
     const {
       message,
       threadId,
