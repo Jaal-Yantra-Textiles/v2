@@ -57,11 +57,14 @@ export const mastra = new Mastra({
         : (mastraConnectionString
             ? { storage: new PostgresStore({ id: "mastra-storage", connectionString: mastraConnectionString, ...(mastraPoolMax ? { max: mastraPoolMax } : {}) }) }
             : {})),
-    observability: {
-        default: {
-            enabled: true,
-        },
-    },
+    // No `observability` here. Mastra 1.x only accepts an `Observability`
+    // instance; the old `{ default: { enabled: true } }` object was rejected
+    // at every boot ("Observability configuration error"), so tracing was
+    // already off. To turn it on, pass
+    //   new Observability({ configs: { default: { serviceName: "jyt",
+    //     exporters: [new DefaultExporter()] } } })
+    // from @mastra/observability — DefaultExporter writes every AI span into
+    // Postgres, so weigh the load on the box first.
 })
 
 export const mastraStorageInit: Promise<boolean> = (async () => {
