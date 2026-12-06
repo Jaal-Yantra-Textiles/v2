@@ -321,6 +321,33 @@ setupSharedTestSuite(() => {
       expect(denied.status).toBe(400)
     })
 
+    it("material a storeless producer stocks is pickable for their design, and the BOM line sits at their warehouse", async () => {
+      const { producer, supplier, producerWh, supplierWh, silk } = await setup()
+      // What they bought: a plain inventory item (no raw-material record) at their warehouse.
+      await stockItemAt(silk, producerWh, 12)
+      // Someone else's stock must not leak into their picker.
+      const otherOnly = await makeItem("Supplier Only Yarn")
+      await stockItemAt(otherOnly, supplierWh, 5)
+
+      const picker = await api.get("/partners/inventory-items/raw-materials?limit=100", producer.headers)
+      const own = picker.data.inventory_items.filter((r: any) => r.own_stock)
+      expect(own.map((r: any) => r.inventory_item_id)).toEqual([silk])
+      expect(picker.data.inventory_items.map((r: any) => r.inventory_item_id)).not.toContain(otherOnly)
+      const searched = await api.get("/partners/inventory-items/raw-materials?q=eri", producer.headers)
+      expect(searched.data.inventory_items.map((r: any) => r.inventory_item_id)).toContain(silk)
+      void supplier
+
+      const design = (await post("/partners/designs", { name: `Throw ${unique}` }, producer.headers)).data.design
+      await post(`/partners/designs/${design.id}/inventory`, { inventoryIds: [silk] }, producer.headers)
+      const pg: any = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION)
+      const rows = await pg("design_design_inventory_inventory_item")
+        .where({ design_id: design.id, inventory_item_id: silk })
+        .whereNull("deleted_at")
+        .select("location_id")
+      expect(rows).toHaveLength(1)
+      expect(rows[0].location_id).toBe(producerWh)
+    })
+
     it("another partner cannot read a producer's purchase", async () => {
       const { producer, supplier, silk } = await setup()
       await subscribe(producer.id, true)
