@@ -1,6 +1,7 @@
 import {
   MAX_REWORK_TRIES,
   balanceHeldForQualityCheck,
+  estimateJobState,
   makerOwedForJob,
   makerPayoutHold,
   nextFailureOutcome,
@@ -63,5 +64,19 @@ describe("#2753 QC failed — rework twice, then money back; partial credits com
     expect(makerOwedForJob(9600, [])).toBe(9600)
     expect(makerOwedForJob("9600", [{ result: "failed", outcome: "partial_credit", credit_amount: "1200.5" }])).toBe(8399.5)
     expect(makerOwedForJob(100, [{ result: "failed", outcome: "partial_credit", credit_amount: 500 }])).toBe(0)
+  })
+})
+
+describe("#2732 — a job reads by its state, not its stored status", () => {
+  it("a checked job is 'checked' though its status stays 'sent'", () => {
+    expect(estimateJobState({ status: "sent", quality_checked_at: new Date() })).toBe("checked")
+  })
+  it("walks the job's life", () => {
+    expect(estimateJobState({ status: "awaiting_payment" })).toBe("awaiting_payment")
+    expect(estimateJobState({ status: "sent" })).toBe("with_maker")
+    expect(estimateJobState({ status: "sent", quality_check_task_id: "claiming" })).toBe("with_maker")
+    expect(estimateJobState({ status: "sent", quality_check_task_id: "task_1" })).toBe("awaiting_check")
+    expect(estimateJobState({ status: "sent", quality_check_task_id: "task_1", rework_task_id: "task_2" })).toBe("rework")
+    expect(estimateJobState({ status: "cancelled", quality_checked_at: new Date() })).toBe("cancelled")
   })
 })

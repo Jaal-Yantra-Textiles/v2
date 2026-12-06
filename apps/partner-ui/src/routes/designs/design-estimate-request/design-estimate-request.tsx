@@ -1,9 +1,10 @@
 import { Badge, Button, Checkbox, Heading, Input, Label, Select, Text, Textarea, clx, toast } from "@medusajs/ui"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
 import { usePartnerCapabilityRates } from "../../../hooks/api/partner-capability-rates"
+import { usePartnerDesignInventory } from "../../../hooks/api/partner-design-inventory"
 import { useCreateEstimateRequest } from "../../../hooks/api/partner-estimate-requests"
 import { MakerMatch, useSearchMakers } from "../../../hooks/api/partner-makers"
 
@@ -53,10 +54,28 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
   const [note, setNote] = useState("")
   const [chosen, setChosen] = useState<string[]>([])
 
+  // The design's own materials (its BOM) are what the maker will work on:
+  // carry them into the ask unless the producer has typed something.
+  const { inventory_items: bom } = usePartnerDesignInventory(designId)
+  const materialTouched = useRef(false)
+  useEffect(() => {
+    if (materialTouched.current || !bom.length) return
+    const names = [
+      ...new Set(
+        bom
+          .map((l) => l.inventory_item?.raw_materials?.[0]?.name || l.inventory_item?.title)
+          .filter((n): n is string => !!n && !!n.trim())
+          .map((n) => n.trim())
+      ),
+    ]
+    if (names.length) setMaterial(names.join(", ").slice(0, 100))
+  }, [bom])
+
   const qty = Math.max(0, Math.floor(Number(quantity) || 0))
   const { producer, makers, hasFilter, isFetching } = useSearchMakers({
     technique: technique || undefined,
-    material: material.trim() || undefined,
+    // Material only ranks makers for a technique; alone it would filter them out.
+    material: (technique && material.trim()) || undefined,
     quantity: qty || undefined,
   })
   const create = useCreateEstimateRequest(designId)
@@ -127,7 +146,7 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
               <Input value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g. 200 × 70 cm" />
             </Field>
             <Field label="Material" optional>
-              <Input value={material} onChange={(e) => setMaterial(e.target.value)} placeholder="e.g. merino wool" />
+              <Input value={material} onChange={(e) => { materialTouched.current = true; setMaterial(e.target.value) }} placeholder="e.g. merino wool" />
             </Field>
             <Field label="How intricate" optional>
               <Select value={complexity} onValueChange={(v) => setComplexity(v as any)}>
@@ -161,7 +180,7 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
               <Text size="small" className="text-ui-fg-subtle">Asking makers is part of the producer plan. Ask us to switch it on.</Text>
             )}
             {hasFilter && producer && !isFetching && makers.length === 0 && (
-              <Text size="small" className="text-ui-fg-subtle">Nobody is taking this work right now. Try another technique or leave the material empty.</Text>
+              <Text size="small" className="text-ui-fg-subtle">Nobody is taking this work right now. Try another technique.</Text>
             )}
             {makers.map((m) => {
               const selected = chosen.includes(m.partner.id)

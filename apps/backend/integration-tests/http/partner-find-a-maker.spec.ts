@@ -111,6 +111,20 @@ setupSharedTestSuite(() => {
     expect(empty.status).toBe(400)
   })
 
+  it("free-text material never hides a maker who has the technique (#2732)", async () => {
+    const producer = await login("m")
+    await makeProducer(producer.id)
+    const stitcher = await maker("Rate Only Stitcher", { accepts_partner_work: true })
+    await rate(stitcher)
+
+    // The producer brings the cloth; no sample of this maker names it.
+    const { data } = await api.get("/partners/makers", {
+      ...producer.headers,
+      params: { technique: "hand_embroidery", material: "Kala cotton, Cotton thread", quantity: 10 },
+    })
+    expect(data.makers.map((m: any) => m.partner.id)).toContain(stitcher)
+  })
+
   it("gives a non-producer no makers and no cards", async () => {
     const plain = await login("n")
     const open = await maker("Open For Anyone", { accepts_partner_work: true })

@@ -61,9 +61,24 @@ export const searchMakers = async (
   input: CapabilitySearchInput
 ): Promise<MakerMatch[]> => {
   const limit = Math.min(input.limit ?? 20, 50)
-  const matches = (await searchCapabilities(container, { ...input, limit: 200 })).filter(
+  // With a technique, material only RANKS makers (#2732): the producer brings
+  // the cloth, so a maker whose samples never named "Kala cotton" can still
+  // stitch it. As a filter, any free text hid every maker.
+  const materialRanksOnly = !!(input.technique && input.material)
+  const searchInput = materialRanksOnly ? { ...input, material: undefined } : input
+  const found = (await searchCapabilities(container, { ...searchInput, limit: 200 })).filter(
     (m) => m.partner.id !== callerPartnerId
   )
+  // The ask may list several materials ("Kala cotton, Cotton thread").
+  const needles = (input.material ?? "").toLowerCase().split(",").map((n) => n.trim()).filter(Boolean)
+  const worksWithMaterial = (m: PartnerMatch) =>
+    m.evidence.some((e) => {
+      const has = (e.material ?? "").toLowerCase()
+      return !!has && needles.some((n) => has.includes(n) || n.includes(has))
+    })
+  const matches = materialRanksOnly
+    ? [...found.filter(worksWithMaterial), ...found.filter((m) => !worksWithMaterial(m))]
+    : found
   const open = await openMakers(container, matches.map((m) => m.partner.id))
   const kept = matches.filter((m) => open.has(m.partner.id)).slice(0, limit)
   if (!kept.length) return []

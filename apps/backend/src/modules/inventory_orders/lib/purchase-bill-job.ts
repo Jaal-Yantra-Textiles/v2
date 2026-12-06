@@ -12,6 +12,26 @@ export type BillJobLike = {
   quality_checked_at?: string | Date | null
 }
 
+export type EstimateJobState = "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
+
+const realTaskId = (id: string | null | undefined) => (id && id !== "claiming" ? id : null)
+
+/**
+ * Where a maker's job stands. The stored `status` stops at `sent` (the guards
+ * key on it); a passed check is `quality_checked_at`. Read this, never the raw
+ * status, when showing a job (#2732: a checked, paid job read as "sent").
+ */
+export function estimateJobState(
+  job: BillJobLike & { rework_task_id?: string | null; quality_check_task_id?: string | null }
+): EstimateJobState {
+  if (job.status === "cancelled") return "cancelled"
+  if (job.status === "awaiting_payment") return "awaiting_payment"
+  if (job.quality_checked_at) return "checked"
+  if (job.rework_task_id) return "rework"
+  if (realTaskId(job.quality_check_task_id)) return "awaiting_check"
+  return "with_maker"
+}
+
 /** A job the maker has (or had) in hand whose work the producer has not yet checked. */
 const awaitingCheck = (job: BillJobLike | null | undefined) =>
   !!job && job.status === "sent" && !job.quality_checked_at

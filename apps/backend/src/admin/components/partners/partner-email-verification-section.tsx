@@ -31,7 +31,8 @@ export const PartnerEmailVerificationSection = ({
       if (resp.already_verified) {
         toast.success("Email already verified")
       } else {
-        toast.success(`Email verification bypassed for ${resp.email}`)
+        const done = (resp.members ?? []).filter((m: any) => !m.already_verified).map((m: any) => m.email)
+        toast.success(`Email verification bypassed for ${done.length ? done.join(", ") : resp.email}`)
       }
       queryClient.invalidateQueries({ queryKey: ["partner", partnerId] })
     } catch (e: any) {

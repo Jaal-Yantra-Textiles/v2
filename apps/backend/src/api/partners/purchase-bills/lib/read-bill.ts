@@ -10,7 +10,7 @@ import {
   billRefundedTotal,
   nextBillStep,
 } from "../../../../modules/inventory_orders/lib/purchase-bill"
-import { balanceHeldForQualityCheck } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
+import { balanceHeldForQualityCheck, estimateJobState } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
 
 /**
  * #2732 S1b — a producer's bill as their portal shows it: the purchases on it,
@@ -84,6 +84,8 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
     jobs: jobs.map((j: any) => ({
       id: j.id,
       status: j.status,
+      /** Where the job stands — read this, not `status` (stays `sent` once the maker has it). */
+      state: estimateJobState(j),
       amount: Number(j.amount),
       quantity: Number(j.quantity),
       design_id: j.design_id,

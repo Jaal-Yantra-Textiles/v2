@@ -5164,7 +5164,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "bypass_partner_email_verification",
     description:
-      "Mark a partner admin's email as verified, bypassing the login gate. Idempotent. Sensitive: requires confirm:true.",
+      "Mark every team member's email as verified for this partner, bypassing the login gate (members added later included). Idempotent. Sensitive: requires confirm:true.",
     method: "POST",
     path: "/admin/partners/:id/bypass-email-verification",
     pathParams: ["id"],
