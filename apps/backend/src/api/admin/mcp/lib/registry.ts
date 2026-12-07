@@ -9313,6 +9313,232 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "The buyer's link stops working immediately and the buyer is emailed that the quote was withdrawn (unless notify_buyer: false). An already-accepted quote keeps its cart.",
   },
 
+  // ===== Quote briefs (#2608) ==============================================
+  // A brief is the buyer's "pick a style, pick a workshop" page. Every write
+  // here sends the buyer NOTHING except open_quote_brief with email_buyer.
+  {
+    name: "list_quote_briefs",
+    description:
+      "List quote briefs (the buyer pages where she picks a style and the workshops), newest first: title, status, lead partner, buyer, views, the quote it became. Read.",
+    method: "GET",
+    path: "/admin/quote-briefs",
+    queryParams: ["limit", "offset", "status", "partner_id"],
+    inputSchema: obj({
+      limit: INT("Max briefs (default 20, max 100)."),
+      offset: INT("Pagination offset."),
+      status: STR("'draft' | 'open' | 'submitted' | 'sampling' | 'quoted' | 'closed'."),
+      partner_id: STR("Only briefs led by this partner."),
+    }),
+  },
+  {
+    name: "get_quote_brief",
+    description:
+      "Get one quote brief in full: its options (styles), each option's steps, each step's partner choices (choice id, partner, rate_id, samples), the estimate, the buyer's answers and picks. Read. Step ids feed add_quote_brief_partner; choice ids feed update_quote_brief_choice.",
+    method: "GET",
+    path: "/admin/quote-briefs/:id",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Brief id.") }, ["id"]),
+    nextSteps: ["add_quote_brief_partner", "update_quote_brief_choice", "update_quote_brief"],
+  },
+  {
+    name: "create_quote_brief",
+    description:
+      "Create a quote brief as a DRAFT with NO buyer link: styles (options) made of steps (fabric, print, stitching), each step offering zero or more partners by name with an optional rate. A step with no partners shows as 'we're still finding a workshop'. Nothing is sent and the buyer cannot see it until open_quote_brief. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs",
+    write: true,
+    sensitive: true,
+    bodyParams: [
+      "partner_id", "title", "intro", "destination_country_code", "currency_code",
+      "sample_quantity", "sample_days", "customer_id", "buyer_email",
+      "recipient_name", "recipient_company", "options", "questions",
+    ],
+    inputSchema: obj(
+      {
+        partner_id: STR("The LEAD partner: the brief lives on their storefront domain (the buyer link is built from it)."),
+        title: STR("What is being made, e.g. 'Round crossbody bags, made by hand'."),
+        intro: STR("Short note at the top of the page, in the founder's voice."),
+        destination_country_code: STR("ISO-2 country the goods ship to; decides the currency and the link's country path."),
+        currency_code: STR("ISO-3; defaults from the destination."),
+        sample_quantity: INT("Pieces in the sample run."),
+        sample_days: INT("Days to make the samples."),
+        customer_id: STR("Existing customer, if any."),
+        buyer_email: STR("Buyer's email. Only used if open_quote_brief is later called with email_buyer."),
+        recipient_name: STR("Shown as 'prepared for <name>'."),
+        recipient_company: STR("Buyer's company."),
+        options: {
+          type: "array",
+          description: "The styles the buyer picks from (at least one).",
+          items: obj(
+            {
+              title: STR("Style name, e.g. 'Hand-painted, non-leather'."),
+              description: STR("One line under the title."),
+              story: STR("What the buyer can tell HER customers. True statements only (max 1000 chars)."),
+              steps: {
+                type: "array",
+                description: "At least one step.",
+                items: obj(
+                  {
+                    label: STR("e.g. 'Fabric', 'Hand painting', 'Bag stitching'."),
+                    kind: { type: "string", enum: ["fabric", "process"], description: "fabric = bought by length; process = work done to it (default)." },
+                    technique: STR("A technique slug from list_capability_techniques, when there is one."),
+                    qty_per_piece: NUM("How much of the rate's unit one piece uses (0.8 m of fabric per bag). Omit = 1."),
+                    note: STR("Note on the step."),
+                    lead_days: INT("Days for this step when the rate has none."),
+                    choices: {
+                      type: "array",
+                      description: "Partners who could do this step. Empty = 'we're still finding a workshop'.",
+                      items: obj(
+                        {
+                          partner_id: STR("Partner shown BY NAME to the buyer."),
+                          rate_id: STR("A partner_capability_rate of THAT partner (list_partner_capability_rates). Omit for 'we'll confirm'."),
+                          sample_ids: { type: "array", items: { type: "string" }, description: "That partner's capability sample ids to show as photos." },
+                          note: STR("Note on the choice."),
+                        },
+                        ["partner_id"]
+                      ),
+                    },
+                  },
+                  ["label"]
+                ),
+              },
+            },
+            ["title", "steps"]
+          ),
+        },
+        questions: {
+          type: "array",
+          description: "Omit to use the default made-to-order questions.",
+          items: obj(
+            {
+              key: STR("lower_snake_case."),
+              label: STR("Question text."),
+              help: STR("Help text."),
+              kind: { type: "string", enum: ["text", "long_text", "number", "choice", "multi_choice", "date", "boolean", "link", "file"] },
+              options: { type: "array", items: { type: "string" }, description: "For choice / multi_choice." },
+              required: BOOL("Must be answered to send the brief."),
+            },
+            ["key", "label", "kind"]
+          ),
+        },
+      },
+      ["partner_id", "title", "destination_country_code", "options"]
+    ),
+    sideEffects: "Creates a draft brief. No link exists and nobody is told until open_quote_brief.",
+    nextSteps: ["get_quote_brief", "open_quote_brief"],
+  },
+  {
+    name: "update_quote_brief",
+    description:
+      "Change a brief's title, intro, sample size/days, status or the quote it became. Partial. Keeps the same buyer link. Partners are changed with add_quote_brief_partner / update_quote_brief_choice instead. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "status", "quote_id"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        title: STR("New title."),
+        intro: STR("New intro."),
+        sample_quantity: INT("Pieces in the sample run."),
+        sample_days: INT("Days to make the samples."),
+        status: { type: "string", enum: ["draft", "open", "submitted", "sampling", "quoted", "closed"], description: "Moving past draft needs a link (open_quote_brief) first. 'quoted'/'closed' freeze the partners and rates." },
+        quote_id: STR("The quote this brief became."),
+      },
+      ["id"]
+    ),
+    sideEffects: "The buyer sees the change on her next view. Sends nothing.",
+  },
+  {
+    name: "add_quote_brief_partner",
+    description:
+      "Add a partner (workshop) to one STEP of an existing brief, with an optional rate, sample photos and note: e.g. a digital-print workshop found after the buyer already has the link. Same link; her answers and picks stay. Refused if the partner is already on that step, or the brief is quoted/closed. Get step ids from get_quote_brief. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/steps/:stepId/choices",
+    pathParams: ["id", "stepId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["partner_id", "rate_id", "sample_ids", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        stepId: STR("Step id (qbstep_...) from get_quote_brief."),
+        partner_id: STR("The partner to add. Shown BY NAME to the buyer."),
+        rate_id: STR("A partner_capability_rate of THAT partner. Omit for 'we'll confirm'."),
+        sample_ids: { type: "array", items: { type: "string" }, description: "That partner's capability sample ids to show." },
+        note: STR("Note on the choice."),
+      },
+      ["id", "stepId", "partner_id"]
+    ),
+    sideEffects: "The buyer sees the new workshop on her next view; the estimate includes its rate. Sends nothing.",
+    nextSteps: ["get_quote_brief"],
+  },
+  {
+    name: "update_quote_brief_choice",
+    description:
+      "Attach, swap or clear a partner's rate (null = back to 'we'll confirm'), samples or note on one existing choice of a brief. The partner itself does not change; the rate and samples must be that partner's. Refused once the brief is quoted/closed. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/choices/:choiceId",
+    pathParams: ["id", "choiceId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["rate_id", "sample_ids", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        choiceId: STR("Choice id (qbch_...) from get_quote_brief."),
+        rate_id: { type: ["string", "null"], description: "The partner's rate id, or null to clear." },
+        sample_ids: { type: "array", items: { type: "string" }, description: "Replaces the samples shown; [] clears." },
+        note: { type: ["string", "null"], description: "Note, or null to clear." },
+      },
+      ["id", "choiceId"]
+    ),
+    sideEffects: "The buyer's estimate changes on her next view. Sends nothing.",
+  },
+  {
+    name: "open_quote_brief",
+    description:
+      "Mint the buyer's link for a brief and return it (shown ONCE). 🔴 Opening a brief that already has a link REPLACES it: the old link stops working for the buyer. To change a live brief use update_quote_brief / add_quote_brief_partner instead, which keep her link. Sends no email unless email_buyer is true. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/open",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["ttl_days", "email_buyer"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        ttl_days: INT("Days the link lives (default 60)."),
+        email_buyer: BOOL("Email the link to the brief's buyer_email. Off unless set."),
+      },
+      ["id"]
+    ),
+    sideEffects: "A draft becomes open. Any previous link dies. Emails the buyer only with email_buyer: true.",
+  },
+  {
+    name: "post_quote_brief_update",
+    description:
+      "Post an update the buyer sees on her brief link: sample progress, photos of the sample pieces, a confirmed price. Sends nothing by itself. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/updates",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["kind", "message", "media_urls"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        kind: { type: "string", enum: ["note", "sample", "price"], description: "Default note." },
+        message: STR("What she reads."),
+        media_urls: { type: "array", items: { type: "string" }, description: "Photo URLs." },
+      },
+      ["id", "message"]
+    ),
+    sideEffects: "Visible to the buyer on her next view. Sends nothing.",
+  },
+
   // ===== Stats dashboards + panels =========================================
   {
     name: "create_stats_dashboard",
