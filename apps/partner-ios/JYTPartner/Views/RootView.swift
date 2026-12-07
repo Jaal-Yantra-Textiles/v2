@@ -32,12 +32,23 @@ struct RootView: View {
       LoginView()
     case .signedIn:
       TabView {
-        DesignOrdersView()
-          .tabItem { Label("Orders", systemImage: "shirt") }
-        DesignsView()
-          .tabItem { Label("Designs", systemImage: "paintpalette") }
-        InventoryOrdersView()
-          .tabItem { Label("Inventory", systemImage: "shippingbox") }
+        // The persona picks the surface, the same field the partner-ui's
+        // buildCoreRoutes routes on: an "individual" (model, freelancer…)
+        // gets their assigned tasks and media folders instead of the
+        // commerce tabs.
+        if auth.partnerMe?.isIndividualPersona == true {
+          TasksView()
+            .tabItem { Label("Tasks", systemImage: "checklist") }
+          SharedFoldersView()
+            .tabItem { Label("Folders", systemImage: "folder") }
+        } else {
+          DesignOrdersView()
+            .tabItem { Label("Orders", systemImage: "shirt") }
+          DesignsView()
+            .tabItem { Label("Designs", systemImage: "paintpalette") }
+          InventoryOrdersView()
+            .tabItem { Label("Inventory", systemImage: "shippingbox") }
+        }
         ProfileView()
           .tabItem { Label("Profile", systemImage: "person") }
       }

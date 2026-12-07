@@ -30,14 +30,29 @@ struct ProfileView: View {
           }
         }
 
-        // Goods delivered TO your warehouse (#2286) — same place as the
-        // Android app (Settings).
+        // Money, then deliveries — the same two sections the Android
+        // Settings screen shows above Account.
+        Section {
+          NavigationLink {
+            PaymentsView()
+          } label: {
+            Label("Payments", systemImage: "banknote")
+          }
+        } header: {
+          Text("Money")
+        } footer: {
+          Text("Request payment for completed work, and see what's been paid.")
+        }
+
+        // Goods delivered TO your warehouse (#2286).
         Section {
           NavigationLink {
             IncomingDeliveriesView()
           } label: {
             Label("Incoming deliveries", systemImage: "tray.and.arrow.down")
           }
+        } header: {
+          Text("Deliveries")
         } footer: {
           Text("Goods sent to your warehouse — confirm what arrived.")
         }
@@ -54,7 +69,7 @@ struct ProfileView: View {
         }
 
         Section {
-          Text("More partner surfaces (production runs, inventory, payouts) land here as they come over from the web app.")
+          Text("More partner surfaces land here as they come over from the web app.")
             .font(.footnote)
             .foregroundStyle(.tertiary)
         }

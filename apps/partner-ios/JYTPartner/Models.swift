@@ -99,9 +99,9 @@ struct PartnerOrderListResponse: Codable {
   let limit: Int
 }
 
-/// `GET /partners/me` — `{admin, partner_id}` per the backend route
-/// (apps/backend/src/api/partners/me/route.ts). The admin is the signed-in
-/// user; the partner record itself is addressed by id.
+/// `GET /partners/me` — `{admin, partner_id, workspace_type}` per the
+/// backend route (apps/backend/src/api/partners/me/route.ts). The admin is
+/// the signed-in user; the partner record itself is addressed by id.
 struct PartnerMe: Codable {
   struct Admin: Codable {
     let id: String
@@ -112,6 +112,14 @@ struct PartnerMe: Codable {
   }
   var admin: Admin?
   var partner_id: String?
+  /// The partner's persona ("seller" | "manufacturer" | "individual" |
+  /// "designer") — drives which tabs the app shows, the same field the
+  /// partner-ui's resolveWorkspaceType routes on.
+  var workspace_type: String?
+
+  /// An individual (model, freelancer…) sees tasks and shared folders
+  /// instead of the commerce tabs.
+  var isIndividualPersona: Bool { workspace_type == "individual" }
 
   /// "E2E Partner" from first/last name, falling back to the email.
   var displayName: String {
