@@ -63,6 +63,41 @@ describe("PartnerProductSpecReq", () => {
     ).toBe(false)
   })
 
+  it("accepts rows sent back with their stored columns, and drops those columns (Woven, 2026-12-07)", () => {
+    const stored = {
+      id: "psc_1",
+      spec_id: "pspec_1",
+      created_at: "2026-12-01T00:00:00Z",
+      updated_at: "2026-12-01T00:00:00Z",
+      deleted_at: null,
+    }
+    const parsed = PartnerProductSpecReq.safeParse({
+      colors: [{ ...stored, name: "Indigo", hex_code: "#1F3A5F", order: 0 }],
+      fields: [{ ...stored, key: "stitch", label: "Stitch", value: "Running" }],
+      options: [
+        {
+          ...stored,
+          key: "size",
+          label: "Size",
+          values: [{ ...stored, option_id: "pso_1", label: "Queen", price_per_piece: 500, price_currency_code: "inr" }],
+        },
+      ],
+    })
+    expect(parsed.success).toBe(true)
+    const data: any = parsed.success ? parsed.data : {}
+    expect(data.colors[0]).toEqual({ name: "Indigo", hex_code: "#1F3A5F", order: 0 })
+    expect(data.fields[0]).toEqual({ key: "stitch", label: "Stitch", value: "Running" })
+    expect(data.options[0].id).toBeUndefined()
+    expect(data.options[0].values[0]).toEqual({ label: "Queen", price_per_piece: 500, price_currency_code: "inr" })
+  })
+
+  it("still rejects a misspelled key on a row that was sent back", () => {
+    const parsed = PartnerProductSpecReq.safeParse({
+      colors: [{ id: "psc_1", name: "Indigo", hexcode: "#1F3A5F" }],
+    })
+    expect(parsed.success).toBe(false)
+  })
+
   it("requires params to be numeric", () => {
     expect(
       PartnerProductSpecReq.safeParse({ params: { gsm: "heavy" } }).success

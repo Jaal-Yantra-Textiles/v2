@@ -2,6 +2,7 @@ import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk"
 import { Modules } from "@medusajs/framework/utils"
 import type { INotificationModuleService } from "@medusajs/types"
 import { EmailAttachment, ProcessedEmailTemplateData } from "../types"
+import { CART_ABANDONED_TEMPLATE, orderPlacedSinceCart } from "../../../lib/cart-recovery-guard"
 
 interface SendNotificationEmailInput {
   to: string
@@ -18,6 +19,19 @@ export const sendNotificationEmailStep = createStep(
   { name: "send-notification-email", store: true },
   async (input: SendNotificationEmailInput & { templateData?: ProcessedEmailTemplateData | null }, { container }) => {
     const notificationService = container.resolve(Modules.NOTIFICATION) as INotificationModuleService
+
+    // A buyer who retried payment leaves older carts behind the one that
+    // became the order; never send them "you left something in your cart".
+    if (input.template === CART_ABANDONED_TEMPLATE) {
+      const bought = await orderPlacedSinceCart(container, { to: input.to, data: input.data })
+      if (bought) {
+        const logger: any = container.resolve("logger")
+        logger?.info?.(
+          `[send-notification-email] skipped cart-abandoned to ${input.to}: order ${bought.display_id ?? bought.order_id} placed since that cart`
+        )
+        return new StepResponse({ id: null, skipped: true, reason: "order_placed_since_cart" } as any, { notificationId: null } as any)
+      }
+    }
 
     // Prepare the data to send to the notification service
     const notificationData = {
