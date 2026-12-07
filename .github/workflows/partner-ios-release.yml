@@ -147,6 +147,18 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
           echo "KEYCHAIN_PATH=$KEYCHAIN" >> "$GITHUB_ENV"
 
+      # codesign needs the Apple WWDR intermediate to build the chain. Hosted
+      # runners usually ship it, but import it when missing so signing never
+      # fails for this reason.
+      - name: Ensure Apple WWDR intermediate
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          if ! security find-certificate -c "Worldwide Developer Relations" >/dev/null 2>&1; then
+            curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer \
+              -o "$RUNNER_TEMP/AppleWWDRCAG4.cer"
+            security import "$RUNNER_TEMP/AppleWWDRCAG4.cer" -k "$KEYCHAIN_PATH" -T /usr/bin/codesign
+          fi
+
       - name: Install provisioning profile
         if: steps.secrets.outputs.ready == 'true'
         env:
