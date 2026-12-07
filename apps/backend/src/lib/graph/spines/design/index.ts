@@ -613,7 +613,11 @@ const resolveDesignGraph = async ({ scope, id }: SpineContext): Promise<Graph> =
         state: unmet.length ? "derived" : "present",
         count: supplyOrders.length,
         status: unmet.length ? "blocked" : "met",
-        href: null,
+        // One order opens it; several open the inventory-order list.
+        href:
+          supplyOrders.length === 1
+            ? `/orders/inventory/${supplyOrders[0].id}`
+            : `/orders/inventory`,
         props: supplyOrders.slice(0, 4).map((o) => ({
           key: String(o.id),
           value: String(o.status ?? "—"),
@@ -746,7 +750,11 @@ const resolveDesignGraph = async ({ scope, id }: SpineContext): Promise<Graph> =
         state: "present",
         count: customers.length,
         status: null,
-        href: null,
+        // One customer opens them; several open the design's customer drawer.
+        href:
+          customers.length === 1
+            ? `/customers/${customers[0].id}`
+            : `/designs/${designId}/customer`,
         props: customers.slice(0, 3).map((c) => ({
           key: c.email || c.id,
           value: [c.first_name, c.last_name].filter(Boolean).join(" ") || "—",
@@ -789,7 +797,7 @@ const resolveDesignGraph = async ({ scope, id }: SpineContext): Promise<Graph> =
         status: null,
         href: null,
         props: [],
-        action: { label: "Attach the customer", href: `/designs/${designId}` },
+        action: { label: "Attach the customer", href: `/designs/${designId}/customer` },
       },
       {
         label: "customer",

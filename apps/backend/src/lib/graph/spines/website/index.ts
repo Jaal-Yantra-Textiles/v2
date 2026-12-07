@@ -98,7 +98,7 @@ const resolveWebsiteGraph = async ({ scope, id }: SpineContext): Promise<Graph> 
         state: "present",
         count: pages.length,
         status: null,
-        href: `/websites/${websiteId}/pages`,
+        href: `/websites/${websiteId}`,
         props: [
           { key: "published", value: String(live.length) },
           { key: "draft", value: String(pages.length - live.length) },
@@ -117,9 +117,9 @@ const resolveWebsiteGraph = async ({ scope, id }: SpineContext): Promise<Graph> 
         state: "absent",
         count: 0,
         status: null,
-        href: `/websites/${websiteId}/pages`,
+        href: `/websites/${websiteId}`,
         props: [{ key: "website status", value: String(website.status) }],
-        action: { label: "Add a page", href: `/websites/${websiteId}/pages` },
+        action: { label: "Add a page", href: `/websites/${websiteId}/create` },
       },
       {
         label: "website_id",
@@ -147,12 +147,12 @@ const resolveWebsiteGraph = async ({ scope, id }: SpineContext): Promise<Graph> 
         state: "absent",
         count: 0,
         status: null,
-        href: `/websites/${websiteId}/pages`,
+        href: `/websites/${websiteId}`,
         props: [
           { key: "website status", value: String(website.status) },
           { key: "drafts", value: String(pages.length) },
         ],
-        action: { label: "Publish a page", href: `/websites/${websiteId}/pages` },
+        action: { label: "Publish a page", href: `/websites/${websiteId}` },
       },
       {
         label: "status = Published",
@@ -174,7 +174,7 @@ const resolveWebsiteGraph = async ({ scope, id }: SpineContext): Promise<Graph> 
         state: "absent",
         count: unsentNewsletters.length,
         status: null,
-        href: `/websites/${websiteId}/pages`,
+        href: `/websites/${websiteId}`,
         props: [
           { key: "published, unsent", value: String(unsentNewsletters.length) },
           {
@@ -182,7 +182,7 @@ const resolveWebsiteGraph = async ({ scope, id }: SpineContext): Promise<Graph> 
             value: String(unsentNewsletters[0]?.id ?? "").slice(0, 18),
           },
         ],
-        action: { label: "Send to subscribers", href: `/websites/${websiteId}/pages` },
+        action: { label: "Send to subscribers", href: `/websites/${websiteId}` },
       },
       {
         label: "sent_to_subscribers",
@@ -204,9 +204,9 @@ const resolveWebsiteGraph = async ({ scope, id }: SpineContext): Promise<Graph> 
         state: "absent",
         count: emptyPages.length,
         status: null,
-        href: `/websites/${websiteId}/pages`,
+        href: `/websites/${websiteId}`,
         props: [{ key: "published, empty", value: String(emptyPages.length) }],
-        action: { label: "Add content", href: `/websites/${websiteId}/pages` },
+        action: { label: "Add content", href: `/websites/${websiteId}` },
       },
       {
         label: "blocks / content",
@@ -228,7 +228,7 @@ const resolveWebsiteGraph = async ({ scope, id }: SpineContext): Promise<Graph> 
         state: "present",
         count: totalBlocks,
         status: null,
-        href: `/websites/${websiteId}/pages`,
+        href: `/websites/${websiteId}`,
         props: [{ key: "blocks", value: String(totalBlocks) }],
         action: null,
       },
@@ -280,7 +280,7 @@ const resolveWebsiteGraph = async ({ scope, id }: SpineContext): Promise<Graph> 
         state: failed.length ? "derived" : "present",
         count: sendLogs.length,
         status: failed.length ? "partial" : null,
-        href: `/websites/${websiteId}/pages`,
+        href: `/websites/${websiteId}`,
         props: [
           { key: "sent", value: String(sendLogs.length - failed.length) },
           { key: "failed", value: String(failed.length) },

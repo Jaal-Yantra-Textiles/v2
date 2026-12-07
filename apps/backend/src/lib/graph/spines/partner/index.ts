@@ -419,7 +419,11 @@ const resolvePartnerGraph = async ({ scope, id }: SpineContext): Promise<Graph> 
         state: "present",
         count: inventoryOrderIds.length,
         status: null,
-        href: `/inventory-orders`,
+        // There is no /inventory-orders page; the list lives under orders.
+        href:
+          inventoryOrderIds.length === 1
+            ? `/orders/inventory/${inventoryOrderIds[0]}`
+            : `/orders/inventory`,
         props: [{ key: "orders", value: String(inventoryOrderIds.length) }],
         action: null,
       },
