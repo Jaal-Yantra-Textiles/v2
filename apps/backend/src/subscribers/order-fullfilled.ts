@@ -4,6 +4,7 @@ import type { Logger } from "@medusajs/types"
 import { sendOrderFulfillmentEmail } from "../workflows/email/send-notification-email"
 import { sendPartnerOrderFulfilledWorkflow } from "../workflows/email/workflows/send-partner-order-email"
 import { reconcileProvenanceRunsForOrderLines } from "../lib/reconcile-provenance-runs"
+import { isDropshipPoint } from "../lib/dropship"
 
 // #1112 / #1123 — "fulfilled from produced stock" ⇒ retroactively mint a
 // COMPLETED production run per fulfilled line item, hung off the Product spine,
@@ -24,19 +25,48 @@ async function createFulfillmentProductionRuns(
   // Which line items did THIS fulfillment cover.
   const { data: fulfillments } = await query.graph({
     entity: "fulfillment",
-    fields: ["id", "items.line_item_id"],
+    fields: ["id", "location_id", "items.line_item_id"],
     filters: { id: data.fulfillment_id },
   })
-  const lineItemIds: string[] = ((fulfillments || [])[0]?.items || [])
+  const fulfillment = (fulfillments || [])[0]
+  const lineItemIds: string[] = (fulfillment?.items || [])
     .map((fi: any) => fi?.line_item_id)
     .filter(Boolean)
   if (!lineItemIds.length) return
+
+  // #2732 — a drop-ship fulfilment is the MAKER shipping their own stock for a
+  // seller. Minting a run here hung it on the SELLER (the run's partner is the
+  // order's store owner) as completed, order-backed work with no price, so the
+  // payouts screen offered to pay the seller for their own sale (order #182,
+  // 2026-12-07). The maker is paid through the drop-ship ledger instead
+  // (`dropship_supplier_pay`), so no run belongs here at all.
+  if (await shippedFromDropshipPoint(container, fulfillment?.location_id)) {
+    logger.info(
+      `[order.fulfillment_created] Fulfillment ${data.fulfillment_id} ships from a drop-ship point — no provenance run`
+    )
+    return
+  }
 
   await reconcileProvenanceRunsForOrderLines(
     container,
     { orderId: data.order_id, lineItemIds },
     logger
   )
+}
+
+/** True when the fulfilment's location is a supplier's drop-ship point. */
+export async function shippedFromDropshipPoint(
+  container: SubscriberArgs<any>["container"],
+  locationId: string | null | undefined
+): Promise<boolean> {
+  if (!locationId) return false
+  const query = container.resolve(ContainerRegistrationKeys.QUERY) as any
+  const { data: locations } = await query.graph({
+    entity: "stock_location",
+    fields: ["id", "metadata"],
+    filters: { id: locationId },
+  })
+  return isDropshipPoint((locations || [])[0])
 }
 
 export default async function orderFulfillment_createdHandler({

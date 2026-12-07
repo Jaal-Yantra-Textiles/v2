@@ -180,6 +180,7 @@ import { cleanOrderFulfillmentDataJob } from "./clean-order-fulfillment-data-job
 import { sendCourierChangedEmailJob } from "./send-courier-changed-email-job"
 import { resendShipmentEmailJob } from "./resend-shipment-email-job"
 import { sendDropshipPreparingEmailJob } from "./send-dropship-preparing-email-job"
+import { removeDropshipProvenanceRunsJob } from "./remove-dropship-provenance-runs-job"
 import { backfillProductShippingProfilesJob } from "./backfill-product-shipping-profiles-job"
 import { splitPartnerShippingProfileJob } from "./split-partner-shipping-profile-job"
 import { normalizeArtisanProductsJob } from "./normalize-artisan-products-job"
@@ -6585,6 +6586,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   sendCourierChangedEmailJob,
   resendShipmentEmailJob,
   sendDropshipPreparingEmailJob,
+  removeDropshipProvenanceRunsJob,
   recalculateDesignCostJob,
   recalculateDesignCostBulkJob,
   correctProductionRunCostJob,
