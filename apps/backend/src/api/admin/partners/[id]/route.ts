@@ -135,6 +135,7 @@ import updatePartnerWorkflow from "../../../../workflows/partners/update-partner
 import deletePartnerWorkflow from "../../../../workflows/partners/delete-partner"
 import { ListPartnersQuerySchema } from "../validators"
 import { validateTaxIdentity } from "../../../../modules/partner/tax-id-lib"
+import { normalizePartnerFlags } from "../../../../lib/partner-flag-fields"
 
 // Get a single partner by id
 export const GET = async (
@@ -214,6 +215,11 @@ export const PUT = async (
     // ` 21AALCK3037B1Z4 ` cannot become two different registrations.
     partnerData.tax_id = verdict.tax_id
     partnerData.tax_id_type = verdict.tax_id_type
+  }
+
+  const flags = normalizePartnerFlags(partnerData)
+  if (!flags.ok) {
+    return res.status(400).json({ message: flags.error })
   }
 
   const { result, errors } = await updatePartnerWorkflow(req.scope).run({

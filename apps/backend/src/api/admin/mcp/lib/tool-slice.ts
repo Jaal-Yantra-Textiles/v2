@@ -59,6 +59,7 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   // sales slice — a quote is what becomes the cart, and the same conversation
   // covers both.
   ["/admin/quotes", "orders"],
+  ["/admin/quote-briefs", "orders"],
   ["/admin/products", "catalog"],
   // Product OPTIONS are a separate top-level resource from products — the
   // only route that renames an option (#1974). Without this line the rename

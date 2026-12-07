@@ -93,6 +93,10 @@ export const AdminUpdateQuoteBriefChoiceReq = z
   })
 export type AdminUpdateQuoteBriefChoiceReqType = z.infer<typeof AdminUpdateQuoteBriefChoiceReq>
 
+/** Add a partner to one step of an existing brief. Same link, same answers. */
+export const AdminAddQuoteBriefChoiceReq = ChoiceSchema
+export type AdminAddQuoteBriefChoiceReqType = z.infer<typeof AdminAddQuoteBriefChoiceReq>
+
 export const AdminOpenQuoteBriefReq = z.object({
   ttl_days: z.number().int().positive().max(365).optional(),
   /** Email the new link to the brief's buyer_email. Off unless asked. */
