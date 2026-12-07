@@ -97,3 +97,46 @@ export const cleanSpecOptionsForSave = <T extends CleanableOption>(
 
   return { ok: true, options: kept }
 }
+
+/**
+ * The columns a saved spec row comes back with. Sending them back made the
+ * route refuse the whole save ("Unrecognized fields: 'id, spec_id,
+ * created_at, updated_at, deleted_at'", Woven Fabric Studio, 2026-12-07).
+ */
+const STORED_COLUMNS = [
+  "id",
+  "spec_id",
+  "option_id",
+  "created_at",
+  "updated_at",
+  "deleted_at",
+] as const
+
+/** PURE: a saved row as the form holds it — every field but the stored columns. */
+export const withoutStoredColumns = <T extends object>(row: T): T => {
+  const out = { ...row } as Record<string, unknown>
+  for (const k of STORED_COLUMNS) delete out[k]
+  return out as T
+}
+
+const byOrder = (a: { order?: number }, b: { order?: number }) =>
+  (a.order ?? 0) - (b.order ?? 0)
+
+/**
+ * PURE: a saved option group ready for the form, values included.
+ *
+ * The form used to load colours and fields but NOT options, then sent
+ * `options: []` on save — and the route replaces options wholesale, so every
+ * spec save from this screen deleted the product's buyer choices. Loading
+ * them here is what makes "save" keep them.
+ */
+export const savedOptionsForForm = <T extends CleanableOption>(
+  options: T[] | null | undefined
+): T[] =>
+  (options ?? [])
+    .slice()
+    .sort(byOrder)
+    .map((o) => ({
+      ...withoutStoredColumns(o),
+      values: (o.values ?? []).slice().sort(byOrder).map((v) => withoutStoredColumns(v)),
+    })) as T[]

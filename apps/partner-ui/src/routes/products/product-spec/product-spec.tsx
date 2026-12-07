@@ -1,5 +1,9 @@
 import { Button, Heading, Text, toast } from "@medusajs/ui"
-import { cleanSpecOptionsForSave } from "./clean-spec-options"
+import {
+  cleanSpecOptionsForSave,
+  savedOptionsForForm,
+  withoutStoredColumns,
+} from "./clean-spec-options"
 import { useEffect, useState } from "react"
 import { useLocation, useParams } from "react-router-dom"
 
@@ -83,10 +87,15 @@ const ProductSpecEditor = ({ id }: { id: string }) => {
       custom_order_lead_time_days: spec.custom_order_lead_time_days ?? null,
       colors: (spec.colors ?? [])
         .slice()
-        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        .map((c) => withoutStoredColumns(c)),
       fields: (spec.fields ?? [])
         .slice()
-        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+        .map((f) => withoutStoredColumns(f)),
+      // Without this the form held no options and saved `options: []`, which
+      // the route reads as "delete every choice".
+      options: savedOptionsForForm(spec.options),
     })
   }, [spec, dirty])
 

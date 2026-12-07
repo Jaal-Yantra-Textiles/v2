@@ -44,7 +44,36 @@ export type PartnerArtisanProductDetailReqType = z.infer<
  */
 const HEX = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 
-export const PartnerProductSpecColorReq = z
+/**
+ * The columns a saved row comes back with. A form that loads the spec and
+ * sends its rows back unchanged carries them too, and `.strict()` refused the
+ * whole save over them: "Unrecognized fields: 'id, spec_id, created_at,
+ * updated_at, deleted_at'" (Woven Fabric Studio, 2026-12-07). Rows REPLACE
+ * what is stored, so these say nothing the save needs. Dropped before the
+ * strict check, which still catches a misspelled key.
+ */
+export const SPEC_ROW_SERVER_COLUMNS = [
+  "id",
+  "spec_id",
+  "option_id",
+  "created_at",
+  "updated_at",
+  "deleted_at",
+] as const
+
+const withoutServerColumns = (v: unknown) => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return v
+  const out: Record<string, unknown> = { ...(v as Record<string, unknown>) }
+  for (const k of SPEC_ROW_SERVER_COLUMNS) delete out[k]
+  return out
+}
+
+/** A spec row schema that ignores the stored columns of a row sent back. */
+const specRow = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess(withoutServerColumns, schema) as unknown as T
+
+export const PartnerProductSpecColorReq = specRow(
+  z
   .object({
     name: z.string().trim().min(1).max(120),
     hex_code: z
@@ -58,8 +87,10 @@ export const PartnerProductSpecColorReq = z
     available: z.boolean().optional(),
   })
   .strict()
+)
 
-export const PartnerProductSpecFieldReq = z
+export const PartnerProductSpecFieldReq = specRow(
+  z
   .object({
     key: z.string().trim().min(1).max(60),
     label: z.string().trim().max(120).nullable().optional(),
@@ -67,6 +98,7 @@ export const PartnerProductSpecFieldReq = z
     order: z.number().int().min(0).max(999).optional(),
   })
   .strict()
+)
 
 /**
  * A partner-defined selectable option group and its values.
@@ -77,7 +109,8 @@ export const PartnerProductSpecFieldReq = z
  * is not a choice, it is a search box, and a made-to-order page that renders
  * one has stopped being usable.
  */
-export const PartnerProductSpecOptionValueReq = z
+export const PartnerProductSpecOptionValueReq = specRow(
+  z
   .object({
     label: z.string().trim().min(1).max(160),
     note: z.string().trim().max(500).nullable().optional(),
@@ -106,8 +139,10 @@ export const PartnerProductSpecOptionValueReq = z
       path: ["price_currency_code"],
     }
   )
+)
 
-export const PartnerProductSpecOptionReq = z
+export const PartnerProductSpecOptionReq = specRow(
+  z
   .object({
     key: z.string().trim().min(1).max(60),
     label: z.string().trim().max(120).nullable().optional(),
@@ -122,6 +157,7 @@ export const PartnerProductSpecOptionReq = z
     values: z.array(PartnerProductSpecOptionValueReq).min(1).max(40),
   })
   .strict()
+)
 
 export const PartnerProductSpecReq = z
   .object({

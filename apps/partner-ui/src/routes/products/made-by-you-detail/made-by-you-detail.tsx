@@ -1,7 +1,7 @@
 import { DocumentText, XMark } from "@medusajs/icons"
 import { Button, Container, Heading, IconButton, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
 import { useEffect, useRef, useState } from "react"
-import { useParams } from "react-router-dom"
+import { Link, useParams } from "react-router-dom"
 
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
 import { TwoColumnPage } from "../../../components/layout/pages"
@@ -273,11 +273,24 @@ const PeopleSection = ({ productId }: { productId: string }) => {
           </div>
         ))
       )}
+      {!(team || []).length ? (
+        // Only people on the team can be credited. With nobody on it the
+        // picker read "Everyone on your team is credited" over an empty list
+        // (Woven Fabric Studio, 2026-12-07) and gave no way forward.
+        <div className="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <Text size="small" className="text-ui-fg-subtle">
+            Add the artisans to your team first, then credit them here.
+          </Text>
+          <Button size="small" variant="secondary" asChild>
+            <Link to="/settings/people/create">Add a person</Link>
+          </Button>
+        </div>
+      ) : (
       <div className="flex flex-col gap-2 px-6 py-4 sm:flex-row">
         <div className="flex-1">
           <Select value={pick} onValueChange={setPick} disabled={!choices.length}>
             <Select.Trigger>
-              <Select.Value placeholder={choices.length ? "Choose someone" : "Everyone on your team is credited"} />
+              <Select.Value placeholder={choices.length ? "Choose someone" : "Everyone on your team is already credited"} />
             </Select.Trigger>
             <Select.Content>
               {choices.map((p: any) => (
@@ -306,6 +319,14 @@ const PeopleSection = ({ productId }: { productId: string }) => {
           Credit
         </Button>
       </div>
+      )}
+      {!!(team || []).length && (
+        <div className="px-6 py-3">
+          <Text size="small" className="text-ui-fg-muted">
+            Someone missing? <Link to="/settings/people/create" className="text-ui-fg-interactive">Add them to your team</Link>.
+          </Text>
+        </div>
+      )}
     </Container>
   )
 }
