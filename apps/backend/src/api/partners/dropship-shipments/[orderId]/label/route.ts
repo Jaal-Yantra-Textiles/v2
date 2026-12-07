@@ -2,6 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { ensureDropshipManualOption } from "../../../../../lib/dropship"
+import { emailBuyerDropshipPreparing } from "../../../../../lib/dropship-buyer-email"
 import { loadSupplierShipments } from "../../../../../lib/dropship-supplier"
 import { lockSupplierPayBestEffort } from "../../../../../lib/dropship-supplier-pay"
 import {
@@ -93,6 +94,11 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
     dimensionsCm,
     audience: "partner",
   })
+
+  // #2732 — the buyer hears who is packing their order and the waybill. Every
+  // label path suppresses the generic fulfilment mail (no_notification), so
+  // without this a drop-ship buyer hears nothing until pickup. Best-effort.
+  await emailBuyerDropshipPreparing(req.scope, shipment.order_id)
 
   const [after] = await loadSupplierShipments(req.scope, partnerId, { orderId: shipment.order_id })
   res.json({ shipment: after ?? shipment, supplier_pay: pay ? { amount: pay.total, currency: "inr" } : null })
