@@ -4941,12 +4941,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "create_partner",
     description:
-      "Create a new partner (seller/manufacturer/individual/designer). WITH `admin`: registers real auth credentials for that admin and EMAILS them a temp password. WITHOUT `admin`: creates the partner only, with no login and no email. Use that for a supplier we only buy from; add_partner_admin can invite someone to the portal later. Sensitive: requires confirm:true.",
+      "Create a new partner (seller/manufacturer/individual/designer). 🔑 MAKER = set partner.accepts_partner_work (and dropship_listed). PRODUCER = pass `plan` with a plan whose features carry producer:true (Growth); producer tools are gated by the plan. The plan id is checked before anything is created. WITH `admin`: registers real auth credentials for that admin and EMAILS them a temp password. WITHOUT `admin`: creates the partner only, with no login and no email. Use that for a supplier we only buy from; add_partner_admin can invite someone to the portal later. Sensitive: requires confirm:true.",
     method: "POST",
     path: "/admin/partners",
     write: true,
     sensitive: true,
-    bodyParams: ["partner", "admin"],
+    bodyParams: ["partner", "admin", "plan"],
     inputSchema: obj(
       {
         partner: {
@@ -4961,8 +4961,20 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
             status: STR("'active' | 'inactive' | 'pending' (defaults to 'pending')."),
             is_verified: { type: "boolean", description: "Verification flag (defaults to false)." },
             workspace_type: STR("'seller' | 'manufacturer' | 'individual' | 'designer' (defaults to 'manufacturer')."),
+            accepts_partner_work: { type: "boolean", description: "Maker: producers can find them and send estimate requests (#2753). Omit to leave undecided (counts as on once they have a rate)." },
+            dropship_listed: { type: "boolean", description: "Maker: sellers can find them in the drop-ship maker directory (defaults to true). false hides them." },
           },
           required: ["name"],
+        },
+        plan: {
+          type: "object",
+          description: "Optional. PRODUCER: start a subscription on this plan (a plan with features.producer true). Get plan ids from GET /admin/partners/:id/subscription's `plans`.",
+          properties: {
+            plan_id: STR("Plan id (required)."),
+            skip_payment: { type: "boolean", description: "Comp the first month: records a manual paid payment instead of asking the partner to pay." },
+            notes: STR("Admin note stored on the subscription."),
+          },
+          required: ["plan_id"],
         },
         admin: {
           type: "object",
@@ -4979,13 +4991,13 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       },
       ["partner"]
     ),
-    sideEffects: "Creates the partner record. Only when `admin` is sent: registers an auth identity for the admin and emails a temp password.",
+    sideEffects: "Creates the partner record. With `plan`: starts a subscription on it (and records a manual payment when skip_payment). Only when `admin` is sent: registers an auth identity for the admin and emails a temp password.",
     nextSteps: ["get_partner", "add_partner_admin"],
   },
   {
     name: "update_partner",
     description:
-      "Update a partner's profile (name, handle, logo, status, verification, workspace type, metadata). Sensitive: requires confirm:true. Use dry_run to see the current partner first.",
+      "Update a partner's profile (name, handle, logo, status, verification, workspace type, maker switches accepts_partner_work / dropship_listed, metadata). To make a partner a PRODUCER, use create_partner_subscription with a producer plan. Sensitive: requires confirm:true. Use dry_run to see the current partner first.",
     method: "PUT",
     path: "/admin/partners/:id",
     pathParams: ["id"],
@@ -5000,6 +5012,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "is_verified",
       "is_public",
       "workspace_type",
+      "accepts_partner_work",
+      "dropship_listed",
       "tax_id",
       "tax_id_type",
       "country_code",
@@ -5015,6 +5029,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         status: STR("New status: 'active' | 'inactive' | 'pending'."),
         is_verified: { type: "boolean", description: "New verification flag." },
         is_public: { type: "boolean", description: "Show this partner's public page on the shop (/partners/<handle>): what they make, pieces made, team roles (counts, never names), measured energy. Off by default. 🔑 Turn on only when the partner agreed to be shown (#2444)." },
+        accepts_partner_work: { type: "boolean", description: "Maker: producers can find them and send estimate requests (#2753). false = explicitly off." },
+        dropship_listed: { type: "boolean", description: "Maker: sellers can find them in the drop-ship maker directory (defaults to true). false hides them." },
         workspace_type: STR("New workspace type: 'seller' | 'manufacturer' | 'individual' | 'designer'. 🔑 Do NOT 'correct' this to describe what a partner does — the enum conflates 'sells direct' with 'handles physical goods', which are independent (#2061/#2067)."),
         tax_id: STR(
           "The partner's own tax registration number — a GSTIN in India. 🔴 Load-bearing for compliance, NOT decoration: while it is null, invoice and label generation falls back to the PLATFORM's tax ID (#348), so every document raised for this partner silently carries OUR registration instead of theirs. Send tax_id_type with it."

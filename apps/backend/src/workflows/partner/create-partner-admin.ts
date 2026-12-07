@@ -24,6 +24,8 @@ export type CreatePartnerAdminWorkflowInput = {
         status?: 'active' | 'inactive' | 'pending'
         is_verified?: boolean
         workspace_type?: 'seller' | 'manufacturer' | 'individual' | 'designer'
+        accepts_partner_work?: boolean
+        dropship_listed?: boolean
         metadata?: Record<string, unknown>
     }
     admin: {

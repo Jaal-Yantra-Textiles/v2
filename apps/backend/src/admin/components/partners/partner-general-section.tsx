@@ -16,6 +16,10 @@ export type AdminPartner = {
   status: "active" | "inactive" | "pending"
   is_verified: boolean
   is_public?: boolean
+  /** Maker: producers can send estimate requests. null = never decided. */
+  accepts_partner_work?: boolean | null
+  /** Maker: listed in the sellers' drop-ship maker directory (default true). */
+  dropship_listed?: boolean
   workspace_type?: "seller" | "manufacturer" | "individual" | "designer"
   whatsapp_number?: string | null
   whatsapp_verified?: boolean
@@ -32,6 +36,8 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
   const [status, setStatus] = useState<"active" | "inactive" | "pending">(partner.status)
   const [isVerified, setIsVerified] = useState<boolean>(!!partner.is_verified)
   const [isPublic, setIsPublic] = useState<boolean>(!!partner.is_public)
+  const [acceptsWork, setAcceptsWork] = useState<boolean>(partner.accepts_partner_work === true)
+  const [dropshipListed, setDropshipListed] = useState<boolean>(partner.dropship_listed !== false)
   const [workspaceType, setWorkspaceType] = useState<"seller" | "manufacturer" | "individual" | "designer">(
     partner.workspace_type || "manufacturer"
   )
@@ -89,8 +95,10 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
     setStatus(partner.status)
     setIsVerified(!!partner.is_verified)
     setIsPublic(!!partner.is_public)
+    setAcceptsWork(partner.accepts_partner_work === true)
+    setDropshipListed(partner.dropship_listed !== false)
     setWorkspaceType(partner.workspace_type || "manufacturer")
-  }, [partner.id, partner.name, partner.handle, partner.logo, partner.status, partner.is_verified, partner.is_public, partner.workspace_type])
+  }, [partner.id, partner.name, partner.handle, partner.logo, partner.status, partner.is_verified, partner.is_public, partner.accepts_partner_work, partner.dropship_listed, partner.workspace_type])
 
   const isDirty = useMemo(() => {
     const norm = (v: string | null | undefined) => (v || "").trim()
@@ -101,9 +109,11 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
       status !== partner.status ||
       Boolean(isVerified) !== Boolean(partner.is_verified) ||
       Boolean(isPublic) !== Boolean(partner.is_public) ||
+      acceptsWork !== (partner.accepts_partner_work === true) ||
+      dropshipListed !== (partner.dropship_listed !== false) ||
       workspaceType !== (partner.workspace_type || "manufacturer")
     )
-  }, [name, handle, logo, status, isVerified, isPublic, workspaceType, partner.name, partner.handle, partner.logo, partner.status, partner.is_verified, partner.is_public, partner.workspace_type])
+  }, [name, handle, logo, status, isVerified, isPublic, acceptsWork, dropshipListed, workspaceType, partner.accepts_partner_work, partner.dropship_listed, partner.name, partner.handle, partner.logo, partner.status, partner.is_verified, partner.is_public, partner.workspace_type])
 
   const resetFields = () => {
     setName(partner.name)
@@ -112,6 +122,8 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
     setStatus(partner.status)
     setIsVerified(!!partner.is_verified)
     setIsPublic(!!partner.is_public)
+    setAcceptsWork(partner.accepts_partner_work === true)
+    setDropshipListed(partner.dropship_listed !== false)
     setWorkspaceType(partner.workspace_type || "manufacturer")
   }
 
@@ -126,7 +138,23 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
     try {
       await updatePartner({
         id: partner.id,
-        data: { name, handle, logo: logo || null, status, is_verified: isVerified, is_public: isPublic, workspace_type: workspaceType },
+        data: {
+          name,
+          handle,
+          logo: logo || null,
+          status,
+          is_verified: isVerified,
+          is_public: isPublic,
+          workspace_type: workspaceType,
+          // Only send the maker switches the admin actually moved: an
+          // undecided accepts_partner_work (null) must not become false.
+          ...(acceptsWork !== (partner.accepts_partner_work === true)
+            ? { accepts_partner_work: acceptsWork }
+            : {}),
+          ...(dropshipListed !== (partner.dropship_listed !== false)
+            ? { dropship_listed: dropshipListed }
+            : {}),
+        },
       })
       toast.success("Partner updated", { description: "Your changes have been saved." })
       setShowEdit(false)
@@ -173,6 +201,7 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
           <Badge color={partner.status === "active" ? "green" : partner.status === "pending" ? "orange" : "grey"}>{partner.status}</Badge>
           {partner.is_verified ? <Badge color="green">Verified</Badge> : <Badge>Verified</Badge>}
           {partner.is_public && <Badge color="blue">Public page</Badge>}
+          {partner.accepts_partner_work === true && <Badge color="purple">Maker</Badge>}
           <ActionMenu
             groups={[
               {
@@ -286,6 +315,24 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
                 <Label size="small">Public page on the shop</Label>
                 <Text size="xsmall" className="text-ui-fg-subtle">
                   Shows what they make, pieces made, team roles (counts, never names) and measured energy at /partners/{handle}. Turn on only once they have agreed.
+                </Text>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <Switch checked={acceptsWork} onCheckedChange={setAcceptsWork} />
+              <div>
+                <Label size="small">Maker: takes work from producers</Label>
+                <Text size="xsmall" className="text-ui-fg-subtle">
+                  Producers can find them and send estimate requests.
+                </Text>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <Switch checked={dropshipListed} onCheckedChange={setDropshipListed} />
+              <div>
+                <Label size="small">Maker: listed for drop-ship</Label>
+                <Text size="xsmall" className="text-ui-fg-subtle">
+                  Sellers can find them to ship orders straight to buyers. Producer tools come with the plan (Subscription).
                 </Text>
               </div>
             </div>

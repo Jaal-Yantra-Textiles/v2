@@ -21,7 +21,12 @@ export interface AdminPartner {
   logo?: string | null
   status: "active" | "inactive" | "pending"
   is_verified: boolean
+  is_public?: boolean
   workspace_type?: "seller" | "manufacturer" | "individual" | "designer"
+  /** Maker: producers can send estimate requests. null = never decided. */
+  accepts_partner_work?: boolean | null
+  /** Maker: listed in the sellers' drop-ship maker directory. */
+  dropship_listed?: boolean
   whatsapp_number?: string | null
   whatsapp_verified?: boolean
   metadata?: Record<string, any> | null
@@ -132,6 +137,11 @@ export type CreatePartnerWithAdminPayload = {
     logo?: string
     status?: "active" | "inactive" | "pending"
     is_verified?: boolean
+    workspace_type?: "seller" | "manufacturer" | "individual" | "designer"
+    /** Maker: producers can send them estimate requests. */
+    accepts_partner_work?: boolean
+    /** Maker: sellers can find them to drop-ship. */
+    dropship_listed?: boolean
   }
   admin: {
     email: string
@@ -140,7 +150,22 @@ export type CreatePartnerWithAdminPayload = {
     phone?: string
     role?: "owner" | "admin" | "manager"
   }
+  /** Producer: start a subscription on a plan with features.producer. */
+  plan?: { plan_id: string; skip_payment?: boolean; notes?: string }
   auth_identity_id?: string
+}
+
+/** Active plans whose features turn the producer tools on (#2732). */
+export const useProducerPlans = () => {
+  const { data, ...rest } = useQuery({
+    queryKey: ["partner-plans", "producer"],
+    queryFn: async () =>
+      sdk.client.fetch<{ plans: AdminPartnerPlan[] }>("/admin/partner-plans", { method: "GET" }),
+  })
+  const plans = (data?.plans || []).filter(
+    (p) => p.is_active && (p.features as any)?.producer === true
+  )
+  return { plans, ...rest }
 }
 
 export type CreatePartnerWithAdminResponse = {
@@ -267,6 +292,7 @@ export type AdminPartnerPlan = {
   currency_code: string
   interval: string
   is_active: boolean
+  features?: Record<string, unknown> | null
 }
 
 export const usePartnerSubscriptions = (partnerId: string) => {

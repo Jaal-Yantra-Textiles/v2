@@ -2,9 +2,8 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 import { PARTNER_PLAN_MODULE } from "../../../../../modules/partner-plan"
 import PartnerPlanService from "../../../../../modules/partner-plan/service"
-import { createPartnerSubscriptionWorkflow } from "../../../../../workflows/partner-subscription/create-subscription"
 import { cancelPartnerSubscriptionWorkflow } from "../../../../../workflows/partner-subscription/cancel-subscription"
-import { SubscriptionPaymentStatus, PaymentProvider } from "../../../../../modules/partner-plan/types"
+import { assignPartnerPlan } from "../../../../../lib/assign-partner-plan"
 
 /**
  * GET /admin/partners/:id/subscription
@@ -47,44 +46,7 @@ export const POST = async (
     notes?: string
   }
 
-  if (!body.plan_id) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "plan_id is required")
-  }
-
-  const service: PartnerPlanService = req.scope.resolve(PARTNER_PLAN_MODULE)
-  const plan = await service.retrievePartnerPlan(body.plan_id)
-
-  if (!plan || !plan.is_active) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Plan not found or inactive")
-  }
-
-  // Create subscription (admin can skip payment for comp/trial)
-  const { result, errors } = await createPartnerSubscriptionWorkflow(req.scope).run({
-    input: {
-      partner_id: partnerId,
-      plan_id: body.plan_id,
-      payment_provider: body.payment_provider || "manual",
-      metadata: body.notes ? { admin_notes: body.notes } : undefined,
-    },
-  })
-
-  if (errors.length > 0) throw errors[0]
-
-  // If admin created it manually and plan has a cost, record a manual payment
-  if (plan.price > 0 && body.skip_payment) {
-    await service.createSubscriptionPayments({
-      amount: plan.price,
-      currency_code: plan.currency_code || "inr",
-      status: SubscriptionPaymentStatus.COMPLETED,
-      provider: PaymentProvider.MANUAL,
-      provider_reference_id: `admin_comp_${Date.now()}`,
-      provider_data: { admin_assigned: true, notes: body.notes },
-      period_start: new Date(),
-      period_end: (() => { const d = new Date(); d.setMonth(d.getMonth() + 1); return d })(),
-      paid_at: new Date(),
-      subscription_id: (result as any).subscription?.id,
-    })
-  }
+  const result = await assignPartnerPlan(req.scope, partnerId, body)
 
   res.status(201).json(result)
 }

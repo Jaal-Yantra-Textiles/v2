@@ -162,6 +162,7 @@ import {
 } from "../../../workflows/partner/create-partner-admin"
 import { buildQSearchFilter } from "../../../lib/list-search-filters"
 import { PostPartnerWithAdminSchema } from "./validators"
+import { assertPlanAssignable, assignPartnerPlan } from "../../../lib/assign-partner-plan"
 
 export const GET = async (
   req: MedusaRequest & {
@@ -233,14 +234,21 @@ export const POST = async (
   req: MedusaRequest<PostPartnerWithAdminSchema>,
   res: MedusaResponse
 ) => {
-  const { partner: partnerInput, admin: adminInput } = req.validatedBody
+  const { partner: partnerInput, admin: adminInput, plan: planInput } = req.validatedBody
+
+  // Check the plan BEFORE creating anything: a bad plan id must not leave a
+  // partner behind without the plan the admin chose.
+  if (planInput) await assertPlanAssignable(req.scope, planInput.plan_id)
 
   // No admin = no login: nothing is registered and nobody is emailed. #2386
   if (!adminInput) {
     const { result: partner } = await createPartnerWithoutLoginWorkflow(req.scope).run({
       input: { partner: partnerInput },
     })
-    return res.status(201).json({ partner, partner_admin: null })
+    const subscription = planInput
+      ? await assignPartnerPlan(req.scope, (partner as any).id, planInput)
+      : null
+    return res.status(201).json({ partner, partner_admin: null, subscription })
   }
 
   // Use internal workflow that registers auth identity and links it
@@ -281,8 +289,13 @@ export const POST = async (
     },
   })
 
+  const subscription = planInput
+    ? await assignPartnerPlan(req.scope, payload.partnerWithAdmin.createdPartner.id, planInput)
+    : null
+
   return res.status(201).json({
     partner: payload.partnerWithAdmin.createdPartner,
     partner_admin: payload.partnerWithAdmin.partnerAdmin,
+    subscription,
   })
 }
