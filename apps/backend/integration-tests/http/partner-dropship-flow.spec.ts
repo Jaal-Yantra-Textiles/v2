@@ -521,5 +521,129 @@ setupSharedTestSuite(() => {
         expect.objectContaining({ status: "seller_collected", collected_by: "seller", payable: 0 })
       )
     })
+
+    it("order edited after the maker accepted: their pay follows; money paid outside JYT is never owed twice", async () => {
+      const on = await api().post(
+        `/partners/products/${seller.productId}/dropship`,
+        { supplier_partner_id: supplier.id },
+        sellerHeaders
+      )
+      expect(on.data.dropship.supplier_pay).toEqual({ mode: "cut", cut_percent: 20 })
+      const cart = (
+        await api().post(
+          "/store/carts",
+          {
+            region_id: seller.regionId,
+            email: `buyer3-${seller.unique}@jaalyantra.test`,
+            items: [{ variant_id: seller.variantA.id, quantity: 1 }],
+            shipping_address: {
+              first_name: "Edit",
+              last_name: "Later",
+              address_1: "4 Brigade Road",
+              city: "Bengaluru",
+              province: "KA",
+              postal_code: "560049",
+              country_code: "in",
+              phone: "+919000000004",
+            },
+          },
+          storeHeaders
+        )
+      ).data.cart
+      const options = (await api().get(`/store/shipping-options?cart_id=${cart.id}`, storeHeaders)).data
+        .shipping_options as any[]
+      const courier = options.find((o) => o.provider_id === "delhivery_delhivery")
+      await api().post(`/store/carts/${cart.id}/shipping-methods`, { option_id: courier.id }, storeHeaders)
+      const pc = (await api().post("/store/payment-collections", { cart_id: cart.id }, storeHeaders)).data
+        .payment_collection
+      await markSystemSessionPaidOutOfBand(container(), pc.id)
+      const done = await api().post(`/store/carts/${cart.id}/complete`, {}, storeHeaders)
+      const orderId = done.data.order.id as string
+
+      // The maker accepts: their pay is locked at one quilt.
+      const accepted = await api().post(`/partners/dropship-shipments/${orderId}/accept`, {}, supplier.headers)
+      const one = accepted.data.supplier_pay.amount as number
+      expect(one).toBeGreaterThan(0)
+
+      // The buyer wants two. Staff edit the order: 1 → 2, and confirm.
+      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
+      const readPay = async () =>
+        (await query.graph({ entity: "order", fields: ["id", "metadata"], filters: { id: orderId } })).data[0].metadata
+          .dropship_supplier_pay
+      const itemId = done.data.order.items[0].id as string
+      const edit = (await api().post("/admin/order-edits", { order_id: orderId }, adminHeaders)).data.order_change
+      await api().post(`/admin/order-edits/${orderId}/items/item/${itemId}`, { quantity: 2 }, adminHeaders)
+      await api().post(`/admin/order-edits/${orderId}/request`, {}, adminHeaders)
+      const confirmed = await api().post(`/admin/order-edits/${orderId}/confirm`, {}, adminHeaders)
+      expect(confirmed.status).toBe(200)
+      expect(edit).toBeTruthy()
+
+      let pay: any
+      for (let i = 0; i < 40; i++) {
+        pay = await readPay()
+        if (pay?.revisions?.length) break
+        await new Promise((r) => setTimeout(r, 250))
+      }
+      const two = Math.round(one * 2 * 100) / 100
+      expect(pay.total).toBe(two)
+      expect(pay.lines[0].quantity).toBe(2)
+      expect(pay.revisions).toEqual([expect.objectContaining({ from_total: one, to_total: two })])
+
+      // The maker was also paid ₹(two + 500) outside JYT, by bank transfer.
+      const outside = Math.round((two + 500) * 100) / 100
+      const orders: any = container().resolve(Modules.ORDER)
+      const meta = (await query.graph({ entity: "order", fields: ["id", "metadata"], filters: { id: orderId } })).data[0]
+        .metadata
+      await orders.updateOrders(orderId, {
+        metadata: {
+          ...meta,
+          supplier_payment: {
+            amount: outside,
+            currency_code: "inr",
+            supplier_partner_id: supplier.id,
+            reference: "BANK-REF-1",
+            paid_on: "2026-12-03",
+          },
+        },
+      })
+
+      // Ship it.
+      const label = await api().post(
+        `/partners/dropship-shipments/${orderId}/label`,
+        { carrier: "delhivery", weight_grams: 1800 },
+        supplier.headers
+      )
+      const shipped = await api().post(
+        `/admin/orders/${orderId}/fulfillments/${label.data.shipment.shipment.fulfillment_id}/shipments`,
+        {
+          items: [{ id: itemId, quantity: 2 }],
+          labels: [{ tracking_number: label.data.shipment.shipment.awb, tracking_url: "https://example.test", label_url: "https://example.test/l.pdf" }],
+        },
+        adminHeaders
+      )
+      expect(shipped.status).toBe(200)
+
+      // Shipped, worth `two` to the maker, but they already got more: nothing owed.
+      const owedList = await api().get(
+        `/admin/payment-submissions/payable-dropship?partner_id=${supplier.id}&include_paid=true`,
+        adminHeaders
+      )
+      const row = owedList.data.payable_dropship.find((r: any) => r.order_id === orderId)
+      expect(row).toEqual(expect.objectContaining({ amount: two, paid_outside: outside, payable: 0 }))
+      const refused = await api()
+        .post("/admin/payment-submissions", { partner_id: supplier.id, dropship_lines: [{ order_id: orderId }] }, adminHeaders)
+        .catch((e: any) => e.response)
+      expect(refused.status).toBe(400)
+      expect(JSON.stringify(refused.data)).toMatch(/paid outside JYT/)
+
+      // The seller's share comes down by what the maker actually got.
+      const sellerRows = await api().get(
+        `/admin/payment-submissions/settleable-store-sales?partner_id=${seller.partnerId}&include_pending=true`,
+        adminHeaders
+      )
+      const sale = sellerRows.data.store_sales.find((r: any) => r.order_id === orderId)
+      expect(sale.maker_pay).toBe(outside)
+      expect(sale.amount).toBe(Math.max(0, Math.round((sale.goods - outside) * 100) / 100))
+    })
   })
 })

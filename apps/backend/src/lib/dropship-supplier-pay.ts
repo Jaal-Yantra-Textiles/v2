@@ -72,6 +72,8 @@ export type SupplierPaySnapshot = {
   /** INR. */
   total: number
   fixed_at: string
+  /** Each time a confirmed order edit changed the figure (gap 4 of #2732). */
+  revisions?: Array<{ at: string; from_total: number; to_total: number }>
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
@@ -177,12 +179,59 @@ export function readSupplierPaySnapshot(orderMetadata: any): SupplierPaySnapshot
   return s && typeof s === "object" && Array.isArray(s.lines) ? (s as SupplierPaySnapshot) : null
 }
 
+/**
+ * Money already paid to a drop-ship maker OUTSIDE JYT for this order, e.g. a
+ * bank transfer made before the drop-ship flow existed (Geetha #182: Woven was
+ * paid ₹5,664 directly on 2026-12-03). Stored on the order as
+ * `metadata.supplier_payment`, one record or a list.
+ *
+ * `paid_by_party` says whose money it was:
+ *   - "jyt" (the default when unstated, the cautious reading): JYT paid the
+ *     maker, so the seller's share is reduced by it;
+ *   - "seller": the seller paid the maker from their own pocket, so JYT
+ *     deducts nothing for the maker from the seller's share.
+ * Either way the maker is never owed it a second time.
+ */
+export const PAID_OUTSIDE_KEY = "supplier_payment"
+
+export type PaidOutside = {
+  partner_id: string
+  amount: number
+  paid_by_party: "jyt" | "seller"
+  reference: string | null
+  paid_on: string | null
+}
+
+/** PURE — the INR outside payments recorded on an order, optionally for one maker. */
+export function readPaidOutside(orderMetadata: any, partnerId?: string): PaidOutside[] {
+  const raw = (orderMetadata as any)?.[PAID_OUTSIDE_KEY]
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? [raw] : []
+  const out: PaidOutside[] = []
+  for (const r of list) {
+    const pid = r?.supplier_partner_id ? String(r.supplier_partner_id) : ""
+    const amount = round2(num(r?.amount))
+    const currency = String(r?.currency_code || "inr").toLowerCase()
+    if (!pid || !(amount > 0) || currency !== "inr") continue
+    if (partnerId && pid !== partnerId) continue
+    out.push({
+      partner_id: pid,
+      amount,
+      paid_by_party: r?.paid_by_party === "seller" ? "seller" : "jyt",
+      reference: r?.reference ? String(r.reference) : null,
+      paid_on: r?.paid_on ? String(r.paid_on) : null,
+    })
+  }
+  return out
+}
+
 /** Compute (never write) what the supplier is owed for a shipment, INR. */
 export async function computeSupplierPay(
   container: any,
   partnerId: string,
   shipment: Pick<SupplierShipment, "order_id" | "ship_from">,
-  order?: any
+  order?: any,
+  /** A re-price keeps the rule each product was locked at, and the locked rate. */
+  keep?: { rules?: Map<string, SupplierPayRule>; fx_rate?: number }
 ): Promise<SupplierPaySnapshot> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   if (!order) {
@@ -198,14 +247,15 @@ export async function computeSupplierPay(
   const mine = new Map<string, SupplierPayRule>()
   for (const p of products || []) {
     const state = readDropshipState(p.metadata)
-    if (state?.location_id === shipment.ship_from.location_id) mine.set(p.id, supplierPayRuleOf(p.metadata))
+    if (state?.location_id === shipment.ship_from.location_id)
+      mine.set(p.id, keep?.rules?.get(p.id) ?? supplierPayRuleOf(p.metadata))
   }
 
   const currency = String(order.currency_code || "inr").toLowerCase()
   const lines = (order.items || []).filter((i: any) => mine.has(i.product_id))
   // A fixed price is already rupees; only a cut needs the order's currency converted.
   const needsFx = currency !== "inr" && lines.some((i: any) => mine.get(i.product_id)!.mode === "cut")
-  const fx_rate = needsFx ? await fetchExchangeRate(currency, "inr") : 1
+  const fx_rate = !needsFx ? 1 : keep?.fx_rate && keep.fx_rate > 0 ? keep.fx_rate : await fetchExchangeRate(currency, "inr")
 
   const priced = lines.map((i: any) => supplierPayForLine(i, mine.get(i.product_id)!, fx_rate))
   return {
@@ -264,6 +314,50 @@ export async function lockSupplierPayBestEffort(
   }
 }
 
+/**
+ * Gap 4 of #2732 — an order edit confirmed AFTER the maker's pay was locked
+ * (accept / label) re-prices it from the edited lines, so the maker is paid
+ * for what they actually ship. Each line keeps the rule it was locked at (a
+ * product's rule changed since does not reach this order) and the locked rate;
+ * a product new to the order is priced by its current rule. The change is
+ * logged in `revisions`. Orders not yet locked need nothing: they are priced
+ * live. Returns null when nothing is locked or nothing changed.
+ */
+export async function reviseLockedSupplierPay(container: any, orderId: string): Promise<SupplierPaySnapshot | null> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({ entity: "order", fields: ORDER_PAY_FIELDS, filters: { id: orderId } })
+  const order = data?.[0]
+  const locked = readSupplierPaySnapshot(order?.metadata)
+  if (!order || !locked) return null
+
+  const rules = new Map<string, SupplierPayRule>()
+  for (const l of locked.lines) if (l.product_id && l.rule) rules.set(l.product_id, l.rule)
+  const next = await computeSupplierPay(
+    container,
+    locked.partner_id,
+    { order_id: orderId, ship_from: { location_id: locked.location_id } as any },
+    order,
+    { rules, fx_rate: locked.fx_rate }
+  )
+  const same =
+    next.total === locked.total &&
+    JSON.stringify(next.lines.map((l) => [l.line_id, l.quantity, l.amount])) ===
+      JSON.stringify(locked.lines.map((l) => [l.line_id, l.quantity, l.amount]))
+  if (same) return null
+
+  const revised: SupplierPaySnapshot = {
+    ...next,
+    fixed_at: locked.fixed_at,
+    revisions: [...(locked.revisions || []), { at: new Date().toISOString(), from_total: locked.total, to_total: next.total }],
+  }
+  const orders: any = container.resolve(Modules.ORDER)
+  const { data: fresh } = await query.graph({ entity: "order", fields: ["id", "metadata"], filters: { id: orderId } })
+  await orders.updateOrders(orderId, {
+    metadata: { ...((fresh?.[0]?.metadata as any) || {}), [DROPSHIP_PAY_KEY]: revised },
+  })
+  return revised
+}
+
 export type PayableDropshipShipment = {
   order_id: string
   display_id: number | null
@@ -278,7 +372,9 @@ export type PayableDropshipShipment = {
   amount: number
   /** Already on live (not rejected) payouts. */
   claimed: number
-  /** `amount − claimed`, never below 0. */
+  /** Paid to the maker outside JYT for this order (`readPaidOutside`), INR. */
+  paid_outside: number
+  /** `amount − claimed − paid_outside`, never below 0. */
   payable: number
   /** True when the figure is locked on the order; false = priced live now. */
   locked: boolean
@@ -336,8 +432,9 @@ export async function listPayableDropshipShipments(
     const locked = readSupplierPaySnapshot(order?.metadata)
     const snap = locked ?? (await computeSupplierPay(container, partnerId, s, order))
     const claimed = claims.get(s.order_id) ?? 0
+    const paidOutside = round2(readPaidOutside(order?.metadata, partnerId).reduce((t, p) => t + p.amount, 0))
     const collectedBy = paymentCollectedBy(order)
-    const payable = collectedBy === "seller" ? 0 : round2(Math.max(0, snap.total - claimed))
+    const payable = collectedBy === "seller" ? 0 : round2(Math.max(0, snap.total - claimed - paidOutside))
     if (!opts.includePaid && !(payable > 0)) continue
     rows.push({
       order_id: s.order_id,
@@ -351,6 +448,7 @@ export async function listPayableDropshipShipments(
       currency: "inr",
       amount: snap.total,
       claimed,
+      paid_outside: paidOutside,
       payable,
       locked: !!locked,
       collected_by: collectedBy,

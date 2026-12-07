@@ -1676,14 +1676,16 @@ const validateDropshipLinesStep = createStep(
         throw new MedusaError(
           MedusaError.Types.INVALID_DATA,
           `Drop-ship order #${row.display_id ?? line.order_id} is already paid ` +
-            `(₹${row.claimed} of ₹${row.amount} on payouts).`
+            `(₹${row.claimed} of ₹${row.amount} on payouts` +
+            `${row.paid_outside ? `, ₹${row.paid_outside} paid outside JYT` : ""}).`
         )
       }
       if (amount > row.payable + 0.005) {
         throw new MedusaError(
           MedusaError.Types.INVALID_DATA,
           `Drop-ship order #${row.display_id ?? line.order_id}: ₹${amount} is more than the ` +
-            `₹${row.payable} still owed (₹${row.amount} for the order, ₹${row.claimed} already on payouts).`
+            `₹${row.payable} still owed (₹${row.amount} for the order, ₹${row.claimed} already on payouts` +
+            `${row.paid_outside ? `, ₹${row.paid_outside} paid outside JYT` : ""}).`
         )
       }
       return {

@@ -32,6 +32,8 @@ import {
   paymentCollectedBy,
   supplierPayForLine,
   supplierPayRuleOf,
+  readPaidOutside,
+  type PaidOutside,
   type SupplierPaySnapshot,
 } from "./dropship-supplier-pay"
 import { applyRate, fetchExchangeRate } from "./fx/exchange-rate"
@@ -267,16 +269,65 @@ export async function storeSaleClaimsByOrder(
  * maker accepted, else priced now from the product's rule.
  */
 async function makerPayByLine(order: any, productMeta: Map<string, any>, fxRate: number): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
+  const pay = new Map<string, number>()
+  const makerOf = new Map<string, string>()
   const snap = (order?.metadata as any)?.[DROPSHIP_PAY_KEY] as SupplierPaySnapshot | undefined
   if (snap?.lines?.length) {
-    for (const l of snap.lines) out.set(String(l.line_id), num(l.amount))
-    return out
+    for (const l of snap.lines) {
+      pay.set(String(l.line_id), num(l.amount))
+      makerOf.set(String(l.line_id), String(snap.partner_id))
+    }
+  } else {
+    for (const i of order?.items || []) {
+      const meta = productMeta.get(i?.product_id)
+      const state = readDropshipState(meta)
+      if (!state) continue
+      pay.set(String(i.id), supplierPayForLine(i, supplierPayRuleOf(meta), fxRate).amount)
+      if (state.supplier_partner_id) makerOf.set(String(i.id), String(state.supplier_partner_id))
+    }
   }
-  for (const i of order?.items || []) {
-    const meta = productMeta.get(i?.product_id)
-    if (!readDropshipState(meta)) continue
-    out.set(String(i.id), supplierPayForLine(i, supplierPayRuleOf(meta), fxRate).amount)
+  return applyPaidOutside(pay, makerOf, readPaidOutside(order?.metadata))
+}
+
+/**
+ * PURE — the maker's pay per line once money paid to them outside JYT is
+ * counted (`readPaidOutside`):
+ *   - paid by the SELLER: the seller already settled with the maker, so none
+ *     of that maker's pay comes off the seller's share;
+ *   - paid by JYT: what the maker actually got comes off the share, when it is
+ *     more than the computed pay (spread over that maker's lines by value).
+ */
+export function applyPaidOutside(
+  pay: Map<string, number>,
+  makerOf: Map<string, string>,
+  outside: PaidOutside[]
+): Map<string, number> {
+  const out = new Map(pay)
+  const byMaker = new Map<string, { jyt: number; seller: boolean }>()
+  for (const p of outside) {
+    const m = byMaker.get(p.partner_id) ?? { jyt: 0, seller: false }
+    if (p.paid_by_party === "seller") m.seller = true
+    else m.jyt = round2(m.jyt + p.amount)
+    byMaker.set(p.partner_id, m)
+  }
+  for (const [maker, paid] of byMaker) {
+    const lines = [...out.keys()].filter((id) => makerOf.get(id) === maker)
+    if (!lines.length) continue
+    if (paid.seller) {
+      for (const id of lines) out.set(id, 0)
+      continue
+    }
+    const computed = round2(lines.reduce((t, id) => t + (out.get(id) ?? 0), 0))
+    if (!(paid.jyt > computed)) continue
+    let left = paid.jyt
+    lines.forEach((id, n) => {
+      const share =
+        n === lines.length - 1
+          ? round2(left)
+          : round2(computed > 0 ? ((out.get(id) ?? 0) / computed) * paid.jyt : paid.jyt / lines.length)
+      out.set(id, share)
+      left = round2(left - share)
+    })
   }
   return out
 }
