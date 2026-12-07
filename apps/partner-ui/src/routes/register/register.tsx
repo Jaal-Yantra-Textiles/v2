@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Alert, Button, Hint, Input, Textarea, toast } from "@medusajs/ui"
+import { Alert, Button, Checkbox, Hint, Input, Label, Textarea, toast } from "@medusajs/ui"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
@@ -16,6 +16,11 @@ import {
   parseSignupIntent,
   type SignupIntent,
 } from "./signup-intent-panel"
+import {
+  SELLER_TERMS_URL,
+  SELLER_TERMS_VERSION,
+  SellerTermsSummary,
+} from "./seller-terms-summary"
 
 const RegisterSchema = z.object({
   company_name: z.string().min(1, "Company name is required"),
@@ -26,6 +31,9 @@ const RegisterSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters"),
   about: z.string().max(1000).optional(),
   contact_phone: z.string().max(32).optional(),
+  accept_terms: z.boolean().refine((v) => v === true, {
+    message: "Please read and accept the seller and maker terms",
+  }),
 })
 
 type RegisterValues = z.infer<typeof RegisterSchema>
@@ -54,13 +62,14 @@ export const Register = () => {
       password: "",
       about: "",
       contact_phone: "",
+      accept_terms: false,
     },
   })
 
   const { mutateAsync, isPending } = useRegisterPartner()
 
   const handleSubmit = form.handleSubmit(async (formValues) => {
-    const { about, contact_phone, ...values } = formValues
+    const { about, contact_phone, accept_terms: _accepted, ...values } = formValues
     const signup = intent
       ? {
           intent,
@@ -69,7 +78,7 @@ export const Register = () => {
           source: searchParams.get("src")?.slice(0, 200) || undefined,
         }
       : undefined
-    await mutateAsync({ ...values, signup }, {
+    await mutateAsync({ ...values, signup, terms: { version: SELLER_TERMS_VERSION, accepted: true } }, {
       onSuccess: (data) => {
         setSuccess(true)
 
@@ -176,7 +185,8 @@ export const Register = () => {
     form.formState.errors.email?.message ||
     form.formState.errors.password?.message ||
     form.formState.errors.about?.message ||
-    form.formState.errors.contact_phone?.message
+    form.formState.errors.contact_phone?.message ||
+    form.formState.errors.accept_terms?.message
 
   return (
     <AuthShell
@@ -364,6 +374,40 @@ export const Register = () => {
                   </>
                 ) : null}
 
+                <SellerTermsSummary />
+
+                <Form.Field
+                  control={form.control}
+                  name="accept_terms"
+                  render={({ field }) => (
+                    <Form.Item>
+                      <div className="flex items-start gap-x-2 text-left">
+                        <Form.Control>
+                          <Checkbox
+                            id="accept_terms"
+                            checked={field.value === true}
+                            onCheckedChange={(v) => field.onChange(v === true)}
+                            data-testid="accept-seller-terms"
+                          />
+                        </Form.Control>
+                        <Label htmlFor="accept_terms" size="small" className="text-ui-fg-subtle cursor-pointer">
+                          I have read and accept the{" "}
+                          <a
+                            href={SELLER_TERMS_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-ui-fg-interactive underline"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            seller and maker terms
+                          </a>
+                          , including the visit to my location for handwoven products.
+                        </Label>
+                      </div>
+                    </Form.Item>
+                  )}
+                />
+
                 {validationError ? (
                   <div className="mt-6 text-center">
                     <Hint className="inline-flex" variant="error">
@@ -393,7 +437,12 @@ export const Register = () => {
                 ) : null}
               </div>
 
-              <Button className="w-full" type="submit" isLoading={isPending}>
+              <Button
+                className="w-full"
+                type="submit"
+                isLoading={isPending}
+                disabled={!form.watch("accept_terms")}
+              >
                 Create Account
               </Button>
             </form>

@@ -63,6 +63,30 @@ setupSharedTestSuite(() => {
       expect(res.status).toBe(200)
       const got = await api.get(`/admin/partners/${res.data.partner.id}`, adminHeaders)
       expect(got.data.partner.metadata?.signup).toBeUndefined()
+      expect(got.data.partner.metadata?.terms_acceptance).toBeUndefined()
+    })
+
+    it("records the seller and maker terms the person accepted: version, when, from where", async () => {
+      const before = Date.now()
+      const res = await register(api, {
+        signup: { intent: "maker" },
+        terms: { version: "2026-12-07", accepted: true },
+      })
+      expect(res.status).toBe(200)
+      const got = await api.get(`/admin/partners/${res.data.partner.id}`, adminHeaders)
+      const t = got.data.partner.metadata?.terms_acceptance
+      expect(t).toMatchObject({ version: "2026-12-07", url: "https://www.jaalyantra.com/seller-terms" })
+      expect(new Date(t.accepted_at).getTime()).toBeGreaterThanOrEqual(before - 1000)
+      expect(t.ip).toBeTruthy()
+      // The signup record sits beside it, untouched.
+      expect(got.data.partner.metadata?.signup).toMatchObject({ intent: "maker" })
+    })
+
+    it("terms without the tick, or with a made-up time, are refused", async () => {
+      expect((await register(api, { terms: { version: "2026-12-07", accepted: false } })).status).toBe(400)
+      expect(
+        (await register(api, { terms: { version: "2026-12-07", accepted: true, accepted_at: "2020-01-01" } })).status
+      ).toBe(400)
     })
 
     it("rejects an unknown intent", async () => {
