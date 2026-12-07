@@ -91,9 +91,14 @@ Store these repository secrets (Settings → Secrets and variables → Actions):
 Until all seven exist the job **skips with a notice** instead of failing.
 
 The CI build number is derived from the workflow run
-(`100 + run_number * 10 + run_attempt`), so uploads never collide with a
-previous build. The manual script above and CI can both be used; the build
-numbers stay independent and increasing.
+(`100 + run_number * 10 + run_attempt`), so CI uploads never collide with each
+other.
+
+⚠️ **A manual upload after CI must pass a higher `BUILD_NUMBER`.** The project
+file holds a low build number (e.g. `4`), while CI builds start above `100`.
+App Store Connect rejects a build number that is not higher than the last one
+for the same version, so check the latest build in TestFlight and run e.g.
+`BUILD_NUMBER=<latest + 1> ./scripts/release-testflight.sh`.
 
 The distribution certificate and App Store provisioning profile expire yearly.
 When the profile expires, refresh `PARTNER_IOS_PROVISIONING_PROFILE_BASE64`.
@@ -109,7 +114,9 @@ When the profile expires, refresh `PARTNER_IOS_PROVISIONING_PROFILE_BASE64`.
 
 - App icon (1024×1024, no alpha) generated from the Android “Luna” asset.
 - Camera / microphone / photo-library usage descriptions.
-- Privacy manifest declaring `UserDefaults` (`CA92.1`).
+- Privacy manifest declaring `UserDefaults` (`CA92.1`) and the data the app
+  sends (email, phone, photos/videos, user ID, push token; linked, not tracking).
+  Keep the App Store Connect privacy answers in step with it.
 - `ITSAppUsesNonExemptEncryption = false` (standard HTTPS only).
 - Push entitlement resolved per configuration: `development` for Debug,
   `production` for Release.
@@ -119,5 +126,10 @@ When the profile expires, refresh `PARTNER_IOS_PROVISIONING_PROFILE_BASE64`.
 
 - Debug builds use the `development` APNs environment; Release uses
   `production`.
+- **Push reaches iPhones only if the backend has APNs configured**:
+  `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` PEM) and
+  `APNS_BUNDLE_ID=com.jyt.partner`. Leave `APNS_ENV` unset for TestFlight/App
+  Store builds (production); set `APNS_ENV=sandbox` only for Debug builds.
+  Without these the backend logs `APNs not configured … skipping iOS push`.
 - `NSAllowsLocalNetworking` is enabled only so Debug can reach localhost over
   HTTP. Production traffic uses HTTPS.
