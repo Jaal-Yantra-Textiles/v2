@@ -1,16 +1,6 @@
 // @ts-nocheck - Ignore all TypeScript errors in this file
 import { Mastra } from "@mastra/core/mastra";
 import { PostgresStore } from "@mastra/pg";
-import { seoWorkflow } from "./workflows/seo";
-import designValidationWorkflow from './workflows/designValidator';
-import productDescriptionWorkflow from './workflows/productDescription';
-import { imageExtractionWorkflow } from './workflows/imageExtraction';
-import { visualFlowCodegenWorkflow } from "./workflows/visualFlowCodegen";
-import { multiStepApiRequestWorkflow } from "./workflows/multiStepApiRequest";
-import { aiChatWorkflow } from "./workflows/aiChat";
-import { imageGenerationWorkflow } from "./workflows/imagegen";
-import { textileProductExtractionWorkflow } from "./workflows/textileProductExtraction"
-import { extractionEvalWorkflow } from "./workflows/extractionEval";
 import { sharedStorage } from "./memory";
 import {
     seoAgent,
@@ -40,28 +30,21 @@ export const mastra = new Mastra({
         "general-chat-agent": generalChatAgent,
         "textile-extraction-agent": textileExtractionAgent,
     },
-    workflows: {
-        seoWorkflow,
-        designValidationWorkflow,
-        productDescriptionWorkflow,
-        imageExtractionWorkflow,
-        aiChatWorkflow,
-        visualFlowCodegenWorkflow,
-        multiStepApiRequestWorkflow,
-        imageGenerationWorkflow,
-        textileProductExtractionWorkflow,
-        extractionEvalWorkflow,
-    },
+    // No `workflows` any more: all ten moved to Medusa workflows under
+    // src/workflows/ai (#2781, PR 1/4). Agents, memory and storage follow.
     ...(sharedStorage
         ? { storage: sharedStorage }
         : (mastraConnectionString
             ? { storage: new PostgresStore({ id: "mastra-storage", connectionString: mastraConnectionString, ...(mastraPoolMax ? { max: mastraPoolMax } : {}) }) }
             : {})),
-    observability: {
-        default: {
-            enabled: true,
-        },
-    },
+    // No `observability` here. Mastra 1.x only accepts an `Observability`
+    // instance; the old `{ default: { enabled: true } }` object was rejected
+    // at every boot ("Observability configuration error"), so tracing was
+    // already off. To turn it on, pass
+    //   new Observability({ configs: { default: { serviceName: "jyt",
+    //     exporters: [new DefaultExporter()] } } })
+    // from @mastra/observability — DefaultExporter writes every AI span into
+    // Postgres, so weigh the load on the box first.
 })
 
 export const mastraStorageInit: Promise<boolean> = (async () => {

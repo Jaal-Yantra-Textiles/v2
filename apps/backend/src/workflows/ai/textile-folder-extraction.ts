@@ -27,7 +27,7 @@ import { notifyOnFailureStep, sendNotificationsStep } from "@medusajs/medusa/cor
 import { MEDIA_MODULE } from "../../modules/media";
 import MediaService from "../../modules/media/service";
 import {
-  runTextileMastraExtraction,
+  runTextileExtraction,
   persistTextileExtractionResult,
   TextileProductExtractionOutput,
 } from "./textile-product-extraction";
@@ -363,7 +363,7 @@ const processFolderMediaSequentiallyStep = createStep(
       const isLast = i === input.media.length - 1;
 
       try {
-        const extraction: TextileProductExtractionOutput = await runTextileMastraExtraction({
+        const extraction: TextileProductExtractionOutput = await runTextileExtraction({
           image_url: item.image_url,
           hints: input.hints,
           gender: input.gender,

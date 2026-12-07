@@ -343,6 +343,22 @@ export const describeLine = (
         badgeColor: "green",
         billedFor: "Production run",
       }
+    case "store_sale":
+      return {
+        title: item.design_name || "Store sale",
+        subtitle: item.order_id ?? null,
+        badge: "Store sale",
+        badgeColor: "green",
+        billedFor: "Your share of a sale on your store",
+      }
+    case "dropship":
+      return {
+        title: item.design_name || "Drop-ship order",
+        subtitle: item.order_id ?? null,
+        badge: "Drop-ship",
+        badgeColor: "orange",
+        billedFor: "Order shipped to the buyer",
+      }
     case "inventory_order":
       return {
         title: item.inventory_order_name || "Inventory order",
@@ -389,6 +405,8 @@ export const summariseItems = (items: any[]): string => {
     task: ["task", "tasks"],
     run: ["run", "runs"],
     inventory_order: ["goods line", "goods lines"],
+    dropship: ["drop-ship order", "drop-ship orders"],
+    store_sale: ["store sale", "store sales"],
   }
 
   const counts = new Map<string, number>()

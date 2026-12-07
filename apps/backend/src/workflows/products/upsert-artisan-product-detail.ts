@@ -6,6 +6,7 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { ARTISAN_PRODUCT_DETAIL_MODULE } from "../../modules/artisan-product-detail"
+import productArtisanDetailLink from "../../links/product-artisan-detail"
 
 export type ArtisanProductDetailInput = {
   made_to_order?: boolean
@@ -13,6 +14,7 @@ export type ArtisanProductDetailInput = {
   lead_time_label?: string | null
   min_order_quantity?: number | null
   maker_story?: string | null
+  production_photos?: string[] | null
 }
 
 export type UpsertArtisanProductDetailInput = {
@@ -30,6 +32,35 @@ type UpsertCompensation = {
   id: string
   product_id?: string
   prev?: ArtisanProductDetailInput
+}
+
+/**
+ * Make the product's one artisan-detail link point at `detailId`. Exported for
+ * the unit test: the second-save case is the one that broke.
+ */
+export async function ensureProductDetailLink(
+  link: any,
+  query: any,
+  productId: string,
+  detailId: string
+): Promise<void> {
+  const { data } = await query.graph({
+    entity: productArtisanDetailLink.entryPoint,
+    fields: ["product_id", "artisan_product_detail_id"],
+    filters: { product_id: productId },
+  })
+  const existing: any[] = data || []
+  if (existing.some((l) => l?.artisan_product_detail_id === detailId)) return
+  for (const stale of existing) {
+    await link.dismiss({
+      [Modules.PRODUCT]: { product_id: productId },
+      [ARTISAN_PRODUCT_DETAIL_MODULE]: { artisan_product_detail_id: stale.artisan_product_detail_id },
+    })
+  }
+  await link.create({
+    [Modules.PRODUCT]: { product_id: productId },
+    [ARTISAN_PRODUCT_DETAIL_MODULE]: { artisan_product_detail_id: detailId },
+  })
 }
 
 const upsertArtisanProductDetailStep = createStep(
@@ -57,6 +88,7 @@ const upsertArtisanProductDetailStep = createStep(
           lead_time_label: existing.lead_time_label,
           min_order_quantity: existing.min_order_quantity,
           maker_story: existing.maker_story,
+          production_photos: existing.production_photos ?? null,
         },
       }
     } else {
@@ -71,19 +103,22 @@ const upsertArtisanProductDetailStep = createStep(
       }
     }
 
-    // Ensure the product ↔ detail link on BOTH paths (idempotent). Previously
-    // the link was created only on the first-create branch, so a row whose link
-    // never persisted (e.g. link-migration lag when the row was first written)
-    // stayed unlinked forever — readable by the module via its `product_id`
-    // column, but invisible to `query.graph`, so the storefront preview/PDP
-    // silently dropped the maker story (#859). Re-creating an existing link is a
-    // no-op, so this safely self-heals such rows on the next save.
-    await link.create({
-      [Modules.PRODUCT]: { product_id: input.product_id },
-      [ARTISAN_PRODUCT_DETAIL_MODULE]: {
-        artisan_product_detail_id: detail.id,
-      },
-    })
+    // Ensure the product ↔ detail link on BOTH paths, so a row whose link never
+    // persisted (link-migration lag on first write) heals on the next save and
+    // the storefront sees the maker story again (#859).
+    //
+    // 🔴 `link.create` is NOT idempotent here: the link is one-to-one, and
+    // Medusa refuses ANY second link for a product — even the identical pair —
+    // with "Cannot create multiple links between 'product' and
+    // 'artisanProductDetail'". That broke every save after the first (#2732).
+    // So: read the product's link first; keep it if it already points at this
+    // row, replace it if it points at a stale one, create it if absent.
+    await ensureProductDetailLink(
+      link,
+      container.resolve(ContainerRegistrationKeys.QUERY),
+      input.product_id,
+      detail.id
+    )
 
     return new StepResponse(detail, compensation)
   },

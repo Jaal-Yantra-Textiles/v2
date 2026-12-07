@@ -170,6 +170,49 @@ const OrderBalanceWidget = ({ data }: DetailWidgetProps<AdminOrder>) => {
     },
   })
 
+  /**
+   * #149 — the buyer keeps what was made and the rest is cancelled. Preview
+   * first (the backend says what is stopped and what the order still shows),
+   * then a confirm prompt, then the real call. Nothing is sent to the buyer.
+   */
+  const [cancelReason, setCancelReason] = useState("")
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const cancelRemaining = useMutation({
+    mutationFn: async (mode: "preview" | "confirm") =>
+      (await sdk.client.fetch(`/admin/orders/${orderId}/cancel-remaining`, {
+        method: "POST",
+        body: {
+          reason: cancelReason.trim(),
+          ...(mode === "preview" ? { preview: true } : { confirm: true }),
+        },
+      })) as { message: string; warnings: string[]; balance_stopped: number; currency_code: string | null },
+    onError: (e: any) => {
+      toast.error("Could not cancel the remaining work", { description: e?.message ?? String(e) })
+    },
+  })
+  const stopRemaining = async () => {
+    const plan = await cancelRemaining.mutateAsync("preview").catch(() => null)
+    if (!plan) return
+    const ok = await prompt({
+      title: "Cancel the remaining work?",
+      description: [
+        `The buyer will not be asked for the remaining ${money(plan.balance_stopped, plan.currency_code)}. What they paid stays paid.`,
+        ...plan.warnings,
+      ].join(" "),
+      confirmText: "Stop the balance",
+      cancelText: "Keep it",
+    })
+    if (!ok) return
+    const done = await cancelRemaining.mutateAsync("confirm").catch(() => null)
+    if (!done) return
+    queryClient.invalidateQueries({ queryKey: ["order-balance", orderId] })
+    setCancelOpen(false)
+    setCancelReason("")
+    toast.success("Remaining work cancelled", {
+      description: done.warnings.length ? done.warnings.join(" ") : done.message,
+    })
+  }
+
   // No schedule → an ordinary order. Render nothing at all.
   if (isLoading || !balance?.has_schedule) {
     return null
@@ -345,7 +388,7 @@ const OrderBalanceWidget = ({ data }: DetailWidgetProps<AdminOrder>) => {
           </div>
         )}
 
-        {!isPaid && (
+        {!isPaid && balance.balance_status !== "waived" && (
           <Button
             size="small"
             variant="secondary"
@@ -368,6 +411,44 @@ const OrderBalanceWidget = ({ data }: DetailWidgetProps<AdminOrder>) => {
                 : "Nothing raises this balance automatically. Use this when it is time to ask for it."}
           </Text>
         )}
+
+        {balance.deposit_status === "paid" &&
+          (balance.balance_status === "not_due" || balance.balance_status === "failed") &&
+          (cancelOpen ? (
+            <div className="flex flex-col gap-y-2">
+              <Textarea
+                rows={2}
+                placeholder="Why — ideally the buyer's words"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+              />
+              <div className="flex gap-x-2">
+                <Button
+                  size="small"
+                  variant="transparent"
+                  className="flex-1"
+                  disabled={cancelRemaining.isPending}
+                  onClick={() => setCancelOpen(false)}
+                >
+                  Back
+                </Button>
+                <Button
+                  size="small"
+                  variant="danger"
+                  className="flex-1"
+                  disabled={!cancelReason.trim() || cancelRemaining.isPending}
+                  isLoading={cancelRemaining.isPending}
+                  onClick={stopRemaining}
+                >
+                  Stop the balance
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button size="small" variant="transparent" onClick={() => setCancelOpen(true)}>
+              Cancel remaining work
+            </Button>
+          ))}
       </div>
     </Container>
   )

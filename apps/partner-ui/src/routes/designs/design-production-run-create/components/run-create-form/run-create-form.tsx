@@ -3,26 +3,22 @@ import { z } from "@medusajs/framework/zod"
 import { Button, Heading, Input, Select, Text, toast } from "@medusajs/ui"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
 
 import { Form } from "../../../../../components/common/form"
 import { RouteFocusModal, useRouteModal } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useCreatePartnerProductionRun } from "../../../../../hooks/api/partner-production-runs"
 
-const RunCreateSchema = z
-  .object({
-    quantity: z.coerce.number().int().positive().optional(),
-    run_type: z.enum(["production", "sample"]).optional(),
-    execution_mode: z.enum(["in_house", "outsourced"]),
-    sub_partner_id: z.string().optional(),
-  })
-  .refine(
-    (b) => b.execution_mode !== "outsourced" || !!b.sub_partner_id,
-    {
-      message: "A sub-partner is required when outsourcing.",
-      path: ["sub_partner_id"],
-    }
-  )
+/**
+ * A production run the partner makes THEMSELVES. #2753 (founder 2026-12-05):
+ * the "outsourced" choice is retired — another maker makes a design through
+ * maker estimates (ask makers → accept → deposit), which the form points to.
+ */
+const RunCreateSchema = z.object({
+  quantity: z.coerce.number().int().positive().optional(),
+  run_type: z.enum(["production", "sample"]).optional(),
+})
 type RunCreateSchema = z.infer<typeof RunCreateSchema>
 
 type Props = { designId: string }
@@ -34,13 +30,10 @@ export const RunCreateForm = ({ designId }: Props) => {
     defaultValues: {
       quantity: 1,
       run_type: "production",
-      execution_mode: "in_house",
-      sub_partner_id: "",
     },
     resolver: zodResolver(RunCreateSchema),
   })
 
-  const executionMode = form.watch("execution_mode")
   const { mutateAsync, isPending } = useCreatePartnerProductionRun(designId)
 
   const handleSubmit = form.handleSubmit(async (data) => {
@@ -48,11 +41,7 @@ export const RunCreateForm = ({ designId }: Props) => {
       {
         quantity: data.quantity,
         run_type: data.run_type,
-        execution_mode: data.execution_mode,
-        sub_partner_id:
-          data.execution_mode === "outsourced"
-            ? data.sub_partner_id
-            : undefined,
+        execution_mode: "in_house",
       },
       {
         onSuccess: () => {
@@ -126,48 +115,16 @@ export const RunCreateForm = ({ designId }: Props) => {
               />
             </div>
 
-            <Form.Field
-              control={form.control}
-              name="execution_mode"
-              render={({ field }) => (
-                <Form.Item>
-                  <Form.Label>{t("partner.designs.runCreate.howMade")}</Form.Label>
-                  <Form.Control>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <Select.Trigger>
-                        <Select.Value placeholder={t("general.select")} />
-                      </Select.Trigger>
-                      <Select.Content>
-                        <Select.Item value="in_house">
-                          {t("partner.designs.runCreate.inHouse")}
-                        </Select.Item>
-                        <Select.Item value="outsourced">
-                          {t("partner.designs.runCreate.outsourced")}
-                        </Select.Item>
-                      </Select.Content>
-                    </Select>
-                  </Form.Control>
-                  <Form.Hint>{t("partner.designs.runCreate.executionHint")}</Form.Hint>
-                </Form.Item>
-              )}
-            />
-
-            {executionMode === "outsourced" && (
-              <Form.Field
-                control={form.control}
-                name="sub_partner_id"
-                render={({ field }) => (
-                  <Form.Item>
-                    <Form.Label>{t("partner.designs.runCreate.subPartnerId")}</Form.Label>
-                    <Form.Control>
-                      <Input {...field} placeholder={t("partner.designs.runCreate.subPartnerPlaceholder")} />
-                    </Form.Control>
-                    <Form.Hint>{t("partner.designs.runCreate.subPartnerHint")}</Form.Hint>
-                    <Form.ErrorMessage />
-                  </Form.Item>
-                )}
-              />
-            )}
+            <div className="bg-ui-bg-subtle flex flex-col gap-y-1 rounded-lg px-4 py-3">
+              <Text size="small" weight="plus">Want another maker to make it?</Text>
+              <Text size="small" className="text-ui-fg-subtle">
+                Ask makers for estimates instead. You pay a deposit through JYT once you accept one, and the maker gets
+                the job at their price.
+              </Text>
+              <Link to={`/designs/${designId}/estimate-request`} className="text-ui-fg-interactive txt-compact-small-plus">
+                Ask makers
+              </Link>
+            </div>
           </div>
         </RouteFocusModal.Body>
         <RouteFocusModal.Footer>

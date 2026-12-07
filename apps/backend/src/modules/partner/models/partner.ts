@@ -84,6 +84,19 @@ const Partner = model.define("partner", {
     // metadata — it silently changes who owns the work.
     auto_accept_production_runs: model.boolean().default(false),
 
+    // #2753 — "Take work from other partners": whether producers can find this
+    // partner as a maker and send them estimate requests. NULL = never decided,
+    // which reads as ON once they have a rate on their card (founder
+    // 2026-12-04); FALSE = explicitly off. Use `acceptsPartnerWork()`, never
+    // read the column raw. Typed column, not metadata — it decides who gets
+    // other partners' work.
+    accepts_partner_work: model.boolean().nullable(),
+    // Drop-ship maker directory: whether SELLERS can find this partner as a
+    // maker who ships their stock straight to buyers. Listed by default
+    // (founder 2026-12-07); FALSE = the maker hid themselves. Typed column,
+    // not metadata — it decides who other partners can see.
+    dropship_listed: model.boolean().default(true),
+
     // Relationships
     admins: model.hasMany(() => PartnerAdmin),
 

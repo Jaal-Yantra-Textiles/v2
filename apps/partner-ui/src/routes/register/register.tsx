@@ -1,16 +1,26 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Alert, Button, Heading, Hint, Input, Text, toast } from "@medusajs/ui"
+import { Alert, Button, Checkbox, Hint, Input, Label, Textarea, toast } from "@medusajs/ui"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
-import { Link } from "react-router-dom"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import { z as z } from "@medusajs/framework/zod"
 
 import { Form } from "../../components/common/form"
 import AvatarBox from "../../components/common/logo-box/avatar-box"
+import { AuthShell } from "../../components/layout/auth-shell"
 import { useRegisterPartner } from "../../hooks/api"
 import { isFetchError } from "../../lib/is-fetch-error"
 import { resendPartnerVerification } from "../../lib/partner-verification"
+import {
+  SignupIntentPanel,
+  parseSignupIntent,
+  type SignupIntent,
+} from "./signup-intent-panel"
+import {
+  SELLER_TERMS_URL,
+  SELLER_TERMS_VERSION,
+  SellerTermsSummary,
+} from "./seller-terms-summary"
 
 const RegisterSchema = z.object({
   company_name: z.string().min(1, "Company name is required"),
@@ -19,17 +29,27 @@ const RegisterSchema = z.object({
   last_name: z.string().min(1, "Last name is required"),
   email: z.string().email("Invalid email address"),
   password: z.string().min(8, "Password must be at least 8 characters"),
+  about: z.string().max(1000).optional(),
+  contact_phone: z.string().max(32).optional(),
 })
 
 type RegisterValues = z.infer<typeof RegisterSchema>
 
 export const Register = () => {
   const [success, setSuccess] = useState(false)
+  // Two steps on one card: 1) who you are, 2) our terms, then create.
+  const [step, setStep] = useState<1 | 2>(1)
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [pendingVerification, setPendingVerification] = useState<
     { email: string; password: string } | null
   >(null)
   const [resendPending, setResendPending] = useState(false)
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  // Set when the visitor came from jaalyantra.com (?for=producer|maker).
+  const [intent, setIntent] = useState<SignupIntent | null>(() =>
+    parseSignupIntent(searchParams.get("for"))
+  )
 
   const form = useForm<RegisterValues>({
     resolver: zodResolver(RegisterSchema),
@@ -40,13 +60,41 @@ export const Register = () => {
       last_name: "",
       email: "",
       password: "",
+      about: "",
+      contact_phone: "",
     },
   })
 
   const { mutateAsync, isPending } = useRegisterPartner()
 
-  const handleSubmit = form.handleSubmit(async (values) => {
-    await mutateAsync(values, {
+  // Step 1 → 2 only when the details are valid; the terms are step 2.
+  // Checked with the schema directly: the form resolver throws a raw ZodError
+  // on a failed field instead of reporting it, which showed nothing at all.
+  const goToTerms = () => {
+    form.clearErrors()
+    const parsed = RegisterSchema.safeParse(form.getValues())
+    if (parsed.success) {
+      setStep(2)
+      return
+    }
+    for (const issue of parsed.error.issues) {
+      const name = issue.path[0] as keyof RegisterValues | undefined
+      if (name) form.setError(name, { type: "manual", message: issue.message })
+    }
+  }
+
+  const handleSubmit = form.handleSubmit(async (formValues) => {
+    if (!acceptedTerms) return
+    const { about, contact_phone, ...values } = formValues
+    const signup = intent
+      ? {
+          intent,
+          about: about?.trim() || undefined,
+          contact_phone: contact_phone?.trim() || undefined,
+          source: searchParams.get("src")?.slice(0, 200) || undefined,
+        }
+      : undefined
+    await mutateAsync({ ...values, signup, terms: { version: SELLER_TERMS_VERSION, accepted: true } }, {
       onSuccess: (data) => {
         setSuccess(true)
 
@@ -110,44 +158,37 @@ export const Register = () => {
   // panel instead of the form.
   if (pendingVerification) {
     return (
-      <div className="bg-ui-bg-subtle relative flex min-h-dvh w-dvw items-center justify-center p-4">
-        <div className="flex w-full max-w-[360px] flex-col items-center">
-          <AvatarBox checked />
-          <div className="w-full text-center">
-            <Heading>Check your email</Heading>
-            <Text size="small" className="text-ui-fg-subtle mt-2 block">
-              We sent a verification link to{" "}
-              <span className="text-ui-fg-base font-medium">
-                {pendingVerification.email}
-              </span>
-              . Click it to activate your partner account, then sign in.
-            </Text>
-
-            <Alert className="bg-ui-bg-base mt-6 text-left" variant="info">
-              Didn't get it? Check spam, or resend the link below. The link
-              expires after a short while.
-            </Alert>
-
-            <div className="mt-6 flex flex-col gap-y-3">
-              <Button
-                variant="secondary"
-                className="w-full"
-                onClick={handleResend}
-                isLoading={resendPending}
-              >
-                Resend verification email
-              </Button>
-              <Button
-                variant="primary"
-                className="w-full"
-                onClick={() => navigate("/login", { replace: true })}
-              >
-                Go to sign in
-              </Button>
-            </div>
-          </div>
+      <AuthShell
+        logo={<AvatarBox checked />}
+        title="Check your email"
+        subtitle={
+          <>
+            We sent a verification link to{" "}
+            <span className="text-ui-fg-base font-medium">{pendingVerification.email}</span>. Click it to activate your
+            partner account, then sign in.
+          </>
+        }
+        footer={
+          <>
+            Already verified?{" "}
+            <Link to="/login" className="text-ui-fg-interactive hover:text-ui-fg-interactive-hover font-medium outline-none">
+              Log in
+            </Link>
+          </>
+        }
+      >
+        <Alert className="bg-ui-bg-base text-left" variant="info">
+          Didn't get it? Check spam, or resend the link below. The link expires after a short while.
+        </Alert>
+        <div className="mt-6 flex flex-col gap-y-3">
+          <Button variant="secondary" className="w-full" onClick={handleResend} isLoading={resendPending}>
+            Resend verification email
+          </Button>
+          <Button variant="primary" className="w-full" onClick={() => navigate("/login", { replace: true })}>
+            Go to sign in
+          </Button>
         </div>
-      </div>
+      </AuthShell>
     )
   }
 
@@ -158,24 +199,51 @@ export const Register = () => {
     form.formState.errors.first_name?.message ||
     form.formState.errors.last_name?.message ||
     form.formState.errors.email?.message ||
-    form.formState.errors.password?.message
+    form.formState.errors.password?.message ||
+    form.formState.errors.about?.message ||
+    form.formState.errors.contact_phone?.message
 
   return (
-    <div className="bg-ui-bg-subtle relative flex min-h-dvh w-dvw items-center justify-center p-4">
-      <div className="flex w-full max-w-[360px] flex-col items-center">
-        <AvatarBox checked={success} />
-
-        <div className="w-full">
-          <div className="mb-4 flex flex-col items-center">
-            <Heading>Become a partner</Heading>
-            <Text size="small" className="text-ui-fg-subtle text-center">
-              Create your partner account to get started.
-            </Text>
-          </div>
-
+    <AuthShell
+      logo={<AvatarBox checked={success} />}
+      title={
+        intent === "producer"
+          ? "Join as a producer"
+          : intent === "maker"
+            ? "Join as a maker"
+            : "Become a partner"
+      }
+      subtitle="Create your partner account to get started."
+      aside={
+        intent ? <SignupIntentPanel intent={intent} onChange={setIntent} /> : undefined
+      }
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link
+            key="login-link"
+            to="/login"
+            className="text-ui-fg-interactive transition-fg hover:text-ui-fg-interactive-hover font-medium outline-none"
+          >
+            Log in
+          </Link>
+        </>
+      }
+    >
           <Form {...form}>
-            <form onSubmit={handleSubmit} className="flex w-full flex-col gap-y-6">
-              <div className="flex flex-col gap-y-2">
+            <form
+              onSubmit={
+                step === 1
+                  ? (e) => {
+                      e.preventDefault()
+                      goToTerms()
+                    }
+                  : handleSubmit
+              }
+              className="flex w-full flex-col gap-y-6"
+            >
+              <StepMarker step={step} />
+              <div className={step === 1 ? "flex flex-col gap-y-2" : "hidden"}>
                 <Form.Field
                   control={form.control}
                   name="company_name"
@@ -287,6 +355,80 @@ export const Register = () => {
                   )}
                 />
 
+                {intent ? (
+                  <>
+                    <Form.Field
+                      control={form.control}
+                      name="about"
+                      render={({ field }) => (
+                        <Form.Item>
+                          <Form.Control>
+                            <Textarea
+                              {...field}
+                              rows={3}
+                              className="bg-ui-bg-field-component"
+                              placeholder={
+                                intent === "producer"
+                                  ? "What do you design and sell? (optional)"
+                                  : "What do you make? Crafts, techniques, pieces a month (optional)"
+                              }
+                            />
+                          </Form.Control>
+                          <Form.ErrorMessage />
+                        </Form.Item>
+                      )}
+                    />
+
+                    <Form.Field
+                      control={form.control}
+                      name="contact_phone"
+                      render={({ field }) => (
+                        <Form.Item>
+                          <Form.Control>
+                            <Input
+                              {...field}
+                              type="tel"
+                              autoComplete="tel"
+                              className="bg-ui-bg-field-component"
+                              placeholder="Phone or WhatsApp (optional)"
+                            />
+                          </Form.Control>
+                          <Form.ErrorMessage />
+                        </Form.Item>
+                      )}
+                    />
+                  </>
+                ) : null}
+
+              </div>
+
+              <div className={step === 2 ? "flex flex-col gap-y-3" : "hidden"}>
+                <SellerTermsSummary />
+
+                <div className="flex items-start gap-x-2 text-left">
+                  <Checkbox
+                    id="accept_terms"
+                    checked={acceptedTerms}
+                    onCheckedChange={(v) => setAcceptedTerms(v === true)}
+                    data-testid="accept-seller-terms"
+                  />
+                  <Label htmlFor="accept_terms" size="small" className="text-ui-fg-subtle cursor-pointer">
+                    I have read and accept the{" "}
+                    <a
+                      href={SELLER_TERMS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-ui-fg-interactive underline"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      seller and maker terms
+                    </a>
+                    , including the visit to my location for handwoven products.
+                  </Label>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-y-2">
                 {validationError ? (
                   <div className="mt-6 text-center">
                     <Hint className="inline-flex" variant="error">
@@ -316,24 +458,44 @@ export const Register = () => {
                 ) : null}
               </div>
 
-              <Button className="w-full" type="submit" isLoading={isPending}>
-                Create Account
-              </Button>
+              {step === 1 ? (
+                <Button className="w-full" type="submit">
+                  Continue
+                </Button>
+              ) : (
+                <div className="flex flex-col gap-y-2">
+                  <Button
+                    className="w-full"
+                    type="submit"
+                    isLoading={isPending}
+                    disabled={!acceptedTerms}
+                  >
+                    Create Account
+                  </Button>
+                  <Button className="w-full" type="button" variant="transparent" onClick={() => setStep(1)}>
+                    Back to your details
+                  </Button>
+                </div>
+              )}
             </form>
           </Form>
-
-          <div className="flex w-full flex-col items-center">
-            <div className="my-6 h-px w-full border-b border-dotted" />
-            <Link
-              key="login-link"
-              to="/login"
-              className="txt-small text-ui-fg-base transition-fg hover:text-ui-fg-base-hover focus-visible:text-ui-fg-base-hover font-medium outline-none"
-            >
-              Back to login
-            </Link>
-          </div>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   )
 }
+
+/** "Step 1 of 2 · Your details" / "Step 2 of 2 · Our terms". */
+const StepMarker = ({ step }: { step: 1 | 2 }) => (
+  <div className="flex items-center gap-x-2" data-testid="register-step">
+    {[1, 2].map((n) => (
+      <span
+        key={n}
+        className={
+          "h-1 flex-1 rounded-full " + (n <= step ? "bg-ui-fg-interactive" : "bg-ui-border-base")
+        }
+      />
+    ))}
+    <span className="text-ui-fg-subtle txt-compact-xsmall whitespace-nowrap">
+      Step {step} of 2 · {step === 1 ? "Your details" : "Our terms"}
+    </span>
+  </div>
+)

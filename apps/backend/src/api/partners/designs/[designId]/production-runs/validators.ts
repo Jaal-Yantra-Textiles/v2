@@ -2,10 +2,18 @@ import { z } from "@medusajs/framework/zod"
 
 import { OutputLinesSchema } from "../../../../admin/production-runs/output-schema"
 
-// Roadmap #6 Phase 4 — a partner creates a self-approved production
-// run for their OWN design. execution_mode records whether the partner
-// makes it themselves (in_house) or farms it out to a sub-partner
-// (outsourced); sub_partner_id is required for the latter.
+// Roadmap #6 Phase 4 — a partner creates a self-approved production run for
+// their OWN design and makes it THEMSELVES.
+//
+// #2753 (founder 2026-12-05): the `outsourced` mode is RETIRED. It only wrote
+// down a sub-partner — the maker was never told, never given a job, never
+// paid. Getting another partner (or JYT, which makes through its makers) to
+// make a design is the maker-estimate flow: ask makers → accept → deposit →
+// the maker's own run. `outsourced` / `sub_partner_id` are refused with a
+// pointer there, so an old app build gets a reason, not a silent record.
+export const OUTSOURCED_RETIRED_MESSAGE =
+  "Getting another maker to make this design is done through maker estimates: open the design and choose \"Ask makers\". A production run here is for making it yourself."
+
 export const PartnerCreateProductionRunReq = z
   .object({
     quantity: z.number().positive().optional(),
@@ -16,14 +24,9 @@ export const PartnerCreateProductionRunReq = z
     /** #2271 — the expected split per size/colour. See output-schema.ts. */
     planned_output: OutputLinesSchema.nullish(),
   })
-  .refine(
-    (b) => b.execution_mode !== "outsourced" || !!b.sub_partner_id,
-    { message: "sub_partner_id is required when execution_mode is outsourced." }
-  )
-  .refine(
-    (b) => b.execution_mode === "outsourced" || !b.sub_partner_id,
-    { message: "sub_partner_id is only valid when execution_mode is outsourced." }
-  )
+  .refine((b) => b.execution_mode !== "outsourced" && !b.sub_partner_id, {
+    message: OUTSOURCED_RETIRED_MESSAGE,
+  })
 
 export type PartnerCreateProductionRunReq = z.infer<
   typeof PartnerCreateProductionRunReq

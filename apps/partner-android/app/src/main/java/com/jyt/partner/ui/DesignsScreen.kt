@@ -17,11 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -117,7 +115,7 @@ fun DesignsScreen(onOpenDesign: (String) -> Unit) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        JytTextField(
             value = search,
             onValueChange = { search = it },
             placeholder = { Text("Search designs…") },
@@ -186,9 +184,8 @@ fun DesignsScreen(onOpenDesign: (String) -> Unit) {
 
 @Composable
 private fun DesignRow(design: PartnerDesignRow, onClick: () -> Unit) {
-    Card(
+    JytCard(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp),

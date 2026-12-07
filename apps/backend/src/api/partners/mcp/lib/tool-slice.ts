@@ -143,6 +143,9 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // questions, answer them, and attach the photograph that proves the answer.
   ["/partners/inquiries", "designs"],
   ["/partners/capabilities", "designs"],
+  // #2753 — a producer finding someone to make their design, and the maker's
+  // own rate card: both are about who can make a design, at what price.
+  ["/partners/makers", "designs"],
 
   // ---- production: run lifecycle + run-level cost & consumption + run tasks ----
   // /partners/tasks and /partners/assigned-tasks are the per-task view onto a
@@ -294,6 +297,10 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "capability", "capabilities", "sample", "samples", "photo", "photos",
     "photograph", "photographs", "picture", "pictures", "portfolio",
     "what we can make", "what i can make",
+    // #2753 — finding a maker and keeping a rate card.
+    "maker", "makers", "find a maker", "who can make", "rate", "rates",
+    "rate card", "my rates", "price list", "what i charge", "estimate",
+    "take work",
   ],
   production: [
     "production", "production run", "production runs", "run", "runs",

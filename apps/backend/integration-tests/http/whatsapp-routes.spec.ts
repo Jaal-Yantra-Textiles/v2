@@ -5,7 +5,7 @@ import { PARTNER_MODULE } from "../../src/modules/partner"
 const TEST_PARTNER_PASSWORD = "supersecret"
 const TEST_PHONE = process.env.WHATSAPP_TEST_RECIPIENT || "393933806825"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()

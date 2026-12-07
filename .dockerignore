@@ -51,3 +51,12 @@ apps/backend/specs
 apps/backend/.medusa
 apps/backend/workflow-schemas.json
 apps/backend/tsconfig.resolved.json
+
+# The image is the backend alone (2026-12-06). Every other app stays out of the
+# build context: smaller upload, and an edit to them cannot bust a layer.
+# apps/backend/Dockerfile is the only Dockerfile built from this context.
+apps/*
+!apps/backend
+deploy
+e2e
+docs

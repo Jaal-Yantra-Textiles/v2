@@ -76,6 +76,19 @@ export type NodeItem = {
   props: GraphProp[]
   /** How to detach this member, or null where the model forbids it. */
   remove: NodeItemRemoval | null
+  /**
+   * How to EDIT this member in place, where the drawer has a form for it.
+   * Optional: only rows whose kind has an edit form set it (work notes, today).
+   * `path` is the record's existing update route, server-built like `remove`.
+   */
+  edit?: NodeItemEdit | null
+}
+
+export type NodeItemEdit = {
+  /** Which drawer form edits it. */
+  kind: "work_note"
+  /** The record's existing update route. */
+  path: string
 }
 
 /**

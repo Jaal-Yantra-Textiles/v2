@@ -1,10 +1,37 @@
-import { Badge, Button, Container, Heading, Table, Text, Tooltip } from "@medusajs/ui"
-import { Link, useNavigate } from "react-router-dom"
+import { useMemo } from "react"
+import { Badge, Button, Container, Heading, Input, Table, Text, Tooltip } from "@medusajs/ui"
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 
 import {
   usePartnersOwed,
   type PartnerOwedRow,
 } from "../../../hooks/api/payment-submissions"
+import { usePartners } from "../../../hooks/api/partners-admin"
+/** URL params owned by this tab (the Submissions tab owns `partner_id`). */
+const SEARCH_PARAM = "who_q"
+const KIND_PARAM = "who_kind"
+
+const KINDS = [
+  { value: "all", label: "All owed" },
+  { value: "unbilled", label: "Not billed yet" },
+  { value: "billed", label: "Billed, not paid" },
+  { value: "check", label: "Needs a check" },
+] as const
+
+const matchesKind = (row: PartnerOwedRow, kind: string) => {
+  if (kind === "unbilled")
+    return row.unbilled_work + row.unbilled_goods + (row.unbilled_dropship ?? 0) + (row.unbilled_store_sales ?? 0) > 0
+  if (kind === "billed") return row.billed_unpaid > 0
+  if (kind === "check")
+    return (
+      row.check_first_count > 0 ||
+      row.needs_price_count > 0 ||
+      row.goods_possibly_prepaid_count > 0 ||
+      row.recorded_against_open > 0 ||
+      row.mixed_currency
+    )
+  return true
+}
 
 const inr = (n: number) =>
   `₹${Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
@@ -76,11 +103,99 @@ const Flags = ({ row }: { row: PartnerOwedRow }) => (
  */
 export const WhoToPayTab = () => {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { partners_owed, total_owed, settled_count, failed, isPending, isError, error } =
     usePartnersOwed()
 
+  const { search: locationSearch } = useLocation()
+  /** One partner's orders, bills and payments open as a route modal (@partner);
+   *  the query string rides along so closing it lands back on this view. */
+  const openPartner = (id: string) =>
+    navigate(`/payment-submissions/partner/${encodeURIComponent(id)}${locationSearch}`)
+  const search = searchParams.get(SEARCH_PARAM) || ""
+  const kind = searchParams.get(KIND_PARAM) || "all"
+
+  /** Read-modify-write: never drop params owned by other tabs (`tab`, list filters). */
+  const writeParam = (key: string, value: string | null) => {
+    const params = new URLSearchParams(searchParams)
+    if (value) params.set(key, value)
+    else params.delete(key)
+    setSearchParams(params, { replace: true })
+  }
+
+  /**
+   * Any partner by name, not just the owed ones — "show me X's payments" must
+   * work for a partner we owe nothing too. Server-side search: there are far
+   * more partners than the list route's 200-row page (a fixed list came back
+   * empty when it asked for more).
+   */
+  const term = search.trim()
+  const { partners: matchedPartners } = usePartners(
+    { q: term, limit: 8, fields: ["id", "name"] } as any,
+    { enabled: term.length >= 2 }
+  ) as any
+
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return partners_owed.filter(
+      (r) =>
+        matchesKind(r, kind) &&
+        (!q || (r.partner_name || r.partner_id).toLowerCase().includes(q))
+    )
+  }, [partners_owed, search, kind])
+  const shownTotal = rows.reduce((t, r) => t + (r.total_owed || 0), 0)
+
   return (
     <div className="flex flex-col gap-y-4 px-6 pb-6">
+      <Container className="flex flex-wrap items-center gap-3 px-6 py-3">
+        <div className="w-72">
+          <Input
+            size="small"
+            type="search"
+            placeholder="Search any partner by name"
+            value={search}
+            onChange={(e) => writeParam(SEARCH_PARAM, e.target.value || null)}
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          {KINDS.map((k) => (
+            <button
+              key={k.value}
+              type="button"
+              onClick={() => writeParam(KIND_PARAM, k.value === "all" ? null : k.value)}
+              className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
+                kind === k.value
+                  ? "border-ui-border-strong bg-ui-bg-subtle text-ui-fg-base"
+                  : "border-transparent bg-ui-bg-base text-ui-fg-subtle hover:text-ui-fg-base"
+              }`}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
+        {term.length >= 2 && (
+          <div className="flex w-full flex-wrap items-center gap-2" data-testid="who-to-pay-partner-matches">
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              Open orders &amp; payments for:
+            </Text>
+            {((matchedPartners || []) as any[]).length === 0 ? (
+              <Text size="xsmall" className="text-ui-fg-muted">no partner matches</Text>
+            ) : (
+              ((matchedPartners || []) as any[]).map((p) => (
+                <Button
+                  key={p.id}
+                  size="small"
+                  variant="secondary"
+                  onClick={() => openPartner(p.id)}
+                >
+                  {p.name || p.id}
+                </Button>
+              ))
+            )}
+          </div>
+        )}
+      </Container>
+
       <Container className="divide-y p-0">
         <div className="flex items-center justify-between px-6 py-4">
           <div>
@@ -93,9 +208,11 @@ export const WhoToPayTab = () => {
           {!isPending && !isError && (
             <div className="text-right">
               <Text size="small" className="text-ui-fg-subtle">
-                Owed in total
+                {rows.length === partners_owed.length ? "Owed in total" : `Owed to these ${rows.length}`}
               </Text>
-              <Text weight="plus">{inr(total_owed)}</Text>
+              <Text weight="plus">
+                {inr(rows.length === partners_owed.length ? total_owed : shownTotal)}
+              </Text>
             </div>
           )}
         </div>
@@ -125,10 +242,12 @@ export const WhoToPayTab = () => {
               </div>
             )}
 
-            {partners_owed.length === 0 ? (
+            {rows.length === 0 ? (
               <div className="px-6 py-8">
                 <Text size="small" className="text-ui-fg-subtle">
-                  Nobody is owed anything right now.
+                  {partners_owed.length === 0
+                    ? "Nobody is owed anything right now."
+                    : "No partner owed matches this search or filter."}
                 </Text>
               </div>
             ) : (
@@ -145,14 +264,22 @@ export const WhoToPayTab = () => {
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
-                  {partners_owed.map((row) => {
-                    const unbilled = row.unbilled_work + row.unbilled_goods
+                  {rows.map((row) => {
+                    const unbilled = row.unbilled_work + row.unbilled_goods + (row.unbilled_dropship ?? 0) + (row.unbilled_store_sales ?? 0)
                     const parts = [
                       row.unbilled_work_count
                         ? `${row.unbilled_work_count} run${row.unbilled_work_count === 1 ? "" : "s"}`
                         : null,
                       row.unbilled_goods_count
                         ? `${row.unbilled_goods_count} goods order${row.unbilled_goods_count === 1 ? "" : "s"}`
+                        : null,
+                      // #2732 — drop-ship orders shipped and not yet paid.
+                      row.unbilled_dropship_count
+                        ? `${row.unbilled_dropship_count} drop-ship order${row.unbilled_dropship_count === 1 ? "" : "s"}`
+                        : null,
+                      // Sellers' shares of their own store sales, past the return window.
+                      row.unbilled_store_sales_count
+                        ? `${row.unbilled_store_sales_count} store sale${row.unbilled_store_sales_count === 1 ? "" : "s"}`
                         : null,
                     ].filter(Boolean)
                     return (
@@ -193,6 +320,15 @@ export const WhoToPayTab = () => {
                           <Flags row={row} />
                         </Table.Cell>
                         <Table.Cell className="text-right">
+                          <div className="flex items-center justify-end gap-2">
+                          <Button
+                            size="small"
+                            variant="transparent"
+                            data-testid="who-to-pay-details"
+                            onClick={() => openPartner(row.partner_id)}
+                          >
+                            Details
+                          </Button>
                           {unbilled > 0 || row.needs_price_count > 0 || row.check_first_count > 0 ? (
                             <Button
                               size="small"
@@ -214,6 +350,7 @@ export const WhoToPayTab = () => {
                               Open ledger
                             </Button>
                           )}
+                          </div>
                         </Table.Cell>
                       </Table.Row>
                     )

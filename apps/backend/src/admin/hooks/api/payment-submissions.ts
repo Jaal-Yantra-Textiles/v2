@@ -389,6 +389,12 @@ export type PartnerOwedRow = {
   unbilled_work_count: number
   unbilled_goods: number
   unbilled_goods_count: number
+  /** #2732 — shipped drop-ship orders not yet on a payout (INR). */
+  unbilled_dropship?: number
+  unbilled_dropship_count?: number
+  /** Sellers' shares of store sales past the return window (INR). */
+  unbilled_store_sales?: number
+  unbilled_store_sales_count?: number
   goods_possibly_prepaid_count: number
   billed_unpaid: number
   unpaid_payout_count: number
@@ -956,3 +962,114 @@ export const useUpdatePaymentSubmissionNotes = (
     },
   })
 }
+
+// ─── Partner payment summary (#2775) ────────────────────────────────────────
+
+export type PaymentState =
+  | "paid"
+  | "part_paid"
+  | "unpaid"
+  | "unbilled"
+  | "awaiting_receipt"
+  | "nothing_owed"
+
+export interface SummaryOrderRow {
+  inventory_order_id: string
+  name: string | null
+  order_status: string | null
+  order_date: string | null
+  currency: string
+  value: number | null
+  received_value: number | null
+  billed: number
+  paid: number
+  credited: number
+  left_on_bills: number
+  unbilled: number
+  billable_up_to: number
+  owed_now: number
+  awaiting_receipt: number
+  recorded_against_order: number
+  payouts: Array<{ payout_id: string; status: string | null; billed: number; paid: number; credited: number }>
+  state: PaymentState
+}
+
+export interface SummaryWorkRow {
+  line_id: string
+  kind: string | null
+  label: string
+  design_id: string | null
+  task_id: string | null
+  run_id: string | null
+  /** null for a finished run no payout bills yet. */
+  payout_id: string | null
+  payout_status: string | null
+  billed: number
+  paid: number
+  credited: number
+  left_on_bills: number
+  unbilled: number
+  owed_now: number
+  state: PaymentState
+}
+
+export interface SummaryPaymentRow {
+  payment_id: string
+  status: string | null
+  amount: number
+  payment_type: string | null
+  payment_date: string | null
+  reference: string | null
+  paid_to: any
+  inventory_order_id: string | null
+  applied: Array<{ payment_submission_id: string; amount: number }>
+  unallocated: number
+  linked_to_payout: boolean
+  settles_payout_id: string | null
+}
+
+export interface PartnerPaymentSummary {
+  partner: { id: string; name: string | null }
+  currency: string | null
+  inventory_orders: SummaryOrderRow[]
+  work: SummaryWorkRow[]
+  payments: SummaryPaymentRow[]
+  totals: {
+    inventory_orders: Record<string, number>
+    work: Record<string, number>
+    left_on_bills: number
+    unbilled: number
+    unbilled_up_to: number
+    owed_now: number
+    awaiting_receipt: number
+    unallocated: number
+    ledger_outstanding: number | null
+  }
+  flags: {
+    check_first_count: number
+    check_first_amount: number
+    needs_price_count: number
+    goods_possibly_prepaid_count: number
+  }
+  /** "Who to pay"'s total for this partner — equals totals.owed_now. */
+  who_to_pay_total: number
+}
+
+/** Paid / unpaid per order + every payment, for one partner. Off until picked. */
+export const usePartnerPaymentSummary = (
+  partnerId: string | null | undefined,
+  options?: Omit<
+    UseQueryOptions<PartnerPaymentSummary, FetchError, PartnerPaymentSummary, QueryKey>,
+    "queryFn" | "queryKey"
+  >
+) =>
+  useQuery({
+    queryFn: async () =>
+      sdk.client.fetch<PartnerPaymentSummary>(
+        `/admin/payments/partners/${partnerId}/summary`,
+        { method: "GET" }
+      ) as Promise<PartnerPaymentSummary>,
+    queryKey: paymentSubmissionQueryKeys.detail(`summary:${partnerId}`),
+    enabled: !!partnerId,
+    ...options,
+  })

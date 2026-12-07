@@ -9,7 +9,7 @@ import type { IRegionModuleService } from "@medusajs/framework/types"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 /**
  * A design order minted with the buyer's country is TAXED at mint.

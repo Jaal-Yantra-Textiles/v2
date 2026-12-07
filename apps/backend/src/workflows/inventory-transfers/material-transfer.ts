@@ -37,6 +37,8 @@ import { MedusaError } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
+import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
+import { syncRunMaterialReservationsSafely } from "../../lib/run-material-reservations"
 import {
   assertReceivableMaterialTransfer,
   materialTransferItemId,
@@ -59,6 +61,13 @@ export type CreateMaterialTransferInput = {
   sourceInventoryOrderId?: string | null
   notes?: string | null
   actingUserId?: string | null
+  /**
+   * Material ON LOAN to this run: it goes to be used by the run, and is
+   * reserved for it once counted in. See `lib/material-loans.ts`.
+   */
+  forProductionRunId?: string | null
+  /** Whatever the run leaves unused comes back here when the run is done. */
+  returnToOrigin?: boolean
 }
 
 export type MaterialTransfer = {
@@ -92,6 +101,32 @@ export async function createMaterialTransfer(
     throw new MedusaError(MedusaError.Types.INVALID_DATA, validation.message)
   }
 
+  if (input.returnToOrigin && !input.forProductionRunId) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "return_to_origin needs for_production_run_id: the leftover is worked out from what that run used."
+    )
+  }
+  if (input.forProductionRunId) {
+    const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
+    const [run] = await runService.listProductionRuns(
+      { id: input.forProductionRunId },
+      { take: 1 }
+    )
+    if (!run) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_FOUND,
+        `Production run ${input.forProductionRunId} not found`
+      )
+    }
+    if (run.status === "completed" || run.status === "cancelled") {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `Run ${run.id} is ${run.status}; it can use no more material, so nothing can be lent to it.`
+      )
+    }
+  }
+
   const service: any = container.resolve(FULLFILLED_ORDERS_MODULE)
 
   const row = await service.createGoodsTransfers({
@@ -108,6 +143,8 @@ export async function createMaterialTransfer(
     status: "in_transit",
     shipped_at: new Date(),
     notes: input.notes ?? null,
+    for_production_run_id: input.forProductionRunId ?? null,
+    return_to_origin: Boolean(input.returnToOrigin),
     metadata: {
       kind: "material",
       source_inventory_order_id: input.sourceInventoryOrderId ?? null,
@@ -222,6 +259,15 @@ export async function receiveMaterialTransfer(
     ...(input.notes ? { notes: mergeReceiptNotes(transfer.notes, input.notes) } : {}),
   })
 
+  // A loan counted in is now on the run's shelf: set it aside for that run.
+  if (plan.move && transfer.for_production_run_id) {
+    await syncRunMaterialReservationsSafely(
+      container,
+      transfer.for_production_run_id,
+      "loan-received"
+    )
+  }
+
   return {
     transfer_id: input.transferId,
     moved: plan.move,
@@ -232,4 +278,70 @@ export async function receiveMaterialTransfer(
     to_location_id: plan.to_location_id,
     shortfall,
   }
+}
+
+export type CancelMaterialTransferInput = {
+  transferId: string
+  reason: string
+  actingUserId?: string | null
+}
+
+/**
+ * PURE: may this material transfer be cancelled?
+ *
+ * Only while nothing has moved. A `draft` (e.g. a loan return nobody packed)
+ * or `in_transit` hop still has its stock counted at the origin, so cancelling
+ * it changes no level. A `delivered` one HAS moved stock; undoing it is a new
+ * transfer the other way, never an edit of the record of what happened.
+ */
+export function cancelRefusal(
+  transfer: { status?: string | null; inventory_item_id?: string | null; production_run_id?: string | null } | null,
+  id: string
+): string | null {
+  if (!transfer) return `Material transfer ${id} not found.`
+  if (transfer.production_run_id || !transfer.inventory_item_id) {
+    return `Transfer ${id} is not a material transfer — cancel a run's output on the run.`
+  }
+  if (transfer.status === "delivered") {
+    return `Transfer ${id} was already counted in and its stock moved. To undo it, send the material back with a new transfer.`
+  }
+  if (transfer.status === "cancelled") {
+    return `Transfer ${id} is already cancelled.`
+  }
+  return null
+}
+
+/**
+ * Cancel a material transfer that has not been counted in. Moves no stock and
+ * messages nobody. Cancelling a drafted loan RETURN is final: it means the
+ * partner keeps the leftover, and the return is not drafted again.
+ */
+export async function cancelMaterialTransfer(
+  container: MedusaContainer,
+  input: CancelMaterialTransferInput
+): Promise<MaterialTransfer> {
+  const service: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+  const [transfer] = await service.listGoodsTransfers({ id: input.transferId }, { take: 1 })
+
+  const refusal = cancelRefusal(transfer ?? null, input.transferId)
+  if (refusal) {
+    throw new MedusaError(
+      transfer ? MedusaError.Types.NOT_ALLOWED : MedusaError.Types.NOT_FOUND,
+      refusal
+    )
+  }
+
+  const reason = input.reason.trim()
+  const updated = await service.updateGoodsTransfers({
+    id: input.transferId,
+    status: "cancelled",
+    notes: transfer.notes ? `${String(transfer.notes).trim()}\nCancelled: ${reason}` : `Cancelled: ${reason}`,
+    metadata: {
+      ...(transfer.metadata || {}),
+      cancelled_at: new Date().toISOString(),
+      cancelled_by: input.actingUserId ?? null,
+      cancel_reason: reason,
+    },
+  })
+  return (Array.isArray(updated) ? updated[0] : updated) as MaterialTransfer
 }

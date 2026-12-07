@@ -138,6 +138,13 @@ const PAGINATION = {
   q: { type: "string", description: "Free-text search filter." },
 } as const
 
+/**
+ * PAGINATION without `q`, for list routes that have no free-text search.
+ * Advertising a `q` the route ignores returns the unfiltered first page as if
+ * it were the search result (#2292).
+ */
+const PAGE_ONLY = { limit: PAGINATION.limit, offset: PAGINATION.offset } as const
+
 // The per-assignment material allocation, as the model sees it. Mirrors
 // `RunMaterialSchema` in the production-run validators — the row IS a contract
 // with its validator (#1348/#1361), so `planned_quantity` carries the same
@@ -460,7 +467,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     description: "List storefronts / stores configured on the platform.",
     method: "GET",
     path: "/admin/stores",
-    queryParams: ["limit", "offset"],
+    queryParams: ["q", "limit", "offset"],
     inputSchema: obj({ ...PAGINATION }),
   },
   {
@@ -720,7 +727,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     method: "GET",
     path: "/admin/payments/payment-providers",
     queryParams: ["limit", "offset"],
-    inputSchema: obj({ ...PAGINATION }),
+    inputSchema: obj({ ...PAGE_ONLY }),
   },
   {
     name: "create_region",
@@ -1047,7 +1054,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "List the fulfillment providers registered in the container — the carriers that can actually move goods. Registered is not the same as reaching a given destination: a provider must also be attached to a service zone that covers the country. Pair with list_shipping_options when asking why a region cannot be shipped to.",
     method: "GET",
     path: "/admin/fulfillment-providers",
-    queryParams: ["limit", "offset", "is_enabled"],
+    queryParams: ["q", "limit", "offset", "is_enabled"],
     inputSchema: obj({
       ...PAGINATION,
       is_enabled: { type: "boolean", description: "Filter to enabled providers only." },
@@ -1126,6 +1133,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "currency",
       "run_lines",
       "inventory_order_lines",
+      "dropship_lines",
+      "store_sale_lines",
       "require_design_status",
       "metadata",
     ],
@@ -1243,6 +1252,32 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
               currency: STR("Line currency (optional)."),
             },
             required: ["inventory_order_id"],
+          },
+        },
+        store_sale_lines: {
+          type: "array",
+          description:
+            "Sales on this SELLER partner's own store that JYT's gateway collected: the seller's share (price after discounts, ex tax, less the maker's pay on drop-ship lines, less refunds). Each { order_id (required), amount? }. Payable only 7 days after full delivery (list_settleable_store_sales). Left absent, the amount is what is still owed; a stated amount may be lower, never higher. INR payouts only.",
+          items: {
+            type: "object",
+            properties: {
+              order_id: STR("The store order id, 'order_...' (required)."),
+              amount: { type: "number", description: "Amount in INR, at most what is still owed (optional)." },
+            },
+            required: ["order_id"],
+          },
+        },
+        dropship_lines: {
+          type: "array",
+          description:
+            "#2732 — drop-ship orders this SUPPLIER partner shipped for a producer's store. Each { order_id (required), amount? }. Left absent, the amount is what is still owed (list_payable_dropship); a stated amount may be lower, never higher. INR payouts only. Owed only once the shipment is shipped.",
+          items: {
+            type: "object",
+            properties: {
+              order_id: STR("The store order id, 'order_...' (required)."),
+              amount: { type: "number", description: "Amount in INR, at most what is still owed (optional)." },
+            },
+            required: ["order_id"],
           },
         },
         require_design_status: BOOL(
@@ -1610,6 +1645,51 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "Replaces `specifications` and `media` outright when either is passed. Omit a key to leave it untouched.",
     nextSteps: ["get_raw_material"],
   },
+  {
+    name: "list_partner_material_prices",
+    description:
+      "List partner LOCAL materials — what a partner or maker added from their own shelf in the partner app — with the price they gave (`partner_price`). Read. Defaults to status=pending, the approval queue. 🔑 A pending price counts toward NOTHING: `unit_cost` stays empty until decide_partner_material_price approves it.",
+    method: "GET",
+    path: "/admin/inventory-items/raw-materials/partner-prices",
+    queryParams: ["status", "partner_id"],
+    inputSchema: obj({
+      status: {
+        type: "string",
+        enum: ["pending", "approved", "rejected", "all"],
+        description: "Which prices to list. Default pending.",
+      },
+      partner_id: STR("Only this partner's materials."),
+    }),
+    nextSteps: ["decide_partner_material_price", "get_raw_material"],
+  },
+  {
+    name: "decide_partner_material_price",
+    description:
+      "Approve or reject the price a partner gave for one of their local materials. Sensitive: requires confirm:true. " +
+      "approve → the material's unit_cost becomes the partner's price (or `unit_cost` if you pass a corrected figure) and it starts counting toward design cost — and so toward what we may owe. reject → unit_cost is left alone. " +
+      "Only a PENDING price can be decided; change a decided one with update_inventory_raw_material.",
+    method: "POST",
+    path: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/partner-price",
+    pathParams: ["id", "rawMaterialId"],
+    write: true,
+    sensitive: true,
+    // No `tier: "write"`: approving moves design cost and so what we may owe —
+    // a money decision stays at the admin tier (tool-tiers.unit.spec).
+    bodyParams: ["decision", "unit_cost", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id (inventory_item_id from list_partner_material_prices)."),
+        rawMaterialId: STR("Raw material id (raw_material_id from list_partner_material_prices)."),
+        decision: { type: "string", enum: ["approve", "reject"], description: "approve or reject." },
+        unit_cost: { type: "number", description: "Optional: approve this corrected per-unit figure instead of the partner's." },
+        note: STR("Optional reason, kept on the price record."),
+      },
+      ["id", "rawMaterialId", "decision"]
+    ),
+    sideEffects:
+      "approve writes unit_cost + cost_currency on the raw material, which moves the cost of every design using it.",
+    nextSteps: ["list_partner_material_prices"],
+  },
   // ── Inbox (#2377 S3): company email, read by the assistant and turned
   // into records. The first action: a shop's order confirmation becomes
   // inventory items + an inventory order.
@@ -1872,6 +1952,97 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ],
   },
   {
+    name: "get_partner_designs_and_runs",
+    description:
+      "One partner's designs and production runs GROUPED BY DESIGN, with quantities: per design the runs (newest first) with state, quantity, made, price and size/colour split, plus totals (runs, ordered, made, open runs / open pieces, finished-but-not-completed, runs with no price). Read. 🔑 Use this for 'what is X making / has made for us' instead of paging list_partner_production_runs and list_designs (both too large for one partner). Run `state`: not_sent | sent | in_progress | finished_not_completed | completed | cancelled — cancelled runs are listed but count toward no total. Designs linked to the partner with no run appear with runs: 0.",
+    method: "GET",
+    path: "/admin/partners/:id/designs-and-runs",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
+    nextSteps: ["get_production_run", "get_design", "get_partner_payment_summary"],
+  },
+  {
+    name: "get_partner_payment_summary",
+    description:
+      "Paid / unpaid PER ORDER for one partner: every inventory order (value, billed, paid, credited, left on bills, unbilled, owed now, state) and every work line (design / task / run payout lines), with totals. Read. 🔑 Use this to answer 'what do we owe X' — `totals.owed_now` = left on bills + received goods NO payout bills yet. The ledger's `outstanding` covers only the first part, so a received order with no payout reads as owed here and as nothing there. Goods not counted in yet are `awaiting_receipt`, NOT owed. Inside one payout, money fills its orders oldest first. `recorded_against_order` is money tied to an order with no payout — shown, never subtracted. `state` is one of paid | part_paid | unpaid | unbilled | awaiting_receipt | nothing_owed.",
+    method: "GET",
+    path: "/admin/payments/partners/:id/summary",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
+    nextSteps: [
+      "create_payment_submission",
+      "record_partner_payment",
+      "get_partner_ledger",
+    ],
+  },
+  {
+    name: "record_partner_payment",
+    description:
+      "Record money ALREADY PAID to a partner outside the system (bank transfer, cash, wallet) and, in the same call, say which bills (payouts) it pays and how much of it each takes. Sensitive: requires confirm:true. Moves no money and sends no message. 🔑 Always pass `partnerIds: [the partner]` — it puts the payment on their ledger and makes the route REFUSE a payout that belongs to someone else. Set `payment.paid_to_id` to the partner payment-method id the money went to (list_partner_payment_methods) and put the bank reference in `payment.metadata.reference`. `allocations` = [{payment_submission_id, amount}], oldest bill first; shares may not add up to more than the payment or exceed a payout, and whatever is left shows as `unallocated` on the ledger. A bill must exist first — for received goods with no payout, create_payment_submission (status Draft) before this. 🔴 Never follow this with settling / approving the payout: settling records the money AGAIN and WhatsApps the partner. Read get_partner_payment_summary first to see what is owed per order.",
+    method: "POST",
+    path: "/admin/payments/link",
+    bodyParams: ["payment", "partnerIds", "allocations", "paymentSubmissionIds", "inventoryOrderIds"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        payment: obj(
+          {
+            amount: NUM("Amount paid, in the partner's currency (e.g. 25000)."),
+            payment_type: {
+              type: "string",
+              enum: ["Bank", "Cash", "Digital_Wallet"],
+              description: "How the money moved.",
+            },
+            payment_date: STR("When it was paid, ISO date e.g. '2026-01-31'."),
+            status: {
+              type: "string",
+              enum: ["Completed", "Pending", "Processing", "Failed", "Cancelled"],
+              description:
+                "Completed for money that has left the account — ONLY a Completed payment settles a bill. Pass Completed.",
+            },
+            paid_to_id: STR("The partner payment-method id the money went to (list_partner_payment_methods)."),
+            metadata: {
+              type: "object",
+              description: "Free-form facts about the payment, e.g. { reference: 'UTR123456', note: '...' }. Put the bank UTR / reference here.",
+            },
+          },
+          ["amount", "payment_type", "payment_date"]
+        ),
+        partnerIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "The partner this payment is to — pass exactly one. It puts the payment on the partner ledger and guards against paying another partner's bill.",
+        },
+        allocations: {
+          type: "array",
+          description: "Which payouts this payment pays and how much each takes. Each payout named here is also linked.",
+          items: obj(
+            {
+              payment_submission_id: STR("Payout (payment submission) id."),
+              amount: NUM("This payout's share of the payment."),
+            },
+            ["payment_submission_id", "amount"]
+          ),
+        },
+        paymentSubmissionIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "Payouts to link WITHOUT naming a share — the ledger then splits the payment oldest payout first. Prefer `allocations`.",
+        },
+        inventoryOrderIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "Inventory orders the payment is ABOUT (an advisory tag; it pays no bill). Use only for money with no payout yet — it shows as `recorded_against_order`.",
+        },
+      },
+      ["payment", "partnerIds"]
+    ),
+    sideEffects:
+      "Creates one internal payment, links it to the partner, and links it to each named payout with its share — moving `paid` / `outstanding` on the partner ledger. Changes no payout status, sends no WhatsApp/email, moves no money. A wrong entry is undone by setting the payment Cancelled (POST /admin/payments/:id), never by deleting it.",
+    nextSteps: ["get_partner_payment_summary", "get_partner_ledger"],
+  },
+  {
     name: "list_partners_owed",
     description:
       "Who to pay: one row per partner we owe money to, MOST OWED FIRST — the question to ask before list_payable_runs, which needs a partner already chosen. `total_owed` = `unbilled_work` (completed runs no payout claims, priced exactly as create_payment_submission would bill them untouched) + `unbilled_goods` (inventory-order receipts/advances not yet claimed) + `billed_unpaid` (the ledger's `outstanding`: payouts raised and not yet settled). `oldest_unpaid_at` is how long the oldest of those has waited. " +
@@ -2122,6 +2293,209 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "get_inventory_order",
       "list_inventory_order_activities",
     ],
+  },
+  {
+    // #2732 S1c — our quality check on a producer partner's purchase.
+    name: "record_quality_check",
+    description:
+      "Record OUR quality check on goods a PRODUCER partner bought from a supplier (orders with a buyer partner). Sensitive: requires confirm:true. " +
+      "🔴 This is what lets the supplier be paid: a producer's purchase is billable ONLY after the goods are received AND the latest check is passed (or failed with a partial credit, which lowers what the supplier may bill by the credit). " +
+      "result=passed: no outcome, no credit. result=failed needs outcome: 'replace' (goods go back to the weaver; the supplier bills nothing) or 'partial_credit' with credit_amount (above 0 and below the order total). A failed check needs notes saying what failed. " +
+      "A decision is never edited: a second check is a new row and the latest counts. Refused on our own orders (no buyer partner) and on cancelled orders.",
+    method: "POST",
+    path: "/admin/inventory-orders/:id/quality-checks",
+    pathParams: ["id"],
+    bodyParams: ["result", "outcome", "credit_amount", "notes", "photos"],
+    previewPath: "/admin/inventory-orders/:id/quality-checks",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Inventory order id, e.g. 'inv_order_...' — a producer's purchase."),
+        result: { type: "string", enum: ["passed", "failed"], description: "Our verdict on the goods." },
+        outcome: {
+          type: "string",
+          enum: ["replace", "partial_credit"],
+          description: "Only with result=failed. replace = goods go back to the weaver; partial_credit = goods kept, supplier paid less.",
+        },
+        credit_amount: NUM("Only with outcome=partial_credit: the amount the supplier is NOT paid, in the order currency."),
+        notes: STR("What we found. Required when failing; the producer and supplier read it."),
+        photos: {
+          type: "array" as const,
+          items: { type: "string" },
+          description: "Photo urls from the inspection (upload first).",
+        },
+      },
+      ["id", "result"]
+    ),
+    nextSteps: ["get_inventory_order", "list_inventory_order_activities", "list_payable_inventory_orders"],
+  },
+  {
+    // #2732 S1c-b — re-buy a failed producer purchase from another supplier.
+    name: "replace_producer_purchase",
+    description:
+      "Re-buy a PRODUCER partner's purchase that failed our quality check (latest check: failed, outcome replace) from ANOTHER supplier, paid from the SAME bill with the money the producer already paid — no new payment. Sensitive: requires confirm:true. " +
+      "🔴 The replacement is SENT to the new supplier at once (a message that cannot be recalled). At most 2 replacements per purchase; a 3rd failure books the money back to the producer automatically. " +
+      "The supplier must differ from every earlier supplier of this purchase, must stock each material (inventory_item_id at their warehouse — search their sales channel), and the replacement may not cost more than the purchase it replaces; if it is cheaper the difference is credited back to the producer. " +
+      "If no supplier can do it, use return_producer_purchase_money instead.",
+    method: "POST",
+    path: "/admin/inventory-orders/:id/replacements",
+    pathParams: ["id"],
+    bodyParams: ["supplier_partner_id", "order_lines", "expected_delivery_date", "notes"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The FAILED purchase's inventory order id (inv_order_...)."),
+        supplier_partner_id: STR("The new supplier partner id."),
+        order_lines: {
+          type: "array" as const,
+          items: obj(
+            {
+              inventory_item_id: STR("A material the new supplier stocks."),
+              quantity: NUM("Quantity."),
+              price: NUM("Agreed per-unit price, INR."),
+            },
+            ["inventory_item_id", "quantity", "price"]
+          ),
+          description: "What to buy from the new supplier.",
+        },
+        expected_delivery_date: STR("ISO date, optional."),
+        notes: STR("Note for the supplier, optional."),
+      },
+      ["id", "supplier_partner_id", "order_lines"]
+    ),
+    nextSteps: ["get_inventory_order", "get_purchase_bill", "record_quality_check"],
+  },
+  {
+    name: "return_producer_purchase_money",
+    description:
+      "Stop replacing a producer's purchase that failed our quality check (outcome replace): its whole value comes off the producer's bill as a credit, so what they paid for it becomes due back to them. Sensitive: requires confirm:true. " +
+      "Moves NO money — send it back yourself (PayU refund / bank / UPI), then record it with record_purchase_bill_refund. Refused once a replacement exists or the money was already returned.",
+    method: "POST",
+    path: "/admin/inventory-orders/:id/return-to-producer",
+    pathParams: ["id"],
+    bodyParams: ["notes"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The failed purchase's inventory order id."),
+        notes: STR("Why it is not being replaced — the producer reads it."),
+      },
+      ["id", "notes"]
+    ),
+    nextSteps: ["get_purchase_bill", "record_purchase_bill_refund"],
+  },
+  {
+    name: "get_purchase_bill",
+    description:
+      "Read a producer partner's purchase bill (pbill_...): total, paid, credits from quality checks, refunds, owed_total, due_now (what the producer still owes) and refund_due (what we owe back), with its purchases and adjustments. Read.",
+    method: "GET",
+    path: "/admin/purchase-bills/:id",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Bill id, pbill_... (on a purchase as bill.id).") }, ["id"]),
+    nextSteps: ["record_purchase_bill_refund", "get_inventory_order"],
+  },
+  {
+    name: "record_purchase_bill_refund",
+    description:
+      "RECORD money already sent back to a producer on their purchase bill. Sensitive: requires confirm:true. Sends nothing — do the PayU refund / bank transfer / UPI first, then record it here with its reference. " +
+      "Refused above the bill's refund_due (read it with get_purchase_bill).",
+    method: "POST",
+    path: "/admin/purchase-bills/:id/refunds",
+    pathParams: ["id"],
+    bodyParams: ["amount", "method", "reference", "notes"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Bill id, pbill_...."),
+        amount: NUM("Amount sent back, INR."),
+        method: { type: "string", enum: ["payu_refund", "bank_transfer", "upi", "other"], description: "How it was sent." },
+        reference: STR("PayU refund id, bank UTR or UPI ref."),
+        notes: STR("Optional note."),
+      },
+      ["id", "amount", "method"]
+    ),
+    nextSteps: ["get_purchase_bill"],
+  },
+  {
+    name: "list_estimate_jobs",
+    description:
+      "List makers' estimate jobs (#2753): a producer accepted a maker's firm estimate and pays JYT on a purchase bill; the maker makes it; the producer checks the work. " +
+      "Each row: state (awaiting_payment · with_maker · awaiting_check · rework · checked · cancelled), the bill (paid, due_now, balance_on_hold, refund_due, open PayU link), every check decision, reworks used of 2, what the maker is owed, and payout_hold (why the maker's payout cannot be approved yet). Read.",
+    method: "GET",
+    path: "/admin/estimate-jobs",
+    queryParams: ["state", "buyer_partner_id", "maker_partner_id", "limit"],
+    inputSchema: obj({
+      state: {
+        type: "string",
+        enum: ["awaiting_payment", "with_maker", "awaiting_check", "rework", "checked", "cancelled"],
+        description: "Only jobs in this state.",
+      },
+      buyer_partner_id: STR("Only this producer's jobs."),
+      maker_partner_id: STR("Only this maker's jobs."),
+      limit: NUM("Max rows (default 50)."),
+    }),
+    nextSteps: ["get_estimate_job", "record_estimate_job_quality_check", "cancel_purchase_bill_link"],
+  },
+  {
+    name: "get_estimate_job",
+    description:
+      "Read one maker's estimate job (pbjob_...): state, bill, check history, reworks used, maker owed and payout_hold. Read.",
+    method: "GET",
+    path: "/admin/estimate-jobs/:jobId",
+    pathParams: ["jobId"],
+    inputSchema: obj({ jobId: STR("Job id, pbjob_....") }, ["jobId"]),
+    nextSteps: ["record_estimate_job_quality_check", "get_purchase_bill"],
+  },
+  {
+    name: "record_estimate_job_quality_check",
+    description:
+      "Decide the OPEN quality check on a maker's estimate job (only once the maker finished and no rework is running). Sensitive: requires confirm:true. " +
+      "result passed — on the producer's behalf: the balance becomes payable. " +
+      "result failed — the RULE decides: the maker reworks the same pieces (up to 2 reworks, they get a task + WhatsApp), and the third failure credits the job's money back to the producer and rejects the maker's payout (then send the refund and record it with record_purchase_bill_refund). notes are required — the maker reads them. " +
+      "result failed + outcome partial_credit + credit_amount — JYT only: the work is kept, the credit comes off the producer's bill AND the maker's payout. Moves no money.",
+    method: "POST",
+    path: "/admin/estimate-jobs/:jobId/quality-check",
+    pathParams: ["jobId"],
+    bodyParams: ["result", "outcome", "credit_amount", "notes", "photos"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        jobId: STR("Job id, pbjob_...."),
+        result: { type: "string", enum: ["passed", "failed"], description: "The verdict on the maker's work." },
+        outcome: { type: "string", enum: ["partial_credit"], description: "Only for a partial credit; omit for the rework / money-back rule." },
+        credit_amount: NUM("INR off the bill and the maker's payout (partial_credit only)."),
+        notes: STR("What is wrong (required when failed) — the maker and producer read it."),
+        photos: { type: "array", items: { type: "string" }, description: "Photo URLs, optional." },
+      },
+      ["jobId", "result"]
+    ),
+    nextSteps: ["get_estimate_job", "get_purchase_bill", "record_purchase_bill_refund"],
+  },
+  {
+    name: "cancel_purchase_bill_link",
+    description:
+      "Switch off a producer's UNPAID PayU payment link on a purchase bill (pbill_...) — one nobody used, or one asking for an amount that is no longer right. Sensitive: requires confirm:true. " +
+      "The producer's next Pay makes a fresh link for what is due then. If PayU still took money on the old link, it is recorded on the bill and you are alerted (anything beyond what is owed shows as refund_due).",
+    method: "POST",
+    path: "/admin/purchase-bills/:id/cancel-link",
+    pathParams: ["id"],
+    bodyParams: ["payment_id", "reason"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Bill id, pbill_...."),
+        payment_id: STR("The open payment to cancel (optional; defaults to the bill's open one)."),
+        reason: STR("Why — kept on the payment."),
+      },
+      ["id", "reason"]
+    ),
+    nextSteps: ["get_purchase_bill"],
   },
   {
     name: "list_inventory_order_shipping_rates",
@@ -2376,6 +2750,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "reason",
       "source_inventory_order_id",
       "notes",
+      "for_production_run_id",
+      "return_to_origin",
     ],
     previewPath: "/admin/inventory-transfers",
     write: true,
@@ -2389,10 +2765,64 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         reason: STR("Why it is moving: 'finishing', 'qc', 'packaging', 'stock' (parking it there, the default) or 'other'."),
         source_inventory_order_id: STR("The inventory order this material originally arrived on, kept for the trail."),
         notes: STR("Free-text note recorded against the transfer."),
+        for_production_run_id: STR("LOAN the material to this run (prod_run_...): once counted in at the destination it is RESERVED for that run, and the run may use it there. Refused for a completed or cancelled run."),
+        return_to_origin: BOOL("With for_production_run_id: whatever the run leaves unused comes back to from_location_id. When the run completes or is cancelled a DRAFT return transfer is created for the leftover (received minus what the run's applied consumption took off). Nothing moves and nobody is messaged until the return is received at the origin with receive_material_transfer."),
       },
       ["inventory_item_id", "from_location_id", "to_location_id", "quantity"]
     ),
     nextSteps: ["receive_material_transfer", "list_inventory_levels", "list_stock_locations"],
+  },
+  {
+    name: "list_material_transfers",
+    description:
+      "List MATERIAL transfers (material we own moving between locations), newest first. Read. " +
+      "🔑 Loans: a row with `for_production_run_id` is material lent to that run; `return_to_origin: true` means its leftover comes back. A row with `returns_transfer_id` IS such a return — drafted automatically (status `draft`) when the run completed or was cancelled, for the quantity the run did not use. Nothing has moved on a draft: receive it at the origin with receive_material_transfer once it is counted there. " +
+      "Run output transfers live in the same table and are deliberately left out.",
+    method: "GET",
+    path: "/admin/inventory-transfers",
+    queryParams: [
+      "inventory_item_id",
+      "from_location_id",
+      "to_location_id",
+      "status",
+      "for_production_run_id",
+      "limit",
+      "offset",
+    ],
+    inputSchema: obj(
+      {
+        inventory_item_id: STR("Only this material (iitem_...)."),
+        from_location_id: STR("Only transfers leaving this location."),
+        to_location_id: STR("Only transfers arriving at this location."),
+        status: STR("'draft' (e.g. a loan return nobody has packed yet), 'in_transit', 'delivered' or 'cancelled'."),
+        for_production_run_id: STR("Only material lent to this run (prod_run_...)."),
+        limit: NUM("Max rows scanned (default 50)."),
+        offset: NUM("Pagination offset."),
+      },
+      []
+    ),
+    nextSteps: ["receive_material_transfer", "list_inventory_levels"],
+  },
+  {
+    name: "cancel_material_transfer",
+    description:
+      "Cancel a MATERIAL transfer that has not been counted in: a loan still on its way, or a drafted loan return (status `draft`) the partner will keep. Sensitive: requires confirm:true. " +
+      "Moves NO stock — nothing had moved yet — and messages nobody. 🔴 Cancelling a drafted loan return is FINAL: it is not drafted again, the partner keeps the leftover. A transfer already received (`delivered`) is refused; undo that with a new create_material_transfer back. Find ids with list_material_transfers.",
+    method: "POST",
+    path: "/admin/inventory-transfers/:id/cancel",
+    pathParams: ["id"],
+    bodyParams: ["reason"],
+    previewPath: "/admin/inventory-transfers",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The material transfer id (gtrf_...)."),
+        reason: STR("Why it is cancelled, e.g. 'partner keeps the leftover dye'. Kept on the transfer."),
+      },
+      ["id", "reason"]
+    ),
+    nextSteps: ["list_material_transfers", "list_inventory_levels"],
   },
   {
     name: "receive_material_transfer",
@@ -2587,6 +3017,39 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["list_payable_runs", "create_payment_submission", "get_partner_ledger"],
   },
   {
+    name: "list_settleable_store_sales",
+    description:
+      "Sales on this SELLER partner's own store that JYT's gateway collected, with the seller's share (INR): the items' price after discounts and before tax, less the maker's pay on drop-ship lines, less refunds. JYT keeps nothing extra. Payable 7 days after the order is fully delivered (`status`: awaiting_delivery | return_window | payable | seller_collected; `releasable_at`). Sales paid into the seller's OWN payment account are `seller_collected` and owe nothing. Pay with create_payment_submission `store_sale_lines: [{ order_id }]`.",
+    method: "GET",
+    path: "/admin/payment-submissions/settleable-store-sales",
+    queryParams: ["partner_id", "include_pending", "include_paid"],
+    inputSchema: obj(
+      {
+        partner_id: STR("The SELLER partner id. REQUIRED."),
+        include_pending: BOOL("Also return sales awaiting delivery, in the return window, or seller-collected."),
+        include_paid: BOOL("Also return sales already fully on payouts."),
+      },
+      ["partner_id"]
+    ),
+    nextSteps: ["create_payment_submission", "get_partner_ledger"],
+  },
+  {
+    name: "list_payable_dropship",
+    description:
+      "#2732 — drop-ship orders this SUPPLIER partner has SHIPPED for a producer's store, with what we owe them (INR): `amount` for the order, `claimed` on earlier payouts, `payable` still owed. The supplier's pay is the seller's rule on the product — the item price after discounts, ex tax, less the seller's 15–20% cut (default 20%), or a fixed ₹ per piece — locked on the order when the supplier accepted or booked the label (`locked`). Not owed until shipped. Pay with create_payment_submission `dropship_lines: [{ order_id }]`.",
+    method: "GET",
+    path: "/admin/payment-submissions/payable-dropship",
+    queryParams: ["partner_id", "include_paid"],
+    inputSchema: obj(
+      {
+        partner_id: STR("The SUPPLIER partner id. REQUIRED."),
+        include_paid: BOOL("Also return orders already fully on payouts."),
+      },
+      ["partner_id"]
+    ),
+    nextSteps: ["create_payment_submission", "get_partner_ledger"],
+  },
+  {
     name: "get_partner_credits",
     description:
       "Money this partner ALREADY HOLDS that no payout has consumed — an overpayment, an adjustment or a goodwill credit. Returns the credit rows plus `open_total` (only `Open` credits; an `Applied` one has already reduced a payout). 🔑 Reported beside `outstanding`, never netted against it: applying a credit is a deliberate act, and a partner can hold a credit on one order while being genuinely owed money on another — use apply_partner_credit to make that decision. Each row carries `inventory_order_id`: the order the credit is EARMARKED against, or null when it is partner-wide. An earmark is where the founder decided the credit should be consumed; it does not restrict which payout it may be applied to.",
@@ -2773,7 +3236,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     description: "List platform notifications (paginated). Use to review recent system events.",
     method: "GET",
     path: "/admin/notifications",
-    queryParams: ["limit", "offset"],
+    queryParams: ["q", "limit", "offset"],
     inputSchema: obj({ ...PAGINATION }),
   },
 
@@ -3003,7 +3466,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         media_urls: {
           type: "array",
           items: { type: "string" },
-          description: "Media URLs for photo/reel posts (1-10 images or 1 video).",
+          description:
+            "Media URLs for photo/reel posts (1-10 images or 1 video). An Instagram Reel is ONE public video URL (.mp4/.mov/.m4v — detected as video even without post_type) plus the caption; Instagram has no text-only posts.",
         },
         post_type: STR("'photo' | 'feed' | 'reel'. Required for Facebook/Instagram."),
         status: STR("'draft' (default) | 'scheduled' | 'posted' | 'failed' | 'archived'."),
@@ -3012,7 +3476,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         metadata: {
           type: "object",
           description:
-            "Platform-specific fields: { page_id, ig_user_id, publish_target ('facebook'|'instagram'|'both'), auto_publish (boolean) }. The workflow reads these to route the post.",
+            "Platform-specific fields: { page_id, ig_user_id, publish_target ('facebook'|'instagram'|'both'), auto_publish (boolean), reel?: { share_to_feed (boolean, default true: also show on the profile grid), cover_url (public image URL for the cover), thumb_offset (cover frame in ms when no cover_url) } }. The workflow reads these to route the post. Instagram captions: at most 2,200 characters and 30 hashtags.",
         },
       },
       ["name", "platform_id"]
@@ -3041,8 +3505,37 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ["id"]
     ),
     sideEffects:
-      "Calls the live social platform API and creates a public post. Failed publishes are recorded on the post for retry; partial successes (e.g. Facebook ok, Instagram failed) are reported per-platform.",
-    nextSteps: ["get_social_post", "list_social_posts"],
+      "Calls the live social platform API and creates a public post. Failed publishes are recorded on the post for retry; partial successes (e.g. Facebook ok, Instagram failed) are reported per-platform. An Instagram REEL returns pending:true at once and the post stays 'scheduled' — NOT a failure: a background workflow uploads the video, waits for Instagram to process it, then waits for confirm_instagram_reel (insights.instagram_reel.stage 'awaiting_confirmation'). If processing fails the admin feed is alerted and the post becomes 'failed'. Do NOT publish it again while it is in progress — that is refused.",
+    nextSteps: ["get_social_post", "confirm_instagram_reel", "list_social_posts"],
+  },
+  {
+    name: "confirm_instagram_reel",
+    description:
+      "Make a processed Instagram Reel go LIVE. Instagram Reels publish in two stages: publish_social_post starts a background workflow that uploads the video and waits until Instagram has processed it; the post then shows insights.instagram_reel.stage = 'awaiting_confirmation' and waits for THIS call. PLATFORM-DESTRUCTIVE (creates a public post): requires confirm:true AND a human reason. Refused (409) while the Reel is still processing. Check get_social_post first.",
+    method: "POST",
+    path: "/admin/social-posts/:id/reel/confirm",
+    pathParams: ["id"],
+    previewPath: "/admin/social-posts/:id",
+    write: true,
+    dangerous: true,
+    inputSchema: obj({ id: STR("Social post id, e.g. 'spost_...'.") }, ["id"]),
+    sideEffects:
+      "Completes the confirmation step of the publish-instagram-reel workflow; the Reel is published to Instagram in the background within seconds and the post becomes 'posted' with insights.instagram_permalink.",
+    nextSteps: ["get_social_post"],
+  },
+  {
+    name: "cancel_instagram_reel",
+    description:
+      "Abandon an Instagram Reel before it goes live — nothing is posted. Works while it waits for confirmation (the workflow stops and alerts) and as an escape hatch for a post stuck showing a Reel in progress (clears it and marks the post failed so it can be published again). Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/social-posts/:id/reel/cancel",
+    pathParams: ["id"],
+    previewPath: "/admin/social-posts/:id",
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ id: STR("Social post id, e.g. 'spost_...'.") }, ["id"]),
+    sideEffects: "Stops the Reel workflow (nothing published) and marks the post 'failed'.",
+    nextSteps: ["get_social_post", "publish_social_post"],
   },
 
   // ===== Observability (#844) =============================================
@@ -4732,7 +5225,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "bypass_partner_email_verification",
     description:
-      "Mark a partner admin's email as verified, bypassing the login gate. Idempotent. Sensitive: requires confirm:true.",
+      "Mark every team member's email as verified for this partner, bypassing the login gate (members added later included). Idempotent. Sensitive: requires confirm:true.",
     method: "POST",
     path: "/admin/partners/:id/bypass-email-verification",
     pathParams: ["id"],
@@ -7698,7 +8191,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           "The specific question to ask about the image. Be narrow: broad prompts on reasoning models can exhaust the token budget before they answer."
         ),
         model: STR(
-          "Optional model override, e.g. '@cf/meta/llama-4-scout-17b-16e-instruct' for a fast read or '@cf/google/gemma-4-26b-a4b-it' for an accurate one. Omit to use the configured ai_image_extraction platform."
+          "Optional model override — a model id on the configured ai_image_extraction platform's provider (prod: OpenRouter, e.g. 'google/gemma-3-27b-it'). Omit to use that platform's default model."
         ),
       },
       ["image_url"]
@@ -8174,7 +8667,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     path: "/admin/ops/maintenance-jobs/runs",
     queryParams: ["limit", "offset", "job_id"],
     inputSchema: obj({
-      ...PAGINATION,
+      ...PAGE_ONLY,
       job_id: STR("Only runs of this job id, e.g. 'repair-inventory-order-route'."),
     }),
   },
@@ -8257,7 +8750,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       engagement_state: STR(
         "Where the CONVERSATION is (not the deal): 'not_contacted' | 'awaiting_reply' | 'in_conversation' | 'follow_up_due' | 'stalled' | 'do_not_contact' | 'closed'. Use 'follow_up_due' and 'not_contacted' to answer 'who needs chasing'."
       ),
-      ...PAGINATION,
+      ...PAGE_ONLY,
     }),
     sideEffects:
       "engagement_state is derived from the activity log — never set it by hand; log an activity instead.",
@@ -8282,7 +8775,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       name: STR("Exact company name match."),
       industry: STR("Exact industry match."),
       region: STR("Exact region match."),
-      ...PAGINATION,
+      ...PAGE_ONLY,
     }),
   },
   {
@@ -8298,7 +8791,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ),
       company_id: STR("Only deals for this company."),
       owner_person_id: STR("Only deals whose contact is this person."),
-      ...PAGINATION,
+      ...PAGE_ONLY,
     }),
   },
   {
@@ -8320,7 +8813,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       assignee_person_id: STR("Only tasks assigned to this contact."),
       related_type: STR("'person' | 'company' | 'opportunity'."),
       related_id: STR("Id of the related record."),
-      ...PAGINATION,
+      ...PAGE_ONLY,
     }),
   },
   {
@@ -8333,7 +8826,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj({
       related_type: STR("'person' | 'company' | 'opportunity' | 'task'."),
       related_id: STR("Id of the related record."),
-      ...PAGINATION,
+      ...PAGE_ONLY,
     }),
   },
   {
@@ -8618,7 +9111,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ),
       channel: STR("'whatsapp' | 'email' | 'phone' | 'instagram' | 'facebook' | 'in_person' | 'other'."),
       activity_type: STR("'message' | 'call' | 'meeting' | 'note' | 'lifecycle' | 'system'."),
-      ...PAGINATION,
+      ...PAGE_ONLY,
     }),
     nextSteps: ["log_crm_activity", "get_crm_contact"],
   },
@@ -9043,6 +9536,41 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_order_balance"],
   },
   {
+    name: "cancel_order_remaining",
+    description:
+      "The buyer keeps what was already made and the REST of a deposit order is cancelled: stop the remaining balance so nothing asks them for it again (the payment schedule's balance becomes 'waived'). Sensitive: requires confirm:true. " +
+      "🔑 Run with preview:true FIRST: it shows the balance that would be stopped, what stays paid, and warnings, and writes nothing. " +
+      "Usually follows a buyer pressing 'Cancel the rest' on their approval page (list_order_approvals shows status cancel_requested). " +
+      "Does NOT change the order's total: if the order still shows money outstanding, edit the order to remove the cancelled pieces (create_order_edit). " +
+      "Refuses when the balance is paid (that is a refund), already raised with a live pay link, already stopped, or the deposit is unpaid (cancel the order instead).",
+    method: "POST",
+    path: "/admin/orders/:id/cancel-remaining",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    // The route refuses a real run without confirm:true, so the rail's confirm
+    // is forwarded rather than consumed.
+    bodyParams: ["reason", "preview", "confirm"],
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        reason: STR("Why the rest is cancelled — ideally the buyer's own words. Required."),
+        preview: {
+          type: "boolean",
+          description: "Show what would be stopped without writing. Do this first.",
+        },
+        confirm: {
+          type: "boolean",
+          description: "Must be true to stop the balance: it gives up money the order was priced at. Forwarded to the route.",
+        },
+      },
+      ["id", "reason"]
+    ),
+    sideEffects:
+      "Marks the order's payment schedule balance 'waived' and records who, when and why on it. Sends nothing.",
+    nextSteps: ["get_order_balance", "create_order_edit"],
+  },
+  {
     name: "send_order_invoice",
     description:
       "Email the buyer an itemised invoice for an order: every line at the price on the order (a zero-priced replacement shows as 'No charge'), shipping, total, what is paid, and the balance with its pay link. Sensitive: requires confirm:true. " +
@@ -9074,6 +9602,38 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     sideEffects:
       "May move the payment schedule's total and balance to the edited order, raises or updates the balance payment collection, and emails the buyer the invoice with a live pay link.",
     nextSteps: ["get_order_balance", "get_order"],
+  },
+  {
+    name: "send_order_payment_link",
+    description:
+      "Email the buyer the link to pay what an order still owes, through the 'order-payment-link' template. For a STAFF-BUILT order with nothing (or not enough) paid: a converted draft order, an in-person sale. Sensitive: requires confirm:true. " +
+      "🔑 Run with preview:true FIRST: it returns the recipient, the amount due and the link (if one exists) and writes nothing. " +
+      "Reuses an open payment collection for exactly the outstanding amount (the same one the admin's 'Copy payment link' uses), else creates one, so a resend keeps the SAME link. On a pickup order the email says it is handed over in person. Refuses an order with a deposit schedule (use send_order_invoice) or with nothing owed.",
+    method: "POST",
+    path: "/admin/orders/:id/payment-link",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    // The route refuses a send without confirm:true, so the rail's confirm is
+    // forwarded rather than consumed.
+    bodyParams: ["preview", "confirm"],
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        preview: {
+          type: "boolean",
+          description: "Return recipient, amount and link without creating anything or sending. Do this first.",
+        },
+        confirm: {
+          type: "boolean",
+          description: "Must be true to send: it emails the buyer a live pay link. Forwarded to the route.",
+        },
+      },
+      ["id"]
+    ),
+    sideEffects:
+      "May create a payment collection for the outstanding amount, and emails the buyer a live pay link.",
+    nextSteps: ["get_order"],
   },
   {
     name: "send_order_refund_email",
@@ -9113,6 +9673,50 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ),
     sideEffects:
       "Emails the buyer. Stamps the refund id on order.metadata.refund_emails_sent so the automatic email does not send it again. Moves no money.",
+    nextSteps: ["get_order_balance", "get_order"],
+  },
+  {
+    name: "apply_order_credit",
+    description:
+      "Take money the buyer paid OUTSIDE the system (bank transfer, cash) off what they still owe on an order: books a credit line on the order, lowers the payment schedule's unpaid balance by the same amount so a later balance request asks for the right figure, and emails the buyer ('order-credit-applied' template) unless notify_customer:false. Sensitive: requires confirm:true. " +
+      "🔑 Run with preview:true FIRST: it changes nothing and returns what is owed now, the credit, what will be owed after, the schedule change, the recipient and the rendered email. " +
+      "Refused when the credit is more than the order still owes (never makes an order overpaid), more than the schedule's unpaid balance, or when the balance link is already out (handle that link first). Not a refund: no money moves.",
+    method: "POST",
+    path: "/admin/orders/:id/apply-credit",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    // The route refuses an apply without confirm:true, so confirm is forwarded.
+    // `preview` is the passthrough twin of the dispatcher's own dry_run.
+    bodyParams: ["amount", "reason", "notify_customer", "note", "preview", "confirm"],
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        amount: {
+          type: "number",
+          description: "The credit in major units of the order's currency (30 for A$30). Must be more than 0 and no more than what is still owed.",
+        },
+        reason: STR(
+          "Short reason, shown to the buyer, e.g. 'Paid A$30 directly by bank transfer'."
+        ),
+        notify_customer: {
+          type: "boolean",
+          description: "Email the buyer about the credit. Defaults to true.",
+        },
+        note: STR("Optional longer note shown to the buyer in the email."),
+        preview: {
+          type: "boolean",
+          description: "Change nothing; return amounts before/after, the schedule change and the rendered email. Do this first.",
+        },
+        confirm: {
+          type: "boolean",
+          description: "Must be true to apply: it changes what the buyer owes and emails them. Forwarded to the route.",
+        },
+      },
+      ["id", "amount", "reason"]
+    ),
+    sideEffects:
+      "Adds a credit line that lowers the order total and what the buyer owes; lowers the payment schedule's balance_amount and total_due by the credit; emails the buyer (unless notify_customer:false) and stamps order.metadata.credit_emails_sent; records the reason on order.metadata.credits_applied. Moves no money.",
     nextSteps: ["get_order_balance", "get_order"],
   },
   {

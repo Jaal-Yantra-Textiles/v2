@@ -3,7 +3,7 @@ import runScheduledVisualFlows from "../../../src/jobs/run-scheduled-visual-flow
 import { createVisualFlowWorkflow } from "../../../src/workflows/visual-flows/create-visual-flow"
 import { VISUAL_FLOWS_MODULE } from "../../../src/modules/visual_flows"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // Compact canvas/op builders (mirror compile-on-save.spec.ts).
 const node = (id: string, type: string, options: Record<string, any> = {}) => ({

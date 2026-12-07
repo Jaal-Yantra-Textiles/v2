@@ -502,6 +502,7 @@
       "maker_story",
       "min_order_quantity",
       "product_id",
+      "production_photos",
       "updated_at"
     ]
   },
@@ -776,6 +777,7 @@
       "id",
       "inventory_applied_at",
       "inventory_applied_location_id",
+      "inventory_applied_quantity",
       "inventory_item_id",
       "is_committed",
       "location_id",
@@ -1086,10 +1088,13 @@
       "created_by",
       "deleted_at",
       "design_id",
+      "facets",
       "id",
+      "kind",
       "metadata",
       "questions",
       "reference_media_ids",
+      "requested_by_partner_id",
       "responses",
       "spec_version",
       "status",
@@ -1132,11 +1137,13 @@
   "DesignInquiryResponse (modules/design_inquiry/models/design-inquiry-response.ts)": {
     "file": "modules/design_inquiry/models/design-inquiry-response.ts",
     "fields": [
+      "accepted_at",
       "answers",
       "channel",
       "created_at",
       "currency_code",
       "deleted_at",
+      "firm_until",
       "id",
       "indicative_price",
       "inquiry",
@@ -1145,8 +1152,16 @@
       "metadata",
       "notes",
       "partner_id",
+      "prefill",
+      "production_run_id",
+      "quantity",
       "raw_indicative_price",
+      "raw_setup_fee",
+      "raw_unit_price",
+      "setup_fee",
       "submitted_at",
+      "unit",
+      "unit_price",
       "updated_at",
       "verdict"
     ]
@@ -1164,6 +1179,24 @@
       "scene",
       "thumbnail_url",
       "title",
+      "updated_at"
+    ]
+  },
+  "DesignNotice (modules/designs/models/design_notice.ts)": {
+    "file": "modules/designs/models/design_notice.ts",
+    "fields": [
+      "batch_id",
+      "created_at",
+      "customer_id",
+      "deleted_at",
+      "design_id",
+      "design_name",
+      "design_status",
+      "design_url",
+      "id",
+      "kind",
+      "payload",
+      "sent_at",
       "updated_at"
     ]
   },
@@ -1561,6 +1594,7 @@
       "created_at",
       "deleted_at",
       "design_id",
+      "for_production_run_id",
       "from_location_id",
       "id",
       "inventory_item_id",
@@ -1572,6 +1606,8 @@
       "reason",
       "received_at",
       "received_quantity",
+      "return_to_origin",
+      "returns_transfer_id",
       "shipment_id",
       "shipped_at",
       "status",
@@ -2069,10 +2105,31 @@
       "updated_at"
     ]
   },
+  "InventoryOrderQualityCheck (modules/inventory_orders/models/quality-check.ts)": {
+    "file": "modules/inventory_orders/models/quality-check.ts",
+    "fields": [
+      "created_at",
+      "credit_amount",
+      "decided_by",
+      "deleted_at",
+      "id",
+      "inventory_orders",
+      "metadata",
+      "notes",
+      "outcome",
+      "photos",
+      "raw_credit_amount",
+      "result",
+      "stock_moves",
+      "updated_at"
+    ]
+  },
   "InventoryOrders (modules/inventory_orders/models/order.ts)": {
     "file": "modules/inventory_orders/models/order.ts",
     "fields": [
       "advance_percent",
+      "bill",
+      "buyer_partner_id",
       "cancellation_reason",
       "cancelled_at",
       "cancelled_by",
@@ -2089,11 +2146,121 @@
       "orderlines",
       "partner_assignment_id",
       "payment_terms",
+      "quality_checks",
       "quantity",
       "raw_total_price",
+      "replaces_order_id",
       "shipping_address",
       "status",
+      "supplier_partner_id",
       "total_price",
+      "updated_at"
+    ]
+  },
+  "InventoryPurchaseBill (modules/inventory_orders/models/purchase-bill.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill.ts",
+    "fields": [
+      "adjustments",
+      "buyer_partner_id",
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "deposit_pct",
+      "id",
+      "jobs",
+      "metadata",
+      "orders",
+      "payment_mode",
+      "payments",
+      "raw_total",
+      "status",
+      "total",
+      "updated_at"
+    ]
+  },
+  "InventoryPurchaseBillAdjustment (modules/inventory_orders/models/purchase-bill-adjustment.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill-adjustment.ts",
+    "fields": [
+      "amount",
+      "bill",
+      "created_at",
+      "created_by",
+      "deleted_at",
+      "id",
+      "inventory_order_id",
+      "kind",
+      "metadata",
+      "method",
+      "notes",
+      "purchase_bill_job_id",
+      "raw_amount",
+      "reason",
+      "reference",
+      "status",
+      "updated_at"
+    ]
+  },
+  "InventoryPurchaseBillJob (modules/inventory_orders/models/purchase-bill-job.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill-job.ts",
+    "fields": [
+      "amount",
+      "bill",
+      "checks",
+      "created_at",
+      "deleted_at",
+      "design_id",
+      "design_inquiry_id",
+      "design_inquiry_response_id",
+      "id",
+      "maker_partner_id",
+      "metadata",
+      "production_run_id",
+      "quality_check_task_id",
+      "quality_checked_at",
+      "quantity",
+      "raw_amount",
+      "rework_task_id",
+      "status",
+      "updated_at"
+    ]
+  },
+  "InventoryPurchaseBillJobCheck (modules/inventory_orders/models/purchase-bill-job-check.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill-job-check.ts",
+    "fields": [
+      "created_at",
+      "credit_amount",
+      "decided_by",
+      "decided_by_type",
+      "deleted_at",
+      "id",
+      "job",
+      "metadata",
+      "notes",
+      "outcome",
+      "photos",
+      "raw_credit_amount",
+      "result",
+      "stock_moves",
+      "task_id",
+      "updated_at"
+    ]
+  },
+  "InventoryPurchaseBillPayment (modules/inventory_orders/models/purchase-bill-payment.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill-payment.ts",
+    "fields": [
+      "amount",
+      "bill",
+      "created_at",
+      "deleted_at",
+      "id",
+      "kind",
+      "metadata",
+      "paid_at",
+      "payu_invoice",
+      "payu_link",
+      "payu_txnid",
+      "raw_amount",
+      "status",
       "updated_at"
     ]
   },
@@ -2791,6 +2958,7 @@
   "Partner (modules/partner/models/partner.ts)": {
     "file": "modules/partner/models/partner.ts",
     "fields": [
+      "accepts_partner_work",
       "admins",
       "auto_accept_production_runs",
       "country_code",
@@ -2802,6 +2970,7 @@
       "deployment_account_id",
       "deployment_project_id",
       "deployment_project_name",
+      "dropship_listed",
       "handle",
       "hosting_provider",
       "id",
@@ -3780,6 +3949,7 @@
       "status",
       "stocked_at",
       "stocked_at_location_id",
+      "stocked_lines",
       "stocked_quantity",
       "sub_partner_id",
       "updated_at",

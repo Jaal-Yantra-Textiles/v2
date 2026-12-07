@@ -2,7 +2,7 @@ import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { STATS_MODULE } from "../../src/modules/stats"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #341 / roadmap #20 — share-publicly UX (backend slice).

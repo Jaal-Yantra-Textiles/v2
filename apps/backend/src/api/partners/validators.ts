@@ -4,10 +4,28 @@ export const partnerSchema = z.object({
     name: z.string(),
     handle: z.string().optional(),
     logo: z.string().optional(),
-    status: z.enum(['active', 'inactive', 'pending']).optional(),
-    is_verified: z.boolean().optional(),
+    // status and is_verified are NOT here on purpose: a partner must never
+    // verify or activate itself. Only the admin routes set them. Unknown keys
+    // are stripped, so a partner sending them is silently ignored.
     workspace_type: z.enum(['seller', 'manufacturer', 'individual', 'designer']).optional(),
     whatsapp_number: z.string().optional(),
+    // Where the sign-up came from (e.g. jaalyantra.com "Have it made" →
+    // ?for=producer|maker). A RECORD for us to follow up on — stored under
+    // partner.metadata.signup and never read to decide anything.
+    signup: z.object({
+        intent: z.enum(['producer', 'maker']),
+        about: z.string().max(1000).optional(),
+        contact_phone: z.string().max(32).optional(),
+        source: z.string().max(200).optional(),
+    }).strict().optional(),
+    // The seller and maker terms the person ticked "I accept" for at sign-up
+    // (jaalyantra.com/seller-terms). The server stamps when and from where.
+    // Optional here so older app builds can still sign up; the portal's form
+    // requires it.
+    terms: z.object({
+        version: z.string().min(1).max(32),
+        accepted: z.literal(true),
+    }).strict().optional(),
     admin: z.object({
         email: z.string(),
         first_name: z.string().optional(),

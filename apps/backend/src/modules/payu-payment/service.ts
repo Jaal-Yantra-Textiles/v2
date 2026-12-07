@@ -23,6 +23,7 @@ import {
 } from "@medusajs/framework/types"
 import { Logger } from "@medusajs/framework/types"
 import { newRefundToken, refundPayuPayment } from "../../lib/payments/payu-refund"
+import { isSealedSecret, openSecret, sealSecret } from "../../lib/secrets/secret-box"
 
 type PayUOptions = {
   merchant_key: string
@@ -109,10 +110,26 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
    * where context may not be available, but we stored partner info in the session).
    */
   private resolveFromSessionData(data?: Record<string, unknown>): PayUOptions | null {
-    if (!data?.partner_merchant_key || !data?.partner_merchant_salt) return null
+    if (!data?.partner_merchant_key) return null
+    // #2717 — session data reaches the buyer's browser (the storefront reads
+    // payment_sessions[].data to build the PayU form), so the partner's salt
+    // travels SEALED. A plaintext `partner_merchant_salt` is only read for a
+    // session created before this change.
+    let salt: string | undefined
+    if (isSealedSecret(data.partner_merchant_salt_sealed)) {
+      try {
+        salt = openSecret(data.partner_merchant_salt_sealed)
+      } catch {
+        this.logger_.warn("[PayU] Could not open the partner salt in this session")
+        return null
+      }
+    } else if (typeof data.partner_merchant_salt === "string") {
+      salt = data.partner_merchant_salt
+    }
+    if (!salt) return null
     return {
       merchant_key: data.partner_merchant_key as string,
-      merchant_salt: data.partner_merchant_salt as string,
+      merchant_salt: salt,
       mode: (data.partner_mode as "test" | "live") || this.options_.mode,
       auto_capture: this.options_.auto_capture,
     }
@@ -216,7 +233,8 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
         ...(isPartnerCreds
           ? {
               partner_merchant_key: opts.merchant_key,
-              partner_merchant_salt: opts.merchant_salt,
+              // sealed: this object is sent to the buyer's browser
+              partner_merchant_salt_sealed: sealSecret(opts.merchant_salt),
               partner_mode: opts.mode,
             }
           : {}),

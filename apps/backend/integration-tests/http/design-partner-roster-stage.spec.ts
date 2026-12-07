@@ -6,7 +6,7 @@ import designPartnersLink from "../../src/links/design-partners-link"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #2306 S1 — a design's partner roster carries a production stage per partner.

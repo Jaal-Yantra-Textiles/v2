@@ -68,6 +68,22 @@ export const describePaymentLine = (
         reference: line.task_id || null,
       }
 
+    case "store_sale":
+      return {
+        kind,
+        label: "Store sale",
+        title: line.design_name || "Store sale",
+        reference: line.order_id || null,
+      }
+
+    case "dropship":
+      return {
+        kind,
+        label: "Drop-ship",
+        title: line.design_name || "Drop-ship order",
+        reference: line.order_id || null,
+      }
+
     case "inventory_order":
       return {
         kind,

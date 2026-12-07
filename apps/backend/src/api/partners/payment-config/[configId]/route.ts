@@ -2,6 +2,10 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 import { getPartnerFromAuthContext } from "../../helpers"
 import { PARTNER_PAYMENT_CONFIG_MODULE } from "../../../../modules/partner-payment-config"
+import {
+  presentPaymentConfig,
+  sealPayuCredentials,
+} from "../../../../modules/partner-payment-config/lib/credentials"
 import { UpdatePaymentConfigSchema } from "../validators"
 
 /**
@@ -23,7 +27,7 @@ export const GET = async (
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Payment config not found")
   }
 
-  res.json({ payment_config: config })
+  res.json({ payment_config: presentPaymentConfig(config) })
 }
 
 /**
@@ -45,14 +49,35 @@ export const POST = async (
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Payment config not found")
   }
 
-  const body = UpdatePaymentConfigSchema.parse(req.body)
+  const parsed = UpdatePaymentConfigSchema.safeParse(req.body)
+  if (!parsed.success) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `Invalid payment config: ${parsed.error.issues
+        .map((i) => `${i.path.join(".")} ${i.message}`)
+        .join("; ")}`
+    )
+  }
+  const { credentials, ...rest } = parsed.data
+
+  // Credentials are only ever the partner's own PayU account; a Stripe
+  // Connect row's state comes from Stripe (webhook), never from this body.
+  if (credentials && existing.provider_id !== "pp_payu_payu") {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "Only a PayU account takes credentials here."
+    )
+  }
 
   const updated = await configService.updatePartnerPaymentConfigs({
     id: req.params.configId,
-    ...body,
+    ...rest,
+    ...(credentials
+      ? { credentials: sealPayuCredentials(credentials, existing.credentials) }
+      : {}),
   })
 
-  res.json({ payment_config: updated })
+  res.json({ payment_config: presentPaymentConfig(updated) })
 }
 
 /**

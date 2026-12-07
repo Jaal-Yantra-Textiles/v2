@@ -19,6 +19,11 @@ import {
 import { resolvePlatformTaxIdForCountry } from "../../modules/shipping-providers/seller-tax-id"
 import { carrierPickupMetadataKey, ensureCarrierPickup } from "../../modules/shipping-providers/carrier-pickups"
 import { DEFAULT_SHIPMENT_PICKUP_TIME } from "./lib/inventory-shipment-actions"
+import { isInlineOriginCarrier } from "./lib/manual-carriers"
+import { labelBase64, storeLabelPdf } from "./lib/store-label-pdf"
+import { resolveExternalTrackingUrl } from "../orders/external-awb"
+import { pickDtdcService } from "./lib/dtdc-service"
+import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activity"
 import {
   originAddressFromLocation,
   resolveOriginAddress,
@@ -28,7 +33,9 @@ import type {
   ShipmentResult,
 } from "../../modules/shipping-providers/provider-interface"
 import {
+  assertEwayBillForShipment,
   buildInventoryOrderShipmentInput,
+  shipmentDeclaredValue,
   missingDestinationAddressFields,
   normalizeDimensionsCm,
   resolveInventoryDestinationAddress,
@@ -95,6 +102,17 @@ export type CreateInventoryOrderShipmentInput = {
    * to `DEFAULT_SAMPLE_DECLARED_VALUE`.
    */
   sampleDeclaredValue?: number
+  /** Who booked it, for the order timeline. Defaults to "system". */
+  actorType?: "admin" | "partner" | "system"
+  /** The booking partner, for the timeline row. */
+  partnerId?: string
+  /**
+   * Declared value for this parcel, typed by the admin or partner. Replaces the
+   * order total on the label; the way to keep a parcel at or under ₹50,000.
+   */
+  declaredValue?: number
+  /** GST e-way bill number (12 digits). Required above ₹50,000 declared. */
+  ewayBill?: string
 }
 
 export async function createInventoryOrderShipment(
@@ -158,7 +176,18 @@ export async function createInventoryOrderShipment(
   // warehouse Delhivery may never have heard of (it only worked where the two
   // registries happen to share a name).
   const usesShiprocketRegistry = !carrierPickupMetadataKey(carrier) || carrier === "shiprocket"
-  if (input.pickupStockLocationId) {
+  if (isInlineOriginCarrier(carrier)) {
+    // DTDC / Blue Dart take the ship-from address inline (resolved below), so
+    // there is no carrier-side pickup to register — and touching Shiprocket's
+    // shared registry for them was a needless call that could fail the booking
+    // and recorded a Shiprocket nickname on a DTDC shipment. The record keeps
+    // the source location's name for the audit trail.
+    const sourceId = input.pickupStockLocationId || fromLocation?.id
+    if (sourceId) {
+      pickupLocationName =
+        (sourceId === fromLocation?.id ? fromLocation?.name : undefined) || sourceId
+    }
+  } else if (input.pickupStockLocationId) {
     pickupLocationName = usesShiprocketRegistry
       ? (await registerShiprocketPickup(container, input.pickupStockLocationId, {
           email: input.actingEmail,
@@ -282,7 +311,11 @@ export async function createInventoryOrderShipment(
     // Map breadth → width so the operator-entered breadth reaches the courier
     // (the client reads dimensions_cm.width); undefined dims still default.
     dimensionsCm: normalizeDimensionsCm(input.dimensionsCm as any),
-    preferredCourierId: input.preferredCourierId,
+    // DTDC: B2C SMART EXPRESS (cheapest) unless someone chose a service.
+    preferredCourierId: pickDtdcService({
+      carrier,
+      preferred: input.preferredCourierId,
+    }) as any,
     taxId,
     deliveredQuantities: input.deliveredQuantities,
     sampleDeclaredValue: input.sampleDeclaredValue,
@@ -291,7 +324,13 @@ export async function createInventoryOrderShipment(
     // compiled-in DEFAULT_SAMPLE_DECLARED_VALUE, which is deliberately the same
     // figure; this exists so the number can be changed without a deploy.
     defaultSampleDeclaredValue: readEnvDeclaredValue(),
+    declaredValue: input.declaredValue,
+    ewayBill: input.ewayBill,
   })
+  // Above ₹50,000 the parcel needs an e-way bill (GST). Refuse here, before any
+  // carrier booking, with the two ways through: the number, or a lower value.
+  assertEwayBillForShipment(shipmentInput)
+  const declaredValueForRecord = shipmentDeclaredValue(shipmentInput)
   // The ship-from address. Shiprocket and Delhivery derive the origin from the
   // registered pickup name, but DTDC and Blue Dart read `from` inline — left
   // empty, DTDC refuses the booking ("Origin Address Line 1 should be present").
@@ -339,11 +378,24 @@ export async function createInventoryOrderShipment(
       const label = await provider.getLabel({ awb: result.awb, provider_refs: result.provider_refs } as any)
       if (label?.label_url && (label as any).format !== "tracking_page") {
         result.label_url = label.label_url
+      } else {
+        // DTDC hands the label back as base64 PDF bytes, not a link; it used
+        // to be dropped here, leaving the shipment with no label at all.
+        const bytes = labelBase64(label)
+        if (bytes) {
+          result.label_url = await storeLabelPdf(container, { awb: String(result.awb), base64: bytes })
+        }
       }
     } catch {
       // the label route can fetch it later
     }
   }
+
+  // Our own public tracking link wins where we keep one: the DTDC plugin
+  // (0.3.1) returns dtdc.com/tracking.asp, which 404s (DTDC test, 2026-11-29).
+  const trackingUrl =
+    resolveExternalTrackingUrl(carrier, String(result.awb || "")) || result.tracking_url || null
+  result.tracking_url = trackingUrl ?? undefined
 
   // Persist the shipment as a first-class record linked to the order, so
   // multiple consignments coexist, the resolved pickup identity is auditable,
@@ -356,7 +408,7 @@ export async function createInventoryOrderShipment(
       carrier,
       awb: result.awb ?? null,
       tracking_number: result.tracking_number ?? null,
-      tracking_url: result.tracking_url ?? null,
+      tracking_url: trackingUrl,
       label_url: result.label_url ?? null,
       pickup_location_name: pickupLocationName,
       pickup_stock_location_id: pickupStockLocationId ?? null,
@@ -365,6 +417,11 @@ export async function createInventoryOrderShipment(
       weight_grams: input.weightGrams ?? null,
       dimensions_cm: input.dimensionsCm ?? null,
       provider_refs: result.provider_refs ?? null,
+      metadata: {
+        declared_value: declaredValueForRecord,
+        ...(input.declaredValue != null ? { declared_value_entered: true } : {}),
+        ...(shipmentInput.eway_bill ? { eway_bill: shipmentInput.eway_bill } : {}),
+      },
     })
     shipmentRecordId = record.id
     const remoteLink: any = container.resolve(ContainerRegistrationKeys.LINK)
@@ -405,6 +462,31 @@ export async function createInventoryOrderShipment(
     )
   }
 
+  // Timeline. Until now a carrier booking left no entry at all.
+  await recordInventoryOrderActivity(container, {
+    inventory_order_id: order.id,
+    activity_type: "lifecycle_event",
+    kind: "shipment_created",
+    actor_type: input.actorType ?? "system",
+    actor_id: input.actingEmail ?? null,
+    partner_id: input.partnerId ?? null,
+    summary:
+      `${String(carrier).toUpperCase()} shipment booked: AWB ${result.awb ?? "(none)"}` +
+      (pickup ? `, pickup ${pickup.scheduled_date ?? "scheduled"}` : "") +
+      (pickupError ? ` (pickup not booked: ${pickupError})` : ""),
+    payload: {
+      shipment_id: shipmentRecordId ?? null,
+      awb: result.awb ?? null,
+      carrier,
+      tracking_url: result.tracking_url ?? null,
+      label_url: result.label_url ?? null,
+      pickup_location_name: pickupLocationName ?? null,
+      pickup_scheduled_date: pickup?.scheduled_date ?? null,
+      pickup_error: pickupError ?? null,
+      weight_grams: input.weightGrams ?? null,
+    },
+  })
+
   // Metadata mirror kept for back-compat readers (older UI surfaces read
   // metadata.shipment; free-text tracking number becomes the real AWB). Spread
   // the existing metadata so the whole blob isn't clobbered (Medusa replaces
@@ -418,10 +500,12 @@ export async function createInventoryOrderShipment(
         carrier,
         awb: result.awb,
         tracking_number: result.tracking_number,
-        tracking_url: result.tracking_url,
+        tracking_url: trackingUrl,
         label_url: result.label_url,
         provider_refs: result.provider_refs,
         pickup_location_name: pickupLocationName,
+        declared_value: declaredValueForRecord,
+        ...(shipmentInput.eway_bill ? { eway_bill: shipmentInput.eway_bill } : {}),
         ...(shipmentRecordId ? { shipment_id: shipmentRecordId } : {}),
         created_at: new Date().toISOString(),
         ...(pickup ? { pickup } : {}),

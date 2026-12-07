@@ -21,7 +21,7 @@
 
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
-import { mastra } from "../../src/mastra"
+import { textileExtractionEngine } from "../../src/workflows/ai/textile-product-extraction"
 import { persistTextileAnalysis } from "../../src/modules/textile-analysis/lib/persist"
 
 jest.setTimeout(120000)
@@ -63,16 +63,10 @@ const FAKE_EXTRACTION = {
   confidence: 0.9,
 }
 
-const makeFakeRunResult = () => ({
-  steps: {
-    observeVisibleFeatures: { status: "success", output: FAKE_VISUAL_OBSERVATIONS },
-    deriveProductFields: { status: "success", output: FAKE_EXTRACTION },
-    validateTextileExtraction: { status: "success", output: FAKE_EXTRACTION },
-  },
-})
+const makeFakeRunResult = () => FAKE_EXTRACTION
 
 let mockRunStart: jest.Mock
-const realGetWorkflow = (mastra as any).getWorkflow.bind(mastra)
+const realEngineStart = textileExtractionEngine.start
 
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()
@@ -80,16 +74,11 @@ setupSharedTestSuite(() => {
 
   beforeAll(() => {
     mockRunStart = jest.fn()
-    ;(mastra as any).getWorkflow = (id: string) => {
-      if (id === "textileProductExtractionWorkflow") {
-        return { createRun: () => ({ start: mockRunStart }) }
-      }
-      return realGetWorkflow(id)
-    }
+    textileExtractionEngine.start = mockRunStart
   })
 
   afterAll(() => {
-    ;(mastra as any).getWorkflow = realGetWorkflow
+    textileExtractionEngine.start = realEngineStart
   })
 
   beforeEach(async () => {

@@ -15,6 +15,15 @@ export type RegisterPartnerPayload = {
   last_name: string
   email: string
   password: string
+  /** Set when the visitor came from a jaalyantra.com page (?for=producer|maker). */
+  /** The seller and maker terms version ticked at sign-up. */
+  terms?: { version: string; accepted: true }
+  signup?: {
+    intent: "producer" | "maker"
+    about?: string
+    contact_phone?: string
+    source?: string
+  }
 }
 
 export type RegisterPartnerResponse = {
@@ -28,10 +37,18 @@ export type RegisterPartnerResponse = {
 export const useRegisterPartner = (
   options?: UseMutationOptions<RegisterPartnerResponse, FetchError, RegisterPartnerPayload>
 ) => {
-  return useMutation({
+  return useMutation<RegisterPartnerResponse, FetchError, RegisterPartnerPayload>({
     mutationFn: async (payload) => {
-      const { company_name, handle, first_name, last_name, email, password } =
-        payload
+      const {
+        company_name,
+        handle,
+        first_name,
+        last_name,
+        email,
+        password,
+        signup,
+        terms,
+      } = payload
 
       await sdk.client.fetch<void>("/auth/partner/emailpass/register", {
         method: "POST",
@@ -61,6 +78,8 @@ export const useRegisterPartner = (
       const createPartnerPayload = {
         name: company_name,
         handle,
+        ...(signup ? { signup } : {}),
+        ...(terms ? { terms } : {}),
         admin: {
           email,
           first_name,
@@ -93,9 +112,6 @@ export const useRegisterPartner = (
         verificationRequired,
         email,
       }
-    },
-    onSuccess: (data, variables, context) => {
-      options?.onSuccess?.(data, variables, context)
     },
     ...options,
   })

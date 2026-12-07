@@ -36,6 +36,12 @@ const ArtisanProductDetail = model.define("artisan_product_detail", {
   // The maker / provenance prose shown on the product page (who made it,
   // where, and how). Free-form partner-authored text.
   maker_story: model.text().nullable(),
+
+  /**
+   * #2732: process / workshop photos (URLs), set by the seller or the maker.
+   * Kept apart from the product's own images, which stay the seller's.
+   */
+  production_photos: model.json().nullable(),
 })
 
 export default ArtisanProductDetail

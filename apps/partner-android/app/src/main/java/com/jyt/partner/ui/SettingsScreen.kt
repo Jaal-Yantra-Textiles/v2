@@ -19,8 +19,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,6 +33,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jyt.partner.ui.theme.JytShape
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import com.jyt.partner.AuthViewModel
 
 /** Settings — the Profile tab's account block plus the app's secondary
@@ -54,12 +56,7 @@ fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit, onOpenPaymen
         // SectionCard carries no outer margin, so stacked cards touched.
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            text = "Settings",
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        JytPageHeading("Settings")
 
         // ── Money
         SectionCard("Money") {
@@ -88,27 +85,28 @@ fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit, onOpenPaymen
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // Medusa Avatar: rounded square, neutral fill, initial.
                     Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                        modifier = Modifier.size(52.dp),
+                        shape = JytShape.control,
+                        color = JytTheme.colors.bgComponentHover,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, JytTheme.colors.borderBase),
+                        modifier = Modifier.size(44.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Text(
                                 text = partner.displayName.take(1).uppercase(),
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                style = JytText.h2,
+                                color = JytTheme.colors.fgSubtle,
                             )
                         }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(partner.displayName, fontWeight = FontWeight.SemiBold)
+                        Text(partner.displayName, style = JytText.compactMediumPlus)
                         partner.admin?.email?.let {
-                            Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(it, style = JytText.compactSmall, color = JytTheme.colors.fgSubtle)
                         }
                         partner.admin?.role?.let {
-                            Text("Role: $it", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Role: $it", style = JytText.compactSmall, color = JytTheme.colors.fgSubtle)
                         }
                     }
                 }
@@ -116,12 +114,8 @@ fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit, onOpenPaymen
         }
 
         // ── Sign out
-        Button(
+        JytDangerButton(
             onClick = { auth.logout(context) },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError,
-            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 16.dp),
@@ -140,10 +134,12 @@ private fun SettingsLink(
     onClick: () -> Unit,
 ) {
     ClickableRow(onClick = onClick) {
+        // Medusa IconBadge: a small bordered tile holding the icon.
         Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-            modifier = Modifier.size(40.dp),
+            shape = JytShape.control,
+            color = JytTheme.colors.bgComponent,
+            border = androidx.compose.foundation.BorderStroke(1.dp, JytTheme.colors.borderBase),
+            modifier = Modifier.size(36.dp),
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -152,24 +148,24 @@ private fun SettingsLink(
                 Icon(
                     icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(8.dp),
+                    tint = JytTheme.colors.fgSubtle,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Medium)
+            Text(title, style = JytText.compactMediumPlus)
             Text(
                 subtitle,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = JytText.small,
+                color = JytTheme.colors.fgSubtle,
             )
         }
         Icon(
-            Icons.AutoMirrored.Filled.ArrowForward,
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = JytTheme.colors.fgMuted,
         )
     }
 }

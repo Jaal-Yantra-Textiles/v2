@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -19,22 +21,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.key
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +49,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.jyt.partner.ui.theme.JytSpacing
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
 import com.jyt.partner.api.PartnerApi
+import com.jyt.partner.models.UploadFile
 import com.jyt.partner.models.RunMaterials
 import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.formatDate
@@ -234,17 +234,12 @@ fun OrderDetailScreen(
         uploading = true
         try {
             val api = PartnerApi.get(context)
-            val resolver = context.contentResolver
-            val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return
-            val mime = resolver.getType(uri) ?: "image/jpeg"
-            val name = resolver.query(uri, null, null, null, null)?.use { c ->
-                c.moveToFirst()
-                c.getString(c.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME))
-            } ?: "upload.jpg"
-            val files = api.uploadRunMedia(
-                targetRun.id,
-                listOf(PartnerApi.MediaPart(name, mime, bytes)),
-            )
+            // Straight to storage through presigned URLs (photos shrunk first):
+            // through our API a long video passed Cloudflare's 100 MB cap and
+            // came back as a bare 403.
+            val input = storageUploadInput(context, uri) ?: return
+            val url = api.uploadToStorage(input)
+            val files = listOf(UploadFile(url = url))
             api.attachRunMedia(targetRun.id, files)
             // Refresh the design the photo went to.
             targetRun.designId?.let { id ->
@@ -286,7 +281,7 @@ fun OrderDetailScreen(
     val current = detail
     androidx.compose.material3.Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text("Order #${detail?.displayId ?: "…"}") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -300,10 +295,10 @@ fun OrderDetailScreen(
                 // Several designs: one button opens the "all designs" sheet.
                 if (bulk.isNotEmpty()) {
                     Surface(tonalElevation = 3.dp) {
-                        Button(
+                        JytPrimaryButton(
                             onClick = { showBulkSheet = true },
                             enabled = !acting && !uploading,
-                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            modifier = Modifier.navigationBarsPadding().fillMaxWidth().padding(16.dp),
                         ) {
                             Text(if (acting) "Working…" else "Actions for all designs")
                         }
@@ -352,8 +347,7 @@ fun OrderDetailScreen(
             ) {
                 // ── Your next step ── the BIG pinned block.
                 item {
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
+                    JytCard(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     ) {
                         Column(
@@ -383,7 +377,7 @@ fun OrderDetailScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             } else {
-                                OutlinedButton(
+                                JytSecondaryButton(
                                     onClick = { pickMedia(activeRun) },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
@@ -525,7 +519,7 @@ fun OrderDetailScreen(
                                     }
                                 }
                             }
-                            OutlinedButton(
+                            JytSecondaryButton(
                                 onClick = { pickMedia(activeRun) },
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                             ) {
@@ -639,7 +633,7 @@ fun OrderDetailScreen(
                 }
             },
             confirmButton = {
-                TextButton(
+                JytTextButton(
                     enabled = chosen.isNotEmpty(),
                     onClick = {
                         confirmAction = null
@@ -649,7 +643,7 @@ fun OrderDetailScreen(
                     Text(if (targets.size == 1) action.shortLabel else "${action.shortLabel} ${chosen.size}")
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmAction = null }) { Text("Cancel") } },
+            dismissButton = { JytTextButton(onClick = { confirmAction = null }) { Text("Cancel") } },
         )
     }
 
@@ -726,7 +720,7 @@ fun OrderDetailScreen(
             onDismissRequest = { actionError = null },
             title = { Text("Action failed") },
             text = { Text(actionError ?: "") },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }
@@ -751,9 +745,8 @@ private fun DesignRunCard(
     onOpenMedia: (List<String>, Int) -> Unit,
 ) {
     val action = nextRunAction(run, actionable)
-    Card(
+    JytCard(
         onClick = onOpenRun,
-        shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -787,14 +780,14 @@ private fun DesignRunCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (action != null) {
-                    Button(
+                    JytPrimaryButton(
                         onClick = { onAction(action) },
                         enabled = !busy,
                         modifier = Modifier.weight(1f),
                     ) { Text(action.shortLabel) }
                 }
                 if (run.isOpen()) {
-                    OutlinedButton(
+                    JytSecondaryButton(
                         onClick = onUpload,
                         enabled = !busy,
                         modifier = if (action == null) Modifier.weight(1f) else Modifier,
@@ -820,27 +813,25 @@ fun SectionCard(
     action: (@Composable () -> Unit)? = null,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+    // Medusa Container: heading row, a divide-y hairline, then the body.
+    JytCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = JytSpacing.gutter),
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (action == null) {
-                Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    action()
-                }
-            }
-            content()
+        if (title.isNotBlank() || action != null) {
+            JytSectionHeading(
+                text = title,
+                action = action,
+                modifier = Modifier
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = JytSpacing.cardPadding, vertical = JytSpacing.sm),
+            )
+            JytDivider()
         }
+        Column(
+            modifier = Modifier.padding(JytSpacing.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            content = content,
+        )
     }
 }
 
@@ -850,8 +841,8 @@ fun StatRow(label: String, value: String) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontWeight = FontWeight.Medium)
+        Text(label, style = JytText.compactSmall, color = JytTheme.colors.fgSubtle)
+        Text(value, style = JytText.compactSmallPlus, color = JytTheme.colors.fgBase)
     }
 }
 

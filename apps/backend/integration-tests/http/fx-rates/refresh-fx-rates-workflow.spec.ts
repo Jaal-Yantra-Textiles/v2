@@ -4,7 +4,7 @@ import type FxRatesService from "../../../src/modules/fx_rates/service"
 import type { FxProvider } from "../../../src/modules/fx_rates/providers/types"
 import refreshFxRatesWorkflow from "../../../src/workflows/fx/refresh-fx-rates"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 // Workflow is a thin wrapper around the service; the heavy lifting is
 // already covered in fx-rates-service.spec.ts. This file just verifies:

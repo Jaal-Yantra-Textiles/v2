@@ -36,7 +36,11 @@ export type IncomingDelivery = {
   order_date: string | null
   expected_delivery_date: string | null
   is_sample: boolean
+  /** The supplier's name (their warehouse's name only when no supplier is recorded). */
   from: string | null
+  from_warehouse: string | null
+  /** Tracking numbers the buyer can follow (#2732). */
+  tracking: { number: string; url: string | null; carrier: string | null }[]
   invoice_number: string | null
   lines: IncomingDeliveryLine[]
   outstanding: number

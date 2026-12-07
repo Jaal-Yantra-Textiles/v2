@@ -7,7 +7,7 @@ import { sdk } from "@lib/config"
  * credential, so it is never logged — only its length.
  */
 export type OrderApprovalView = {
-  status: "pending" | "approved" | "rejected" | "superseded"
+  status: "pending" | "approved" | "rejected" | "superseded" | "cancel_requested"
   answerable: boolean
   unavailable_reason: string | null
   order_display_id: number | null
@@ -20,6 +20,9 @@ export type OrderApprovalView = {
   decision_reason: string | null
   balance_pay_url: string | null
 }
+
+/** cancel_requested = "keep what's made, cancel the rest" (#149). */
+export type ApprovalAnswer = "approved" | "rejected" | "cancel_requested"
 
 export const retrieveOrderApproval = async (
   token: string
@@ -40,7 +43,7 @@ export const retrieveOrderApproval = async (
 
 export const decideOrderApproval = async (
   token: string,
-  decision: "approved" | "rejected",
+  decision: ApprovalAnswer,
   reason?: string
 ): Promise<{ approval: OrderApprovalView | null; error: string | null }> => {
   try {

@@ -2,9 +2,8 @@
  * Integration tests for textile feature extraction APIs with the AI
  * generation process STUBBED.
  *
- * The real Mastra instance boots (as in every other spec) but
- * `mastra.getWorkflow("textileProductExtractionWorkflow")` is monkey-patched
- * to return a fake workflow whose `run.start()` resolves a canned extraction.
+ * `textileExtractionEngine.start` (the call that runs the two-pass vision
+ * workflow) is swapped for a jest mock that resolves a canned extraction.
  * No OpenRouter / vision-model traffic ever leaves the test process, while the
  * full Medusa long-running workflow machinery (trigger → 202 → confirm →
  * background processing → persistence → folder progress mirroring) is
@@ -20,7 +19,7 @@
 
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
-import { mastra } from "../../src/mastra"
+import { textileExtractionEngine } from "../../src/workflows/ai/textile-product-extraction"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import mediaTextileAnalysisLink from "../../src/links/media-textile-analysis-link"
 
@@ -78,19 +77,13 @@ const FAKE_EXTRACTION = {
   model_characteristics: null,
 }
 
-const makeFakeRunResult = () => ({
-  steps: {
-    observeVisibleFeatures: { status: "success", output: FAKE_VISUAL_OBSERVATIONS },
-    deriveProductFields: { status: "success", output: FAKE_EXTRACTION },
-    validateTextileExtraction: { status: "success", output: FAKE_EXTRACTION },
-  },
-})
+const makeFakeRunResult = () => FAKE_EXTRACTION
 
 let mockRunStart: any
 
-// Point the Mastra registry's textile workflow at a fake whose run.start()
-// is a jest mock. Every other workflow keeps its real implementation.
-const realGetWorkflow = (mastra as any).getWorkflow.bind(mastra)
+// Point the textile extraction engine at a jest mock. Every other workflow
+// keeps its real implementation.
+const realEngineStart = textileExtractionEngine.start
 
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()
@@ -98,16 +91,11 @@ setupSharedTestSuite(() => {
 
   beforeAll(() => {
     mockRunStart = jest.fn()
-    ;(mastra as any).getWorkflow = (id: string) => {
-      if (id === "textileProductExtractionWorkflow") {
-        return { createRun: () => ({ start: mockRunStart }) }
-      }
-      return realGetWorkflow(id)
-    }
+    textileExtractionEngine.start = mockRunStart
   })
 
   afterAll(() => {
-    ;(mastra as any).getWorkflow = realGetWorkflow
+    textileExtractionEngine.start = realEngineStart
   })
 
   beforeEach(async () => {

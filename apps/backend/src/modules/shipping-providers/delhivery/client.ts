@@ -563,6 +563,8 @@ export class DelhiveryClient {
      * omitting this is what made every manifest show as a ₹0 order.
      */
     total_amount?: number
+    /** GST e-way bill number, for a parcel worth ₹50,000 or more. */
+    ewbn?: string
     quantity?: number
     fragile_shipment?: boolean
     seller_gst_tin?: string
@@ -599,6 +601,7 @@ export class DelhiveryClient {
     if (shipment.fragile_shipment) shipmentData.fragile_shipment = "Y"
     if (shipment.seller_gst_tin) shipmentData.seller_gst_tin = shipment.seller_gst_tin
     if (shipment.hsn_code) shipmentData.hsn_code = shipment.hsn_code
+    if (shipment.ewbn) shipmentData.ewbn = shipment.ewbn
     if (shipment.length) shipmentData.shipment_length = shipment.length
     if (shipment.width) shipmentData.shipment_width = shipment.width
     if (shipment.height) shipmentData.shipment_height = shipment.height

@@ -9,20 +9,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +53,7 @@ fun ShipmentActions(
     orderId: String,
     shipmentId: String,
     hasPickup: Boolean,
+    canBookPickup: Boolean = true,
     onPickupBooked: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -75,7 +73,7 @@ fun ShipmentActions(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
+            JytSecondaryButton(
                 enabled = !labelLoading,
                 onClick = {
                     labelLoading = true
@@ -99,13 +97,13 @@ fun ShipmentActions(
                 if (labelLoading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 else Text("Download label")
             }
-            if (!booked && !showForm) {
-                OutlinedButton(onClick = { showForm = true }) { Text("Book pickup") }
+            if (canBookPickup && !booked && !showForm) {
+                JytSecondaryButton(onClick = { showForm = true }) { Text("Book pickup") }
             }
         }
 
-        if (showForm && !booked) {
-            OutlinedButton(onClick = { showDate = true }, modifier = Modifier.fillMaxWidth()) {
+        if (canBookPickup && showForm && !booked) {
+            JytSecondaryButton(onClick = { showDate = true }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.CalendarMonth, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(formatYmd(LocalDate.ofEpochDay(day).toString()))
@@ -120,7 +118,7 @@ fun ShipmentActions(
                     ) { Text(slot, fontSize = 12.sp) }
                 }
             }
-            Button(
+            JytPrimaryButton(
                 enabled = !booking,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
@@ -176,7 +174,7 @@ fun ShipmentActions(
         DatePickerDialog(
             onDismissRequest = { showDate = false },
             confirmButton = {
-                TextButton(onClick = {
+                JytTextButton(onClick = {
                     state.selectedDateMillis?.let { day = it / DAY_MS }
                     showDate = false
                 }) { Text("OK") }

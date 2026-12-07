@@ -74,6 +74,7 @@ export { renderToolGuidance } from "../../../../lib/mcp-core"
 const STR = (description: string) => ({ type: "string", description })
 const BOOL = (description: string) => ({ type: "boolean", description })
 const INT = (description: string) => ({ type: "integer", description })
+const NUM = (description: string) => ({ type: "number", description })
 
 /** Pagination props shared by list tools. */
 const PAGINATION = {
@@ -1041,7 +1042,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "set_artisan_detail",
     description:
-      "Set a product's artisan/made-to-order details: made_to_order, lead_time_days (0–3650), lead_time_label, min_order_quantity (≥1), maker_story.",
+      "Set a product's artisan/made-to-order details: made_to_order, lead_time_days (0–3650), lead_time_label, min_order_quantity (≥1), maker_story, production_photos (up to 24 photo/document URLs; replaces the list).",
     method: "POST",
     path: "/partners/products/:id/artisan-detail",
     pathParams: ["id"],
@@ -1049,6 +1050,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     previewPath: "/partners/products/:id/artisan-detail",
     bodyParams: [
       "made_to_order", "lead_time_days", "lead_time_label", "min_order_quantity", "maker_story",
+      "production_photos",
     ],
     inputSchema: obj(
       {
@@ -1058,6 +1060,12 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         lead_time_label: STR("Human label, e.g. '2–3 weeks'."),
         min_order_quantity: INT("Minimum order quantity (≥ 1)."),
         maker_story: STR("Story about the maker (≤ 5000 chars)."),
+        production_photos: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Photo/document URLs of the making (≤ 24). Replaces the whole list; send [] or null to clear.",
+        },
       },
       ["id"]
     ),
@@ -3824,6 +3832,10 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "currency_code",
       "notes",
       "answers",
+      "unit_price",
+      "quantity",
+      "setup_fee",
+      "unit",
     ],
     previewPath: "/partners/inquiries/:inquiryId",
     inputSchema: obj(
@@ -3846,6 +3858,19 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         currency_code: STR(
           "ISO-3 currency of `indicative_price`, e.g. 'inr'. Send it whenever a price is sent."
         ),
+        unit_price: {
+          type: "number",
+          description:
+            "ESTIMATE requests only (inquiry kind 'estimate'): the price per piece the partner will hold for 14 days. Required unless the verdict is 'cannot_make'. The total is computed server-side as unit_price × quantity + setup_fee — never send a total. Must be a number the partner said, or the pre-filled rate-card figure they confirmed.",
+        },
+        quantity: INT(
+          "ESTIMATE requests only: the quantity priced, if the partner changes the one asked for. Leave out to keep the producer's quantity."
+        ),
+        setup_fee: {
+          type: "number",
+          description: "ESTIMATE requests only: a one-off setup fee added once to the total. Leave out for none.",
+        },
+        unit: STR("ESTIMATE requests only: what one unit is ('piece', 'set'). Leave out for 'piece'."),
         notes: STR(
           "Anything else the designer should know. On 'with_changes' this is where the answer actually lives."
         ),
@@ -3936,5 +3961,182 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     sideEffects:
       "Adds a permanent sample to the partner's library — it outlives the inquiry that prompted it and can be attached to later answers. Does NOT attach itself to anything: pass the returned sample id as `capability_sample_ids` on `answer_design_inquiry` to make it the answer to a question.",
     nextSteps: ["answer_design_inquiry", "list_capability_samples"],
+  },
+
+  // ===== #2753 S2b — a producer finds a maker ===========================
+  {
+    name: "search_makers",
+    description:
+      "Find partners who can make a design: by technique (slug), material, product type or free text, optionally for a quantity. Returns only makers who take work from other partners, with their own confirmed rates (price range, setup fee, lead days, whether the quantity fits) and sample photos. Producer plan only — a non-producer gets producer:false and no makers. Read.",
+    method: "GET",
+    path: "/partners/makers",
+    queryParams: ["technique", "material", "product_type", "q", "quantity", "limit"],
+    inputSchema: obj({
+      technique: STR("Technique slug, e.g. 'hand_embroidery', 'block_print', 'stitching'."),
+      material: STR("Material, e.g. 'cotton', 'pashmina'."),
+      product_type: STR("Product type, e.g. 'quilt', 'tote'."),
+      q: STR("Free text over the makers' samples."),
+      quantity: INT("Pieces needed — marks which rates fit."),
+      limit: INT("Max makers (default 20, max 50)."),
+    }),
+    sideEffects:
+      "Read-only. Rates are the maker's OWN numbers, not a quote: an estimate request (coming next) is how a producer gets a firm price.",
+    nextSteps: ["get_maker"],
+  },
+  {
+    name: "get_maker",
+    description:
+      "One maker's card for a producer: their confirmed rates and all their sample photos. 404 unless they take work from other partners. Read.",
+    method: "GET",
+    path: "/partners/makers/:maker_id",
+    pathParams: ["maker_id"],
+    inputSchema: obj({ maker_id: STR("Partner id from search_makers.") }, ["maker_id"]),
+  },
+
+  // ===== #2753 S2a — the maker's own rate card (the estimate feeder) =======
+  // What the partner writes here is LIVE to producers at once, labelled as the
+  // maker's own rate (source partner_quoted). Never invent a number for them:
+  // ask, and write exactly what they said.
+  {
+    name: "list_capability_rates",
+    description:
+      "List the partner's own rate card: per technique, a price range for a quantity band, setup fee and lead days. Read this before quoting or before adding a rate (to edit instead of duplicating). Read.",
+    method: "GET",
+    path: "/partners/capabilities/rates",
+    queryParams: ["technique"],
+    inputSchema: obj({ technique: STR("Filter by technique slug.") }),
+    nextSteps: ["create_capability_rate", "update_capability_rate"],
+  },
+  {
+    name: "create_capability_rate",
+    description:
+      "Add a rate to the partner's own rate card: what they charge for one technique, as a price range for a quantity band, plus setup fee and lead days. It goes LIVE to producers immediately as 'maker's own rate'. Only write numbers the partner actually said.",
+    method: "POST",
+    path: "/partners/capabilities/rates",
+    write: true,
+    bodyParams: [
+      "technique", "sample_id", "unit", "min_qty", "max_qty", "currency_code", "price_low", "price_high", "setup_fee", "lead_days", "tax_basis", "notes",
+    ],
+    inputSchema: obj(
+      {
+        technique: STR("Technique slug from the catalogue, e.g. 'block_print', 'kantha', 'stitching'. Must be a known slug — the write rejects free text."),
+        sample_id: STR("Optional: id of one of YOUR samples this rate was quoted against (evidence)."),
+        unit: STR("What one price is for: piece (default), metre, sq_inch, … (the catalogue's units)."),
+        min_qty: INT("Smallest order this price holds for (null = any)."),
+        max_qty: INT("Largest order this price holds for (null = any)."),
+        currency_code: STR("3-letter currency, default 'inr'."),
+        price_low: NUM("Lowest price per unit for this band."),
+        price_high: NUM("Highest price per unit (omit/null = about price_low)."),
+        setup_fee: NUM("One-off cost per order (screens, blocks, set-up)."),
+        lead_days: INT("Working days to make an order of this size."),
+        tax_basis: STR("Whether the price includes GST: gst_exclusive | gst_inclusive | unknown."),
+        notes: STR("Anything a producer should know about this price."),
+      },
+      ["technique", "price_low"]
+    ),
+    sideEffects:
+      "Producers searching for a maker see this rate at once (if the partner takes work from other partners). Producers' estimates are pre-filled from it.",
+    nextSteps: ["list_capability_rates", "set_partner_work_settings"],
+  },
+  {
+    name: "update_capability_rate",
+    description:
+      "Change one of the partner's own rates (price, band, setup fee, lead days…). The rate is re-dated to today. Send only the fields that change.",
+    method: "POST",
+    path: "/partners/capabilities/rates/:rate_id",
+    pathParams: ["rate_id"],
+    write: true,
+    bodyParams: [
+      "technique", "sample_id", "unit", "min_qty", "max_qty", "currency_code", "price_low", "price_high", "setup_fee", "lead_days", "tax_basis", "notes",
+    ],
+    inputSchema: obj(
+      {
+        rate_id: STR("Id of the rate (pcrate_…) from list_capability_rates."),
+        technique: STR("Technique slug from the catalogue, e.g. 'block_print', 'kantha', 'stitching'. Must be a known slug — the write rejects free text."),
+        sample_id: STR("Optional: id of one of YOUR samples this rate was quoted against (evidence)."),
+        unit: STR("What one price is for: piece (default), metre, sq_inch, … (the catalogue's units)."),
+        min_qty: INT("Smallest order this price holds for (null = any)."),
+        max_qty: INT("Largest order this price holds for (null = any)."),
+        currency_code: STR("3-letter currency, default 'inr'."),
+        price_low: NUM("Lowest price per unit for this band."),
+        price_high: NUM("Highest price per unit (omit/null = about price_low)."),
+        setup_fee: NUM("One-off cost per order (screens, blocks, set-up)."),
+        lead_days: INT("Working days to make an order of this size."),
+        tax_basis: STR("Whether the price includes GST: gst_exclusive | gst_inclusive | unknown."),
+        notes: STR("Anything a producer should know about this price."),
+      },
+      ["rate_id"]
+    ),
+    nextSteps: ["list_capability_rates"],
+  },
+  {
+    name: "delete_capability_rate",
+    description: "Remove one of the partner's own rates. Producers stop seeing it at once.",
+    method: "DELETE",
+    path: "/partners/capabilities/rates/:rate_id",
+    pathParams: ["rate_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ rate_id: STR("Id of the rate (pcrate_…).") }, ["rate_id"]),
+  },
+  {
+    name: "update_capability_sample",
+    description:
+      "Correct one of the partner's own capability samples in place (title, technique, material, product type, photos, notes). The id is kept so anything citing it still points at it.",
+    method: "POST",
+    path: "/partners/capabilities/samples/:sample_id",
+    pathParams: ["sample_id"],
+    write: true,
+    bodyParams: ["title", "technique", "material", "product_type", "actions", "media_file_ids", "notes", "captured_at"],
+    inputSchema: obj(
+      {
+        sample_id: STR("Id of the sample (pcap_…) from list_capability_samples."),
+        title: STR("What the thing is."),
+        technique: STR("How it was made."),
+        material: STR("What it is made of."),
+        product_type: STR("What kind of product, e.g. 'quilt', 'stole'."),
+        actions: { type: "array", items: { type: "string" }, description: "What the partner did on it, e.g. ['weave','stitch']." },
+        media_file_ids: { type: "array", items: { type: "string" }, description: "Replaces the photo list (ids of already-uploaded photos; [] clears)." },
+        notes: STR("Anything worth saying about it."),
+        captured_at: STR("ISO date the photo was taken."),
+      },
+      ["sample_id"]
+    ),
+    nextSteps: ["list_capability_samples"],
+  },
+  {
+    name: "delete_capability_sample",
+    description: "Remove one of the partner's own capability samples (the photos stay in their media).",
+    method: "DELETE",
+    path: "/partners/capabilities/samples/:sample_id",
+    pathParams: ["sample_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ sample_id: STR("Id of the sample (pcap_…).") }, ["sample_id"]),
+  },
+  {
+    name: "get_partner_work_settings",
+    description:
+      "Whether the partner takes work from other partners (producers can find them and ask for estimates). `effective` is what applies now: unset counts as ON once they have a rate. Read.",
+    method: "GET",
+    path: "/partners/capabilities/settings",
+    inputSchema: obj({}),
+    nextSteps: ["set_partner_work_settings"],
+  },
+  {
+    name: "set_partner_work_settings",
+    description:
+      "Switch 'Take work from other partners' on (true) or off (false), or back to automatic (null = on once they have a rate); and/or 'Show me to sellers for drop-ship' (dropship_listed). Send only what changes. Ask the partner; never switch it for them.",
+    method: "POST",
+    path: "/partners/capabilities/settings",
+    write: true,
+    bodyParams: ["accepts_partner_work", "dropship_listed"],
+    inputSchema: obj({
+      accepts_partner_work: { type: ["boolean", "null"], description: "true = on, false = off, null = automatic." },
+      dropship_listed: {
+        type: "boolean",
+        description: "true = listed in the sellers' drop-ship maker directory; false = hidden (existing products keep working).",
+      },
+    }),
   },
 ]

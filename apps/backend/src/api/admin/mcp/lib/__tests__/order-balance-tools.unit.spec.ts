@@ -31,4 +31,15 @@ describe("order balance tools", () => {
     expect(d.sensitive).toBe(true)
     expect(mcpToolTier(d)).not.toBe("write")
   })
+
+  it("stops the remaining balance through cancel-remaining, forwarding confirm", () => {
+    const d = byName("cancel_order_remaining")!
+    expect(d.method).toBe("POST")
+    expect(d.path).toBe("/admin/orders/:id/cancel-remaining")
+    expect([...d.bodyParams!].sort()).toEqual(["confirm", "preview", "reason"])
+    const props = Object.keys(d.inputSchema.properties ?? {}).filter((k) => k !== "id")
+    for (const p of props) expect(d.bodyParams).toContain(p)
+    expect(d.sensitive).toBe(true)
+    expect(mcpToolTier(d)).not.toBe("write")
+  })
 })

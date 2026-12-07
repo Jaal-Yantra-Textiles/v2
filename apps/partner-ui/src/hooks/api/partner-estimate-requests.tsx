@@ -1,0 +1,186 @@
+import { FetchError } from "@medusajs/js-sdk"
+import { UseMutationOptions, useMutation, useQuery } from "@tanstack/react-query"
+
+import { sdk } from "../../lib/client/client"
+import { queryClient } from "../../lib/query-client"
+import { queryKeysFactory } from "../../lib/query-key-factory"
+import type { EstimateFacets, EstimatePrefill, InquiryVerdict } from "./partner-inquiries"
+import type { PurchaseBill } from "./partner-purchases"
+
+/**
+ * #2753 S2c — a producer asks makers to price their design, and compares the
+ * answers. Producer plan + design owner only (the backend decides).
+ */
+export const partnerEstimateRequestsQueryKeys = queryKeysFactory("partner-estimate-requests" as const)
+
+export type EstimateState = "awaiting" | "declined" | "firm" | "expired" | "accepted" | "turned_down"
+
+export type MakerEstimate = {
+  response_id: string
+  maker: { id: string; name: string | null }
+  state: EstimateState
+  verdict: InquiryVerdict | null
+  quantity: number | null
+  unit: string | null
+  unit_price: number | null
+  setup_fee: number | null
+  total: number | null
+  currency_code: string
+  lead_time_days: number | null
+  notes: string | null
+  firm_until: string | null
+  submitted_at: string | null
+  from_rate_card: EstimatePrefill | null
+  /** S2d — set when the producer took this estimate. */
+  accepted_at: string | null
+  /** The maker's run this estimate became. */
+  production_run_id: string | null
+  /** S2d — the job: the maker's run status, and the producer's own run to open. */
+  job: { maker_run_id: string; maker_run_status: string; producer_run_id: string | null } | null
+  /** S2e — the bill this job is paid through. The maker gets the job once money is in. */
+  bill: EstimateBill | null
+}
+
+export type EstimateBill = {
+  id: string
+  status: "awaiting_payment" | "deposit_paid" | "paid" | "cancelled"
+  job_status: "awaiting_payment" | "sent" | "cancelled"
+  job_state: "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
+  total: number
+  paid: number
+  payment_mode: "full" | "deposit"
+  deposit_pct: number | null
+  due_now: { kind: "full" | "deposit" | "balance"; amount: number } | null
+  /** #2753 QC — the balance waits until the producer has checked the maker's work. */
+  balance_on_hold: boolean
+  /** The producer's "Maker job quality check" task, once the maker has finished. */
+  quality_check_task_id: string | null
+  quality_checked_at: string | null
+  /** The job on the bill (pbjob_…). */
+  job_id: string
+  /** Set while the maker reworks the pieces after a failed check. */
+  rework_task_id: string | null
+  reworks_used: number
+  reworks_allowed: number
+  pay_link: string | null
+}
+
+export type EstimateRequest = {
+  id: string
+  status: "open" | "closed"
+  facets: EstimateFacets
+  note: string | null
+  reference_media_ids: string[]
+  created_at: string
+  estimates: MakerEstimate[]
+}
+
+export type CreateEstimateRequestPayload = {
+  maker_ids: string[]
+  facets: EstimateFacets
+  note?: string | null
+  reference_media_ids?: string[] | null
+}
+
+export const useDesignEstimateRequests = (designId: string, enabled = true) => {
+  const { data, ...rest } = useQuery({
+    queryKey: partnerEstimateRequestsQueryKeys.list({ design_id: designId }),
+    enabled: enabled && !!designId,
+    queryFn: async () =>
+      await sdk.client.fetch<{ estimate_requests: EstimateRequest[]; count: number }>(
+        `/partners/designs/${designId}/estimate-requests`,
+        { method: "GET" }
+      ),
+  })
+  return { estimate_requests: data?.estimate_requests ?? [], ...rest }
+}
+
+export const useCreateEstimateRequest = (
+  designId: string,
+  options?: UseMutationOptions<{ estimate_request: EstimateRequest }, FetchError, CreateEstimateRequestPayload>
+) =>
+  useMutation({
+    mutationFn: async (payload) =>
+      await sdk.client.fetch<{ estimate_request: EstimateRequest }>(
+        `/partners/designs/${designId}/estimate-requests`,
+        { method: "POST", body: payload }
+      ),
+    onSuccess: async (...args) => {
+      await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
+      options?.onSuccess?.(...args)
+    },
+    ...options,
+  })
+
+export type AcceptEstimateResult = {
+  accepted: { maker_id: string; total: number; currency_code: string; quantity: number }
+  job_id: string
+  bill: PurchaseBill
+}
+
+/**
+ * #2753 S2d/S2e — take one maker's firm estimate. Puts the job on a bill and
+ * returns it with the PayU link; the maker gets the job once the deposit (or
+ * full amount) is confirmed.
+ */
+export const useAcceptEstimate = (
+  designId: string,
+  options?: UseMutationOptions<
+    AcceptEstimateResult,
+    FetchError,
+    { request_id: string; response_id: string; payment_mode?: "deposit" | "full" }
+  >
+) =>
+  useMutation({
+    ...options,
+    mutationFn: async ({ request_id, response_id, payment_mode }) =>
+      await sdk.client.fetch<AcceptEstimateResult>(
+        `/partners/designs/${designId}/estimate-requests/${request_id}/accept`,
+        { method: "POST", body: { response_id, payment_mode } }
+      ),
+    onSuccess: async (...args) => {
+      await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
+      await queryClient.invalidateQueries({ queryKey: ["partner-production-runs"] })
+      await queryClient.invalidateQueries({ queryKey: ["partner-designs"] })
+      options?.onSuccess?.(...args)
+    },
+  })
+
+/** #2753 S2e — take back an accepted estimate before paying for it. */
+export const useWithdrawEstimate = (
+  designId: string,
+  options?: UseMutationOptions<{ withdrawn: unknown }, FetchError, { request_id: string }>
+) =>
+  useMutation({
+    ...options,
+    mutationFn: async ({ request_id }) =>
+      await sdk.client.fetch<{ withdrawn: unknown }>(
+        `/partners/designs/${designId}/estimate-requests/${request_id}/withdraw`,
+        { method: "POST" }
+      ),
+    onSuccess: async (...args) => {
+      await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
+      options?.onSuccess?.(...args)
+    },
+  })
+
+/**
+ * #2753 QC — the producer's verdict on the maker's work. Failed asks the maker
+ * to rework (up to two times); the third failure returns the money.
+ */
+export const useEstimateJobCheck = (
+  jobId: string,
+  options?: UseMutationOptions<{ check: unknown }, FetchError, { result: "passed" | "failed"; notes?: string }>
+) =>
+  useMutation({
+    ...options,
+    mutationFn: async (payload) =>
+      await sdk.client.fetch<{ check: unknown }>(`/partners/estimate-jobs/${jobId}/quality-check`, {
+        method: "POST",
+        body: payload,
+      }),
+    onSuccess: async (...args) => {
+      await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
+      options?.onSuccess?.(...args)
+    },
+  })

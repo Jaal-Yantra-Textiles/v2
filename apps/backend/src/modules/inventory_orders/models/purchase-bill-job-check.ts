@@ -1,0 +1,41 @@
+import { model } from "@medusajs/framework/utils";
+import PurchaseBillJob from "./purchase-bill-job";
+
+/**
+ * #2753 QC — one decision on a maker's finished work. Every decision is a row,
+ * never an overwrite (like `inventory_order_quality_check`): the history is
+ * what counts the rework tries.
+ *
+ * - `passed` — the work is accepted; the balance is payable.
+ * - `failed` + `rework` — the maker reworks the same pieces (a rework task),
+ *   then the producer checks again. Founder, 2026-12-05: the supplier rule —
+ *   two reworks, and a third failure returns the money.
+ * - `failed` + `money_back` — that third failure: the job's amount is
+ *   credited on the bill and the maker is not paid.
+ * - `failed` + `partial_credit` — JYT only: the work is kept, `credit_amount`
+ *   comes off the bill and off the maker's payout.
+ */
+const PurchaseBillJobCheck = model.define("inventory_purchase_bill_job_check", {
+  id: model.id({ prefix: "pbjqc" }).primaryKey(),
+  result: model.enum(["passed", "failed"]),
+  outcome: model.enum(["rework", "money_back", "partial_credit"]).nullable(),
+  credit_amount: model.bigNumber().nullable(),
+  notes: model.text().nullable(),
+  /** Photo urls the checker attached. */
+  photos: model.json().nullable(),
+  /**
+   * Money back only: the stock written off at the maker's location —
+   * `{ removed: [{ inventory_item_id, location_id, quantity }], unrecorded }`
+   * (like a supplier check's `stock_moves`), so a reversal puts back exactly that.
+   */
+  stock_moves: model.json().nullable(),
+  /** The producer's quality-check task this decision closed, if any. */
+  task_id: model.text().nullable(),
+  /** Partner id (the producer) or admin user id. */
+  decided_by: model.text().nullable(),
+  decided_by_type: model.enum(["partner", "admin"]),
+  job: model.belongsTo(() => PurchaseBillJob, { mappedBy: "checks" }),
+  metadata: model.json().nullable(),
+});
+
+export default PurchaseBillJobCheck;

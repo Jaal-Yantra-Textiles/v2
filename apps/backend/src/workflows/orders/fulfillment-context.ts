@@ -25,7 +25,8 @@ import { createOrderFulfillmentWorkflow } from "@medusajs/medusa/core-flows"
  * an existing one) is stamped onto `fulfillment.data` out-of-band afterwards.
  */
 export async function resolvePlainFulfillmentContext(
-  container: MedusaContainer
+  container: MedusaContainer,
+  prefer: { shippingProfileIds?: string[]; locationId?: string } = {}
 ): Promise<{ shippingOptionId: string; locationId?: string }> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: opts } = await query.graph({
@@ -33,16 +34,25 @@ export async function resolvePlainFulfillmentContext(
     fields: [
       "id",
       "provider_id",
+      "shipping_profile_id",
       "service_zone.fulfillment_set.location.id",
     ],
   })
   const isManual = (o: any) =>
     typeof o?.provider_id === "string" && o.provider_id.startsWith("manual")
-  const withLocation = (opts || []).find(
-    (o: any) => isManual(o) && o.service_zone?.fulfillment_set?.location?.id
-  )
-  const anyManual = (opts || []).find(isManual)
-  const chosen = withLocation ?? anyManual
+  const manual = (opts || []).filter(isManual)
+  // #2732 Flow B: Medusa refuses a fulfilment whose option's profile is not
+  // the order lines' profile (a drop-ship product sits on the supplier's
+  // drop-ship profile). Prefer the lines' profile, then the ship-from location.
+  const profiles = new Set(prefer.shippingProfileIds ?? [])
+  const onProfile = (o: any) => !profiles.size || profiles.has(o.shipping_profile_id)
+  const at = (o: any) => o.service_zone?.fulfillment_set?.location?.id
+  const chosen =
+    manual.find((o: any) => onProfile(o) && prefer.locationId && at(o) === prefer.locationId) ??
+    manual.find((o: any) => onProfile(o) && at(o)) ??
+    manual.find(onProfile) ??
+    manual.find((o: any) => at(o)) ??
+    manual[0]
   if (!chosen) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
@@ -85,6 +95,7 @@ export async function ensureOrderFulfillment(
       // Order line-item `quantity` is computed from raw_quantity and does NOT
       // populate when selected by name; read it off the `detail` relation.
       "items.detail.quantity",
+      "items.product_id",
       "fulfillments.id",
       "fulfillments.data",
       "fulfillments.created_at",
@@ -116,8 +127,24 @@ export async function ensureOrderFulfillment(
     id: i.id,
     quantity: Number(i.detail?.quantity ?? i.quantity) || 1,
   }))
-  const { shippingOptionId, locationId } =
-    await resolvePlainFulfillmentContext(container)
+  const productIds = Array.from(
+    new Set((order.items || []).map((i: any) => i.product_id).filter(Boolean))
+  ) as string[]
+  let shippingProfileIds: string[] = []
+  if (productIds.length) {
+    const { data: products } = await query.graph({
+      entity: "product",
+      fields: ["id", "shipping_profile.id"],
+      filters: { id: productIds },
+    })
+    shippingProfileIds = (products || [])
+      .map((p: any) => p?.shipping_profile?.id)
+      .filter(Boolean)
+  }
+  const { shippingOptionId, locationId } = await resolvePlainFulfillmentContext(
+    container,
+    { shippingProfileIds, locationId: opts?.locationId }
+  )
 
   await createOrderFulfillmentWorkflow(container).run({
     input: {

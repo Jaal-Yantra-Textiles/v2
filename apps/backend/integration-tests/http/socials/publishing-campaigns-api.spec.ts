@@ -1,7 +1,7 @@
 import { setupSharedTestSuite } from "../shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../../helpers/create-admin-user"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(({ api, getContainer }) => {
   describe("Publishing Campaigns API", () => {

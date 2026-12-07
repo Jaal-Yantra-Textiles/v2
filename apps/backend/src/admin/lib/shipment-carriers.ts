@@ -24,6 +24,10 @@ export const SHIPMENT_CARRIERS = [
   // also the fallback for origins where the other carriers' pickups don't
   // materialise, which is why it was integrated at all.
   { value: "bluedart", label: "Blue Dart" },
+  // DTDC: domestic only (no export product on our account). It takes the
+  // origin inline from the fulfilment's location, so a drop-ship order books
+  // from the maker's address with no pickup registration (#2747).
+  { value: "dtdc", label: "DTDC", domesticOnly: true },
 ] as const
 
 export type ShipmentCarrier = (typeof SHIPMENT_CARRIERS)[number]["value"]

@@ -1,10 +1,12 @@
 import { Metadata } from "next"
 
 import FeaturedProducts from "@modules/home/components/featured-products"
+import Genesis from "@modules/home/components/genesis"
 import Hero from "@modules/home/components/hero"
 import HolidaySection from "@modules/home/components/holidays"
 import { getHomeMedia } from "@modules/home/components/home-media"
 import HomeMediaStrip from "@modules/home/components/media-strip"
+import Provenance from "@modules/home/components/provenance"
 import { listCollections } from "@lib/data/collections"
 import { getRegion } from "@lib/data/regions"
 import {
@@ -85,9 +87,20 @@ export default async function Home(props: {
   // cookie/localStorage gate.
   const [leadCollection, ...remainingCollections] = orderedCollections
 
-  // One draw from the public media API: the first image is the hero, the
-  // next four fill the media grid. Sharing the batch is what keeps the two
-  // from ever showing the same painting twice on a page.
+  // "Genesis in Dharamshala" sits between the rails, right after the
+  // handloom rail when there is one, else halfway through the rest.
+  const handloomIndex = remainingCollections.findIndex((c) =>
+    /handloom/i.test(`${c.handle} ${c.title}`)
+  )
+  const genesisAfter =
+    handloomIndex >= 0
+      ? handloomIndex + 1
+      : Math.ceil(remainingCollections.length / 2)
+  const railsBeforeGenesis = remainingCollections.slice(0, genesisAfter)
+  const railsAfterGenesis = remainingCollections.slice(genesisAfter)
+
+  // Hero: one painting from the art album. Grid: four photos from the
+  // homepage grid folder. Different sources, so they never repeat.
   const { hero: heroImage, grid: gridImages } = await getHomeMedia()
 
   return (
@@ -112,14 +125,24 @@ export default async function Home(props: {
           <li>
             <HomeMediaStrip images={gridImages} />
           </li>
-          {remainingCollections.length > 0 && (
+          {railsBeforeGenesis.length > 0 && (
             <FeaturedProducts
-              collections={remainingCollections}
+              collections={railsBeforeGenesis}
+              region={region}
+            />
+          )}
+          <li>
+            <Genesis />
+          </li>
+          {railsAfterGenesis.length > 0 && (
+            <FeaturedProducts
+              collections={railsAfterGenesis}
               region={region}
             />
           )}
         </ul>
       </div>
+      <Provenance />
     </>
   )
 }

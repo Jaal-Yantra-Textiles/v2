@@ -1,6 +1,7 @@
 package com.jyt.partner.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -38,21 +39,17 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -73,13 +70,22 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.jyt.partner.ui.theme.JytShape
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
 import com.jyt.partner.api.PartnerApi
+import com.jyt.partner.models.openBookingMessage
 import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.formatDate
 import com.jyt.partner.models.CompleteInventoryOrderBody
 import com.jyt.partner.models.InventoryOrderLine
 import com.jyt.partner.models.InventoryOrderStatus
+import com.jyt.partner.models.InventoryShipment
 import com.jyt.partner.models.PartnerInventoryOrder
+import com.jyt.partner.models.carrierLabel
+import com.jyt.partner.models.INDIA_POST_DROP_OFF_HINT
+import com.jyt.partner.models.bookingPendingNote
+import com.jyt.partner.models.bookingRequestedMessage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.async
@@ -114,6 +120,7 @@ fun InventoryOrderDetailScreen(
     var showReadyConfirm by remember { mutableStateOf(false) }
     var showReceipt by remember { mutableStateOf(false) }
     var showShipment by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
     // #2659 — per-line edits, kept on the phone until sent as one proposal.
     var editingRow by remember { mutableStateOf<EditableLine?>(null) }
     var sendingEdits by remember { mutableStateOf(false) }
@@ -154,11 +161,11 @@ fun InventoryOrderDetailScreen(
         }
     }
 
-    val steps: List<OrderStep> = orderSteps(detail?.statusEnum)
+    val steps: List<OrderStep> = orderSteps(detail?.statusEnum, hasOpenBooking = detail?.openBooking != null)
 
     // No Scaffold here: TopAppBar pads the status bar, this pads the navigation bar.
     Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-        TopAppBar(
+        JytTopBar(
             title = { Text("Inventory order") },
             navigationIcon = {
                 IconButton(onClick = onBack) {
@@ -220,15 +227,26 @@ fun InventoryOrderDetailScreen(
                     }
                 }
 
-                if (steps.isNotEmpty()) {
+                val openBooking = current.openBooking
+                if (steps.isNotEmpty() || openBooking != null) {
                     item {
                         SectionCard("Your next step") {
                             // The buttons live in the bar pinned to the bottom.
-                            Text(
-                                nextStepHint(current.statusEnum),
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            if (steps.isNotEmpty()) {
+                                Text(
+                                    nextStepHint(current.statusEnum),
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            // One open booking at a time — say why "Create shipment" is gone.
+                            if (openBooking != null) {
+                                Text(
+                                    openBookingMessage(openBooking),
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -321,12 +339,18 @@ fun InventoryOrderDetailScreen(
                                 if (index > 0) {
                                     androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
                                 }
+                                // India Post waiting on our team: no AWB, label,
+                                // pickup or cancel yet — its own row.
+                                if (shipment.isBookingPending) {
+                                    BookingPendingShipmentRow(shipment)
+                                    return@forEachIndexed
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        shipment.carrier?.replaceFirstChar { it.uppercase() } ?: "Carrier",
+                                        carrierLabel(shipment.carrier).ifEmpty { "Carrier" },
                                         fontWeight = FontWeight.Medium,
                                     )
                                     shipment.status?.let {
@@ -340,17 +364,25 @@ fun InventoryOrderDetailScreen(
                                 (shipment.awb ?: shipment.trackingNumber)?.takeIf { it.isNotBlank() }?.let {
                                     StatRow("AWB", it)
                                 }
+                                if (shipment.isBookedIndiaPost) {
+                                    Text(
+                                        INDIA_POST_DROP_OFF_HINT,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                                 shipment.pickupScheduledDate?.takeIf { it.isNotBlank() }?.let {
                                     StatRow("Pickup", formatYmd(it))
                                 }
                                 val shipmentId = shipment.id
-                                if (shipmentId != null && shipment.status != "cancelled" &&
+                                if (shipmentId != null && shipment.status != "cancelled" && !shipment.isBookingPending &&
                                     !(shipment.awb ?: shipment.trackingNumber).isNullOrBlank()
                                 ) {
                                     ShipmentActions(
                                         orderId = orderId,
                                         shipmentId = shipmentId,
                                         hasPickup = !shipment.pickupScheduledDate.isNullOrBlank(),
+                                        canBookPickup = shipment.pickupSupported != false,
                                         onPickupBooked = { scope.launch { load() } },
                                     )
                                 }
@@ -405,6 +437,7 @@ fun InventoryOrderDetailScreen(
             }
             }
         }
+        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
         }
 
         // Pinned actions: they never scroll away. The list above ends where
@@ -418,10 +451,10 @@ fun InventoryOrderDetailScreen(
                 ) {
                     if (hasEdits) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Button(
+                            JytPrimaryButton(
                                 onClick = {
-                                    val e = edits ?: return@Button
-                                    e.problem()?.let { actionError = it; return@Button }
+                                    val e = edits ?: return@JytPrimaryButton
+                                    e.problem()?.let { actionError = it; return@JytPrimaryButton }
                                     scope.launch {
                                         sendingEdits = true
                                         try {
@@ -456,11 +489,11 @@ fun InventoryOrderDetailScreen(
                         val modifier = Modifier.fillMaxWidth()
                         // The first step leads, unless unsent edits do.
                         if (index == 0 && !hasEdits) {
-                            Button(onClick = onClick, enabled = !acting, modifier = modifier) {
+                            JytPrimaryButton(onClick = onClick, enabled = !acting, modifier = modifier) {
                                 Text(step.label, fontWeight = FontWeight.SemiBold)
                             }
                         } else {
-                            OutlinedButton(onClick = onClick, enabled = !acting, modifier = modifier) {
+                            JytSecondaryButton(onClick = onClick, enabled = !acting, modifier = modifier) {
                                 Text(step.label)
                             }
                         }
@@ -476,7 +509,7 @@ fun InventoryOrderDetailScreen(
             title = { Text("Start this order?") },
             text = { Text("Confirm you'll supply the goods on this order?") },
             confirmButton = {
-                TextButton(
+                JytTextButton(
                     onClick = {
                         showStartConfirm = false
                         scope.launch {
@@ -492,7 +525,7 @@ fun InventoryOrderDetailScreen(
                     },
                 ) { Text("Start") }
             },
-            dismissButton = { TextButton(onClick = { showStartConfirm = false }) { Text("Cancel") } },
+            dismissButton = { JytTextButton(onClick = { showStartConfirm = false }) { Text("Cancel") } },
         )
     }
 
@@ -502,7 +535,7 @@ fun InventoryOrderDetailScreen(
             title = { Text("Ready for delivery?") },
             text = { Text("Confirm the goods are packed and ready to hand to the carrier.") },
             confirmButton = {
-                TextButton(
+                JytTextButton(
                     onClick = {
                         showReadyConfirm = false
                         scope.launch {
@@ -518,7 +551,7 @@ fun InventoryOrderDetailScreen(
                     },
                 ) { Text("Mark ready") }
             },
-            dismissButton = { TextButton(onClick = { showReadyConfirm = false }) { Text("Cancel") } },
+            dismissButton = { JytTextButton(onClick = { showReadyConfirm = false }) { Text("Cancel") } },
         )
     }
 
@@ -561,6 +594,13 @@ fun InventoryOrderDetailScreen(
             // Reload behind the sheet so the new shipment is listed by the
             // time the partner closes the confirmation.
             onCreated = { scope.launch { load() } },
+            // India Post: nothing booked yet, no label to open — close the
+            // sheet, list the pending row, say what happens next.
+            onBookingRequested = { stage ->
+                showShipment = false
+                scope.launch { load() }
+                scope.launch { snackbarHostState.showSnackbar(bookingRequestedMessage(stage)) }
+            },
         )
     }
 
@@ -569,7 +609,7 @@ fun InventoryOrderDetailScreen(
             onDismissRequest = { actionError = null },
             title = { Text("Action failed") },
             text = { Text(actionError ?: "") },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }
@@ -676,34 +716,36 @@ internal fun GoodsLineCard(
  *  that need attention at a glance (the badge-tone rule, applied to stats). */
 private enum class LineStatTone { MUTED, SENT, OUTSTANDING, AWAITING, SHORT }
 
+/** Medusa tag colours per tone: neutral, green (sent), orange
+ *  (outstanding), blue (awaiting), red (short). */
 @Composable
-private fun lineStatColor(tone: LineStatTone): Color {
-    val dark = isSystemInDarkTheme()
+private fun lineStatTag(tone: LineStatTone): com.jyt.partner.ui.theme.TagColors {
+    val c = JytTheme.colors
     return when (tone) {
-        LineStatTone.MUTED -> MaterialTheme.colorScheme.onSurfaceVariant
-        LineStatTone.SENT -> if (dark) Color(0xFF5EEAD4) else Color(0xFF0F766E)
-        LineStatTone.OUTSTANDING -> if (dark) Color(0xFFFDBA74) else Color(0xFFB45309)
-        LineStatTone.AWAITING -> if (dark) Color(0xFF93C5FD) else Color(0xFF1D4ED8)
-        LineStatTone.SHORT -> MaterialTheme.colorScheme.error
+        LineStatTone.MUTED -> c.tagNeutral
+        LineStatTone.SENT -> c.tagGreen
+        LineStatTone.OUTSTANDING -> c.tagOrange
+        LineStatTone.AWAITING -> c.tagBlue
+        LineStatTone.SHORT -> c.tagRed
     }
 }
 
 @Composable
 private fun LineStatChip(label: String, tone: LineStatTone) {
-    val color = lineStatColor(tone)
+    val tag = lineStatTag(tone)
     Text(
         text = label,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Medium,
-        color = color,
+        style = JytText.compactXsmallPlus,
+        color = tag.text,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .background(color.copy(alpha = 0.12f), RoundedCornerShape(8.dp))
+            .background(tag.bg, JytShape.control)
+            .border(1.dp, tag.border, JytShape.control)
             // One chip can never be wider than the card — FlowRow wraps but
             // does not clip an oversized child.
             .widthIn(max = 200.dp)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 6.dp, vertical = 1.dp),
     )
 }
 
@@ -717,7 +759,12 @@ internal enum class OrderStep(val label: String) {
 /** What the partner can do next, by status — the backend's own gates:
  *  ready-for-delivery only from Partial; a carrier shipment from
  *  Processing, Partial, Ready for Delivery or Shipped (shipment-guard). */
-internal fun orderSteps(status: InventoryOrderStatus?): List<OrderStep> = when (status) {
+internal fun orderSteps(status: InventoryOrderStatus?, hasOpenBooking: Boolean = false): List<OrderStep> =
+    stepsByStatus(status).filter { !(hasOpenBooking && it == OrderStep.CREATE_SHIPMENT) }
+
+/** One open booking at a time: [orderSteps] drops CREATE_SHIPMENT while a
+ *  booking is neither cancelled nor picked up (the server refuses it too). */
+private fun stepsByStatus(status: InventoryOrderStatus?): List<OrderStep> = when (status) {
     InventoryOrderStatus.PENDING -> listOf(OrderStep.START)
     InventoryOrderStatus.PROCESSING -> listOf(OrderStep.RECORD_DELIVERY, OrderStep.CREATE_SHIPMENT)
     InventoryOrderStatus.PARTIAL -> listOf(
@@ -744,7 +791,42 @@ private fun nextStepHint(status: InventoryOrderStatus?): String = when (status) 
     else -> ""
 }
 
+/** A shipment our team still has to book (India Post): carrier, an amber
+ *  "Booking requested" chip, when it was asked for, and what happens next. */
+@Composable
+private fun BookingPendingShipmentRow(shipment: InventoryShipment) {
+    val name = carrierLabel(shipment.carrier).ifEmpty { carrierLabel("india_post") }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(name, fontWeight = FontWeight.Medium)
+            BookingRequestedChip()
+        }
+        shipment.bookingRequestedAt?.let { ApiDate.parse(it) }?.let {
+            Text(
+                "Requested ${formatDate(it)}",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Text(
+            bookingPendingNote(shipment.bookingStage, name),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun BookingRequestedChip() {
+    JytBadge("Booking requested", JytBadgeColor.ORANGE)
+}
+
 private fun shipmentStatusLabel(raw: String): String = when (raw) {
+    "booking_pending" -> "Booking requested"
     "created" -> "Created"
     "pickup_scheduled" -> "Pickup scheduled"
     "picked_up" -> "Picked up"
@@ -845,7 +927,7 @@ internal fun DeliveryReceiptSheet(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("Record delivery", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                Text("Record delivery", style = JytText.h1)
                 Text(
                     summary,
                     fontSize = 13.sp,
@@ -855,7 +937,7 @@ internal fun DeliveryReceiptSheet(
                 // The common case in one tap — fill every line with what's
                 // outstanding. The steppers stay for partial deliveries.
                 if (hasOutstanding) {
-                    FilledTonalButton(
+                    JytSecondaryButton(
                         onClick = { lines.forEach { if (it.outstanding > 0.0) setLine(it, it.outstanding) } },
                         enabled = !everythingEntered,
                         modifier = Modifier.fillMaxWidth(),
@@ -875,11 +957,8 @@ internal fun DeliveryReceiptSheet(
                 }
 
                 if (lines.isNotEmpty()) {
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        ),
+                    JytCard(
+                        containerColor = JytTheme.colors.bgSubtle,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 12.dp)) {
@@ -926,7 +1005,7 @@ internal fun DeliveryReceiptSheet(
                                             IconButton(onClick = { step(line, -1.0) }) {
                                                 Icon(Icons.Filled.Remove, contentDescription = "Less")
                                             }
-                                            OutlinedTextField(
+                                            JytTextField(
                                                 value = quantityText[line.id] ?: "",
                                                 onValueChange = { raw ->
                                                     val clean = sanitize(raw)
@@ -1025,14 +1104,14 @@ internal fun DeliveryReceiptSheet(
                             Icon(Icons.Filled.Add, contentDescription = "Later")
                         }
                     }
-                    OutlinedTextField(
+                    JytTextField(
                         value = trackingNumber,
                         onValueChange = { trackingNumber = it },
                         label = { Text("Tracking number (optional)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    JytTextField(
                         value = notes,
                         onValueChange = { notes = it },
                         label = {
@@ -1067,11 +1146,11 @@ internal fun DeliveryReceiptSheet(
                         .padding(bottom = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    OutlinedButton(
+                    JytSecondaryButton(
                         onClick = { onDismiss() },
                         modifier = Modifier.weight(1f),
                     ) { Text("Cancel") }
-                    Button(
+                    JytPrimaryButton(
                         onClick = {
                             val entries = order.orderLines.orEmpty().mapNotNull { line ->
                                 val quantity = quantities[line.id] ?: 0.0
@@ -1081,14 +1160,14 @@ internal fun DeliveryReceiptSheet(
                             }
                             if (entries.isEmpty()) {
                                 sendError = "Record at least one line's delivered quantity."
-                                return@Button
+                                return@JytPrimaryButton
                             }
                             if (isPartial && notes.isBlank()) {
                                 // Bring the note field into view instead of
                                 // making the partner hunt for it.
                                 detailsExpanded = true
                                 sendError = "Add a note when delivering less than what's outstanding."
-                                return@Button
+                                return@JytPrimaryButton
                             }
                             sending = true
                             scope.launch {

@@ -2,6 +2,8 @@ package com.jyt.partner.ui
 
 import android.content.Context
 import android.net.Uri
+import com.jyt.partner.models.PartnerException
+import java.io.ByteArrayInputStream
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,16 +19,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -166,7 +164,15 @@ internal class OrderEdits(order: PartnerInventoryOrder) {
         return null
     }
 
-    /** Upload new photos, then send the FULL desired line set. */
+    /** Photos already uploaded from this phone, so a retry after a failed
+     *  send only uploads what is still missing (#2659 follow-up). */
+    private val uploaded = mutableMapOf<Uri, String>()
+
+    /** Upload new photos ONE AT A TIME (shrunk first) straight to storage
+     *  through presigned URLs — the same initiate/parts/complete flow the
+     *  shared folders use — then send the FULL desired line set. Before this
+     *  a row's full-size photos went through our API in ONE request, passed
+     *  Cloudflare's 100 MB body cap and came back as a bare 403. */
     suspend fun send(context: Context, orderId: String) {
         val api = PartnerApi.get(context)
         val lines = (rows.values + added).map { row ->
@@ -174,9 +180,24 @@ internal class OrderEdits(order: PartnerInventoryOrder) {
                 ProposeOrderLinesBody.Line(id = row.lineId, remove = true)
             } else {
                 val photos = row.photoUrls.toMutableList()
-                if (row.newPhotos.isNotEmpty()) {
-                    val parts = row.newPhotos.mapNotNull { readPart(context, it) }
-                    photos += api.uploadPartnerFiles(parts).map { it.url }
+                for (uri in row.newPhotos) {
+                    val url = uploaded[uri] ?: run {
+                        val part = readPart(context, uri) ?: return@run null
+                        val file = PartnerApi.FolderUploadInput(
+                            name = part.filename,
+                            mimeType = part.mimeType,
+                            size = part.bytes.size.toLong(),
+                        ) { ByteArrayInputStream(part.bytes) }
+                        try {
+                            api.uploadToStorage(file).also { uploaded[uri] = it }
+                        } catch (e: PartnerException.Http) {
+                            throw IllegalStateException(
+                                "A photo for ${row.label} could not be uploaded. Try again, or remove that photo.",
+                                e,
+                            )
+                        }
+                    }
+                    if (url != null) photos += url
                 }
                 ProposeOrderLinesBody.Line(
                     id = row.lineId,
@@ -234,20 +255,20 @@ internal fun LineEditSheet(
                 fontSize = 18.sp,
             )
             if (draft.isNew) {
-                OutlinedTextField(draft.name, { draft.name = it }, label = { Text("Name (e.g. Matty Cotton)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(draft.color, { draft.color = it }, label = { Text("Colour") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(draft.composition, { draft.composition = it }, label = { Text("Composition (optional)") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(draft.unit, { draft.unit = it }, label = { Text("Unit") }, modifier = Modifier.fillMaxWidth())
+                JytTextField(draft.name, { draft.name = it }, label = { Text("Name (e.g. Matty Cotton)") }, modifier = Modifier.fillMaxWidth())
+                JytTextField(draft.color, { draft.color = it }, label = { Text("Colour") }, modifier = Modifier.fillMaxWidth())
+                JytTextField(draft.composition, { draft.composition = it }, label = { Text("Composition (optional)") }, modifier = Modifier.fillMaxWidth())
+                JytTextField(draft.unit, { draft.unit = it }, label = { Text("Unit") }, modifier = Modifier.fillMaxWidth())
             }
             if (!draft.remove) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+                    JytTextField(
                         draft.quantity, { draft.quantity = it },
                         label = { Text("Quantity") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
                     )
-                    OutlinedTextField(
+                    JytTextField(
                         draft.price, { draft.price = it },
                         label = { Text("Price / unit") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -263,7 +284,7 @@ internal fun LineEditSheet(
                         draft.newPhotos.forEach { Thumb(it) }
                     }
                 }
-                OutlinedButton(onClick = { showMediaSource = true }) {
+                JytSecondaryButton(onClick = { showMediaSource = true }) {
                     Icon(Icons.Filled.PhotoCamera, contentDescription = null)
                     Text("Add photo", modifier = Modifier.padding(start = 6.dp))
                 }
@@ -277,12 +298,12 @@ internal fun LineEditSheet(
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (onRemoveNew != null) {
-                    TextButton(onClick = onRemoveNew) {
+                    JytTextButton(onClick = onRemoveNew) {
                         Text("Remove item", color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                Button(
+                JytTextButton(onClick = onDismiss) { Text("Cancel") }
+                JytPrimaryButton(
                     onClick = {
                         val qty = parseEditNumber(draft.quantity)
                         val price = parseEditNumber(draft.price)
@@ -319,17 +340,4 @@ private fun Thumb(model: Any) {
         contentScale = ContentScale.Crop,
         modifier = Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)),
     )
-}
-
-private fun readPart(context: Context, uri: Uri): PartnerApi.MediaPart? {
-    val resolver = context.contentResolver
-    val bytes = resolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
-    val mime = resolver.getType(uri) ?: "image/jpeg"
-    val name = runCatching {
-        resolver.query(uri, null, null, null, null)?.use { c ->
-            c.moveToFirst()
-            c.getString(c.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME))
-        }
-    }.getOrNull() ?: "photo-${System.currentTimeMillis()}.jpg"
-    return PartnerApi.MediaPart(filename = name, mimeType = mime, bytes = bytes)
 }

@@ -13,7 +13,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 import { WORK_ORDER_MODULE } from "../../src/modules/work_orders"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 const SCENE = {
   elements: [

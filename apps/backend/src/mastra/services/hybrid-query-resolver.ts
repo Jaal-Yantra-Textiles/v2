@@ -1225,7 +1225,10 @@ export class HybridQueryResolverService {
   constructor(options: HybridResolverOptions = {}) {
     this.projectRoot = options.projectRoot || process.cwd()
     this.llmApiKey = options.llmApiKey || process.env.OPENROUTER_API_KEY || ""
-    this.llmModel = options.llmModel || "anthropic/claude-sonnet-4"
+    // anthropic/claude-sonnet-4 was retired on OpenRouter (404 on every call,
+    // seen 2026-12-06), so the resolver silently fell back on each chat.
+    this.llmModel =
+      options.llmModel || process.env.HYBRID_RESOLVER_MODEL || "anthropic/claude-haiku-5.5"
     this.useIndexedFirst = options.useIndexedFirst ?? true
     this.maxSearchResults = options.maxSearchResults ?? 5
     // Contextual Retrieval: enabled by default for better accuracy

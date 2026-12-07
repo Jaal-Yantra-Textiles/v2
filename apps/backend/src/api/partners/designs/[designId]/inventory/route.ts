@@ -17,6 +17,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { linkDesignInventoryWorkflow } from "../../../../../workflows/designs/inventory/link-inventory"
 import { listDesignInventoryWorkflow } from "../../../../../workflows/designs/inventory/list-design-inventory"
 import { assertPartnerOwnsDesign, getPartnerPrimaryStore } from "../../helpers"
+import { resolvePartnerHomeLocationById } from "../../../lib/partner-home-location"
 import { PartnerPostDesignInventoryReq } from "./validators"
 
 /**
@@ -35,9 +36,15 @@ export async function POST(
   // Scope any location the partner pins to their own warehouse. Default
   // to the store's default location when omitted. A partner must not be
   // able to pin a BOM line to a location they don't own.
+  // The partner's warehouse: their store's default location, or for a partner
+  // with no store (a designer who only buys materials, #2732) the warehouse
+  // linked to them directly. Without this a storeless partner's BOM lines had
+  // no location, so consumption never deducted from their stock.
   const store = await getPartnerPrimaryStore(req, partner.id)
   const defaultLocationId: string | undefined =
-    store?.default_location_id ?? undefined
+    store?.default_location_id ??
+    (await resolvePartnerHomeLocationById(req.scope, partner.id).catch(() => null))?.location_id ??
+    undefined
 
   const body = req.validatedBody
   const scopeLocation = (locationId?: string): string | undefined => {

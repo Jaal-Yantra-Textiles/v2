@@ -11,6 +11,7 @@ import { suppressEmail } from "../../../../modules/email_suppression/suppress-co
 import { parseResendEngagement } from "../../../../modules/email_engagement/provider-parsers"
 import { recordEngagement } from "../../../../modules/email_engagement/engagement-core"
 import { bridgeOutreachEngagement } from "../../../../modules/marketing/bridge-engagement"
+import { flagBouncedNotification } from "../../../../lib/email/flag-bounced-notification"
 
 /**
  * POST /webhooks/resend/email-events
@@ -113,6 +114,17 @@ async function processResendDeliveryEvent(scope: any, payload: any): Promise<voi
     logger.info(
       `[Resend Events] ${item.reason} ${item.email} → suppressed=${outcome.suppressed} (p:${outcome.persons} c:${outcome.customers} l:${outcome.leads})${outcome.duplicate ? " [dup]" : ""}`
     )
+    // Tell someone. Suppressing the address alone left order #182's bounced
+    // confirmation reading "success" (2026-12-03). A repeat delivery of the
+    // same event (duplicate) must not alert twice.
+    if (!outcome.duplicate) {
+      const flagged = await flagBouncedNotification(scope, {
+        email_id: payload?.data?.email_id ?? null,
+        email: item.email,
+        reason: item.reason,
+      })
+      logger.info(`[Resend Events] ${item.reason} ${item.email} → notifications matched=${flagged.matched} alerted=${flagged.alerted}`)
+    }
   }
   // Engagement events (email.delivered / email.opened / email.clicked) — fold
   // into the ledger and (Option C) feed any matching marketing_outreach row.

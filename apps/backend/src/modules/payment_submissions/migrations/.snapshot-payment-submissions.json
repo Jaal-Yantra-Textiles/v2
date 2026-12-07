@@ -460,7 +460,9 @@
             "design",
             "task",
             "run",
-            "inventory_order"
+            "inventory_order",
+            "dropship",
+            "store_sale"
           ],
           "mappedType": "enum"
         },

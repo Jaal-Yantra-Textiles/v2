@@ -3262,6 +3262,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Loja",
+      "capabilities": "Capacidades e preços",
       "regions": "Regiões",
       "locationsShipping": "Locais e Envios",
       "salesChannels": "Canais de Venda",
@@ -4204,7 +4205,7 @@
         "inHouse": "Interno (fabricado por si)",
         "outsourced": "Subcontratado (entregar a um subparceiro)",
         "executionHint": "Interno mantém o trabalho consigo; subcontratado regista o fornecedor para acompanhamento de custos.",
-        "subPartnerId": "ID do subparceiro",
+        "subPartnerId": "Quem vai fazer",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "O parceiro a quem está a entregar esta produção.",
         "createOrder": "Criar encomenda de design",

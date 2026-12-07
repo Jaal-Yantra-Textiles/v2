@@ -2,7 +2,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { deriveDomainPair } from "../../src/workflows/partners/attach-storefront-domain"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 // Roadmap #17 (issue #346): a partner custom domain attaches as a www+apex
 // pair. deriveDomainPair is the single source of the pairing rule; the

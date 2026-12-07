@@ -13,6 +13,7 @@ import {
   StatusBadge,
   Tooltip,
   TooltipProvider,
+  createDataTableColumnHelper,
 } from "@medusajs/ui";
 import { Outlet, useNavigate, useSearchParams } from "react-router-dom";
 import { keepPreviousData } from "@tanstack/react-query";
@@ -21,7 +22,6 @@ import { ToolsSolid, PencilSquare, InformationCircleSolid } from "@medusajs/icon
 import CreateButton from "../../../components/creates/create-button";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EntityActions } from "../../../components/persons/personsActions";
-import { createColumnHelper } from "@tanstack/react-table";
 import { AdminInventoryOrder, AdminInventoryOrdersQuery, useInventoryOrders } from "../../../hooks/api/inventory-orders";
 import debounce from "lodash/debounce";
 import isEqual from "lodash/isEqual";
@@ -36,7 +36,7 @@ import {
   getStatusBadgeColor,
 } from "../../../lib/work-status";
 
-const columnHelper = createColumnHelper<AdminInventoryOrder>();
+const columnHelper = createDataTableColumnHelper<AdminInventoryOrder>();
 export const useColumns = () => {
   const columns = useMemo(() => [
     columnHelper.display({
@@ -222,6 +222,11 @@ const InventoryOrdersPage = () => {
             }
           } else if (key === 'order_date') {
             acc.order_date = value as string;
+          } else if (key === 'shipment_status') {
+            const shipmentValue = Array.isArray(value) ? value[0] : value;
+            if (shipmentValue) {
+              acc.shipment_status = shipmentValue as string;
+            }
           } else if (key === 'partner_id') {
             const partnerValue = Array.isArray(value) ? value[0] : value;
             if (partnerValue) {
@@ -235,6 +240,21 @@ const InventoryOrdersPage = () => {
       placeholderData: keepPreviousData,
     },
   );
+
+  // Count of orders with an India Post request waiting for the team. Its own
+  // query (limit 1, we only read `count`), loaded on mount.
+  const { count: bookingRequestedCount } = useInventoryOrders({
+    limit: 1,
+    offset: 0,
+    shipment_status: "booking_pending",
+  });
+  const showBookingRequested = () => {
+    const next = { ...filtering, shipment_status: ["booking_pending"] } as DataTableFilteringState;
+    setFiltering(next);
+    setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+    syncFiltersToSearchParams(next, search);
+    setTableUiResetKey((prev) => prev + 1);
+  };
 
   const columns = useColumns();
   // Load enough partners that the filter dropdown isn't silently truncated
@@ -279,6 +299,18 @@ const InventoryOrdersPage = () => {
       type: "select",
       label: "Partner",
       options: partnerFilterOptions,
+    }),
+    // Not an order column: the server resolves it from the order's shipments
+    // (`shipment_status` on GET /admin/inventory-orders).
+    filterHelper.accessor("shipment_status" as any, {
+      type: "select",
+      label: "Shipment",
+      options: [
+        { label: "Booking requested", value: "booking_pending" },
+        { label: "Booked, awaiting pickup", value: "created" },
+        { label: "Pickup scheduled", value: "pickup_scheduled" },
+        { label: "In transit", value: "in_transit" },
+      ],
     }),
   ];
 
@@ -526,6 +558,17 @@ const InventoryOrdersPage = () => {
                   <Badge size="2xsmall" color="orange">
                     Unsaved changes
                   </Badge>
+                )}
+                {!!bookingRequestedCount && (
+                  <button
+                    type="button"
+                    onClick={showBookingRequested}
+                    title="Orders with an India Post request waiting for the team to book it"
+                  >
+                    <Badge size="2xsmall" color="orange">
+                      {bookingRequestedCount} booking requested
+                    </Badge>
+                  </button>
                 )}
               </div>
             </div>

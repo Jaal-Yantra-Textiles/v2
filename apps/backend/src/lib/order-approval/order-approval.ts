@@ -342,9 +342,23 @@ export async function decideOrderApproval(
     }
   }
 
+  if (decision.decision === "cancel_requested") {
+    // A request, not a cancellation: the maker may already have started the
+    // rest, so stopping the money is the founder's call (cancel-remaining).
+    balanceSummary =
+      "the customer asks to cancel the work not yet made — the balance is NOT stopped. " +
+      "Confirm with 'Cancel remaining work' on the order (cancel_order_remaining), then edit the order to remove what will not be made."
+  }
+
   // Our alert. The feed is the source of truth; the email is a courtesy.
   const name = customerName(order)
-  const title = `${name} ${decision.decision} order #${order?.display_id ?? ""}`
+  // Reads as "<name> <verb> order #N" in the title and the email subject.
+  const verb =
+    decision.decision === "cancel_requested"
+      ? "asked to cancel the rest of"
+      : decision.decision
+  const needsAction = decision.decision !== "approved"
+  const title = `${name} ${verb} order #${order?.display_id ?? ""}`
   try {
     await container.resolve(Modules.NOTIFICATION).createNotifications({
       to: "",
@@ -362,8 +376,8 @@ export async function decideOrderApproval(
           decision: decision.decision,
           reason: decision.reason,
           balance_pay_url: payUrl,
-          severity: decision.decision === "rejected" ? "warning" : "info",
-          action_required: decision.decision === "rejected",
+          severity: needsAction ? "warning" : "info",
+          action_required: needsAction,
         },
       },
     })
@@ -379,7 +393,7 @@ export async function decideOrderApproval(
     await trySend(container, adminTo, "order-approval-decided", {
       customer_name: name,
       order_display_id: order?.display_id ?? "",
-      decision: decision.decision,
+      decision: verb,
       reason: decision.reason,
       balance_summary: balanceSummary,
       admin_order_url: backendUrl

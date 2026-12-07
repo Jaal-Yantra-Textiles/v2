@@ -222,6 +222,8 @@ const ordersNavItems = (t: TFunction): Array<{ label: string; to: string }> => [
   { label: "Inventory", to: "/orders/inventory" },
   // #2286 — goods delivered TO this partner, confirmed on arrival.
   { label: "Incoming deliveries", to: "/orders/incoming" },
+  // #2732 — drop-ship orders this partner packs and ships for other sellers.
+  { label: "Ship for sellers", to: "/orders/ship-for-sellers" },
   // A sibling of the other order kinds because a quote becomes one.
   // `String()`: this `t` overload types a defaulted lookup as `unknown`, which
   // CI's changed-file type check rejects against the nav item's `label: string`.
@@ -267,6 +269,12 @@ export const buildCoreRoutes = (
           { label: t("app.nav.main.collections"), to: "/collections" },
           { label: t("app.nav.main.productTypes"), to: "/product-types" },
           { label: t("app.nav.main.stock"), to: "/products/inventory" },
+          // #2732 — your work sold on other sellers' stores.
+          { label: "Made by you", to: "/products/made-by-you" },
+          // #2732 — buying material from weavers sits beside your stock.
+          { label: "Buy handwoven material", to: "/orders/purchases" },
+          // Makers who can ship your products straight to your buyers.
+          { label: "Find drop-ship makers", to: "/products/dropship-makers" },
         ],
       },
       { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
@@ -297,6 +305,12 @@ export const buildCoreRoutes = (
           { label: t("app.nav.main.collections"), to: "/collections" },
           { label: t("app.nav.main.productTypes"), to: "/product-types" },
           { label: t("app.nav.main.stock"), to: "/products/inventory" },
+          // #2732 — your work sold on other sellers' stores.
+          { label: "Made by you", to: "/products/made-by-you" },
+          // #2732 — buying material from weavers sits beside your stock.
+          { label: "Buy handwoven material", to: "/orders/purchases" },
+          // Makers who can ship your products straight to your buyers.
+          { label: "Find drop-ship makers", to: "/products/dropship-makers" },
         ],
       },
       {
@@ -367,6 +381,12 @@ export const buildCoreRoutes = (
         { label: t("app.nav.main.collections"), to: "/collections" },
         { label: t("app.nav.main.productTypes"), to: "/product-types" },
         { label: t("app.nav.main.stock"), to: "/products/inventory" },
+        // #2732 — your work sold on other sellers' stores.
+        { label: "Made by you", to: "/products/made-by-you" },
+          // #2732 — buying material from weavers sits beside your stock.
+          { label: "Buy handwoven material", to: "/orders/purchases" },
+          // Makers who can ship your products straight to your buyers.
+          { label: "Find drop-ship makers", to: "/products/dropship-makers" },
       ],
     },
     { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },

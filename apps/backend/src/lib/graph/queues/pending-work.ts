@@ -101,6 +101,37 @@ export const isBalanceOpen = (s: any): boolean =>
   ["not_due", "due", "failed"].includes(String(s?.balance_status)) &&
   Boolean(s?.order_id)
 
+/**
+ * Whether an open balance should be ASKED FOR now, and the words for it.
+ *
+ * 🔴 `balance_status` alone is not that answer. Design orders are minted with
+ * `balance_trigger: "manual"`, so nothing ever flips them to `due` — the
+ * column keeps saying `not_due` after the goods have been delivered (orders
+ * #149 and #176 on 2026-12-06, both delivered weeks earlier). For a manual or
+ * dispatch trigger, goods that have shipped or arrived mean the balance is
+ * due whatever the column says. A sample-release deal waits on the sample
+ * approval instead. Read-only: this never writes the status (asking for the
+ * balance is still `request_order_balance`).
+ */
+export const balanceStanding = (
+  s: any,
+  fulfillments: any[] = []
+): { due: boolean; label: string } => {
+  const live = asArray<any>(fulfillments).filter((f) => f && !f.canceled_at)
+  const delivered = live.find((f) => f.delivered_at)
+  const shipped = live.find((f) => f.shipped_at)
+  const day = (at: unknown) => new Date(String(at)).toDateString().slice(4)
+  const asked = s?.balance_link_ref ? "link sent" : "not asked yet"
+  if (String(s?.balance_status) === "failed") return { due: true, label: "payment failed" }
+  if (String(s?.balance_status) === "due") return { due: true, label: `due · ${asked}` }
+  if ((s?.balance_trigger ?? "dispatch") === "sample_approved" && !s?.sample_approved_at) {
+    return { due: false, label: "not due · waiting on sample approval" }
+  }
+  if (delivered) return { due: true, label: `due · delivered ${day(delivered.delivered_at)} · ${asked}` }
+  if (shipped) return { due: true, label: `due · shipped ${day(shipped.shipped_at)} · ${asked}` }
+  return { due: false, label: "not due · nothing shipped yet" }
+}
+
 /** A design order a buyer has been sent and has not paid (or that never got a buyer). */
 export const isDesignOrderAwaitingBuyer = (cart: any): boolean =>
   Boolean(cart) && !cart.completed_at && !cart?.metadata?.cancelled_at
@@ -215,21 +246,26 @@ const balancesDue = async ({ scope }: SpineContext): Promise<BucketResult> => {
   const query = scope.resolve("query")
   const orderIds = rows.map((r) => r.order_id)
   const { data: orders } = orderIds.length
-    ? await query.graph({ entity: "order", fields: ["id", "display_id", "email"], filters: { id: orderIds } })
+    ? await query.graph({ entity: "order", fields: ["id", "display_id", "email", "fulfillments.shipped_at", "fulfillments.delivered_at", "fulfillments.canceled_at"], filters: { id: orderIds } })
     : { data: [] }
   const byId = new Map(asArray<any>(orders).map((o) => [o.id, o]))
+  const standing = new Map(rows.map((r) => [r.order_id, balanceStanding(r, byId.get(r.order_id)?.fulfillments)]))
+  // Due ones first: they are the money to chase today.
+  rows.sort((a, b) => Number(standing.get(b.order_id)!.due) - Number(standing.get(a.order_id)!.due))
+  const dueCount = rows.filter((r) => standing.get(r.order_id)!.due).length
   return {
     count: rows.length,
-    summary: `deposit paid, balance not yet collected`,
+    summary: `${dueCount} due now, ${rows.length - dueCount} not yet`,
     items: rows.map((r) => {
       const o = byId.get(r.order_id)
+      const st = standing.get(r.order_id)!
       return {
         id: r.order_id,
         label: o?.display_id ? `Order #${o.display_id}` : r.order_id,
-        sublabel: [o?.email, `${money(Number(r.balance_amount), r.currency_code) ?? r.balance_amount} balance`, String(r.balance_status).replace("_", " ")]
+        sublabel: [o?.email, `${money(Number(r.balance_amount), r.currency_code) ?? r.balance_amount} balance`, st.label]
           .filter(Boolean)
           .join(" · "),
-        status: r.balance_status,
+        status: st.due ? "due" : "not due",
         href: `/orders/${r.order_id}`,
         props: [
           { key: "total", value: String(money(Number(r.total_due), r.currency_code) ?? r.total_due) },
@@ -354,6 +390,8 @@ const workNotes = async ({ scope }: SpineContext): Promise<BucketResult> => {
       status: isOverdue(n, now) ? "overdue" : "open",
       href: n.href,
       props: [{ key: "reference", value: formatRef(n.ref) }],
+      // Edit text, kind, due date, box and link in place (same route as Mark done).
+      edit: { kind: "work_note", path: `/admin/work-notes/${n.id}` },
       remove: {
         method: "POST",
         path: `/admin/work-notes/${n.id}`,

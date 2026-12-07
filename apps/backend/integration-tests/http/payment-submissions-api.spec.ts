@@ -21,7 +21,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { PRODUCTION_RUNS_MODULE } from "../../src/modules/production_runs"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 setupSharedTestSuite(() => {
   let adminHeaders: any

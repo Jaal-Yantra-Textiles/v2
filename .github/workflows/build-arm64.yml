@@ -94,8 +94,15 @@ jobs:
           tags: |
             ${{ steps.image-vars.outputs.image }}:latest-arm64
             ${{ steps.image-vars.outputs.image }}:${{ steps.image-vars.outputs.tag }}
-          cache-from: type=gha,scope=build-arm64
-          cache-to: type=gha,scope=build-arm64,mode=max
+          # Registry cache, not GitHub's (2026-12-06): the gha exporter spent
+          # ~5 min + 1m43s post-step uploading multi-GB builder layers on every
+          # build, against a 10 GB repo-wide cache that evicts them. With the
+          # Dockerfile now caching dependencies apart from source, mode=max
+          # keeps those builder layers, and a code-only commit uploads only the
+          # few layers that changed. Lives beside the image as `buildcache-arm64`
+          # (never deployed: the box pulls `latest-arm64`).
+          cache-from: type=registry,ref=${{ steps.image-vars.outputs.image }}:buildcache-arm64
+          cache-to: type=registry,ref=${{ steps.image-vars.outputs.image }}:buildcache-arm64,mode=max,image-manifest=true,oci-mediatypes=true
 
       - uses: sigstore/cosign-installer@v3.7.0
         with:

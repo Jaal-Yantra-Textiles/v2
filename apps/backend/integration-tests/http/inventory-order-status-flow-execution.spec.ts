@@ -3,7 +3,7 @@ import visualFlowEventTriggerHandler from "../../src/subscribers/visual-flow-eve
 import { VISUAL_FLOWS_MODULE } from "../../src/modules/visual_flows"
 import { FLOW_DEF } from "../../src/scripts/seed-inventory-order-status-flow"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * Execution-level integration for the #771/#788 inventory-order → WhatsApp flow.

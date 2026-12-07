@@ -10,6 +10,7 @@ import com.jyt.partner.models.PartnerMe
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Holds the partner session — the AuthStore counterpart: restores on cold
@@ -39,6 +40,10 @@ class AuthViewModel : ViewModel() {
 
     /** The last error a login attempt produced — surfaced by the login form. */
     val loginError = MutableStateFlow<String?>(null)
+
+    /** A sign-in request is in flight — the form shows a spinner and
+     *  ignores further taps so a slow network can't fire it twice. */
+    val signingIn = MutableStateFlow(false)
 
     init {
         viewModelScope.launch {
@@ -108,6 +113,8 @@ class AuthViewModel : ViewModel() {
     }
 
     fun login(context: Context, email: String, password: String) {
+        if (signingIn.value) return
+        signingIn.value = true
         viewModelScope.launch {
             loginError.value = null
             val api = PartnerApi.get(context)
@@ -121,12 +128,86 @@ class AuthViewModel : ViewModel() {
                 _state.value = State.SignedIn(api.me())
             } catch (e: Exception) {
                 loginError.value = e.message ?: "Sign in failed."
+            } finally {
+                signingIn.value = false
             }
+        }
+    }
+
+    /** Re-read /partners/me (#2717): the essentials step changes the
+     *  workspace type, which decides the tabs. A failure keeps the old one. */
+    fun refreshMe() {
+        if (_state.value !is State.SignedIn) return
+        viewModelScope.launch {
+            runCatching { PartnerApi.get(appContext).me() }
+                .onSuccess { _state.value = State.SignedIn(it) }
+        }
+    }
+
+    /** #2717 — a new account is waiting on its emailed verification link. */
+    val awaitingVerificationFor = MutableStateFlow<String?>(null)
+
+    /** Create a partner account (#2717). On success either signs in, or
+     *  parks on "check your email" when verification is on. */
+    fun signUp(
+        context: Context,
+        email: String,
+        password: String,
+        businessName: String,
+        firstName: String,
+        lastName: String,
+    ) {
+        if (signingIn.value) return
+        signingIn.value = true
+        viewModelScope.launch {
+            loginError.value = null
+            val api = PartnerApi.get(context)
+            try {
+                val outcome = api.signUp(
+                    email = email.trim(),
+                    password = password,
+                    businessName = businessName.trim(),
+                    firstName = firstName.trim().ifEmpty { null },
+                    lastName = lastName.trim().ifEmpty { null },
+                )
+                if (outcome.verificationRequired) {
+                    awaitingVerificationFor.value = email.trim()
+                } else {
+                    _state.value = State.SignedIn(api.me())
+                }
+            } catch (e: PartnerException.Http) {
+                loginError.value = when {
+                    e.status == 401 -> "That email already has an account with a different password. Sign in instead."
+                    else -> e.message ?: "Sign up failed."
+                }
+            } catch (e: Exception) {
+                loginError.value = e.message ?: "Sign up failed."
+            } finally {
+                signingIn.value = false
+            }
+        }
+    }
+
+    /** Resend the verification email. [onDone] gets a line to show. */
+    fun resendVerification(context: Context, email: String, password: String, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            val message = try {
+                if (PartnerApi.get(context).resendVerification(email.trim(), password)) {
+                    "Sent again. Check your inbox and spam folder."
+                } else {
+                    "Your email is already verified. Sign in."
+                }
+            } catch (e: Exception) {
+                e.message ?: "Could not resend. Try again in a minute."
+            }
+            onDone(message)
         }
     }
 
     /** Phone number + PIN (#2320). */
     fun loginWithPhone(context: Context, phone: String, pin: String) {
+        if (signingIn.value) return
+        signingIn.value = true
         viewModelScope.launch {
             loginError.value = null
             val api = PartnerApi.get(context)
@@ -142,20 +223,32 @@ class AuthViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 loginError.value = e.message ?: "Sign in failed."
+            } finally {
+                signingIn.value = false
             }
         }
     }
 
     fun logout(context: Context) {
-        // Sign-out also unregisters the device so a signed-out phone stops
-        // receiving this partner's pushes.
-        PushManager.unregisterCurrentDevice(context)
-        PartnerApi.get(context).logout()
+        // The screen leaves at once; the session is cleared only AFTER the
+        // device is unregistered. Clearing it first sent the DELETE with no
+        // token — a 401 — so a signed-out phone kept getting this partner's
+        // pushes (seen in prod logs, 2026-11-27). Capped so a dead network
+        // can't hold sign-out open.
         _state.value = State.SignedOut
+        val app = context.applicationContext
+        val signedOutToken = TokenStore.loadToken(app)
+        viewModelScope.launch {
+            withTimeoutOrNull(UNREGISTER_TIMEOUT_MS) { PushManager.unregisterCurrentDevice(app) }
+            // Signed straight back in meanwhile? Then the stored token is the
+            // NEW session's — leave it.
+            if (TokenStore.loadToken(app) == signedOutToken) PartnerApi.get(app).logout()
+        }
     }
 
     private companion object {
         const val SESSION_EXPIRED_MESSAGE = "Your session expired, please sign in again."
+        const val UNREGISTER_TIMEOUT_MS = 5_000L
     }
 
     private val appContext: Context

@@ -16,6 +16,20 @@ import * as Handlebars from "handlebars"
 import { EMAIL_TEMPLATES_MODULE } from "../../../modules/email_templates"
 import EmailTemplatesService from "../../../modules/email_templates/service"
 
+/**
+ * PURE — the order in the partner PORTAL, where the partner fulfils and ships
+ * it. The email used to link their STOREFRONT (`<store>/orders/<id>`), a page
+ * that does not exist there (sila.you, order #182, 2026-12-03).
+ */
+export function partnerOrderPortalUrl(
+  orderId: string | null | undefined,
+  env: Record<string, string | undefined> = process.env
+): string {
+  if (!orderId) return ""
+  const base = (env.PARTNER_DASHBOARD_URL || env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/+$/, "")
+  return `${base}/orders/${orderId}`
+}
+
 // ---------------------------------------------------------------------------
 // Shared step: send the actual partner email to each active admin
 // ---------------------------------------------------------------------------
@@ -96,15 +110,10 @@ const sendPartnerOrderNotificationStep = createStep(
       }
     })
 
-    // Partner-facing order link (admin dashboard partner order view).
-    const backendUrl =
-      process.env.MEDUSA_ADMIN_BACKEND_URL || process.env.BACKEND_URL || ""
-    const orderUrl =
-      storeUrl && order?.id
-        ? `${storeUrl.replace(/\/$/, "")}/orders/${order.id}`
-        : backendUrl && order?.id
-          ? `${backendUrl.replace(/\/$/, "")}/app/orders/${order.id}`
-          : ""
+    // The order in the partner PORTAL, where they fulfil and ship it. It used
+    // to point at their STOREFRONT (`<store>/orders/<id>`), a page that does
+    // not exist there (seen on sila.you, order #182, 2026-12-03).
+    const orderUrl = partnerOrderPortalUrl(order?.id)
 
     const ship = order?.shipping_address || {}
 

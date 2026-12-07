@@ -25,6 +25,8 @@ case "$what" in
   labels) exec logcli labels --quiet "$@" ;;
   query)  q="$1"; shift ;;
   unit)   q="{unit=\"$1\"}"; shift ;;
+  # Blue/green: "server" means whichever app slot was serving.
+  server) q='{project="jyt", service=~"app-blue|app-green"}' ;;
   *)      q="{project=\"jyt\", service=\"$what\"}" ;;
 esac
 

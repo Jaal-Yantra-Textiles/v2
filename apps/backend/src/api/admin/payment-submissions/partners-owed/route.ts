@@ -3,6 +3,10 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { listPayableInventoryOrders } from "../../../../workflows/payment_submissions/lib/payable-inventory-orders"
 import { listPayableRuns } from "../../../../workflows/payment_submissions/lib/payable-runs"
+import { DROPSHIP_POINT_KEY } from "../../../../lib/dropship"
+import { listPayableDropshipShipments } from "../../../../lib/dropship-supplier-pay"
+import { listStoreSaleSettlements } from "../../../../lib/seller-store-settlement"
+import partnerStoresLink from "../../../../links/partner-stores-link"
 import { readPartnerLedger } from "../../payments/partners/[id]/ledger/read-ledger"
 import {
   comparePartnersOwed,
@@ -61,6 +65,27 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   })
 
   const all = ((partners || []) as any[]).filter((p) => p?.id)
+
+  // #2732 — one read for every drop-ship point, so partners with none skip it.
+  const { data: locations } = await query.graph({
+    entity: "stock_location",
+    fields: ["id", "metadata"],
+    pagination: { take: 2000 },
+  })
+  const dropshipSuppliers = new Set<string>(
+    ((locations || []) as any[])
+      .map((l) => (l?.metadata as any)?.[DROPSHIP_POINT_KEY])
+      .filter(Boolean)
+      .map(String)
+  )
+  // Only partners that own a store can be owed for a store sale.
+  const { data: storeLinks } = await query.graph({
+    entity: partnerStoresLink.entryPoint,
+    fields: ["partner_id"],
+  })
+  const storeOwners = new Set<string>(
+    ((storeLinks || []) as any[]).map((l) => l?.partner_id).filter(Boolean).map(String)
+  )
   const rows: PartnerOwedRow[] = []
   const failed: FailedRow[] = []
 
@@ -70,13 +95,18 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       batch.map(async (partner) => {
         const id = String(partner.id)
         try {
-          const [runs, inventoryOrders, ledger] = await Promise.all([
+          const [runs, inventoryOrders, ledger, dropship, storeSales] = await Promise.all([
             listPayableRuns(req.scope, id),
             listPayableInventoryOrders(req.scope, id),
             readPartnerLedger(req.scope, id),
+            // Only suppliers with a drop-ship point can be owed for one.
+            dropshipSuppliers.has(id)
+              ? listPayableDropshipShipments(req.scope, id)
+              : Promise.resolve([]),
+            storeOwners.has(id) ? listStoreSaleSettlements(req.scope, id) : Promise.resolve([]),
           ])
           rows.push(
-            summarizePartnerOwed({ partner, runs, inventoryOrders, ledger })
+            summarizePartnerOwed({ partner, runs, inventoryOrders, ledger, dropship, storeSales })
           )
         } catch (e: any) {
           failed.push({

@@ -52,9 +52,19 @@ const PaymentSubmissionItem = model.define("payment_submission_item", {
    *                       `design_id` at all and so can never be a `design`
    *                       line.
    * - `inventory_order` — material we bought from the partner.
+   * - `dropship`        — a drop-ship order the partner SHIPPED for a
+   *                       producer's store (#2732). Keyed by `order_id`; no
+   *                       design, no run, no inventory order, so none of the
+   *                       run/design claim guards can see it. Its own guard is
+   *                       `lib/dropship-supplier-pay` (claims summed per order
+   *                       against the locked amount).
+   * - `store_sale`      — a sale on the partner's OWN store that JYT's
+   *                       gateway collected: the seller's share, paid 7 days
+   *                       after delivery. Keyed by `order_id`; its guard is
+   *                       `lib/seller-store-settlement`.
    */
   source_type: model
-    .enum(["design", "task", "run", "inventory_order"])
+    .enum(["design", "task", "run", "inventory_order", "dropship", "store_sale"])
     .default("design"),
   /**
    * What this line bills, in total. Authoritative — every reader sums `amount`

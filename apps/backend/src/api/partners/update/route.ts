@@ -9,9 +9,9 @@
  * @property {string} [name] - The name of the partner
  * @property {string} [handle] - The unique handle/identifier for the partner
  * @property {string | null} [logo] - URL or path to the partner's logo image
- * @property {"active" | "inactive" | "pending"} [status] - Current status of the partner
- * @property {boolean} [is_verified] - Verification status of the partner
  * @property {Record<string, any> | null} [metadata] - Additional metadata associated with the partner
+ *
+ * status and is_verified are admin-only: a partner sending them is ignored.
  */
 
 /**
@@ -51,8 +51,6 @@
  *   "name": "Updated Partner Name",
  *   "handle": "updated-partner",
  *   "logo": "https://example.com/logos/updated.png",
- *   "status": "active",
- *   "is_verified": true,
  *   "metadata": {
  *     "preferred_contact": "email",
  *     "industry": "e-commerce"
@@ -93,6 +91,18 @@ import { MedusaError } from "@medusajs/framework/utils"
 import updatePartnerWorkflow from "../../../workflows/partners/update-partner"
 import { getPartnerFromAuthContext } from "../helpers"
 
+/**
+ * A partner must never verify or activate itself. The validator already
+ * leaves these out; this drops them again in case a body ever reaches the
+ * route unvalidated. Only the admin routes set status / is_verified.
+ */
+const withoutAdminOnlyFields = (
+  body: Record<string, any>
+): Record<string, any> => {
+  const { status: _status, is_verified: _isVerified, ...rest } = body
+  return rest
+}
+
 // Update the partner that the current admin belongs to
 export const PUT = async (
   req: AuthenticatedMedusaRequest<{
@@ -127,7 +137,7 @@ export const PUT = async (
   const { result, errors } = await updatePartnerWorkflow(req.scope).run({
     input: {
       id: partner.id,
-      data: req.validatedBody || (req.body as any) || {},
+      data: withoutAdminOnlyFields(req.validatedBody || (req.body as any) || {}),
     },
   })
 

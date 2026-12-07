@@ -3192,6 +3192,7 @@
   "partner": {
     "settingsSidebar": {
       "store": "Loja",
+      "capabilities": "Capacidades e preços",
       "regions": "Regiões",
       "locationsShipping": "Locais e Envios",
       "salesChannels": "Canais de Venda",
@@ -4134,7 +4135,7 @@
         "inHouse": "Interno (você produz)",
         "outsourced": "Terceirizado (encaminhe a um subparceiro)",
         "executionHint": "Interno mantém o trabalho com você; terceirizado registra o fornecedor para acompanhamento de custos.",
-        "subPartnerId": "ID do subparceiro",
+        "subPartnerId": "Quem vai fazer",
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "O parceiro a quem você está transferindo esta produção.",
         "createOrder": "Criar pedido de design",

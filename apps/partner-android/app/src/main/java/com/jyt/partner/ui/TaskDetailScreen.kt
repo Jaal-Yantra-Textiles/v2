@@ -18,19 +18,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -108,7 +103,7 @@ fun TaskDetailScreen(taskId: String, onBack: () -> Unit) {
 
     androidx.compose.material3.Scaffold(
         topBar = {
-            TopAppBar(
+            JytTopBar(
                 title = { Text("Task") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -161,8 +156,7 @@ fun TaskDetailScreen(taskId: String, onBack: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         // Header card
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
+                        JytCard(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         ) {
                             Column(
@@ -202,8 +196,7 @@ fun TaskDetailScreen(taskId: String, onBack: () -> Unit) {
 
                         // Description
                         current.description?.takeIf { it.isNotBlank() }?.let { description ->
-                            Card(
-                                shape = RoundedCornerShape(16.dp),
+                            JytCard(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                             ) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,8 +212,7 @@ fun TaskDetailScreen(taskId: String, onBack: () -> Unit) {
 
                         // Subtasks
                         if (current.subtasks.isNotEmpty()) {
-                            Card(
-                                shape = RoundedCornerShape(16.dp),
+                            JytCard(
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                             ) {
                                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -243,8 +235,7 @@ fun TaskDetailScreen(taskId: String, onBack: () -> Unit) {
                         }
 
                         // Comments
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
+                        JytCard(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -282,7 +273,7 @@ fun TaskDetailScreen(taskId: String, onBack: () -> Unit) {
                                     }
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(
+                                    JytTextField(
                                         value = newComment,
                                         onValueChange = { newComment = it },
                                         placeholder = { Text("Add a comment") },
@@ -333,7 +324,7 @@ fun TaskDetailScreen(taskId: String, onBack: () -> Unit) {
             onDismissRequest = { actionError = null },
             title = { Text("Couldn't do that") },
             text = { Text(actionError ?: "") },
-            confirmButton = { TextButton(onClick = { actionError = null }) { Text("OK") } },
+            confirmButton = { JytTextButton(onClick = { actionError = null }) { Text("OK") } },
         )
     }
 }
@@ -371,7 +362,7 @@ private fun SubtaskRow(subtask: PartnerTask, enabled: Boolean, onComplete: () ->
             StatusBadge(taskStatusLabel(st), taskStatusTone(st))
         }
         if (!done && enabled && st in ACTIONABLE_SUBTASK_STATUSES) {
-            TextButton(onClick = onComplete, enabled = enabled) {
+            JytTextButton(onClick = onComplete, enabled = enabled) {
                 Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.height(16.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Mark done")
@@ -397,7 +388,7 @@ private fun FinishTaskDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("This will mark the task as finished.")
-                OutlinedTextField(
+                JytTextField(
                     value = cost,
                     onValueChange = { cost = it.filter { c -> c.isDigit() || c == '.' } },
                     label = { Text("Actual cost (optional)") },
@@ -407,7 +398,7 @@ private fun FinishTaskDialog(
             }
         },
         confirmButton = {
-            Button(
+            JytPrimaryButton(
                 onClick = {
                     val value = cost.toDoubleOrNull()
                     onConfirm(value?.takeIf { it > 0 })
@@ -416,7 +407,7 @@ private fun FinishTaskDialog(
             ) { Text("Finish") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            JytTextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
 }

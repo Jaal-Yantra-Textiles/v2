@@ -6,6 +6,7 @@ import { sendPartnerOrderPlacedWorkflow } from "../workflows/email/workflows/sen
 import { createProductionRunWorkflow } from "../workflows/production-runs/create-production-run"
 import { linkDesignsToOrder } from "../workflows/designs/link-designs-to-order"
 import { linkDesignsToOrderItems } from "../workflows/designs/link-designs-to-order-items"
+import { linkDesignBuyerFromOrder } from "../workflows/designs/link-design-buyer-from-order"
 import { planPlacedLineItemRunAction } from "../lib/plan-placed-production-runs"
 import { lineItemIdsNeedingShippingFlag } from "../lib/requires-shipping"
 
@@ -206,6 +207,30 @@ export default async function orderPlacedHandler({
   } catch (e: any) {
     logger.warn(
       `[order.placed] Failed to create design-order-ITEM links for order ${data.id}: ${e?.message || e}`
+    )
+  }
+
+  /**
+   * ...and the BUYER owns the design (founder 2026-12-05). Without the
+   * design ↔ customer link every production email about the design reaches
+   * nobody, silently (Rune, order #176). Sale orders only; an existing owner
+   * is never replaced; sends nothing itself.
+   */
+  try {
+    const r = await linkDesignBuyerFromOrder(container, data.id)
+    if (r.link.length) {
+      logger.info(
+        `[order.placed] Attached customer ${r.customer_id} to ${r.link.length} design(s) on order ${data.id}`
+      )
+    }
+    for (const o of r.owned_by_other) {
+      logger.warn(
+        `[order.placed] design ${o.design_id} on order ${data.id} already belongs to customer ${o.customer_id}; not reassigned to ${r.customer_id}`
+      )
+    }
+  } catch (e: any) {
+    logger.warn(
+      `[order.placed] Failed to attach the buyer to the designs on order ${data.id}: ${e?.message || e}`
     )
   }
 }

@@ -18,6 +18,9 @@ struct DesignDetailView: View {
   @State private var loading = true
   @State private var errorText: String?
   @State private var viewerImage: MediaImage?
+  @State private var showAddMaterial = false
+  /// The confirmation shown in Materials after a material was added.
+  @State private var materialNotice: String?
 
   /// An image the full-screen viewer is showing — either a remote URL or a
   /// base64 data URL (moodboard images are embedded in the scene).
@@ -58,6 +61,21 @@ struct DesignDetailView: View {
     .task { await load() }
     .sheet(item: $viewerImage) { image in
       MediaViewer(image: image)
+    }
+    .sheet(isPresented: $showAddMaterial) {
+      AddMaterialSheet(targetName: "design") { body in
+        // Throws back into the sheet, which stays open on failure.
+        let reply = try await PartnerAPI.shared.addDesignMaterial(designId: designID, body: body)
+        let priced: Bool
+        if case .local(let material) = body.source { priced = material.price_per_unit != nil } else { priced = false }
+        materialNotice = AddMaterialSheet.confirmation(
+          created: reply?.material_created,
+          addedToDesign: reply?.added_to_design,
+          addedToRun: nil,
+          priced: priced
+        )
+        await load()
+      }
     }
   }
 
@@ -286,12 +304,19 @@ struct DesignDetailView: View {
   }
 
   /// The design's bill of materials — the inventory items linked to it,
-  /// already on the design read. Hidden when none are linked.
+  /// already on the design read. Hidden when none are linked, unless the
+  /// partner owns the design: then it shows with "Add material".
   private func materialsSection(_ design: DesignDetail) -> some View {
     let items = design.inventory_items ?? []
+    // `is_owner` = owner_partner_id is this partner (designs/[designId]/route.ts).
+    let isOwner = design.is_owner == true
     return Group {
-      if !items.isEmpty {
+      if !items.isEmpty || isOwner {
         Section("Materials") {
+          if items.isEmpty {
+            Text("No materials yet.")
+              .font(.footnote).foregroundStyle(.tertiary)
+          }
           ForEach(items) { item in
             VStack(alignment: .leading, spacing: 2) {
               Text(item.displayName).font(.body)
@@ -303,6 +328,19 @@ struct DesignDetailView: View {
                   .font(.caption)
                   .foregroundStyle(.secondary)
               }
+            }
+          }
+          if let materialNotice {
+            Label(materialNotice, systemImage: "checkmark.circle.fill")
+              .font(.footnote)
+              .foregroundStyle(.green)
+          }
+          if isOwner {
+            Button {
+              materialNotice = nil
+              showAddMaterial = true
+            } label: {
+              Label("Add material", systemImage: "plus.circle")
             }
           }
         }

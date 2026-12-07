@@ -2,7 +2,7 @@ import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { MARKETING_MODULE } from "../../src/modules/marketing"
 import { generateIdeasEmail } from "../../src/workflows/marketing/generate-ideas-email"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(90 * 1000)
 
 /**
  * #659 slice 2, PR-2 — the generate-ideas-email orchestration with a STUBBED

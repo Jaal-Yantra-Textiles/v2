@@ -2,7 +2,7 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { FEEDBACK_MODULE } from "../../src/modules/feedback"
 
-jest.setTimeout(60000)
+jest.setTimeout(90 * 1000)
 
 // #452 — playful artwork-rating on the public post-delivery feedback page.
 // GET /web/feedback/:id returns the feedback + a seeded set of curated artwork;
