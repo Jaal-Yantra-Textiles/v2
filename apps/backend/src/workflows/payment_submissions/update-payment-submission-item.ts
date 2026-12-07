@@ -23,6 +23,7 @@ import {
   runsOverclaimedMessage,
 } from "./lib/run-claims"
 import { resolveDesignLineAmount } from "./create-payment-submission"
+import { listPayableDropshipShipments } from "../../lib/dropship-supplier-pay"
 
 /**
  * Correct one line on a payment submission (#1604).
@@ -126,6 +127,37 @@ const validateItemEditStep = createStep(
         MedusaError.Types.NOT_FOUND,
         `Payment submission item not found on this submission: ${input.item_id}`
       )
+    }
+
+    /**
+     * #2732 — a drop-ship line may not be edited past what the order still
+     * owes. The create path guards the first figure; without this an edit
+     * would be the way round it.
+     */
+    if (item.source_type === "dropship" && item.order_id) {
+      const quantity =
+        (input as any).quantity != null ? Number((input as any).quantity) : Number(item.quantity ?? 1)
+      // `amount` wins over `unit_amount`, as in the apply step.
+      const next =
+        (input as any).amount != null
+          ? Number((input as any).amount)
+          : (input as any).unit_amount != null
+            ? Number((input as any).unit_amount) * quantity
+            : null
+      if (next != null) {
+        const [row] = await listPayableDropshipShipments(container, String(submission.partner_id), {
+          orderId: String(item.order_id),
+          includePaid: true,
+          excludeSubmissionId: String(submission.id),
+        })
+        const ceiling = row?.payable ?? 0
+        if (next > ceiling + 0.005) {
+          throw new MedusaError(
+            MedusaError.Types.INVALID_DATA,
+            `This drop-ship order owes the supplier ₹${ceiling} beyond other payouts; ₹${next} is more than that.`
+          )
+        }
+      }
     }
 
     // Nothing below can be true of a run claim on a task line, and silently

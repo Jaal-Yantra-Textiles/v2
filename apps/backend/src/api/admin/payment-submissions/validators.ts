@@ -142,6 +142,19 @@ export const CreateAdminPaymentSubmissionSchema = z
       )
       .optional(),
     /**
+     * #2732 — drop-ship orders the partner SHIPPED for a producer's store.
+     * `amount` defaults to what is still owed (`GET payable-dropship`); a
+     * stated amount may be lower, never higher.
+     */
+    dropship_lines: z
+      .array(
+        z.object({
+          order_id: z.string().min(1),
+          amount: z.coerce.number().positive().optional(),
+        })
+      )
+      .optional(),
+    /**
      * Skip the design-status gate (must be Approved/Commerce_Ready).
      *
      * The run-completion auto-draft already passes `false` because its proof of
@@ -158,11 +171,12 @@ export const CreateAdminPaymentSubmissionSchema = z
       (data.design_ids?.length || 0) +
         (data.task_ids?.length || 0) +
         (data.run_lines?.length || 0) +
-        (data.inventory_order_lines?.length || 0) >
+        (data.inventory_order_lines?.length || 0) +
+        (data.dropship_lines?.length || 0) >
       0,
     {
       message:
-        "At least one design, task, production run or inventory order is required",
+        "At least one design, task, production run, inventory order or drop-ship order is required",
       path: ["design_ids"],
     }
   )

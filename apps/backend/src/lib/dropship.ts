@@ -12,6 +12,7 @@ import {
 import { resolvePartnerHomeLocationById } from "../api/partners/lib/partner-home-location"
 import { ensureCarrierPickup } from "../modules/shipping-providers/carrier-pickups"
 import { DELHIVERY_WAREHOUSE_METADATA_KEY } from "../modules/shipping-providers/delhivery/warehouse-name"
+import { DEFAULT_SUPPLIER_PAY, normalizeSupplierPayRule, type SupplierPayRule } from "./dropship-supplier-pay-rule"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "./partner-plan-features"
 
 /**
@@ -47,6 +48,8 @@ export type DropshipState = {
   shipping_profile_id: string
   previous_shipping_profile_id: string | null
   enabled_at: string
+  /** What the supplier is paid per order — see `lib/dropship-supplier-pay`. Absent = default cut. */
+  supplier_pay?: SupplierPayRule
 }
 
 // ── pure ────────────────────────────────────────────────────────────────────
@@ -387,11 +390,15 @@ async function ensureLevels(container: any, pointId: string, inventoryItemIds: s
   if (toCreate.length) await inventory.createInventoryLevels(toCreate)
 }
 
-export async function enableDropship(ctx: Ctx & { supplier_partner_id: string }): Promise<{
+export async function enableDropship(
+  ctx: Ctx & { supplier_partner_id: string; supplier_pay?: unknown }
+): Promise<{
   dropship: DropshipState
   pickup: { registered: boolean; name: string | null; error: string | null }
 }> {
   const { container, producer_partner_id, product_id, supplier_partner_id } = ctx
+  // Validated before anything is created, so a bad cut changes nothing.
+  const requestedPay = ctx.supplier_pay === undefined ? undefined : normalizeSupplierPayRule(ctx.supplier_pay)
   if (supplier_partner_id === producer_partner_id) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "You can't drop-ship from your own store.")
   }
@@ -460,6 +467,8 @@ export async function enableDropship(ctx: Ctx & { supplier_partner_id: string })
       previous?.previous_shipping_profile_id ??
       (product.shipping_profile?.id && product.shipping_profile.id !== profileId ? product.shipping_profile.id : null),
     enabled_at: previous?.enabled_at ?? new Date().toISOString(),
+    // Kept when the seller re-saves without stating it; the default otherwise.
+    supplier_pay: requestedPay ?? previous?.supplier_pay ?? DEFAULT_SUPPLIER_PAY,
   }
   await updateProductsWorkflow(container).run({
     input: {

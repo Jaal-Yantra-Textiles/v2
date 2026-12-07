@@ -1133,6 +1133,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "currency",
       "run_lines",
       "inventory_order_lines",
+      "dropship_lines",
       "require_design_status",
       "metadata",
     ],
@@ -1250,6 +1251,19 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
               currency: STR("Line currency (optional)."),
             },
             required: ["inventory_order_id"],
+          },
+        },
+        dropship_lines: {
+          type: "array",
+          description:
+            "#2732 — drop-ship orders this SUPPLIER partner shipped for a producer's store. Each { order_id (required), amount? }. Left absent, the amount is what is still owed (list_payable_dropship); a stated amount may be lower, never higher. INR payouts only. Owed only once the shipment is shipped.",
+          items: {
+            type: "object",
+            properties: {
+              order_id: STR("The store order id, 'order_...' (required)."),
+              amount: { type: "number", description: "Amount in INR, at most what is still owed (optional)." },
+            },
+            required: ["order_id"],
           },
         },
         require_design_status: BOOL(
@@ -2987,6 +3001,22 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ["partner_id"]
     ),
     nextSteps: ["list_payable_runs", "create_payment_submission", "get_partner_ledger"],
+  },
+  {
+    name: "list_payable_dropship",
+    description:
+      "#2732 — drop-ship orders this SUPPLIER partner has SHIPPED for a producer's store, with what we owe them (INR): `amount` for the order, `claimed` on earlier payouts, `payable` still owed. The supplier's pay is the seller's rule on the product — the item price after discounts, ex tax, less the seller's 15–20% cut (default 20%), or a fixed ₹ per piece — locked on the order when the supplier accepted or booked the label (`locked`). Not owed until shipped. Pay with create_payment_submission `dropship_lines: [{ order_id }]`.",
+    method: "GET",
+    path: "/admin/payment-submissions/payable-dropship",
+    queryParams: ["partner_id", "include_paid"],
+    inputSchema: obj(
+      {
+        partner_id: STR("The SUPPLIER partner id. REQUIRED."),
+        include_paid: BOOL("Also return orders already fully on payouts."),
+      },
+      ["partner_id"]
+    ),
+    nextSteps: ["create_payment_submission", "get_partner_ledger"],
   },
   {
     name: "get_partner_credits",

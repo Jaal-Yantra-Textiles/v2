@@ -33,6 +33,7 @@ afterAll(() => {
 
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
+import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
@@ -50,6 +51,7 @@ setupSharedTestSuite(() => {
     let sellerHeaders: { headers: Record<string, string> }
     let storeHeaders: { headers: Record<string, string> }
     let supplier: { id: string; headers: { headers: Record<string, string> } }
+    let adminHeaders: { headers: Record<string, string> }
 
     const makeProducer = async (partnerId: string) => {
       const plans: any = container().resolve(PARTNER_PLAN_MODULE)
@@ -108,6 +110,8 @@ setupSharedTestSuite(() => {
       storeHeaders = { headers: { "x-publishable-api-key": seller.publishableKey } }
       await makeProducer(seller.partnerId)
       supplier = await makeSupplier()
+      await createAdminUser(container())
+      adminHeaders = await getAuthHeaders(api())
     })
 
     it("seller's own product: drop-ship on, buyer orders, supplier accepts and books the label", async () => {
@@ -116,11 +120,26 @@ setupSharedTestSuite(() => {
       // 1. N-8: the seller created this product in their own store (no
       //    artisan proposal, so no partner↔product link). Switching drop-ship
       //    on used to 404 here.
+      //    The seller's cut must be 15–20%: 25% is refused before anything is set up.
+      const tooMuch = await api()
+        .post(
+          `/partners/products/${productId}/dropship`,
+          { supplier_partner_id: supplier.id, supplier_pay: { mode: "cut", cut_percent: 25 } },
+          sellerHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(tooMuch.status).toBe(400)
+
       const on = await api()
-        .post(`/partners/products/${productId}/dropship`, { supplier_partner_id: supplier.id }, sellerHeaders)
+        .post(
+          `/partners/products/${productId}/dropship`,
+          { supplier_partner_id: supplier.id, supplier_pay: { mode: "cut", cut_percent: 15 } },
+          sellerHeaders
+        )
         .catch((e: any) => e.response)
       expect(on.status).toBe(200)
       expect(on.data.dropship.supplier_partner_id).toBe(supplier.id)
+      expect(on.data.dropship.supplier_pay).toEqual({ mode: "cut", cut_percent: 15 })
       const pointId = on.data.dropship.location_id as string
 
       const state = await api().get(`/partners/products/${productId}/dropship`, sellerHeaders)
@@ -205,6 +224,111 @@ setupSharedTestSuite(() => {
       })
       const live = (data[0].fulfillments || []).filter((f: any) => !f.canceled_at)
       expect(live.map((f: any) => f.location_id)).toEqual([pointId])
+
+      // 5. Money (#2732): the supplier's pay was locked on accept — the item's
+      //    goods value less the seller's 15%.
+      const { data: priced } = await query.graph({
+        entity: "order",
+        fields: ["id", "metadata", "items.id", "items.unit_price", "items.quantity", "items.is_tax_inclusive", "items.tax_lines.rate"],
+        filters: { id: orderId },
+      })
+      const item = priced[0].items[0]
+      const taxRate = (item.tax_lines || []).reduce((s: number, t: any) => s + Number(t.rate || 0), 0)
+      const goods = Number(item.unit_price) * Number(item.quantity) / (item.is_tax_inclusive ? 1 + taxRate / 100 : 1)
+      const owed = Math.round(goods * 0.85 * 100) / 100
+      expect(owed).toBeGreaterThan(0)
+      expect(priced[0].metadata.dropship_supplier_pay.total).toBe(owed)
+      expect(accepted.data.supplier_pay).toEqual({ amount: owed, currency: "inr" })
+
+      // Not owed while the parcel only has a label.
+      const before = await api().get(
+        `/admin/payment-submissions/payable-dropship?partner_id=${supplier.id}`,
+        adminHeaders
+      )
+      expect(before.data.count).toBe(0)
+      const early = await api()
+        .post("/admin/payment-submissions", { partner_id: supplier.id, dropship_lines: [{ order_id: orderId }] }, adminHeaders)
+        .catch((e: any) => e.response)
+      expect(early.status).toBe(400)
+
+      // 6. The courier collects: the shipment is marked shipped.
+      const fid = label.data.shipment.shipment.fulfillment_id as string
+      const shipped = await api()
+        .post(
+          `/admin/orders/${orderId}/fulfillments/${fid}/shipments`,
+          {
+            items: [{ id: item.id, quantity: item.quantity }],
+            labels: [
+              {
+                tracking_number: label.data.shipment.shipment.awb,
+                tracking_url: label.data.shipment.shipment.tracking_url || "https://example.test",
+                label_url: "https://example.test/label.pdf",
+              },
+            ],
+          },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(shipped.status).toBe(200)
+
+      const owedList = await api().get(
+        `/admin/payment-submissions/payable-dropship?partner_id=${supplier.id}`,
+        adminHeaders
+      )
+      expect(owedList.data.payable_dropship).toEqual([
+        expect.objectContaining({ order_id: orderId, amount: owed, claimed: 0, payable: owed, locked: true }),
+      ])
+
+      // "Who to pay" counts it.
+      const whoToPay = await api().get("/admin/payment-submissions/partners-owed", adminHeaders)
+      const supplierRow = whoToPay.data.partners_owed.find((r: any) => r.partner_id === supplier.id)
+      expect(supplierRow?.unbilled_dropship).toBe(owed)
+
+      // A line above what is owed is refused.
+      const over = await api()
+        .post(
+          "/admin/payment-submissions",
+          { partner_id: supplier.id, dropship_lines: [{ order_id: orderId, amount: owed + 1 }] },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(over.status).toBe(400)
+
+      // 7. Pay it: the payout carries one drop-ship line for the whole amount.
+      const payout = await api()
+        .post(
+          "/admin/payment-submissions",
+          { partner_id: supplier.id, status: "Draft", dropship_lines: [{ order_id: orderId }] },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(payout.status).toBe(201)
+      const sub = payout.data.payment_submission ?? payout.data.submission
+      expect(Number(sub.total_amount)).toBe(owed)
+      const line = (sub.items || []).find((i: any) => i.source_type === "dropship")
+      expect(line).toEqual(expect.objectContaining({ order_id: orderId }))
+      expect(Number(line.amount)).toBe(owed)
+
+      // Nothing left owed; a second payout for the same order is refused.
+      const after = await api().get(
+        `/admin/payment-submissions/payable-dropship?partner_id=${supplier.id}`,
+        adminHeaders
+      )
+      expect(after.data.count).toBe(0)
+      const again = await api()
+        .post("/admin/payment-submissions", { partner_id: supplier.id, dropship_lines: [{ order_id: orderId }] }, adminHeaders)
+        .catch((e: any) => e.response)
+      expect(again.status).toBe(400)
+
+      // Editing the draft line above the order's amount is refused too.
+      const edit = await api()
+        .patch(
+          `/admin/payment-submissions/${sub.id}/items/${line.id}`,
+          { amount: owed + 500 },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(edit.status).toBe(400)
     })
   })
 })

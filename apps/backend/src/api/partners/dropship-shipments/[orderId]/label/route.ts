@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 
 import { ensureDropshipManualOption } from "../../../../../lib/dropship"
 import { loadSupplierShipments } from "../../../../../lib/dropship-supplier"
+import { lockSupplierPayBestEffort } from "../../../../../lib/dropship-supplier-pay"
 import {
   isSupportedCarrier,
   resolveShippingProvider,
@@ -71,6 +72,8 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
   // Points made before #2732 Flow B have no manual option on the drop-ship
   // profile, and the fulfilment below needs one. Idempotent.
   await ensureDropshipManualOption(req.scope, locationId)
+  // #2732 — lock the supplier's pay before the parcel leaves (no-op if accept did).
+  const pay = await lockSupplierPayBestEffort(req.scope, partnerId, shipment)
   const fulfillmentId = await ensureOrderFulfillment(req.scope, shipment.order_id, { locationId })
 
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
@@ -92,7 +95,7 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
   })
 
   const [after] = await loadSupplierShipments(req.scope, partnerId, { orderId: shipment.order_id })
-  res.json({ shipment: after ?? shipment })
+  res.json({ shipment: after ?? shipment, supplier_pay: pay ? { amount: pay.total, currency: "inr" } : null })
 }
 
 /** GET — the booked label (a URL or the carrier's PDF payload). */

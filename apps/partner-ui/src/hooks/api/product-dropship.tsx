@@ -12,7 +12,12 @@ export type DropshipState = {
   shipping_profile_id: string
   previous_shipping_profile_id: string | null
   enabled_at: string
+  /** #2732 — what the maker is paid per order. Absent = your 20% cut. */
+  supplier_pay?: SupplierPayRule
 }
+
+/** Your cut of the item price (15–20%), or a fixed ₹ price per piece for the maker. */
+export type SupplierPayRule = { mode: "cut"; cut_percent: number } | { mode: "fixed"; amount: number }
 
 export type EnableDropshipResponse = {
   dropship: DropshipState
@@ -39,10 +44,10 @@ const invalidate = (productId: string) => {
 
 export const useEnableDropship = (productId: string) =>
   useMutation({
-    mutationFn: (supplier_partner_id: string) =>
+    mutationFn: (input: { supplier_partner_id: string; supplier_pay?: SupplierPayRule }) =>
       sdk.client.fetch<EnableDropshipResponse>(`/partners/products/${productId}/dropship`, {
         method: "POST",
-        body: { supplier_partner_id },
+        body: input,
       }),
     onSuccess: () => invalidate(productId),
   })

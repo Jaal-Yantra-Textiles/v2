@@ -389,6 +389,9 @@ export type PartnerOwedRow = {
   unbilled_work_count: number
   unbilled_goods: number
   unbilled_goods_count: number
+  /** #2732 — shipped drop-ship orders not yet on a payout (INR). */
+  unbilled_dropship?: number
+  unbilled_dropship_count?: number
   goods_possibly_prepaid_count: number
   billed_unpaid: number
   unpaid_payout_count: number

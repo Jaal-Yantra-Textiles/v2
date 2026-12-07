@@ -1,0 +1,92 @@
+import {
+  DEFAULT_SUPPLIER_PAY,
+  lineGoodsValue,
+  normalizeSupplierPayRule,
+  readSupplierPaySnapshot,
+  supplierPayForLine,
+  supplierPayRuleOf,
+} from "../dropship-supplier-pay"
+
+describe("#2732 drop-ship supplier pay", () => {
+  describe("normalizeSupplierPayRule", () => {
+    it("no rule → the seller keeps 20%", () => {
+      expect(normalizeSupplierPayRule(undefined)).toEqual({ mode: "cut", cut_percent: 20 })
+      expect(DEFAULT_SUPPLIER_PAY).toEqual({ mode: "cut", cut_percent: 20 })
+    })
+    it("a cut between 15 and 20 is kept", () => {
+      expect(normalizeSupplierPayRule({ mode: "cut", cut_percent: 15 })).toEqual({ mode: "cut", cut_percent: 15 })
+      expect(normalizeSupplierPayRule({ mode: "cut", cut_percent: "17.5" })).toEqual({ mode: "cut", cut_percent: 17.5 })
+    })
+    it("a cut outside 15–20 is refused", () => {
+      expect(() => normalizeSupplierPayRule({ mode: "cut", cut_percent: 14 })).toThrow(/between 15% and 20%/)
+      expect(() => normalizeSupplierPayRule({ mode: "cut", cut_percent: 21 })).toThrow(/between 15% and 20%/)
+    })
+    it("a fixed price must be above zero", () => {
+      expect(normalizeSupplierPayRule({ mode: "fixed", amount: 850 })).toEqual({ mode: "fixed", amount: 850 })
+      expect(() => normalizeSupplierPayRule({ mode: "fixed", amount: 0 })).toThrow(/price per piece/)
+    })
+    it("an unknown mode is refused", () => {
+      expect(() => normalizeSupplierPayRule({ mode: "share" })).toThrow()
+    })
+  })
+
+  it("supplierPayRuleOf reads the product's drop-ship state, defaulting when absent or broken", () => {
+    const state = { supplier_partner_id: "p", location_id: "l" }
+    expect(supplierPayRuleOf({ dropship: state })).toEqual(DEFAULT_SUPPLIER_PAY)
+    expect(supplierPayRuleOf({ dropship: { ...state, supplier_pay: { mode: "fixed", amount: 500 } } })).toEqual({
+      mode: "fixed",
+      amount: 500,
+    })
+    expect(supplierPayRuleOf({ dropship: { ...state, supplier_pay: { mode: "cut", cut_percent: 90 } } })).toEqual(
+      DEFAULT_SUPPLIER_PAY
+    )
+  })
+
+  describe("lineGoodsValue (what the buyer paid for the goods)", () => {
+    it("price × quantity", () => {
+      expect(lineGoodsValue({ unit_price: 1000, quantity: 2 })).toBe(2000)
+    })
+    it("less discounts", () => {
+      expect(lineGoodsValue({ unit_price: 1000, quantity: 2, adjustments: [{ amount: 300 }] })).toBe(1700)
+    })
+    it("less tax when the price included it", () => {
+      expect(
+        lineGoodsValue({ unit_price: 1050, quantity: 1, is_tax_inclusive: true, tax_lines: [{ rate: 5 }] })
+      ).toBe(1000)
+    })
+    it("tax-exclusive price is already ex tax", () => {
+      expect(lineGoodsValue({ unit_price: 1000, quantity: 1, tax_lines: [{ rate: 5 }] })).toBe(1000)
+    })
+  })
+
+  describe("supplierPayForLine", () => {
+    const item = { id: "ordli_1", product_id: "prod_1", product_title: "Kantha quilt", quantity: 2, unit_price: 2500 }
+    it("20% cut on ₹5,000 → ₹4,000", () => {
+      expect(supplierPayForLine(item, { mode: "cut", cut_percent: 20 }, 1)).toMatchObject({
+        goods_value: 5000,
+        amount: 4000,
+        quantity: 2,
+      })
+    })
+    it("15% cut → ₹4,250", () => {
+      expect(supplierPayForLine(item, { mode: "cut", cut_percent: 15 }, 1).amount).toBe(4250)
+    })
+    it("a USD order converts the supplier's share to rupees", () => {
+      // $60 × 2, 20% cut → $96 → ₹8,064 at 84
+      const usd = { ...item, unit_price: 60 }
+      expect(supplierPayForLine(usd, { mode: "cut", cut_percent: 20 }, 84).amount).toBe(8064)
+    })
+    it("fixed ₹1,800 a piece × 2 → ₹3,600, whatever the price", () => {
+      expect(supplierPayForLine(item, { mode: "fixed", amount: 1800 }, 84)).toMatchObject({
+        goods_value: null,
+        amount: 3600,
+      })
+    })
+  })
+
+  it("readSupplierPaySnapshot only accepts a snapshot with lines", () => {
+    expect(readSupplierPaySnapshot(null)).toBeNull()
+    expect(readSupplierPaySnapshot({ dropship_supplier_pay: { total: 5 } })).toBeNull()
+    expect(readSupplierPaySnapshot({ dropship_supplier_pay: { total: 5, lines: [] } })).toMatchObject({ total: 5 })
+  })
+})
