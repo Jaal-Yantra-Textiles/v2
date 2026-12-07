@@ -1,0 +1,60 @@
+appId: com.jyt.partner
+# App Store capture — individual persona (Tasks / Folders / Payments).
+# Run through capture.sh, which handles the simulator and copies the PNGs
+# into ../appstore-6.9/individual.
+---
+- launchApp:
+    arguments:
+      DemoSignedOut: "YES"
+      DemoPersona: "individual"
+
+- tapOn:
+    text: "^Don.t Allow$"
+    optional: true
+- waitForAnimationToEnd
+
+- tapOn: "you@example.com"
+- inputText: "arjun@studioarjun.in"
+- tapOn:
+    point: "50%,51%"
+- inputText: "demo1234"
+- tapOn:
+    point: "50%,58%"
+
+- waitForAnimationToEnd
+- tapOn:
+    text: "^Don.t Allow$"
+    optional: true
+- extendedWaitUntil:
+    visible: "Tasks"
+    timeout: 15000
+- takeScreenshot: 01-tasks
+
+- tapOn: "Photograph the indigo kurta.*"
+- waitForAnimationToEnd
+- takeScreenshot: 02-task-detail
+- tapOn: "Tasks"
+
+- tapOn: "Folders"
+- extendedWaitUntil:
+    visible: "SS27 · Indigo range"
+    timeout: 15000
+- takeScreenshot: 03-folders
+
+- tapOn: "SS27 · Indigo range"
+- waitForAnimationToEnd
+- takeScreenshot: 04-folder-detail
+- tapOn: "Folders"
+
+- tapOn: "Profile"
+- takeScreenshot: 05-profile
+
+- tapOn: "Payments"
+- extendedWaitUntil:
+    visible: "Payment requests"
+    timeout: 15000
+- takeScreenshot: 06-payments
+
+- tapOn: "₹18,500.00"
+- waitForAnimationToEnd
+- takeScreenshot: 07-payment-detail

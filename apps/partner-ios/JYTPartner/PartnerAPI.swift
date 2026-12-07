@@ -71,6 +71,11 @@ actor PartnerAPI {
   }
 
   func login(email: String, password: String) async throws -> LoginOutcome {
+    #if DEBUG && DEMO_SCREENSHOTS
+    Keychain.saveToken("demo-screenshot-token")
+    SessionClock.markRefreshed()
+    return LoginOutcome(verificationRequired: false, email: email)
+    #else
     let body: [String: String] = ["email": email, "password": password]
     var request = URLRequest(url: Self.makeURL("auth/partner/emailpass"))
     request.httpMethod = "POST"
@@ -97,11 +102,16 @@ actor PartnerAPI {
     Keychain.saveToken(token)
     SessionClock.markRefreshed()
     return LoginOutcome(verificationRequired: false, email: email)
+    #endif
   }
 
   /// POST /auth/partner/phone-pin — phone number + 6-digit PIN (#2320).
   /// The backend reads the number in any format and locks it after 5 wrong PINs.
   func loginWithPhone(phone: String, pin: String) async throws {
+    #if DEBUG && DEMO_SCREENSHOTS
+    Keychain.saveToken("demo-screenshot-token")
+    SessionClock.markRefreshed()
+    #else
     let body: [String: String] = ["phone": phone, "pin": pin]
     var request = URLRequest(url: Self.makeURL("auth/partner/phone-pin"))
     request.httpMethod = "POST"
@@ -118,6 +128,7 @@ actor PartnerAPI {
     }
     Keychain.saveToken(token)
     SessionClock.markRefreshed()
+    #endif
   }
 
   nonisolated func logout() {
@@ -146,6 +157,11 @@ actor PartnerAPI {
   }
 
   private func performRefresh(token: String) async throws -> String {
+    #if DEBUG && DEMO_SCREENSHOTS
+    Keychain.saveToken("demo-screenshot-token")
+    SessionClock.markRefreshed()
+    return "demo-screenshot-token"
+    #else
     var request = URLRequest(url: Self.makeURL("partners/auth/refresh"))
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -159,6 +175,7 @@ actor PartnerAPI {
     Keychain.saveToken(fresh)
     SessionClock.markRefreshed()
     return fresh
+    #endif
   }
 
   func me() async throws -> PartnerMe {
@@ -973,6 +990,16 @@ actor PartnerAPI {
   /// that fails on the network or a 5xx is thrown as is — the partner stays
   /// signed in and can retry.
   private func authorizedData(_ request: URLRequest) async throws -> Data {
+    #if DEBUG && DEMO_SCREENSHOTS
+    // Screenshot builds never touch the network for API calls: every
+    // request is answered from DemoFixtures so the real views render real
+    // models against realistic data. Unmatched paths fall through and are
+    // answered with a 404 by the local server, which the UI already shows
+    // as an empty/error state.
+    if let demo = DemoBackend.data(for: request) {
+      return demo
+    }
+    #endif
     let token = Keychain.loadToken()
     let (data, response) = try await session.data(for: Self.authorize(request, token: token))
     guard Self.statusCode(response) == 401, let token else {

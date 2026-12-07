@@ -16,7 +16,7 @@ struct LoginView: View {
       Spacer()
 
       VStack(spacing: 10) {
-        Image(systemName: "shirt")
+        Image(systemName: "tshirt")
           .font(.system(size: 44))
           .foregroundStyle(Color.accentColor)
           .frame(width: 84, height: 84)

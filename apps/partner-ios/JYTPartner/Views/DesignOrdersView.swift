@@ -152,6 +152,8 @@ private struct DesignOrderRow: View {
               .textCase(.uppercase)
             Text(Self.date.string(from: order.created_at) ?? "—")
               .font(.footnote.weight(.medium))
+              .lineLimit(1)
+              .minimumScaleFactor(0.85)
           }
         }
         .padding(.top, 2)
@@ -184,7 +186,7 @@ private struct DesignOrderRow: View {
 private struct ContentEmptyView: View {
   var body: some View {
     VStack(spacing: 10) {
-      Image(systemName: "shirt")
+      Image(systemName: "tshirt")
         .font(.largeTitle)
         .foregroundStyle(.tertiary)
       Text("No design orders")

@@ -1,0 +1,81 @@
+appId: com.jyt.partner
+# App Store capture — commerce persona (Orders / Designs / Inventory).
+# Run through capture.sh, which handles the simulator and copies the PNGs
+# into ../appstore-6.9/commerce.
+---
+- launchApp:
+    arguments:
+      DemoSignedOut: "YES"
+      DemoPersona: "manufacturer"
+
+# The push prompt can land before or after sign-in.
+- tapOn:
+    text: "^Don.t Allow$"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: 01-login
+
+- tapOn: "you@example.com"
+- inputText: "priya@merakiweaves.in"
+- tapOn:
+    point: "50%,51%"
+- inputText: "demo1234"
+- tapOn:
+    point: "50%,58%"
+
+- waitForAnimationToEnd
+- tapOn:
+    text: "^Don.t Allow$"
+    optional: true
+- extendedWaitUntil:
+    visible: "Orders"
+    timeout: 15000
+- takeScreenshot: 02-orders
+
+- tapOn: "Indigo Block Print.*"
+- waitForAnimationToEnd
+- takeScreenshot: 03-order-detail
+- tapOn: "Orders"
+
+- tapOn: "Designs"
+- extendedWaitUntil:
+    visible: "Indigo Block Print Kurta"
+    timeout: 15000
+- takeScreenshot: 04-designs
+
+- tapOn: "Indigo Block Print.*"
+- waitForAnimationToEnd
+- takeScreenshot: 05-design-detail
+- scrollUntilVisible:
+    element:
+      text: "Moodboard"
+    direction: DOWN
+    visibilityPercentage: 60
+    centerElement: true
+- takeScreenshot: 06-design-media
+- scrollUntilVisible:
+    element:
+      text: "Production run"
+    direction: DOWN
+- tapOn: "Production run"
+- waitForAnimationToEnd
+- takeScreenshot: 07-run-detail
+- tapOn: "Designs"
+
+- tapOn: "Inventory"
+- extendedWaitUntil:
+    visible: "Processing"
+    timeout: 15000
+- takeScreenshot: 08-inventory
+
+- tapOn: "Processing"
+- waitForAnimationToEnd
+- takeScreenshot: 09-inventory-detail
+- tapOn: "Inventory"
+
+- tapOn: "Profile"
+- takeScreenshot: 10-profile
+
+- tapOn: "Incoming deliveries"
+- waitForAnimationToEnd
+- takeScreenshot: 11-incoming-deliveries

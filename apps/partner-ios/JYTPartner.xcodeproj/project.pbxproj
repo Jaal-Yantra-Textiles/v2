@@ -50,6 +50,7 @@
 		5A100000000000000000006A /* PaymentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000005A /* PaymentsView.swift */; };
 		5A10000000000000000000E1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000E2 /* Assets.xcassets */; };
 		5A10000000000000000000E3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000E4 /* PrivacyInfo.xcprivacy */; };
+		5A10000000000000000000D2 /* DemoFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000D1 /* DemoFixtures.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -100,6 +101,7 @@
 		5A10000000000000000000E2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5A10000000000000000000E4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		5A10000000000000000000E5 /* JYTPartnerRelease.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JYTPartnerRelease.entitlements; sourceTree = "<group>"; };
+		5A10000000000000000000D1 /* DemoFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoFixtures.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -147,6 +149,7 @@
 				5A1000000000000000000026 /* PushManager.swift */,
 				5A1000000000000000000013 /* Keychain.swift */,
 				5A1000000000000000000011 /* Config.swift */,
+				5A10000000000000000000D1 /* DemoFixtures.swift */,
 				5A1000000000000000000005 /* Views */,
 				5A100000000000000000001D /* Info.plist */,
 				5A1000000000000000000029 /* JYTPartner.entitlements */,
@@ -304,6 +307,7 @@
 				5A1000000000000000000068 /* SharedFoldersView.swift in Sources */,
 				5A1000000000000000000069 /* SharedFolderDetailView.swift in Sources */,
 				5A100000000000000000006A /* PaymentsView.swift in Sources */,
+				5A10000000000000000000D2 /* DemoFixtures.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
