@@ -106,8 +106,10 @@ import createPartnerAdminWorkflow from "../../workflows/partner/create-partner-a
 import { partnerSchema } from "./validators"
 import type { z } from "@medusajs/framework/zod"
 import { refetchPartner } from "./helpers"
+import { TERMS_ACCEPTANCE_KEY, termsAcceptance } from "../../lib/seller-terms"
 
 type RequestBody = z.infer<typeof partnerSchema>
+
 
 export const POST = async (
     req: AuthenticatedMedusaRequest<RequestBody>,
@@ -122,7 +124,7 @@ export const POST = async (
         )
     }
 
-    const { admin, signup, ...partnerData } = partnerSchema.parse(req.body)
+    const { admin, signup, terms, ...partnerData } = partnerSchema.parse(req.body)
 
     const authIdentityId = req.auth_context?.auth_identity_id
     if (!authIdentityId) {
@@ -136,14 +138,16 @@ export const POST = async (
     const { result } = await createPartnerAdminWorkflow(req.scope)
         .run({
             input: {
-                partner: signup
-                    ? {
-                          ...partnerData,
-                          metadata: {
-                              signup: { ...signup, at: new Date().toISOString() },
-                          },
-                      }
-                    : partnerData,
+                partner:
+                    signup || terms
+                        ? {
+                              ...partnerData,
+                              metadata: {
+                                  ...(signup ? { signup: { ...signup, at: new Date().toISOString() } } : {}),
+                                  ...(terms ? { [TERMS_ACCEPTANCE_KEY]: termsAcceptance(terms.version, req.headers, (req as any).ip) } : {}),
+                              },
+                          }
+                        : partnerData,
                 admin,
                 authIdentityId,
             },

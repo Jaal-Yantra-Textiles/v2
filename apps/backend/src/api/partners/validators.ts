@@ -18,6 +18,14 @@ export const partnerSchema = z.object({
         contact_phone: z.string().max(32).optional(),
         source: z.string().max(200).optional(),
     }).strict().optional(),
+    // The seller and maker terms the person ticked "I accept" for at sign-up
+    // (jaalyantra.com/seller-terms). The server stamps when and from where.
+    // Optional here so older app builds can still sign up; the portal's form
+    // requires it.
+    terms: z.object({
+        version: z.string().min(1).max(32),
+        accepted: z.literal(true),
+    }).strict().optional(),
     admin: z.object({
         email: z.string(),
         first_name: z.string().optional(),

@@ -16,6 +16,8 @@ export type RegisterPartnerPayload = {
   email: string
   password: string
   /** Set when the visitor came from a jaalyantra.com page (?for=producer|maker). */
+  /** The seller and maker terms version ticked at sign-up. */
+  terms?: { version: string; accepted: true }
   signup?: {
     intent: "producer" | "maker"
     about?: string
@@ -45,6 +47,7 @@ export const useRegisterPartner = (
         email,
         password,
         signup,
+        terms,
       } = payload
 
       await sdk.client.fetch<void>("/auth/partner/emailpass/register", {
@@ -76,6 +79,7 @@ export const useRegisterPartner = (
         name: company_name,
         handle,
         ...(signup ? { signup } : {}),
+        ...(terms ? { terms } : {}),
         admin: {
           email,
           first_name,
