@@ -169,6 +169,8 @@ private struct InventoryOrderRow: View {
               .textCase(.uppercase)
             Text(Self.date.string(from: created) ?? "—")
               .font(.footnote.weight(.medium))
+              .lineLimit(1)
+              .minimumScaleFactor(0.85)
           }
         }
       }

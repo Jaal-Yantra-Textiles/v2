@@ -43,7 +43,7 @@ struct RootView: View {
             .tabItem { Label("Folders", systemImage: "folder") }
         } else {
           DesignOrdersView()
-            .tabItem { Label("Orders", systemImage: "shirt") }
+            .tabItem { Label("Orders", systemImage: "tshirt") }
           DesignsView()
             .tabItem { Label("Designs", systemImage: "paintpalette") }
           InventoryOrdersView()
