@@ -4126,14 +4126,17 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "set_partner_work_settings",
     description:
-      "Switch 'Take work from other partners' on (true) or off (false), or back to automatic (null = on once they have a rate). Ask the partner; never switch it for them.",
+      "Switch 'Take work from other partners' on (true) or off (false), or back to automatic (null = on once they have a rate); and/or 'Show me to sellers for drop-ship' (dropship_listed). Send only what changes. Ask the partner; never switch it for them.",
     method: "POST",
     path: "/partners/capabilities/settings",
     write: true,
-    bodyParams: ["accepts_partner_work"],
-    inputSchema: obj(
-      { accepts_partner_work: { type: ["boolean", "null"], description: "true = on, false = off, null = automatic." } },
-      ["accepts_partner_work"]
-    ),
+    bodyParams: ["accepts_partner_work", "dropship_listed"],
+    inputSchema: obj({
+      accepts_partner_work: { type: ["boolean", "null"], description: "true = on, false = off, null = automatic." },
+      dropship_listed: {
+        type: "boolean",
+        description: "true = listed in the sellers' drop-ship maker directory; false = hidden (existing products keep working).",
+      },
+    }),
   },
 ]

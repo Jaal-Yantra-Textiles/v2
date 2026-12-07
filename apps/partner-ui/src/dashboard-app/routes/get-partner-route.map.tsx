@@ -362,6 +362,12 @@ export function getPartnerRouteMap(): RouteObject[] {
                 },
                 // #2732 — products this partner makes, sold on other stores:
                 // production details only (people, story, spec, photos).
+                // Drop-ship maker directory: makers who can ship for this seller.
+                {
+                  path: "dropship-makers",
+                  lazy: () => import("../../routes/products/dropship-makers"),
+                  handle: { breadcrumb: () => "Find drop-ship makers" },
+                },
                 {
                   path: "made-by-you",
                   handle: { breadcrumb: () => "Made by you" },

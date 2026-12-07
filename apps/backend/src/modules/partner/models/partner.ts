@@ -91,6 +91,11 @@ const Partner = model.define("partner", {
     // read the column raw. Typed column, not metadata — it decides who gets
     // other partners' work.
     accepts_partner_work: model.boolean().nullable(),
+    // Drop-ship maker directory: whether SELLERS can find this partner as a
+    // maker who ships their stock straight to buyers. Listed by default
+    // (founder 2026-12-07); FALSE = the maker hid themselves. Typed column,
+    // not metadata — it decides who other partners can see.
+    dropship_listed: model.boolean().default(true),
 
     // Relationships
     admins: model.hasMany(() => PartnerAdmin),

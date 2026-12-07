@@ -273,6 +273,8 @@ export const buildCoreRoutes = (
           { label: "Made by you", to: "/products/made-by-you" },
           // #2732 — buying material from weavers sits beside your stock.
           { label: "Buy handwoven material", to: "/orders/purchases" },
+          // Makers who can ship your products straight to your buyers.
+          { label: "Find drop-ship makers", to: "/products/dropship-makers" },
         ],
       },
       { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
@@ -307,6 +309,8 @@ export const buildCoreRoutes = (
           { label: "Made by you", to: "/products/made-by-you" },
           // #2732 — buying material from weavers sits beside your stock.
           { label: "Buy handwoven material", to: "/orders/purchases" },
+          // Makers who can ship your products straight to your buyers.
+          { label: "Find drop-ship makers", to: "/products/dropship-makers" },
         ],
       },
       {
@@ -381,6 +385,8 @@ export const buildCoreRoutes = (
         { label: "Made by you", to: "/products/made-by-you" },
           // #2732 — buying material from weavers sits beside your stock.
           { label: "Buy handwoven material", to: "/orders/purchases" },
+          // Makers who can ship your products straight to your buyers.
+          { label: "Find drop-ship makers", to: "/products/dropship-makers" },
       ],
     },
     { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },

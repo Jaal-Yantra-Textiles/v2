@@ -2970,6 +2970,7 @@
       "deployment_account_id",
       "deployment_project_id",
       "deployment_project_name",
+      "dropship_listed",
       "handle",
       "hosting_provider",
       "id",

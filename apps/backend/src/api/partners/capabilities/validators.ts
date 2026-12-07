@@ -70,7 +70,12 @@ export type PartnerUpdateCapabilitySampleReq = z.infer<typeof PartnerUpdateCapab
 /** "Take work from other partners" — the opt-in that makes a maker findable. */
 export const PartnerCapabilitySettingsReq = z
   .object({
-    accepts_partner_work: z.boolean().nullable(),
+    accepts_partner_work: z.boolean().nullable().optional(),
+    // Drop-ship maker directory: false hides this partner from sellers.
+    dropship_listed: z.boolean().optional(),
   })
   .strict()
+  .refine((b) => b.accepts_partner_work !== undefined || b.dropship_listed !== undefined, {
+    message: "Nothing to change",
+  })
 export type PartnerCapabilitySettingsReq = z.infer<typeof PartnerCapabilitySettingsReq>

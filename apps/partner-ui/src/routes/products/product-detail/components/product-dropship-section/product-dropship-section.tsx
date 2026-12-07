@@ -1,8 +1,9 @@
 import { HttpTypes } from "@medusajs/types"
 import { Badge, Button, Container, Heading, Input, Select, Text, toast } from "@medusajs/ui"
 import { useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
 
-import { usePurchaseSuppliers } from "../../../../../hooks/api/partner-purchases"
+import { makerPlace, useDropshipMakers } from "../../../../../hooks/api/dropship-makers"
 import {
   type SupplierPayRule,
   useDisableDropship,
@@ -36,8 +37,12 @@ const readPay = (mode: string, cut: string, amount: string): SupplierPayRule | s
  */
 export const ProductDropshipSection = ({ product }: { product: HttpTypes.AdminProduct }) => {
   const { dropship, isLoading } = useProductDropship(product.id)
-  const { producer, suppliers } = usePurchaseSuppliers()
-  const suggested = (product.metadata as any)?.supplier_partner_id as string | undefined
+  const { producer, makers: suppliers } = useDropshipMakers()
+  const [searchParams] = useSearchParams()
+  // Arriving from "Find drop-ship makers" preselects that maker.
+  const suggested =
+    searchParams.get("dropship_maker") ??
+    ((product.metadata as any)?.supplier_partner_id as string | undefined)
   const [supplierId, setSupplierId] = useState<string | undefined>(undefined)
   const enable = useEnableDropship(product.id)
   const disable = useDisableDropship(product.id)
@@ -172,11 +177,18 @@ export const ProductDropshipSection = ({ product }: { product: HttpTypes.AdminPr
               <Select.Content>
                 {suppliers.map((s) => (
                   <Select.Item key={s.id} value={s.id}>
-                    {s.name}
+                    {makerPlace(s) ? `${s.name} · ${makerPlace(s)}` : s.name}
                   </Select.Item>
                 ))}
               </Select.Content>
             </Select>
+            <Text size="small" className="text-ui-fg-subtle">
+              Not sure who?{" "}
+              <Link to="/products/dropship-makers" className="text-ui-fg-interactive">
+                Browse makers
+              </Link>{" "}
+              to see where they ship from, what they make and how they ship.
+            </Text>
             {payFields}
             <Button size="small" disabled={!chosen || typeof pay === "string"} isLoading={enable.isPending} onClick={onEnable}>
               Ship from this maker

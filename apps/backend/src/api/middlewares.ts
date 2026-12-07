@@ -4034,6 +4034,15 @@ export default defineMiddlewares({
       ],
     },
     {
+      // Drop-ship maker directory: makers a seller can have ship for them.
+      matcher: "/partners/dropship-makers",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // #2732 — who a producer can buy from, and whether they may buy at all.
       matcher: "/partners/purchases/suppliers",
       method: "GET",
