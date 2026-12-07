@@ -30,6 +30,19 @@ const summarize = (over: Partial<Parameters<typeof summarizePartnerOwed>[0]> = {
   })
 
 describe("summarizePartnerOwed — who to pay (#2480)", () => {
+  it("store sales past the return window are owed to the seller", () => {
+    const row = summarize({
+      storeSales: [
+        { payable: 2500, delivered_at: "2026-12-01T00:00:00.000Z" },
+        { payable: 0, delivered_at: "2026-11-20T00:00:00.000Z" },
+      ],
+    })
+    expect(row.unbilled_store_sales).toBe(2500)
+    expect(row.unbilled_store_sales_count).toBe(1)
+    expect(row.total_owed).toBe(2500)
+    expect(summarize().unbilled_store_sales).toBe(0)
+  })
+
   it("#2732 shipped drop-ship orders are owed; fully paid ones add nothing", () => {
     const row = summarize({
       dropship: [

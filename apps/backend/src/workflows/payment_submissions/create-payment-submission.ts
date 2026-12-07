@@ -48,6 +48,7 @@ import {
   valueInventoryOrderByReceipts,
 } from "./lib/inventory-order-value"
 import { listPayableDropshipShipments } from "../../lib/dropship-supplier-pay"
+import { listStoreSaleSettlements } from "../../lib/seller-store-settlement"
 import { orderPayableCeiling } from "../../modules/inventory_orders/lib/order-charges"
 import { orderBillableLimit } from "../../modules/inventory_orders/lib/payment-terms"
 import {
@@ -189,6 +190,15 @@ export type CreatePaymentSubmissionInput = {
    * a stated amount may be lower (a tranche) but never higher.
    */
   dropship_lines?: Array<{
+    order_id: string
+    amount?: number
+  }>
+  /**
+   * Sales on the partner's OWN store that JYT collected: the seller's share
+   * (`lib/seller-store-settlement`), payable 7 days after delivery. A stated
+   * amount may be lower than what is owed, never higher.
+   */
+  store_sale_lines?: Array<{
     order_id: string
     amount?: number
   }>
@@ -1184,6 +1194,14 @@ export type ValidatedDropshipLine = {
   cost_breakdown: Record<string, unknown>
 }
 
+export type ValidatedStoreSaleLine = {
+  order_id: string
+  label: string
+  amount: number
+  quantity: number
+  cost_breakdown: Record<string, unknown>
+}
+
 export type ValidatedInventoryLine = {
   inventory_order_id: string
   inventory_order_name: string
@@ -1691,6 +1709,103 @@ const validateDropshipLinesStep = createStep(
 )
 
 /**
+ * Store-sale lines: the order must be a sale on this partner's own store that
+ * JYT collected, fully delivered and past the return window, and the line may
+ * not take the order past what it owes the seller.
+ */
+const validateStoreSaleLinesStep = createStep(
+  "validate-store-sale-lines-for-submission",
+  async (
+    input: {
+      partner_id: string
+      store_sale_lines: NonNullable<CreatePaymentSubmissionInput["store_sale_lines"]>
+    },
+    { container }
+  ) => {
+    const lines = input.store_sale_lines || []
+    if (!lines.length) return new StepResponse<ValidatedStoreSaleLine[]>([])
+
+    const ids = lines.map((l) => l.order_id)
+    if (new Set(ids).size !== ids.length) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "A store sale may appear only once per payout.")
+    }
+
+    const rows = await listStoreSaleSettlements(container, input.partner_id, {
+      includePending: true,
+      includePaid: true,
+    })
+    const byOrder = new Map(rows.map((r) => [r.order_id, r]))
+
+    const validated = lines.map((line) => {
+      const row = byOrder.get(line.order_id)
+      if (!row) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `Order ${line.order_id} is not a sale on this partner's own store.`
+        )
+      }
+      const name = `Store sale #${row.display_id ?? line.order_id}`
+      if (row.status === "seller_collected") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `${name} was paid into the seller's own payment account, so JYT never held the money.`
+        )
+      }
+      if (row.status === "awaiting_delivery") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `${name} is not delivered yet. A store sale is paid 7 days after delivery.`
+        )
+      }
+      if (row.status === "return_window") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `${name} is still in its return window; it can be paid from ${row.releasable_at}.`
+        )
+      }
+      const amount =
+        line.amount != null && Number.isFinite(Number(line.amount))
+          ? Math.round(Number(line.amount) * 100) / 100
+          : row.payable
+      if (!(amount > 0)) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `${name} is already paid (₹${row.claimed} of ₹${row.amount} on payouts).`
+        )
+      }
+      if (amount > row.payable + 0.005) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `${name}: ₹${amount} is more than the ₹${row.payable} still owed ` +
+            `(₹${row.amount} for the sale, ₹${row.claimed} already on payouts).`
+        )
+      }
+      return {
+        order_id: line.order_id,
+        label: name,
+        amount,
+        quantity: row.lines.reduce((s, l) => s + (Number(l.quantity) || 0), 0) || 1,
+        cost_breakdown: {
+          source: "store_sale",
+          basis: line.amount != null ? "explicit_total" : "payable_remaining",
+          order_amount: row.amount,
+          claimed_before: row.claimed,
+          goods: row.goods,
+          maker_pay: row.maker_pay,
+          refunded: row.refunded,
+          order_currency: row.order_currency,
+          fx_rate: row.fx_rate,
+          delivered_at: row.delivered_at,
+          lines: row.lines,
+        },
+      }
+    })
+
+    return new StepResponse(validated)
+  }
+)
+
+/**
  * Decide what the payout is denominated in, once, before anything is priced.
  *
  * A step rather than a `transform` because it has to READ the partner, and the
@@ -1755,6 +1870,7 @@ const createSubmissionRecordStep = createStep(
       runLines?: ValidatedRunLine[]
       inventoryLines?: ValidatedInventoryLine[]
       dropshipLines?: ValidatedDropshipLine[]
+      storeSaleLines?: ValidatedStoreSaleLine[]
     },
     { container }
   ) => {
@@ -1776,9 +1892,13 @@ const createSubmissionRecordStep = createStep(
       (sum, l) => sum + l.amount,
       0
     )
+    const storeSaleTotal = (input.storeSaleLines || []).reduce(
+      (sum, l) => sum + l.amount,
+      0
+    )
     const total_amount =
       Math.round(
-        (designTotal + taskTotal + runTotal + inventoryTotal + dropshipTotal) * 100
+        (designTotal + taskTotal + runTotal + inventoryTotal + dropshipTotal + storeSaleTotal) * 100
       ) / 100
 
     if (
@@ -1786,12 +1906,13 @@ const createSubmissionRecordStep = createStep(
         input.tasks.length +
         (input.runLines || []).length +
         (input.inventoryLines || []).length +
-        (input.dropshipLines || []).length ===
+        (input.dropshipLines || []).length +
+        (input.storeSaleLines || []).length ===
       0
     ) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
-        "At least one design, task, production run, inventory order or drop-ship order is required"
+        "At least one design, task, production run, inventory order, drop-ship order or store sale is required"
       )
     }
 
@@ -1804,6 +1925,16 @@ const createSubmissionRecordStep = createStep(
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
         "Drop-ship orders are paid in INR. Raise them on an INR payout."
+      )
+    }
+    // Store-sale shares are computed in rupees too.
+    if (
+      (input.storeSaleLines || []).length &&
+      (normaliseCurrency(input.currency) || "inr") !== "inr"
+    ) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "Store sales are paid in INR. Raise them on an INR payout."
       )
     }
 
@@ -1965,6 +2096,27 @@ const createSubmissionRecordStep = createStep(
     for (const line of input.dropshipLines || []) {
       await service.createPaymentSubmissionItems({
         source_type: "dropship",
+        design_id: null,
+        design_name: line.label,
+        task_id: null,
+        task_name: null,
+        inventory_order_id: null,
+        inventory_order_name: null,
+        order_id: line.order_id,
+        amount: line.amount,
+        quantity: line.quantity,
+        unit_amount: null,
+        cost_breakdown: line.cost_breakdown || null,
+        production_run_ids: null as unknown as Record<string, unknown> | null,
+        run_provenance: "no_run" as const,
+        submission_id: submission.id,
+      })
+    }
+
+    /** Store-sale lines: the seller's share of a sale on their own store. */
+    for (const line of input.storeSaleLines || []) {
+      await service.createPaymentSubmissionItems({
+        source_type: "store_sale",
         design_id: null,
         design_name: line.label,
         task_id: null,
@@ -2241,6 +2393,11 @@ export const createPaymentSubmissionWorkflow = createWorkflow(
       dropship_lines: input.dropship_lines || [],
     })
 
+    const validatedStoreSaleLines = validateStoreSaleLinesStep({
+      partner_id: input.partner_id,
+      store_sale_lines: input.store_sale_lines || [],
+    })
+
     const currency = resolveSubmissionCurrencyStep({
       partner_id: input.partner_id,
       currency: input.currency,
@@ -2258,6 +2415,7 @@ export const createPaymentSubmissionWorkflow = createWorkflow(
       runLines: validatedRunLines,
       inventoryLines: validatedInventoryLines,
       dropshipLines: validatedDropshipLines,
+      storeSaleLines: validatedStoreSaleLines,
     })
 
     linkSubmissionToPartnerStep({

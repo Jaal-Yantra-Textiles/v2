@@ -4559,6 +4559,13 @@ export default defineMiddlewares({
       middlewares: [],
     },
     {
+      // Sellers' shares of sales on their own stores. Before the ":id"
+      // entries; query read raw.
+      matcher: "/admin/payment-submissions/settleable-store-sales",
+      method: "GET",
+      middlewares: [],
+    },
+    {
       // "Who to pay" (#2480). Before the ":id" entries: first match wins.
       matcher: "/admin/payment-submissions/partners-owed",
       method: "GET",

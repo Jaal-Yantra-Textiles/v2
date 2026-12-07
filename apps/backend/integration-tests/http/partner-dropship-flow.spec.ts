@@ -329,6 +329,84 @@ setupSharedTestSuite(() => {
         )
         .catch((e: any) => e.response)
       expect(edit.status).toBe(400)
+
+      // 8. The SELLER's share (gap 1): JYT took the buyer's money, so once the
+      //    buyer has the quilt and the 7-day return window has passed, JYT
+      //    pays the seller the price before tax less the maker's pay.
+      const sellerShare = Math.round((Math.round(goods * 100) / 100 - owed) * 100) / 100
+      expect(sellerShare).toBeGreaterThan(0)
+      const settle = (extra = "") =>
+        api().get(
+          `/admin/payment-submissions/settleable-store-sales?partner_id=${seller.partnerId}${extra}`,
+          adminHeaders
+        )
+
+      // Shipped, not delivered: nothing owed yet.
+      let pending = (await settle("&include_pending=true")).data.store_sales
+      expect(pending.find((r: any) => r.order_id === orderId)).toEqual(
+        expect.objectContaining({ status: "awaiting_delivery", payable: 0 })
+      )
+      const tooSoon = await api()
+        .post("/admin/payment-submissions", { partner_id: seller.partnerId, store_sale_lines: [{ order_id: orderId }] }, adminHeaders)
+        .catch((e: any) => e.response)
+      expect(tooSoon.status).toBe(400)
+
+      // Delivered today: inside the return window, still nothing owed.
+      const delivered = await api()
+        .post(`/admin/orders/${orderId}/fulfillments/${fid}/mark-as-delivered`, {}, adminHeaders)
+        .catch((e: any) => e.response)
+      expect(delivered.status).toBe(200)
+      pending = (await settle("&include_pending=true")).data.store_sales
+      expect(pending.find((r: any) => r.order_id === orderId)).toEqual(
+        expect.objectContaining({ status: "return_window", payable: 0 })
+      )
+      expect((await settle()).data.count).toBe(0)
+
+      // Eight days on: payable, and "Who to pay" counts it for the seller.
+      const knex: any = container().resolve(ContainerRegistrationKeys.PG_CONNECTION)
+      await knex("fulfillment")
+        .where({ id: fid })
+        .update({ delivered_at: new Date(Date.now() - 8 * 86400000) })
+      const due = (await settle()).data.store_sales
+      expect(due).toEqual([
+        expect.objectContaining({
+          order_id: orderId,
+          status: "payable",
+          collected_by: "jyt",
+          maker_pay: owed,
+          amount: sellerShare,
+          payable: sellerShare,
+        }),
+      ])
+      const owedRows = await api().get("/admin/payment-submissions/partners-owed", adminHeaders)
+      const sellerOwed = owedRows.data.partners_owed.find((r: any) => r.partner_id === seller.partnerId)
+      expect(sellerOwed?.unbilled_store_sales).toBe(sellerShare)
+
+      // Pay the seller; a second payout for the same sale is refused.
+      const sellerPayout = await api()
+        .post(
+          "/admin/payment-submissions",
+          { partner_id: seller.partnerId, status: "Draft", store_sale_lines: [{ order_id: orderId }] },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(sellerPayout.status).toBe(201)
+      const sellerSub = sellerPayout.data.payment_submission ?? sellerPayout.data.submission
+      expect(Number(sellerSub.total_amount)).toBe(sellerShare)
+      expect((sellerSub.items || []).find((i: any) => i.source_type === "store_sale")).toEqual(
+        expect.objectContaining({ order_id: orderId })
+      )
+      expect((await settle()).data.count).toBe(0)
+      const twice = await api()
+        .post("/admin/payment-submissions", { partner_id: seller.partnerId, store_sale_lines: [{ order_id: orderId }] }, adminHeaders)
+        .catch((e: any) => e.response)
+      expect(twice.status).toBe(400)
+
+      // The maker cannot bill the seller's sale as a store sale.
+      const wrongPartner = await api()
+        .post("/admin/payment-submissions", { partner_id: supplier.id, store_sale_lines: [{ order_id: orderId }] }, adminHeaders)
+        .catch((e: any) => e.response)
+      expect(wrongPartner.status).toBe(400)
     })
 
     it("seller took the money into their own account: the maker still ships, JYT owes nothing", async () => {
@@ -433,6 +511,15 @@ setupSharedTestSuite(() => {
         .catch((e: any) => e.response)
       expect(refused.status).toBe(400)
       expect(JSON.stringify(refused.data)).toMatch(/seller's own/)
+
+      // The seller already has this money: JYT owes them nothing for it either.
+      const sellerRows = await api().get(
+        `/admin/payment-submissions/settleable-store-sales?partner_id=${seller.partnerId}&include_pending=true`,
+        adminHeaders
+      )
+      expect(sellerRows.data.store_sales.find((r: any) => r.order_id === orderId)).toEqual(
+        expect.objectContaining({ status: "seller_collected", collected_by: "seller", payable: 0 })
+      )
     })
   })
 })

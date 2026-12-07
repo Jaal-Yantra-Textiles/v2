@@ -24,6 +24,7 @@ import {
 } from "./lib/run-claims"
 import { resolveDesignLineAmount } from "./create-payment-submission"
 import { listPayableDropshipShipments } from "../../lib/dropship-supplier-pay"
+import { listStoreSaleSettlements } from "../../lib/seller-store-settlement"
 
 /**
  * Correct one line on a payment submission (#1604).
@@ -155,6 +156,33 @@ const validateItemEditStep = createStep(
           throw new MedusaError(
             MedusaError.Types.INVALID_DATA,
             `This drop-ship order owes the supplier ₹${ceiling} beyond other payouts; ₹${next} is more than that.`
+          )
+        }
+      }
+    }
+
+    // A store-sale line may not be edited past what the sale still owes the seller.
+    if (item.source_type === "store_sale" && item.order_id) {
+      const quantity =
+        (input as any).quantity != null ? Number((input as any).quantity) : Number(item.quantity ?? 1)
+      const next =
+        (input as any).amount != null
+          ? Number((input as any).amount)
+          : (input as any).unit_amount != null
+            ? Number((input as any).unit_amount) * quantity
+            : null
+      if (next != null) {
+        const [row] = await listStoreSaleSettlements(container, String(submission.partner_id), {
+          orderId: String(item.order_id),
+          includePending: true,
+          includePaid: true,
+          excludeSubmissionId: String(submission.id),
+        })
+        const ceiling = row?.payable ?? 0
+        if (next > ceiling + 0.005) {
+          throw new MedusaError(
+            MedusaError.Types.INVALID_DATA,
+            `This store sale owes the seller ₹${ceiling} beyond other payouts; ₹${next} is more than that.`
           )
         }
       }
