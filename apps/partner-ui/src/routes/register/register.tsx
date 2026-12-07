@@ -31,15 +31,15 @@ const RegisterSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters"),
   about: z.string().max(1000).optional(),
   contact_phone: z.string().max(32).optional(),
-  accept_terms: z.boolean().refine((v) => v === true, {
-    message: "Please read and accept the seller and maker terms",
-  }),
 })
 
 type RegisterValues = z.infer<typeof RegisterSchema>
 
 export const Register = () => {
   const [success, setSuccess] = useState(false)
+  // Two steps on one card: 1) who you are, 2) our terms, then create.
+  const [step, setStep] = useState<1 | 2>(1)
+  const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [pendingVerification, setPendingVerification] = useState<
     { email: string; password: string } | null
   >(null)
@@ -62,14 +62,30 @@ export const Register = () => {
       password: "",
       about: "",
       contact_phone: "",
-      accept_terms: false,
     },
   })
 
   const { mutateAsync, isPending } = useRegisterPartner()
 
+  // Step 1 → 2 only when the details are valid; the terms are step 2.
+  // Checked with the schema directly: the form resolver throws a raw ZodError
+  // on a failed field instead of reporting it, which showed nothing at all.
+  const goToTerms = () => {
+    form.clearErrors()
+    const parsed = RegisterSchema.safeParse(form.getValues())
+    if (parsed.success) {
+      setStep(2)
+      return
+    }
+    for (const issue of parsed.error.issues) {
+      const name = issue.path[0] as keyof RegisterValues | undefined
+      if (name) form.setError(name, { type: "manual", message: issue.message })
+    }
+  }
+
   const handleSubmit = form.handleSubmit(async (formValues) => {
-    const { about, contact_phone, accept_terms: _accepted, ...values } = formValues
+    if (!acceptedTerms) return
+    const { about, contact_phone, ...values } = formValues
     const signup = intent
       ? {
           intent,
@@ -185,8 +201,7 @@ export const Register = () => {
     form.formState.errors.email?.message ||
     form.formState.errors.password?.message ||
     form.formState.errors.about?.message ||
-    form.formState.errors.contact_phone?.message ||
-    form.formState.errors.accept_terms?.message
+    form.formState.errors.contact_phone?.message
 
   return (
     <AuthShell
@@ -216,8 +231,19 @@ export const Register = () => {
       }
     >
           <Form {...form}>
-            <form onSubmit={handleSubmit} className="flex w-full flex-col gap-y-6">
-              <div className="flex flex-col gap-y-2">
+            <form
+              onSubmit={
+                step === 1
+                  ? (e) => {
+                      e.preventDefault()
+                      goToTerms()
+                    }
+                  : handleSubmit
+              }
+              className="flex w-full flex-col gap-y-6"
+            >
+              <StepMarker step={step} />
+              <div className={step === 1 ? "flex flex-col gap-y-2" : "hidden"}>
                 <Form.Field
                   control={form.control}
                   name="company_name"
@@ -374,40 +400,35 @@ export const Register = () => {
                   </>
                 ) : null}
 
+              </div>
+
+              <div className={step === 2 ? "flex flex-col gap-y-3" : "hidden"}>
                 <SellerTermsSummary />
 
-                <Form.Field
-                  control={form.control}
-                  name="accept_terms"
-                  render={({ field }) => (
-                    <Form.Item>
-                      <div className="flex items-start gap-x-2 text-left">
-                        <Form.Control>
-                          <Checkbox
-                            id="accept_terms"
-                            checked={field.value === true}
-                            onCheckedChange={(v) => field.onChange(v === true)}
-                            data-testid="accept-seller-terms"
-                          />
-                        </Form.Control>
-                        <Label htmlFor="accept_terms" size="small" className="text-ui-fg-subtle cursor-pointer">
-                          I have read and accept the{" "}
-                          <a
-                            href={SELLER_TERMS_URL}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-ui-fg-interactive underline"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            seller and maker terms
-                          </a>
-                          , including the visit to my location for handwoven products.
-                        </Label>
-                      </div>
-                    </Form.Item>
-                  )}
-                />
+                <div className="flex items-start gap-x-2 text-left">
+                  <Checkbox
+                    id="accept_terms"
+                    checked={acceptedTerms}
+                    onCheckedChange={(v) => setAcceptedTerms(v === true)}
+                    data-testid="accept-seller-terms"
+                  />
+                  <Label htmlFor="accept_terms" size="small" className="text-ui-fg-subtle cursor-pointer">
+                    I have read and accept the{" "}
+                    <a
+                      href={SELLER_TERMS_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-ui-fg-interactive underline"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      seller and maker terms
+                    </a>
+                    , including the visit to my location for handwoven products.
+                  </Label>
+                </div>
+              </div>
 
+              <div className="flex flex-col gap-y-2">
                 {validationError ? (
                   <div className="mt-6 text-center">
                     <Hint className="inline-flex" variant="error">
@@ -437,16 +458,44 @@ export const Register = () => {
                 ) : null}
               </div>
 
-              <Button
-                className="w-full"
-                type="submit"
-                isLoading={isPending}
-                disabled={!form.watch("accept_terms")}
-              >
-                Create Account
-              </Button>
+              {step === 1 ? (
+                <Button className="w-full" type="submit">
+                  Continue
+                </Button>
+              ) : (
+                <div className="flex flex-col gap-y-2">
+                  <Button
+                    className="w-full"
+                    type="submit"
+                    isLoading={isPending}
+                    disabled={!acceptedTerms}
+                  >
+                    Create Account
+                  </Button>
+                  <Button className="w-full" type="button" variant="transparent" onClick={() => setStep(1)}>
+                    Back to your details
+                  </Button>
+                </div>
+              )}
             </form>
           </Form>
     </AuthShell>
   )
 }
+
+/** "Step 1 of 2 · Your details" / "Step 2 of 2 · Our terms". */
+const StepMarker = ({ step }: { step: 1 | 2 }) => (
+  <div className="flex items-center gap-x-2" data-testid="register-step">
+    {[1, 2].map((n) => (
+      <span
+        key={n}
+        className={
+          "h-1 flex-1 rounded-full " + (n <= step ? "bg-ui-fg-interactive" : "bg-ui-border-base")
+        }
+      />
+    ))}
+    <span className="text-ui-fg-subtle txt-compact-xsmall whitespace-nowrap">
+      Step {step} of 2 · {step === 1 ? "Your details" : "Our terms"}
+    </span>
+  </div>
+)
