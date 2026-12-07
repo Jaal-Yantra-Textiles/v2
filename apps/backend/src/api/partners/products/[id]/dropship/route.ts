@@ -3,8 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { z } from "zod"
 
 import { disableDropship, enableDropship, readDropshipState } from "../../../../../lib/dropship"
-import partnerProductLink from "../../../../../links/partner-product"
-import { getPartnerFromAuthContext } from "../../../helpers"
+import { assertProductOwnership } from "../../lib/assert-product-ownership"
 
 /**
  * #2745 — drop-ship this product from a supplier partner: checkout quotes the
@@ -16,20 +15,13 @@ import { getPartnerFromAuthContext } from "../../../helpers"
  */
 const Body = z.object({ supplier_partner_id: z.string().min(1) })
 
-async function ownedProduct(req: AuthenticatedMedusaRequest) {
-  const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
-  if (!partner) throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "No partner associated with this account")
-  const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
-  const { data: links = [] } = await query.graph({
-    entity: partnerProductLink.entryPoint,
-    fields: ["partner_id", "product_id"],
-    filters: { product_id: req.params.id },
-  })
-  if (!links.some((l: any) => l.partner_id === partner.id)) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, `Product ${req.params.id} not found`)
-  }
-  return partner
-}
+/**
+ * #2732 N-8 — the store owner may switch drop-ship on. Ownership is the shared
+ * rule (product in the partner's store channel, or the owner link). This used
+ * to accept ONLY the partner↔product link, which artisan proposals alone
+ * write, so a seller's own product answered 404.
+ */
+const ownedProduct = (req: AuthenticatedMedusaRequest) => assertProductOwnership(req, req.params.id)
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   await ownedProduct(req)

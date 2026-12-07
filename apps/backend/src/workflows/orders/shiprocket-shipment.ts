@@ -23,6 +23,7 @@ import {
   chooseRegisteredPickup,
   registerShiprocketPickup,
 } from "../../modules/shipping-providers/pickup-locations"
+import { ensureCarrierPickup } from "../../modules/shipping-providers/carrier-pickups"
 import { resolveSellerTaxIdForOrder } from "../../modules/shipping-providers/seller-tax-id"
 import { resolveOrderShipFromLocation } from "../../modules/shipping-providers/order-partner-origin"
 import {
@@ -427,12 +428,22 @@ export async function createShiprocketShipmentForFulfillment(
   }
   if (!inlineOrigin && !pickupLocationName && input.pickupStockLocationId) {
     try {
-      const reg = await registerShiprocketPickup(
+      // #2732 Flow B: carrier-aware, like the inventory-order and run-transfer
+      // labels. Delhivery matches its OWN warehouse registry by exact name, and
+      // a location may record a shared registration (a drop-ship point uses its
+      // supplier's warehouse name). Registering a Shiprocket pickup here sent
+      // Delhivery a name it had never seen.
+      const { data: pickupLocs } = await query.graph({
+        entity: "stock_location",
+        fields: ["id", "metadata"],
+        filters: { id: input.pickupStockLocationId },
+      })
+      pickupLocationName = await ensureCarrierPickup(
         container,
+        input.carrier || "shiprocket",
         input.pickupStockLocationId,
-        { email: input.actingEmail }
+        { email: input.actingEmail, metadata: pickupLocs?.[0]?.metadata ?? null }
       )
-      pickupLocationName = reg.name
     } catch (e: any) {
       // A clean 400 with the reason — never a silent wrong-origin shipment.
       throw new MedusaError(

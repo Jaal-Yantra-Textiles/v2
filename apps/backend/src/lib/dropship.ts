@@ -290,6 +290,78 @@ async function ensureOption(container: any, pointId: string, countryCode: string
       ] as any,
     })
   }
+  await ensureDropshipManualOption(container, pointId)
+}
+
+/** Internal manual option a drop-ship point uses to record a fulfilment (never offered at checkout). */
+export const DROPSHIP_MANUAL_OPTION_CODE_PREFIX = "dropship-manual-"
+const MANUAL_PROVIDER = "manual_manual"
+
+/**
+ * #2732 Flow B — a label is booked on a PLAIN fulfilment made with a manual
+ * option (so no carrier is called twice), and Medusa refuses a fulfilment
+ * whose option's shipping profile is not the order line's. A drop-ship
+ * product sits on the supplier's drop-ship profile, which had only the
+ * courier option — so every drop-ship label failed with "Shipping profile …
+ * does not match". This gives each profile served at the point a manual
+ * option there, hidden from the store (`enabled_in_store = false`).
+ *
+ * Idempotent, and called again by the label route, so points made before this
+ * existed are repaired the first time their supplier books a label.
+ */
+export async function ensureDropshipManualOption(container: any, pointId: string): Promise<void> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+  const { data } = await query.graph({
+    entity: "stock_location",
+    fields: [
+      "id",
+      "fulfillment_providers.id",
+      "fulfillment_sets.type",
+      "fulfillment_sets.service_zones.id",
+      "fulfillment_sets.service_zones.shipping_options.provider_id",
+      "fulfillment_sets.service_zones.shipping_options.shipping_profile_id",
+    ],
+    filters: { id: pointId },
+  })
+  const loc = data?.[0]
+  const zone = (loc?.fulfillment_sets || []).find((s: any) => s?.type === "shipping")?.service_zones?.[0]
+  if (!zone?.id) return
+  const opts: any[] = zone.shipping_options || []
+  const profiles = Array.from(
+    new Set(opts.filter((o) => o?.provider_id === DROPSHIP_PROVIDER).map((o) => o.shipping_profile_id).filter(Boolean))
+  ) as string[]
+  const missing = profiles.filter(
+    (p) => !opts.some((o) => o?.provider_id === MANUAL_PROVIDER && o.shipping_profile_id === p)
+  )
+  if (!missing.length) return
+
+  if (!(loc.fulfillment_providers || []).some((p: any) => p?.id === MANUAL_PROVIDER)) {
+    await link.create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: pointId },
+      [Modules.FULFILLMENT]: { fulfillment_provider_id: MANUAL_PROVIDER },
+    })
+  }
+  await createShippingOptionsWorkflow(container).run({
+    input: missing.map((profileId) => ({
+      name: "Drop-ship fulfilment (internal)",
+      service_zone_id: zone.id,
+      shipping_profile_id: profileId,
+      provider_id: MANUAL_PROVIDER,
+      price_type: "flat",
+      prices: [{ amount: 0, currency_code: "inr" }],
+      data: {},
+      type: {
+        label: "Drop-ship fulfilment",
+        description: "Internal: records a drop-ship fulfilment. Not offered at checkout.",
+        code: `${DROPSHIP_MANUAL_OPTION_CODE_PREFIX}${pointId.slice(-8)}`,
+      },
+      rules: [
+        { attribute: "enabled_in_store", value: "false", operator: "eq" },
+        { attribute: "is_return", value: "false", operator: "eq" },
+      ],
+    })) as any,
+  })
 }
 
 /**

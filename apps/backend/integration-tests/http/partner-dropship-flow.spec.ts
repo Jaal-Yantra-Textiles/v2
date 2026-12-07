@@ -1,0 +1,210 @@
+/**
+ * #2732 Flow B — a seller sells a supplier's product and the supplier ships it
+ * straight to the buyer, end to end through the routes the apps use:
+ *
+ *   seller lists their OWN product → switches drop-ship on (supplier chosen)
+ *   → a buyer checks out on the store with the drop-ship courier option
+ *   → the supplier sees the order (what + where, never the price)
+ *   → accepts it → books the label from their own address.
+ *
+ * Delhivery is faked at the transport (`DELHIVERY_STUB=1`): no real waybill.
+ * The carrier fulfilment provider is registered only when
+ * ENABLE_CARRIER_FULFILLMENT=1 at boot, so this file sets it before the app
+ * boots (each spec file boots its own app).
+ */
+// Tests run in one process (--runInBand): put these back after this file so
+// no later spec boots with a carrier provider it did not ask for.
+const FLOW_B_ENV = {
+  ENABLE_CARRIER_FULFILLMENT: "1",
+  DELHIVERY_API_TOKEN: "test-delhivery-token",
+  DELHIVERY_STUB: "1",
+} as const
+const savedEnv: Record<string, string | undefined> = {}
+for (const [k, v] of Object.entries(FLOW_B_ENV)) {
+  savedEnv[k] = process.env[k]
+  process.env[k] = v
+}
+afterAll(() => {
+  for (const [k, v] of Object.entries(savedEnv)) {
+    if (v === undefined) delete process.env[k]
+    else process.env[k] = v
+  }
+})
+
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+
+import { PARTNER_MODULE } from "../../src/modules/partner"
+import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
+import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
+import { setupQuoteFixture, TEST_PARTNER_PASSWORD, type QuoteFixture } from "../helpers/setup-quote-fixture"
+import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
+
+jest.setTimeout(240 * 1000)
+
+setupSharedTestSuite(() => {
+  describe("Flow B: drop-ship from a supplier", () => {
+    const api = () => getSharedTestEnv().api
+    const container = () => getSharedTestEnv().getContainer()
+
+    let seller: QuoteFixture
+    let sellerHeaders: { headers: Record<string, string> }
+    let storeHeaders: { headers: Record<string, string> }
+    let supplier: { id: string; headers: { headers: Record<string, string> } }
+
+    const makeProducer = async (partnerId: string) => {
+      const plans: any = container().resolve(PARTNER_PLAN_MODULE)
+      const plan = await plans.createPartnerPlans({
+        name: `Producer ${partnerId}`,
+        slug: `producer-${partnerId.toLowerCase()}-${Math.random().toString(36).slice(2, 7)}`,
+        price: 2000,
+        currency_code: "inr",
+        features: { producer: true },
+      })
+      await plans.createPartnerSubscriptions({
+        partner_id: partnerId,
+        plan_id: plan.id,
+        status: "active",
+        current_period_start: new Date(),
+      })
+    }
+
+    /** A supplier partner with a login and a warehouse a courier can collect from. */
+    const makeSupplier = async () => {
+      const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+      const email = `supplier-${unique}@jyt.test`
+      await api().post("/auth/partner/emailpass/register", { email, password: TEST_PARTNER_PASSWORD })
+      const l1 = await api().post("/auth/partner/emailpass", { email, password: TEST_PARTNER_PASSWORD })
+      const p = await api().post(
+        "/partners",
+        { name: `Kantha Makers ${unique}`, handle: `kantha-${unique}`, admin: { email, first_name: "K", last_name: "M" } },
+        { headers: { Authorization: `Bearer ${l1.data.token}` } }
+      )
+      const id = p.data.partner.id as string
+      await (container().resolve(PARTNER_MODULE) as any).updatePartners({ id, status: "active" })
+      const l2 = await api().post("/auth/partner/emailpass", { email, password: TEST_PARTNER_PASSWORD })
+
+      const stock: any = container().resolve(Modules.STOCK_LOCATION)
+      const wh = await stock.createStockLocations({
+        name: `Kantha workshop ${unique}`,
+        address: {
+          address_1: "12 Bolpur Road",
+          city: "Santiniketan",
+          province: "WB",
+          postal_code: "731235",
+          country_code: "in",
+          phone: "+919000000002",
+        },
+      })
+      const link: any = container().resolve(ContainerRegistrationKeys.LINK)
+      await link.create([
+        { [PARTNER_MODULE]: { partner_id: id }, [Modules.STOCK_LOCATION]: { stock_location_id: wh.id } },
+      ])
+      return { id, headers: { headers: { Authorization: `Bearer ${l2.data.token}` } } }
+    }
+
+    beforeAll(async () => {
+      seller = await setupQuoteFixture(api(), container)
+      sellerHeaders = { headers: seller.headers }
+      storeHeaders = { headers: { "x-publishable-api-key": seller.publishableKey } }
+      await makeProducer(seller.partnerId)
+      supplier = await makeSupplier()
+    })
+
+    it("seller's own product: drop-ship on, buyer orders, supplier accepts and books the label", async () => {
+      const productId = seller.productId as string
+
+      // 1. N-8: the seller created this product in their own store (no
+      //    artisan proposal, so no partner↔product link). Switching drop-ship
+      //    on used to 404 here.
+      const on = await api()
+        .post(`/partners/products/${productId}/dropship`, { supplier_partner_id: supplier.id }, sellerHeaders)
+        .catch((e: any) => e.response)
+      expect(on.status).toBe(200)
+      expect(on.data.dropship.supplier_partner_id).toBe(supplier.id)
+      const pointId = on.data.dropship.location_id as string
+
+      const state = await api().get(`/partners/products/${productId}/dropship`, sellerHeaders)
+      expect(state.data.dropship?.location_id).toBe(pointId)
+
+      // 2. A buyer checks out on the seller's store with the drop-ship courier.
+      const cart = (
+        await api().post(
+          "/store/carts",
+          {
+            region_id: seller.regionId,
+            email: `buyer-${seller.unique}@jaalyantra.test`,
+            items: [{ variant_id: seller.variantA.id, quantity: 1 }],
+            shipping_address: {
+              first_name: "Quilt",
+              last_name: "Buyer",
+              address_1: "4 Lal Chowk",
+              city: "Srinagar",
+              province: "JK",
+              postal_code: "190002",
+              country_code: "in",
+              phone: "+919000000001",
+            },
+          },
+          storeHeaders
+        )
+      ).data.cart
+      const options = (await api().get(`/store/shipping-options?cart_id=${cart.id}`, storeHeaders)).data
+        .shipping_options as any[]
+      const courier = options.find((o) => o.provider_id === "delhivery_delhivery")
+      expect(courier).toBeTruthy()
+      const added = await api()
+        .post(`/store/carts/${cart.id}/shipping-methods`, { option_id: courier.id }, storeHeaders)
+        .catch((e: any) => e.response)
+      expect(added.status).toBe(200)
+
+      const pc = (await api().post("/store/payment-collections", { cart_id: cart.id }, storeHeaders)).data
+        .payment_collection
+      // The buyer pays online (as a PayU link would), not cash on delivery.
+      await markSystemSessionPaidOutOfBand(container(), pc.id)
+      const done = await api()
+        .post(`/store/carts/${cart.id}/complete`, {}, storeHeaders)
+        .catch((e: any) => e.response)
+      expect(done.data?.type).toBe("order")
+      const orderId = done.data.order.id as string
+
+      // 3. The supplier sees what to ship and where — never the price.
+      const list = await api().get("/partners/dropship-shipments", supplier.headers)
+      const row = list.data.shipments.find((s: any) => s.order_id === orderId)
+      expect(row).toBeTruthy()
+      expect(row.status).toBe("new")
+      expect(row.ship_from.location_id).toBe(pointId)
+      expect(row.ship_to.postal_code).toBe("190002")
+      expect(row.items).toEqual([expect.objectContaining({ quantity: 1 })])
+      expect(JSON.stringify(row)).not.toMatch(/unit_price|"total"|buyer-.*@jaalyantra/)
+
+      // The seller's own login cannot read it as a supplier.
+      const sellerView = await api().get("/partners/dropship-shipments", sellerHeaders)
+      expect(sellerView.data.shipments.some((s: any) => s.order_id === orderId)).toBe(false)
+
+      // 4. Supplier accepts, then books the label from their address (stubbed carrier).
+      const accepted = await api().post(`/partners/dropship-shipments/${orderId}/accept`, {}, supplier.headers)
+      expect(accepted.data.shipment.status).toBe("accepted")
+
+      const label = await api()
+        .post(
+          `/partners/dropship-shipments/${orderId}/label`,
+          { carrier: "delhivery", weight_grams: 900, dimensions_cm: { length: 40, width: 30, height: 5 } },
+          supplier.headers
+        )
+        .catch((e: any) => e.response)
+      expect(label.status).toBe(200)
+      expect(label.data.shipment.status).toBe("label_booked")
+      expect(label.data.shipment.shipment.awb).toBeTruthy()
+
+      // Read it back: the fulfilment sits at the supplier's drop-ship point.
+      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
+      const { data } = await query.graph({
+        entity: "order",
+        fields: ["id", "fulfillments.location_id", "fulfillments.canceled_at"],
+        filters: { id: orderId },
+      })
+      const live = (data[0].fulfillments || []).filter((f: any) => !f.canceled_at)
+      expect(live.map((f: any) => f.location_id)).toEqual([pointId])
+    })
+  })
+})
