@@ -1,0 +1,160 @@
+import {
+  fullyDeliveredAt,
+  refundedAmount,
+  sellerChannels,
+  settleStoreSale,
+} from "../seller-store-settlement"
+
+const NOW = new Date("2026-12-20T00:00:00.000Z")
+
+const item = (over: any = {}) => ({
+  id: "item_1",
+  product_id: "prod_1",
+  title: "Kantha Quilt",
+  variant_title: "Queen",
+  quantity: 1,
+  unit_price: 12500,
+  is_tax_inclusive: false,
+  adjustments: [],
+  tax_lines: [{ rate: 5 }],
+  detail: { delivered_quantity: 1 },
+  ...over,
+})
+
+const order = (over: any = {}) => ({
+  id: "order_1",
+  display_id: 350,
+  currency_code: "inr",
+  items: [item()],
+  fulfillments: [{ id: "ful_1", delivered_at: "2026-12-10T00:00:00.000Z", canceled_at: null }],
+  payment_collections: [{ payments: [{ provider_id: "pp_payu_payu", data: { txnid: "t" }, refunds: [] }] }],
+  ...over,
+})
+
+const settle = (o: any, makerPay = new Map<string, number>(), now = NOW) =>
+  settleStoreSale(o, { fxRate: 1, makerPay, now, collectedBy: undefined })
+
+describe("settleStoreSale", () => {
+  it("delivered more than 7 days ago: the seller gets the price before tax", () => {
+    const r = settle(order())
+    expect(r.status).toBe("payable")
+    expect(r.goods).toBe(12500)
+    expect(r.amount).toBe(12500)
+    expect(r.releasable_at).toBe("2026-12-17T00:00:00.000Z")
+  })
+
+  it("a tax-inclusive price is paid without the tax", () => {
+    const r = settle(order({ items: [item({ unit_price: 13125, is_tax_inclusive: true })] }))
+    expect(r.amount).toBe(12500)
+  })
+
+  it("discounts come off, the maker's pay comes off a drop-ship line", () => {
+    const r = settle(order({ items: [item({ adjustments: [{ amount: 500 }] })] }), new Map([["item_1", 10000]]))
+    expect(r.goods).toBe(12000)
+    expect(r.maker_pay).toBe(10000)
+    expect(r.amount).toBe(2000)
+  })
+
+  it("refunds to the buyer come off; never below zero", () => {
+    const refunded = order({
+      payment_collections: [{ payments: [{ data: {}, refunds: [{ amount: 3000 }] }] }],
+    })
+    expect(settle(refunded).amount).toBe(9500)
+    const full = order({ payment_collections: [{ payments: [{ data: {}, refunds: [{ amount: 13125 }] }] }] })
+    expect(settle(full).amount).toBe(0)
+  })
+
+  it("inside the 7-day window: not yet payable", () => {
+    expect(settle(order(), undefined, new Date("2026-12-16T23:59:00.000Z")).status).toBe("return_window")
+  })
+
+  it("not every item delivered: awaiting delivery", () => {
+    const r = settle(order({ items: [item(), item({ id: "item_2", detail: { delivered_quantity: 0 } })] }))
+    expect(r.status).toBe("awaiting_delivery")
+    expect(r.releasable_at).toBeNull()
+  })
+
+  it("paid into the seller's own account: seller_collected", () => {
+    const own = order({ payment_collections: [{ payments: [{ data: { partner_merchant_key: "k" } }] }] })
+    expect(settle(own).status).toBe("seller_collected")
+  })
+
+  it("a non-INR sale is converted at the given rate", () => {
+    const r = settleStoreSale(order({ currency_code: "aud", items: [item({ unit_price: 200 })] }), {
+      fxRate: 55,
+      makerPay: new Map(),
+      now: NOW,
+    })
+    expect(r.amount).toBe(11000)
+    expect(r.order_currency).toBe("aud")
+  })
+})
+
+describe("fullyDeliveredAt / refundedAmount", () => {
+  it("takes the latest delivery and ignores canceled fulfilments", () => {
+    expect(
+      fullyDeliveredAt(
+        order({
+          fulfillments: [
+            { delivered_at: "2026-12-08T00:00:00.000Z" },
+            { delivered_at: "2026-12-11T00:00:00.000Z" },
+            { delivered_at: null, canceled_at: "2026-12-01T00:00:00.000Z" },
+          ],
+        })
+      )
+    ).toBe("2026-12-11T00:00:00.000Z")
+  })
+
+  it("no fulfilment, nothing delivered", () => {
+    expect(fullyDeliveredAt(order({ fulfillments: [] }))).toBeNull()
+  })
+
+  it("without item detail, every live fulfilment must be delivered", () => {
+    const noDetail = [item({ detail: undefined })]
+    expect(
+      fullyDeliveredAt(order({ items: noDetail, fulfillments: [{ delivered_at: null }, { delivered_at: "2026-12-10" }] }))
+    ).toBeNull()
+  })
+
+  it("sums refunds on live payments only", () => {
+    expect(
+      refundedAmount({
+        payment_collections: [
+          { payments: [{ refunds: [{ amount: 100 }, { amount: 50 }] }, { canceled_at: "x", refunds: [{ amount: 999 }] }] },
+        ],
+      })
+    ).toBe(150)
+  })
+})
+
+describe("sellerChannels", () => {
+  const stores = [
+    { id: "store_house", name: "JYT", default_sales_channel_id: "sc_house" },
+    { id: "store_a", name: "Silau", default_sales_channel_id: "sc_a" },
+    { id: "store_b", name: "Other", default_sales_channel_id: "sc_b" },
+    { id: "store_shared", name: "Leaky", default_sales_channel_id: "sc_house" },
+  ]
+  const links = [
+    { partner_id: "p_a", store_id: "store_a" },
+    { partner_id: "p_b", store_id: "store_b" },
+    { partner_id: "p_a", store_id: "store_shared" },
+  ]
+
+  it("a partner owns its own store's channel", () => {
+    expect(Array.from(sellerChannels("p_a", stores, links).entries())).toEqual([["sc_a", "Silau"]])
+  })
+
+  it("never JYT's own channel, even when a partner store points at it", () => {
+    expect(sellerChannels("p_a", stores, links).has("sc_house")).toBe(false)
+  })
+
+  it("never another partner's channel, and nothing for a partner without a store", () => {
+    expect(sellerChannels("p_a", stores, links).has("sc_b")).toBe(false)
+    expect(sellerChannels("p_none", stores, links).size).toBe(0)
+  })
+
+  it("a store linked to two partners belongs to neither", () => {
+    const both = [...links, { partner_id: "p_b", store_id: "store_a" }]
+    expect(sellerChannels("p_a", stores, both).has("sc_a")).toBe(false)
+  })
+})

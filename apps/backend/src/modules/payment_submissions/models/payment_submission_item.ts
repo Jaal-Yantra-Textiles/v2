@@ -58,9 +58,13 @@ const PaymentSubmissionItem = model.define("payment_submission_item", {
    *                       run/design claim guards can see it. Its own guard is
    *                       `lib/dropship-supplier-pay` (claims summed per order
    *                       against the locked amount).
+   * - `store_sale`      — a sale on the partner's OWN store that JYT's
+   *                       gateway collected: the seller's share, paid 7 days
+   *                       after delivery. Keyed by `order_id`; its guard is
+   *                       `lib/seller-store-settlement`.
    */
   source_type: model
-    .enum(["design", "task", "run", "inventory_order", "dropship"])
+    .enum(["design", "task", "run", "inventory_order", "dropship", "store_sale"])
     .default("design"),
   /**
    * What this line bills, in total. Authoritative — every reader sums `amount`

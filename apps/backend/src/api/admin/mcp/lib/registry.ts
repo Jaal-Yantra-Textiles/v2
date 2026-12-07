@@ -1134,6 +1134,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "run_lines",
       "inventory_order_lines",
       "dropship_lines",
+      "store_sale_lines",
       "require_design_status",
       "metadata",
     ],
@@ -1251,6 +1252,19 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
               currency: STR("Line currency (optional)."),
             },
             required: ["inventory_order_id"],
+          },
+        },
+        store_sale_lines: {
+          type: "array",
+          description:
+            "Sales on this SELLER partner's own store that JYT's gateway collected: the seller's share (price after discounts, ex tax, less the maker's pay on drop-ship lines, less refunds). Each { order_id (required), amount? }. Payable only 7 days after full delivery (list_settleable_store_sales). Left absent, the amount is what is still owed; a stated amount may be lower, never higher. INR payouts only.",
+          items: {
+            type: "object",
+            properties: {
+              order_id: STR("The store order id, 'order_...' (required)."),
+              amount: { type: "number", description: "Amount in INR, at most what is still owed (optional)." },
+            },
+            required: ["order_id"],
           },
         },
         dropship_lines: {
@@ -3001,6 +3015,23 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ["partner_id"]
     ),
     nextSteps: ["list_payable_runs", "create_payment_submission", "get_partner_ledger"],
+  },
+  {
+    name: "list_settleable_store_sales",
+    description:
+      "Sales on this SELLER partner's own store that JYT's gateway collected, with the seller's share (INR): the items' price after discounts and before tax, less the maker's pay on drop-ship lines, less refunds. JYT keeps nothing extra. Payable 7 days after the order is fully delivered (`status`: awaiting_delivery | return_window | payable | seller_collected; `releasable_at`). Sales paid into the seller's OWN payment account are `seller_collected` and owe nothing. Pay with create_payment_submission `store_sale_lines: [{ order_id }]`.",
+    method: "GET",
+    path: "/admin/payment-submissions/settleable-store-sales",
+    queryParams: ["partner_id", "include_pending", "include_paid"],
+    inputSchema: obj(
+      {
+        partner_id: STR("The SELLER partner id. REQUIRED."),
+        include_pending: BOOL("Also return sales awaiting delivery, in the return window, or seller-collected."),
+        include_paid: BOOL("Also return sales already fully on payouts."),
+      },
+      ["partner_id"]
+    ),
+    nextSteps: ["create_payment_submission", "get_partner_ledger"],
   },
   {
     name: "list_payable_dropship",

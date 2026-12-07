@@ -50,6 +50,7 @@ const lineSourceId = (line: SubmissionSourceLine): string | null => {
       return line.inventory_order_id || null
     case "run":
     case "dropship":
+    case "store_sale":
       return line.order_id || null
     default:
       return null

@@ -20,7 +20,7 @@ const KINDS = [
 
 const matchesKind = (row: PartnerOwedRow, kind: string) => {
   if (kind === "unbilled")
-    return row.unbilled_work + row.unbilled_goods + (row.unbilled_dropship ?? 0) > 0
+    return row.unbilled_work + row.unbilled_goods + (row.unbilled_dropship ?? 0) + (row.unbilled_store_sales ?? 0) > 0
   if (kind === "billed") return row.billed_unpaid > 0
   if (kind === "check")
     return (
@@ -265,7 +265,7 @@ export const WhoToPayTab = () => {
                 </Table.Header>
                 <Table.Body>
                   {rows.map((row) => {
-                    const unbilled = row.unbilled_work + row.unbilled_goods + (row.unbilled_dropship ?? 0)
+                    const unbilled = row.unbilled_work + row.unbilled_goods + (row.unbilled_dropship ?? 0) + (row.unbilled_store_sales ?? 0)
                     const parts = [
                       row.unbilled_work_count
                         ? `${row.unbilled_work_count} run${row.unbilled_work_count === 1 ? "" : "s"}`
@@ -276,6 +276,10 @@ export const WhoToPayTab = () => {
                       // #2732 — drop-ship orders shipped and not yet paid.
                       row.unbilled_dropship_count
                         ? `${row.unbilled_dropship_count} drop-ship order${row.unbilled_dropship_count === 1 ? "" : "s"}`
+                        : null,
+                      // Sellers' shares of their own store sales, past the return window.
+                      row.unbilled_store_sales_count
+                        ? `${row.unbilled_store_sales_count} store sale${row.unbilled_store_sales_count === 1 ? "" : "s"}`
                         : null,
                     ].filter(Boolean)
                     return (
