@@ -1,13 +1,33 @@
 import { HttpTypes } from "@medusajs/types"
-import { Badge, Button, Container, Heading, Select, Text, toast } from "@medusajs/ui"
+import { Badge, Button, Container, Heading, Input, Select, Text, toast } from "@medusajs/ui"
 import { useState } from "react"
 
 import { usePurchaseSuppliers } from "../../../../../hooks/api/partner-purchases"
 import {
+  type SupplierPayRule,
   useDisableDropship,
   useEnableDropship,
   useProductDropship,
 } from "../../../../../hooks/api/product-dropship"
+
+const CUT_MIN = 15
+const CUT_MAX = 20
+const DEFAULT_RULE: SupplierPayRule = { mode: "cut", cut_percent: 20 }
+
+const describePay = (rule: SupplierPayRule) =>
+  rule.mode === "fixed"
+    ? `The maker is paid ₹${rule.amount} a piece.`
+    : `You keep ${rule.cut_percent}% of the item price (before tax, after discounts); the maker is paid the rest.`
+
+/** Returns the rule, or an error message when the inputs are not valid. */
+const readPay = (mode: string, cut: string, amount: string): SupplierPayRule | string => {
+  if (mode === "fixed") {
+    const n = Number(amount)
+    return n > 0 ? { mode: "fixed", amount: Math.round(n * 100) / 100 } : "Enter the maker's price per piece."
+  }
+  const c = Number(cut)
+  return c >= CUT_MIN && c <= CUT_MAX ? { mode: "cut", cut_percent: c } : `Your cut must be ${CUT_MIN}–${CUT_MAX}%.`
+}
 
 /**
  * #2745 — "Ships from the maker". When on, checkout quotes the courier from
@@ -21,6 +41,14 @@ export const ProductDropshipSection = ({ product }: { product: HttpTypes.AdminPr
   const [supplierId, setSupplierId] = useState<string | undefined>(undefined)
   const enable = useEnableDropship(product.id)
   const disable = useDisableDropship(product.id)
+  const current = dropship?.supplier_pay ?? DEFAULT_RULE
+  const [payMode, setPayMode] = useState<string | undefined>(undefined)
+  const [cut, setCut] = useState<string | undefined>(undefined)
+  const [amount, setAmount] = useState<string | undefined>(undefined)
+  const mode = payMode ?? current.mode
+  const cutValue = cut ?? String(current.mode === "cut" ? current.cut_percent : 20)
+  const amountValue = amount ?? (current.mode === "fixed" ? String(current.amount) : "")
+  const pay = readPay(mode, cutValue, amountValue)
 
   if (isLoading) return null
   // Only producers sell other makers' work; keep the section for anyone already on it.
@@ -30,7 +58,8 @@ export const ProductDropshipSection = ({ product }: { product: HttpTypes.AdminPr
 
   const onEnable = () => {
     if (!chosen) return
-    enable.mutate(chosen, {
+    if (typeof pay === "string") return toast.error(pay)
+    enable.mutate({ supplier_partner_id: chosen, supplier_pay: pay }, {
       onSuccess: (res) => {
         toast.success(`Now ships from ${res.dropship.supplier_name}`)
         if (res.pickup.error) {
@@ -42,6 +71,60 @@ export const ProductDropshipSection = ({ product }: { product: HttpTypes.AdminPr
       onError: (e) => toast.error(e.message),
     })
   }
+
+  const onSavePay = () => {
+    if (!dropship) return
+    if (typeof pay === "string") return toast.error(pay)
+    enable.mutate(
+      { supplier_partner_id: dropship.supplier_partner_id, supplier_pay: pay },
+      {
+        onSuccess: () => {
+          toast.success("Maker's pay saved. Orders already accepted keep their old figure.")
+          setPayMode(undefined)
+          setCut(undefined)
+          setAmount(undefined)
+        },
+        onError: (e) => toast.error(e.message),
+      }
+    )
+  }
+
+  const payFields = (
+    <div className="flex flex-col gap-y-2">
+      <Text size="small" weight="plus">
+        Maker's pay
+      </Text>
+      <Select value={mode} onValueChange={setPayMode}>
+        <Select.Trigger>
+          <Select.Value />
+        </Select.Trigger>
+        <Select.Content>
+          <Select.Item value="cut">I keep a cut of the price</Select.Item>
+          <Select.Item value="fixed">Fixed price per piece</Select.Item>
+        </Select.Content>
+      </Select>
+      {mode === "fixed" ? (
+        <Input
+          type="number"
+          min={1}
+          placeholder="₹ per piece"
+          value={amountValue}
+          onChange={(e) => setAmount(e.target.value)}
+        />
+      ) : (
+        <Input
+          type="number"
+          min={CUT_MIN}
+          max={CUT_MAX}
+          value={cutValue}
+          onChange={(e) => setCut(e.target.value)}
+        />
+      )}
+      <Text size="xsmall" className="text-ui-fg-subtle">
+        {typeof pay === "string" ? pay : describePay(pay)} We pay the maker once the courier has the parcel.
+      </Text>
+    </div>
+  )
 
   const onDisable = () =>
     disable.mutate(undefined, {
@@ -62,6 +145,16 @@ export const ProductDropshipSection = ({ product }: { product: HttpTypes.AdminPr
               {dropship.supplier_name} ships this straight to your buyer. Checkout quotes the courier from their
               workshop, and the label is booked for collection there.
             </Text>
+            {payFields}
+            <Button
+              size="small"
+              variant="secondary"
+              disabled={typeof pay === "string"}
+              isLoading={enable.isPending}
+              onClick={onSavePay}
+            >
+              Save maker's pay
+            </Button>
             <Button size="small" variant="secondary" isLoading={disable.isPending} onClick={onDisable}>
               Ship from my warehouse instead
             </Button>
@@ -84,7 +177,8 @@ export const ProductDropshipSection = ({ product }: { product: HttpTypes.AdminPr
                 ))}
               </Select.Content>
             </Select>
-            <Button size="small" disabled={!chosen} isLoading={enable.isPending} onClick={onEnable}>
+            {payFields}
+            <Button size="small" disabled={!chosen || typeof pay === "string"} isLoading={enable.isPending} onClick={onEnable}>
               Ship from this maker
             </Button>
           </>

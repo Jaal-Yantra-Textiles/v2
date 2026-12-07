@@ -43,6 +43,11 @@ export type PartnerOwedInput = {
   inventoryOrders: any[]
   /** `readPartnerLedger(...)` for this partner, as returned. */
   ledger: { entries: any[]; totals: any }
+  /**
+   * #2732 — `listPayableDropshipShipments(...)`: drop-ship orders this
+   * supplier shipped and is still owed for (INR). Absent = none.
+   */
+  dropship?: Array<{ payable: number; shipped_at?: string | null }>
 }
 
 export type PartnerOwedRow = {
@@ -58,6 +63,9 @@ export type PartnerOwedRow = {
   /** Goods received (or advance due) and not yet claimed. */
   unbilled_goods: number
   unbilled_goods_count: number
+  /** #2732 — drop-ship orders shipped and not yet on a payout (INR). */
+  unbilled_dropship: number
+  unbilled_dropship_count: number
   /**
    * Of `unbilled_goods`, orders where money ALREADY recorded against the order
    * meets what is offered. Reported, never subtracted — see
@@ -104,7 +112,7 @@ const earliest = (dates: Array<string | null>): string | null =>
   dates.filter(Boolean).sort()[0] ?? null
 
 export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow => {
-  const { partner, runs, inventoryOrders, ledger } = input
+  const { partner, runs, inventoryOrders, ledger, dropship } = input
   const dates: Array<string | null> = []
 
   // ── 1a. WORK not yet billed ────────────────────────────────────────────
@@ -167,6 +175,17 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
     dates.push(iso(order.order_date))
   }
 
+  // ── 1c. DROP-SHIP orders shipped, not yet billed (#2732) ──────────────
+  let unbilledDropship = 0
+  let unbilledDropshipCount = 0
+  for (const row of dropship || []) {
+    const amount = num(row?.payable)
+    if (amount <= 0) continue
+    unbilledDropship += amount
+    unbilledDropshipCount += 1
+    dates.push(iso(row.shipped_at))
+  }
+
   // ── 2. BILLED, NOT PAID ────────────────────────────────────────────────
   const totals = ledger?.totals || {}
   const billedUnpaid = num(totals.outstanding)
@@ -185,7 +204,7 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
     dates.push(iso(entry.submitted_at) || iso(entry.occurred_at))
   }
 
-  const total = unbilledWork + unbilledGoods + billedUnpaid
+  const total = unbilledWork + unbilledGoods + unbilledDropship + billedUnpaid
 
   return {
     partner_id: String(partner.id),
@@ -196,6 +215,8 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
     unbilled_work: round2(unbilledWork),
     unbilled_work_count: unbilledWorkCount,
     unbilled_goods: round2(unbilledGoods),
+    unbilled_dropship: round2(unbilledDropship),
+    unbilled_dropship_count: unbilledDropshipCount,
     unbilled_goods_count: unbilledGoodsCount,
     goods_possibly_prepaid_count: prepaidCount,
     billed_unpaid: round2(billedUnpaid),

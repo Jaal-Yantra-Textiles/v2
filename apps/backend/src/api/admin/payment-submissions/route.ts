@@ -91,6 +91,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       amount?: number
       currency?: string
     }>
+    dropship_lines?: Array<{ order_id: string; amount?: number }>
   }
 
   assertNoNearMissMoneyKey(body.metadata)
@@ -121,6 +122,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       // is simply not there, and no dry-run can reveal it.
       run_lines: body.run_lines,
       inventory_order_lines: body.inventory_order_lines,
+      dropship_lines: body.dropship_lines,
       currency: body.currency,
       // The money, as typed inputs. These are the contract; the fold below
       // keeps the same values on `metadata` so the review UI and any existing

@@ -13,7 +13,15 @@ import { assertProductOwnership } from "../../lib/assert-product-ownership"
  * POST   { supplier_partner_id } → switch on (idempotent)
  * DELETE → switch off, restoring the product's previous shipping profile
  */
-const Body = z.object({ supplier_partner_id: z.string().min(1) })
+const Body = z.object({
+  supplier_partner_id: z.string().min(1),
+  /**
+   * #2732 — what the supplier is paid: `{ mode: "cut", cut_percent: 15–20 }`
+   * (the seller's cut; default 20) or `{ mode: "fixed", amount }` (₹ per piece).
+   * Validated by `normalizeSupplierPayRule`. Absent keeps the current rule.
+   */
+  supplier_pay: z.unknown().optional(),
+})
 
 /**
  * #2732 N-8 — the store owner may switch drop-ship on. Ownership is the shared
@@ -39,6 +47,7 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
     producer_partner_id: partner.id,
     product_id: req.params.id,
     supplier_partner_id: parsed.data.supplier_partner_id,
+    supplier_pay: parsed.data.supplier_pay,
   })
   res.json(out)
 }

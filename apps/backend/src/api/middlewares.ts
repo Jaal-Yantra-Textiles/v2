@@ -4551,6 +4551,14 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformQuery(wrapSchema(AdminPayableRunsQuerySchema), {})],
     },
     {
+      // #2732 — drop-ship orders a supplier shipped and is owed for. Before
+      // the ":id" entries: first match wins. Query is read raw (partner_id,
+      // include_paid), so no validator claims it.
+      matcher: "/admin/payment-submissions/payable-dropship",
+      method: "GET",
+      middlewares: [],
+    },
+    {
       // "Who to pay" (#2480). Before the ":id" entries: first match wins.
       matcher: "/admin/payment-submissions/partners-owed",
       method: "GET",
