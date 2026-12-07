@@ -158,6 +158,8 @@ export type PartnerWorkSettings = {
   accepts_partner_work: boolean | null
   effective: boolean
   rate_count: number
+  /** Shown to sellers looking for a maker to drop-ship (listed by default). */
+  dropship_listed: boolean
 }
 
 export const usePartnerWorkSettings = () => {
@@ -172,7 +174,7 @@ export const usePartnerWorkSettings = () => {
 }
 
 export const useUpdatePartnerWorkSettings = (
-  options?: UseMutationOptions<{ settings: PartnerWorkSettings }, FetchError, { accepts_partner_work: boolean | null }>
+  options?: UseMutationOptions<{ settings: PartnerWorkSettings }, FetchError, { accepts_partner_work?: boolean | null; dropship_listed?: boolean }>
 ) =>
   useMutation({
     mutationFn: async (payload) =>

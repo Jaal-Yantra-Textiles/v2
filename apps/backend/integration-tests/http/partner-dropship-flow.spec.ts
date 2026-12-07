@@ -271,6 +271,12 @@ setupSharedTestSuite(() => {
         .catch((e: any) => e.response)
       expect(shipped.status).toBe(200)
 
+      // The maker directory now shows one parcel shipped, with a pickup time.
+      const dir = await api().get("/partners/dropship-makers", sellerHeaders)
+      const card = dir.data.makers.find((m: any) => m.id === supplier.id)
+      expect(card.record.shipped).toBe(1)
+      expect(typeof card.record.avg_days_to_ship).toBe("number")
+
       const owedList = await api().get(
         `/admin/payment-submissions/payable-dropship?partner_id=${supplier.id}`,
         adminHeaders
@@ -712,6 +718,56 @@ setupSharedTestSuite(() => {
       expect(sale.maker_pay).toBe(outside)
       expect(sale.fee).toBeGreaterThan(0)
       expect(sale.amount).toBe(Math.max(0, Math.round((sale.goods - outside - sale.fee) * 100) / 100))
+    })
+
+    it("sellers find makers in the directory; a maker can hide", async () => {
+      const list = await api().get("/partners/dropship-makers", sellerHeaders)
+      expect(list.data.producer).toBe(true)
+      const card = list.data.makers.find((m: any) => m.id === supplier.id)
+      // Town and state, never the street; "New" until they ship.
+      expect(card).toEqual(
+        expect.objectContaining({ city: "Santiniketan", state: "WB", record: { shipped: 0, avg_days_to_ship: null } })
+      )
+      expect(JSON.stringify(card)).not.toMatch(/Bolpur Road|731235|\+919000000002/)
+      // Never the seller themselves.
+      expect(list.data.makers.some((m: any) => m.id === seller.partnerId)).toBe(false)
+
+      // Search by place.
+      const byPlace = await api().get("/partners/dropship-makers?q=santiniketan", sellerHeaders)
+      expect(byPlace.data.makers.map((m: any) => m.id)).toContain(supplier.id)
+      const none = await api().get("/partners/dropship-makers?q=zzzz-nowhere", sellerHeaders)
+      expect(none.data.makers).toEqual([])
+
+      // The maker hides: gone from the directory, and can't be chosen for a new product.
+      const hide = await api().post("/partners/capabilities/settings", { dropship_listed: false }, supplier.headers)
+      expect(hide.data.settings.dropship_listed).toBe(false)
+      const hidden = await api().get("/partners/dropship-makers", sellerHeaders)
+      expect(hidden.data.makers.some((m: any) => m.id === supplier.id)).toBe(false)
+      const refused = await api()
+        .post(`/partners/products/${seller.productId}/dropship`, { supplier_partner_id: supplier.id }, sellerHeaders)
+        .catch((e: any) => e.response)
+      expect(refused.status).toBe(400)
+      expect(JSON.stringify(refused.data)).toMatch(/isn't taking drop-ship orders/)
+
+      // Shown again: choosable again.
+      await api().post("/partners/capabilities/settings", { dropship_listed: true }, supplier.headers)
+      const on = await api().post(
+        `/partners/products/${seller.productId}/dropship`,
+        { supplier_partner_id: supplier.id },
+        sellerHeaders
+      )
+      expect(on.data.dropship.supplier_partner_id).toBe(supplier.id)
+
+      // Hiding later does not break a product already shipping from them.
+      await api().post("/partners/capabilities/settings", { dropship_listed: false }, supplier.headers)
+      const resave = await api()
+        .post(
+          `/partners/products/${seller.productId}/dropship`,
+          { supplier_partner_id: supplier.id, supplier_pay: { mode: "cut", cut_percent: 18 } },
+          sellerHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(resave.status).toBe(200)
     })
   })
 })

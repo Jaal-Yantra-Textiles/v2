@@ -15,13 +15,15 @@ import type { PartnerCapabilitySettingsReq } from "../validators"
 
 const describe = async (scope: any, partnerId: string) => {
   const service: any = scope.resolve(PARTNER_MODULE)
-  const partner = await service.retrievePartner(partnerId, { select: ["id", "accepts_partner_work"] })
+  const partner = await service.retrievePartner(partnerId, { select: ["id", "accepts_partner_work", "dropship_listed"] })
   const rateCount = await countPartnerRates(scope, partnerId)
   const stored = partner?.accepts_partner_work ?? null
   return {
     accepts_partner_work: stored,
     effective: acceptsPartnerWork(stored, rateCount),
     rate_count: rateCount,
+    // Shown to sellers looking for a maker to drop-ship (listed by default).
+    dropship_listed: partner?.dropship_listed !== false,
   }
 }
 
@@ -37,6 +39,9 @@ export const POST = async (
   const partner = await requirePartner(req)
   const body = req.validatedBody as PartnerCapabilitySettingsReq
   const service: any = req.scope.resolve(PARTNER_MODULE)
-  await service.updatePartners({ id: partner.id, accepts_partner_work: body.accepts_partner_work })
+  const update: Record<string, unknown> = { id: partner.id }
+  if (body.accepts_partner_work !== undefined) update.accepts_partner_work = body.accepts_partner_work
+  if (body.dropship_listed !== undefined) update.dropship_listed = body.dropship_listed
+  await service.updatePartners(update)
   res.json({ settings: await describe(req.scope, partner.id) })
 }

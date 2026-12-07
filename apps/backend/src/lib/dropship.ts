@@ -411,7 +411,7 @@ export async function enableDropship(
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: suppliers } = await query.graph({
     entity: "partners",
-    fields: ["id", "name", "status"],
+    fields: ["id", "name", "status", "dropship_listed"],
     filters: { id: supplier_partner_id },
   })
   const supplier = suppliers?.[0]
@@ -421,6 +421,17 @@ export async function enableDropship(
 
   const channelId = await producerChannelId(container, producer_partner_id)
   const product = await readProduct(container, product_id)
+  // A maker who hid themselves from sellers takes no NEW products; one already
+  // shipping this product keeps it (changing the pay re-saves the same maker).
+  if (
+    supplier.dropship_listed === false &&
+    readDropshipState(product.metadata)?.supplier_partner_id !== supplier.id
+  ) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      `${supplier.name} isn't taking drop-ship orders from sellers right now.`
+    )
+  }
   if (!(product.sales_channels || []).some((c: any) => c?.id === channelId)) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "This product is not listed in your store.")
   }

@@ -106,6 +106,34 @@ const WorkSettingsSection = () => {
           aria-label="Take work from other partners"
         />
       </div>
+      <div className="flex items-start justify-between gap-x-6 px-6 py-4">
+        <div className="flex flex-col gap-y-1">
+          <Heading level="h2">Show me to sellers for drop-ship</Heading>
+          <Text size="small" className="text-ui-fg-subtle">
+            Sellers on JYT can find you, see the town you ship from, what you make and how many
+            parcels you have shipped, and sell your products with you shipping straight to their
+            buyers. Your street address and stock levels are never shown.
+          </Text>
+          <Text size="small" className="text-ui-fg-subtle">
+            {settings.dropship_listed
+              ? "On."
+              : "Off — sellers cannot find you. Products you already ship keep working."}
+          </Text>
+        </div>
+        <Switch
+          checked={settings.dropship_listed}
+          disabled={saving}
+          onCheckedChange={async (v) => {
+            try {
+              await mutateAsync({ dropship_listed: v })
+              toast.success(v ? "Sellers can find you for drop-ship" : "Sellers can no longer find you for drop-ship")
+            } catch (e) {
+              toast.error("Could not save", { description: errMsg(e) })
+            }
+          }}
+          aria-label="Show me to sellers for drop-ship"
+        />
+      </div>
     </Container>
   )
 }
