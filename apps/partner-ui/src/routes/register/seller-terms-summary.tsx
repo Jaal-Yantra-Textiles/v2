@@ -28,7 +28,7 @@ const POINTS: Array<{ title: string; body: string }> = [
   {
     title: "What we charge",
     body:
-      "2% for payments and 15% commission on sales we collect, taken from your payout. When a maker ships for you, the 15% is only on your share.",
+      "Sales we collect: 2% for payments and 15% commission, taken from your payout; when a maker ships for you, the 15% is only on your share. Your own payment account: ₹1,000 a month (or your dedicated instance's fee), plus 15% on buyers we bring and on work by makers we onboarded.",
   },
   {
     title: "When you get paid",
