@@ -104,6 +104,20 @@ setupSharedTestSuite(() => {
       return { id, headers: { headers: { Authorization: `Bearer ${l2.data.token}` } } }
     }
 
+    /** Notifications for a partner with this trigger, waiting for the async subscriber. */
+    const alertsFor = async (partnerId: string, trigger: string, orderId: string, want = 1) => {
+      const notifications: any = container().resolve(Modules.NOTIFICATION)
+      let rows: any[] = []
+      for (let i = 0; i < 40; i++) {
+        rows = (await notifications.listNotifications({ receiver_id: partnerId, trigger_type: trigger })).filter(
+          (n: any) => n.resource_id === orderId
+        )
+        if (rows.length >= want) break
+        await new Promise((r) => setTimeout(r, 250))
+      }
+      return rows
+    }
+
     beforeAll(async () => {
       seller = await setupQuoteFixture(api(), container)
       sellerHeaders = { headers: seller.headers }
@@ -185,6 +199,14 @@ setupSharedTestSuite(() => {
         .catch((e: any) => e.response)
       expect(done.data?.type).toBe("order")
       const orderId = done.data.order.id as string
+
+      // The maker is told at once: a bell entry and a push in the partner app.
+      const alerts = await alertsFor(supplier.id, "dropship.order_placed", orderId, 2)
+      expect(alerts.map((n: any) => n.channel).sort()).toEqual(["feed", "push"])
+      expect(alerts[0].data.title).toMatch(/^New order to ship for /)
+      expect(JSON.stringify(alerts[0].data)).not.toMatch(/Quilt Buyer|Lal Chowk|unit_price/)
+      // The seller is not told they have an order to ship.
+      expect(await alertsFor(seller.partnerId, "dropship.order_placed", orderId, 1)).toEqual([])
 
       // 3. The supplier sees what to ship and where — never the price.
       const list = await api().get("/partners/dropship-shipments", supplier.headers)
@@ -536,6 +558,16 @@ setupSharedTestSuite(() => {
       await knex("payment")
         .where({ id: payment.id })
         .update({ data: JSON.stringify({ ...(payment.data || {}), partner_merchant_key: "seller-own-key" }) })
+
+      // Not accepted after a day: ONE reminder, however often the job runs.
+      const { remindMakersOfWaitingOrders } = await import("../../src/lib/dropship-maker-alerts")
+      const later = new Date(Date.now() + 25 * 3600000)
+      expect(await remindMakersOfWaitingOrders(container(), { now: new Date(Date.now() + 3600000) })).toEqual([])
+      await remindMakersOfWaitingOrders(container(), { now: later })
+      await remindMakersOfWaitingOrders(container(), { now: later })
+      const reminders = await alertsFor(supplier.id, "dropship.order_reminder", orderId, 2)
+      expect(reminders.map((n: any) => n.channel).sort()).toEqual(["feed", "push"])
+      expect(reminders[0].data.title).toMatch(/^Still waiting: order #/)
 
       // The maker's side works exactly as before.
       const accepted = await api().post(`/partners/dropship-shipments/${orderId}/accept`, {}, supplier.headers)
