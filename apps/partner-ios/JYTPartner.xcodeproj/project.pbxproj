@@ -38,6 +38,16 @@
 		5A10000000000000000000F6 /* AddMaterialSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F4 /* AddMaterialSheet.swift */; };
 		5A10000000000000000000F1 /* InventoryShipmentActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F2 /* InventoryShipmentActions.swift */; };
 		5A100000000000000000004C /* IncomingDeliveriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000002E /* IncomingDeliveriesView.swift */; };
+		5A1000000000000000000061 /* TaskModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000051 /* TaskModels.swift */; };
+		5A1000000000000000000062 /* SharedFolderModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000052 /* SharedFolderModels.swift */; };
+		5A1000000000000000000063 /* PaymentModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000053 /* PaymentModels.swift */; };
+		5A1000000000000000000064 /* PartnerBadges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000054 /* PartnerBadges.swift */; };
+		5A1000000000000000000065 /* FolderUploads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000055 /* FolderUploads.swift */; };
+		5A1000000000000000000066 /* TasksView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000056 /* TasksView.swift */; };
+		5A1000000000000000000067 /* TaskDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000057 /* TaskDetailView.swift */; };
+		5A1000000000000000000068 /* SharedFoldersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000058 /* SharedFoldersView.swift */; };
+		5A1000000000000000000069 /* SharedFolderDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000059 /* SharedFolderDetailView.swift */; };
+		5A100000000000000000006A /* PaymentsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000005A /* PaymentsView.swift */; };
 		5A10000000000000000000E1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000E2 /* Assets.xcassets */; };
 		5A10000000000000000000E3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000E4 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
@@ -77,6 +87,16 @@
 		5A100000000000000000002F /* BundleModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleModels.swift; sourceTree = "<group>"; };
 		5A100000000000000000002B /* ProfitShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfitShareSheet.swift; sourceTree = "<group>"; };
 		5A100000000000000000002C /* DesignsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignsView.swift; sourceTree = "<group>"; };
+		5A1000000000000000000051 /* TaskModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskModels.swift; sourceTree = "<group>"; };
+		5A1000000000000000000052 /* SharedFolderModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFolderModels.swift; sourceTree = "<group>"; };
+		5A1000000000000000000053 /* PaymentModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentModels.swift; sourceTree = "<group>"; };
+		5A1000000000000000000054 /* PartnerBadges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerBadges.swift; sourceTree = "<group>"; };
+		5A1000000000000000000055 /* FolderUploads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderUploads.swift; sourceTree = "<group>"; };
+		5A1000000000000000000056 /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksView.swift; sourceTree = "<group>"; };
+		5A1000000000000000000057 /* TaskDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskDetailView.swift; sourceTree = "<group>"; };
+		5A1000000000000000000058 /* SharedFoldersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFoldersView.swift; sourceTree = "<group>"; };
+		5A1000000000000000000059 /* SharedFolderDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFolderDetailView.swift; sourceTree = "<group>"; };
+		5A100000000000000000005A /* PaymentsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentsView.swift; sourceTree = "<group>"; };
 		5A10000000000000000000E2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5A10000000000000000000E4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		5A10000000000000000000E5 /* JYTPartnerRelease.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JYTPartnerRelease.entitlements; sourceTree = "<group>"; };
@@ -120,6 +140,9 @@
 				5A1000000000000000000025 /* InventoryOrderModels.swift */,
 				5A100000000000000000002A /* ProfitShareModels.swift */,
 				5A100000000000000000002F /* BundleModels.swift */,
+				5A1000000000000000000051 /* TaskModels.swift */,
+				5A1000000000000000000052 /* SharedFolderModels.swift */,
+				5A1000000000000000000053 /* PaymentModels.swift */,
 				5A10000000000000000000F3 /* MaterialModels.swift */,
 				5A1000000000000000000026 /* PushManager.swift */,
 				5A1000000000000000000013 /* Keychain.swift */,
@@ -155,6 +178,13 @@
 				5A100000000000000000002D /* InventoryShipmentSheet.swift */,
 				5A10000000000000000000F2 /* InventoryShipmentActions.swift */,
 				5A100000000000000000002E /* IncomingDeliveriesView.swift */,
+				5A1000000000000000000054 /* PartnerBadges.swift */,
+				5A1000000000000000000055 /* FolderUploads.swift */,
+				5A1000000000000000000056 /* TasksView.swift */,
+				5A1000000000000000000057 /* TaskDetailView.swift */,
+				5A1000000000000000000058 /* SharedFoldersView.swift */,
+				5A1000000000000000000059 /* SharedFolderDetailView.swift */,
+				5A100000000000000000005A /* PaymentsView.swift */,
 				5A10000000000000000000F4 /* AddMaterialSheet.swift */,
 			);
 			path = Views;
@@ -264,6 +294,16 @@
 				5A10000000000000000000F6 /* AddMaterialSheet.swift in Sources */,
 				5A10000000000000000000F1 /* InventoryShipmentActions.swift in Sources */,
 				5A100000000000000000004C /* IncomingDeliveriesView.swift in Sources */,
+				5A1000000000000000000061 /* TaskModels.swift in Sources */,
+				5A1000000000000000000062 /* SharedFolderModels.swift in Sources */,
+				5A1000000000000000000063 /* PaymentModels.swift in Sources */,
+				5A1000000000000000000064 /* PartnerBadges.swift in Sources */,
+				5A1000000000000000000065 /* FolderUploads.swift in Sources */,
+				5A1000000000000000000066 /* TasksView.swift in Sources */,
+				5A1000000000000000000067 /* TaskDetailView.swift in Sources */,
+				5A1000000000000000000068 /* SharedFoldersView.swift in Sources */,
+				5A1000000000000000000069 /* SharedFolderDetailView.swift in Sources */,
+				5A100000000000000000006A /* PaymentsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

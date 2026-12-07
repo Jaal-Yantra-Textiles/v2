@@ -534,6 +534,267 @@ actor PartnerAPI {
     )
   }
 
+  // MARK: - Assigned tasks (individual persona)
+  // The /partners/assigned-tasks surface — same endpoints the partner-ui
+  // Tasks pages ride on. A partner sees the tasks linked to them, moves
+  // them accept → finish, completes subtasks and keeps a comment thread.
+
+  /// Every task assigned to this partner, subtasks included, with the
+  /// production run each is done for (when it has one).
+  func assignedTasks() async throws -> PartnerTaskListResponse {
+    try await get(path: "partners/assigned-tasks")
+  }
+
+  func assignedTask(taskId: String) async throws -> PartnerTask {
+    let wrapper: PartnerTaskDetailResponse =
+      try await get(path: "partners/assigned-tasks/\(taskId)")
+    return wrapper.task
+  }
+
+  /// pending/assigned → accepted. A 409 means the task moved already.
+  func acceptTask(taskId: String) async throws -> PartnerTaskActionResponse {
+    try await postDecoding(path: "partners/assigned-tasks/\(taskId)/accept")
+  }
+
+  /// accepted/in_progress → finished. The cost is optional; when given it
+  /// is what the partner-ui's finish drawer records (INR actual cost).
+  func finishTask(
+    taskId: String,
+    actualCost: Double?
+  ) async throws -> PartnerTaskActionResponse {
+    let cost = (actualCost ?? 0) > 0 ? actualCost : nil
+    let body = FinishTaskBody(
+      actual_cost: cost,
+      cost_type: nil,
+      cost_currency: cost == nil ? nil : "inr"
+    )
+    return try await postDecoding(
+      path: "partners/assigned-tasks/\(taskId)/finish",
+      json: try JSONEncoder().encode(body)
+    )
+  }
+
+  func taskComments(taskId: String) async throws -> TaskCommentsResponse {
+    try await get(path: "partners/assigned-tasks/\(taskId)/comments")
+  }
+
+  func addTaskComment(
+    taskId: String,
+    comment: String
+  ) async throws -> PartnerTaskActionResponse {
+    try await postDecoding(
+      path: "partners/assigned-tasks/\(taskId)/comments",
+      json: try JSONEncoder().encode(AddTaskCommentBody(comment: comment))
+    )
+  }
+
+  /// Marks one subtask done; the parent may complete itself server-side.
+  func completeTaskSubtask(taskId: String, subtaskId: String) async throws {
+    try await post(
+      path: "partners/assigned-tasks/\(taskId)/subtasks/\(subtaskId)/complete")
+  }
+
+  // MARK: - Shared folders (individual persona)
+  // Media folders assigned to this partner: list them, browse their files,
+  // and add media through the S3 multipart presigned flow below.
+
+  func sharedFolders() async throws -> SharedFolderListResponse {
+    try await get(path: "partners/shared-folders")
+  }
+
+  func sharedFolder(folderId: String) async throws -> SharedFolder {
+    let wrapper: SharedFolderDetailResponse =
+      try await get(path: "partners/shared-folders/\(folderId)")
+    return wrapper.shared_folder
+  }
+
+  func folderMediaComments(
+    folderId: String,
+    mediaId: String
+  ) async throws -> FolderMediaCommentsResponse {
+    try await get(
+      path: "partners/shared-folders/\(folderId)/media/\(mediaId)/comments")
+  }
+
+  func addFolderMediaComment(
+    folderId: String,
+    mediaId: String,
+    content: String
+  ) async throws {
+    try await post(
+      path: "partners/shared-folders/\(folderId)/media/\(mediaId)/comments",
+      json: try JSONEncoder().encode(AddFolderCommentBody(content: content))
+    )
+  }
+
+  /// A file to land in a folder: a display name, its MIME type, and its
+  /// bytes. The data is sliced per part for the presigned PUTs.
+  struct FolderUploadInput: Sendable {
+    let filename: String
+    let mimeType: String
+    let data: Data
+  }
+
+  /// The full folder upload, the Swift counterpart of the partner-ui's
+  /// SharedFolderDetail handler: initiate → presigned part URLs → PUT the
+  /// parts to S3 → complete → register against the folder. `onProgress`
+  /// reports 0…100 across all parts. The S3 PUTs carry no auth header — the
+  /// URL's signature is the credential.
+  func uploadToSharedFolder(
+    folderId: String,
+    file: FolderUploadInput,
+    onProgress: @escaping (Int) -> Void = { _ in }
+  ) async throws -> SharedFolderMediaFile? {
+    struct InitiateBody: Codable {
+      let name: String
+      let type: String
+      let size: Int
+    }
+    struct PartsBody: Codable {
+      let uploadId: String
+      let key: String
+      let partNumbers: [Int]
+    }
+
+    let size = file.data.count
+    onProgress(0)
+
+    // 1. Initiate the multipart session.
+    let initiated: InitiateUploadResponse = try await postDecoding(
+      path: "partners/medias/uploads/initiate",
+      json: try JSONEncoder().encode(
+        InitiateBody(name: file.filename, type: file.mimeType, size: size))
+    )
+    let partSize = (initiated.partSize ?? 0) > 0
+      ? initiated.partSize!
+      : 8 * 1024 * 1024
+    let totalParts = size <= 0
+      ? 1
+      : max(1, (size + partSize - 1) / partSize)
+
+    // 2–4. Presign parts in batches, PUT each to S3, keep the ETags.
+    var etags: [Int: String] = [:]
+    let batchSize = 4
+    var partNumber = 1
+    while partNumber <= totalParts {
+      let batch = Array(partNumber...min(partNumber + batchSize - 1, totalParts))
+      let partsResponse: UploadPartsResponse = try await postDecoding(
+        path: "partners/medias/uploads/parts",
+        json: try JSONEncoder().encode(
+          PartsBody(
+            uploadId: initiated.uploadId,
+            key: initiated.key,
+            partNumbers: batch))
+      )
+      let urlByPart = Dictionary(
+        uniqueKeysWithValues: (partsResponse.urls ?? []).map { ($0.partNumber, $0.url) }
+      )
+      for pn in batch {
+        guard let url = urlByPart[pn] else { throw PartnerError.invalidResponse }
+        let start = (pn - 1) * partSize
+        let end = min(start + partSize, size)
+        let chunk = file.data.subdata(in: start..<end)
+        etags[pn] = try await putToStorage(url: url, data: chunk)
+        onProgress((etags.count * 100) / totalParts)
+      }
+      partNumber += batchSize
+    }
+
+    // 5. Complete the multipart session.
+    let complete: CompleteUploadResponse = try await postDecoding(
+      path: "partners/medias/uploads/complete",
+      json: try JSONEncoder().encode(
+        CompleteUploadBody(
+          uploadId: initiated.uploadId,
+          key: initiated.key,
+          parts: etags.keys.sorted().map {
+            UploadedPart(PartNumber: $0, ETag: etags[$0] ?? "")
+          },
+          name: file.filename,
+          type: file.mimeType,
+          size: size))
+    )
+
+    // 6. Register the file against the folder.
+    let registered: RegisterFolderUploadResponse = try await postDecoding(
+      path: "partners/shared-folders/\(folderId)/upload",
+      json: try JSONEncoder().encode(
+        RegisterFolderUploadBody(
+          key: complete.s3.key,
+          url: complete.s3.location,
+          filename: file.filename,
+          mimeType: file.mimeType,
+          size: size))
+    )
+    onProgress(100)
+    return registered.media_file
+  }
+
+  /// PUT a part to its presigned URL and return the S3 ETag, unquoted — the
+  /// complete call rejects the quoted form.
+  private func putToStorage(url: String, data: Data) async throws -> String {
+    guard let target = URL(string: url) else { throw PartnerError.invalidResponse }
+    var request = URLRequest(url: target)
+    request.httpMethod = "PUT"
+    request.httpBody = data
+    // Parts can be ~8 MB; a slow uplink needs minutes, not seconds.
+    request.timeoutInterval = 600
+    let (_, response) = try await session.data(for: request)
+    guard let http = response as? HTTPURLResponse,
+          (200...299).contains(http.statusCode) else {
+      let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+      throw PartnerError.http(status: status, message: "Upload to storage failed")
+    }
+    return (http.value(forHTTPHeaderField: "ETag") ?? "")
+      .replacingOccurrences(of: "\"", with: "")
+  }
+
+  // MARK: - Payments
+  // What the partner has asked to be paid for (submissions), what has been
+  // paid out (internal payments), and the completed runs they can claim.
+
+  /// The partner's payment requests, newest first, each with its items.
+  func paymentSubmissions(limit: Int = 50) async throws -> PaymentSubmissionListResponse {
+    try await get(path: "partners/payment-submissions?limit=\(limit)")
+  }
+
+  func paymentSubmission(id: String) async throws -> PaymentSubmission {
+    let wrapper: PaymentSubmissionResponse =
+      try await get(path: "partners/payment-submissions/\(id)")
+    return wrapper.payment_submission
+  }
+
+  /// Draft → Pending. Only a Draft can be submitted.
+  func submitPaymentSubmission(id: String, notes: String?) async throws {
+    let trimmed = notes?.trimmingCharacters(in: .whitespacesAndNewlines)
+    try await post(
+      path: "partners/payment-submissions/\(id)/submit",
+      json: try JSONEncoder().encode(
+        SubmitPaymentBody(notes: (trimmed?.isEmpty == false) ? trimmed : nil))
+    )
+  }
+
+  /// Completed runs with what each would bill, including blocked ones.
+  func payableRuns() async throws -> PayableRunsResponse {
+    try await get(path: "partners/payment-submissions/payable-runs")
+  }
+
+  /// Lands as Pending (a partner-created request is submitted at once).
+  func createPaymentSubmission(_ body: CreatePaymentSubmissionBody) async throws {
+    try await post(
+      path: "partners/payment-submissions",
+      json: try JSONEncoder().encode(body)
+    )
+  }
+
+  /// Payouts made to this partner. The id must be the signed-in partner's.
+  func partnerPayments(
+    partnerId: String,
+    limit: Int = 50
+  ) async throws -> PartnerPaymentsResponse {
+    try await get(path: "partners/\(partnerId)/payments?limit=\(limit)")
+  }
+
   // MARK: - Push device tokens
   // The push leg of the partner notification system — the backend's
   // notification-push provider fans out to whatever the app registers here
