@@ -1647,6 +1647,13 @@ const validateDropshipLinesStep = createStep(
         line.amount != null && Number.isFinite(Number(line.amount))
           ? Math.round(Number(line.amount) * 100) / 100
           : row.payable
+      if (row.collected_by === "seller") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `Drop-ship order #${row.display_id ?? line.order_id} was paid into the seller's own ` +
+            `payment account, so JYT never held the money. The seller pays the maker for it.`
+        )
+      }
       if (!(amount > 0)) {
         throw new MedusaError(
           MedusaError.Types.INVALID_DATA,

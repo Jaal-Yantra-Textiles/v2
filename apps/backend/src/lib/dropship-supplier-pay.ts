@@ -139,7 +139,37 @@ const ORDER_PAY_FIELDS = [
   "items.is_tax_inclusive",
   "items.adjustments.amount",
   "items.tax_lines.rate",
+  "payment_collections.payments.provider_id",
+  "payment_collections.payments.data",
+  "payment_collections.payments.canceled_at",
 ]
+
+/**
+ * Who received the buyer's money for this order.
+ *
+ * A seller whose store takes payment into THEIR OWN account (their PayU
+ * merchant key, their Stripe Connect account, their BTCPay store) keeps the
+ * whole sale: JYT never held it, so JYT must not pay the maker out of its own
+ * pocket. Each provider marks a partner-routed payment in its data:
+ *   - PayU:           `partner_merchant_key`
+ *   - Stripe Connect: `connect_account_id`
+ *   - BTCPay:         `btcpay_store_id` that is not ours (BTCPAY_SERVER_ID)
+ */
+export function paymentCollectedBy(
+  order: any,
+  platformBtcpayStoreId: string | undefined = process.env.BTCPAY_SERVER_ID
+): "jyt" | "seller" {
+  const payments = (order?.payment_collections || []).flatMap((pc: any) => pc?.payments || [])
+  for (const p of payments) {
+    if (!p || p.canceled_at) continue
+    const d = (p.data || {}) as Record<string, unknown>
+    if (d.partner_merchant_key) return "seller"
+    if (d.connect_account_id) return "seller"
+    const btc = String(d.btcpay_store_id || "")
+    if (btc && btc !== String(platformBtcpayStoreId || "")) return "seller"
+  }
+  return "jyt"
+}
 
 /** The locked snapshot on an order, if any. */
 export function readSupplierPaySnapshot(orderMetadata: any): SupplierPaySnapshot | null {
@@ -252,6 +282,11 @@ export type PayableDropshipShipment = {
   payable: number
   /** True when the figure is locked on the order; false = priced live now. */
   locked: boolean
+  /**
+   * Who took the buyer's money. "seller" = the seller's own payment account:
+   * the seller pays the maker, so JYT owes nothing (`payable` is 0).
+   */
+  collected_by: "jyt" | "seller"
   lines: SupplierPayLine[]
 }
 
@@ -301,7 +336,8 @@ export async function listPayableDropshipShipments(
     const locked = readSupplierPaySnapshot(order?.metadata)
     const snap = locked ?? (await computeSupplierPay(container, partnerId, s, order))
     const claimed = claims.get(s.order_id) ?? 0
-    const payable = round2(Math.max(0, snap.total - claimed))
+    const collectedBy = paymentCollectedBy(order)
+    const payable = collectedBy === "seller" ? 0 : round2(Math.max(0, snap.total - claimed))
     if (!opts.includePaid && !(payable > 0)) continue
     rows.push({
       order_id: s.order_id,
@@ -317,6 +353,7 @@ export async function listPayableDropshipShipments(
       claimed,
       payable,
       locked: !!locked,
+      collected_by: collectedBy,
       lines: snap.lines,
     })
   }

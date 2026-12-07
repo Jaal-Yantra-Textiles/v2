@@ -5,6 +5,7 @@ import {
   readSupplierPaySnapshot,
   supplierPayForLine,
   supplierPayRuleOf,
+  paymentCollectedBy,
 } from "../dropship-supplier-pay"
 
 describe("#2732 drop-ship supplier pay", () => {
@@ -88,5 +89,28 @@ describe("#2732 drop-ship supplier pay", () => {
     expect(readSupplierPaySnapshot(null)).toBeNull()
     expect(readSupplierPaySnapshot({ dropship_supplier_pay: { total: 5 } })).toBeNull()
     expect(readSupplierPaySnapshot({ dropship_supplier_pay: { total: 5, lines: [] } })).toMatchObject({ total: 5 })
+  })
+})
+
+describe("paymentCollectedBy", () => {
+  const order = (...payments: any[]) => ({ payment_collections: [{ payments }] })
+
+  it("JYT's own gateway → jyt", () => {
+    expect(paymentCollectedBy(order({ provider_id: "pp_payu_payu", data: { txnid: "t1" } }), "ours")).toBe("jyt")
+    expect(paymentCollectedBy(order({ provider_id: "pp_system_default", data: {} }), "ours")).toBe("jyt")
+    expect(paymentCollectedBy(order({ data: { btcpay_store_id: "ours" } }), "ours")).toBe("jyt")
+    expect(paymentCollectedBy({}, "ours")).toBe("jyt")
+  })
+
+  it("the seller's own PayU key, Stripe Connect account or BTCPay store → seller", () => {
+    expect(paymentCollectedBy(order({ data: { partner_merchant_key: "k" } }), "ours")).toBe("seller")
+    expect(paymentCollectedBy(order({ data: { connect_account_id: "acct_1" } }), "ours")).toBe("seller")
+    expect(paymentCollectedBy(order({ data: { btcpay_store_id: "theirs" } }), "ours")).toBe("seller")
+  })
+
+  it("ignores a canceled payment", () => {
+    expect(
+      paymentCollectedBy(order({ canceled_at: "2026-12-01", data: { partner_merchant_key: "k" } }, { data: {} }), "ours")
+    ).toBe("jyt")
   })
 })

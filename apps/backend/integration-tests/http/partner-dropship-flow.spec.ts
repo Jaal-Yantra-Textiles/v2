@@ -330,5 +330,109 @@ setupSharedTestSuite(() => {
         .catch((e: any) => e.response)
       expect(edit.status).toBe(400)
     })
+
+    it("seller took the money into their own account: the maker still ships, JYT owes nothing", async () => {
+      // The runner restores the DB before each test: switch drop-ship on again.
+      const on = await api().post(
+        `/partners/products/${seller.productId}/dropship`,
+        { supplier_partner_id: supplier.id },
+        sellerHeaders
+      )
+      expect(on.data.dropship.supplier_pay).toEqual({ mode: "cut", cut_percent: 20 })
+      const cart = (
+        await api().post(
+          "/store/carts",
+          {
+            region_id: seller.regionId,
+            email: `buyer2-${seller.unique}@jaalyantra.test`,
+            items: [{ variant_id: seller.variantA.id, quantity: 1 }],
+            shipping_address: {
+              first_name: "Own",
+              last_name: "Gateway",
+              address_1: "9 MG Road",
+              city: "Bengaluru",
+              province: "KA",
+              postal_code: "560001",
+              country_code: "in",
+              phone: "+919000000003",
+            },
+          },
+          storeHeaders
+        )
+      ).data.cart
+      const options = (await api().get(`/store/shipping-options?cart_id=${cart.id}`, storeHeaders)).data
+        .shipping_options as any[]
+      const courier = options.find((o) => o.provider_id === "delhivery_delhivery")
+      await api().post(`/store/carts/${cart.id}/shipping-methods`, { option_id: courier.id }, storeHeaders)
+      const pc = (await api().post("/store/payment-collections", { cart_id: cart.id }, storeHeaders)).data
+        .payment_collection
+      await markSystemSessionPaidOutOfBand(container(), pc.id)
+      const done = await api().post(`/store/carts/${cart.id}/complete`, {}, storeHeaders)
+      expect(done.data?.type).toBe("order")
+      const orderId = done.data.order.id as string
+
+      // The payment went through the seller's OWN PayU merchant key — the
+      // marker the PayU provider writes for a partner-routed payment.
+      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
+      const { data: paid } = await query.graph({
+        entity: "order",
+        fields: ["id", "payment_collections.payments.id", "payment_collections.payments.data"],
+        filters: { id: orderId },
+      })
+      const payment = paid[0].payment_collections[0].payments[0]
+      expect(payment).toBeTruthy()
+      const knex: any = container().resolve(ContainerRegistrationKeys.PG_CONNECTION)
+      await knex("payment")
+        .where({ id: payment.id })
+        .update({ data: JSON.stringify({ ...(payment.data || {}), partner_merchant_key: "seller-own-key" }) })
+
+      // The maker's side works exactly as before.
+      const accepted = await api().post(`/partners/dropship-shipments/${orderId}/accept`, {}, supplier.headers)
+      expect(accepted.data.shipment.status).toBe("accepted")
+      const label = await api().post(
+        `/partners/dropship-shipments/${orderId}/label`,
+        { carrier: "delhivery", weight_grams: 900 },
+        supplier.headers
+      )
+      expect(label.data.shipment.status).toBe("label_booked")
+      const { data: o } = await query.graph({
+        entity: "order",
+        fields: ["id", "items.id", "items.quantity"],
+        filters: { id: orderId },
+      })
+      const shipped = await api().post(
+        `/admin/orders/${orderId}/fulfillments/${label.data.shipment.shipment.fulfillment_id}/shipments`,
+        {
+          items: [{ id: o[0].items[0].id, quantity: o[0].items[0].quantity }],
+          labels: [
+            {
+              tracking_number: label.data.shipment.shipment.awb,
+              tracking_url: "https://example.test",
+              label_url: "https://example.test/label.pdf",
+            },
+          ],
+        },
+        adminHeaders
+      )
+      expect(shipped.status).toBe(200)
+
+      // Shipped — but JYT never held the money, so nothing is owed by JYT.
+      const owedList = await api().get(
+        `/admin/payment-submissions/payable-dropship?partner_id=${supplier.id}&include_paid=true`,
+        adminHeaders
+      )
+      const row = owedList.data.payable_dropship.find((r: any) => r.order_id === orderId)
+      expect(row).toEqual(expect.objectContaining({ collected_by: "seller", payable: 0, status: "shipped" }))
+      expect(row.amount).toBeGreaterThan(0)
+
+      const open = await api().get(`/admin/payment-submissions/payable-dropship?partner_id=${supplier.id}`, adminHeaders)
+      expect(open.data.payable_dropship.some((r: any) => r.order_id === orderId)).toBe(false)
+
+      const refused = await api()
+        .post("/admin/payment-submissions", { partner_id: supplier.id, dropship_lines: [{ order_id: orderId }] }, adminHeaders)
+        .catch((e: any) => e.response)
+      expect(refused.status).toBe(400)
+      expect(JSON.stringify(refused.data)).toMatch(/seller's own/)
+    })
   })
 })
