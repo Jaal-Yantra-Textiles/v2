@@ -22,6 +22,16 @@
 	<true/>
 	<key>PartnerBackendURL</key>
 	<string>$(PARTNER_BACKEND_URL)</string>
+	<key>NSCameraUsageDescription</key>
+	<string>JYT Partner uses the camera to photograph and record media for orders and production runs.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>JYT Partner uses the microphone when you record a video for an order.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>JYT Partner lets you attach photos and videos from your library to orders.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>UIRequiresFullScreen</key>
+	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
