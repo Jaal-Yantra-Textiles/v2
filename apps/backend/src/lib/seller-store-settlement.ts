@@ -9,10 +9,15 @@
  *     seller shipped it or a maker drop-shipped it.
  *   - It becomes payable 7 days after the order is fully DELIVERED, so a
  *     return can still be raised before money leaves JYT.
- *   - JYT keeps nothing extra. The seller gets the items' price (after
- *     discounts, before tax), less the maker's pay on drop-ship lines, less
- *     anything refunded to the buyer. The buyer's shipping charge pays the
- *     courier and tax is JYT's to remit, so neither is the seller's.
+ *   - The seller gets the items' price (after discounts, before tax), less
+ *     the maker's pay on drop-ship lines, less anything refunded to the
+ *     buyer, less the store fee JYT accrued on the order (`partner_fee`:
+ *     payment gateway + commission, default 2% + 15%; founder 2026-12-07,
+ *     "deduct from payout"). The buyer's shipping charge pays the courier and
+ *     tax is JYT's to remit, so neither is the seller's.
+ *   - A refund AFTER the seller was paid is recovered from their next payout
+ *     (founder 2026-12-07): `recoverOverpaidStoreSale` opens a partner credit
+ *     for the overpaid amount, which staff apply to the next payout.
  *
  * A sale paid into the seller's OWN payment account is theirs already:
  * `collected_by: "seller"`, nothing payable.
@@ -24,6 +29,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import partnerStoresLink from "../links/partner-stores-link"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
+import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
+import { INTERNAL_PAYMENTS_MODULE } from "../modules/internal_payments"
 import { listPartnerSubmissionItems } from "../workflows/payment_submissions/lib/run-claims"
 import { readDropshipState } from "./dropship"
 import {
@@ -32,6 +39,8 @@ import {
   paymentCollectedBy,
   supplierPayForLine,
   supplierPayRuleOf,
+  readPaidOutside,
+  type PaidOutside,
   type SupplierPaySnapshot,
 } from "./dropship-supplier-pay"
 import { applyRate, fetchExchangeRate } from "./fx/exchange-rate"
@@ -81,6 +90,8 @@ export type StoreSaleSettlement = {
   goods: number
   maker_pay: number
   refunded: number
+  /** The store fee JYT accrued on the order (gateway + commission), INR. */
+  fee: number
   /** What the seller is owed for the order in total. */
   amount: number
   /** Already on live (not rejected) payouts. */
@@ -132,6 +143,8 @@ export function settleStoreSale(
     now?: Date
     holdDays?: number
     collectedBy?: "jyt" | "seller"
+    /** The store fee on the order, INR. */
+    fee?: number
   }
 ): Omit<StoreSaleSettlement, "claimed" | "payable" | "store_name"> {
   const now = ctx.now ?? new Date()
@@ -153,7 +166,8 @@ export function settleStoreSale(
   const goods = round2(lines.reduce((s, l) => s + l.goods, 0))
   const makerPay = round2(lines.reduce((s, l) => s + l.maker_pay, 0))
   const refunded = applyRate(refundedAmount(order), ctx.fxRate)
-  const amount = round2(Math.max(0, goods - makerPay - refunded))
+  const fee = round2(num(ctx.fee))
+  const amount = round2(Math.max(0, goods - makerPay - refunded - fee))
 
   const deliveredAt = fullyDeliveredAt(order)
   const releasableAt = deliveredAt
@@ -178,6 +192,7 @@ export function settleStoreSale(
     goods,
     maker_pay: makerPay,
     refunded,
+    fee,
     amount,
     lines,
   }
@@ -267,16 +282,65 @@ export async function storeSaleClaimsByOrder(
  * maker accepted, else priced now from the product's rule.
  */
 async function makerPayByLine(order: any, productMeta: Map<string, any>, fxRate: number): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
+  const pay = new Map<string, number>()
+  const makerOf = new Map<string, string>()
   const snap = (order?.metadata as any)?.[DROPSHIP_PAY_KEY] as SupplierPaySnapshot | undefined
   if (snap?.lines?.length) {
-    for (const l of snap.lines) out.set(String(l.line_id), num(l.amount))
-    return out
+    for (const l of snap.lines) {
+      pay.set(String(l.line_id), num(l.amount))
+      makerOf.set(String(l.line_id), String(snap.partner_id))
+    }
+  } else {
+    for (const i of order?.items || []) {
+      const meta = productMeta.get(i?.product_id)
+      const state = readDropshipState(meta)
+      if (!state) continue
+      pay.set(String(i.id), supplierPayForLine(i, supplierPayRuleOf(meta), fxRate).amount)
+      if (state.supplier_partner_id) makerOf.set(String(i.id), String(state.supplier_partner_id))
+    }
   }
-  for (const i of order?.items || []) {
-    const meta = productMeta.get(i?.product_id)
-    if (!readDropshipState(meta)) continue
-    out.set(String(i.id), supplierPayForLine(i, supplierPayRuleOf(meta), fxRate).amount)
+  return applyPaidOutside(pay, makerOf, readPaidOutside(order?.metadata))
+}
+
+/**
+ * PURE — the maker's pay per line once money paid to them outside JYT is
+ * counted (`readPaidOutside`):
+ *   - paid by the SELLER: the seller already settled with the maker, so none
+ *     of that maker's pay comes off the seller's share;
+ *   - paid by JYT: what the maker actually got comes off the share, when it is
+ *     more than the computed pay (spread over that maker's lines by value).
+ */
+export function applyPaidOutside(
+  pay: Map<string, number>,
+  makerOf: Map<string, string>,
+  outside: PaidOutside[]
+): Map<string, number> {
+  const out = new Map(pay)
+  const byMaker = new Map<string, { jyt: number; seller: boolean }>()
+  for (const p of outside) {
+    const m = byMaker.get(p.partner_id) ?? { jyt: 0, seller: false }
+    if (p.paid_by_party === "seller") m.seller = true
+    else m.jyt = round2(m.jyt + p.amount)
+    byMaker.set(p.partner_id, m)
+  }
+  for (const [maker, paid] of byMaker) {
+    const lines = [...out.keys()].filter((id) => makerOf.get(id) === maker)
+    if (!lines.length) continue
+    if (paid.seller) {
+      for (const id of lines) out.set(id, 0)
+      continue
+    }
+    const computed = round2(lines.reduce((t, id) => t + (out.get(id) ?? 0), 0))
+    if (!(paid.jyt > computed)) continue
+    let left = paid.jyt
+    lines.forEach((id, n) => {
+      const share =
+        n === lines.length - 1
+          ? round2(left)
+          : round2(computed > 0 ? ((out.get(id) ?? 0) / computed) * paid.jyt : paid.jyt / lines.length)
+      out.set(id, share)
+      left = round2(left - share)
+    })
   }
   return out
 }
@@ -344,12 +408,14 @@ export async function listStoreSaleSettlements(
   const claims = await storeSaleClaimsByOrder(container, partnerId, {
     excludeSubmissionId: opts.excludeSubmissionId,
   })
+  const fees = await storeFeesByOrder(container, partnerId, live.map((o: any) => o.id))
 
   const rows: StoreSaleSettlement[] = []
   for (const order of live) {
     const fxRate = await rateFor(String(order.currency_code || "inr"))
     const makerPay = await makerPayByLine(order, productMeta, fxRate)
-    const base = settleStoreSale(order, { fxRate, makerPay, now: opts.now })
+    const fee = applyRate(storeFeeFor(order, fees.get(order.id) ?? [], makerPay, fxRate), fxRate)
+    const base = settleStoreSale(order, { fxRate, makerPay, fee, now: opts.now })
     const claimed = claims.get(order.id) ?? 0
     const payable = base.status === "payable" ? round2(Math.max(0, base.amount - claimed)) : 0
 
@@ -359,4 +425,139 @@ export async function listStoreSaleSettlements(
     rows.push({ ...base, store_name: channels.get(order.sales_channel_id) ?? null, claimed, payable })
   }
   return rows
+}
+
+/**
+ * The store fee accrued on each order (order currency): the `partner_fee`
+ * row's `fee_amount` (gateway + commission). Waived or reversed fees are not
+ * deducted. Its `shipping_amount` is not either: the buyer's shipping charge
+ * already sits with JYT and is never part of the seller's share.
+ */
+export async function storeFeesByOrder(container: any, partnerId: string, orderIds: string[]) {
+  const out = new Map<string, any[]>()
+  if (!orderIds.length) return out
+  let billing: any
+  try {
+    billing = container.resolve(PARTNER_BILLING_MODULE)
+  } catch {
+    return out
+  }
+  const rows: any[] = await billing.listPartnerFees({ partner_id: partnerId, order_id: orderIds }, { take: 5000 })
+  for (const r of rows || []) {
+    if (r?.status === "waived" || r?.status === "reversed") continue
+    out.set(String(r.order_id), [...(out.get(String(r.order_id)) ?? []), r])
+  }
+  return out
+}
+
+/** PURE — what a line's buyer paid in the order currency, tax included, after discounts. */
+function lineGross(item: any): number {
+  const gross = Math.max(
+    0,
+    num(item?.unit_price) * num(item?.quantity) - (item?.adjustments || []).reduce((t: number, a: any) => t + num(a?.amount), 0)
+  )
+  if (item?.is_tax_inclusive) return gross
+  const rate = (item?.tax_lines || []).reduce((t: number, x: any) => t + num(x?.rate), 0)
+  return gross * (1 + rate / 100)
+}
+
+/**
+ * PURE — the store fee deducted from a seller's share, in the ORDER currency.
+ *
+ * The accrued `partner_fee` charges gateway + commission on the whole order
+ * total. On a drop-ship line that would swallow the seller's whole 15–20% cut,
+ * so (founder 2026-12-07) the COMMISSION on a drop-ship line is charged on the
+ * seller's cut only (goods − maker pay); the gateway part stays on the full
+ * order. A legacy single-rate `commission` row is deducted as accrued.
+ *
+ * `makerPay` is INR per line; `fxRate` converts order currency → INR.
+ */
+export function storeFeeFor(order: any, feeRows: any[], makerPay: Map<string, number>, fxRate: number): number {
+  let total = 0
+  for (const r of feeRows || []) {
+    if (r?.fee_type !== "retail_split" || r?.commission_bps == null) {
+      total += num(r?.fee_amount)
+      continue
+    }
+    const gateway = r?.payment_gateway_amount != null ? num(r.payment_gateway_amount) : (num(r.order_total) * num(r.payment_gateway_bps)) / 10000
+    let base = num(r.order_total)
+    for (const i of order?.items || []) {
+      if (!makerPay.has(String(i?.id))) continue
+      const goods = lineGoodsValue(i)
+      const maker = fxRate > 0 ? num(makerPay.get(String(i.id))) / fxRate : 0
+      base = base - lineGross(i) + Math.max(0, goods - maker)
+    }
+    total += gateway + (Math.max(0, base) * num(r.commission_bps)) / 10000
+  }
+  return round2(total)
+}
+
+export const STORE_SALE_CREDIT_KEY = "store_sale_order_id"
+
+/**
+ * A refund (or cancel) on a store sale the seller was ALREADY paid for: the
+ * payouts now exceed what the order is worth to them. Open a partner credit
+ * for the difference, so staff take it off the seller's next payout (founder
+ * 2026-12-07). Credits are never netted silently (`partner_credit`), so this
+ * records the debt; applying it stays a deliberate act.
+ *
+ * Idempotent per order: only the part not already covered by this order's
+ * open or applied credits is added. Returns the new credit, or null.
+ */
+export async function recoverOverpaidStoreSale(container: any, orderId: string) {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data: orders } = await query.graph({
+    entity: "order",
+    fields: ["id", "display_id", "status", "canceled_at", "sales_channel_id"],
+    filters: { id: orderId },
+  })
+  const order = orders?.[0]
+  if (!order?.sales_channel_id) return null
+
+  const [{ data: links }, { data: stores }] = await Promise.all([
+    query.graph({ entity: partnerStoresLink.entryPoint, fields: ["partner_id", "store_id"] }),
+    query.graph({ entity: "store", fields: ["id", "name", "default_sales_channel_id"] }),
+  ])
+  const owners = Array.from(new Set<string>((links || []).map((l: any) => String(l.partner_id)))).filter((pid) =>
+    sellerChannels(pid, stores || [], links || []).has(order.sales_channel_id)
+  )
+  if (owners.length !== 1) return null
+  const partnerId = owners[0]
+
+  const claimed = (await storeSaleClaimsByOrder(container, partnerId)).get(orderId) ?? 0
+  if (!(claimed > 0)) return null
+  const canceled = order.status === "canceled" || !!order.canceled_at
+  const [row] = canceled
+    ? []
+    : await listStoreSaleSettlements(container, partnerId, { orderId, includePending: true, includePaid: true })
+  const worth = row ? row.amount : 0
+  const over = round2(claimed - worth)
+  if (!(over > 0.005)) return null
+
+  const payments: any = container.resolve(INTERNAL_PAYMENTS_MODULE)
+  const prior: any[] = await payments.listPartnerCredits({}, { take: 5000 })
+  const covered = round2(
+    (prior || [])
+      .filter((c) => c?.status !== "Cancelled" && (c?.metadata as any)?.[STORE_SALE_CREDIT_KEY] === orderId)
+      .reduce((t, c) => t + num(c.amount), 0)
+  )
+  const add = round2(over - covered)
+  if (!(add > 0.005)) return null
+
+  const created = await payments.createPartnerCredits({
+    amount: add,
+    currency_code: "inr",
+    source_type: "overpayment",
+    reason:
+      `Store sale #${order.display_id ?? orderId} was refunded after the seller was paid: ` +
+      `₹${claimed} paid out, now worth ₹${worth}. Recover ₹${add} from the next payout.`,
+    metadata: { [STORE_SALE_CREDIT_KEY]: orderId, claimed, worth },
+  })
+  const credit = Array.isArray(created) ? created[0] : created
+  const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+  await link.create({
+    partner: { partner_id: partnerId },
+    [INTERNAL_PAYMENTS_MODULE]: { partner_credit_id: credit.id },
+  })
+  return { partner_id: partnerId, credit_id: credit.id, amount: add }
 }
