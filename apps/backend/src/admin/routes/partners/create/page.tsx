@@ -7,7 +7,7 @@ import { RouteFocusModal } from "../../../components/modal/route-focus-modal"
 import { KeyboundForm } from "../../../components/utilitites/key-bound-form"
 import { useRouteModal } from "../../../components/modal/use-route-modal"
 import { Form } from "../../../components/common/form"
-import { useCreatePartnerWithAdmin } from "../../../hooks/api/partners-admin"
+import { useCreatePartnerWithAdmin, useProducerPlans } from "../../../hooks/api/partners-admin"
 import { usePersonTypes } from "../../../hooks/api/persontype"
 
 // Use literal tuples to avoid TS enum widening issues with z.enum
@@ -39,8 +39,17 @@ const partnerAdminSchema = z.object({
   }),
   // Person type IDs to link after creation (only for individual workspace type)
   person_type_ids: z.array(z.string()).optional().default([]),
+  // What they will do here (#2732). Maker = takes work from producers and
+  // drop-ships for sellers. Producer = on a plan with the producer tools.
+  is_maker: z.boolean().optional().default(false),
+  is_producer: z.boolean().optional().default(false),
+  plan_id: z.string().optional(),
+  comp_first_month: z.boolean().optional().default(false),
   // Optional: allow passing auth identity if already created
   auth_identity_id: z.string().optional(),
+}).refine((v) => !v.is_producer || !!v.plan_id, {
+  message: "Pick the producer plan",
+  path: ["plan_id"],
 })
 
 const CreatePartnerComponent = () => {
@@ -62,6 +71,10 @@ const CreatePartnerComponent = () => {
         role: "owner",
       },
       person_type_ids: [] as string[],
+      is_maker: false,
+      is_producer: false,
+      plan_id: undefined as string | undefined,
+      comp_first_month: false,
       auth_identity_id: undefined,
     },
     resolver: zodResolver(partnerAdminSchema),
@@ -73,6 +86,8 @@ const CreatePartnerComponent = () => {
 
   const workspaceType = useWatch({ control: form.control, name: "partner.workspace_type" })
   const { personTypes } = usePersonTypes({ limit: 100 })
+  const isProducer = useWatch({ control: form.control, name: "is_producer" })
+  const { plans: producerPlans } = useProducerPlans()
 
   const onSubmit = form.handleSubmit(async (data) => {
     try {
@@ -85,6 +100,7 @@ const CreatePartnerComponent = () => {
           status: validated.partner.status,
           is_verified: validated.partner.is_verified,
           workspace_type: validated.partner.workspace_type,
+          ...(validated.is_maker ? { accepts_partner_work: true, dropship_listed: true } : {}),
         },
         admin: {
           email: validated.admin.email,
@@ -93,6 +109,9 @@ const CreatePartnerComponent = () => {
           phone: validated.admin.phone || undefined,
           role: validated.admin.role,
         },
+        ...(validated.is_producer && validated.plan_id
+          ? { plan: { plan_id: validated.plan_id, skip_payment: validated.comp_first_month } }
+          : {}),
         auth_identity_id: validated.auth_identity_id,
       }
 
@@ -251,6 +270,103 @@ const CreatePartnerComponent = () => {
                   </Form.Item>
                 )}
               />
+            </div>
+
+            <div>
+              <Heading level="h2" className="text-lg md:text-xl">{"What will they do here?"}</Heading>
+              <Text size="small" className="text-ui-fg-subtle mt-1">
+                {"Choose any that apply. You can change these later."}
+              </Text>
+              <div className="mt-3 flex flex-col gap-y-3">
+                <Form.Field
+                  control={form.control}
+                  name="is_maker"
+                  render={({ field }) => (
+                    <Form.Item>
+                      <div className="flex items-start gap-x-3">
+                        <Form.Control>
+                          <Checkbox checked={!!field.value} onCheckedChange={(v) => field.onChange(v === true)} />
+                        </Form.Control>
+                        <div>
+                          <Form.Label>{"Maker"}</Form.Label>
+                          <Text size="small" className="text-ui-fg-subtle">
+                            {"Makes for others: producers can send them estimate requests, and sellers can find them to ship orders straight to buyers."}
+                          </Text>
+                        </div>
+                      </div>
+                    </Form.Item>
+                  )}
+                />
+                <Form.Field
+                  control={form.control}
+                  name="is_producer"
+                  render={({ field }) => (
+                    <Form.Item>
+                      <div className="flex items-start gap-x-3">
+                        <Form.Control>
+                          <Checkbox checked={!!field.value} onCheckedChange={(v) => field.onChange(v === true)} />
+                        </Form.Control>
+                        <div>
+                          <Form.Label>{"Producer"}</Form.Label>
+                          <Text size="small" className="text-ui-fg-subtle">
+                            {"Buys from weavers and sends work to makers. Comes with a plan that has the producer tools."}
+                          </Text>
+                        </div>
+                      </div>
+                    </Form.Item>
+                  )}
+                />
+                {isProducer && (
+                  <div className="grid grid-cols-1 gap-4 pl-7 md:grid-cols-2">
+                    <Form.Field
+                      control={form.control}
+                      name="plan_id"
+                      render={({ field }) => (
+                        <Form.Item>
+                          <Form.Label>{"Producer plan"}</Form.Label>
+                          <Form.Control>
+                            <Select value={field.value} onValueChange={field.onChange}>
+                              <Select.Trigger>
+                                <Select.Value placeholder="Select plan" />
+                              </Select.Trigger>
+                              <Select.Content>
+                                {producerPlans.map((plan) => (
+                                  <Select.Item key={plan.id} value={plan.id}>
+                                    {`${plan.name} · ${(plan.currency_code || "inr").toUpperCase()} ${plan.price}/month`}
+                                  </Select.Item>
+                                ))}
+                              </Select.Content>
+                            </Select>
+                          </Form.Control>
+                          {producerPlans.length === 0 && (
+                            <Text size="small" className="text-ui-fg-error">
+                              {"No active plan has the producer tools. Turn on \"producer\" in a plan first."}
+                            </Text>
+                          )}
+                          <Form.ErrorMessage />
+                        </Form.Item>
+                      )}
+                    />
+                    <Form.Field
+                      control={form.control}
+                      name="comp_first_month"
+                      render={({ field }) => (
+                        <Form.Item>
+                          <Form.Label>{"First month free"}</Form.Label>
+                          <div className="flex items-center gap-x-2">
+                            <Form.Control>
+                              <Switch checked={!!field.value} onCheckedChange={field.onChange} />
+                            </Form.Control>
+                            <Text size="small" className="text-ui-fg-subtle">
+                              {"Records the first month as paid by us"}
+                            </Text>
+                          </div>
+                        </Form.Item>
+                      )}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
 
             {workspaceType === "individual" && personTypes && personTypes.length > 0 && (

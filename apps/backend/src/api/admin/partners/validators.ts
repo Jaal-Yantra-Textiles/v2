@@ -8,7 +8,20 @@ export const PostPartnerSchema = z.object({
     status: z.enum(["active", "inactive", "pending"]).optional().default("pending"),
     is_verified: z.boolean().optional().default(false),
     workspace_type: z.enum(["seller", "manufacturer", "individual", "designer"]).optional().default("manufacturer"),
+    // Maker (#2753/#2732): producers can send them estimate requests, and
+    // sellers can find them to drop-ship. Typed columns on the partner.
+    accepts_partner_work: z.boolean().optional(),
+    dropship_listed: z.boolean().optional(),
   }),
+  // Producer: put the new partner on a plan whose features carry
+  // `producer: true`. `skip_payment` comps the first month.
+  plan: z
+    .object({
+      plan_id: z.string().min(1),
+      skip_payment: z.boolean().optional(),
+      notes: z.string().optional(),
+    })
+    .optional(),
   admin: z.object({
     email: z.string().email(),
     first_name: z.string().min(1),
