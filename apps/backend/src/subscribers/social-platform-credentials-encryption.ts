@@ -5,6 +5,7 @@ import { ENCRYPTION_MODULE } from "../modules/encryption"
 import type { EncryptedData } from "../modules/encryption"
 import SocialsService from "../modules/socials/service"
 import EncryptionService from "../modules/encryption/service"
+import { encryptMetadataPageTokens } from "../modules/socials/utils/page-tokens"
 
 /**
  * Encrypts credential fields in a SocialPlatform's `api_config` in place,
@@ -93,6 +94,16 @@ export async function encryptSocialPlatformCredentials(
     encryptBearer("licence_key")
     encryptBearer("license_key")
     encryptBearer("login_id")
+
+    // Per-page tokens cached under metadata.pages[] / ig_accounts[] (#2682).
+    const pageTokens = encryptMetadataPageTokens(apiConfig.metadata, encryptionService)
+    if (pageTokens.changed > 0) {
+      encryptedConfig.metadata = pageTokens.metadata
+      needsUpdate = true
+      logger.info(
+        `[Encryption] ✓ Encrypted ${pageTokens.changed} cached page token(s) for platform ${platform.name}`
+      )
+    }
 
     // OAuth1 user credentials
     if (

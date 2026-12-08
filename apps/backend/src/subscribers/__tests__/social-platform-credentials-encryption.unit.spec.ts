@@ -138,4 +138,45 @@ describe("encryptSocialPlatformCredentials (#32A)", () => {
     expect(result.encrypted).toBe(false)
     expect(socials.updateSocialPlatforms).not.toHaveBeenCalled()
   })
+
+  it("encrypts page tokens cached under metadata.pages[] and ig_accounts[] (#2682)", async () => {
+    const { container, getSaved } = makeHarness({
+      provider: "facebook",
+      access_token_encrypted: fakeEncryption.encrypt("MAIN"),
+      metadata: {
+        pages: [
+          { id: "747917475065823", name: "Cici Label", access_token: "PAGE-TOKEN-1" },
+          { id: "2", name: "No token" },
+        ],
+        ig_accounts: [{ id: "ig1", access_token: "PAGE-TOKEN-2" }],
+        user_profile: { name: "kept" },
+      },
+    })
+
+    const result = await encryptSocialPlatformCredentials("socplat_1", container)
+
+    expect(result.encrypted).toBe(true)
+    const saved = getSaved()!
+    expect(JSON.stringify(saved)).not.toContain("PAGE-TOKEN-1")
+    expect(JSON.stringify(saved)).not.toContain("PAGE-TOKEN-2")
+    // null, not deleted: MikroORM merges JSON, a missing key would survive
+    expect(saved.metadata.pages[0].access_token).toBeNull()
+    expect(fakeEncryption.decrypt(saved.metadata.pages[0].access_token_encrypted)).toBe("PAGE-TOKEN-1")
+    expect(fakeEncryption.decrypt(saved.metadata.ig_accounts[0].access_token_encrypted)).toBe("PAGE-TOKEN-2")
+    expect(saved.metadata.pages[1]).toEqual({ id: "2", name: "No token" })
+    expect(saved.metadata.pages[0].name).toBe("Cici Label")
+    expect(saved.metadata.user_profile).toEqual({ name: "kept" })
+  })
+
+  it("writes nothing when page tokens are already encrypted (#2682)", async () => {
+    const { container, socials } = makeHarness({
+      provider: "facebook",
+      metadata: { pages: [{ id: "1", access_token: null, access_token_encrypted: fakeEncryption.encrypt("T") }] },
+    })
+
+    const result = await encryptSocialPlatformCredentials("socplat_1", container)
+
+    expect(result.encrypted).toBe(false)
+    expect(socials.updateSocialPlatforms).not.toHaveBeenCalled()
+  })
 })
