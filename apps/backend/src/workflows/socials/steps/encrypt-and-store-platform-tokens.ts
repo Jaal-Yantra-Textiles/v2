@@ -10,6 +10,7 @@ import type { Logger } from "@medusajs/types"
 import { TokenData } from "./exchange-oauth-code"
 import { PlatformMetadata } from "./fetch-platform-metadata"
 import { SOCIAL_PROVIDER_MODULE } from "../../../modules/social-provider"
+import { encryptPageTokens } from "../../../modules/socials/utils/page-tokens"
 
 export type EncryptAndStorePlatformTokensInput = {
   platform_id: string
@@ -99,9 +100,14 @@ export const encryptAndStorePlatformTokensStep = createStep(
     logger.info(`[Encrypt and Store Tokens] ✓ Social platform tokens encrypted`)
     
     // Build final metadata
+    // Each cached page carries its own page token: store it encrypted only (#2682).
     const finalMetadata = {
-      ...(input.metadata?.pages ? { pages: input.metadata.pages } : {}),
-      ...(input.metadata?.ig_accounts ? { ig_accounts: input.metadata.ig_accounts } : {}),
+      ...(input.metadata?.pages
+        ? { pages: encryptPageTokens(input.metadata.pages, encryptionService).list }
+        : {}),
+      ...(input.metadata?.ig_accounts
+        ? { ig_accounts: encryptPageTokens(input.metadata.ig_accounts, encryptionService).list }
+        : {}),
       ...(input.metadata?.user_profile ? { user_profile: input.metadata.user_profile } : {}),
       ...(input.metadata?.error ? { error: input.metadata.error } : {}),
     }

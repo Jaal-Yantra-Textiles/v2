@@ -192,6 +192,7 @@ import { backfillParentRunProducedQuantityJob } from "./backfill-parent-run-prod
 import { backfillDesignOrderItemLinksJob } from "./backfill-design-order-item-links-job"
 import { linkDesignBuyersFromOrdersJob } from "./link-design-buyers-from-orders-job"
 import { redactLoginCodeNotificationsJob } from "./redact-login-code-notifications-job"
+import { encryptSocialPageTokensJob } from "./encrypt-social-page-tokens-job"
 import { sendPostDeliveryFeedbackJob } from "./send-post-delivery-feedback-job"
 import { refreshStaleDraftPayoutsJob } from "./refresh-stale-draft-payouts-job"
 import { settleOverstatedPaymentCollectionsJob } from "./settle-overstated-payment-collections-job"
@@ -6699,6 +6700,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   backfillDesignOrderItemLinksJob,
   linkDesignBuyersFromOrdersJob,
   redactLoginCodeNotificationsJob,
+  encryptSocialPageTokensJob,
   sendPostDeliveryFeedbackJob,
   seedInvestorPanelsJob,
   seedPlatformStatsPanelJob,

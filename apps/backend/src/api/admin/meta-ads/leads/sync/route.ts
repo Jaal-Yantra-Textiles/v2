@@ -93,6 +93,9 @@ import { SOCIALS_MODULE } from "../../../../../modules/socials"
 import SocialsService from "../../../../../modules/socials/service"
 import MetaAdsService from "../../../../../modules/social-provider/meta-ads-service"
 import { decryptAccessToken } from "../../../../../modules/socials/utils/token-helpers"
+import { decryptPageToken } from "../../../../../modules/socials/utils/page-tokens"
+import { ENCRYPTION_MODULE } from "../../../../../modules/encryption"
+import type EncryptionService from "../../../../../modules/encryption/service"
 
 /**
  * POST /admin/meta-ads/leads/sync
@@ -139,6 +142,7 @@ export const POST = async (
 
     // Get access token
     const accessToken = decryptAccessToken(apiConfig, req.scope)
+    const encryptionService = req.scope.resolve(ENCRYPTION_MODULE) as EncryptionService
     
     if (!accessToken) {
       return res.status(400).json({
@@ -167,7 +171,7 @@ export const POST = async (
       for (const page of pages) {
         try {
           // Get page access token
-          const pageToken = page.access_token || accessToken
+          const pageToken = decryptPageToken(page, encryptionService) || accessToken
           const forms = await metaAds.listLeadForms(page.id, pageToken)
           formsToSync.push(...forms.map(f => f.id))
         } catch (error) {
