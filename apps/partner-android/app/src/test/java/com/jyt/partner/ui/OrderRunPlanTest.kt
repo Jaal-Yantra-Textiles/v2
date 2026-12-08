@@ -4,6 +4,7 @@ import com.jyt.partner.models.DesignDetail
 import com.jyt.partner.models.OrderDesignSummary
 import com.jyt.partner.models.PartnerInfo
 import com.jyt.partner.models.PartnerOrder
+import com.jyt.partner.models.ProducerEstimateJob
 import com.jyt.partner.models.ProductionRun
 import com.jyt.partner.models.UnifiedOrderKind
 import kotlinx.coroutines.CancellationException
@@ -23,6 +24,24 @@ class OrderRunPlanTest {
             startedAt = if (started) "2026-10-01T00:00:00Z" else null,
             finishedAt = if (finished) "2026-10-02T00:00:00Z" else null,
         )
+
+    @Test
+    fun `a producer's run of a maker estimate offers no action - the server refuses them (#2767)`() {
+        val job = ProducerEstimateJob(
+            maker = ProducerEstimateJob.Maker("Sharlho"),
+            makerRun = ProducerEstimateJob.MakerRun(status = "in_progress", startedAt = "2026-12-01T00:00:00Z"),
+        )
+        listOf(
+            run("p1", "sent_to_partner"),
+            run("p2", "in_progress"),
+            run("p3", "in_progress", started = true),
+            run("p4", "in_progress", started = true, finished = true),
+        ).forEach { assertNull(it.id, nextRunAction(it.copy(estimateJob = job))) }
+        assertTrue(bulkActions(listOf(run("p2", "in_progress").copy(estimateJob = job))).isEmpty())
+        assertTrue(job.followText().startsWith("Sharlho is making this job and is making it now."))
+        // without the job the same run still owes its step
+        assertEquals(RunAction.START, nextRunAction(run("p2", "in_progress")))
+    }
 
     @Test
     fun `each design's run is offered under the action it owes`() {

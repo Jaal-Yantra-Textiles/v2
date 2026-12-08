@@ -221,6 +221,16 @@ fun RunDetailScreen(
                                 )
                             }
                         }
+                    } else if (run.estimateJob != null && run.status != "completed" && run.status != "cancelled") {
+                        item {
+                            SectionCard("Made by your maker") {
+                                Text(
+                                    run.estimateJob.followText(),
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     } else if (run.status == "completed") {
                         item {
                             SectionCard("") {

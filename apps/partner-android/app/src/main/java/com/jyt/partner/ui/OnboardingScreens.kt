@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -39,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.jyt.partner.AuthViewModel
 import com.jyt.partner.api.PartnerApi
 import com.jyt.partner.models.CreateStoreBody
+import com.jyt.partner.models.SELLER_TERMS_URL
 import com.jyt.partner.models.StoreMarket
 import com.jyt.partner.models.WorkspaceChoice
 import com.jyt.partner.ui.theme.JytText
@@ -102,6 +105,8 @@ fun SignUpScreen(auth: AuthViewModel, onBack: () -> Unit) {
     var last by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var acceptedTerms by rememberSaveable { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
 
     val waitingEmail = awaiting
     if (waitingEmail != null) {
@@ -169,9 +174,22 @@ fun SignUpScreen(auth: AuthViewModel, onBack: () -> Unit) {
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             modifier = Modifier.fillMaxWidth(),
         )
+        SellerTermsSummary()
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Checkbox(checked = acceptedTerms, onCheckedChange = { acceptedTerms = it })
+            Text(
+                "I accept the seller and maker terms",
+                style = JytText.small,
+                color = JytTheme.colors.fgBase,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        JytTextButton(onClick = { uriHandler.openUri(SELLER_TERMS_URL) }) {
+            Text("Read the full terms", color = JytTheme.colors.fgSubtle)
+        }
         ErrorLine(error)
         BusyButton("Create account", "Creating your account…", busy) {
-            val problem = signUpProblem(business, email, password)
+            val problem = signUpProblem(business, email, password, acceptedTerms)
             if (problem != null) {
                 auth.loginError.value = problem
             } else {
@@ -188,11 +206,38 @@ fun SignUpScreen(auth: AuthViewModel, onBack: () -> Unit) {
 }
 
 /** The client-side checks — the server still has the last word. */
-internal fun signUpProblem(business: String, email: String, password: String): String? = when {
+internal fun signUpProblem(
+    business: String,
+    email: String,
+    password: String,
+    acceptedTerms: Boolean = true,
+): String? = when {
     business.isBlank() -> "Enter your business name."
     !email.trim().matches(Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) -> "Enter a valid email."
     password.length < 8 -> "Use a password of at least 8 characters."
+    !acceptedTerms -> "Tick \"I accept\" to agree to the seller and maker terms."
     else -> null
+}
+
+/** The terms in plain words, the same points as the web portal's sign-up
+ *  (partner-ui `seller-terms-summary.tsx`). The full text is on the website. */
+private val TERMS_POINTS = listOf(
+    "We check you first" to "For handwoven and handmade products, we visit your workshop. For everyone, a person on our team checks your details and products before they go live.",
+    "Be honest, be fair" to "Describe every product truthfully. Pay the people who work with you fairly and on time. No child or forced labour, ever.",
+    "Who holds the money" to "If the buyer pays through JYT, we hold it, handle refunds and tax, and pay you. If you use your own payment account, refunds, tax and paying any maker are yours.",
+    "What we charge" to "Sales we collect: 2% for payments and 15% commission, taken from your payout; when a maker ships for you, the 15% is only on your share. Your own payment account: ₹1,000 a month, plus 15% on buyers we bring and on makers we onboarded.",
+    "When you get paid" to "Sellers: 7 days after the buyer has everything. Makers: once the courier has the parcel.",
+    "Returns" to "The seller carries returns. A maker who shipped as asked keeps their pay.",
+)
+
+@Composable
+private fun SellerTermsSummary() {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+        Text("Before you join: our terms in short", style = JytText.small, color = JytTheme.colors.fgBase)
+        TERMS_POINTS.forEach { (title, body) ->
+            Text("$title. $body", style = JytText.compactSmall, color = JytTheme.colors.fgSubtle)
+        }
+    }
 }
 
 @Composable

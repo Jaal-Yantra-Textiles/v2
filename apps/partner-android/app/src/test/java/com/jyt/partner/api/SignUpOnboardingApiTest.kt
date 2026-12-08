@@ -83,6 +83,9 @@ class SignUpOnboardingApiTest {
         assertFalse(body.containsKey("handle"))
         // explicitNulls=false: an empty last name is left out, not sent as null
         assertFalse(body["admin"]!!.jsonObject.containsKey("last_name"))
+        // the terms the person ticked "I accept" for
+        assertEquals("2026-12-07", body["terms"]!!.jsonObject["version"]!!.jsonPrimitive.content)
+        assertEquals("true", body["terms"]!!.jsonObject["accepted"]!!.jsonPrimitive.content)
 
         val verify = server.takeRequest()
         assertEquals("/auth/verification/request", verify.path)
@@ -192,5 +195,9 @@ class SignUpOnboardingApiTest {
         assertEquals("Enter a valid email.", signUpProblem("X", "not-an-email", "password1"))
         assertEquals("Use a password of at least 8 characters.", signUpProblem("X", "a@b.co", "short"))
         assertNull(signUpProblem("X", "a@b.co", "password1"))
+        assertEquals(
+            "Tick \"I accept\" to agree to the seller and maker terms.",
+            signUpProblem("X", "a@b.co", "password1", acceptedTerms = false),
+        )
     }
 }

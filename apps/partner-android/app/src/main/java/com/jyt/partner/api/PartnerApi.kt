@@ -244,6 +244,7 @@ class PartnerApi private constructor(
         businessName: String,
         firstName: String?,
         lastName: String?,
+        termsVersion: String = com.jyt.partner.models.SELLER_TERMS_VERSION,
     ): SignUpOutcome {
         val creds = json.encodeToString(LoginBody.serializer(), LoginBody(email, password))
         try {
@@ -268,6 +269,8 @@ class PartnerApi private constructor(
                     CreatePartnerBody(
                         name = businessName,
                         admin = CreatePartnerBody.Admin(email, firstName, lastName),
+                        // The screen only calls this once "I accept" is ticked.
+                        terms = CreatePartnerBody.Terms(termsVersion),
                     ),
                 ),
             )
