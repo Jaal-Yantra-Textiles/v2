@@ -407,42 +407,60 @@ export const useUploadCapabilityMedia = (
 ) => {
   return useMutation({
     mutationFn: async (files: File[]) => {
-      const form = new FormData()
-      files.forEach((file) => form.append("files", file))
-
-      try {
-        return await sdk.client.fetch<{ media: CapabilityMedia[] }>(
-          "/partners/capabilities/uploads",
-          {
-            method: "POST",
-            body: form,
-            headers: { "content-type": null } as any,
-          }
-        )
-      } catch (sdkError: any) {
-        const isNetworkError =
-          sdkError?.message === "fetch failed" ||
-          sdkError?.message === "Failed to fetch" ||
-          sdkError?.message?.includes("network")
-        if (!isNetworkError) throw sdkError
-
-        const token = (sdk as any).client?.token || null
-        const headers: Record<string, string> = {}
-        if (token) headers["Authorization"] = `Bearer ${token}`
-
-        const res = await fetch(
-          `${backendUrl.replace(/\/$/, "")}/partners/capabilities/uploads`,
-          { method: "POST", headers, body: form, credentials: "include" }
-        )
-        if (!res.ok) {
-          const body = await res.text().catch(() => "Upload failed")
-          const err: any = new Error(body)
-          err.status = res.status
-          throw err
-        }
-        return res.json() as Promise<{ media: CapabilityMedia[] }>
-      }
+      const { media } = await uploadCapabilityFiles(files)
+      return { media: (media ?? []).map(toCapabilityMedia) }
     },
     ...options,
   })
+}
+
+/**
+ * The upload route answers `{ media_id, name, type, url }` (#1545), but every
+ * caller sends `media.map((m) => m.id)` as `media_file_ids`. Reading `id` off
+ * that shape gave `[undefined]`, so a sample WITH a photo was always refused
+ * ("media_file_ids, 0 is required"). Normalise here so callers keep `id`.
+ */
+const toCapabilityMedia = (m: any): CapabilityMedia => ({
+  ...m,
+  id: m.id ?? m.media_id,
+})
+
+const uploadCapabilityFiles = async (
+  files: File[]
+): Promise<{ media: CapabilityMedia[] }> => {
+  const form = new FormData()
+  files.forEach((file) => form.append("files", file))
+
+  try {
+    return await sdk.client.fetch<{ media: CapabilityMedia[] }>(
+      "/partners/capabilities/uploads",
+      {
+        method: "POST",
+        body: form,
+        headers: { "content-type": null } as any,
+      }
+    )
+  } catch (sdkError: any) {
+    const isNetworkError =
+      sdkError?.message === "fetch failed" ||
+      sdkError?.message === "Failed to fetch" ||
+      sdkError?.message?.includes("network")
+    if (!isNetworkError) throw sdkError
+
+    const token = (sdk as any).client?.token || null
+    const headers: Record<string, string> = {}
+    if (token) headers["Authorization"] = `Bearer ${token}`
+
+    const res = await fetch(
+      `${backendUrl.replace(/\/$/, "")}/partners/capabilities/uploads`,
+      { method: "POST", headers, body: form, credentials: "include" }
+    )
+    if (!res.ok) {
+      const body = await res.text().catch(() => "Upload failed")
+      const err: any = new Error(body)
+      err.status = res.status
+      throw err
+    }
+    return res.json() as Promise<{ media: CapabilityMedia[] }>
+  }
 }
