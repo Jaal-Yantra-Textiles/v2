@@ -32,6 +32,11 @@ export type LayoutCustomizerItem = {
   id: string
   label: string
   icon?: React.ReactNode
+  /**
+   * #2808 — sub-items (a nav group's sub-menu). Shown under the row with a
+   * hide/show toggle only: they keep their group's order and are not dragged.
+   */
+  children?: Array<{ id: string; label: string }>
 }
 
 type LayoutCustomizerProps = {
@@ -82,12 +87,15 @@ export const LayoutCustomizer = ({
       .sort((a, b) => a.order - b.order)
       .map((x) => x.id)
   )
+  // Every toggleable id: rows and their sub-items.
+  const allIds = useMemo(
+    () => items.flatMap((it) => [it.id, ...(it.children ?? []).map((c) => c.id)]),
+    [items]
+  )
   const [hiddenSet, setHiddenSet] = useState<Set<string>>(
     () =>
       new Set(
-        items
-          .filter((it) => widgets[it.id]?.hidden ?? preset[it.id]?.hidden ?? false)
-          .map((it) => it.id)
+        allIds.filter((id) => widgets[id]?.hidden ?? preset[id]?.hidden ?? false)
       )
   )
 
@@ -139,6 +147,19 @@ export const LayoutCustomizer = ({
     orderedIds.forEach((id, index) => {
       nextWidgets[id] = { order: index, hidden: hiddenSet.has(id) }
     })
+    // Sub-items: visibility only, and only where the partner's choice differs
+    // from the preset, so a preset that changes later (the partner gets a
+    // store, #2808) still applies to what they never touched. A shared id (a
+    // sub-item that is also its group's own path) keeps the group's entry.
+    for (const item of items) {
+      for (const child of item.children ?? []) {
+        if (nextWidgets[child.id]) continue
+        const chosen = hiddenSet.has(child.id)
+        if (chosen !== (preset[child.id]?.hidden ?? false)) {
+          nextWidgets[child.id] = { hidden: chosen }
+        }
+      }
+    }
     saveLayout({ configuration: { widgets: nextWidgets } })
   }
 
@@ -171,14 +192,26 @@ export const LayoutCustomizer = ({
               const item = itemById.get(id)
               if (!item) return null
               return (
-                <SortableCustomizerRow
-                  key={id}
-                  id={id}
-                  icon={item.icon}
-                  label={item.label}
-                  hidden={hiddenSet.has(id)}
-                  onToggleHidden={() => toggleHidden(id)}
-                />
+                <div key={id} className="flex flex-col gap-y-1">
+                  <SortableCustomizerRow
+                    id={id}
+                    icon={item.icon}
+                    label={item.label}
+                    hidden={hiddenSet.has(id)}
+                    onToggleHidden={() => toggleHidden(id)}
+                  />
+                  {(item.children ?? [])
+                    .filter((child) => child.id !== id)
+                    .map((child) => (
+                      <SubItemRow
+                        key={child.id}
+                        label={child.label}
+                        hidden={hiddenSet.has(child.id) || hiddenSet.has(id)}
+                        disabled={hiddenSet.has(id)}
+                        onToggleHidden={() => toggleHidden(child.id)}
+                      />
+                    ))}
+                </div>
               )
             })}
           </div>
@@ -249,6 +282,43 @@ const SortableCustomizerRow = ({
         size="2xsmall"
         variant="transparent"
         onClick={onToggleHidden}
+        aria-label={hidden ? t("app.nav.customize.show") : t("app.nav.customize.hide")}
+      >
+        {hidden ? <EyeSlash /> : <Eye />}
+      </IconButton>
+    </div>
+  )
+}
+
+/** #2808 — a sub-menu entry: indented, hide/show only, not draggable. */
+const SubItemRow = ({
+  label,
+  hidden,
+  disabled,
+  onToggleHidden,
+}: {
+  label: string
+  hidden: boolean
+  /** The whole group is hidden, so the entry is too. */
+  disabled: boolean
+  onToggleHidden: () => void
+}) => {
+  const { t } = useTranslation()
+  return (
+    <div
+      className={clx(
+        "ml-6 flex items-center gap-x-2 rounded-md px-2 py-1 transition-opacity",
+        hidden && "opacity-40"
+      )}
+    >
+      <Text size="xsmall" leading="compact" className="text-ui-fg-subtle flex-1 truncate">
+        {label}
+      </Text>
+      <IconButton
+        size="2xsmall"
+        variant="transparent"
+        onClick={onToggleHidden}
+        disabled={disabled}
         aria-label={hidden ? t("app.nav.customize.show") : t("app.nav.customize.hide")}
       >
         {hidden ? <EyeSlash /> : <Eye />}

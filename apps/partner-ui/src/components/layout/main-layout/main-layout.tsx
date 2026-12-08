@@ -47,6 +47,7 @@ import {
   resolveWorkspaceType,
   type WorkspaceType,
 } from "../../../lib/workspace-type"
+import { contextualSidebarPreset, mergePresets, sidebarSignals } from "../../../lib/sidebar-fit"
 import { UserMenu } from "../user-menu"
 import { useDocumentDirection } from "../../../hooks/use-document-direction"
 import { useSearch } from "../../../providers/search-provider"
@@ -457,12 +458,26 @@ const CoreRouteSection = () => {
   // The persona's pre-saved layout preset — the bootstrap default before any
   // personal config. Apply precedence: personal override → persona preset →
   // natural (source) order/visible.
+  //
+  // #2808 — under the persona preset sits the partner's contextual fit: store
+  // menus hidden for a partner with no JYT store, drop-ship menus hidden for
+  // one not listed as a drop-ship maker. Same hidden flags Customize saves, so
+  // the partner's own choice still wins.
+  const partner = user?.partner as Parameters<typeof sidebarSignals>[0]
+  const signals = sidebarSignals(partner)
   const preset = useMemo<SidebarPreset>(
-    () => getSidebarPreset(workspaceType),
-    [workspaceType]
+    () =>
+      mergePresets(
+        // Unknown until the partner loads: hide nothing rather than guess.
+        user?.partner ? contextualSidebarPreset(signals) : {},
+        getSidebarPreset(workspaceType)
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [workspaceType, !!user?.partner, signals.sellsDirect, signals.dropshipListed]
   )
 
-  // Visible routes with saved ordering applied.
+  // Visible routes with saved ordering applied. Sub-items take the same
+  // hidden flags as groups (widget ids are their `to` paths).
   const visibleRoutes = useMemo(() => {
     const hidden = (to: string) =>
       widgets[to]?.hidden ?? preset[to]?.hidden ?? false
@@ -474,7 +489,11 @@ const CoreRouteSection = () => {
         const ob = widgets[b.route.to]?.order ?? preset[b.route.to]?.order ?? b.index
         return oa - ob
       })
-      .map(({ route }) => route)
+      .map(({ route }) =>
+        route.items?.length
+          ? { ...route, items: route.items.filter((item) => !hidden(item.to)) }
+          : route
+      )
   }, [coreRoutes, widgets, preset])
 
   // Commerce toggle (designer persona only): reveal or collapse the commerce
@@ -502,6 +521,7 @@ const CoreRouteSection = () => {
             id: r.to,
             label: r.label,
             icon: r.icon,
+            children: r.items?.map((i) => ({ id: i.to, label: i.label })),
           }))}
           widgets={widgets}
           preset={preset}
