@@ -17,6 +17,7 @@ import { NO_AUTO_PRODUCE_METADATA_KEY } from "../../lib/resolve-line-item-produc
 import { planManualDeposit } from "../../lib/payments/manual-deposit"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import { deliverDepositReceivedEmail } from "./deliver-deposit-received-email"
+import { orderItemFromDesignCartLine } from "./lib/product-lines"
 
 /**
  * #404 (#31) PR-A — admin "Convert to Order" for a design order.
@@ -152,6 +153,10 @@ export async function convertDesignOrderToOrder(
       "items.quantity",
       "items.unit_price",
       "items.metadata",
+      // #2595 — a from-stock product line keeps its variant (stock reserved)
+      // and every product line keeps its photo.
+      "items.variant_id",
+      "items.thumbnail",
     ],
     filters: { id: cartId },
   })
@@ -223,17 +228,16 @@ export async function convertDesignOrderToOrder(
   // 3. Build TITLE-ONLY order items, each carrying the EXPLICIT no-auto-produce
   // veto (#1920). The title-only shape is still what the cart gives us, but it
   // is no longer what STOPS the production run: the flag is, and it says so.
-  const orderItems = lineItems.map((li) => ({
-    title: li.title,
-    quantity: li.quantity,
-    unit_price: li.unit_price,
-    metadata: {
-      ...(li.metadata || {}),
-      source_cart_line_item_id: li.id,
-      [NO_AUTO_PRODUCE_METADATA_KEY]: true,
-      no_auto_produce_reason: "design-order-convert",
-    },
-  }))
+  //
+  // #2595 — a from-stock PRODUCT line is the exception: it keeps `variant_id`,
+  // so `createOrderWorkflow` checks the stock (refusing the convert if the
+  // piece is gone) and the draft-order convert reserves it.
+  const orderItems = lineItems.map((li) =>
+    orderItemFromDesignCartLine(li, {
+      key: NO_AUTO_PRODUCE_METADATA_KEY,
+      reason: "design-order-convert",
+    })
+  )
 
   // 4. Resolve the design(s) linked to this cart's line items (for explicit
   // linking after the order exists).

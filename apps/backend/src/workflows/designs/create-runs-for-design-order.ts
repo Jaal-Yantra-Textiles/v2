@@ -7,6 +7,7 @@ import { projectDesignOrderToUnifiedOrder } from "../production-runs/dual-write-
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import type ProductionRunService from "../../modules/production_runs/service"
 import { resolveLineItemDesignId } from "../../lib/resolve-line-item-production"
+import { runPlanForDesignOrderLine } from "./lib/product-lines"
 
 /**
  * #826 S3 (step 1) — fan out one production_run per design line item on a
@@ -75,6 +76,12 @@ export async function createRunsForDesignOrder(
     if (!lineItemId || alreadyProduced.has(lineItemId)) {
       continue
     }
+    // #2595 — a from-stock product line is already made: nothing to produce.
+    // A made-to-order one is a run for that product, with its own partner.
+    const plan = runPlanForDesignOrderLine(item?.metadata, opts?.partner_id)
+    if (!plan.make) {
+      continue
+    }
     /**
      * Design lines used to be found by reading `metadata.design_id` directly.
      * That string is provenance — what the item was ORDERED as — so after an
@@ -95,15 +102,17 @@ export async function createRunsForDesignOrder(
       const { result } = await createProductionRunWorkflow(container).run({
         input: {
           design_id: designId,
+          ...(plan.product_id ? { product_id: plan.product_id } : {}),
+          ...(plan.variant_id ? { variant_id: plan.variant_id } : {}),
           quantity: Number(item?.quantity) || 1,
           order_id: orderId,
           order_line_item_id: lineItemId,
-          partner_id: opts?.partner_id ?? undefined,
+          partner_id: plan.partner_id ?? undefined,
           // Producing a design order commits it to a partner, so the runs are
           // born partner-facing (sent_to_partner) when a partner is assigned —
           // that's the status the collated projection needs to create the
           // partner↔order link (else the work-order is invisible to the partner).
-          ...(opts?.partner_id ? { status: "sent_to_partner" as const } : {}),
+          ...(plan.partner_id ? { status: "sent_to_partner" as const } : {}),
           // Collated into ONE work-order by projectDesignOrderToUnifiedOrder
           // below — do NOT let each run mint its own per-run work-order.
           skip_unified_projection: true,

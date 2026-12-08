@@ -7291,6 +7291,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     path: "/admin/designs/draft-order/preview",
     bodyParams: [
       "design_ids",
+      "product_lines",
       "currency_code",
       "price_overrides",
       "override_currency",
@@ -7305,6 +7306,23 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           type: "array",
           items: { type: "string" },
           description: "Designs to price into one order.",
+        },
+        product_lines: {
+          type: "array",
+          description:
+            "#2595 — shop products (one variant each) to sell on this order instead of minting a design for them. Each: { variant_id, price (unit, MAJOR units, in override_currency else the order's currency), quantity? (default 1), fulfil: 'stock' | 'make', partner_id? (make only: who makes it), design_id? (only when the product sits under several designs) }. The line shows the SHOP name and size, e.g. 'Tangaliya Weave Shirt (M)'. 'stock' takes the piece off the shelf when the order is placed (so the shop stops overselling a one-of-one); 'make' makes a run for that product with its partner when the order is produced. A product line is never refused as 'already in checkout'. The product must have a design behind it.",
+          items: {
+            type: "object",
+            properties: {
+              variant_id: { type: "string" },
+              price: { type: "number" },
+              quantity: { type: "integer" },
+              fulfil: { type: "string", enum: ["stock", "make"] },
+              partner_id: { type: "string" },
+              design_id: { type: "string" },
+            },
+            required: ["variant_id", "price", "fulfil"],
+          },
         },
         currency_code: STR(
           "Currency for the order, e.g. 'inr'. Defaults to the house store's default."
@@ -7335,7 +7353,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           description: "With a deposit only: when the balance would be asked for.",
         },
       },
-      ["design_ids"]
+      []
     ),
     nextSteps: ["create_design_order"],
   },
@@ -7350,7 +7368,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "",
       "🔑 Pass `country_code`. Without it the cart names no country, `checkout_url` comes back null and the buyer cannot be sent anywhere — which then needs the `set-design-order-country` maintenance job to repair by hand. This is what happened to the €91 EUR order minted 2026-09-19.",
       "",
-      "Refuses designs that are already in an open checkout rather than creating a second cart for them.",
+      "Refuses designs that are already in an open checkout rather than creating a second cart for them. Shop products go in `product_lines` (#2595), not as designs: they keep the shop name and size, are never refused as 'already in checkout', and either come off the shelf (`fulfil: 'stock'`) or are made to order by a partner (`fulfil: 'make'`).",
       "",
       "💰 DEPOSIT AT CREATION: pass `deposit_pct` (e.g. 50) OR `deposit_amount` (fixed, in the order's currency), and optionally `balance_trigger` ('manual' default | 'dispatch'). The deposit is set BEFORE the PayU link and the email, so the first link charges ONLY the deposit and the email states the deposit due now, the balance and when it is due. 🔴 If the operator has agreed a deposit, pass it here — creating without it and setting it later means the buyer's first link asks for the full total. If the deposit is refused (e.g. a fixed amount not below the real total) the order still exists but NOTHING is sent; the error names the cart — fix it with set_design_order_deposit.",
     ].join("\n"),
@@ -7360,6 +7378,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     sensitive: true,
     bodyParams: [
       "design_ids",
+      "product_lines",
       "customer_id",
       "currency_code",
       "price_overrides",
@@ -7374,11 +7393,28 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         design_ids: {
           type: "array",
           items: { type: "string" },
-          description: "Designs to collate into ONE order.",
+          description: "Designs to collate into ONE order. Give designs, product_lines, or both.",
         },
         customer_id: STR(
           "Optional buyer. Attaching one here also EMAILS them a checkout link — omit it to create the order unattached and decide separately."
         ),
+        product_lines: {
+          type: "array",
+          description:
+            "#2595 — shop products (one variant each) to sell on this order instead of minting a design for them. Each: { variant_id, price (unit, MAJOR units, in override_currency else the order's currency), quantity? (default 1), fulfil: 'stock' | 'make', partner_id? (make only: who makes it), design_id? (only when the product sits under several designs) }. The line shows the SHOP name and size, e.g. 'Tangaliya Weave Shirt (M)'. 'stock' takes the piece off the shelf when the order is placed (so the shop stops overselling a one-of-one); 'make' makes a run for that product with its partner when the order is produced. A product line is never refused as 'already in checkout'. The product must have a design behind it.",
+          items: {
+            type: "object",
+            properties: {
+              variant_id: { type: "string" },
+              price: { type: "number" },
+              quantity: { type: "integer" },
+              fulfil: { type: "string", enum: ["stock", "make"] },
+              partner_id: { type: "string" },
+              design_id: { type: "string" },
+            },
+            required: ["variant_id", "price", "fulfil"],
+          },
+        },
         currency_code: STR(
           "Currency for the order, e.g. 'inr'. Defaults to the house store's default."
         ),
@@ -7410,10 +7446,10 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
             "With a deposit only: 'manual' (default — raised with request_order_balance) or 'dispatch' (raised when the order ships). The email tells the buyer which.",
         },
       },
-      ["design_ids"]
+      []
     ),
     sideEffects:
-      "Creates a cart with one custom-priced line item per design; with a deposit, opens its payment schedule before any link or email. With a customer_id, also attaches the buyer and emails them a checkout link (and PayU link for INR) for what is due now.",
+      "Creates a cart with one custom-priced line item per design and per product line (a from-stock product line carries its variant, so its stock is reserved when the order is placed); with a deposit, opens its payment schedule before any link or email. With a customer_id, also attaches the buyer and emails them a checkout link (and PayU link for INR) for what is due now.",
     nextSteps: ["get_design_order", "attach_design_order_customer"],
   },
   {
