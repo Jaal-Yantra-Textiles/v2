@@ -11,6 +11,12 @@ import { createInventoryOrderWorkflow } from "../../apps/backend/src/workflows/i
 import { ORDER_INVENTORY_MODULE } from "../../apps/backend/src/modules/inventory_orders"
 import { produceDesignsAsWorkOrder } from "../../apps/backend/src/workflows/designs/produce-designs-as-work-order"
 import { syncWorkOrderFromMirror } from "../../apps/backend/src/lib/work-orders/sync-from-mirror"
+import {
+  SELLER_TERMS_VERSION,
+  termsAcceptance,
+  termsStatus,
+  withTermsAccepted,
+} from "../../apps/backend/src/lib/seller-terms"
 import Scrypt from "scrypt-kdf"
 import * as fs from "fs"
 import * as path from "path"
@@ -3519,6 +3525,23 @@ async function seedInventoryOrderChange(container: any): Promise<{
   }
 }
 
+/**
+ * Every partner in the e2e database accepts the CURRENT seller terms, so the
+ * portal's re-accept gate (#2832) stays out of the way of the specs. Idempotent:
+ * partners already on the current version are left alone. The gate itself is
+ * covered by `seller-terms.unit.spec.ts`.
+ */
+async function acceptCurrentTermsForSeededPartners(container: any, logger: any): Promise<void> {
+  const partnerModule: any = container.resolve("partner")
+  const partners: any[] = await partnerModule.listPartners({}, { select: ["id", "metadata"], take: null })
+  const stale = partners.filter((p) => termsStatus(p.metadata).needs_acceptance)
+  for (const p of stale) {
+    const acceptance = termsAcceptance(SELLER_TERMS_VERSION, { "user-agent": "e2e-seed" }, null)
+    await partnerModule.updatePartners({ id: p.id, metadata: withTermsAccepted(p.metadata, acceptance) })
+  }
+  logger.info(`E2E seed: ${stale.length} partner(s) accepted seller terms ${SELLER_TERMS_VERSION}`)
+}
+
 export default async function e2eSeed({ container }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const userModule = container.resolve(Modules.USER)
@@ -3965,6 +3988,12 @@ export default async function e2eSeed({ container }: ExecArgs) {
     inboxNoteEmailId: inbox.noteEmailId,
     inboxNoteSubject: inbox.noteSubject,
   }
+
+  // #2832 — the partner portal covers itself with a "accept the current terms"
+  // gate until a partner has accepted SELLER_TERMS_VERSION. The seed creates
+  // its partners straight through the module (no sign-up tick), so without
+  // this every @partnerui spec clicks into the gate and times out.
+  await acceptCurrentTermsForSeededPartners(container, logger)
 
   // Last, and before the seed file is written: a run that took the house store
   // must not hand the suite a seed file that looks healthy.
