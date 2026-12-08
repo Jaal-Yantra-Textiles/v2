@@ -81,6 +81,8 @@ export type FanoutPricesOutput = {
   source_price_id: string
   skipped_reason?: string
   created_count: number
+  /** FX rows re-converted because the base price changed (#2826). */
+  refreshed_count: number
   skipped_currencies: string[]
   errors: Array<{ currency: string; error: string }>
 }
@@ -97,6 +99,7 @@ const fanoutPricesStep = createStep(
     const output: FanoutPricesOutput = {
       source_price_id: input.source_price_id,
       created_count: 0,
+      refreshed_count: 0,
       skipped_currencies: [],
       errors: [],
     }
@@ -198,7 +201,15 @@ const fanoutPricesStep = createStep(
     const { data: existingPrices } = await query.graph({
       entity: "price",
       filters: { price_set_id: source.price_set_id },
-      fields: ["id", "currency_code", "min_quantity", "max_quantity"],
+      fields: [
+        "id",
+        "currency_code",
+        "min_quantity",
+        "max_quantity",
+        "fx_price_meta.id",
+        "fx_price_meta.base_currency",
+        "fx_price_meta.base_amount",
+      ],
     })
     const alreadyPriced = new Set(
       (existingPrices ?? []).map((p: any) =>
@@ -242,6 +253,62 @@ const fanoutPricesStep = createStep(
         logger.warn(
           `[fanout-prices] FX rate ${sourceCurrency} → ${target} failed: ${message}`
         )
+      }
+    }
+
+    // 5b. Re-convert this tier's EXISTING FX rows when the base price moved
+    //     (#2826). The skip above keeps a currency that is already priced,
+    //     so without this a partner who raised ₹1,800 to ₹2,000 kept the
+    //     dollar price of ₹1,800 forever. Only rows carrying fx_price_meta
+    //     converted from THIS currency are touched: a price the partner
+    //     typed has no meta and is theirs.
+    // Same quantity bounds as the source, whatever the currency.
+    const sameTier = (p: any) =>
+      tierKey("", p.min_quantity, p.max_quantity) === tierKey("", sourceMinQty, sourceMaxQty)
+    const stale = ((existingPrices ?? []) as any[]).filter((p) => {
+      const meta = p.fx_price_meta
+      if (!meta?.id) return false
+      if (String(meta.base_currency).toLowerCase() !== sourceCurrency) return false
+      if (!sameTier(p)) return false
+      return Number(meta.base_amount) !== sourceAmount
+    })
+    if (stale.length) {
+      const refreshes: Array<{ price_id: string; meta_id: string; amount: number; fx_rate: number }> = []
+      for (const p of stale) {
+        const target = String(p.currency_code).toLowerCase()
+        try {
+          const rate = await fxService.getRate(sourceCurrency, target)
+          refreshes.push({
+            price_id: p.id,
+            meta_id: p.fx_price_meta.id,
+            amount: Math.round(sourceAmount * rate * 100) / 100,
+            fx_rate: rate,
+          })
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err)
+          output.errors.push({ currency: target, error: message })
+        }
+      }
+      if (refreshes.length) {
+        try {
+          // By id only — `updatePriceSets` would delete every other price (#2827).
+          await pricingService.updatePrices(
+            refreshes.map((r) => ({ id: r.price_id, amount: r.amount }))
+          )
+          await fxService.updateFxPriceMetas(
+            refreshes.map((r) => ({
+              id: r.meta_id,
+              base_amount: sourceAmount,
+              fx_rate: r.fx_rate,
+              source_price_id: source.id,
+            })) as any
+          )
+          output.refreshed_count = refreshes.length
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err)
+          for (const r of refreshes) output.errors.push({ currency: r.price_id, error: message })
+          logger.error(`[fanout-prices] refreshing converted prices failed: ${message}`)
+        }
       }
     }
 
