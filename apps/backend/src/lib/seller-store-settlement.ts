@@ -538,6 +538,96 @@ export function storeFeeFor(order: any, feeRows: any[], makerPay: Map<string, nu
   return round2(total)
 }
 
+/**
+ * PURE — what the fee ledger row SHOULD say for this order: the same figure the
+ * payout deducts (`storeFeeFor`). Returns null when the row already matches,
+ * or is not a split fee that can move (legacy `commission`, not `accrued`).
+ */
+export function correctedFeeRow(
+  order: any,
+  row: any,
+  makerPay: Map<string, number>,
+  fxRate: number
+): { fee_amount: number; commission_amount: number; payment_gateway_amount: number; commission_base: number } | null {
+  if (!row || row.status !== "accrued") return null
+  if (row.fee_type !== "retail_split" || row.commission_bps == null) return null
+  const gateway =
+    row.payment_gateway_amount != null
+      ? num(row.payment_gateway_amount)
+      : (num(row.order_total) * num(row.payment_gateway_bps)) / 10000
+  const fee = storeFeeFor(order, [row], makerPay, fxRate)
+  const commission = round2(fee - gateway)
+  const bps = num(row.commission_bps)
+  const commission_base = bps > 0 ? round2((commission * 10000) / bps) : 0
+  if (Math.abs(fee - num(row.fee_amount)) < 0.005) return null
+  return { fee_amount: fee, commission_amount: commission, payment_gateway_amount: round2(gateway), commission_base }
+}
+
+/**
+ * The fee LEDGER follows the payout (founder 2026-12-07): on a drop-ship line
+ * the 15% is charged on the seller's cut (goods − maker pay), not the whole
+ * order. `partner_fee` was accrued at placement on the whole order total, so
+ * the fee screens showed 17% while the payout deducted less. Call this
+ * whenever the maker's pay is fixed or revised (accept, label, order edit) and
+ * once at placement; it rewrites only `accrued` split rows, keeping the
+ * original figure in `metadata.accrued_fee_amount`. Best-effort, never throws.
+ */
+export type FeeLedgerChange = { id: string; order_id: string; before: number; after: number; commission_after: number }
+
+export async function syncStoreFeeLedger(
+  container: any,
+  orderId: string,
+  opts: { dryRun?: boolean } = {}
+): Promise<FeeLedgerChange[]> {
+  try {
+    const billing: any = container.resolve(PARTNER_BILLING_MODULE)
+    const rows: any[] = await billing.listPartnerFees({ order_id: orderId }, { take: 50 })
+    const live = (rows || []).filter((r) => r?.status === "accrued" && r?.fee_type === "retail_split")
+    if (!live.length) return []
+
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: orders } = await query.graph({ entity: "order", fields: ORDER_FIELDS, filters: { id: orderId } })
+    const order = orders?.[0]
+    if (!order) return []
+    const productIds = Array.from(new Set((order.items || []).map((i: any) => i.product_id).filter(Boolean)))
+    const productMeta = new Map<string, any>()
+    if (productIds.length) {
+      const { data: products } = await query.graph({ entity: "product", fields: ["id", "metadata"], filters: { id: productIds } })
+      for (const p of products || []) productMeta.set(p.id, p.metadata)
+    }
+    const currency = String(order.currency_code || "inr").toLowerCase()
+    const fxRate = currency === "inr" ? 1 : await fetchExchangeRate(currency, "inr")
+    const makerPay = await makerPayByLine(order, productMeta, fxRate)
+
+    const changed: FeeLedgerChange[] = []
+    for (const row of live) {
+      const next = correctedFeeRow(order, row, makerPay, fxRate)
+      if (!next) continue
+      changed.push({ id: row.id, order_id: orderId, before: num(row.fee_amount), after: next.fee_amount, commission_after: next.commission_amount })
+      if (opts.dryRun) continue
+      const meta = (row.metadata as any) || {}
+      await billing.updatePartnerFees({
+        id: row.id,
+        fee_amount: next.fee_amount,
+        commission_amount: next.commission_amount,
+        metadata: {
+          ...meta,
+          accrued_fee_amount: meta.accrued_fee_amount ?? num(row.fee_amount),
+          commission_base: next.commission_base,
+          commission_on_seller_cut: makerPay.size > 0,
+          synced_at: new Date().toISOString(),
+        },
+      })
+    }
+    return changed
+  } catch (e: any) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      ?.warn?.(`[store-fee] could not sync the fee ledger for ${orderId}: ${e?.message ?? e}`)
+    return []
+  }
+}
+
 export const STORE_SALE_CREDIT_KEY = "store_sale_order_id"
 
 /**
