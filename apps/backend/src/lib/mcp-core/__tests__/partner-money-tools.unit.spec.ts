@@ -110,6 +110,15 @@ describe("admin: who to pay (#2480)", () => {
     expect(res.plan?.query).toEqual({ include_settled: "true" })
     expect(res.plan?.dropped_arguments).toBeUndefined()
   })
+
+  it("forwards include_test so test partners can be listed on request", async () => {
+    const res = await dispatchAdminTool(CTX, "list_partners_owed", {
+      include_test: "true",
+      dry_run: true,
+    })
+    expect(res.plan?.query).toEqual({ include_test: "true" })
+    expect(res.plan?.dropped_arguments).toBeUndefined()
+  })
 })
 
 describe("admin: linking a payment to the payout it settles", () => {
