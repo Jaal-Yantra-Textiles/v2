@@ -2046,13 +2046,14 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     name: "list_partners_owed",
     description:
       "Who to pay: one row per partner we owe money to, MOST OWED FIRST — the question to ask before list_payable_runs, which needs a partner already chosen. `total_owed` = `unbilled_work` (completed runs no payout claims, priced exactly as create_payment_submission would bill them untouched) + `unbilled_goods` (inventory-order receipts/advances not yet claimed) + `billed_unpaid` (the ledger's `outstanding`: payouts raised and not yet settled). `oldest_unpaid_at` is how long the oldest of those has waited. " +
-      "⚠️ NOT in `total_owed`, reported beside it: `check_first_*` (runs whose billing history cannot be verified — an older payout for the design never named its runs; billing them is how garments get paid for twice) and `needs_price_count` (work with no agreed figure, including order-backed runs). `goods_possibly_prepaid_count` flags orders where money already recorded meets the offer. `failed` lists partners whose numbers could not be read — never read a missing partner as owed nothing. " +
-      "Slow-ish: it reads every partner's payout screens. Pass include_settled=true to also list partners owed nothing.",
+      "⚠️ NOT in `total_owed`, reported beside it: `check_first_*` (runs whose billing history cannot be verified — an older payout for the design never named its runs; billing them is how garments get paid for twice) and `needs_price_count` (work with no agreed figure, including order-backed runs). `goods_possibly_prepaid_count` / `goods_possibly_prepaid_amount`: orders where money already recorded meets the offer — kept OUT of `total_owed` (match the payment to a bill to clear them). Amounts under ₹1 are rounding and never count. `failed` lists partners whose numbers could not be read — never read a missing partner as owed nothing. " +
+      "Slow-ish: it reads every partner's payout screens. Pass include_settled=true to also list partners owed nothing. Partners marked `metadata.is_test` are left out unless include_test=true.",
     method: "GET",
     path: "/admin/payment-submissions/partners-owed",
-    queryParams: ["include_settled"],
+    queryParams: ["include_settled", "include_test"],
     inputSchema: obj({
       include_settled: STR("'true' to also return partners owed nothing. Default: only partners with money owed or work to check."),
+      include_test: STR("'true' to also return partners marked as test accounts (`metadata.is_test`). Default: left out."),
     }),
     nextSteps: [
       "list_payable_runs",
