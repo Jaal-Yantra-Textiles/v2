@@ -131,6 +131,7 @@ import { backfillAudienceEntriesJob } from "./backfill-audience-entries-job"
 import { importLeadsToCrmJob } from "./import-leads-to-crm-job"
 import { crmEngagementSweepJob } from "./crm-engagement-sweep-job"
 import { backfillRetailPartnerFeesJob } from "./backfill-retail-partner-fees-job"
+import { syncStoreFeeLedgerJob } from "./sync-store-fee-ledger-job"
 import { reverseWorkOrderFeesJob } from "./reverse-work-order-fees-job"
 import {
   backfillWorkOrdersJob,
@@ -6608,6 +6609,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   workOrderParityJob,
   reconcileWorkOrderPartnerLinksJob,
   backfillRetailPartnerFeesJob,
+  syncStoreFeeLedgerJob,
   backfillStatsPanelWindowJob,
   backfillOrderPersonsJob,
   syncMarketingOutreachEngagementJob,

@@ -3,6 +3,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 
 import { acceptSupplierShipment, loadSupplierShipments } from "../../../../../lib/dropship-supplier"
 import { lockSupplierPayBestEffort } from "../../../../../lib/dropship-supplier-pay"
+import { syncStoreFeeLedger } from "../../../../../lib/seller-store-settlement"
 
 /**
  * POST /partners/dropship-shipments/:orderId/accept — the supplier confirms
@@ -20,6 +21,8 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
   await acceptSupplierShipment(req.scope, partnerId, shipment)
   // #2732 — the supplier's pay is fixed when they take the order on.
   const pay = await lockSupplierPayBestEffort(req.scope, partnerId, shipment)
+  // The fee ledger follows: 15% on the seller's cut now the maker's pay is fixed.
+  await syncStoreFeeLedger(req.scope, shipment.order_id)
   const [after] = await loadSupplierShipments(req.scope, partnerId, { orderId: req.params.orderId })
   res.json({ shipment: after ?? shipment, supplier_pay: pay ? { amount: pay.total, currency: "inr" } : null })
 }

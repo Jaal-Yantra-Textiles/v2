@@ -1,4 +1,4 @@
-import { storeFeeFor } from "../seller-store-settlement"
+import { correctedFeeRow, storeFeeFor } from "../seller-store-settlement"
 
 const row = (o: any = {}) => ({
   fee_type: "retail_split",
@@ -25,5 +25,32 @@ describe("store fee deducted from a seller's share", () => {
   it("a legacy single-rate commission row is deducted as accrued; none = 0", () => {
     expect(storeFeeFor({ items: [quilt] }, [{ fee_type: "commission", fee_amount: 21 }], new Map([["l1", 850]]), 1)).toBe(21)
     expect(storeFeeFor({ items: [quilt] }, [], new Map(), 1)).toBe(0)
+  })
+})
+
+describe("the fee ledger follows the payout (drop-ship: 15% on the seller's cut)", () => {
+  const accrued = (o: any = {}) => row({ status: "accrued", ...o })
+
+  it("a drop-ship order's row is rewritten to what the payout deducts", () => {
+    expect(correctedFeeRow({ items: [quilt] }, accrued(), new Map([["l1", 850]]), 1)).toEqual({
+      fee_amount: 60.5,
+      commission_amount: 37.5,
+      payment_gateway_amount: 23,
+      commission_base: 250,
+    })
+  })
+
+  it("an own-line order already matches: nothing to change", () => {
+    expect(correctedFeeRow({ items: [quilt] }, accrued(), new Map(), 1)).toBeNull()
+  })
+
+  it("an already-corrected row is left alone (idempotent)", () => {
+    expect(correctedFeeRow({ items: [quilt] }, accrued({ fee_amount: 60.5, commission_amount: 37.5 }), new Map([["l1", 850]]), 1)).toBeNull()
+  })
+
+  it("never touches invoiced, waived or legacy rows", () => {
+    expect(correctedFeeRow({ items: [quilt] }, accrued({ status: "invoiced" }), new Map([["l1", 850]]), 1)).toBeNull()
+    expect(correctedFeeRow({ items: [quilt] }, accrued({ status: "waived" }), new Map([["l1", 850]]), 1)).toBeNull()
+    expect(correctedFeeRow({ items: [quilt] }, { status: "accrued", fee_type: "commission", fee_amount: 21 }, new Map([["l1", 850]]), 1)).toBeNull()
   })
 })

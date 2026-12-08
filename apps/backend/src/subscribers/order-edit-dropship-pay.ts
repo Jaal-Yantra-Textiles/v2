@@ -2,6 +2,7 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys, OrderEditWorkflowEvents } from "@medusajs/framework/utils"
 
 import { reviseLockedSupplierPay } from "../lib/dropship-supplier-pay"
+import { syncStoreFeeLedger } from "../lib/seller-store-settlement"
 
 /**
  * Gap 4 of #2732 — an order edit confirmed after a drop-ship maker accepted
@@ -25,6 +26,8 @@ export default async function orderEditDropshipPay({
   } catch (e: any) {
     logger.warn(`[dropship-pay] could not re-price maker pay on ${orderId}: ${e?.message || e}`)
   }
+  // The fee ledger follows the (re-priced) maker pay. Never throws.
+  await syncStoreFeeLedger(container, orderId)
 }
 
 export const config: SubscriberConfig = {

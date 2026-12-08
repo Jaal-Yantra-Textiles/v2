@@ -5,6 +5,7 @@ import { ensureDropshipManualOption } from "../../../../../lib/dropship"
 import { emailBuyerDropshipPreparing } from "../../../../../lib/dropship-buyer-email"
 import { loadSupplierShipments } from "../../../../../lib/dropship-supplier"
 import { lockSupplierPayBestEffort } from "../../../../../lib/dropship-supplier-pay"
+import { syncStoreFeeLedger } from "../../../../../lib/seller-store-settlement"
 import {
   isSupportedCarrier,
   resolveShippingProvider,
@@ -75,6 +76,7 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
   await ensureDropshipManualOption(req.scope, locationId)
   // #2732 — lock the supplier's pay before the parcel leaves (no-op if accept did).
   const pay = await lockSupplierPayBestEffort(req.scope, partnerId, shipment)
+  await syncStoreFeeLedger(req.scope, shipment.order_id)
   const fulfillmentId = await ensureOrderFulfillment(req.scope, shipment.order_id, { locationId })
 
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)

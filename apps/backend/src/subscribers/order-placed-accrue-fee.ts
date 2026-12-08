@@ -6,6 +6,7 @@ import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
 import { computeRetailSplitFee } from "../modules/partner_billing/compute-fee"
 import { resolveRetailFeeRates } from "../modules/partner_billing/resolve-fee-rate"
 import { resolveRetailPartnerId } from "../modules/partner_billing/resolve-retail-partner"
+import { syncStoreFeeLedger } from "../lib/seller-store-settlement"
 
 /**
  * #336 Slice 2 — partner transaction-fee accrual.
@@ -104,6 +105,10 @@ export default async function orderPlacedAccrueFeeHandler({
         metadata: { source: "order.placed", kind: "retail" },
       },
     ])
+
+    // A drop-ship line's 15% is on the seller's cut only (founder 2026-12-07):
+    // correct the row now from the product's pay rule; accept/label re-sync it.
+    await syncStoreFeeLedger(container, data.id)
 
     logger.info(
       `[order.placed] Accrued retail partner fee ${split.total_amount} ${currencyCode} ` +
