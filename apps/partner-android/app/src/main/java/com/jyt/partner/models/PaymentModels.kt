@@ -41,10 +41,20 @@ data class PaymentSubmission(
     val notes: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     val items: List<PaymentSubmissionItem>? = null,
+    /**
+     * The money already reached the partner. A request paid outside the app is
+     * LINKED to its payment and never settled on purpose (settling records the
+     * money twice), so its status stays Pending/Draft. Absent from older servers.
+     */
+    @SerialName("paid_in_full") val paidInFull: Boolean? = null,
+    @SerialName("paid_amount") val paidAmount: Double? = null,
 ) {
-    val isDraft: Boolean get() = status == "Draft"
-    val isPaid: Boolean get() = status == "Paid"
-    val statusLabel: String get() = status.replace('_', ' ')
+    private val paidOutside: Boolean get() = paidInFull == true && status != "Rejected"
+    val isDraft: Boolean get() = status == "Draft" && !paidOutside
+    val isPaid: Boolean get() = status == "Paid" || paidOutside
+    /** The status to SHOW: a request whose money arrived reads Paid. */
+    val displayStatus: String get() = if (paidOutside) "Paid" else status
+    val statusLabel: String get() = displayStatus.replace('_', ' ')
 
     fun claimsRun(runId: String): Boolean =
         items.orEmpty().any { it.productionRunIds.orEmpty().contains(runId) }

@@ -272,7 +272,7 @@ private fun SubmissionRow(s: PaymentSubmission, onClick: () -> Unit) {
             )
         }
         Spacer(Modifier.size(8.dp))
-        PaymentStatusBadge(s.status)
+        PaymentStatusBadge(s.displayStatus)
     }
 }
 
@@ -305,7 +305,7 @@ private fun PaidRow(s: PaymentSubmission, onClick: () -> Unit) {
             )
         }
         Spacer(Modifier.size(8.dp))
-        PaymentStatusBadge(s.status)
+        PaymentStatusBadge(s.displayStatus)
     }
 }
 
@@ -376,7 +376,7 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(inr(current.totalAmount, current.currency), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                PaymentStatusBadge(current.status)
+                                PaymentStatusBadge(current.displayStatus)
                             }
                             current.submittedAt?.let { StatRow("Submitted", formatDate(ApiDate.parse(it))) }
                             current.reviewedAt?.let { StatRow("Reviewed", formatDate(ApiDate.parse(it))) }

@@ -7,6 +7,7 @@ import {
   foldMoneyFieldsIntoMetadata,
 } from "../../../workflows/payment_submissions/lib/money-fields"
 import submissionPartnerLink from "../../../links/submission-partner-link"
+import { withPaidState } from "./paid-state"
 
 // GET /partners/payment-submissions — list partner's own submissions
 export const GET = async (
@@ -49,7 +50,11 @@ export const GET = async (
   )
 
   const count = submissions.length
-  const paginated = submissions.slice(offset, offset + limit)
+  const paginated = await withPaidState(
+    req.scope,
+    partner.id,
+    submissions.slice(offset, offset + limit)
+  )
 
   return res.status(200).json({
     payment_submissions: paginated,

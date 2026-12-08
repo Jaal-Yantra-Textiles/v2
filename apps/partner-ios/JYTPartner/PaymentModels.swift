@@ -40,11 +40,19 @@ struct PaymentSubmission: Codable, Identifiable, Hashable {
   var notes: String?
   var created_at: Date?
   var items: [PaymentSubmissionItem]?
+  /// The money already reached the partner. A request paid outside the app is
+  /// LINKED to its payment and never settled on purpose (settling records the
+  /// money twice), so its status stays Pending/Draft. Absent from older servers.
+  var paid_in_full: Bool?
+  var paid_amount: Double?
 
-  var isDraft: Bool { status == "Draft" }
-  var isPaid: Bool { status == "Paid" }
+  private var paidOutside: Bool { paid_in_full == true && status != "Rejected" }
+  var isDraft: Bool { status == "Draft" && !paidOutside }
+  var isPaid: Bool { status == "Paid" || paidOutside }
   var amount: Double { total_amount ?? 0 }
-  var statusText: String { status ?? "—" }
+  /// The status to SHOW: a request whose money arrived reads Paid.
+  var displayStatus: String? { paidOutside ? "Paid" : status }
+  var statusText: String { displayStatus ?? "—" }
   var statusLabel: String { statusText.replacingOccurrences(of: "_", with: " ") }
   var itemList: [PaymentSubmissionItem] { items ?? [] }
 

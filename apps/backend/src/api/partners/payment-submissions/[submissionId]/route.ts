@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { getPartnerFromAuthContext } from "../../helpers"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../../modules/payment_submissions"
 import PaymentSubmissionsService from "../../../../modules/payment_submissions/service"
+import { withPaidState } from "../paid-state"
 
 // GET /partners/payment-submissions/:submissionId — get detail with items
 export const GET = async (
@@ -45,5 +46,6 @@ export const GET = async (
     )
   }
 
-  return res.status(200).json({ payment_submission: submission })
+  const [withPaid] = await withPaidState(req.scope, partner.id, [submission])
+  return res.status(200).json({ payment_submission: withPaid })
 }
