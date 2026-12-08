@@ -10,10 +10,10 @@ import { PlanInterval } from "../../modules/partner-plan/types"
 
 const DEFAULT_PLANS = [
   {
-    name: "Starter",
+    name: "JYT takes the payment",
     slug: "starter",
     description:
-      "Everything you need to start selling. Unlimited products, staff, and storefront — pay only when you earn.",
+      "No monthly fee. Buyers pay through JYT: 2% for payments and 15% commission, taken from your payout. When a maker ships for you, the 15% is only on your share.",
     price: 0,
     currency_code: "inr",
     interval: PlanInterval.MONTHLY,
@@ -29,7 +29,7 @@ const DEFAULT_PLANS = [
       theme_customization: "full",
       live_shipping: true,
       shipping_partners: ["delhivery", "dhl", "ups", "fedex", "auspost"],
-      payment_processing_fee: "4%",
+      payment_processing_fee: "2% + 15% commission",
       payment_gateways: ["payu", "stripe"],
       analytics: "basic",
       ai_chat_support: false,
@@ -40,11 +40,11 @@ const DEFAULT_PLANS = [
     },
   },
   {
-    name: "Growth",
+    name: "Your own payment account",
     slug: "growth",
     description:
-      "For scaling brands. Lower fees, AI support, and advanced analytics to grow faster.",
-    price: 1999,
+      "₹1,000 a month. Money goes straight to your own PayU or Stripe. Plus 15% on sales to buyers JYT brings and on goods by makers JYT onboarded.",
+    price: 1000,
     currency_code: "inr",
     interval: PlanInterval.MONTHLY,
     sort_order: 1,
@@ -59,7 +59,7 @@ const DEFAULT_PLANS = [
       theme_customization: "full",
       live_shipping: true,
       shipping_partners: ["delhivery", "dhl", "ups", "fedex", "auspost"],
-      payment_processing_fee: "2%",
+      payment_processing_fee: "Your provider's fees + 15% on JYT-brought sales",
       payment_gateways: ["payu", "stripe"],
       analytics: "advanced",
       ai_chat_support: true,
@@ -108,15 +108,15 @@ const DEFAULT_PLANS = [
     },
   },
   {
-    name: "Enterprise",
+    name: "Your own JYT instance",
     slug: "enterprise",
     description:
-      "Full platform access. Custom modules, APIs, white-label, and dedicated support for large operations.",
+      "Your own copy of the platform. Platform fee agreed with you, plus 15% on sales to buyers JYT brings and on goods by makers JYT onboarded.",
     price: 9999,
     currency_code: "inr",
     interval: PlanInterval.MONTHLY,
     sort_order: 2,
-    is_active: true,
+    is_active: false, // fee agreed per instance; not self-serve
     features: {
       unlimited_products: true,
       unlimited_staff: true,
