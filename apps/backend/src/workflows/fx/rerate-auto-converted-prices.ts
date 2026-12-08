@@ -20,12 +20,9 @@ import FxRatesService from "../../modules/fx_rates/service"
  * Why base_amount lives on fx_price_meta:
  *   We snapshot the partner's source amount at fanout time
  *   (`base_amount = source.amount`). Re-rate uses this snapshot so
- *   the daily refresh is one round-trip per price — no need to
- *   re-resolve the source price every time. If the partner edits the
- *   source between two re-rate runs the new fanout-from-route flow
- *   refreshes the snapshot on the next save (it creates a new meta
- *   row for any newly auto-converted price). Re-rate uses whatever's
- *   currently in the snapshot.
+ *   the daily refresh is one round-trip per price. The snapshot stays
+ *   current because fanout re-converts a tier's FX rows and rewrites
+ *   `base_amount` whenever the partner changes the base price (#2826).
  *
  * Manual overrides are untouched: when a partner edits a previously
  * auto-converted cell, the strip-on-edit DELETE removes both the
@@ -134,48 +131,39 @@ const rerateAutoPricesStep = createStep(
       return new StepResponse(output)
     }
 
-    // 3. Apply price updates one price_set at a time. Medusa's
-    //    `updatePriceSets` takes `{ id: price_set_id, prices: [...] }`
-    //    where each price entry can have an `id` for upsert. Group by
-    //    price_set_id so we issue one call per set.
-    const bySet = new Map<string, Update[]>()
-    for (const u of updates) {
-      const list = bySet.get(u.price_set_id) ?? []
-      list.push(u)
-      bySet.set(u.price_set_id, list)
-    }
-
-    for (const [priceSetId, items] of bySet) {
-      try {
-        await pricingService.updatePriceSets(priceSetId, {
-          prices: items.map((u) => ({
-            id: u.price_id,
-            currency_code: u.currency_code,
-            amount: u.new_amount,
-          })),
-        })
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        for (const u of items) {
-          output.errors.push({ fx_price_meta_id: u.fx_price_meta_id, error: message })
-        }
-        logger.error(
-          `[rerate] price_set ${priceSetId} update failed: ${message}`
-        )
+    // 3. Update each converted price BY ID (#2827).
+    //
+    //    🔴 Never `updatePriceSets(id, { prices })` here: in Medusa 2.23 that
+    //    call deletes every price in the set whose id is not in the list, so
+    //    re-rating only the FX rows wiped the partner's own base price and
+    //    every region price. `updatePrices` touches exactly the rows named.
+    const failedPriceIds = new Set<string>()
+    try {
+      await pricingService.updatePrices(
+        updates.map((u) => ({ id: u.price_id, amount: u.new_amount }))
+      )
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      for (const u of updates) {
+        failedPriceIds.add(u.price_id)
+        output.errors.push({ fx_price_meta_id: u.fx_price_meta_id, error: message })
       }
+      logger.error(`[rerate] price update failed: ${message}`)
     }
 
     // 4. Write fresh fx_rate values back to fx_price_meta so the next
     //    audit / tooltip lookup sees the same rate the price was
     //    computed at.
-    const metaUpdates = updates.map((u) => ({
-      id: u.fx_price_meta_id,
-      fx_rate: u.new_rate,
-    }))
+    const metaUpdates = updates
+      .filter((u) => !failedPriceIds.has(u.price_id))
+      .map((u) => ({
+        id: u.fx_price_meta_id,
+        fx_rate: u.new_rate,
+      }))
     if (metaUpdates.length) {
       try {
         await fxService.updateFxPriceMetas(metaUpdates as any)
-        output.updated = updates.length
+        output.updated = metaUpdates.length
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err)
         logger.error(

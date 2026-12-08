@@ -109,6 +109,41 @@ setupSharedTestSuite(() => {
       expect(newRate).toBeCloseTo(0.0111, 3)
     })
 
+    it("leaves the base price and every other price in the set in place (#2827)", async () => {
+      const pricingService = container.resolve(Modules.PRICING) as any
+      const link = container.resolve(ContainerRegistrationKeys.LINK) as any
+
+      // A real product's price set: the partner's INR base price, and the
+      // USD price fanout converted from it.
+      const [priceSet] = await pricingService.createPriceSets([
+        {
+          prices: [
+            { amount: 1000, currency_code: "inr", rules: {} },
+            { amount: 12.5, currency_code: "usd", rules: {} },
+          ],
+        },
+      ])
+      const inr = priceSet.prices.find((p: any) => p.currency_code === "inr")
+      const usd = priceSet.prices.find((p: any) => p.currency_code === "usd")
+      const [meta] = await fxService.createFxPriceMetas([
+        { base_currency: "inr", base_amount: 1000, fx_rate: 0.0125, source_price_id: inr.id },
+      ])
+      await link.create([
+        {
+          [Modules.PRICING]: { price_id: usd.id },
+          [FX_RATES_MODULE]: { fx_price_meta_id: meta.id },
+        },
+      ])
+
+      await rerateAutoConvertedPricesWorkflow(container).run({ input: {} })
+
+      const set = await pricingService.retrievePriceSet(priceSet.id, { relations: ["prices"] })
+      const inrAfter = set.prices.find((p: any) => p.id === inr.id)
+      expect(inrAfter).toBeDefined()
+      expect(Number(inrAfter.amount)).toBe(1000)
+      expect(set.prices).toHaveLength(2)
+    })
+
     it("returns zeros when there are no fx_price_meta rows", async () => {
       const { result } = await rerateAutoConvertedPricesWorkflow(container).run({
         input: {},
