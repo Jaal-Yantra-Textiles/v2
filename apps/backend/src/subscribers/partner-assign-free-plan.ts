@@ -16,11 +16,16 @@ export default async function partnerAssignFreePlanHandler({
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const service: PartnerPlanService = container.resolve(PARTNER_PLAN_MODULE)
 
-  // Find the free plan (Simple)
-  const [plans] = await service.listAndCountPartnerPlans(
-    { slug: "simple" },
+  // The free plan: "JYT takes the payment" (slug `starter`, founder
+  // 2026-12-08). `simple` is the legacy free plan, used only where starter
+  // was never seeded.
+  let [plans] = await service.listAndCountPartnerPlans(
+    { slug: "starter", is_active: true },
     { take: 1 }
   )
+  if (!plans.length) {
+    ;[plans] = await service.listAndCountPartnerPlans({ slug: "simple" }, { take: 1 })
+  }
 
   if (!plans.length) {
     // No free plan seeded yet, skip
