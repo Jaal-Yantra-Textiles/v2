@@ -204,6 +204,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { PartnerCreateStoreReq } from "./validators"
 import { createStoreWithDefaultsWorkflow } from "../../../workflows/stores/create-store-with-defaults"
+import propagateRegionToPartnersWorkflow from "../../../workflows/regions/propagate-region-to-partners"
 import { getPartnerFromAuthContext } from "../helpers"
 
 export const GET = async (
@@ -363,6 +364,8 @@ export const POST = async (
     input,
   })
 
+  await shareExistingRegionsWithNewStore(req.scope, partner.id)
+
   return res.status(201).json({
     message: "Store created with defaults",
     partner_id: partner.id,
@@ -372,4 +375,38 @@ export const POST = async (
     location: result.location,
     api_key: result.api_key,
   })
+}
+
+/**
+ * 🔴 A partner who signs up after a platform region never got its currency.
+ *
+ * `partner.created` links the new partner to every region (#2062), but the
+ * store does not exist yet at that moment, so the currency half of that
+ * workflow had nothing to extend. The store is then made here with one
+ * currency, and the repair paths skip the partner because the LINK exists.
+ * Every partner since sold in rupees only (prod 2026-12-08: Ksaman, Parvathi).
+ *
+ * Now that the store exists, run the same propagation scoped to this partner.
+ * It adds each region's currency (never the default) and skips links that are
+ * already there; a partner-made region stays with its owner. Best-effort: a
+ * currency we failed to add must not undo a store the partner just created.
+ */
+async function shareExistingRegionsWithNewStore(scope: any, partnerId: string) {
+  const logger = scope.resolve(ContainerRegistrationKeys.LOGGER)
+  try {
+    const query: any = scope.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: regions } = await query.graph({ entity: "region", fields: ["id"] })
+    // One region at a time: each run rewrites the same store's currencies.
+    for (const region of regions ?? []) {
+      if (!region?.id) continue
+      await propagateRegionToPartnersWorkflow(scope).run({
+        input: { region_id: region.id, partner_ids: [partnerId] },
+      })
+    }
+  } catch (err) {
+    logger.error(
+      `[partners/stores] could not share existing regions with partner ${partnerId}'s new store: ` +
+        (err instanceof Error ? err.message : String(err))
+    )
+  }
 }

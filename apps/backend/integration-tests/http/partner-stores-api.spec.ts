@@ -91,6 +91,30 @@ setupSharedTestSuite(() => {
       partner = await createPartnerWithStore(api, adminHeaders)
     })
 
+    describe("POST /partners/stores — platform currencies", () => {
+      it("a partner who signs up after a platform region gets its currency on the new store", async () => {
+        // The platform region exists BEFORE this partner signs up. partner.created
+        // links the region, but the store does not exist yet, so its currency
+        // never reached supported_currencies — every newer partner sold in one
+        // currency only (prod: Ksaman, Parvathi = INR only).
+        const regionRes = await api.post(
+          "/admin/regions",
+          { name: `Platform Eurozone ${Date.now()}`, currency_code: "eur", countries: ["de"] },
+          adminHeaders
+        )
+        expect(regionRes.status).toBe(200)
+
+        const late = await createPartnerWithStore(api, adminHeaders)
+        const storeRes = await api.get(`/partners/stores/${late.storeId}`, { headers: late.headers })
+        const codes = (storeRes.data.store.supported_currencies ?? []).map((c: any) =>
+          String(c.currency_code).toLowerCase()
+        )
+        expect(codes).toEqual(expect.arrayContaining([late.currencyCode, "eur"]))
+        const defaults = (storeRes.data.store.supported_currencies ?? []).filter((c: any) => c.is_default)
+        expect(defaults.map((c: any) => String(c.currency_code).toLowerCase())).toEqual([late.currencyCode])
+      })
+    })
+
     describe("GET /partners/stores", () => {
       it("should list stores for the partner", async () => {
         const res = await api.get("/partners/stores", { headers: partner.headers })
