@@ -59,6 +59,7 @@ import { getPartnerFromAuthContext } from "../helpers"
 import type { IAuthModuleService } from "@medusajs/types"
 import { PRODUCTION_POLICY_MODULE } from "../../../modules/production_policy"
 import type ProductionPolicyService from "../../../modules/production_policy/service"
+import { termsStatus } from "../../../lib/seller-terms"
 
 export const GET = async (
     req: AuthenticatedMedusaRequest,
@@ -136,5 +137,8 @@ export const GET = async (
         partner,
         current_admin_id: currentAdminId,
         production_run_policy: productionRunPolicy,
+        // Partners who joined before (or under an older version of) the seller
+        // terms are asked to accept the current ones on their next login.
+        terms: termsStatus((partner as any)?.metadata),
     })
 }

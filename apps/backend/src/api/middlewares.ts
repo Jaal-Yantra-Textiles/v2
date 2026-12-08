@@ -207,6 +207,7 @@ import { investorSchema, investorUpdateSchema, capTableSchema, capTableUpdateSch
 import { partnerPeopleSchema } from "./partners/[id]/validators";
 import { setPartnerMePinSchema, updatePartnerMeSchema } from "./partners/me/validators";
 import { onboardingProfileUpdateSchema } from "./partners/onboarding-profile/validators";
+import { partnerTermsAcceptSchema } from "./partners/terms/validators";
 import { partnerUpdateOrderLinesSchema, partnerAddOrderChargeSchema } from "./partners/inventory-orders/change-schemas";
 import { registerDeviceTokenSchema, unregisterDeviceTokenSchema } from "./partners/device-tokens/validators";
 import { partnerReceiveIncomingSchema } from "./partners/incoming-deliveries/validators";
@@ -1418,6 +1419,15 @@ export default defineMiddlewares({
       ],
     },
 
+    {
+      matcher: "/partners/terms/accept",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerTermsAcceptSchema)),
+      ],
+    },
     {
       matcher: "/partners/onboarding-profile",
       method: "PUT",
