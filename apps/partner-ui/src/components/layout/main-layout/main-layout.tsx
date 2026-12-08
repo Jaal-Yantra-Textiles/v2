@@ -39,6 +39,7 @@ import { useMe } from "../../../hooks/api/users"
 import { Skeleton } from "../../common/skeleton"
 import { INavItem, NavItem } from "../../layout/nav-item"
 import { Shell } from "../../layout/shell"
+import { TermsReacceptGate } from "../terms-gate/terms-reaccept-gate"
 
 import { Link, useNavigate } from "react-router-dom"
 import { useLogout } from "../../../hooks/api"
@@ -54,9 +55,12 @@ import { useSearch } from "../../../providers/search-provider"
 
 export const MainLayout = () => {
   return (
-    <Shell>
-      <MainSidebar />
-    </Shell>
+    <>
+      <Shell>
+        <MainSidebar />
+      </Shell>
+      <TermsReacceptGate />
+    </>
   )
 }
 
