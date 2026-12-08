@@ -6,7 +6,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import designLineItemLink from "../../../../../../links/design-line-item-link"
 import designCustomerLink from "../../../../../../links/design-customer-link"
-import { hasLinkedSaleOrder } from "../../linked-sale-order"
+import { hasLinkedSaleOrderForDesignOrder } from "../../linked-sale-order"
 import { DESIGN_MODULE } from "../../../../../../modules/designs"
 import { decideCustomerAttach } from "../../mutate-design-order"
 
@@ -110,7 +110,7 @@ export async function POST(
 
     /** See the reprice route: completed_at alone does not say "converted". */
     // Sale orders only — a partner's work order on this design is not a purchase.
-    const linkedSaleOrder = await hasLinkedSaleOrder(query, designId)
+    const linkedSaleOrder = await hasLinkedSaleOrderForDesignOrder(req.scope, query, lineItemId, designId)
 
     const decision = decideCustomerAttach({
       designId,

@@ -14,7 +14,8 @@ import {
   summariseOrderItems,
 } from "../order-items-view"
 import { newestLinkPerLine } from "../newest-link-per-line"
-import { workOrderIdSet } from "../linked-sale-order"
+import { saleOrderCheckDesignId, workOrderIdSet } from "../linked-sale-order"
+import { isProductLine } from "../../../../../workflows/designs/lib/product-lines"
 
 /**
  * GET /admin/designs/orders/:lineItemId
@@ -44,6 +45,51 @@ export async function GET(
 
     const designId = linkRows[0].design_id
 
+    /**
+     * #2595 — whose buyer and sale this is. A product line's design is the
+     * design behind a shop product and may be on someone else's sale, so the
+     * question goes to the order's own design line, or (an order of products
+     * only) to the cart itself below.
+     */
+    const anchorCartLine = await (req.scope.resolve(Modules.CART) as any)
+      .listLineItems({ id: lineItemId }, { select: ["id", "cart_id", "metadata"] })
+      .then((rows: any[]) => rows?.[0] ?? null)
+      .catch(() => null)
+    const anchorIsProduct = isProductLine(anchorCartLine?.metadata)
+    let infoDesignId: string | null = designId
+    let convertedOrderId: string | null = null
+    if (anchorIsProduct && anchorCartLine?.cart_id) {
+      const siblings: any[] = await (req.scope.resolve(Modules.CART) as any)
+        .listLineItems({ cart_id: anchorCartLine.cart_id }, { select: ["id", "metadata"] })
+        .catch(() => [])
+      const sibIds = siblings.map((i) => i.id)
+      const { data: sibLinks = [] } = sibIds.length
+        ? await query.graph({
+            entity: designLineItemLink.entryPoint,
+            filters: { line_item_id: sibIds },
+            fields: ["design_id", "line_item_id"],
+          })
+        : { data: [] }
+      const byLine: Record<string, string> = {}
+      for (const l of sibLinks as any[]) byLine[l.line_item_id] = l.design_id
+      infoDesignId = saleOrderCheckDesignId(
+        { line_item_id: lineItemId, design_id: designId, metadata: anchorCartLine.metadata },
+        siblings.map((i) => ({
+          line_item_id: i.id,
+          design_id: byLine[i.id] ?? i.metadata?.design_id ?? null,
+          metadata: i.metadata,
+        }))
+      )
+      if (!infoDesignId) {
+        const { data: anchorCarts = [] } = await query
+          .graph({ entity: "cart", filters: { id: anchorCartLine.cart_id }, fields: ["id", "metadata"] })
+          .catch(() => ({ data: [] }))
+        const stamped = (anchorCarts?.[0]?.metadata as any)?.converted_order_id
+        convertedOrderId = typeof stamped === "string" && stamped.trim() ? stamped.trim() : null
+      }
+    }
+    const NONE = Promise.resolve({ data: [] as any[] })
+
     // 2. Fetch design, customer link, and order link in parallel
     const [designResult, customerLinkResult, orderLinkResult] = await Promise.all([
       query.graph({
@@ -51,14 +97,19 @@ export async function GET(
         filters: { id: designId },
         fields: ["id", "name", "status", "description", "thumbnail_url", "estimated_cost", "design_type", "priority", "target_completion_date"],
       }),
-      query.graph({
-        entity: designCustomerLink.entryPoint,
-        filters: { design_id: designId },
-        fields: ["design_id", "customer_id", "customer.*"],
-      }).catch(() => ({ data: [] })),
-      query.graph({
-        entity: designOrderLink.entryPoint,
-        filters: { design_id: designId },
+      infoDesignId
+        ? query.graph({
+            entity: designCustomerLink.entryPoint,
+            filters: { design_id: infoDesignId },
+            fields: ["design_id", "customer_id", "customer.*"],
+          }).catch(() => ({ data: [] }))
+        : NONE,
+      // A products-only order: its sale is the order the cart was converted to
+      // (convert links every line's design to it, product lines included).
+      (infoDesignId || convertedOrderId) ? query.graph({
+        ...(infoDesignId
+          ? { entity: designOrderLink.entryPoint, filters: { design_id: infoDesignId } }
+          : { entity: designOrderLink.entryPoint, filters: { design_id: designId, order_id: convertedOrderId } }),
         fields: [
           "design_id",
           "order_id",
@@ -81,7 +132,7 @@ export async function GET(
           "order.fulfillments.shipped_at",
           "order.fulfillments.delivered_at",
         ],
-      }).catch(() => ({ data: [] })),
+      }).catch(() => ({ data: [] })) : NONE,
     ])
 
     const design = designResult.data?.[0]
@@ -342,6 +393,9 @@ export async function GET(
       design: { id: string; name: string; status: string; estimated_cost?: number };
       line_item_id: string;
       price: number;
+      title?: string | null;
+      quantity?: number;
+      kind?: "product" | "design";
       metadata: any;
       /** The order says this line no longer stands for any design (#1946). */
       detached?: boolean;
@@ -355,7 +409,7 @@ export async function GET(
         // Get all line items in this cart
         const cartLineItems = await cartService.listLineItems(
           { cart_id: lineItem.cart_id },
-          { select: ["id", "cart_id", "title", "unit_price", "metadata"] }
+          { select: ["id", "cart_id", "title", "unit_price", "quantity", "metadata"] }
         )
         // Get design links for all line items in the cart
         const allCartLineItemIds = (cartLineItems || []).map((li: any) => li.id)
@@ -408,6 +462,10 @@ export async function GET(
                   design: { id: d.id, name: d.name, status: d.status, estimated_cost: d.estimated_cost },
                   line_item_id: link.line_item_id,
                   price: li?.unit_price ?? 0,
+                  // #2595 — the buyer-facing name and whether it's a shop product.
+                  title: li?.title ?? null,
+                  quantity: li?.quantity ?? 1,
+                  kind: isProductLine(li?.metadata) ? "product" : "design",
                   metadata: li?.metadata ?? null,
                   detached,
                   commissioned_design_id:

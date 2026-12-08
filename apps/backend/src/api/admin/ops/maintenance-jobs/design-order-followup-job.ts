@@ -19,6 +19,7 @@ import { sendNotificationEmailWorkflow } from "../../../../workflows/email/workf
 import { hasLinkedSaleOrder } from "../../designs/orders/linked-sale-order"
 import { decideCancel } from "../../designs/orders/mutate-design-order"
 import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./registry"
+import { isProductLine } from "../../../../workflows/designs/lib/product-lines"
 
 export const DESIGN_ORDER_FOLLOWUP_JOB_ID = "design-order-followup"
 export const DESIGN_ORDER_FOLLOWUP_FLOW_NAME = "Design Orders — Daily Follow-up"
@@ -95,6 +96,7 @@ export const designOrderFollowupJob: MaintenanceJob = {
             "metadata",
             "items.id",
             "items.title",
+            "items.metadata",
             "customer.email",
             "customer.first_name",
             "shipping_address.first_name",
@@ -144,8 +146,15 @@ export const designOrderFollowupJob: MaintenanceJob = {
         if (plan.action === "close") {
           // The cancel route's own guard: a design already on a sale order
           // means this cart may be the paper trail of a purchase.
+          // #2595 — a product line's design may have sold to someone else
+          // before; it says nothing about THIS cart.
           const designIds = [
-            ...new Set(((cart.items ?? []) as any[]).map((i) => designsByLine[i.id]).filter(Boolean)),
+            ...new Set(
+              ((cart.items ?? []) as any[])
+                .filter((i) => !isProductLine(i?.metadata))
+                .map((i) => designsByLine[i.id])
+                .filter(Boolean)
+            ),
           ] as string[]
           let linked = false
           for (const d of designIds) if (await hasLinkedSaleOrder(query, d)) linked = true

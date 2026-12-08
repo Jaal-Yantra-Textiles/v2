@@ -7518,7 +7518,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "amend_design_order",
     description: [
-      "Amend a design order the buyer has NOT paid yet: add designs as new lines and/or take lines off. Sensitive: requires confirm:true. `lineItemId` is any line of the order; it only identifies the cart.",
+      "Amend a design order the buyer has NOT paid yet: add designs or shop products (add_product_lines) as new lines and/or take lines off. Sensitive: requires confirm:true. `lineItemId` is any line of the order; it only identifies the cart.",
       "",
       "Added designs are priced like at creation: `price_overrides` { design_id: price } in MAJOR units of the CART's currency (override_currency defaults to the cart's), else the design's estimate. A design with no estimate is refused — pass a price. 🔑 Design-order prices are GST-exclusive: an all-in X goes in as X/1.05.",
       "",
@@ -7533,6 +7533,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     sensitive: true,
     bodyParams: [
       "add_design_ids",
+      "add_product_lines",
       "remove_line_item_ids",
       "price_overrides",
       "override_currency",
@@ -7545,6 +7546,23 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           type: "array",
           items: { type: "string" },
           description: "Designs to add, one line each.",
+        },
+        add_product_lines: {
+          type: "array",
+          description:
+            "#2595 — shop products to add, same shape as create_design_order's product_lines: { variant_id, price (unit, MAJOR units, override_currency else the cart's), quantity?, fulfil: 'stock' | 'make', partner_id? (make only), design_id? }. Shows the shop name and size. Refused when that variant is already on the order (give one line with a quantity), or when the product has no design behind it.",
+          items: {
+            type: "object",
+            properties: {
+              variant_id: { type: "string" },
+              price: { type: "number" },
+              quantity: { type: "integer" },
+              fulfil: { type: "string", enum: ["stock", "make"] },
+              partner_id: { type: "string" },
+              design_id: { type: "string" },
+            },
+            required: ["variant_id", "price", "fulfil"],
+          },
         },
         remove_line_item_ids: {
           type: "array",

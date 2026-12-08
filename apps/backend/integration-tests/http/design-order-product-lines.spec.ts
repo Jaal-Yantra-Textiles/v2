@@ -279,6 +279,89 @@ setupSharedTestSuite(() => {
       expect(JSON.stringify(third.data)).toMatch(/already in checkout/)
     })
 
+    // A product whose design is ALREADY on someone else's converted sale — the
+    // Lion shirt's design on Kunal's #123.
+    const productOnSoldDesign = async () => {
+      const designId = await newDesign("Sold")
+      const sale = await api.post(
+        "/admin/designs/draft-order",
+        { design_ids: [designId], currency_code: "inr", country_code: "in" },
+        adminHeaders
+      )
+      const [saleLine] = await (getContainer().resolve(Modules.CART) as any).listLineItems({ cart_id: sale.data.cart.id })
+      const conv = await api
+        .post(`/admin/designs/orders/${saleLine.id}/convert`, { payment_mode: "prepaid" }, adminHeaders)
+        .catch((e: any) => e.response)
+      if (conv.status !== 200) throw new Error(`convert ${conv.status}: ${JSON.stringify(conv.data)}`)
+      const channel = await resolveMintSalesChannel(getContainer(), {})
+      const product = (
+        await api.post(
+          "/admin/products",
+          {
+            title: `Sold Design Product ${Date.now()}`,
+            status: "published",
+            options: [{ title: "Size", values: ["One"] }],
+            variants: [{ title: "One", manage_inventory: false, options: { Size: "One" }, prices: [{ amount: 100, currency_code: "inr" }] }],
+            sales_channels: [{ id: channel.sales_channel_id }],
+          },
+          adminHeaders
+        )
+      ).data.product
+      await api.post(`/admin/products/${product.id}/linkDesign`, { designId }, adminHeaders)
+      return product.variants[0].id as string
+    }
+
+    it("an order of products whose design sold before is NOT read as converted: deposit and amend still work", async () => {
+      const variantId = await productOnSoldDesign()
+      const res = await api
+        .post(
+          "/admin/designs/draft-order",
+          { product_lines: [{ variant_id: variantId, price: 2000, fulfil: "make" }], currency_code: "inr", country_code: "in" },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      if (res.status !== 200) throw new Error(`draft-order ${res.status}: ${JSON.stringify(res.data)}`)
+      const [line] = await (getContainer().resolve(Modules.CART) as any).listLineItems({ cart_id: res.data.cart.id })
+
+      // The detail page and the list must not show the OTHER buyer's sale
+      // (reached through the product's design) as this order's.
+      const detail = await api.get(`/admin/designs/orders/${line.id}`, adminHeaders)
+      expect(detail.data.design_order.order).toBeNull()
+      const list = await api.get(`/admin/designs/orders?limit=500`, adminHeaders)
+      const row = list.data.design_orders.find((o: any) => o.cart_id === res.data.cart.id)
+      expect(row.order).toBeNull()
+      expect(row.items[0]).toMatchObject({ kind: "product", quantity: 1 })
+
+      const dep = await api
+        .post(`/admin/designs/orders/${line.id}/deposit`, { deposit_pct: 50, notify_buyer: false }, adminHeaders)
+        .catch((e: any) => e.response)
+      expect([dep.status, dep.data?.reason]).toEqual([200, undefined])
+
+      // Amend: add a shop product; the same variant again is refused.
+      const amend = await api
+        .post(
+          `/admin/designs/orders/${line.id}/items`,
+          { add_product_lines: [{ variant_id: shirtVariantMId, price: 4500, fulfil: "make" }] },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      if (amend.status !== 200) throw new Error(`amend ${amend.status}: ${JSON.stringify(amend.data)}`)
+      const lines = await (getContainer().resolve(Modules.CART) as any).listLineItems({ cart_id: res.data.cart.id })
+      const added = lines.find((l: any) => l.metadata?.product_variant_id === shirtVariantMId)
+      expect(added.title).toMatch(/^Tangaliya Weave Shirt \d+ \(M\)$/)
+      expect(added.metadata).toMatchObject({ line_kind: "product", added_by_amend: true })
+
+      const again = await api
+        .post(
+          `/admin/designs/orders/${line.id}/items`,
+          { add_product_lines: [{ variant_id: shirtVariantMId, price: 4500, fulfil: "make" }] },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(again.status).toBe(400)
+      expect(again.data.reason).toBe("product_already_in_order")
+    })
+
     it("refuses a product with no design behind it, before any cart is made", async () => {
       const channel = await resolveMintSalesChannel(getContainer(), {})
       const bare = (

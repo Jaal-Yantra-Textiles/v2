@@ -35,14 +35,20 @@ export type DesignOrderTarget =
  * the WRONG buyer is worse than a cart on none.
  */
 export const resolveDesignOrderTarget = (
-  designs: DesignForOrder[]
+  designs: DesignForOrder[],
+  /** #2595 — shop products already on the order. They carry no buyer. */
+  productLineCount = 0
 ): DesignOrderTarget => {
+  if (!designs.length && productLineCount > 0) {
+    // An order of shop products only: nobody to derive a buyer from.
+    return { ok: true, customer_id: null, design_ids: [] }
+  }
   if (!designs.length) {
     return {
       ok: false,
       error: {
         title: "Nothing selected",
-        description: "Pick at least one design to collate into an order.",
+        description: "Pick at least one design or shop product to put on the order.",
       },
     }
   }
@@ -101,8 +107,60 @@ export const designOrderRoutes = (
  * empty: an empty object is a statement that every price was overridden to
  * nothing, and the route reads presence, not size.
  */
+/**
+ * #2595 — a shop product (one variant) on the order, as the wizard holds it.
+ * `price` is the text in the box, in the ORDER's currency (chosen on the next
+ * step), so it is checked before it travels.
+ */
+export type WizardProductLine = {
+  variant_id: string
+  /** "Tangaliya Weave Shirt (M)" — what the buyer will see. */
+  label: string
+  price: string
+  quantity: number
+  fulfil: "stock" | "make"
+}
+
+/**
+ * PURE: the `product_lines` a request carries, or what is wrong with them.
+ * A blank or zero price is refused here, not sent: the backend would refuse
+ * it too, after the operator has already moved on.
+ */
+export const productLinesBody = (
+  lines: WizardProductLine[]
+):
+  | {
+      ok: true
+      product_lines: Array<{ variant_id: string; price: number; quantity: number; fulfil: "stock" | "make" }>
+    }
+  | { ok: false; error: { title: string; description: string } } => {
+  const out: Array<{ variant_id: string; price: number; quantity: number; fulfil: "stock" | "make" }> = []
+  for (const l of lines) {
+    const price = Number(String(l.price).trim())
+    if (!String(l.price).trim() || !Number.isFinite(price) || price <= 0) {
+      return {
+        ok: false,
+        error: {
+          title: "A shop product has no price",
+          description: `Give "${l.label}" a price above 0.`,
+        },
+      }
+    }
+    const quantity = Math.max(1, Math.floor(Number(l.quantity) || 1))
+    out.push({ variant_id: l.variant_id, price, quantity, fulfil: l.fulfil })
+  }
+  return { ok: true, product_lines: out }
+}
+
+/** PURE: what the product lines add to the order, before tax. */
+export const productLinesTotal = (
+  lines: Array<{ price: number; quantity: number }>
+): number => lines.reduce((sum, l) => sum + l.price * l.quantity, 0)
+
 export const designOrderCreateBody = (input: {
   design_ids: string[]
+  /** #2595 — already checked by `productLinesBody`. */
+  product_lines?: Array<{ variant_id: string; price: number; quantity: number; fulfil: "stock" | "make" }>
   price_overrides?: Record<string, number>
   override_currency?: string
   /**
@@ -119,6 +177,7 @@ export const designOrderCreateBody = (input: {
   const overrides = input.price_overrides ?? {}
   return {
     design_ids: input.design_ids,
+    product_lines: input.product_lines?.length ? input.product_lines : undefined,
     price_overrides: Object.keys(overrides).length > 0 ? overrides : undefined,
     override_currency: input.override_currency,
     currency_code: input.currency_code,

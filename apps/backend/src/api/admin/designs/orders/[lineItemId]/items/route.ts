@@ -2,7 +2,8 @@ import {
   AuthenticatedMedusaRequest,
   MedusaResponse,
 } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
+import { z } from "zod"
 
 import designLineItemLink from "../../../../../../links/design-line-item-link"
 import { resolveCartCheckoutLink } from "../../../../../../lib/carts/resolve-cart-link"
@@ -15,11 +16,14 @@ import { PAYMENT_SCHEDULE_MODULE } from "../../../../../../modules/payment_sched
 import { amendDesignOrderWorkflow } from "../../../../../../workflows/designs/amend-design-order"
 import { deliverDesignOrderEmail } from "../../../../../../workflows/designs/deliver-design-order-email"
 import { refreshDesignCartTax } from "../../../../../../workflows/designs/lib/refresh-design-cart-tax"
-import { hasLinkedSaleOrder } from "../../linked-sale-order"
+import { hasLinkedSaleOrderForDesignOrder } from "../../linked-sale-order"
 import { decideAmend } from "../../mutate-design-order"
+import { ProductLineSchema } from "../../../../customers/[id]/design-order/validators"
+import { isProductLine } from "../../../../../../workflows/designs/lib/product-lines"
 
 type AmendBody = {
   add_design_ids?: unknown
+  add_product_lines?: unknown
   remove_line_item_ids?: unknown
   price_overrides?: unknown
   override_currency?: unknown
@@ -35,6 +39,10 @@ type AmendBody = {
  *
  * Body:
  * - `add_design_ids`        designs to add, one line each
+ * - `add_product_lines`     #2595 — shop products to add, same shape as on
+ *                           create: { variant_id, price, quantity?, fulfil,
+ *                           partner_id?, design_id? }; price in
+ *                           `override_currency` (default: the cart's)
  * - `price_overrides`       `{ design_id: price }` for added designs; without
  *                           one, the design's estimate is used (and a design
  *                           with no estimate is refused, never priced at 0)
@@ -63,6 +71,24 @@ export async function POST(
   const logger: any = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
   const { lineItemId } = req.params
   const body = (req.body ?? {}) as AmendBody
+
+  // #2595 — product lines are checked here with the same schema as create;
+  // `decideAmend` gets them already well-formed.
+  const parsedProducts = z
+    .array(ProductLineSchema)
+    .max(50)
+    .optional()
+    .safeParse(body.add_product_lines ?? undefined)
+  if (!parsedProducts.success) {
+    res.status(400).json({
+      reason: "bad_product_line",
+      message: parsedProducts.error.issues
+        .map((i) => `add_product_lines.${i.path.join(".")}: ${i.message}`)
+        .join("; "),
+    })
+    return
+  }
+  const addProductLines = parsedProducts.data ?? []
 
   try {
     const query = req.scope.resolve(ContainerRegistrationKeys.QUERY) as any
@@ -116,16 +142,20 @@ export async function POST(
     const currentLines = (cart?.items ?? []).map((i: any) => ({
       line_item_id: i.id,
       design_id: designByLine[i.id] ?? i.metadata?.design_id ?? null,
+      product_variant_id: isProductLine(i.metadata)
+        ? String(i.metadata?.product_variant_id ?? "") || null
+        : null,
     }))
 
     const schedule = cart ? await schedules.findByCartId(cart.id) : null
     const decision = decideAmend({
       cart,
-      hasLinkedOrder: await hasLinkedSaleOrder(query, anchorLinks[0].design_id),
+      hasLinkedOrder: await hasLinkedSaleOrderForDesignOrder(req.scope, query, lineItemId, anchorLinks[0].design_id),
       depositBlock: depositBlocksEdit(schedule),
       collectionHasPayments: Boolean(cart?.payment_collection?.payments?.length),
       currentLines,
       addDesignIds: body.add_design_ids,
+      addProductLines: addProductLines,
       removeLineItemIds: body.remove_line_item_ids,
       priceOverrides: body.price_overrides,
     })
@@ -160,6 +190,7 @@ export async function POST(
           cart_id: cart.id,
           currency_code: cart.currency_code,
           add_design_ids: decision.add_design_ids,
+          add_product_lines: decision.add_product_lines as any,
           remove_line_item_ids: decision.remove_line_item_ids,
           price_overrides: overrides,
           override_currency: overrideCurrency,
@@ -171,6 +202,12 @@ export async function POST(
       // to fix (pass a price), not a server fault.
       if (/Cannot price design|Design not found/i.test(e?.message ?? "")) {
         res.status(400).json({ reason: "cannot_price", message: e.message })
+        return
+      }
+      // A product line refused by the resolver (no design behind it, not
+      // found, not sold in the house channel) — the caller's to fix.
+      if (e instanceof MedusaError && e.type === MedusaError.Types.INVALID_DATA) {
+        res.status(400).json({ reason: "bad_product_line", message: e.message })
         return
       }
       throw e

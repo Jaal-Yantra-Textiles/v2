@@ -2,6 +2,7 @@ import {
   createStep,
   createWorkflow,
   StepResponse,
+  transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
@@ -13,7 +14,9 @@ import {
   DesignEstimate,
   estimateDesignCostsStep,
   linkDesignsToLineItemsStep,
+  resolveProductLinesStep,
 } from "./create-draft-order-from-designs"
+import { productCartLine, type ProductLineInput } from "./lib/product-lines"
 
 /**
  * Add designs to, and/or take lines off, an UNPAID design order's cart.
@@ -31,6 +34,8 @@ type AmendDesignOrderInput = {
   cart_id: string
   currency_code: string
   add_design_ids: string[]
+  /** #2595 — shop products to add (validated by the route). */
+  add_product_lines?: ProductLineInput[]
   remove_line_item_ids: string[]
   price_overrides?: Record<string, number>
   /** Currency of `price_overrides`. Defaults to the cart's own currency. */
@@ -48,23 +53,38 @@ const addDesignLinesStep = createStep(
     // `requires_shipping` stays false on the cart and `thumbnail` is snapshotted.
     const lineItems = await cartService.addLineItems(
       input.cart_id,
-      input.estimates.map((est) => ({
-        title: est.name,
-        thumbnail: est.thumbnail ?? null,
-        unit_price: est.unit_price,
-        is_custom_price: true,
-        requires_shipping: false,
-        quantity: 1,
-        metadata: {
-          design_id: est.design_id,
-          cost_confidence: est.confidence,
-          added_by_amend: true,
-          ...(est.original_price != null && {
-            original_currency: est.original_currency,
-            original_amount: est.original_price,
-          }),
-        },
-      }))
+      input.estimates.map((est) => {
+        if (est.product) {
+          const line = productCartLine({
+            design_id: est.design_id,
+            unit_price: est.unit_price,
+            thumbnail: est.thumbnail,
+            facts: est.product,
+            original:
+              est.original_price != null && est.original_currency
+                ? { amount: est.original_price, currency: est.original_currency }
+                : null,
+          })
+          return { ...line, metadata: { ...line.metadata, added_by_amend: true } }
+        }
+        return {
+          title: est.name,
+          thumbnail: est.thumbnail ?? null,
+          unit_price: est.unit_price,
+          is_custom_price: true,
+          requires_shipping: false,
+          quantity: 1,
+          metadata: {
+            design_id: est.design_id,
+            cost_confidence: est.confidence,
+            added_by_amend: true,
+            ...(est.original_price != null && {
+              original_currency: est.original_currency,
+              original_amount: est.original_price,
+            }),
+          },
+        }
+      })
     )
     return new StepResponse(
       { lineItems },
@@ -128,8 +148,19 @@ export const amendDesignOrderWorkflow = createWorkflow(
       override_currency: input.override_currency,
     })
 
+    const products = resolveProductLinesStep({
+      product_lines: input.add_product_lines,
+      override_currency: input.override_currency,
+      currency_code: input.currency_code,
+    })
+
+    const all = transform({ estimates, products }, ({ estimates, products }) => [
+      ...((estimates.estimates ?? []) as DesignEstimate[]),
+      ...((products.estimates ?? []) as DesignEstimate[]),
+    ])
+
     const converted = convertEstimateCurrencyStep({
-      estimates: estimates.estimates as unknown as DesignEstimate[],
+      estimates: all as unknown as DesignEstimate[],
       target_currency: input.currency_code,
     })
 

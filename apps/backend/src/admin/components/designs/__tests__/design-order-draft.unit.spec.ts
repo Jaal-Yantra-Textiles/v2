@@ -4,6 +4,8 @@ import {
   buyerCountry,
   designOrderCreateBody,
   suggestCurrencyForCountry,
+  productLinesBody,
+  productLinesTotal,
 } from "../design-order-draft"
 
 describe("resolveDesignOrderTarget", () => {
@@ -249,5 +251,41 @@ describe("suggestCurrencyForCountry", () => {
     expect(
       suggestCurrencyForCountry("de", [{ currency_code: "", countries: [{ iso_2: "de" }] }])
     ).toBeNull()
+  })
+})
+
+/** #2595 — shop products in the wizard. */
+describe("shop products in the design-order wizard", () => {
+  const lion = { variant_id: "v_lion", label: "Lion Shirt", price: "6000", quantity: 1, fulfil: "stock" as const }
+  const tws = { variant_id: "v_tws_m", label: "Tangaliya Weave Shirt (M)", price: "4500", quantity: 2, fulfil: "make" as const }
+
+  it("an order of shop products only is a valid target with no buyer", () => {
+    expect(resolveDesignOrderTarget([], 2)).toEqual({ ok: true, customer_id: null, design_ids: [] })
+    expect(resolveDesignOrderTarget([], 0).ok).toBe(false)
+  })
+
+  it("turns the boxes into product_lines, and refuses a blank or zero price by name", () => {
+    expect(productLinesBody([lion, tws])).toEqual({
+      ok: true,
+      product_lines: [
+        { variant_id: "v_lion", price: 6000, quantity: 1, fulfil: "stock" },
+        { variant_id: "v_tws_m", price: 4500, quantity: 2, fulfil: "make" },
+      ],
+    })
+    const blank = productLinesBody([{ ...lion, price: "" }])
+    expect(blank).toMatchObject({ ok: false })
+    expect((blank as any).error.description).toContain("Lion Shirt")
+    expect(productLinesBody([{ ...lion, price: "0" }]).ok).toBe(false)
+  })
+
+  it("totals price × quantity, and the create body carries the lines only when there are some", () => {
+    expect(productLinesTotal([{ price: 6000, quantity: 1 }, { price: 4500, quantity: 2 }])).toBe(15000)
+    expect(designOrderCreateBody({ design_ids: ["d1"] })).not.toHaveProperty("product_lines", expect.anything())
+    expect(
+      designOrderCreateBody({
+        design_ids: [],
+        product_lines: [{ variant_id: "v_lion", price: 6000, quantity: 1, fulfil: "stock" }],
+      }).product_lines
+    ).toHaveLength(1)
   })
 })
