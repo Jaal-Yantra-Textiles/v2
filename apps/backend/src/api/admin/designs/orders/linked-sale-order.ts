@@ -1,4 +1,8 @@
+import { Modules } from "@medusajs/framework/utils"
+
 import designOrderLink from "../../../../links/design-order-link"
+import designLineItemLink from "../../../../links/design-line-item-link"
+import { isProductLine } from "../../../../workflows/designs/lib/product-lines"
 
 /**
  * Does this design have a linked order that is a SALE — the thing that makes a
@@ -48,6 +52,75 @@ export async function hasLinkedSaleOrder(query: any, designId: string): Promise<
     const workOrderIds = await workOrderIdSet(query, orderIds)
     return orderIds.some((id) => !workOrderIds.has(id))
   } catch {
+    return true
+  }
+}
+
+/**
+ * #2595 — PURE: which design answers "is this design order already a sale?".
+ *
+ * The routes asked it of the ANCHOR line's design. A product line's design is
+ * the design behind a shop product, and it may have sold to someone else
+ * before (the Lion shirt's design was on Kunal's completed order #123), which
+ * would make every guard read a brand-new order as converted. So a product
+ * line never answers: the anchor's design if it is a design line, else the
+ * order's first design line, else nobody (the cart's own stamps,
+ * `completed_at` / `converted_order_id`, still decide).
+ */
+export function saleOrderCheckDesignId(
+  anchor: { line_item_id: string; design_id: string | null; metadata?: unknown },
+  lines: Array<{ line_item_id: string; design_id: string | null; metadata?: unknown }>
+): string | null {
+  if (!isProductLine(anchor.metadata) && anchor.design_id) return anchor.design_id
+  const designLine = lines.find((l) => !isProductLine(l.metadata) && l.design_id)
+  return designLine?.design_id ?? null
+}
+
+/**
+ * `hasLinkedSaleOrder` for a design order named by any of its lines, with
+ * product lines left out of the question (see `saleOrderCheckDesignId`).
+ */
+export async function hasLinkedSaleOrderForDesignOrder(
+  scope: any,
+  query: any,
+  anchorLineItemId: string,
+  anchorDesignId: string
+): Promise<boolean> {
+  try {
+    const cartService: any = scope.resolve(Modules.CART)
+    const [anchor] = await cartService.listLineItems(
+      { id: anchorLineItemId },
+      { select: ["id", "cart_id", "metadata"] }
+    )
+    if (!anchor || !isProductLine(anchor.metadata)) {
+      return await hasLinkedSaleOrder(query, anchorDesignId)
+    }
+    const items: any[] = await cartService.listLineItems(
+      { cart_id: anchor.cart_id },
+      { select: ["id", "metadata"] }
+    )
+    const ids = items.map((i) => i.id)
+    const { data: links = [] } = ids.length
+      ? await query.graph({
+          entity: designLineItemLink.entryPoint,
+          filters: { line_item_id: ids },
+          fields: ["design_id", "line_item_id"],
+        })
+      : { data: [] }
+    const designByLine: Record<string, string> = {}
+    for (const l of links as any[]) designByLine[l.line_item_id] = l.design_id
+    const lines = items.map((i) => ({
+      line_item_id: i.id,
+      design_id: designByLine[i.id] ?? i.metadata?.design_id ?? null,
+      metadata: i.metadata,
+    }))
+    const designId = saleOrderCheckDesignId(
+      { line_item_id: anchor.id, design_id: anchorDesignId, metadata: anchor.metadata },
+      lines
+    )
+    return designId ? await hasLinkedSaleOrder(query, designId) : false
+  } catch {
+    // Same stance as hasLinkedSaleOrder: unsure reads as "a sale may exist".
     return true
   }
 }

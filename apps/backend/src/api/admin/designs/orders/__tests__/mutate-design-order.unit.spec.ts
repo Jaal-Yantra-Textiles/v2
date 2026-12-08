@@ -8,6 +8,7 @@ import {
   isCancelled,
   isConverted,
 } from "../mutate-design-order"
+import { saleOrderCheckDesignId } from "../linked-sale-order"
 
 const openCart = { id: "cart_1", customer_id: null, email: null }
 const buyer = { id: "cus_1", email: "buyer@example.com" }
@@ -610,6 +611,7 @@ describe("decideAmend — change what an unpaid design order holds", () => {
     expect(d).toEqual({
       ok: true,
       add_design_ids: ["d_trouser", "d_wool_shirt"],
+      add_product_lines: [],
       remove_line_item_ids: [],
       line_count_after: 4,
     })
@@ -687,5 +689,78 @@ describe("decideAmend — change what an unpaid design order holds", () => {
     expect(
       decideAmend({ ...add, cart: openCart, collectionHasPayments: true })
     ).toMatchObject({ reason: "collection_has_payments" })
+  })
+})
+
+/**
+ * #2595 — shop products on an amend. A product line holds one piece, not its
+ * design; the same variant twice is a quantity.
+ */
+describe("decideAmend — product lines (#2595)", () => {
+  const lines = [
+    { line_item_id: "cali_lion", design_id: "d_chupa", product_variant_id: "variant_lion" },
+    { line_item_id: "cali_trouser", design_id: "d_trouser", product_variant_id: null },
+  ]
+  const tws = { variant_id: "variant_tws_m", price: 4500, fulfil: "make" }
+
+  it("adds a product line on its own (it counts as a change and as a line)", () => {
+    const d = decideAmend({ cart: openCart, currentLines: lines, addProductLines: [tws] })
+    expect(d).toMatchObject({ ok: true, add_design_ids: [], add_product_lines: [tws], line_count_after: 3 })
+  })
+
+  it("lets a NEW piece of a design sit beside a product line of that design", () => {
+    expect(
+      decideAmend({ cart: openCart, currentLines: lines, addDesignIds: ["d_chupa"] }).ok
+    ).toBe(true)
+    // ...while a design LINE still can't be added twice.
+    expect(
+      decideAmend({ cart: openCart, currentLines: lines, addDesignIds: ["d_trouser"] })
+    ).toMatchObject({ ok: false, reason: "already_in_order" })
+  })
+
+  it("refuses the same variant twice, on the order or in the call", () => {
+    expect(
+      decideAmend({
+        cart: openCart,
+        currentLines: lines,
+        addProductLines: [{ variant_id: "variant_lion", price: 6000, fulfil: "stock" }],
+      })
+    ).toMatchObject({ ok: false, reason: "product_already_in_order" })
+    expect(
+      decideAmend({ cart: openCart, currentLines: lines, addProductLines: [tws, tws] })
+    ).toMatchObject({ ok: false, reason: "product_already_in_order" })
+    // Removing the old line in the same call frees the variant.
+    expect(
+      decideAmend({
+        cart: openCart,
+        currentLines: lines,
+        removeLineItemIds: ["cali_lion"],
+        addProductLines: [{ variant_id: "variant_lion", price: 6500, fulfil: "stock" }],
+      }).ok
+    ).toBe(true)
+  })
+})
+
+describe("saleOrderCheckDesignId — which design says 'already a sale' (#2595)", () => {
+  const product = { line_kind: "product", fulfil: "stock" }
+  it("a design-line anchor answers for itself", () => {
+    expect(
+      saleOrderCheckDesignId({ line_item_id: "a", design_id: "d_trouser", metadata: {} }, [])
+    ).toBe("d_trouser")
+  })
+  it("a product-line anchor never answers; the order's design line does", () => {
+    expect(
+      saleOrderCheckDesignId({ line_item_id: "a", design_id: "d_chupa", metadata: product }, [
+        { line_item_id: "a", design_id: "d_chupa", metadata: product },
+        { line_item_id: "b", design_id: "d_trouser", metadata: {} },
+      ])
+    ).toBe("d_trouser")
+  })
+  it("an order of products only has nobody to ask (the cart's own stamps decide)", () => {
+    expect(
+      saleOrderCheckDesignId({ line_item_id: "a", design_id: "d_chupa", metadata: product }, [
+        { line_item_id: "a", design_id: "d_chupa", metadata: product },
+      ])
+    ).toBeNull()
   })
 })

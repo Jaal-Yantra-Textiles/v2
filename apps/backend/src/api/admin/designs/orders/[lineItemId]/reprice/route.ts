@@ -11,7 +11,7 @@ import {
 } from "../../../../../../lib/payments/resync-manual-deposit"
 import { PAYMENT_SCHEDULE_MODULE } from "../../../../../../modules/payment_schedule"
 import { refreshDesignCartTax } from "../../../../../../workflows/designs/lib/refresh-design-cart-tax"
-import { hasLinkedSaleOrder } from "../../linked-sale-order"
+import { hasLinkedSaleOrderForDesignOrder } from "../../linked-sale-order"
 import { decideReprice } from "../../mutate-design-order"
 
 /**
@@ -73,7 +73,7 @@ export async function POST(
      * the detail page uses to decide it is past the cart stage.
      */
     // Sale orders only — a partner's work order on this design is not a purchase.
-    const linkedSaleOrder = await hasLinkedSaleOrder(query, linkRows[0].design_id)
+    const linkedSaleOrder = await hasLinkedSaleOrderForDesignOrder(req.scope, query, lineItemId, linkRows[0].design_id)
 
     const decision = decideReprice({
       cart,

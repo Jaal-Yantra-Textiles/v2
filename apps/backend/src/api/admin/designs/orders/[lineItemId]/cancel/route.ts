@@ -9,7 +9,7 @@ import {
   DESIGN_ORDER_CANCELLED_TEMPLATE,
   notifyBuyerOfWithdrawal,
 } from "../../../../../../lib/notify-buyer-of-withdrawal"
-import { hasLinkedSaleOrder } from "../../linked-sale-order"
+import { hasLinkedSaleOrderForDesignOrder } from "../../linked-sale-order"
 import { decideCancel } from "../../mutate-design-order"
 
 /**
@@ -70,7 +70,7 @@ export async function POST(
      * does not fire. Same read the reprice route and the detail page use.
      */
     // Sale orders only — a partner's work order on this design is not a purchase.
-    const linkedSaleOrder = await hasLinkedSaleOrder(query, linkRows[0].design_id)
+    const linkedSaleOrder = await hasLinkedSaleOrderForDesignOrder(req.scope, query, lineItemId, linkRows[0].design_id)
 
     const decision = decideCancel({
       cart,

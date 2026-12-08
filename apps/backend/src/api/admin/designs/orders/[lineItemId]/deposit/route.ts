@@ -12,7 +12,7 @@ import {
 } from "../../../../../../lib/payments/payu-cart-link"
 import { deliverDesignOrderEmail } from "../../../../../../workflows/designs/deliver-design-order-email"
 import { applyDesignOrderDeposit } from "../../apply-deposit"
-import { hasLinkedSaleOrder } from "../../linked-sale-order"
+import { hasLinkedSaleOrderForDesignOrder } from "../../linked-sale-order"
 
 /**
  * POST /admin/designs/orders/:lineItemId/deposit
@@ -76,7 +76,7 @@ export async function POST(
     const applied = await applyDesignOrderDeposit(req.scope, {
       lineItemId,
       designId: linkRows[0].design_id,
-      hasLinkedOrder: await hasLinkedSaleOrder(query, linkRows[0].design_id),
+      hasLinkedOrder: await hasLinkedSaleOrderForDesignOrder(req.scope, query, lineItemId, linkRows[0].design_id),
       depositPct: body.deposit_pct,
       depositAmount: body.deposit_amount,
       balanceTrigger: body.balance_trigger,

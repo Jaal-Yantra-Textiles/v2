@@ -39,8 +39,12 @@ import {
   designOrderCreateBody,
   designOrderRoutes,
   resolveDesignOrderTarget,
+  productLinesBody,
+  productLinesTotal,
   type DesignForOrder,
+  type WizardProductLine,
 } from "./design-order-draft"
+import { ProductLinesPicker } from "./product-lines-picker"
 
 /**
  * Start a design order — as a stepped RouteFocusModal.
@@ -176,7 +180,12 @@ export const StartDesignOrderWizard = () => {
   const [target, setTarget] = useState<{
     customer_id: string | null
     design_ids: string[]
+    /** #2595 — shop products, checked and frozen with the estimate. */
+    product_lines: Array<{ variant_id: string; price: number; quantity: number; fulfil: "stock" | "make" }>
+    product_labels: Record<string, string>
   } | null>(null)
+  /** #2595 — shop products being put on the order (step 1). */
+  const [productLines, setProductLines] = useState<WizardProductLine[]>([])
 
   const { designs, count, isLoading } = useDesigns(
     {
@@ -509,8 +518,10 @@ export const StartDesignOrderWizard = () => {
   }, [lines])
 
   const grandTotal = useMemo(
-    () => lines.reduce((sum, l) => sum + (Number(l.price) || 0), 0),
-    [lines]
+    () =>
+      lines.reduce((sum, l) => sum + (Number(l.price) || 0), 0) +
+      productLinesTotal(target?.product_lines ?? []),
+    [lines, target]
   )
 
   /**
@@ -520,18 +531,28 @@ export const StartDesignOrderWizard = () => {
    * currency picker's own comment warns about.
    */
   const goToBuyer = () => {
-    const resolved = resolveDesignOrderTarget(picked)
+    const resolved = resolveDesignOrderTarget(picked, productLines.length)
     if (!resolved.ok) {
       toast.error(resolved.error.title, { description: resolved.error.description })
+      return
+    }
+    const products = productLinesBody(productLines)
+    if (!products.ok) {
+      toast.error(products.error.title, { description: products.error.description })
       return
     }
     setStep(Step.BUYER)
   }
 
   const goToReview = async () => {
-    const resolved = resolveDesignOrderTarget(picked)
+    const resolved = resolveDesignOrderTarget(picked, productLines.length)
     if (!resolved.ok) {
       toast.error(resolved.error.title, { description: resolved.error.description })
+      return
+    }
+    const products = productLinesBody(productLines)
+    if (!products.ok) {
+      toast.error(products.error.title, { description: products.error.description })
       return
     }
     // A buyer the operator picked stands in where the designs named nobody.
@@ -542,9 +563,20 @@ export const StartDesignOrderWizard = () => {
       const routes = designOrderRoutes(buyerId)
       const data = await sdk.client.fetch<PreviewResponse>(routes.preview, {
         method: "POST",
-        body: { design_ids: resolved.design_ids, currency_code: chosenCurrency },
+        body: {
+          design_ids: resolved.design_ids,
+          ...(products.product_lines.length
+            ? { product_lines: products.product_lines, override_currency: chosenCurrency }
+            : {}),
+          currency_code: chosenCurrency,
+        },
       })
-      setTarget({ customer_id: buyerId, design_ids: resolved.design_ids })
+      setTarget({
+        customer_id: buyerId,
+        design_ids: resolved.design_ids,
+        product_lines: products.product_lines,
+        product_labels: Object.fromEntries(productLines.map((l) => [l.variant_id, l.label])),
+      })
       setPreview(data)
       setStep(Step.REVIEW)
     } catch (err: any) {
@@ -566,6 +598,7 @@ export const StartDesignOrderWizard = () => {
         method: "POST",
         body: designOrderCreateBody({
           design_ids: target.design_ids,
+          product_lines: target.product_lines,
           price_overrides: overrides,
           // The CART's currency — the region it is created in follows from it.
           currency_code: currency,
@@ -597,7 +630,7 @@ export const StartDesignOrderWizard = () => {
   const designsStatus: ProgressStatus =
     step === Step.BUYER || step === Step.REVIEW
       ? "completed"
-      : picked.length
+      : picked.length || productLines.length
         ? "in-progress"
         : "not-started"
   const buyerStatus: ProgressStatus =
@@ -731,6 +764,9 @@ export const StartDesignOrderWizard = () => {
             <DataTable.Table />
             <DataTable.Pagination />
           </DataTable>
+          <div className="mt-4">
+            <ProductLinesPicker lines={productLines} onChange={setProductLines} />
+          </div>
           </div>
         </ProgressTabs.Content>
 
@@ -903,13 +939,38 @@ export const StartDesignOrderWizard = () => {
             screen. Letting it shrink instead squeezes the editable Price cell
             until the figure is unreadable — the one cell that must not be.
           */}
-          <div className="min-w-0 overflow-x-auto">
-            <DataGrid data={lines} columns={sizedGridColumns} state={form} />
-          </div>
-          <Text size="xsmall" leading="compact" className="max-w-prose text-ui-fg-muted">
-            Prices are editable — Enter moves between cells. Anything you change
-            is sent as a price override; untouched rows keep the estimate.
-          </Text>
+          {lines.length > 0 && (
+            <>
+              <div className="min-w-0 overflow-x-auto">
+                <DataGrid data={lines} columns={sizedGridColumns} state={form} />
+              </div>
+              <Text size="xsmall" leading="compact" className="max-w-prose text-ui-fg-muted">
+                Prices are editable — Enter moves between cells. Anything you change
+                is sent as a price override; untouched rows keep the estimate.
+              </Text>
+            </>
+          )}
+
+          {/* #2595 — shop products, priced on step 1. */}
+          {(target?.product_lines.length ?? 0) > 0 && (
+            <div className="flex flex-col divide-y divide-ui-border-base rounded-md border border-ui-border-base">
+              {target!.product_lines.map((l) => (
+                <div key={l.variant_id} className="flex items-center justify-between gap-x-3 px-4 py-2">
+                  <div className="flex min-w-0 flex-col">
+                    <Text size="small" weight="plus" className="truncate">
+                      {target!.product_labels[l.variant_id] ?? l.variant_id}
+                    </Text>
+                    <Text size="xsmall" leading="compact" className="text-ui-fg-subtle">
+                      Shop product · {l.fulfil === "stock" ? "from stock" : "made to order"} · qty {l.quantity}
+                    </Text>
+                  </div>
+                  <Text size="small" className="tabular-nums">
+                    {money(l.price * l.quantity, currency)}
+                  </Text>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="flex flex-col gap-y-2 rounded-md border border-ui-border-base bg-ui-bg-subtle px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-y-0">
             <div className="flex min-w-0 flex-col">
@@ -949,7 +1010,7 @@ export const StartDesignOrderWizard = () => {
             </Button>
           </RouteFocusModal.Close>
           {step === Step.DESIGNS && (
-            <Button size="small" onClick={goToBuyer} disabled={!picked.length}>
+            <Button size="small" onClick={goToBuyer} disabled={!picked.length && !productLines.length}>
               Continue
             </Button>
           )}

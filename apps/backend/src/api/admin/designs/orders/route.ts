@@ -10,6 +10,7 @@ import designLineItemLink from "../../../../links/design-line-item-link";
 import designCustomerLink from "../../../../links/design-customer-link";
 import designOrderLink from "../../../../links/design-order-link";
 import { workOrderIdSet } from "./linked-sale-order";
+import { isProductLine } from "../../../../workflows/designs/lib/product-lines";
 
 /**
  * GET /admin/designs/orders
@@ -101,7 +102,7 @@ export async function GET(
     const cartService = req.scope.resolve(Modules.CART) as any;
     const cartLineItems = await cartService.listLineItems(
       { id: lineItemIds },
-      { select: ["id", "cart_id", "unit_price", "created_at", "metadata"] }
+      { select: ["id", "cart_id", "unit_price", "quantity", "title", "created_at", "metadata"] }
     );
 
     const lineItemById: Record<string, any> = {};
@@ -162,7 +163,11 @@ export async function GET(
     for (const linkRow of linkRows as any[]) {
       const design = designById[linkRow.design_id];
       const lineItem = lineItemById[linkRow.line_item_id];
-      const baseOrder = orderByDesignId[linkRow.design_id] || null;
+      // #2595 — a product line's design is the design behind a shop product.
+      // Its orders and buyer may be someone else's sale (the Lion shirt's
+      // design is on Kunal's #123), so they never speak for this cart.
+      const productLine = isProductLine(lineItem?.metadata);
+      const baseOrder = productLine ? null : orderByDesignId[linkRow.design_id] || null;
       // Surface the design's work-status (from any linked order) on the row's
       // displayed order, so the list can render a Work-status column.
       const order = baseOrder
@@ -170,7 +175,7 @@ export async function GET(
         : null;
       const cartId = lineItem?.cart_id ?? "unknown";
 
-      const customer = customerByDesignId[linkRow.design_id]
+      const customer = (productLine ? null : customerByDesignId[linkRow.design_id])
         || (lineItem?.cart_id ? customerByCartId[lineItem.cart_id] : null)
         || null;
 
@@ -203,11 +208,16 @@ export async function GET(
           : { id: linkRow.design_id, name: "Unknown", status: "" },
         line_item_id: linkRow.line_item_id,
         price: lineItem?.unit_price ?? 0,
+        // #2595 — what the buyer sees ("Tangaliya Weave Shirt (M)"), and
+        // whether the line sells the design or a shop product.
+        title: lineItem?.title ?? null,
+        quantity: lineItem?.quantity ?? 1,
+        kind: productLine ? "product" : "design",
         metadata: lineItem?.metadata ?? null,
         added_at: lineItem?.created_at ?? null,
       });
 
-      group.total_price += lineItem?.unit_price ?? 0;
+      group.total_price += Number(lineItem?.unit_price ?? 0) * Number(lineItem?.quantity ?? 1);
 
       // Use the first available order or customer across items in the group
       if (!group.order && order) group.order = order;

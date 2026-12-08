@@ -604,6 +604,7 @@ export type AmendRefusal =
   | "collection_has_payments"
   | "nothing_to_change"
   | "already_in_order"
+  | "product_already_in_order"
   | "not_in_order"
   | "would_empty"
   | "bad_price"
@@ -613,6 +614,8 @@ export type AmendDecision =
       ok: true
       /** Designs to add as new lines, de-duplicated, in the order given. */
       add_design_ids: string[]
+      /** #2595 — shop products to add, one line each. */
+      add_product_lines: Array<{ variant_id: string } & Record<string, unknown>>
       /** Cart line items to remove. */
       remove_line_item_ids: string[]
       /** How many lines the order will hold afterwards. */
@@ -656,9 +659,18 @@ export function decideAmend(input: {
    */
   depositBlock?: string | null
   collectionHasPayments?: boolean
-  /** The order's current lines: cart line item id → design id. */
-  currentLines: Array<{ line_item_id: string; design_id: string | null }>
+  /**
+   * The order's current lines: cart line item id → design id, and for a
+   * product line (#2595) the variant it sells.
+   */
+  currentLines: Array<{
+    line_item_id: string
+    design_id: string | null
+    product_variant_id?: string | null
+  }>
   addDesignIds?: unknown
+  /** #2595 — already validated against `ProductLineSchema` by the route. */
+  addProductLines?: Array<{ variant_id: string } & Record<string, unknown>>
   removeLineItemIds?: unknown
   priceOverrides?: unknown
 }): AmendDecision {
@@ -702,12 +714,14 @@ export function decideAmend(input: {
       : []
   const add = [...new Set(strings(input.addDesignIds))]
   const remove = [...new Set(strings(input.removeLineItemIds))]
+  const addProducts = input.addProductLines ?? []
 
-  if (!add.length && !remove.length) {
+  if (!add.length && !remove.length && !addProducts.length) {
     return {
       ok: false,
       reason: "nothing_to_change",
-      message: "Give add_design_ids and/or remove_line_item_ids — there is nothing to change.",
+      message:
+        "Give add_design_ids, add_product_lines and/or remove_line_item_ids — there is nothing to change.",
     }
   }
 
@@ -723,7 +737,14 @@ export function decideAmend(input: {
 
   // A design on a line being removed in the same call may be re-added.
   const staying = input.currentLines.filter((l) => !remove.includes(l.line_item_id))
-  const present = new Set(staying.map((l) => l.design_id).filter(Boolean) as string[])
+  // #2595 — a product line holds a piece, not its design: adding the design
+  // as a new piece beside it is not a duplicate.
+  const present = new Set(
+    staying
+      .filter((l) => !l.product_variant_id)
+      .map((l) => l.design_id)
+      .filter(Boolean) as string[]
+  )
   const dup = add.filter((id) => present.has(id))
   if (dup.length) {
     return {
@@ -735,7 +756,27 @@ export function decideAmend(input: {
     }
   }
 
-  const after = staying.length + add.length
+  // The same shop variant twice is a quantity, not a second line.
+  const variantsOnOrder = new Set(
+    staying.map((l) => l.product_variant_id).filter(Boolean) as string[]
+  )
+  const seen = new Set<string>()
+  const dupVariants: string[] = []
+  for (const p of addProducts) {
+    if (variantsOnOrder.has(p.variant_id) || seen.has(p.variant_id)) dupVariants.push(p.variant_id)
+    seen.add(p.variant_id)
+  }
+  if (dupVariants.length) {
+    return {
+      ok: false,
+      reason: "product_already_in_order",
+      message:
+        `These products are already on this order (or listed twice): ${[...new Set(dupVariants)].join(", ")}. ` +
+        "Give one line with a quantity, or remove the old line in the same call.",
+    }
+  }
+
+  const after = staying.length + add.length + addProducts.length
   if (after === 0) {
     return {
       ok: false,
@@ -764,5 +805,11 @@ export function decideAmend(input: {
     }
   }
 
-  return { ok: true, add_design_ids: add, remove_line_item_ids: remove, line_count_after: after }
+  return {
+    ok: true,
+    add_design_ids: add,
+    add_product_lines: addProducts,
+    remove_line_item_ids: remove,
+    line_count_after: after,
+  }
 }
