@@ -16,6 +16,7 @@ import { _DataTable } from "../../../components/table/data-table/data-table"
 import {
   usePartnerPaymentSubmissions,
   type PaymentSubmission,
+  displayPaymentStatus,
 } from "../../../hooks/api/partner-payment-submissions"
 import { useDataTable } from "../../../hooks/use-data-table"
 import { useQueryParams } from "../../../hooks/use-query-params"
@@ -80,11 +81,11 @@ export const PaymentSubmissionList = () => {
       }),
       columnHelper.accessor("status", {
         header: t("partner.paymentSubmissions.columns.status"),
-        cell: (ctx) => (
-          <Badge color={statusColor(ctx.getValue())}>
-            {ctx.getValue().replace("_", " ")}
-          </Badge>
-        ),
+        cell: (ctx) => {
+          // Paid outside the system and linked: show Paid, not Pending.
+          const shown = displayPaymentStatus(ctx.row.original)
+          return <Badge color={statusColor(shown)}>{shown.replace("_", " ")}</Badge>
+        },
       }),
       columnHelper.accessor("total_amount", {
         header: t("partner.paymentSubmissions.columns.amount"),
@@ -134,7 +135,7 @@ export const PaymentSubmissionList = () => {
     columns: columns as any,
     count,
     pageSize: PAGE_SIZE,
-    getRowId: (row, i) => row.id,
+    getRowId: (row) => row.id,
   })
 
   if (isError) {

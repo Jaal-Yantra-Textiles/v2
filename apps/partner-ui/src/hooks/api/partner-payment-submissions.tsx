@@ -44,6 +44,13 @@ export type PaymentSubmission = {
   /** Set when the request is settled — a Paid request IS the payout (#1636). */
   paid_at?: string | null
   rejection_reason: string | null
+  /**
+   * What payments and credits have covered, from the ledger. A payout paid
+   * outside the system is LINKED, never settled, so it stays Pending/Draft
+   * while `paid_in_full` is true. Absent when the ledger could not be read.
+   */
+  paid_amount?: number
+  paid_in_full?: boolean
   notes: string | null
   documents: Array<{ id?: string; url: string; filename?: string; mimeType?: string }> | null
   metadata: any
@@ -271,3 +278,12 @@ export const useSubmitPartnerPaymentSubmission = (
     ...options,
   })
 }
+
+/**
+ * The status to SHOW the partner. A payout whose money already reached them
+ * (linked bank payment, never settled on purpose) reads "Paid", not "Pending".
+ */
+export const displayPaymentStatus = (
+  submission: Pick<PaymentSubmission, "status" | "paid_in_full">
+): PaymentSubmission["status"] =>
+  submission.paid_in_full && submission.status !== "Rejected" ? "Paid" : submission.status

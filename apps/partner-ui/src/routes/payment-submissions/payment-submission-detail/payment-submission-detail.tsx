@@ -15,6 +15,7 @@ import { SingleColumnPageSkeleton } from "../../../components/common/skeleton"
 import {
   usePartnerPaymentSubmission,
   useSubmitPartnerPaymentSubmission,
+  displayPaymentStatus,
 } from "../../../hooks/api/partner-payment-submissions"
 import {
   describeLine,
@@ -111,8 +112,8 @@ export const PaymentSubmissionDetail = () => {
               <Heading>
                 Submission {submission.id.slice(0, 8)}...
               </Heading>
-              <Badge color={statusColor(submission.status)}>
-                {submission.status.replace("_", " ")}
+              <Badge color={statusColor(displayPaymentStatus(submission))}>
+                {displayPaymentStatus(submission).replace("_", " ")}
               </Badge>
             </div>
             {/**
@@ -125,7 +126,7 @@ export const PaymentSubmissionDetail = () => {
               * for. Submitting the draft in place keeps that evidence, which is
               * what lets the same work be refused a second time.
               */}
-            {submission.status === "Draft" && (
+            {submission.status === "Draft" && !submission.paid_in_full && (
               <Button
                 size="small"
                 isLoading={submitDraft.isPending}

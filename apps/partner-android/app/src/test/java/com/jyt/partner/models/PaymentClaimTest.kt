@@ -98,4 +98,30 @@ class PaymentClaimTest {
         assertFalse(s.claimsRun("run_1"))
         assertEquals(3400.0, s.totalAmount, 0.0)
     }
+
+    @Test
+    fun `a request paid outside the app and linked reads Paid, not Pending or Draft`() {
+        // Shramdaan, 2026-12-08: Pending payouts whose money already arrived.
+        val pending = json.decodeFromString<PaymentSubmission>(
+            """{"id":"ps_1","status":"Pending","total_amount":72760,"paid_in_full":true,"paid_amount":72760}"""
+        )
+        assertTrue(pending.isPaid)
+        assertEquals("Paid", pending.displayStatus)
+
+        val draft = json.decodeFromString<PaymentSubmission>(
+            """{"id":"ps_2","status":"Draft","total_amount":100,"paid_in_full":true}"""
+        )
+        assertFalse(draft.isDraft) // no Submit on money already paid
+        assertTrue(draft.isPaid)
+
+        val older = json.decodeFromString<PaymentSubmission>("""{"id":"ps_3","status":"Pending"}""")
+        assertFalse(older.isPaid)
+        assertEquals("Pending", older.displayStatus)
+
+        val rejected = json.decodeFromString<PaymentSubmission>(
+            """{"id":"ps_4","status":"Rejected","paid_in_full":true}"""
+        )
+        assertFalse(rejected.isPaid)
+        assertEquals("Rejected", rejected.displayStatus)
+    }
 }

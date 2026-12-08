@@ -246,7 +246,7 @@ private struct SubmissionRow: View {
           .lineLimit(1)
       }
       Spacer(minLength: 8)
-      if let status = submission.status {
+      if let status = submission.displayStatus {
         PaymentStatusBadge(status: status)
       }
     }
@@ -375,7 +375,7 @@ struct PaymentSubmissionView: View {
           Text(PaymentFormat.currency(submission.total_amount, submission.currency))
             .font(.title2.weight(.bold))
           Spacer()
-          if let status = submission.status {
+          if let status = submission.displayStatus {
             PaymentStatusBadge(status: status)
           }
         }
