@@ -25,6 +25,16 @@ export const CreatePartnerWarehouseReq = z.object({
   address: WarehouseAddressSchema,
   metadata: z.record(z.string(), z.any()).nullish(),
   currency_code: z.string().min(3).max(3).optional(),
+  /**
+   * #2818 — an extra address goods are only collected from. Allowed beside an
+   * existing warehouse; never where finished goods are banked.
+   */
+  pickup_only: z.boolean().optional(),
+})
+
+/** #2818 — link a location that ALREADY exists to a partner as pickup-only. */
+export const LinkPartnerPickupLocationReq = z.object({
+  location_id: z.string().min(1),
 })
 
 export type CreatePartnerWarehouseReqType = z.infer<
