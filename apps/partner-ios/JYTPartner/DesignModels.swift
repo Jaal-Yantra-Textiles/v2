@@ -279,6 +279,41 @@ struct ProductionRun: Codable, Identifiable, Hashable {
   /// allotment was made and the whole BOM applies. See `RunMaterials`.
   var materials: [RunMaterialAllocation]?
   var materials_constrained: Bool?
+  /// #2767 — set on a PRODUCER's run of an accepted maker estimate (run
+  /// detail only). The maker does the work; this run follows theirs, and the
+  /// server refuses Start / Finish / Complete on it.
+  var estimate_job: ProducerEstimateJob?
+}
+
+/// What the producer sees in place of the run actions. Every field optional:
+/// an odd shape must not stop the run from decoding.
+struct ProducerEstimateJob: Codable, Hashable {
+  struct Maker: Codable, Hashable { var name: String? }
+  struct MakerRun: Codable, Hashable {
+    var status: String?
+    var started_at: String?
+    var finished_at: String?
+  }
+  var maker: Maker?
+  var maker_run: MakerRun?
+
+  /// Plain words for where the maker is.
+  var followText: String {
+    let who = (maker?.name?.isEmpty == false ? maker?.name : nil) ?? "The maker"
+    let where_: String
+    if maker_run?.status == "completed" {
+      where_ = "has completed it"
+    } else if maker_run?.finished_at != nil {
+      where_ = "has finished it; it is being checked"
+    } else if maker_run?.started_at != nil {
+      where_ = "is making it now"
+    } else if maker_run?.status == "in_progress" {
+      where_ = "has accepted it and will start soon"
+    } else {
+      where_ = "has not accepted it yet"
+    }
+    return "\(who) is making this job and \(where_). It moves on its own as the maker works; nothing to start or finish here."
+  }
 }
 
 /// One allotted material. Every field optional on purpose: a single odd row

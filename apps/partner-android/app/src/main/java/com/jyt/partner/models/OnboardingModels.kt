@@ -10,13 +10,23 @@ import kotlinx.serialization.json.booleanOrNull
 // #2717 — sign-up and first-run onboarding, the partner-ui register /
 // onboarding / create-store flows on the phone.
 
+/** The seller and maker terms a new account accepts. Bump [SELLER_TERMS_VERSION]
+ *  with the backend's `SELLER_TERMS_VERSION` and the web portal's. */
+const val SELLER_TERMS_URL = "https://www.jaalyantra.com/seller-terms"
+const val SELLER_TERMS_VERSION = "2026-12-07"
+
 /** POST /partners — the partner record a new account creates. The backend
- *  derives a unique handle from [name] when none is sent. */
+ *  derives a unique handle from [name] when none is sent, and stamps when and
+ *  from where the [terms] were accepted. */
 @Serializable
 data class CreatePartnerBody(
     val name: String,
     val admin: Admin,
+    val terms: Terms? = null,
 ) {
+    @Serializable
+    data class Terms(val version: String, val accepted: Boolean = true)
+
     @Serializable
     data class Admin(
         val email: String,

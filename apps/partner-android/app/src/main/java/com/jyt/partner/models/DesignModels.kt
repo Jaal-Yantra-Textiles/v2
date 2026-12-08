@@ -232,7 +232,42 @@ data class ProductionRun(
      *  allotment was made and the whole BOM applies. See [RunMaterials]. */
     val materials: List<RunMaterialAllocation>? = null,
     @SerialName("materials_constrained") val materialsConstrained: Boolean? = null,
+    /** #2767 — set on a PRODUCER's run of an accepted maker estimate (run
+     *  detail only). The maker does the work; this run follows theirs, and the
+     *  server refuses Start / Finish / Complete on it. */
+    @SerialName("estimate_job") val estimateJob: ProducerEstimateJob? = null,
 )
+
+/** What the producer sees in place of the run actions. Every field optional:
+ *  an odd shape must not stop the run from decoding. */
+@Serializable
+data class ProducerEstimateJob(
+    val maker: Maker? = null,
+    @SerialName("maker_run") val makerRun: MakerRun? = null,
+) {
+    @Serializable
+    data class Maker(val name: String? = null)
+
+    @Serializable
+    data class MakerRun(
+        val status: String? = null,
+        @SerialName("started_at") val startedAt: String? = null,
+        @SerialName("finished_at") val finishedAt: String? = null,
+    )
+
+    /** Plain words for where the maker is. */
+    fun followText(): String {
+        val who = maker?.name?.takeIf { it.isNotBlank() } ?: "The maker"
+        val where = when {
+            makerRun?.status == "completed" -> "has completed it"
+            makerRun?.finishedAt != null -> "has finished it; it is being checked"
+            makerRun?.startedAt != null -> "is making it now"
+            makerRun?.status == "in_progress" -> "has accepted it and will start soon"
+            else -> "has not accepted it yet"
+        }
+        return "$who is making this job and $where. It moves on its own as the maker works; nothing to start or finish here."
+    }
+}
 
 @Serializable
 data class RunMaterialAllocation(

@@ -44,6 +44,11 @@ func nextRunAction(for run: ProductionRun) -> RunAction? {
   if status == "cancelled" || status == "completed" {
     return nil
   }
+  // #2767 — a producer's run of a maker estimate follows the maker's run;
+  // the server refuses every action on it (the web hides them too).
+  if run.estimate_job != nil {
+    return nil
+  }
   if status == "sent_to_partner" {
     return .accept
   }
@@ -89,6 +94,12 @@ struct RunNextStepSection: View {
           .buttonStyle(.borderedProminent)
         }
         .padding(.vertical, 4)
+      }
+    } else if let job = run.estimate_job, run.status != "completed", run.status != "cancelled" {
+      Section("Made by your maker") {
+        Text(job.followText)
+          .font(.footnote)
+          .foregroundStyle(.secondary)
       }
     } else if run.status == "completed" {
       Section {

@@ -81,6 +81,9 @@ enum class RunAction(val label: String) {
 fun nextRunAction(run: ProductionRun): RunAction? {
     val status = run.status ?: ""
     if (status == "cancelled" || status == "completed") return null
+    // #2767 — a producer's run of a maker estimate follows the maker's run;
+    // the server refuses every action on it (the web hides them too).
+    if (run.estimateJob != null) return null
     if (status == "sent_to_partner") return RunAction.ACCEPT
     if (status == "in_progress") {
         if (run.startedAt == null) return RunAction.START
