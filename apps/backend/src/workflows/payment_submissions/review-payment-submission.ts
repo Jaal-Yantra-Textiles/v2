@@ -115,12 +115,12 @@ const assertEstimateJobPayoutReleasedStep = createStep(
       // A partial credit lowered what the maker is owed; a payout submitted
       // before it still carries the old figure.
       if (job && estimateRuns.length === 1) {
-        const owed = makerOwedForJob(job.amount, job.checks ?? [])
+        const owed = makerOwedForJob(job.amount, job.checks ?? [], job.commission_bps)
         const asked = Number(input.amount_override ?? input.total_amount ?? 0)
         if (asked > owed + 0.5) {
           throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
-            `This payout asks ₹${asked} but the maker is owed ₹${owed} for this job after JYT's partial credit. Approve it with amount_override ${owed}.`
+            `This payout asks ₹${asked} but the maker is owed ₹${owed} for this job (after JYT's share and any partial credit). Approve it with amount_override ${owed}.`
           )
         }
       }

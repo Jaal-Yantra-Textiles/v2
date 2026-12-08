@@ -2,8 +2,11 @@ import {
   MAX_REWORK_TRIES,
   balanceHeldForQualityCheck,
   estimateJobState,
+  jobCommission,
+  jobNetAmount,
   makerOwedForJob,
   makerPayoutHold,
+  makerTakeHome,
   nextFailureOutcome,
   reworkCount,
 } from "../purchase-bill-job"
@@ -78,5 +81,32 @@ describe("#2732 — a job reads by its state, not its stored status", () => {
     expect(estimateJobState({ status: "sent", quality_check_task_id: "task_1" })).toBe("awaiting_check")
     expect(estimateJobState({ status: "sent", quality_check_task_id: "task_1", rework_task_id: "task_2" })).toBe("rework")
     expect(estimateJobState({ status: "cancelled", quality_checked_at: new Date() })).toBe("cancelled")
+  })
+})
+
+describe("#2791 — JYT keeps its share FROM the maker's pay", () => {
+  it("₹10,000 quoted at 15% → the maker gets ₹8,500", () => {
+    expect(makerOwedForJob(10000, [], 1500)).toBe(8500)
+    expect(makerTakeHome(10000, 1500)).toBe(8500)
+    expect(jobCommission(10000, 1500)).toBe(1500)
+  })
+
+  it("a job accepted before #2791 (no rate) pays the maker in full", () => {
+    expect(makerOwedForJob(9600, [], null)).toBe(9600)
+    expect(makerOwedForJob(9600, [])).toBe(9600)
+    expect(jobCommission(9600, undefined)).toBe(0)
+  })
+
+  it("the share is taken after a partial credit; the producer's side never includes it twice", () => {
+    const credit = [{ result: "failed", outcome: "partial_credit", credit_amount: 1600 }]
+    expect(jobNetAmount(9600, credit)).toBe(8000)
+    expect(makerOwedForJob(9600, credit, 1500)).toBe(6800)
+    expect(jobCommission(jobNetAmount(9600, credit), 1500)).toBe(1200)
+  })
+
+  it("rounds to paise and never goes below 0 or above 100%", () => {
+    expect(makerOwedForJob(333.33, [], 1500)).toBe(283.33)
+    expect(makerOwedForJob(100, [{ result: "failed", outcome: "partial_credit", credit_amount: 500 }], 1500)).toBe(0)
+    expect(makerOwedForJob(100, [], 20000)).toBe(0)
   })
 })

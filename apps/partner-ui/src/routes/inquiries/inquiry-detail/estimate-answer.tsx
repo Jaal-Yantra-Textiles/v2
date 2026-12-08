@@ -52,6 +52,9 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
   const qty = Math.floor(Number(quantity) || 0)
   const total = Math.round(((Number(unitPrice) || 0) * qty + (Number(setup) || 0)) * 100) / 100
   const ccy = card?.currency_code ?? response.currency_code ?? "inr"
+  // #2791 — JYT keeps its share FROM the maker's price; say so before they send.
+  const sharePct = response.commission_bps ? response.commission_bps / 100 : 0
+  const takeHome = Math.round(total * (1 - sharePct / 100) * 100) / 100
   const unit = card?.unit ?? "piece"
 
   const send = async () => {
@@ -163,6 +166,11 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
                 <Text size="xsmall" className="text-ui-fg-subtle">
                   {money(Number(unitPrice) || 0, ccy)} × {qty || 0} + {money(Number(setup) || 0, ccy)} setup · holds 14 days once sent
                 </Text>
+                {sharePct > 0 && (
+                  <Text size="small" weight="plus" className="mt-2">
+                    You receive {money(takeHome, ccy)} · JYT keeps {sharePct}% ({money(Math.round((total - takeHome) * 100) / 100, ccy)})
+                  </Text>
+                )}
               </div>
             </div>
           )}

@@ -98,6 +98,8 @@ export type InquiryResponse = {
   setup_fee?: number | null
   firm_until?: string | null
   prefill?: EstimatePrefill | null
+  /** #2791 — JYT's share of an accepted estimate, basis points (1500 = 15%). */
+  commission_bps?: number | null
   channel?: string
   invited_at?: string | null
   submitted_at?: string | null

@@ -39,6 +39,11 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
   quality_checked_at: model.dateTime().nullable(),
   /** The maker's open rework task after a failed check (cleared when they finish it). */
   rework_task_id: model.text().nullable(),
+  /**
+   * #2791 — JYT's share of the maker's pay, basis points (1500 = 15%), frozen
+   * when the producer accepts. Null on jobs accepted before #2791: no share.
+   */
+  commission_bps: model.number().nullable(),
   /** Every check decision on this job, newest last. */
   checks: model.hasMany(() => PurchaseBillJobCheck, { mappedBy: "job" }),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "jobs" }),

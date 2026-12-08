@@ -9,6 +9,7 @@ import {
   listResponseAnswers,
   loadInquiryForPartner,
 } from "../../../../modules/design_inquiry/lib/partner-inquiry-access"
+import { resolveRetailFeeRates } from "../../../../modules/partner_billing/resolve-fee-rate"
 import { getPartnerFromAuthContext } from "../../helpers"
 import { resolveMediaFiles } from "../../media-urls"
 
@@ -70,6 +71,14 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     design = (data ?? [])[0] ?? null
   }
 
+  // #2791 — on a producer's estimate request, JYT keeps a share of the maker's
+  // price (15% unless this maker has an override). Shown before they send, so
+  // "you quote ₹X, you receive ₹Y" is never a surprise on the payout.
+  const commissionBps =
+    inquiry.kind === "estimate"
+      ? (await resolveRetailFeeRates(req.scope, { partnerId: partner.id })).commission_bps
+      : null
+
   return res.json({
     inquiry: {
       id: inquiry.id,
@@ -103,6 +112,8 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       setup_fee: response.setup_fee == null ? null : Number(response.setup_fee),
       firm_until: response.firm_until ?? null,
       prefill: response.prefill ?? null,
+      /** #2791 — JYT's share of an accepted estimate, basis points (null when none applies). */
+      commission_bps: commissionBps,
       channel: response.channel,
       invited_at: response.invited_at ?? null,
       submitted_at: response.submitted_at ?? null,
