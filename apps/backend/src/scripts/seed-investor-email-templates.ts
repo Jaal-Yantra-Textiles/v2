@@ -30,7 +30,7 @@ export const investorEmailTemplates = [
     template_key: "investor-created-from-admin",
     name: "Investor — Portal Invitation",
     template_type: "investor",
-    from: "investors@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "You're invited to your investor portal — Jaal Yantra Textiles",
     variables: {
@@ -45,7 +45,7 @@ export const investorEmailTemplates = [
     template_key: "investor-quarterly-report",
     name: "Investor — Quarterly Report",
     template_type: "investor",
-    from: "investors@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "Your {{quarter}} quarterly report is ready — Jaal Yantra Textiles",
     variables: {
@@ -63,7 +63,7 @@ export const investorEmailTemplates = [
     template_key: "investor-update",
     name: "Investor — Company Update",
     template_type: "investor",
-    from: "investors@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "{{subject}}",
     variables: {
@@ -81,7 +81,7 @@ export const investorEmailTemplates = [
     template_key: "investor-referral-team",
     name: "Investor — Referral (team notification)",
     template_type: "investor",
-    from: "investors@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "New investor referral: {{invitee_name}} (via {{referrer_name}})",
     variables: {
@@ -99,7 +99,7 @@ export const investorEmailTemplates = [
     template_key: "investor-referral-friend",
     name: "Investor — Referral (invitee heads-up)",
     template_type: "investor",
-    from: "investors@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "{{referrer_name}} invited you to Jaal Yantra Textiles",
     variables: {

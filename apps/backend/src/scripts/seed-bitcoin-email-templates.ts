@@ -38,7 +38,7 @@ export const bitcoinEmailTemplates = [
     template_key: BITCOIN_PAYMENT_RECEIVED_TEMPLATE,
     description:
       "Bitcoin checkout: BTCPay has seen the payment and it is waiting for network confirmation. Sent once per invoice by the complete-paid-bitcoin-carts job; the order confirmation follows when it confirms.",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "We've received your Bitcoin payment",
     html_content: shell(
       "We've received your Bitcoin payment",

@@ -5,9 +5,19 @@ import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
 import { resolveShippingProvider } from "../modules/shipping-providers/resolver"
 import type { ShippingProviderClient } from "../modules/shipping-providers/provider-interface"
 import { syncInventoryShipmentTrackingWorkflow } from "../workflows/inventory_orders/sync-inventory-shipment-tracking"
+import { syncOrderShipmentTrackingWorkflow } from "../workflows/orders/sync-order-shipment-tracking"
 
 /**
- * Hourly DTDC tracking for inventory-order shipments.
+ * Hourly DTDC tracking — inventory-order shipments AND customer orders.
+ *
+ * Customer orders (#2732, order #182): a drop-ship maker books DTDC, so the
+ * parcel lives on `fulfillment.data.waybill` with `carrier: "dtdc"`. Until this
+ * job looked at fulfillments, such an order sat at "fulfilled" forever. Now one
+ * batch per hour asks DTDC about every open parcel and:
+ *  - picked up / in transit → marks the order shipped and emails the buyer
+ *    (the "being prepared" mail promised them that follow-up);
+ *  - delivered → marks it delivered (buyer email + feedback request) and
+ *    closes the order once every item is delivered.
  *
  * DTDC pushes no webhook to us, so without this a partner's DTDC shipment sat
  * at `created` forever. Same shape as poll-delhivery-tracking: list the open
@@ -45,25 +55,79 @@ export default async function pollDtdcTracking(container: MedusaContainer) {
     ).slice(0, MAX_PER_RUN) as string[]
   } catch (e: any) {
     logger.warn(`[dtdc-poll] could not list inventory shipments: ${e?.message || e}`)
-    return
   }
-  if (!awbs.length) return
+  // Customer-order parcels. `data` is JSONB and can't be filtered on, so pull
+  // the open fulfillments and narrow in memory (same as the Delhivery poll).
+  const orderParcels = new Map<string, string>() // awb → fulfillment id
+  try {
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: fulfillments } = await query.graph({
+      entity: "fulfillment",
+      fields: ["id", "data", "delivered_at", "canceled_at"],
+      filters: { delivered_at: null, canceled_at: null },
+    })
+    for (const [awb, id] of openDtdcFulfillmentAwbs(fulfillments)) {
+      if (!orderParcels.has(awb)) orderParcels.set(awb, id)
+    }
+  } catch (e: any) {
+    logger.warn(`[dtdc-poll] could not list order fulfillments: ${e?.message || e}`)
+  }
+
+  const inventorySet = new Set(awbs)
+  const all = Array.from(new Set([...awbs, ...orderParcels.keys()])).slice(0, MAX_PER_RUN)
+  if (!all.length) return
 
   let checked = 0
   let advanced = 0
-  for (const awb of awbs) {
+  let closed = 0
+  for (const awb of all) {
     try {
       const tracking = await provider.track({ awb })
       checked++
-      const { result } = await syncInventoryShipmentTrackingWorkflow(container).run({
-        input: { tracking },
-      })
-      if (result?.shipment_status_changed) advanced++
+      if (inventorySet.has(awb)) {
+        const { result } = await syncInventoryShipmentTrackingWorkflow(container).run({
+          input: { tracking },
+        })
+        if (result?.matched) {
+          if (result?.shipment_status_changed) advanced++
+          continue
+        }
+      }
+      if (orderParcels.has(awb)) {
+        const { result } = await syncOrderShipmentTrackingWorkflow(container).run({
+          input: {
+            tracking,
+            fulfillment_id: orderParcels.get(awb),
+            notify_customer: true,
+            complete_when_delivered: true,
+          },
+        })
+        if (result?.status_changed) advanced++
+        if (result?.order_completed) closed++
+      }
     } catch (e: any) {
       logger.warn(`[dtdc-poll] AWB ${awb} failed: ${e?.message || e}`)
     }
   }
-  logger.info(`[dtdc-poll] checked=${checked}/${awbs.length} advanced=${advanced}`)
+  logger.info(
+    `[dtdc-poll] checked=${checked}/${all.length} advanced=${advanced} orders_closed=${closed}`
+  )
+}
+
+/**
+ * PURE — [awb, fulfillment id] for every open DTDC customer-order parcel.
+ * The carrier is matched case-blind: an AWB attached by hand may say "DTDC".
+ */
+export function openDtdcFulfillmentAwbs(fulfillments: any[] | undefined): Array<[string, string]> {
+  const out: Array<[string, string]> = []
+  for (const f of fulfillments || []) {
+    if (!f?.id || f?.delivered_at || f?.canceled_at) continue
+    const carrier = String(f?.data?.carrier || f?.data?.external_attachment?.carrier || "").toLowerCase()
+    if (carrier !== "dtdc") continue
+    const awb = String(f?.data?.waybill || f?.data?.tracking_number || "").trim()
+    if (awb) out.push([awb, String(f.id)])
+  }
+  return out
 }
 
 export const config = {

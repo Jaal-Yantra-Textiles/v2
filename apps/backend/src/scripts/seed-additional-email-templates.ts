@@ -59,7 +59,7 @@ export const additionalEmailTemplates = [
     template_key: "order-feedback-request",
     name: "Customer — Post-Delivery Feedback",
     template_type: "transactional",
-    from: "no-reply@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "How did we do? Rate your order {{order_display}} ✨",
     variables: {
@@ -76,7 +76,7 @@ export const additionalEmailTemplates = [
     template_key: "payment-receipt",
     name: "Customer — Payment Receipt",
     template_type: "transactional",
-    from: "no-reply@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "🧾 Payment received — {{amount}} {{currency}}",
     variables: {

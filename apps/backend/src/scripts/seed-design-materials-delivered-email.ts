@@ -33,7 +33,7 @@ export const designMaterialsDeliveredEmailTemplates = [
     template_key: "design-materials-delivered",
     name: "Customer — Design Materials Delivered",
     template_type: "customer",
-    from: "designs@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     locale: "en",
     subject: "The material for {{design_name}} has arrived",

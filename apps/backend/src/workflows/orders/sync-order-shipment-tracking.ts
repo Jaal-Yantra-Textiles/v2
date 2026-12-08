@@ -7,11 +7,12 @@ import {
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import {
+  completeOrderWorkflow,
   createOrderShipmentWorkflow,
   markOrderFulfillmentAsDeliveredWorkflow,
 } from "@medusajs/medusa/core-flows"
 import type { TrackingResult } from "../../modules/shipping-providers/provider-interface"
-import { deriveFulfillmentState } from "./shiprocket-attach-awb"
+import { buildAttachAwbLabels, deriveFulfillmentState } from "./shiprocket-attach-awb"
 import { appendTrackingEvent } from "../inventory_orders/lib/shipment-tracking"
 
 /**
@@ -35,6 +36,22 @@ export type SyncOrderShipmentTrackingInput = {
     TrackingResult,
     "carrier" | "awb" | "current_status" | "current_status_code" | "estimated_delivery"
   > & { raw?: any }
+  /**
+   * The fulfillment the caller already knows carries this AWB. A poller that
+   * found the parcel on `fulfillment.data.waybill` passes it, so a parcel whose
+   * label row is missing (booked outside the label flow, or wiped by an earlier
+   * `labels: []` ship) is still matched — and gets its label row back.
+   */
+  fulfillment_id?: string
+  /**
+   * Email the buyer on shipped / delivered (the `shipment.created` /
+   * `delivery.created` mails). Off by default: the Shiprocket webhook has always
+   * moved orders silently. The DTDC poller turns it on (#2732 — the drop-ship
+   * "being prepared" mail promises a follow-up once the parcel is picked up).
+   */
+  notify_customer?: boolean
+  /** Close (complete) the order once every item is delivered. */
+  complete_when_delivered?: boolean
 }
 
 export type SyncOrderShipmentTrackingResult = {
@@ -44,6 +61,24 @@ export type SyncOrderShipmentTrackingResult = {
   /** What we advanced the fulfillment to (or left it at). */
   synced_state?: "shipped" | "delivered" | "pending"
   status_changed?: boolean
+  /** True when this call closed (completed) the order. */
+  order_completed?: boolean
+}
+
+/**
+ * PURE — should a delivered order be closed? Only a live order (not already
+ * completed, canceled or archived) whose every item has been delivered in full.
+ */
+export function shouldCompleteDeliveredOrder(order: any): boolean {
+  if (!order) return false
+  if (["completed", "canceled", "archived", "draft"].includes(String(order.status))) return false
+  const items: any[] = order.items || []
+  if (!items.length) return false
+  return items.every((i: any) => {
+    const qty = Number(i?.detail?.quantity ?? i?.quantity) || 0
+    const delivered = Number(i?.detail?.delivered_quantity) || 0
+    return qty > 0 && delivered >= qty
+  })
 }
 
 export type FulfillmentTimestamps = {
@@ -94,25 +129,41 @@ export async function syncOrderShipmentTracking(
   // shipment flow stamps on generation (data.waybill is JSONB and can't be
   // filtered). Filter fulfillments by the nested `labels.tracking_number`, then
   // confirm the match in JS (defensive against a filter that over-returns).
-  const { data: fulfillments } = await query.graph({
-    entity: "fulfillment",
-    fields: [
+  const FULFILLMENT_FIELDS = [
       "id",
       "data",
       "shipped_at",
       "delivered_at",
       "canceled_at",
+      "labels.id",
       "labels.tracking_number",
+      "labels.tracking_url",
+      "labels.label_url",
       "order.id",
       "order.items.id",
       "order.items.detail.quantity",
       "order.items.quantity",
-    ],
+    ]
+  const { data: fulfillments } = await query.graph({
+    entity: "fulfillment",
+    fields: FULFILLMENT_FIELDS,
     filters: { labels: { tracking_number: awb } },
   })
-  const fulfillment = (fulfillments || []).find((f: any) =>
+  let fulfillment = (fulfillments || []).find((f: any) =>
     (f?.labels || []).some((l: any) => l?.tracking_number === awb)
   )
+  // The caller's hint, accepted only when that fulfillment's own data names
+  // this AWB — a hint never points a scan at someone else's parcel.
+  if (!fulfillment && input.fulfillment_id) {
+    const { data: hinted } = await query.graph({
+      entity: "fulfillment",
+      fields: FULFILLMENT_FIELDS,
+      filters: { id: input.fulfillment_id },
+    })
+    const f = hinted?.[0]
+    const dataAwb = String(f?.data?.waybill || f?.data?.tracking_number || "").trim()
+    if (f && dataAwb === awb) fulfillment = f
+  }
   if (!fulfillment) {
     // Not a core-order shipment we know (or the inventory path already handled
     // it) — 200-and-log is the webhook contract.
@@ -161,7 +212,18 @@ export async function syncOrderShipmentTracking(
     quantity: Number(i.detail?.quantity ?? i.quantity) || 1,
   }))
 
-  // Mark shipped (labels already exist from generation — pass none to avoid dupes).
+  const notify = input.notify_customer === true
+
+  // Mark shipped. NOT `labels: []`: core's create-shipment hands `labels` to
+  // `updateFulfillment`, which REPLACES the collection — an empty array deleted
+  // the very AWB label this sync matches on, so the later "delivered" scan
+  // never found the parcel again, and the shipped mail refused (no tracking).
+  // Carry the existing rows through, adding the AWB row if it was missing.
+  const labels = buildAttachAwbLabels(fulfillment.labels, {
+    tracking_number: awb,
+    tracking_url: String(fulfillment.data?.tracking_url || ""),
+    label_url: String(fulfillment.data?.label_url || ""),
+  })
   if (action === "ship" || action === "ship_and_deliver") {
     try {
       await createOrderShipmentWorkflow(container).run({
@@ -169,8 +231,8 @@ export async function syncOrderShipmentTracking(
           order_id: orderId,
           fulfillment_id: fulfillmentId,
           items,
-          labels: [],
-          no_notification: true,
+          labels: labels as any,
+          no_notification: !notify,
         },
       })
       result.status_changed = true
@@ -187,7 +249,7 @@ export async function syncOrderShipmentTracking(
         input: {
           orderId: orderId,
           fulfillmentId: fulfillmentId,
-          no_notification: true,
+          no_notification: !notify,
         } as any,
       })
       result.status_changed = true
@@ -195,6 +257,25 @@ export async function syncOrderShipmentTracking(
       logger.warn(
         `[Shipping Webhook] mark-delivered skipped for fulfillment ${fulfillmentId} (AWB ${awb}): ${e?.message}`
       )
+    }
+  }
+
+  // Close the order once the carrier has delivered everything. Re-read: the
+  // delivered quantities were just written by the step above.
+  if (input.complete_when_delivered && derived === "delivered") {
+    try {
+      const { data: orders } = await query.graph({
+        entity: "order",
+        fields: ["id", "status", "items.id", "items.quantity", "items.detail.quantity", "items.detail.delivered_quantity"],
+        filters: { id: orderId },
+      })
+      if (shouldCompleteDeliveredOrder(orders?.[0])) {
+        await completeOrderWorkflow(container).run({ input: { orderIds: [orderId] } })
+        result.order_completed = true
+        result.status_changed = true
+      }
+    } catch (e: any) {
+      logger.warn(`[Shipping Webhook] complete skipped for order ${orderId} (AWB ${awb}): ${e?.message}`)
     }
   }
 

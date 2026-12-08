@@ -25,7 +25,7 @@ export const courierChangedEmailTemplates = [
     template_key: "order-courier-changed",
     name: "Customer — Courier Changed / Shipment Rebooked",
     template_type: "customer",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     locale: "en",
     subject: "A quick update on your order {{order_display_id}}",

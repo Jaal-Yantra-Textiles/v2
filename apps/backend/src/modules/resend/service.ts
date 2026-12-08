@@ -118,10 +118,16 @@ class ResendNotificationProviderService extends AbstractNotificationProviderServ
 
     const attachments = toResendAttachments((notification as any).attachments)
 
+    // Replies: a send-only sender (updates.jaalyantra.com has no inbox) would
+    // bounce a customer's reply. A template may name its own reply-to; else
+    // EMAIL_REPLY_TO applies to every send.
+    const replyTo = templateData?._template_reply_to || process.env.EMAIL_REPLY_TO || undefined
+
     const commonOptions = {
       from: fromAddress,
       to: [notification.to],
       subject,
+      ...(replyTo ? { replyTo } : {}),
       ...(attachments.length ? { attachments } : {}),
     }
 

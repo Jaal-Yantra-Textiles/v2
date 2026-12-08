@@ -35,7 +35,7 @@ const TEMPLATE_KEY = "cart-abandoned"
 export const TEMPLATE_DEFINITION = {
   name: "Abandoned Cart Reminder",
   template_key: TEMPLATE_KEY,
-  from: "shop@jaalyantra.com",
+  from: "updates@updates.jaalyantra.com",
   subject: "You left something beautiful behind",
   html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">

@@ -107,7 +107,7 @@ export const partnerEmailTemplates = [
     template_key: "region-request-admin",
     name: "Admin — Storefront Region Request",
     template_type: "transactional",
-    from: "no-reply@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "🌍 New region request: {{country_code}} — {{name}}",
     variables: {

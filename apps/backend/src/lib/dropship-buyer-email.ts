@@ -3,6 +3,7 @@ import type { INotificationModuleService } from "@medusajs/framework/types"
 import * as Handlebars from "handlebars"
 
 import { EMAIL_TEMPLATES_MODULE } from "../modules/email_templates"
+import { UPDATES_FROM_EMAIL } from "./email-senders"
 
 /**
  * #2732 — tell the BUYER of a drop-ship order who is preparing it and how it
@@ -36,7 +37,7 @@ export const DROPSHIP_PREPARING_TEMPLATE = {
   template_key: DROPSHIP_PREPARING_TEMPLATE_KEY,
   name: "Customer — Drop-ship order being prepared by the maker",
   template_type: "customer",
-  from: "orders@jaalyantra.com",
+  from: UPDATES_FROM_EMAIL,
   is_active: true,
   locale: "en",
   subject: "{{maker_name}} is preparing your order {{order_display_id}}",

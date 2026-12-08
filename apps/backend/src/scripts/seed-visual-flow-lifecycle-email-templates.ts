@@ -36,7 +36,7 @@ type TemplateSpec = {
 const STARTED: TemplateSpec = {
   template_key: "visual-flow-started",
   name: "Visual flow — execution started",
-  from: "no-reply@jaalyantra.com",
+  from: "updates@updates.jaalyantra.com",
   description:
     "Sent to the configured admin recipient when a visual flow begins executing. Lets admins notice flows that started but never landed as completed.",
   subject: "[Flow started] {{flow_name}}",
@@ -88,7 +88,7 @@ const STARTED: TemplateSpec = {
 const FAILURE: TemplateSpec = {
   template_key: "visual-flow-failure",
   name: "Visual flow — execution failed",
-  from: "no-reply@jaalyantra.com",
+  from: "updates@updates.jaalyantra.com",
   description:
     "Sent to the configured admin recipient when a visual flow execution lands as failed. Includes failing operation key + error message so admins can diagnose without trawling logs.",
   subject: "[Flow failed] {{flow_name}} — {{failing_operation_key}}",

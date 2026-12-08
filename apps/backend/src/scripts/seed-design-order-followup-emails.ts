@@ -44,7 +44,7 @@ export const designOrderFollowupEmailTemplates = [
     template_key: "design-order-reminder",
     description:
       "Day 3 of an unpaid design order: a gentle reminder that explains how it works and when it closes. Sent by the design-order-followup job.",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Your design order is ready when you are",
     html_content: shell(
       "Your design order is ready when you are",
@@ -70,7 +70,7 @@ export const designOrderFollowupEmailTemplates = [
     template_key: "design-order-last-call",
     description:
       "Day 6 of an unpaid design order: a short note that it closes tomorrow. Sent by the design-order-followup job.",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Your design order closes on {{close_on}}",
     html_content: shell(
       "Your design order closes soon",
