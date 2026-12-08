@@ -140,6 +140,12 @@ export const CreateAdminPaymentSubmissionSchema = z
           inventory_order_id: z.string().min(1),
           amount: z.coerce.number().positive().optional(),
           currency: z.string().min(1).optional(),
+          /**
+           * #2817 — the money was already paid ahead of the order's terms
+           * (why, in words). Lets the line bill above the advance share
+           * before delivery, up to the ordered total. Needs `amount`.
+           */
+          paid_ahead_note: z.string().trim().min(5).max(500).optional(),
         })
       )
       .optional(),

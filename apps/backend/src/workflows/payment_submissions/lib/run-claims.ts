@@ -773,6 +773,12 @@ export type OverclaimedInventoryOrder = {
 export function assessInventoryOrderClaims(input: {
   /** Requested amount per order, already summed across this submission. */
   requestedByOrder: Map<string, number>
+  /**
+   * Orders an ADMIN says were already paid ahead of their terms (a line with
+   * `paid_ahead_note`). Before delivery these may bill up to the ordered
+   * ceiling instead of the advance share — never above it (#2817).
+   */
+  paidAhead?: Set<string>
   orders: Map<
     string,
     {
@@ -845,11 +851,19 @@ export function assessInventoryOrderClaims(input: {
     const received = valueInventoryOrderByReceipts(
       order.orderlines || []
     ).received_quantity
-    const { limit, basis, advance_percent } = orderBillableLimit(
-      order,
-      ceiling,
-      received
-    )
+    const terms = orderBillableLimit(order, ceiling, received)
+    const { basis, advance_percent } = terms
+    /**
+     * 🔑 Money that already left the bank before delivery (#2817): Bhagalpur
+     * SHG was paid ₹30,000 of ₹42,000 up front while the order allowed 27%
+     * (₹11,340), so the second ₹15,000 could not be recorded against any bill.
+     * The timing rule bends for a stated reason; the VALUE rule does not — the
+     * ordered ceiling still caps every claim.
+     */
+    const limit =
+      input.paidAhead?.has(orderId) && (basis === "advance" || basis === "awaiting_receipt")
+        ? ceiling
+        : terms.limit
 
     // Half a paisa of tolerance: amounts are rounded to 2dp upstream, and
     // refusing a legitimate final tranche over float noise is worse than

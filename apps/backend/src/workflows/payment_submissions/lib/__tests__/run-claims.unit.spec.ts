@@ -560,6 +560,65 @@ describe("assessInventoryOrderClaims — payment terms (#2315)", () => {
     expect(result).toEqual([expect.objectContaining({ basis: "received" })])
   })
 
+  describe("paid ahead of the terms (#2817)", () => {
+    // Bhagalpur SHG: ₹42,000 ordered, 27% advance (₹11,340), ₹15,000 already
+    // billed, a second ₹15,000 paid before delivery.
+    const order = { ...NOTHING_RECEIVED, total_price: 42000, payment_terms: "advance", advance_percent: 27 }
+
+    it("without a note, the advance share still refuses it", () => {
+      const result = assessInventoryOrderClaims({
+        requestedByOrder: new Map([["inv_order_1", 15000]]),
+        orders: new Map([["inv_order_1", order]]),
+        claims: claimsOf(15000),
+      })
+      expect(result).toEqual([expect.objectContaining({ basis: "advance", limit: 11340 })])
+    })
+
+    it("with a note, it may bill up to the ordered total before delivery", () => {
+      expect(
+        assessInventoryOrderClaims({
+          requestedByOrder: new Map([["inv_order_1", 15000]]),
+          orders: new Map([["inv_order_1", order]]),
+          claims: claimsOf(15000),
+          paidAhead: new Set(["inv_order_1"]),
+        })
+      ).toEqual([])
+    })
+
+    it("never past the ordered total, note or not", () => {
+      const result = assessInventoryOrderClaims({
+        requestedByOrder: new Map([["inv_order_1", 27000.01]]),
+        orders: new Map([["inv_order_1", order]]),
+        claims: claimsOf(15000),
+        paidAhead: new Set(["inv_order_1"]),
+      })
+      expect(result).toEqual([expect.objectContaining({ limit: 42000 })])
+    })
+
+    it("also lifts a pay-on-receipt order, up to its total", () => {
+      expect(
+        assessInventoryOrderClaims({
+          requestedByOrder: new Map([["inv_order_1", 8095.2]]),
+          orders: new Map([
+            ["inv_order_1", { ...NOTHING_RECEIVED, total_price: 8095.2, payment_terms: "on_receipt" }],
+          ]),
+          claims: new Map(),
+          paidAhead: new Set(["inv_order_1"]),
+        })
+      ).toEqual([])
+    })
+
+    it("only for the order named", () => {
+      const result = assessInventoryOrderClaims({
+        requestedByOrder: new Map([["inv_order_1", 15000]]),
+        orders: new Map([["inv_order_1", order]]),
+        claims: claimsOf(15000),
+        paidAhead: new Set(["inv_order_other"]),
+      })
+      expect(result).toHaveLength(1)
+    })
+  })
+
   it("leaves a sample order ungated — it posts no receipts by design", () => {
     expect(
       assessInventoryOrderClaims({

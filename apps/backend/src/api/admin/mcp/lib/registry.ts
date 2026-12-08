@@ -1243,13 +1243,14 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         inventory_order_lines: {
           type: "array",
           description:
-            "Payout lines sourced from INVENTORY ORDERS — material bought from the partner. Each { inventory_order_id (required), amount?, currency? }. Left absent, the amount is derived from what was actually received.",
+            "Payout lines sourced from INVENTORY ORDERS — material bought from the partner. Each { inventory_order_id (required), amount?, currency?, paid_ahead_note? }. Left absent, the amount is derived from what was actually received. 🔑 Money ALREADY paid before delivery beyond the order's advance share: set `paid_ahead_note` (why) with an explicit `amount` — the line may then bill up to the ordered total before goods arrive, without changing the order's payment terms.",
           items: {
             type: "object",
             properties: {
               inventory_order_id: STR("Inventory order id (required)."),
-              amount: { type: "number", description: "Amount override (optional)." },
+              amount: { type: "number", description: "Amount override (optional; required with paid_ahead_note)." },
               currency: STR("Line currency (optional)."),
+              paid_ahead_note: STR("Only when the money already left the bank ahead of the order's terms: say why (e.g. 'Founder paid ₹15,000 second advance 8 Dec, ref CJ17061495'). Lifts the before-delivery limit up to the ordered total."),
             },
             required: ["inventory_order_id"],
           },
