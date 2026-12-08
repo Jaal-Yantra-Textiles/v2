@@ -5,6 +5,7 @@ import { createPartnerNotification } from "../lib/notifications/create-partner-n
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { listOrdersAwaitingCount } from "../workflows/inventory_orders/lib/awaiting-count"
 import { selectCountReminders } from "../workflows/inventory_orders/lib/count-reminders"
+import { homeLocationCandidates } from "../workflows/production-runs/lib/partner-location"
 
 /**
  * #2289 S4 — remind a RECEIVING partner to count goods sent to their warehouse
@@ -37,7 +38,7 @@ async function partnerByLocation(container: MedusaContainer): Promise<Map<string
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: partners } = await query.graph({
     entity: "partners",
-    fields: ["id", "stock_locations.id", "stores.default_location_id", "stores.default_sales_channel_id"],
+    fields: ["id", "stock_locations.id", "stock_locations.metadata", "stores.default_location_id", "stores.default_sales_channel_id"],
   })
   const channelIds = new Set<string>()
   for (const p of partners ?? []) {
@@ -59,7 +60,8 @@ async function partnerByLocation(container: MedusaContainer): Promise<Map<string
   const claims = new Map<string, Set<string>>()
   for (const p of partners ?? []) {
     const store = asArray<any>(p.stores)[0]
-    const linked = asArray<any>(p.stock_locations).filter((l) => l?.id)
+    // Pickup-only addresses (#2818) are not where deliveries are counted in.
+    const linked = homeLocationCandidates(asArray<any>(p.stock_locations)).filter((l) => l?.id)
     const location =
       (store?.default_location_id ? String(store.default_location_id) : null) ??
       (linked.length === 1 ? String(linked[0].id) : null) ??

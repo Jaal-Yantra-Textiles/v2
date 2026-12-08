@@ -17,6 +17,11 @@ import type { Link } from "@medusajs/framework/modules-sdk"
 
 import { PARTNER_MODULE } from "../../modules/partner"
 import { autoLinkFulfillmentProvidersStep } from "../stores/create-store-with-defaults"
+import {
+  homeLocationCandidates,
+  PARTNER_LOCATION_ROLE_KEY,
+  PICKUP_ONLY_ROLE,
+} from "../production-runs/lib/partner-location"
 
 /**
  * Give a partner a warehouse — and nothing else. (#2061)
@@ -67,6 +72,13 @@ export type CreatePartnerWarehouseInput = {
   metadata?: Record<string, unknown> | null
   /** Drives which carriers are auto-registered. Defaults to the address country. */
   currency_code?: string
+  /**
+   * #2818 — an extra address goods are only COLLECTED from (a second weaving
+   * site). Marked `partner_location_role: "pickup"`, so it never competes with
+   * the partner's home warehouse for banked goods. Allowed beside an existing
+   * warehouse; a second HOME warehouse is still refused.
+   */
+  pickup_only?: boolean
 }
 
 /**
@@ -92,12 +104,12 @@ export type CreatePartnerWarehouseInput = {
  */
 export const guardSingleWarehouseStep = createStep(
   "guard-partner-single-warehouse",
-  async (input: { partner_id: string }, { container }) => {
+  async (input: { partner_id: string; pickup_only?: boolean }, { container }) => {
     const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
 
     const { data: partners } = await query.graph({
       entity: "partners",
-      fields: ["id", "name", "stock_locations.id", "stock_locations.name"],
+      fields: ["id", "name", "stock_locations.id", "stock_locations.name", "stock_locations.metadata"],
       filters: { id: input.partner_id },
     })
 
@@ -109,7 +121,13 @@ export const guardSingleWarehouseStep = createStep(
       )
     }
 
-    const existing = (partner.stock_locations || []).filter((l: any) => l?.id)
+    // #2818 — a pickup-only address never makes the home location ambiguous,
+    // so adding one is always safe; only HOME warehouses count against the rule.
+    if (input.pickup_only) return new StepResponse({ ok: true })
+
+    const existing = homeLocationCandidates<any>(partner.stock_locations || []).filter(
+      (l: any) => l?.id
+    )
     if (existing.length) {
       const named = existing
         .map((l: any) => `${l.name || "(unnamed)"} (${l.id})`)
@@ -119,7 +137,8 @@ export const guardSingleWarehouseStep = createStep(
         `Partner ${partner.name || input.partner_id} already has a warehouse: ${named}. ` +
           `Creating a second one would make their goods location ambiguous, and every ` +
           `production run they complete would then fail rather than bank stock. ` +
-          `Use the existing warehouse, or unlink it first.`
+          `Use the existing warehouse, or add this address as pickup-only ` +
+          `(pickup_only: true) if goods are only collected from it.`
       )
     }
 
@@ -137,7 +156,9 @@ const createWarehouseLocationStep = createStep(
           {
             name: input.name,
             address: input.address as any,
-            metadata: (input.metadata ?? undefined) as any,
+            metadata: (input.pickup_only
+              ? { ...(input.metadata ?? {}), [PARTNER_LOCATION_ROLE_KEY]: PICKUP_ONLY_ROLE }
+              : input.metadata ?? undefined) as any,
           },
         ],
       },
@@ -186,7 +207,7 @@ const linkPartnerToWarehouseStep = createStep(
 export const createPartnerWarehouseWorkflow = createWorkflow(
   "create-partner-warehouse",
   (input: CreatePartnerWarehouseInput) => {
-    guardSingleWarehouseStep({ partner_id: input.partner_id })
+    guardSingleWarehouseStep({ partner_id: input.partner_id, pickup_only: input.pickup_only })
 
     const location = createWarehouseLocationStep(input)
 

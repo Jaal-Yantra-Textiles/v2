@@ -1,5 +1,6 @@
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { resolvePartnerLocation } from "../../src/workflows/production-runs/lib/partner-location"
 
 const PARTNER_PASSWORD = "supersecret"
 
@@ -148,6 +149,119 @@ setupSharedTestSuite(() => {
         headers: partnerHeaders,
       })
       expect(listed.data.warehouses[0].name).toBe("Admin Provisioned")
+    })
+
+    /**
+     * #2818 — a second address goods are only COLLECTED from. Allowed beside
+     * the home warehouse, and the home warehouse still resolves: that is the
+     * whole point, since resolvePartnerLocation refusing on >1 is what stopped
+     * runs completing.
+     */
+    it("allows a PICKUP-ONLY second address, and the home warehouse still resolves", async () => {
+      const home = await api.post(
+        "/partners/warehouses",
+        { name: "Home Warehouse", address: ADDRESS },
+        { headers: partnerHeaders }
+      )
+      const pickup = await api.post(
+        `/admin/partners/${partnerId}/warehouses`,
+        { name: "Second Site", address: ADDRESS, pickup_only: true },
+        adminHeaders
+      )
+      expect(pickup.status).toBe(201)
+      expect(pickup.data.warehouse.metadata?.partner_location_role).toBe("pickup")
+
+      const listed = await api.get("/partners/warehouses", { headers: partnerHeaders })
+      expect(listed.data.count).toBe(2)
+
+      const resolved = await resolvePartnerLocation(getContainer(), partnerId)
+      expect(resolved.reason).toBeUndefined()
+      expect(resolved.location_id).toBe(home.data.warehouse.id)
+    })
+
+    it("still refuses a second HOME warehouse when a pickup-only one exists", async () => {
+      await api.post("/partners/warehouses", { name: "Home", address: ADDRESS }, { headers: partnerHeaders })
+      await api.post(
+        `/admin/partners/${partnerId}/warehouses`,
+        { name: "Pickup", address: ADDRESS, pickup_only: true },
+        adminHeaders
+      )
+      const err = await api
+        .post("/partners/warehouses", { name: "Another Home", address: ADDRESS }, { headers: partnerHeaders })
+        .catch((e: any) => e.response)
+      expect(err.status).toBe(400)
+      expect(err.data.message).toContain("already has a warehouse")
+      expect(err.data.message).toContain("pickup_only")
+    })
+
+    it("links an EXISTING location as pickup-only, and refuses one another partner owns", async () => {
+      const home = await api.post(
+        "/partners/warehouses",
+        { name: "Home", address: ADDRESS },
+        { headers: partnerHeaders }
+      )
+      const loose = await api.post(
+        "/admin/stock-locations",
+        { name: "Loose Site", metadata: { note: "kept" } },
+        adminHeaders
+      )
+      const looseId = loose.data.stock_location.id
+
+      const linked = await api.post(
+        `/admin/partners/${partnerId}/warehouses/link-pickup`,
+        { location_id: looseId },
+        adminHeaders
+      )
+      expect(linked.status).toBe(200)
+
+      const listed = await api.get("/partners/warehouses", { headers: partnerHeaders })
+      const site = listed.data.warehouses.find((w: any) => w.id === looseId)
+      expect(site.metadata).toEqual(expect.objectContaining({ note: "kept", partner_location_role: "pickup" }))
+
+      const resolved = await resolvePartnerLocation(getContainer(), partnerId)
+      expect(resolved.location_id).toBe(home.data.warehouse.id)
+
+      // Linking it again is a no-op, not a duplicate link.
+      const again = await api.post(
+        `/admin/partners/${partnerId}/warehouses/link-pickup`,
+        { location_id: looseId },
+        adminHeaders
+      )
+      expect(again.status).toBe(200)
+      const relisted = await api.get("/partners/warehouses", { headers: partnerHeaders })
+      expect(relisted.data.count).toBe(2)
+
+      // Another partner cannot take it.
+      const unique = Date.now() + Math.random().toString(36).slice(2, 6)
+      const other = await api.post(
+        "/admin/partners",
+        { partner: { name: `Other ${unique}`, handle: `other-${unique}` }, admin: { email: `other-${unique}@medusa-test.com`, first_name: "O", last_name: "P" } },
+        adminHeaders
+      ).catch((e: any) => e.response)
+      const otherId = other.data?.partner?.id ?? other.data?.id
+      if (!otherId) throw new Error(`could not create second partner: ${JSON.stringify(other.data)}`)
+      const err = await api
+        .post(`/admin/partners/${otherId}/warehouses/link-pickup`, { location_id: looseId }, adminHeaders)
+        .catch((e: any) => e.response)
+      expect(err.status).toBe(400)
+      expect(err.data.message).toContain("already belongs to partner")
+    })
+
+    it("refuses to turn the partner's HOME warehouse into pickup-only", async () => {
+      const home = await api.post(
+        "/partners/warehouses",
+        { name: "Home", address: ADDRESS },
+        { headers: partnerHeaders }
+      )
+      const err = await api
+        .post(
+          `/admin/partners/${partnerId}/warehouses/link-pickup`,
+          { location_id: home.data.warehouse.id },
+          adminHeaders
+        )
+        .catch((e: any) => e.response)
+      expect(err.status).toBe(400)
+      expect(err.data.message).toContain("home")
     })
 
     it("rejects an unauthenticated caller", async () => {

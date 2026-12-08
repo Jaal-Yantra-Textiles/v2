@@ -36,6 +36,30 @@ export type ResolvePartnerLocationResult = {
 }
 
 /**
+ * #2818 — a partner may hold extra addresses that goods are only COLLECTED
+ * from (Bhagalpur SHG's second weaving site, where a courier picks up). Such a
+ * location carries `metadata.partner_location_role = "pickup"` and is never
+ * where finished goods are banked, so it does not make the partner's home
+ * location ambiguous.
+ */
+export const PARTNER_LOCATION_ROLE_KEY = "partner_location_role"
+export const PICKUP_ONLY_ROLE = "pickup"
+
+/** PURE: whether a location is a pickup-only address (never a banking warehouse). */
+export function isPickupOnlyLocation(
+  location: { metadata?: Record<string, unknown> | null } | null | undefined
+): boolean {
+  return (location?.metadata as any)?.[PARTNER_LOCATION_ROLE_KEY] === PICKUP_ONLY_ROLE
+}
+
+/** PURE: a partner's linked locations minus pickup-only addresses. */
+export function homeLocationCandidates<T extends { metadata?: Record<string, unknown> | null } | null>(
+  locations: T[] | null | undefined
+): T[] {
+  return (locations ?? []).filter((l) => !!l && !isPickupOnlyLocation(l))
+}
+
+/**
  * PURE: the one warehouse a partner banks goods at.
  *
  * Exactly one → that one. None → null. **More than one → null**, deliberately:
@@ -75,14 +99,15 @@ export async function resolvePartnerLocation(
   const log: any = container.resolve(ContainerRegistrationKeys.LOGGER)
 
   // 1. The typed link — the partner states its warehouse directly.
-  let linkedLocations: Array<{ id?: string | null }> = []
+  let linkedLocations: Array<{ id?: string | null; metadata?: Record<string, unknown> | null }> = []
   try {
     const { data: linked } = await query.graph({
       entity: "partners",
-      fields: ["stock_locations.id"],
+      fields: ["stock_locations.id", "stock_locations.metadata"],
       filters: { id: partnerId },
     })
-    linkedLocations = linked?.[0]?.stock_locations || []
+    // Pickup-only addresses never hold banked goods (#2818).
+    linkedLocations = homeLocationCandidates<any>(linked?.[0]?.stock_locations || [])
   } catch {
     // The link may not be migrated yet in an older environment. Fall through to
     // the legacy chain rather than failing the caller outright.

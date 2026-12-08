@@ -2916,7 +2916,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     description:
       "Give a partner a warehouse — a stock location linked to them — without a store, sales channel or currency (#2061). Sensitive: requires confirm:true. " +
       "Use when list_stock_locations shows nothing for a supplier, e.g. an inventory order's `from` location is empty because the supplier has nowhere to ship from. " +
-      "🔴 Refused if the partner already has a warehouse (one per partner; the error names it). " +
+      "🔴 Refused if the partner already has a HOME warehouse (one per partner; the error names it) — unless `pickup_only: true`: an extra address goods are only COLLECTED from (a second weaving site). A pickup-only location is never where finished goods are banked, so it does not break run completion. To mark a location that ALREADY exists, use link_partner_pickup_location. " +
       "⚠️ Creating it also registers the address as a PICKUP point with the carriers (Shiprocket/Delhivery) — an outward-facing call, so get the address right first. " +
       "Then set it as an order's ship-from with set_inventory_order_ship_from.",
     method: "POST",
@@ -2924,7 +2924,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    bodyParams: ["name", "address", "metadata", "currency_code"],
+    bodyParams: ["name", "address", "metadata", "currency_code", "pickup_only"],
     inputSchema: obj(
       {
         id: STR("Partner id."),
@@ -2944,10 +2944,31 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         ),
         metadata: { type: "object", description: "Optional metadata." },
         currency_code: STR("Optional ISO-3; read only by carrier auto-registration."),
+        pickup_only: { type: "boolean", description: "true for an extra address goods are only collected from (allowed beside an existing warehouse; never used to bank finished goods)." },
       },
       ["id", "name", "address"]
     ),
     nextSteps: ["list_stock_locations", "set_inventory_order_ship_from"],
+  },
+  {
+    name: "link_partner_pickup_location",
+    description:
+      "Link a stock location that ALREADY exists to a partner as a PICKUP-ONLY address — e.g. a second weaving site a courier collects from. It is tagged `metadata.partner_location_role = \"pickup\"` and never used to bank the partner's finished goods, so it does not make their home warehouse ambiguous. " +
+      "🔴 Refused when the location belongs to ANOTHER partner, or is already this partner's home warehouse. Sends nothing to anyone. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/partners/:id/warehouses/link-pickup",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["location_id"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        location_id: STR("Existing stock location id (sloc_…)."),
+      },
+      ["id", "location_id"]
+    ),
+    nextSteps: ["set_inventory_order_ship_from", "list_stock_locations"],
   },
   {
     name: "set_stock_location_sales_channels",

@@ -200,6 +200,12 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    */
   "admin:create_partner_warehouse",
   /**
+   * #2818 — `POST /admin/partners/:id/warehouses/link-pickup` registers no
+   * matcher and parses in the handler with `LinkPartnerPickupLocationReq`
+   * (location_id) — exactly what the tool forwards.
+   */
+  "admin:link_partner_pickup_location",
+  /**
    * `cancel-shipment` registers no matcher in `middlewares.ts` and validates in
    * the handler: it reads `(req.validatedBody || req.body || {})` for `reason`,
    * `force` and `notify_customer`, and `cancelShipmentForFulfillment` enforces
