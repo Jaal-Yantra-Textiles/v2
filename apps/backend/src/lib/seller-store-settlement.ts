@@ -260,21 +260,62 @@ const ORDER_FIELDS = [
   "payment_collections.payments.refunds.amount",
 ]
 
+/**
+ * Fold a partner's payout lines into what each store-sale order has had paid.
+ *
+ * - `claims`: live `store_sale` lines per order (rejected payouts excluded).
+ * - `paidElsewhere` (#2815): orders a live payout of ANOTHER kind names by
+ *   `order_id` — before store-sale lines existed, a seller's store order was
+ *   paid as one run line on that order (Sharlho #79: ₹8,974, the seller's net
+ *   after commission and shipping). That payout settled the sale, so the
+ *   order is not payable again; counting it only by `store_sale` lines put
+ *   #79 back on "Who to pay" as ₹17,999 and it was recorded paid twice.
+ *
+ * Only lines from BEFORE store-sale lines existed (`STORE_SALE_LINES_SINCE`)
+ * count that way: since then a seller's own runs on their store order are
+ * billed as run lines beside a store-sale line, and a ₹1,100 stitching bill
+ * must not hide a ₹10,000 sale.
+ *
+ * PURE.
+ */
+export const STORE_SALE_LINES_SINCE = "2026-12-07T00:00:00.000Z"
+
+export function foldStoreSaleClaims(items: any[]): {
+  claims: Map<string, number>
+  paidElsewhere: Set<string>
+} {
+  const claims = new Map<string, number>()
+  const paidElsewhere = new Set<string>()
+  for (const item of items || []) {
+    if (!item?.order_id) continue
+    if (item?.submission?.status === "Rejected") continue
+    if (item?.source_type === "store_sale") {
+      claims.set(item.order_id, round2((claims.get(item.order_id) ?? 0) + num(item.amount)))
+    } else {
+      const at = item?.created_at ? new Date(item.created_at).toISOString() : null
+      if (at && at < STORE_SALE_LINES_SINCE) paidElsewhere.add(String(item.order_id))
+    }
+  }
+  return { claims, paidElsewhere }
+}
+
+async function storeSaleClaimState(
+  container: any,
+  partnerId: string,
+  options?: { excludeSubmissionId?: string }
+) {
+  const service: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
+  const items = await listPartnerSubmissionItems(service, partnerId, options)
+  return foldStoreSaleClaims(items || [])
+}
+
 /** Live payout claims per store-sale order (rejected payouts excluded). */
 export async function storeSaleClaimsByOrder(
   container: any,
   partnerId: string,
   options?: { excludeSubmissionId?: string }
 ): Promise<Map<string, number>> {
-  const service: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
-  const items = await listPartnerSubmissionItems(service, partnerId, options)
-  const claims = new Map<string, number>()
-  for (const item of items || []) {
-    if (item?.source_type !== "store_sale" || !item?.order_id) continue
-    if (item?.submission?.status === "Rejected") continue
-    claims.set(item.order_id, round2((claims.get(item.order_id) ?? 0) + num(item.amount)))
-  }
-  return claims
+  return (await storeSaleClaimState(container, partnerId, options)).claims
 }
 
 /**
@@ -405,7 +446,7 @@ export async function listStoreSaleSettlements(
     return fx.get(c)!
   }
 
-  const claims = await storeSaleClaimsByOrder(container, partnerId, {
+  const { claims, paidElsewhere } = await storeSaleClaimState(container, partnerId, {
     excludeSubmissionId: opts.excludeSubmissionId,
   })
   const fees = await storeFeesByOrder(container, partnerId, live.map((o: any) => o.id))
@@ -417,7 +458,12 @@ export async function listStoreSaleSettlements(
     const fee = applyRate(storeFeeFor(order, fees.get(order.id) ?? [], makerPay, fxRate), fxRate)
     const base = settleStoreSale(order, { fxRate, makerPay, fee, now: opts.now })
     const claimed = claims.get(order.id) ?? 0
-    const payable = base.status === "payable" ? round2(Math.max(0, base.amount - claimed)) : 0
+    // #2815 — settled by an older payout of another kind: nothing more is owed.
+    const settledElsewhere = paidElsewhere.has(order.id)
+    const payable =
+      base.status === "payable" && !settledElsewhere
+        ? round2(Math.max(0, base.amount - claimed))
+        : 0
 
     if (base.status !== "payable" && !opts.includePending) continue
     if (base.status === "payable" && !(payable > 0) && !opts.includePaid) continue

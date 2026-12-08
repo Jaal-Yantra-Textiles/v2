@@ -74,7 +74,7 @@ const Flags = ({ row }: { row: PartnerOwedRow }) => (
       </Tooltip>
     )}
     {row.goods_possibly_prepaid_count > 0 && (
-      <Tooltip content="Money already recorded against this order covers what is offered. It may be prepaid.">
+      <Tooltip content={`Money already recorded against this order covers what is offered (${inr(row.goods_possibly_prepaid_amount ?? 0)}). Not counted as owed: match the payment to a bill to clear it.`}>
         <Badge size="2xsmall" color="orange">
           {row.goods_possibly_prepaid_count} maybe prepaid
         </Badge>

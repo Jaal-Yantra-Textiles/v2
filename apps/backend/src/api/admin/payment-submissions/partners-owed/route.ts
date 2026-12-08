@@ -10,6 +10,7 @@ import partnerStoresLink from "../../../../links/partner-stores-link"
 import { readPartnerLedger } from "../../payments/partners/[id]/ledger/read-ledger"
 import {
   comparePartnersOwed,
+  isTestPartner,
   partnerNeedsAttention,
   summarizePartnerOwed,
   type PartnerOwedRow,
@@ -44,7 +45,8 @@ import {
  * pay" reads as "owed nothing", which is the reading that leaves someone
  * unpaid.
  *
- * Query: `include_settled=true` also returns partners owed nothing.
+ * Query: `include_settled=true` also returns partners owed nothing;
+ * `include_test=true` also returns partners marked `metadata.is_test` (#2815).
  */
 const CONCURRENCY = 3
 
@@ -58,13 +60,20 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
         ""
     ).toLowerCase() === "true"
 
+  const includeTest =
+    String(
+      (req.validatedQuery as any)?.include_test ?? (req.query as any)?.include_test ?? ""
+    ).toLowerCase() === "true"
+
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data: partners } = await query.graph({
     entity: "partner",
-    fields: ["id", "name", "handle", "status"],
+    fields: ["id", "name", "handle", "status", "metadata"],
   })
 
-  const all = ((partners || []) as any[]).filter((p) => p?.id)
+  const all = ((partners || []) as any[]).filter(
+    (p) => p?.id && (includeTest || !isTestPartner(p))
+  )
 
   // #2732 — one read for every drop-ship point, so partners with none skip it.
   const { data: locations } = await query.graph({
