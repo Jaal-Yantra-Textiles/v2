@@ -161,7 +161,7 @@ async function readProduct(container: any, productId: string) {
   return product
 }
 
-async function ensureProfile(container: any, supplier: { id: string; name: string }): Promise<string> {
+export async function ensureProfile(container: any, supplier: { id: string; name: string }): Promise<string> {
   const fulfillment: any = container.resolve(Modules.FULFILLMENT)
   const profiles = await fulfillment.listShippingProfiles({ type: DROPSHIP_PROFILE_TYPE })
   const existing = pickDropshipProfile(profiles, supplier.id)
@@ -373,7 +373,7 @@ export async function ensureDropshipManualOption(container: any, pointId: string
  * shelf (founder, 2026-12-03), so the point takes the highest count already
  * listed for the item and never touches the existing levels.
  */
-async function ensureLevels(container: any, pointId: string, inventoryItemIds: string[]) {
+export async function ensureLevels(container: any, pointId: string, inventoryItemIds: string[]) {
   if (!inventoryItemIds.length) return
   const inventory: any = container.resolve(Modules.INVENTORY)
   const levels = await inventory.listInventoryLevels({ inventory_item_id: inventoryItemIds })
