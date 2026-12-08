@@ -46,7 +46,7 @@ import {
  * unpaid.
  *
  * Query: `include_settled=true` also returns partners owed nothing;
- * `include_test=true` also returns partners marked `metadata.is_test` (#2817).
+ * `include_test=true` also returns partners marked `metadata.is_test` (#2815).
  */
 const CONCURRENCY = 3
 

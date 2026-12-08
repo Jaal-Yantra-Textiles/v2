@@ -22,7 +22,7 @@
  *     not a number either; they are counted as `needs_price`.
  *   - order-backed runs — no design, no rate; the create screen asks a human to
  *     type the figure. Counted as `needs_price` too.
- *   - goods orders whose RECORDED payments already cover the offer (#2817) —
+ *   - goods orders whose RECORDED payments already cover the offer (#2815) —
  *     paid outside the system, payment never matched to a bill. Counting them
  *     put Basak (₹11,750) and Parmar (₹5,800) on the list though both were
  *     paid. Valued beside the total as `goods_possibly_prepaid_amount`.
@@ -86,7 +86,7 @@ export type PartnerOwedRow = {
    * `PayableInventoryOrder.recorded_covers_amount`.
    */
   goods_possibly_prepaid_count: number
-  /** Their value. NOT in `unbilled_goods` or `total_owed` (#2817). */
+  /** Their value. NOT in `unbilled_goods` or `total_owed` (#2815). */
   goods_possibly_prepaid_amount: number
   /** Payouts raised and not yet settled: ledger `outstanding`. */
   billed_unpaid: number
@@ -114,7 +114,7 @@ export type PartnerOwedRow = {
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /**
- * #2817 — below this, an amount is rounding, not money owed. Applied to each
+ * #2815 — below this, an amount is rounding, not money owed. Applied to each
  * figure before it is summed, so dust never puts a partner on the list.
  */
 export const OWED_DUST = 1
@@ -192,7 +192,7 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
     if (amount < OWED_DUST) continue
     if (order.recorded_covers_amount) {
       // Money already recorded against the order meets the offer: reported
-      // beside the total, never inside it (#2817).
+      // beside the total, never inside it (#2815).
       prepaidCount += 1
       prepaidAmount += amount
       continue
@@ -279,7 +279,7 @@ export const partnerNeedsAttention = (row: PartnerOwedRow): boolean =>
   row.total_owed > 0 || row.check_first_count > 0 || row.needs_price_count > 0
 
 /**
- * #2817 — a partner record made for testing (`metadata.is_test: true`) is
+ * #2815 — a partner record made for testing (`metadata.is_test: true`) is
  * never someone to pay. Left off "who to pay" unless the caller asks.
  */
 export const isTestPartner = (partner: { metadata?: any } | null | undefined): boolean => {

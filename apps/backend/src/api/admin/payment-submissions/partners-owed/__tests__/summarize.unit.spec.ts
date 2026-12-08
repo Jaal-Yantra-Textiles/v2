@@ -139,7 +139,7 @@ describe("summarizePartnerOwed — who to pay (#2480)", () => {
     expect(row.needs_price_count).toBe(2)
   })
 
-  it("goods: only payable orders count; a prepaid one is reported beside the total, not in it (#2817)", () => {
+  it("goods: only payable orders count; a prepaid one is reported beside the total, not in it (#2815)", () => {
     const row = summarize({
       inventoryOrders: [
         { payable: true, amount: 5800, currency_code: "inr", recorded_covers_amount: true, order_date: "2026-03-01T00:00:00.000Z" },
@@ -156,7 +156,7 @@ describe("summarizePartnerOwed — who to pay (#2480)", () => {
     expect(row.mixed_currency).toBe(false)
   })
 
-  it("a partner whose only goods are prepaid is owed nothing and drops off the list (Basak, #2817)", () => {
+  it("a partner whose only goods are prepaid is owed nothing and drops off the list (Basak, #2815)", () => {
     const row = summarize({
       inventoryOrders: [{ payable: true, amount: 11750, currency_code: "inr", recorded_covers_amount: true }],
     })
@@ -164,7 +164,7 @@ describe("summarizePartnerOwed — who to pay (#2480)", () => {
     expect(partnerNeedsAttention(row)).toBe(false)
   })
 
-  it("amounts under ₹1 are rounding, not money owed (Prince Tailors ₹0.06, #2817)", () => {
+  it("amounts under ₹1 are rounding, not money owed (Prince Tailors ₹0.06, #2815)", () => {
     const row = summarize({
       inventoryOrders: [{ payable: true, amount: 0.01, currency_code: "inr" }],
       ledger: {

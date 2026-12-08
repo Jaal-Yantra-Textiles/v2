@@ -1,4 +1,5 @@
 import {
+  foldStoreSaleClaims,
   fullyDeliveredAt,
   refundedAmount,
   sellerChannels,
@@ -156,5 +157,47 @@ describe("sellerChannels", () => {
   it("a store linked to two partners belongs to neither", () => {
     const both = [...links, { partner_id: "p_b", store_id: "store_a" }]
     expect(sellerChannels("p_a", stores, both).has("sc_a")).toBe(false)
+  })
+})
+
+describe("foldStoreSaleClaims (#2815)", () => {
+  const line = (over: Record<string, any>) => ({
+    order_id: "order_79",
+    amount: 100,
+    created_at: "2026-12-08T00:00:00.000Z",
+    submission: { status: "Draft" },
+    ...over,
+  })
+
+  it("sums live store-sale lines per order and skips rejected payouts", () => {
+    const { claims, paidElsewhere } = foldStoreSaleClaims([
+      line({ source_type: "store_sale", amount: 500 }),
+      line({ source_type: "store_sale", amount: 250 }),
+      line({ source_type: "store_sale", amount: 999, submission: { status: "Rejected" } }),
+    ])
+    expect(claims.get("order_79")).toBe(750)
+    expect(paidElsewhere.size).toBe(0)
+  })
+
+  it("an older run payout on the order settled the sale (Sharlho #79, ₹8,974 in Aug 2026)", () => {
+    const { claims, paidElsewhere } = foldStoreSaleClaims([
+      line({ source_type: "run", amount: 8974, created_at: "2026-08-28T00:00:00.000Z", submission: { status: "Paid" } }),
+    ])
+    expect(paidElsewhere.has("order_79")).toBe(true)
+    expect(claims.has("order_79")).toBe(false)
+  })
+
+  it("a run line from after store-sale lines existed does not hide the sale", () => {
+    const { paidElsewhere } = foldStoreSaleClaims([
+      line({ source_type: "run", amount: 1100, created_at: "2026-12-07T10:00:00.000Z" }),
+    ])
+    expect(paidElsewhere.size).toBe(0)
+  })
+
+  it("a rejected older payout settles nothing", () => {
+    const { paidElsewhere } = foldStoreSaleClaims([
+      line({ source_type: "run", created_at: "2026-08-28T00:00:00.000Z", submission: { status: "Rejected" } }),
+    ])
+    expect(paidElsewhere.size).toBe(0)
   })
 })
