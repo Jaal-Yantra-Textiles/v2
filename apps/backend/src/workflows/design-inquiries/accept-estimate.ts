@@ -14,6 +14,7 @@ import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
 import type DesignInquiryService from "../../modules/design_inquiry/service"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { BillMode, DEFAULT_DEPOSIT_PCT } from "../../modules/inventory_orders/lib/purchase-bill"
+import { resolveRetailFeeRates } from "../../modules/partner_billing/resolve-fee-rate"
 import { openPurchaseBillPaymentStep } from "../inventory_orders/purchase-bill"
 
 export { ESTIMATE_RUN_ROLE, ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
@@ -180,6 +181,10 @@ const billEstimateJobStep = createStep(
       deposit_pct: pct,
       metadata: { source: "estimate_job" },
     })
+    // #2791 — JYT's share comes off the maker's pay; frozen now so a later
+    // change of rate never moves a job already agreed. The maker's own
+    // commission override wins over the platform default (15%).
+    const { commission_bps } = await resolveRetailFeeRates(container, { partnerId: a.maker_id })
     const job = await svc.createPurchaseBillJobs({
       bill_id: bill.id,
       design_id: input.design_id,
@@ -188,6 +193,7 @@ const billEstimateJobStep = createStep(
       maker_partner_id: a.maker_id,
       quantity: a.quantity,
       amount: Math.round(a.total),
+      commission_bps,
     })
     return new StepResponse({ bill_id: bill.id as string, job_id: job.id as string }, { bill_id: bill.id, job_id: job.id })
   },

@@ -312,7 +312,9 @@ setupSharedTestSuite(() => {
     let makerRuns = await makerRunsFor(makerB.id)
     expect(makerRuns).toHaveLength(1)
     const makerRun = makerRuns[0]
-    expect(makerRun).toMatchObject({ status: "sent_to_partner", quantity: 12, partner_cost_estimate: 9600, cost_type: "total" })
+    // #2791 — the maker's run carries what the MAKER is paid: ₹9,600 less JYT's 15%.
+    expect(makerRun).toMatchObject({ status: "sent_to_partner", quantity: 12, partner_cost_estimate: 8160, cost_type: "total" })
+    expect(makerRun.metadata.estimate).toMatchObject({ total: 9600, commission_bps: 1500, maker_receives: 8160 })
     expect(makerRun.metadata).toMatchObject({
       source: "partner.estimate_accepted",
       producer_partner_id: producer.id,
@@ -706,7 +708,8 @@ setupSharedTestSuite(() => {
     expect((await decide({ result: "failed", outcome: "partial_credit", credit_amount: 20000 })).status).toBe(400)
     const credited = await decide({ result: "failed", outcome: "partial_credit", credit_amount: 1600, notes: "two pieces stained" })
     expect(credited.status).toBe(201)
-    expect(credited.data.job).toMatchObject({ state: "checked", maker_owed: 8000, payout_hold: { reason: "bill_not_paid" } })
+    // The producer pays ₹8,000 for the work; the maker gets it less JYT's 15% (#2791).
+    expect(credited.data.job).toMatchObject({ state: "checked", maker_owed: 6800, commission_bps: 1500, jyt_commission: 1200, payout_hold: { reason: "bill_not_paid" } })
     expect(credited.data.job.bill).toMatchObject({ due_now: { kind: "balance", amount: 3200 }, balance_on_hold: false })
     // The producer can't decide it again; nor can JYT.
     expect((await decide({ result: "passed" })).status).toBe(400)
@@ -715,9 +718,9 @@ setupSharedTestSuite(() => {
     const submissions: any = t.container.resolve(PAYMENT_SUBMISSIONS_MODULE)
     const [draft] = await until(
       () => submissions.listPaymentSubmissions({ partner_id: t.maker.id }) as Promise<any[]>,
-      (rows) => rows.length > 0 && Number(rows[0].total_amount) === 8000
+      (rows) => rows.length > 0 && Number(rows[0].total_amount) === 6800
     )
-    expect(Number(draft.total_amount)).toBe(8000)
+    expect(Number(draft.total_amount)).toBe(6800)
 
     // The producer opens the balance link … and JYT switches it off unused.
     const noLink = await api.post(`/admin/purchase-bills/${t.billId}/cancel-link`, { reason: "nothing open" }, adminHeaders).catch((e) => e.response)
@@ -752,7 +755,7 @@ setupSharedTestSuite(() => {
         .run({ input: { submission_id: draft.id, action: "approve", reviewed_by: "test-admin", ...(amount_override ? { amount_override } : {}) } })
         .then(() => null)
         .catch((e: any) => String(e?.message ?? e))
-    expect(await approve(9600)).toMatch(/owed ₹8000/)
+    expect(await approve(9600)).toMatch(/owed ₹6800/)
     expect(await approve()).toBeNull()
     expect((await submissions.retrievePaymentSubmission(draft.id)).status).toBe("Approved")
   })

@@ -13,6 +13,7 @@ import { createPartnerNotification } from "../../lib/notifications/create-partne
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { billHasAnyPayment } from "../../modules/inventory_orders/lib/purchase-bill"
+import { makerOwedForJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import type ProductionRunService from "../../modules/production_runs/service"
 import { linkDesignPartnerWorkflow } from "../designs/partner/link-design-to-partner"
@@ -62,6 +63,9 @@ type JobContext = {
   unit_price: number
   setup_fee: number
   total: number
+  /** #2791 — what the maker is paid: `total` less JYT's share. */
+  maker_total: number
+  commission_bps: number | null
   currency_code: string
   lead_time_days: number | null
   firm_until: string | null
@@ -128,6 +132,9 @@ const loadBilledJobStep = createStep(
       // The estimate's own total (paise and all) is what the maker is owed;
       // the bill carries it rounded to whole rupees for PayU.
       total: Number(response.indicative_price ?? job.amount),
+      // #2791 — the maker's run carries what the MAKER is paid (JYT's share off).
+      maker_total: makerOwedForJob(Number(response.indicative_price ?? job.amount), [], job.commission_bps),
+      commission_bps: job.commission_bps ?? null,
       currency_code: String(job.bill?.currency_code || "inr").toLowerCase(),
       lead_time_days: response.lead_time_days ?? null,
       firm_until: response.firm_until ? new Date(response.firm_until).toISOString() : null,
@@ -152,7 +159,7 @@ const createMakerRunStep = createStep(
       captured_at: parent.captured_at,
       run_type: parent.run_type ?? "production",
       status: "sent_to_partner",
-      partner_cost_estimate: a.total,
+      partner_cost_estimate: a.maker_total,
       cost_type: "total",
       cost_currency: a.currency_code,
       metadata: {
@@ -167,6 +174,8 @@ const createMakerRunStep = createStep(
           unit_price: a.unit_price,
           setup_fee: a.setup_fee,
           total: a.total,
+          commission_bps: a.commission_bps,
+          maker_receives: a.maker_total,
           lead_time_days: a.lead_time_days,
           firm_until: a.firm_until,
         },
@@ -245,7 +254,11 @@ const notifyMakerOfJobStep = createStep(
     const base = (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/$/, "")
     const url = `/production-runs/${input.run_id}`
     const a = input.job
-    const money = `₹${a.total.toLocaleString("en-IN")}`
+    // #2791 — tell the maker what THEY receive, and why it is less than the quote.
+    const pct = a.commission_bps ? a.commission_bps / 100 : 0
+    const money = pct
+      ? `₹${a.total.toLocaleString("en-IN")} (you receive ₹${a.maker_total.toLocaleString("en-IN")} after JYT's ${pct}%)`
+      : `₹${a.total.toLocaleString("en-IN")}`
     const what = `${a.quantity} ${a.unit}${a.quantity === 1 ? "" : "s"}`
     const sent = { bell: false, whatsapp: false }
     try {

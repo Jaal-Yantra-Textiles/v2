@@ -2206,6 +2206,7 @@
       "amount",
       "bill",
       "checks",
+      "commission_bps",
       "created_at",
       "deleted_at",
       "design_id",

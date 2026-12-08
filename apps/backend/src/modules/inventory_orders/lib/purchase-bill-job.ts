@@ -103,6 +103,39 @@ export const jobPartialCredits = (checks: JobCheckLike[] | null | undefined) =>
       .reduce((s, c) => s + Math.abs(Number(c.credit_amount) || 0), 0) * 100
   ) / 100
 
-/** What the maker is owed for the job: the agreed amount less JYT's partial credits, never below 0. */
-export const makerOwedForJob = (amount: number | string, checks: JobCheckLike[] | null | undefined) =>
-  Math.max(0, Math.round((Number(amount) - jobPartialCredits(checks)) * 100) / 100)
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * What the producer is paying for the job's work: the agreed amount less JYT's
+ * partial credits, never below 0. This is what a partial credit is capped at and
+ * what comes back to the producer when the job fails its last check — the
+ * producer never pays JYT's share separately, so it never gets it back separately.
+ */
+export const jobNetAmount = (amount: number | string, checks: JobCheckLike[] | null | undefined) =>
+  Math.max(0, round2(Number(amount) - jobPartialCredits(checks)))
+
+/**
+ * #2791 — JYT keeps a share of every maker job, taken FROM the maker's pay
+ * (founder, 2026-12-06: ₹10,000 quoted → the maker gets ₹8,500). The rate is
+ * frozen on the job when the producer accepts (`commission_bps`); a job with no
+ * rate (accepted before #2791) pays the maker in full.
+ */
+export const jobCommission = (net: number, commissionBps: number | null | undefined) => {
+  const bps = Number(commissionBps)
+  if (!Number.isFinite(bps) || bps <= 0) return 0
+  return round2((net * Math.min(10000, bps)) / 10000)
+}
+
+/** What the maker is owed: what the producer pays for the work, less JYT's share. */
+export const makerOwedForJob = (
+  amount: number | string,
+  checks: JobCheckLike[] | null | undefined,
+  commissionBps?: number | null
+) => {
+  const net = jobNetAmount(amount, checks)
+  return Math.max(0, round2(net - jobCommission(net, commissionBps)))
+}
+
+/** What a maker receives for a quote of `price` at `commissionBps` — for the "you receive" line. */
+export const makerTakeHome = (price: number, commissionBps: number | null | undefined) =>
+  Math.max(0, round2(price - jobCommission(price, commissionBps)))

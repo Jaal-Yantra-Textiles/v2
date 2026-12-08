@@ -6,6 +6,7 @@ import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import {
   MAX_REWORK_TRIES,
+  jobNetAmount,
   makerOwedForJob,
   nextFailureOutcome,
 } from "../../modules/inventory_orders/lib/purchase-bill-job"
@@ -443,7 +444,8 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
 
   // ── Partial credit (JYT): the work is kept; the credit comes off the bill and the maker.
   if (input.outcome === "partial_credit") {
-    const owed = makerOwedForJob(job.amount, checks)
+    // A credit is capped at what the producer is paying for the work.
+    const owed = jobNetAmount(job.amount, checks)
     const credit = Math.round(Number(input.credit_amount) * 100) / 100
     if (!(credit > 0) || credit > owed) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, `A partial credit must be more than 0 and at most ${owed}`)
@@ -468,7 +470,7 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
     await refreshBillStatus(container, job.bill.id)
     // What is owed changed: a link for the old amount must not be paid.
     await cancelOpenBillPayment(container, job.bill.id, "partial credit on a maker's job")
-    await lowerMakerPayout(container, job.production_run_id, makerOwedForJob(job.amount, [...checks, { result: "failed", outcome: "partial_credit", credit_amount: credit }]))
+    await lowerMakerPayout(container, job.production_run_id, makerOwedForJob(job.amount, [...checks, { result: "failed", outcome: "partial_credit", credit_amount: credit }], job.commission_bps))
     return { job_id: job.id, check_id: check.id, outcome: "partial_credit", credit_amount: credit, reworks_used: checks.filter((c) => c.outcome === "rework").length }
   }
 
@@ -523,7 +525,8 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
   }
 
   // Money back: the job's amount comes off the bill; the maker is not paid.
-  const amount = makerOwedForJob(job.amount, checks)
+  // The producer gets back everything they paid for the work, JYT's share included.
+  const amount = jobNetAmount(job.amount, checks)
   await bills.createPurchaseBillAdjustments({
     bill_id: job.bill.id,
     kind: "credit",
