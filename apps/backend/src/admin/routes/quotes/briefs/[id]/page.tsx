@@ -1,4 +1,4 @@
-import { ArrowPath, ChatBubbleLeftRight, CurrencyDollar, Link as LinkIcon, PencilSquare } from "@medusajs/icons"
+import { ArrowPath, ChatBubbleLeftRight, CurrencyDollar, Link as LinkIcon, PencilSquare, Plus } from "@medusajs/icons"
 import {
   Badge,
   Container,
@@ -17,7 +17,15 @@ import { TwoColumnPage } from "../../../../components/pages/two-column-pages"
 import { TwoColumnPageSkeleton } from "../../../../components/table/skeleton"
 import { AdminBrief, useQuoteBrief } from "../../../../hooks/api/quote-briefs"
 import { BRIEF_STATUS } from "../page"
-import { ChoiceRateDrawer, ChoiceTarget, IssueLinkDrawer, PostUpdateDrawer, StatusDrawer } from "./brief-drawers"
+import {
+  AddWorkshopDrawer,
+  AddWorkshopTarget,
+  ChoiceRateDrawer,
+  ChoiceTarget,
+  IssueLinkDrawer,
+  PostUpdateDrawer,
+  StatusDrawer,
+} from "./brief-drawers"
 
 /**
  * One brief (#2608), laid out like the quote draft page: a read-only record
@@ -55,6 +63,7 @@ const BriefPage = () => {
   const { data, isLoading, isError } = useQuoteBrief(id!)
   const [drawer, setDrawer] = useState<null | "link" | "status" | "update">(null)
   const [rateTarget, setRateTarget] = useState<ChoiceTarget | null>(null)
+  const [addTarget, setAddTarget] = useState<AddWorkshopTarget | null>(null)
   const [link, setLink] = useState<string | null>(null)
 
   if (isLoading) return <TwoColumnPageSkeleton mainSections={3} sidebarSections={2} />
@@ -117,7 +126,7 @@ const BriefPage = () => {
 
           {/* ---- one card per style: a DataTable of step × workshop ---- */}
           {b.options.map((o: any) => (
-            <OptionTable key={o.id} option={o} ratesLocked={ratesLocked} onEditRate={setRateTarget} />
+            <OptionTable key={o.id} option={o} ratesLocked={ratesLocked} onEditRate={setRateTarget} onAddWorkshop={setAddTarget} />
           ))}
 
           {/* ---- her answers ---- */}
@@ -182,6 +191,7 @@ const BriefPage = () => {
       </TwoColumnPage>
 
       <ChoiceRateDrawer briefId={b.id} target={rateTarget} onClose={() => setRateTarget(null)} />
+      <AddWorkshopDrawer briefId={b.id} target={addTarget} onClose={() => setAddTarget(null)} />
       <IssueLinkDrawer brief={b} open={drawer === "link"} onClose={() => setDrawer(null)} onIssued={setLink} />
       <StatusDrawer brief={b} open={drawer === "status"} onClose={() => setDrawer(null)} />
       <PostUpdateDrawer briefId={b.id} open={drawer === "update"} onClose={() => setDrawer(null)} />
@@ -202,10 +212,12 @@ const OptionTable = ({
   option: o,
   ratesLocked,
   onEditRate,
+  onAddWorkshop,
 }: {
   option: any
   ratesLocked: boolean
   onEditRate: (t: ChoiceTarget) => void
+  onAddWorkshop: (t: AddWorkshopTarget) => void
 }) => {
   const rows = useMemo<WorkshopRow[]>(
     () =>
@@ -276,11 +288,25 @@ const OptionTable = ({
         id: "actions",
         cell: ({ row }) => {
           const { step, choice } = row.original
-          if (!choice) return null
+          const addWorkshop = {
+            icon: <Plus />,
+            label: `Add a workshop to ${step.label}`,
+            disabled: ratesLocked,
+            disabledTooltip: "This brief is quoted or closed; its workshops no longer change.",
+            onClick: () => onAddWorkshop({ step }),
+          }
+          if (!choice) {
+            return (
+              <div className="flex justify-end">
+                <ActionMenu groups={[{ actions: [addWorkshop] }]} />
+              </div>
+            )
+          }
           return (
             <div className="flex justify-end">
               <ActionMenu
                 groups={[
+                  { actions: [addWorkshop] },
                   {
                     actions: [
                       {
@@ -299,7 +325,7 @@ const OptionTable = ({
         },
       }),
     ],
-    [ratesLocked, onEditRate]
+    [ratesLocked, onEditRate, onAddWorkshop]
   )
 
   const table = useDataTable({ columns, data: rows, getRowId: (r) => r.id, rowCount: rows.length })

@@ -1,8 +1,11 @@
 import { Button, Drawer, Input, Label, Select, Switch, Text, Textarea, toast } from "@medusajs/ui"
 import { useEffect, useState } from "react"
 
+import { usePartners } from "../../../../hooks/api/partners-admin"
 import {
   AdminBrief,
+  useAddBriefChoice,
+  useCapabilityMatches,
   useOpenQuoteBrief,
   usePartnerRates,
   usePostBriefUpdate,
@@ -120,6 +123,205 @@ export const ChoiceRateDrawer = ({
           </Drawer.Close>
           <Button size="small" isLoading={save.isPending} disabled={isLoading} onClick={submit}>
             Save
+          </Button>
+        </Drawer.Footer>
+      </Drawer.Content>
+    </Drawer>
+  )
+}
+
+/** The step a workshop is being added to. */
+export type AddWorkshopTarget = {
+  step: any
+}
+
+/**
+ * Add a workshop to one step of a brief the buyer may already have. Same
+ * link, her answers stay, nothing is sent; she sees it on her next view.
+ * Workshops that do the step's technique are offered first (with their best
+ * rate and sample photos); any other partner can be found by name.
+ */
+export const AddWorkshopDrawer = ({
+  briefId,
+  target,
+  onClose,
+}: {
+  briefId: string
+  target: AddWorkshopTarget | null
+  onClose: () => void
+}) => {
+  const step = target?.step
+  const technique: string | null = step?.technique ?? null
+  const onStep = new Set<string>((step?.choices ?? []).map((c: any) => c.partner.id))
+
+  const matches = useCapabilityMatches(target ? technique : null)
+  const suggested = (matches.data?.partners ?? []).filter((m) => !onStep.has(m.partner.id))
+
+  const [q, setQ] = useState("")
+  const search = usePartners({ q, limit: 10 } as any, { enabled: !!target && q.trim().length >= 2 })
+  const found = ((search as any).partners ?? []).filter((p: any) => !onStep.has(p.id))
+
+  const [partner, setPartner] = useState<{ id: string; name: string; sample_ids: string[] } | null>(null)
+  const [rateId, setRateId] = useState<string>(NO_RATE)
+  const [note, setNote] = useState("")
+  const rates = usePartnerRates(partner?.id ?? null, !!partner)
+  const rateOptions = (rates.data?.rates ?? []).filter((r) => !technique || r.technique === technique)
+  const add = useAddBriefChoice(briefId)
+
+  useEffect(() => {
+    setQ("")
+    setPartner(null)
+    setRateId(NO_RATE)
+    setNote("")
+  }, [step?.id])
+
+  // Default to the partner's confirmed rate for this technique, once loaded.
+  useEffect(() => {
+    if (!partner || rateId !== NO_RATE) return
+    const best = rateOptions.find((r) => r.status === "confirmed") ?? rateOptions[0]
+    if (best) setRateId(best.id)
+  }, [partner?.id, rates.data])
+
+  const pick = (id: string, name: string, sample_ids: string[] = []) => {
+    setPartner({ id, name, sample_ids })
+    setRateId(NO_RATE)
+  }
+
+  const submit = () =>
+    partner &&
+    add.mutate(
+      {
+        stepId: step.id,
+        partner_id: partner.id,
+        rate_id: rateId === NO_RATE ? null : rateId,
+        sample_ids: partner.sample_ids.length ? partner.sample_ids : undefined,
+        note: note.trim() || null,
+      },
+      {
+        onSuccess: () => {
+          toast.success(`${partner.name} added to ${step.label}`)
+          onClose()
+        },
+        onError: (e) => toast.error(e.message),
+      }
+    )
+
+  const fmt = (r: any) =>
+    `${r.technique} · ${String(r.currency_code).toUpperCase()} ${r.price_low}${
+      r.price_high != null ? `–${r.price_high}` : ""
+    } / ${r.unit}${r.status === "confirmed" ? "" : ` (${r.status})`}`
+
+  const PartnerButton = ({ id, name, detail, samples }: { id: string; name: string; detail?: string; samples?: string[] }) => (
+    <button
+      type="button"
+      onClick={() => pick(id, name, samples)}
+      className={`flex w-full flex-col items-start rounded-md border px-3 py-2 text-left ${
+        partner?.id === id ? "border-ui-border-interactive bg-ui-bg-highlight" : "border-ui-border-base hover:bg-ui-bg-base-hover"
+      }`}
+    >
+      <Text size="small" weight="plus">
+        {name}
+      </Text>
+      {detail && (
+        <Text size="xsmall" className="text-ui-fg-subtle">
+          {detail}
+        </Text>
+      )}
+    </button>
+  )
+
+  return (
+    <Drawer open={!!target} onOpenChange={(o) => !o && onClose()}>
+      <Drawer.Content>
+        <Drawer.Header>
+          <Drawer.Title>Add a workshop · {step?.label}</Drawer.Title>
+        </Drawer.Header>
+        <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
+          <Text size="small" className="text-ui-fg-subtle">
+            Same link; her answers stay. She sees this workshop, by name, on her next visit. Nothing is sent to her.
+          </Text>
+
+          {technique && (
+            <div className="flex flex-col gap-y-2">
+              <Label size="small" weight="plus">
+                Workshops that do this
+              </Label>
+              {matches.isLoading ? (
+                <Text size="small" className="text-ui-fg-muted">Searching…</Text>
+              ) : suggested.length ? (
+                suggested.map((m) => {
+                  const r = m.rates.find((x) => x.status === "confirmed") ?? m.rates[0]
+                  return (
+                    <PartnerButton
+                      key={m.partner.id}
+                      id={m.partner.id}
+                      name={m.partner.name}
+                      samples={m.evidence.slice(0, 3).map((e) => e.id)}
+                      detail={
+                        r
+                          ? `${r.currency_code.toUpperCase()} ${r.price_low}${r.price_high ? `–${r.price_high}` : ""}/${r.unit}${
+                              r.status !== "confirmed" ? " (proposed)" : ""
+                            }`
+                          : "No rate yet"
+                      }
+                    />
+                  )
+                })
+              ) : (
+                <Text size="small" className="text-ui-fg-muted">
+                  Nobody else on file does this yet. Find a partner by name below.
+                </Text>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-y-2">
+            <Label size="small" weight="plus">
+              Any partner
+            </Label>
+            <Input size="small" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} />
+            {found.map((p: any) => (
+              <PartnerButton key={p.id} id={p.id} name={p.name} detail={p.handle} />
+            ))}
+          </div>
+
+          {partner && (
+            <>
+              <div className="flex flex-col gap-y-2">
+                <Label size="small" weight="plus">
+                  Rate for {partner.name}
+                </Label>
+                <Select size="small" value={rateId} onValueChange={setRateId} disabled={rates.isLoading}>
+                  <Select.Trigger>
+                    <Select.Value placeholder={rates.isLoading ? "Loading rates…" : undefined} />
+                  </Select.Trigger>
+                  <Select.Content>
+                    <Select.Item value={NO_RATE}>No rate (we'll confirm)</Select.Item>
+                    {rateOptions.map((r) => (
+                      <Select.Item key={r.id} value={r.id}>
+                        {fmt(r)}
+                      </Select.Item>
+                    ))}
+                  </Select.Content>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-y-2">
+                <Label size="small" weight="plus">
+                  Note (shown to the buyer)
+                </Label>
+                <Textarea value={note} onChange={(e) => setNote(e.target.value)} />
+              </div>
+            </>
+          )}
+        </Drawer.Body>
+        <Drawer.Footer>
+          <Drawer.Close asChild>
+            <Button variant="secondary" size="small">
+              Cancel
+            </Button>
+          </Drawer.Close>
+          <Button size="small" isLoading={add.isPending} disabled={!partner} onClick={submit}>
+            Add workshop
           </Button>
         </Drawer.Footer>
       </Drawer.Content>

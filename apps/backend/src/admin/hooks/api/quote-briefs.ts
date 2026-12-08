@@ -139,3 +139,17 @@ export const useUpdateBriefChoice = (briefId: string) => {
     onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
   })
 }
+
+/** Add a partner to one step of an existing brief: same link, same answers. */
+export const useAddBriefChoice = (briefId: string) => {
+  const qc = useQueryClient()
+  return useMutation<
+    { choice_id: string; brief: AdminBrief },
+    FetchError,
+    { stepId: string; partner_id: string; rate_id?: string | null; sample_ids?: string[]; note?: string | null }
+  >({
+    mutationFn: ({ stepId, ...body }) =>
+      sdk.client.fetch(`/admin/quote-briefs/${briefId}/steps/${stepId}/choices`, { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
+  })
+}
