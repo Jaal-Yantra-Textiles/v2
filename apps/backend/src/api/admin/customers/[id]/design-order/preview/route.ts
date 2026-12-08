@@ -2,9 +2,15 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { previewDeposit } from "./preview-deposit"
 import { estimateDesignCostWorkflow, type EstimateCostOutput } from "../../../../../../workflows/designs/estimate-design-cost"
+import {
+  productLineTitle,
+  type ProductLineInput,
+} from "../../../../../../workflows/designs/lib/product-lines"
 
 type PreviewDesignOrderBody = {
   design_ids: string[]
+  /** #2595 — shop products, priced by hand in the override currency. */
+  product_lines?: ProductLineInput[]
   currency_code?: string
   /** Agreed per-design unit prices, major units — what create will charge. */
   price_overrides?: Record<string, number>
@@ -35,7 +41,8 @@ export const POST = async (
   res: MedusaResponse
 ) => {
   const {
-    design_ids,
+    design_ids = [],
+    product_lines = [],
     currency_code,
     price_overrides,
     override_currency,
@@ -111,7 +118,38 @@ export const POST = async (
     .filter((e) => e.unit_price == null)
     .map((e) => ({ design_id: e.design_id, name: e.name }))
 
-  const total = estimates.reduce((sum, e) => sum + (e.unit_price ?? 0), 0)
+  /**
+   * #2595 — product lines, named as the buyer will see them. A variant that
+   * isn't found is reported here; create refuses it.
+   */
+  const variantIds = [...new Set(product_lines.map((l) => l.variant_id))]
+  const { data: variants = [] } = variantIds.length
+    ? await query.graph({
+        entity: "product_variant",
+        filters: { id: variantIds },
+        fields: ["id", "title", "product.title"],
+      })
+    : { data: [] }
+  const variantById: Record<string, any> = {}
+  for (const v of variants ?? []) if (v?.id) variantById[v.id] = v
+  const productLines = product_lines.map((l) => {
+    const v = variantById[l.variant_id]
+    const quantity = l.quantity ?? 1
+    return {
+      variant_id: l.variant_id,
+      found: Boolean(v),
+      name: v ? productLineTitle(v.product?.title ?? "", v.title) : null,
+      fulfil: l.fulfil,
+      partner_id: l.partner_id ?? null,
+      quantity,
+      unit_price: l.price,
+      line_total: l.price * quantity,
+    }
+  })
+
+  const total =
+    estimates.reduce((sum, e) => sum + (e.unit_price ?? 0), 0) +
+    productLines.reduce((sum, l) => sum + l.line_total, 0)
 
   res.json({
     /** #2645 — the split a deposit would make on this pre-tax total; null without one. */
@@ -123,6 +161,7 @@ export const POST = async (
       balance_trigger,
     }),
     estimates,
+    product_lines: productLines,
     currency_code: currency_code || "inr",
     total,
     unpriceable,
@@ -134,7 +173,7 @@ export const POST = async (
      * says so rather than quietly adding rupees to euros.
      */
     currency_note:
-      Object.keys(overrides).length && overrideCurrency !== orderCurrency
+      (Object.keys(overrides).length || productLines.length) && overrideCurrency !== orderCurrency
         ? `Overrides are in ${overrideCurrency.toUpperCase()} and the order is in ${orderCurrency.toUpperCase()}; create converts them, this preview does not.`
         : null,
   })

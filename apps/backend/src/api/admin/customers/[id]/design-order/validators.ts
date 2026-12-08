@@ -13,10 +13,48 @@ const DepositFields = {
   balance_trigger: z.enum(["manual", "dispatch"]).optional(),
 }
 
+/**
+ * #2595 — a shop product (one variant) on the order, instead of a design
+ * minted just to hold it. Always priced by hand (in `override_currency`, else
+ * the cart's currency). `fulfil` says whether the piece comes off the shelf or
+ * is made to order, and by whom.
+ */
+export const ProductLineSchema = z
+  .object({
+    variant_id: z.string().trim().min(1),
+    price: z.number().gt(0),
+    quantity: z.number().int().min(1).max(500).optional(),
+    fulfil: z.enum(["stock", "make"]),
+    partner_id: z.string().trim().min(1).nullish(),
+    design_id: z.string().trim().min(1).nullish(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.fulfil === "stock" && v.partner_id) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["partner_id"],
+        message: "A partner is for a made-to-order line; a from-stock line is not made.",
+      })
+    }
+  })
+
 const refineDeposit = (
-  v: { deposit_pct?: number; deposit_amount?: number; balance_trigger?: string },
+  v: {
+    deposit_pct?: number
+    deposit_amount?: number
+    balance_trigger?: string
+    design_ids?: string[]
+    product_lines?: unknown[]
+  },
   ctx: z.RefinementCtx
 ) => {
+  if (!(v.design_ids?.length ?? 0) && !(v.product_lines?.length ?? 0)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["design_ids"],
+      message: "Give at least one design (design_ids) or one shop product (product_lines).",
+    })
+  }
   if (v.deposit_pct !== undefined && v.deposit_amount !== undefined) {
     ctx.addIssue({
       code: "custom",
@@ -38,7 +76,8 @@ const refineDeposit = (
 }
 
 const CreateDesignOrderBase = z.object({
-  design_ids: z.array(z.string()).min(1),
+  design_ids: z.array(z.string()).default([]),
+  product_lines: z.array(ProductLineSchema).max(50).optional(),
   currency_code: z.string().length(3).optional(),
   price_overrides: z.record(z.string(), z.number().min(0)).optional(),
   override_currency: z.string().length(3).optional(),

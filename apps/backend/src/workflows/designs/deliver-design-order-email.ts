@@ -5,6 +5,7 @@ import { planCartCollection } from "../../lib/payments/deposit-collection"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import { sendDesignOrderCreatedEmailWorkflow } from "../email/workflows/send-design-order-created-email"
 import { loadAwaitingMaterials } from "./lib/awaiting-materials"
+import { productLineFulfil } from "./lib/product-lines"
 
 /**
  * Send a freshly created design order's link to its buyer, and say honestly
@@ -270,6 +271,9 @@ export const deliverDesignOrderEmail = async (
    * is extra; a failed read leaves it out and the order email goes as usual.
    */
   const orderDesigns = (Array.isArray(cart?.items) ? cart.items : [])
+    // #2595 — a piece taken from stock is already made; its design's runs
+    // waiting on cloth are not this buyer's.
+    .filter((li: any) => productLineFulfil(li?.metadata) !== "stock")
     .map((li: any) => ({
       id: String(li?.metadata?.design_id ?? "").trim(),
       title: String(li?.title ?? "").trim() || "Your piece",

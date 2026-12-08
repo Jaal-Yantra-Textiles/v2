@@ -2,9 +2,14 @@ import {
   createWorkflow,
   createStep,
   StepResponse,
+  transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  Modules,
+} from "@medusajs/framework/utils"
 import { DESIGN_MODULE } from "../../modules/designs"
 import { readHouseStore } from "../production-runs/house-store"
 import { resolveMintSalesChannel } from "./lib/mint-sales-channel"
@@ -14,6 +19,14 @@ import {
   estimateDesignCostWorkflow,
   EstimateCostOutput,
 } from "./estimate-design-cost"
+import {
+  chooseProductLineDesign,
+  productCartLine,
+  productLineFacts,
+  productLineTitle,
+  type ProductLineFacts,
+  type ProductLineInput,
+} from "./lib/product-lines"
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -25,6 +38,8 @@ type CreateDraftOrderFromDesignsInput = {
    */
   customer_id: string | null
   design_ids: string[]
+  /** #2595 — shop products (one variant each), from stock or made to order. */
+  product_lines?: ProductLineInput[]
   currency_code?: string
   price_overrides?: Record<string, number>
   /** Currency of price_overrides (e.g. "inr"). Defaults to store default. */
@@ -55,6 +70,8 @@ export type DesignEstimate = {
   source_currency?: string
   original_price?: number
   original_currency?: string
+  /** #2595 — set when this line sells a shop product, not the design. */
+  product?: ProductLineFacts
 }
 
 
@@ -195,6 +212,117 @@ export const estimateDesignCostsStep = createStep(
       }
     }
 
+    return new StepResponse({ estimates })
+  }
+)
+
+// ─── Step 1b: Resolve product lines (#2595) ──────────────────────────────────
+
+/**
+ * Each product line becomes an estimate that already knows its price (a
+ * product line is always priced by hand), its design (the one behind the
+ * product, for the design↔line link) and its shop facts.
+ *
+ * 🔴 Refuses, before any cart exists, a variant that isn't found, a product
+ * with no or several designs (see `chooseProductLineDesign`), and a
+ * from-stock line whose product isn't sold in the house channel (the cart's
+ * channel: Medusa would refuse the stock check at checkout, after the buyer
+ * paid). A make-to-order line with no partner is allowed: the produce door
+ * can name one for the whole order.
+ */
+export const resolveProductLinesStep = createStep(
+  "resolve-design-order-product-lines-step",
+  async (
+    input: {
+      product_lines?: ProductLineInput[]
+      override_currency?: string
+      currency_code?: string
+    },
+    { container }
+  ) => {
+    const lines = input.product_lines ?? []
+    if (!lines.length) return new StepResponse({ estimates: [] as DesignEstimate[] })
+
+    const query = container.resolve(ContainerRegistrationKeys.QUERY) as any
+    const variantIds = [...new Set(lines.map((l) => l.variant_id))]
+    const { data: variants } = await query.graph({
+      entity: "product_variant",
+      filters: { id: variantIds },
+      fields: [
+        "id",
+        "title",
+        "sku",
+        "manage_inventory",
+        "product.id",
+        "product.title",
+        "product.thumbnail",
+        "product.designs.id",
+        "product.sales_channels.id",
+      ],
+    })
+    const byId: Record<string, any> = {}
+    for (const v of variants ?? []) if (v?.id) byId[v.id] = v
+
+    const needsChannel = lines.some((l) => l.fulfil === "stock")
+    const channel = needsChannel ? await resolveMintSalesChannel(container, {}) : null
+
+    const currency = (input.override_currency || input.currency_code || "inr").toLowerCase()
+    const problems: string[] = []
+    const estimates: DesignEstimate[] = []
+
+    for (const line of lines) {
+      const v = byId[line.variant_id]
+      if (!v?.product?.id) {
+        problems.push(`Variant ${line.variant_id} was not found.`)
+        continue
+      }
+      const productTitle = String(v.product.title ?? "").trim() || "Product"
+      const design = chooseProductLineDesign({
+        product_title: productTitle,
+        design_ids: (v.product.designs ?? []).map((d: any) => d?.id).filter(Boolean),
+        asked: line.design_id,
+      })
+      if (!design.ok) {
+        problems.push(design.message)
+        continue
+      }
+      if (line.fulfil === "stock" && channel?.sales_channel_id) {
+        const sold = (v.product.sales_channels ?? []).some(
+          (c: any) => c?.id === channel.sales_channel_id
+        )
+        if (!sold) {
+          problems.push(
+            `"${productTitle}" isn't sold in the house sales channel, so it can't be taken from stock on a design order. Add it to that channel, or make it to order.`
+          )
+          continue
+        }
+      }
+      const facts = productLineFacts(line, {
+        id: v.id,
+        title: v.title,
+        sku: v.sku,
+        manage_inventory: v.manage_inventory,
+        product: {
+          id: v.product.id,
+          title: productTitle,
+          thumbnail: v.product.thumbnail,
+          design_ids: [],
+        },
+      })
+      estimates.push({
+        design_id: design.design_id,
+        name: productLineTitle(facts.product_title, facts.variant_title),
+        unit_price: Number(line.price),
+        confidence: "manual",
+        thumbnail: v.product.thumbnail ?? null,
+        source_currency: currency,
+        product: facts,
+      })
+    }
+
+    if (problems.length) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, problems.join(" "))
+    }
     return new StepResponse({ estimates })
   }
 )
@@ -427,7 +555,18 @@ const createDesignCartStep = createStep(
     // Add custom-priced line items for each design
     const lineItems = await cartService.addLineItems(
       cart.id,
-      input.estimates.map((est) => ({
+      input.estimates.map((est) => est.product
+        ? productCartLine({
+            design_id: est.design_id,
+            unit_price: est.unit_price,
+            thumbnail: est.thumbnail,
+            facts: est.product,
+            original:
+              est.original_price != null && est.original_currency
+                ? { amount: est.original_price, currency: est.original_currency }
+                : null,
+          })
+        : ({
         title: est.name,
         // Snapshot, like `title` and `unit_price` beside it: the line records
         // what was bought, so a later edit to the design does not repaint an
@@ -526,9 +665,23 @@ export const createDraftOrderFromDesignsWorkflow = createWorkflow(
       override_currency: input.override_currency,
     })
 
+    const productResult = resolveProductLinesStep({
+      product_lines: input.product_lines,
+      override_currency: input.override_currency,
+      currency_code: input.currency_code,
+    })
+
+    const allEstimates = transform(
+      { estimatesResult, productResult },
+      ({ estimatesResult, productResult }) => [
+        ...((estimatesResult.estimates ?? []) as DesignEstimate[]),
+        ...((productResult.estimates ?? []) as DesignEstimate[]),
+      ]
+    )
+
     // Convert prices from source currency to target currency
     const convertedResult = convertEstimateCurrencyStep({
-      estimates: estimatesResult.estimates as unknown as DesignEstimate[],
+      estimates: allEstimates as unknown as DesignEstimate[],
       target_currency: input.currency_code as unknown as string,
     })
 

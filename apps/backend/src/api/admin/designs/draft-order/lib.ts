@@ -16,9 +16,15 @@ import {
 import { resolveCartCheckoutLink } from "../../../../lib/carts/resolve-cart-link"
 import { createPayuLinkForCart } from "../../../../lib/payments/payu-cart-link"
 import { deliverDesignOrderEmail } from "../../../../workflows/designs/deliver-design-order-email"
+import {
+  isProductLine,
+  type ProductLineInput,
+} from "../../../../workflows/designs/lib/product-lines"
 
 export type CreateDesignOrderBody = {
   design_ids: string[]
+  /** #2595 — shop products on the order. They never take part in blocking. */
+  product_lines?: ProductLineInput[]
   currency_code?: string
   price_overrides?: Record<string, number>
   /** Currency of price_overrides (e.g. "inr"). Defaults to store default. */
@@ -60,7 +66,8 @@ export const createDesignDraftOrder = async (
   customer_id: string | null
 ) => {
   const {
-    design_ids,
+    design_ids = [],
+    product_lines,
     currency_code,
     price_overrides,
     override_currency,
@@ -85,23 +92,31 @@ export const createDesignDraftOrder = async (
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY) as any
   const logger: any = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
   try {
-    const { data: existingLinks = [] } = await query.graph({
-      entity: designLineItemLink.entryPoint,
-      filters: { design_id: design_ids },
-      fields: ["design_id", "line_item_id"],
-    })
+    // #2595 — only DESIGN lines are checked. A product line sells one
+    // physical piece; its design selling elsewhere says nothing about it.
+    // An order of product lines alone has no design to check (and an empty
+    // `design_id: []` filter must never reach the query).
+    const { data: existingLinks = [] } = design_ids.length
+      ? await query.graph({
+          entity: designLineItemLink.entryPoint,
+          filters: { design_id: design_ids },
+          fields: ["design_id", "line_item_id"],
+        })
+      : { data: [] }
 
     if (existingLinks?.length) {
       const cartService = req.scope.resolve(Modules.CART) as any
 
       const lineItemIds = existingLinks.map((l: any) => l.line_item_id)
       const lineItems = await cartService
-        .listLineItems({ id: lineItemIds }, { select: ["id", "cart_id"] })
+        .listLineItems({ id: lineItemIds }, { select: ["id", "cart_id", "metadata"] })
         .catch(() => [])
 
       const cartIdByLineItem: Record<string, string> = {}
+      const productLineIds = new Set<string>()
       for (const li of lineItems ?? []) {
         if (li?.id && li?.cart_id) cartIdByLineItem[li.id] = li.cart_id
+        if (li?.id && isProductLine(li?.metadata)) productLineIds.add(li.id)
       }
 
       const carts = await cartService
@@ -123,10 +138,11 @@ export const createDesignDraftOrder = async (
       }
 
       const alreadyLinkedIds = blockingDesignIds({
-        links: existingLinks as Array<{
+        // A product line in another checkout holds a piece, not the design.
+        links: (existingLinks as Array<{
           design_id: string
           line_item_id: string
-        }>,
+        }>).filter((l) => !productLineIds.has(l.line_item_id)),
         cartByLineItem,
       })
 
@@ -148,6 +164,7 @@ export const createDesignDraftOrder = async (
     input: {
       customer_id,
       design_ids,
+      product_lines,
       currency_code,
       price_overrides,
       override_currency,
