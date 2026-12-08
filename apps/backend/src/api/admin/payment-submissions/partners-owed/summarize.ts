@@ -22,6 +22,12 @@
  *     not a number either; they are counted as `needs_price`.
  *   - order-backed runs — no design, no rate; the create screen asks a human to
  *     type the figure. Counted as `needs_price` too.
+ *   - goods orders whose RECORDED payments already cover the offer (#2817) —
+ *     paid outside the system, payment never matched to a bill. Counting them
+ *     put Basak (₹11,750) and Parmar (₹5,800) on the list though both were
+ *     paid. Valued beside the total as `goods_possibly_prepaid_amount`.
+ *   - anything under ₹1 (`OWED_DUST`) — rounding left over by a bill
+ *     (₹6,600.06 billed, ₹6,600 paid) is not a partner to pay.
  *
  * PURE, so the arithmetic that decides who gets paid first is testable without
  * a database.
@@ -80,6 +86,8 @@ export type PartnerOwedRow = {
    * `PayableInventoryOrder.recorded_covers_amount`.
    */
   goods_possibly_prepaid_count: number
+  /** Their value. NOT in `unbilled_goods` or `total_owed` (#2817). */
+  goods_possibly_prepaid_amount: number
   /** Payouts raised and not yet settled: ledger `outstanding`. */
   billed_unpaid: number
   unpaid_payout_count: number
@@ -104,6 +112,12 @@ export type PartnerOwedRow = {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * #2817 — below this, an amount is rounding, not money owed. Applied to each
+ * figure before it is summed, so dust never puts a partner on the list.
+ */
+export const OWED_DUST = 1
 
 const num = (v: unknown): number => {
   const n = Number(v)
@@ -143,7 +157,7 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
     }
     if (status !== "clear" && status !== "partly_billed") continue
 
-    if (amount > 0) {
+    if (amount >= OWED_DUST) {
       unbilledWork += amount
       unbilledWorkCount += 1
       dates.push(iso(run.completed_at))
@@ -169,15 +183,22 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
   let unbilledGoods = 0
   let unbilledGoodsCount = 0
   let prepaidCount = 0
+  let prepaidAmount = 0
   let mixedCurrency = false
 
   for (const order of inventoryOrders || []) {
     if (!order?.payable) continue
     const amount = num(order.amount)
-    if (amount <= 0) continue
+    if (amount < OWED_DUST) continue
+    if (order.recorded_covers_amount) {
+      // Money already recorded against the order meets the offer: reported
+      // beside the total, never inside it (#2817).
+      prepaidCount += 1
+      prepaidAmount += amount
+      continue
+    }
     unbilledGoods += amount
     unbilledGoodsCount += 1
-    if (order.recorded_covers_amount) prepaidCount += 1
     const currency = String(order.currency_code || "inr").toLowerCase()
     if (currency !== "inr") mixedCurrency = true
     dates.push(iso(order.order_date))
@@ -188,7 +209,7 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
   let unbilledDropshipCount = 0
   for (const row of dropship || []) {
     const amount = num(row?.payable)
-    if (amount <= 0) continue
+    if (amount < OWED_DUST) continue
     unbilledDropship += amount
     unbilledDropshipCount += 1
     dates.push(iso(row.shipped_at))
@@ -199,7 +220,7 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
   let unbilledStoreSalesCount = 0
   for (const row of storeSales || []) {
     const amount = num(row?.payable)
-    if (amount <= 0) continue
+    if (amount < OWED_DUST) continue
     unbilledStoreSales += amount
     unbilledStoreSalesCount += 1
     dates.push(iso(row.delivered_at))
@@ -207,7 +228,8 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
 
   // ── 2. BILLED, NOT PAID ────────────────────────────────────────────────
   const totals = ledger?.totals || {}
-  const billedUnpaid = num(totals.outstanding)
+  const outstanding = num(totals.outstanding)
+  const billedUnpaid = outstanding >= OWED_DUST ? outstanding : 0
   if (totals.currency && String(totals.currency).toLowerCase() !== "inr") {
     mixedCurrency = true
   }
@@ -218,7 +240,7 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
     if (entry.status === "Rejected" || entry.status === "Paid") continue
     const left =
       num(entry.amount) - num(entry.settled_amount) - num(entry.credited_amount)
-    if (left <= 0) continue
+    if (left < OWED_DUST) continue
     unpaidPayouts += 1
     dates.push(iso(entry.submitted_at) || iso(entry.occurred_at))
   }
@@ -240,6 +262,7 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
     unbilled_store_sales_count: unbilledStoreSalesCount,
     unbilled_goods_count: unbilledGoodsCount,
     goods_possibly_prepaid_count: prepaidCount,
+    goods_possibly_prepaid_amount: round2(prepaidAmount),
     billed_unpaid: round2(billedUnpaid),
     unpaid_payout_count: unpaidPayouts,
     recorded_against_open: round2(num(totals.recorded_against_open)),
@@ -254,6 +277,15 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
 /** Whether a row belongs on the screen at all: money owed, or work to look at. */
 export const partnerNeedsAttention = (row: PartnerOwedRow): boolean =>
   row.total_owed > 0 || row.check_first_count > 0 || row.needs_price_count > 0
+
+/**
+ * #2817 — a partner record made for testing (`metadata.is_test: true`) is
+ * never someone to pay. Left off "who to pay" unless the caller asks.
+ */
+export const isTestPartner = (partner: { metadata?: any } | null | undefined): boolean => {
+  const flag = (partner?.metadata as any)?.is_test
+  return flag === true || String(flag).toLowerCase() === "true"
+}
 
 /**
  * Most owed first; then rows with no money but something to look at; ties by

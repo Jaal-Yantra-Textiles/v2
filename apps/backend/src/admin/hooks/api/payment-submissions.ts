@@ -396,6 +396,7 @@ export type PartnerOwedRow = {
   unbilled_store_sales?: number
   unbilled_store_sales_count?: number
   goods_possibly_prepaid_count: number
+  goods_possibly_prepaid_amount?: number
   billed_unpaid: number
   unpaid_payout_count: number
   recorded_against_open: number
@@ -1050,6 +1051,7 @@ export interface PartnerPaymentSummary {
     check_first_amount: number
     needs_price_count: number
     goods_possibly_prepaid_count: number
+    goods_possibly_prepaid_amount?: number
   }
   /** "Who to pay"'s total for this partner — equals totals.owed_now. */
   who_to_pay_total: number

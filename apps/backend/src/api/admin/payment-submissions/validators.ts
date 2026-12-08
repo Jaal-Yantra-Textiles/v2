@@ -47,6 +47,8 @@ export const AdminPayableRunsQuerySchema = z.object({
  */
 export const AdminPartnersOwedQuerySchema = z.object({
   include_settled: z.enum(["true", "false"]).optional(),
+  // #2817 — also list partners marked `metadata.is_test`.
+  include_test: z.enum(["true", "false"]).optional(),
 })
 
 export const AdminReviewPaymentSubmissionSchema = z.object({

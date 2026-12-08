@@ -1,5 +1,6 @@
 import {
   comparePartnersOwed,
+  isTestPartner,
   partnerNeedsAttention,
   summarizePartnerOwed,
 } from "../summarize"
@@ -138,18 +139,58 @@ describe("summarizePartnerOwed — who to pay (#2480)", () => {
     expect(row.needs_price_count).toBe(2)
   })
 
-  it("goods: only payable orders count; a prepaid-looking one is flagged, not netted", () => {
+  it("goods: only payable orders count; a prepaid one is reported beside the total, not in it (#2817)", () => {
     const row = summarize({
       inventoryOrders: [
         { payable: true, amount: 5800, currency_code: "inr", recorded_covers_amount: true, order_date: "2026-03-01T00:00:00.000Z" },
+        { payable: true, amount: 2000, currency_code: "inr", recorded_covers_amount: false, order_date: "2026-04-01T00:00:00.000Z" },
         { payable: false, amount: 0 },
       ],
     })
-    expect(row.unbilled_goods).toBe(5800)
+    expect(row.unbilled_goods).toBe(2000)
     expect(row.unbilled_goods_count).toBe(1)
     expect(row.goods_possibly_prepaid_count).toBe(1)
-    expect(row.total_owed).toBe(5800)
+    expect(row.goods_possibly_prepaid_amount).toBe(5800)
+    expect(row.total_owed).toBe(2000)
+    expect(row.oldest_unpaid_at).toBe("2026-04-01T00:00:00.000Z")
     expect(row.mixed_currency).toBe(false)
+  })
+
+  it("a partner whose only goods are prepaid is owed nothing and drops off the list (Basak, #2817)", () => {
+    const row = summarize({
+      inventoryOrders: [{ payable: true, amount: 11750, currency_code: "inr", recorded_covers_amount: true }],
+    })
+    expect(row.total_owed).toBe(0)
+    expect(partnerNeedsAttention(row)).toBe(false)
+  })
+
+  it("amounts under ₹1 are rounding, not money owed (Prince Tailors ₹0.06, #2817)", () => {
+    const row = summarize({
+      inventoryOrders: [{ payable: true, amount: 0.01, currency_code: "inr" }],
+      ledger: {
+        totals: { outstanding: 0.06, recorded_against_open: 0, currency: "inr" },
+        entries: [{ kind: "payout", status: "Draft", amount: 6600.06, settled_amount: 6600, occurred_at: "2026-11-25T00:00:00.000Z" }],
+      },
+    })
+    expect(row.total_owed).toBe(0)
+    expect(row.billed_unpaid).toBe(0)
+    expect(row.unbilled_goods_count).toBe(0)
+    expect(row.unpaid_payout_count).toBe(0)
+    expect(row.oldest_unpaid_at).toBeNull()
+    expect(partnerNeedsAttention(row)).toBe(false)
+  })
+
+  it("₹1 or more still counts", () => {
+    const row = summarize({ ledger: { totals: { outstanding: 1, recorded_against_open: 0, currency: "inr" }, entries: [] } })
+    expect(row.total_owed).toBe(1)
+  })
+
+  it("test partners are recognised only by metadata.is_test", () => {
+    expect(isTestPartner({ metadata: { is_test: true } })).toBe(true)
+    expect(isTestPartner({ metadata: { is_test: "true" } })).toBe(true)
+    expect(isTestPartner({ metadata: { is_test: false } })).toBe(false)
+    expect(isTestPartner({ metadata: null })).toBe(false)
+    expect(isTestPartner(null)).toBe(false)
   })
 
   it("billed-unpaid is the ledger's outstanding, dated by the oldest unpaid payout", () => {
