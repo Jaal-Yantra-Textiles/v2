@@ -183,6 +183,12 @@ export type CreatePaymentSubmissionInput = {
     inventory_order_id: string
     amount?: number
     currency?: string
+    /**
+     * #2817 — ADMIN ONLY: the money was already paid ahead of the order's
+     * terms. Lifts the before-delivery limit to the ordered total; requires
+     * an explicit `amount`. The note is kept on the line.
+     */
+    paid_ahead_note?: string
   }>
   /**
    * #2732 — drop-ship orders this partner SHIPPED for a producer's store.
@@ -1541,6 +1547,15 @@ const validateInventoryOrderLinesStep = createStep(
             ? advanceLeft
             : value.total
 
+      const paidAheadNote = line.paid_ahead_note?.trim() || null
+      if (paidAheadNote && line.amount == null) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `Inventory order ${line.inventory_order_id}: a paid-ahead line must state the ` +
+            `amount that was paid — it is never derived.`
+        )
+      }
+
       if (!(amount > 0)) {
         throw new MedusaError(
           MedusaError.Types.INVALID_DATA,
@@ -1571,6 +1586,8 @@ const validateInventoryOrderLinesStep = createStep(
            */
           is_advance: isAdvance,
           advance_percent: terms.advance_percent,
+          /** #2817 — paid ahead of the terms, with the admin's stated reason. */
+          ...(paidAheadNote ? { paid_ahead: true, paid_ahead_note: paidAheadNote } : {}),
           ordered_total: Number(order.total_price ?? 0),
           received_quantity: value.received_quantity,
           lines: value.lines,
@@ -1605,10 +1622,16 @@ const validateInventoryOrderLinesStep = createStep(
       )
     }
 
+    const paidAhead = new Set(
+      lines
+        .filter((l) => !!l.paid_ahead_note?.trim())
+        .map((l) => l.inventory_order_id)
+    )
     const overclaimed = assessInventoryOrderClaims({
       requestedByOrder,
       orders: orderById,
       claims: claimed,
+      paidAhead,
     })
 
     if (overclaimed.length) {

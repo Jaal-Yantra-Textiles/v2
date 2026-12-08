@@ -90,6 +90,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       inventory_order_id: string
       amount?: number
       currency?: string
+      /** #2817 — admin-only: already paid ahead of the order's terms. */
+      paid_ahead_note?: string
     }>
     dropship_lines?: Array<{ order_id: string; amount?: number }>
     store_sale_lines?: Array<{ order_id: string; amount?: number }>

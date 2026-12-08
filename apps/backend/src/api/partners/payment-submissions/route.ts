@@ -88,7 +88,12 @@ export const POST = async (
        * line from the typed receipts and refuses any order this partner does
        * not own — see `assessInventoryOrderClaims`.
        */
-      inventory_order_lines: body.inventory_order_lines,
+      // Mapped field by field: `paid_ahead_note` is admin-only (#2817).
+      inventory_order_lines: body.inventory_order_lines?.map((l: any) => ({
+        inventory_order_id: l.inventory_order_id,
+        amount: l.amount,
+        currency: l.currency,
+      })),
       notes: body.notes,
       documents: body.documents,
       // Typed input, not folded into metadata — see the field's docs.
