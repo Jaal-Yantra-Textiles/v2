@@ -104,7 +104,8 @@ export default async function checkSubscriptionExpiry(
       // into its next period and the renewal waits, pending, for the monthly
       // bill on the 1st. It pauses only if that bill goes unpaid
       // (chase-partner-bills), never on the renewal date itself.
-      const roll = rollPaidPlanForward(sub, plan)
+      // current_period_end is non-null here: the loop skipped subs without one.
+      const roll = rollPaidPlanForward({ current_period_end: sub.current_period_end as Date }, plan)
       await service.updatePartnerSubscriptions({
         id: sub.id,
         ...roll.subscription,
