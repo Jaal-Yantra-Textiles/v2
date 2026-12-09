@@ -36,6 +36,8 @@ setupSharedTestSuite(() => {
         { headers: { Authorization: `Bearer ${login.data.token}` } }
       )
       const partnerId = created.data.partner.id as string
+      // The first token predates the partner; a fresh login carries the partner as actor.
+      const relogin = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
 
       const plans: any = container.resolve(PARTNER_PLAN_MODULE)
       const billing: any = container.resolve(PARTNER_BILLING_MODULE)
@@ -86,7 +88,7 @@ setupSharedTestSuite(() => {
         payment_reference: `inv-test-${unique}`,
       })
       await plans.updateSubscriptionPayments({ id: renewal.id, metadata: { bill_id: bill.id } })
-      return { partnerId, sub, renewal, bill, sentAt }
+      return { partnerId, sub, renewal, bill, sentAt, token: relogin.data.token as string }
     }
 
     it("an overdue bill pauses the plan; the PayU payment switches it back on, once", async () => {
@@ -179,6 +181,46 @@ setupSharedTestSuite(() => {
         .filter((p: any) => new Date(p.period_start).toISOString() === endedAt.toISOString())
       expect(pending).toHaveLength(1)
       expect(Number(pending[0].amount)).toBe(1000)
+    })
+
+    it("a partner reads only their own bills and offers, with the Pay link only while open", async () => {
+      const { api, getContainer } = getSharedTestEnv()
+      const billing: any = getContainer().resolve(PARTNER_BILLING_MODULE)
+      const mine = await partnerWithBill(Date.now() + 3)
+      const other = await partnerWithBill(Date.now() + 4)
+      await billing.createPartnerBills({
+        partner_id: mine.partnerId,
+        period_start: new Date("2026-11-01T00:00:00Z"),
+        period_end: new Date("2026-12-01T00:00:00Z"),
+        status: "void",
+        plan_amount: 0, fees_amount: 0, discount_amount: 0, deducted_amount: 0, amount_due: 0,
+        lines: [],
+      })
+      await billing.createPartnerBillingOffers({
+        partner_id: mine.partnerId, kind: "free_plan_months", value: 2, remaining: 2,
+        status: "active", reason: "10 production runs completed", source: "visual_flow",
+      })
+
+      const res = await api.get("/partners/billing", { headers: { Authorization: `Bearer ${mine.token}` } })
+      expect(res.status).toBe(200)
+      expect(res.data.bills.map((b: any) => b.id)).toEqual([mine.bill.id]) // void hidden, other's absent
+      expect(res.data.bills[0]).toMatchObject({ status: "open", amount_due: 1000, pay_url: "https://u.payu.in/test" })
+      expect(res.data.bills[0].metadata).toBeUndefined()
+      expect(res.data.offers).toEqual([
+        expect.objectContaining({ kind: "free_plan_months", value: 2, remaining: 2, status: "active" }),
+      ])
+
+      await api.post(
+        `/admin/partners/${mine.partnerId}/billing/${mine.bill.id}/mark-paid`,
+        { reference: "UTR-P1" },
+        adminHeaders
+      )
+      const after = await api.get("/partners/billing", { headers: { Authorization: `Bearer ${mine.token}` } })
+      expect(after.data.bills[0]).toMatchObject({ status: "paid", pay_url: null })
+
+      const theirs = await api.get("/partners/billing", { headers: { Authorization: `Bearer ${other.token}` } })
+      expect(theirs.data.bills.map((b: any) => b.id)).toEqual([other.bill.id])
+      expect(theirs.data.offers).toEqual([])
     })
   })
 })

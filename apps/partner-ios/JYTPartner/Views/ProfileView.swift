@@ -38,10 +38,15 @@ struct ProfileView: View {
           } label: {
             Label("Payments", systemImage: "banknote")
           }
+          NavigationLink {
+            PlanBillingView()
+          } label: {
+            Label("Plan & billing", systemImage: "creditcard")
+          }
         } header: {
           Text("Money")
         } footer: {
-          Text("Request payment for completed work, and see what's been paid.")
+          Text("Request payment for completed work, see what's been paid, and your plan and monthly bills.")
         }
 
         // Goods delivered TO your warehouse (#2286).

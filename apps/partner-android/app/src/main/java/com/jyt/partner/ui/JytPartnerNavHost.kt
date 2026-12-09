@@ -77,6 +77,7 @@ object Routes {
     const val REQUEST_PAYMENT = "payments/request?runId={runId}"
     const val TASK = "task/{taskId}"
     const val FOLDER = "folder/{folderId}"
+    const val PLAN = "plan"
 
     fun order(id: String) = "order/$id"
     fun run(id: String) = "run/$id"
@@ -176,6 +177,9 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                             orderId = orderId,
                             onBack = { navController.popBackStack() },
                         )
+                    }
+                    composable(Routes.PLAN) {
+                        PlanBillingScreen(onBack = { navController.popBackStack() })
                     }
                     composable(Routes.INCOMING) {
                         IncomingDeliveriesScreen(
@@ -398,6 +402,7 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                     auth = auth,
                     onOpenIncoming = { navController.navigate(Routes.INCOMING) },
                     onOpenPayments = { navController.navigate(Routes.payments()) },
+                    onOpenPlan = { navController.navigate(Routes.PLAN) },
                 )
             }
         }

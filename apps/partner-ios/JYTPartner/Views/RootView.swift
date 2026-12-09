@@ -8,6 +8,7 @@ struct RootView: View {
   @EnvironmentObject private var auth: AuthStore
   @EnvironmentObject private var push: PushManager
   @Environment(\.scenePhase) private var scenePhase
+  @StateObject private var termsGate = TermsGate()
 
   var body: some View {
     content
@@ -52,7 +53,21 @@ struct RootView: View {
         ProfileView()
           .tabItem { Label("Profile", systemImage: "person") }
       }
-      .onAppear { push.enableAfterSignIn() }
+      .onAppear {
+        push.enableAfterSignIn()
+        // Partners who joined under older seller terms are asked to accept
+        // the current ones before carrying on. A failed check never blocks.
+        termsGate.check()
+      }
+      .onDisappear { termsGate.reset() }
+      .fullScreenCover(isPresented: Binding(
+        get: { termsGate.pending != nil },
+        set: { if !$0 { termsGate.pending = nil } }
+      )) {
+        if let terms = termsGate.pending {
+          TermsAcceptanceView(terms: terms) { termsGate.pending = nil }
+        }
+      }
       .sheet(isPresented: Binding(
         get: { push.pendingRunID != nil },
         set: { if !$0 { push.pendingRunID = nil } }

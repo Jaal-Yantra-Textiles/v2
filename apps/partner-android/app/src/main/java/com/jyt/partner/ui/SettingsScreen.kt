@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,7 +44,12 @@ import com.jyt.partner.AuthViewModel
  *  surfaces. Incoming deliveries (#2286) lives here: goods delivered TO the
  *  partner's warehouse, whoever supplies them. */
 @Composable
-fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit, onOpenPayments: () -> Unit) {
+fun SettingsScreen(
+    auth: AuthViewModel,
+    onOpenIncoming: () -> Unit,
+    onOpenPayments: () -> Unit,
+    onOpenPlan: () -> Unit = {},
+) {
     val state by auth.state.collectAsState()
     val me = (state as? AuthViewModel.State.SignedIn)?.me
     val context = LocalContext.current
@@ -65,6 +71,12 @@ fun SettingsScreen(auth: AuthViewModel, onOpenIncoming: () -> Unit, onOpenPaymen
                 title = "Payments",
                 subtitle = "Request payment for completed work, and see what's been paid",
                 onClick = onOpenPayments,
+            )
+            SettingsLink(
+                icon = Icons.Filled.ReceiptLong,
+                title = "Plan & billing",
+                subtitle = "Your plan, offers and monthly bills",
+                onClick = onOpenPlan,
             )
         }
 

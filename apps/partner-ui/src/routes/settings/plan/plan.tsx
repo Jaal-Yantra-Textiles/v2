@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next"
 import { useSearchParams } from "react-router-dom"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { Skeleton } from "../../../components/common/skeleton"
+import { MonthlyBills } from "./components/monthly-bills"
 import {
   usePartnerSubscription,
   useSubscribeToPlan,
@@ -531,6 +532,9 @@ export const SettingsPlan = () => {
           </div>
         </Container>
       )}
+
+      {/* #2732 — monthly bills and offers (paid plans) */}
+      <MonthlyBills />
 
       {/* Payment info */}
       <Container className="p-0">

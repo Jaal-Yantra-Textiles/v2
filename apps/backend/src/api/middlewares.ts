@@ -3422,6 +3422,14 @@ export default defineMiddlewares({
     },
     // Partner Subscription
     {
+      matcher: "/partners/billing",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       matcher: "/partners/subscription",
       method: "GET",
       middlewares: [
