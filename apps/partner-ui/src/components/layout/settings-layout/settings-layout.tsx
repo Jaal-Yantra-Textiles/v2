@@ -40,6 +40,8 @@ const useSettingRoutes = (): INavItem[] => {
       { label: t("partner.settingsSidebar.payments"), to: "/settings/payments" },
       { label: t("partner.settingsSidebar.paymentConfig"), to: "/settings/payment-providers" },
       { label: t("partner.settingsSidebar.planBilling"), to: "/settings/plan" },
+      // #2732 — linked from the terms email.
+      { label: "Terms", to: "/settings/terms" },
     ],
     [t]
   )

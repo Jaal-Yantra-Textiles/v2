@@ -161,7 +161,7 @@ export async function partnerMakesForJyt(scope: any, partnerId: string): Promise
     }
     const query: any = scope.resolve("query")
     const { data } = await query.graph({
-      entity: "partner",
+      entity: "partners",
       fields: ["id", "inventory_orders.id"],
       filters: { id: partnerId },
     })

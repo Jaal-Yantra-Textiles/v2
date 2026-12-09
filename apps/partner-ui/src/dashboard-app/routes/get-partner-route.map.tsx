@@ -1251,6 +1251,10 @@ export function getPartnerRouteMap(): RouteObject[] {
                   path: "plan",
                   lazy: () => import("../../routes/settings/plan"),
                 },
+                {
+                  path: "terms",
+                  lazy: () => import("../../routes/settings/terms"),
+                },
                 // Regions
                 {
                   path: "regions",

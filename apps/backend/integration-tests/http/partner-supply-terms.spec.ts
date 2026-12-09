@@ -1,5 +1,9 @@
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
+import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { SELLER_TERMS_VERSION, SUPPLY_TERMS_VERSION } from "../../src/lib/seller-terms"
+import { PARTNER_MODULE } from "../../src/modules/partner"
+import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 
 jest.setTimeout(120 * 1000)
 
@@ -85,6 +89,55 @@ setupSharedTestSuite(() => {
       expect(seller.data.terms).toMatchObject({ current_version: SELLER_TERMS_VERSION, needs_acceptance: false })
       const end = await api.get("/partners/details", p.headers)
       expect(end.data.supply_terms.needs_acceptance).toBe(false)
+    })
+
+    it("a supplier with only an inventory order is asked too, and gets ONE terms email per version", async () => {
+      const { api, getContainer } = getSharedTestEnv()
+      const container = getContainer()
+      await createAdminUser(container)
+      const adminHeaders = await getAuthHeaders(api)
+      const p = await partner(Date.now() + 2)
+      const orders: any = container.resolve(ORDER_INVENTORY_MODULE)
+      const order = await orders.createInventoryOrders({
+        quantity: 10,
+        total_price: 2000,
+        status: "Pending",
+        order_date: new Date(),
+      })
+      await container.resolve(ContainerRegistrationKeys.LINK).create({
+        [PARTNER_MODULE]: { partner_id: p.id },
+        [ORDER_INVENTORY_MODULE]: { inventory_orders_id: order.id },
+      })
+
+      const details = await api.get("/partners/details", p.headers)
+      expect(details.data.supply_terms).toMatchObject({ applies: true, needs_acceptance: true })
+
+      const run = (dry_run: boolean) =>
+        api.post(
+          "/admin/ops/maintenance-jobs/notify-partners-terms/run",
+          { dry_run, params: { partner_ids: p.id } },
+          adminHeaders
+        )
+      const preview = await run(true)
+      const row = preview.data.result.changes.find((c: any) => c.id === p.id)
+      expect(row.note).toBe("would_send")
+      expect(row.after.docs).toEqual(expect.arrayContaining([`supply@${SUPPLY_TERMS_VERSION}`]))
+      expect(row.after.to).toEqual([expect.stringContaining("supply-terms-")])
+
+      const notifications: any = container.resolve(Modules.NOTIFICATION)
+      const before = await notifications.listNotifications({ template: "partner-terms-update" })
+      const sent = await run(false)
+      expect(sent.data.result.changes.find((c: any) => c.id === p.id).note).toBe("sent")
+      const after = await notifications.listNotifications({ template: "partner-terms-update" })
+      const mine = after.filter((n: any) => !before.some((b: any) => b.id === n.id))
+      expect(mine).toHaveLength(1)
+      expect(mine[0].data._template_html_content).toContain("/settings/terms")
+      expect(mine[0].data._template_html_content).toContain("Making and supplying for JYT")
+
+      const again = await run(false)
+      expect(again.data.result.changes.find((c: any) => c.id === p.id).note).toBe("skipped: already mailed")
+      const end = await notifications.listNotifications({ template: "partner-terms-update" })
+      expect(end).toHaveLength(after.length)
     })
   })
 })
