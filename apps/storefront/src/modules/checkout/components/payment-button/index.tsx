@@ -6,7 +6,12 @@ import { HttpTypes } from "@medusajs/types"
 import { Button } from "@medusajs/ui"
 import { useElements, useStripe } from "@stripe/react-stripe-js"
 import React, { useContext, useState } from "react"
+import {
+  madeToOrderTermsAccepted,
+  needsMadeToOrderTerms,
+} from "@lib/util/made-to-order"
 import ErrorMessage from "../error-message"
+import MadeToOrderTerms from "../made-to-order-terms"
 import { StripeContext } from "../payment-wrapper/stripe-wrapper"
 
 /**
@@ -32,10 +37,35 @@ type PaymentButtonProps = {
   "data-testid": string
 }
 
-const PaymentButton: React.FC<PaymentButtonProps> = ({
+/**
+ * #2732 — a cart with something made for this buyer asks for the
+ * "made to order, no change of mind" tick first; Place Order stays disabled
+ * until it is ticked.
+ */
+const PaymentButton: React.FC<PaymentButtonProps> = (props) => {
+  const { cart } = props
+  const needsTerms = needsMadeToOrderTerms(cart?.items as any)
+  const [termsAccepted, setTermsAccepted] = useState(() =>
+    madeToOrderTermsAccepted((cart as any)?.metadata)
+  )
+  if (!needsTerms) return <PaymentButtonInner {...props} />
+  return (
+    <>
+      <MadeToOrderTerms
+        cartId={cart.id}
+        accepted={termsAccepted}
+        onChange={setTermsAccepted}
+      />
+      <PaymentButtonInner {...props} blocked={!termsAccepted} />
+    </>
+  )
+}
+
+const PaymentButtonInner: React.FC<PaymentButtonProps & { blocked?: boolean }> = ({
   cart,
   selectedPaymentMethod,
   isPickup = false,
+  blocked = false,
   "data-testid": dataTestId,
 }) => {
   /**
@@ -45,6 +75,7 @@ const PaymentButton: React.FC<PaymentButtonProps> = ({
    * one (see `CheckoutPaymentSection`'s `isPickup`). Courier carts unchanged.
    */
   const notReady =
+    blocked ||
     !cart ||
     !cart.shipping_address ||
     (!isPickup && !cart.billing_address) ||

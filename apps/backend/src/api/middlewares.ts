@@ -427,6 +427,9 @@ import {
 } from "./admin/quote-briefs/validators";
 import { BATCH_VARIANT_FIELDS } from "../workflows/partner/batch-partner-variants";
 import { StoreMadeToSpecReq } from "./store/carts/[id]/made-to-spec/validators";
+import { StoreMadeToOrderTermsReq } from "./store/carts/[id]/made-to-order-terms/validators";
+import { AdminResolveDeliveryClaimReq } from "./admin/delivery-claims/[id]/validators";
+import { AdminOrderReferenceReq } from "./admin/orders/[id]/source/validators";
 import {
   PartnerCreateRegionReq,
   PartnerUpdateRegionReq,
@@ -6271,6 +6274,33 @@ export default defineMiddlewares({
       matcher: "/store/carts/:id/made-to-spec",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(StoreMadeToSpecReq))],
+    },
+    {
+      // #2732: the buyer's "made to order, no change of mind" tick. Guest
+      // carts too, like made-to-spec.
+      matcher: "/store/carts/:id/made-to-order-terms",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(StoreMadeToOrderTermsReq))],
+    },
+    {
+      // #2732: a buyer's damage / mismatch report with photos, within 7 days
+      // of delivery. No login (the order id is the capability; the email must
+      // match the order). Multipart: fields + photos[].
+      matcher: "/store/orders/:id/delivery-claims",
+      method: "POST",
+      bodyParser: false,
+      middlewares: [adaptMulter(upload.array("photos", 5))],
+    },
+    {
+      matcher: "/admin/delivery-claims/:id",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminResolveDeliveryClaimReq))],
+    },
+    {
+      // #2732: record who referred a buyer (order.metadata.acquisition.reference).
+      matcher: "/admin/orders/:id/source",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminOrderReferenceReq))],
     },
     // Task-Templates
     {

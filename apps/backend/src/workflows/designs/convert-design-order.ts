@@ -18,6 +18,7 @@ import { planManualDeposit } from "../../lib/payments/manual-deposit"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import { deliverDepositReceivedEmail } from "./deliver-deposit-received-email"
 import { orderItemFromDesignCartLine } from "./lib/product-lines"
+import { carriedCartMetadata } from "../../lib/order-source"
 
 /**
  * #404 (#31) PR-A — admin "Convert to Order" for a design order.
@@ -266,6 +267,10 @@ export async function convertDesignOrderToOrder(
       billing_address: cleanAddress(cart.billing_address),
       items: orderItems,
       metadata: {
+        // #2732 — keep what a completed checkout would have kept: the buyer's
+        // first-touch tracking and the made-to-order tick. Spread FIRST so the
+        // convert's own keys below always win.
+        ...carriedCartMetadata(cart.metadata as any),
         source: "design-order-convert",
         source_cart_id: cart.id,
         source_line_item_id: input.lineItemId,

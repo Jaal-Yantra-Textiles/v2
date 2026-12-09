@@ -5020,7 +5020,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "update_partner",
     description:
-      "Update a partner's profile (name, handle, logo, status, verification, workspace type, maker switches accepts_partner_work / dropship_listed, metadata). To make a partner a PRODUCER, use create_partner_subscription with a producer plan. Sensitive: requires confirm:true. Use dry_run to see the current partner first.",
+      "Update a partner's profile (name, handle, logo, status, verification, workspace type, maker switches accepts_partner_work / dropship_listed, onboarded_by_jyt, metadata). To make a partner a PRODUCER, use create_partner_subscription with a producer plan. Sensitive: requires confirm:true. Use dry_run to see the current partner first.",
     method: "PUT",
     path: "/admin/partners/:id",
     pathParams: ["id"],
@@ -5037,6 +5037,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "workspace_type",
       "accepts_partner_work",
       "dropship_listed",
+      "onboarded_by_jyt",
       "tax_id",
       "tax_id_type",
       "country_code",
@@ -5054,6 +5055,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         is_public: { type: "boolean", description: "Show this partner's public page on the shop (/partners/<handle>): what they make, pieces made, team roles (counts, never names), measured energy. Off by default. 🔑 Turn on only when the partner agreed to be shown (#2444)." },
         accepts_partner_work: { type: "boolean", description: "Maker: producers can find them and send estimate requests (#2753). false = explicitly off." },
         dropship_listed: { type: "boolean", description: "Maker: sellers can find them in the drop-ship maker directory (defaults to true). false hides them." },
+        onboarded_by_jyt: { type: "boolean", description: "JYT brought this partner onto the platform (defaults to true — founder 2026-12-08: every current partner is). Set false only for a partner who joined on their own. Recorded for the seller terms' 15% on JYT-onboarded makers; changes no fee by itself (#2732)." },
         workspace_type: STR("New workspace type: 'seller' | 'manufacturer' | 'individual' | 'designer'. 🔑 Do NOT 'correct' this to describe what a partner does — the enum conflates 'sells direct' with 'handles physical goods', which are independent (#2061/#2067)."),
         tax_id: STR(
           "The partner's own tax registration number — a GSTIN in India. 🔴 Load-bearing for compliance, NOT decoration: while it is null, invoice and label generation falls back to the PLATFORM's tax ID (#348), so every document raised for this partner silently carries OUR registration instead of theirs. Send tax_id_type with it."
@@ -10181,6 +10183,71 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id"],
     inputSchema: obj({ id: STR("Order id, e.g. 'order_...'.") }, ["id"]),
     nextSteps: ["request_order_approval", "get_order_balance"],
+  },
+  {
+    name: "list_delivery_claims",
+    description:
+      "List a buyer's problem reports on an order (#2732): damage in transit or a piece not matching the approved photos, filed with photos within 7 days of delivery. Returns each claim (kind, description, photos, status open / accepted / declined, our note), whether the 7-day window is still open, and the buyer's 'made to order, no change of mind' tick if they gave one. Read.",
+    method: "GET",
+    path: "/admin/orders/:id/delivery-claims",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Order id, e.g. 'order_...'.") }, ["id"]),
+    nextSteps: ["resolve_delivery_claim"],
+  },
+  {
+    name: "resolve_delivery_claim",
+    description: [
+      "Accept or decline a buyer's problem report (#2732). Declining needs a note saying why. A claim is answered once.",
+      "",
+      "🔑 This RECORDS the decision only — it moves NO money and sends nothing. A replacement, credit or refund is a separate, manual step (refunds stay manual, founder 2026-12-04). Requires confirm:true.",
+    ].join("\n"),
+    method: "POST",
+    path: "/admin/delivery-claims/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["status", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Claim id, e.g. 'dclaim_...' (from list_delivery_claims)."),
+        status: STR("'accepted' | 'declined'."),
+        note: STR("Our note. Required when declining."),
+      },
+      ["id", "status"]
+    ),
+    sideEffects: "Sets the claim's status, note, time and who resolved it. No money, no email.",
+    nextSteps: ["list_delivery_claims"],
+  },
+  {
+    name: "get_order_source",
+    description:
+      "Where an order came from (#2732): our store or a partner's store (partner_id), and how the buyer arrived — a staff-recorded reference, a referral link (ref), a campaign (utm / ad click), a referring site, or direct — plus the landing page. `jyt_brought` is true for every retail order (founder 2026-12-08: anything bought through JYT). `recorded:false` = an order placed before this was recorded; the answer is what it would be. Read.",
+    method: "GET",
+    path: "/admin/orders/:id/source",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Order id, e.g. 'order_...'.") }, ["id"]),
+    nextSteps: ["set_order_reference"],
+  },
+  {
+    name: "set_order_reference",
+    description:
+      "Record who referred the buyer of an order — a person or business we know (#2732). Sets order source `via: reference`. Replaces an earlier reference. Records only: changes no fee and sends nothing. Requires confirm:true.",
+    method: "POST",
+    path: "/admin/orders/:id/source",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["name", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        name: STR("Who referred the buyer, e.g. 'Rune (Melbourne)'."),
+        note: STR("Optional context."),
+      },
+      ["id", "name"]
+    ),
+    sideEffects: "Writes order.metadata.acquisition.reference.",
+    nextSteps: ["get_order_source"],
   },
   {
     name: "create_design_preview_link",
