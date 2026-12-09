@@ -40,6 +40,11 @@ export async function getPublicTracking(awb: string): Promise<TrackingLookup> {
         headers: {
           accept: "application/json",
           ...(clientIp ? { "x-forwarded-for": clientIp } : {}),
+          // Shared with the backend: once set there, only this server (which
+          // checks Turnstile first) can read tracking.
+          ...(process.env.PUBLIC_TRACKING_KEY
+            ? { "x-tracking-key": process.env.PUBLIC_TRACKING_KEY }
+            : {}),
         },
         next: { revalidate: 60 },
         signal: AbortSignal.timeout(10_000),
