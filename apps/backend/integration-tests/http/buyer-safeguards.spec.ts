@@ -11,6 +11,7 @@ import {
 import { setupCheckoutInfrastructure } from "../helpers/setup-checkout-infrastructure"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 import { ORDER_APPROVAL_MODULE } from "../../src/modules/order-approval"
+import { PARTNER_MODULE } from "../../src/modules/partner"
 
 jest.setTimeout(120 * 1000)
 
@@ -233,6 +234,31 @@ setupSharedTestSuite(() => {
       await knex("fulfillment").where({ id: f.id }).update({ delivered_at: new Date(Date.now() - 8 * DAY) })
       expect((await api.get(`/store/orders/${orderId}/delivery-claims`, customerHeaders)).data.window.open).toBe(false)
       expect((await fileClaim(good)).status).toBe(400)
+
+      // ── Order source: read-only GET, staff reference, no clobbering ─────
+      await knex.raw(
+        `update "order" set metadata = coalesce(metadata,'{}'::jsonb) || '{"keep_me":"yes"}'::jsonb where id = ?`,
+        [orderId]
+      )
+      const src = (await api.get(`/admin/orders/${orderId}/source`, adminHeaders)).data
+      expect(src.source).toEqual(expect.objectContaining({ kind: "jyt_store", jyt_brought: true }))
+      expect((await api.post(`/admin/orders/${orderId}/source`, {}, adminHeaders).catch((e: any) => e.response)).status).toBe(400)
+      const ref = await api.post(`/admin/orders/${orderId}/source`, { name: "Rune (Melbourne)", note: "friend" }, adminHeaders)
+      expect(ref.data.source.via).toBe("reference")
+      const [{ metadata }] = (await knex.raw(`select metadata from "order" where id = ?`, [orderId])).rows
+      expect(metadata.keep_me).toBe("yes")
+      expect(metadata.made_to_order_terms).toEqual(expect.objectContaining({ accepted: true }))
+      expect(metadata.acquisition.reference.name).toBe("Rune (Melbourne)")
+      // convert's own marker is untouched.
+      expect(metadata.source).toBe("design-order-convert")
+      expect((await api.get(`/admin/orders/${orderId}/source`, adminHeaders)).data.recorded).toBe(true)
+
+      // ── Onboarded by JYT: on by default, staff can switch it off ─────────
+      const partners: any = container.resolve(PARTNER_MODULE)
+      const partner = await partners.createPartners({ name: "Safeguard Maker", handle: `safeguard-maker-${Date.now()}` })
+      expect((await partners.retrievePartner(partner.id)).onboarded_by_jyt).toBe(true)
+      await api.put(`/admin/partners/${partner.id}`, { onboarded_by_jyt: false }, adminHeaders)
+      expect((await partners.retrievePartner(partner.id)).onboarded_by_jyt).toBe(false)
     })
   })
 })

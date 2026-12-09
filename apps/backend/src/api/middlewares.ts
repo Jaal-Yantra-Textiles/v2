@@ -429,6 +429,7 @@ import { BATCH_VARIANT_FIELDS } from "../workflows/partner/batch-partner-variant
 import { StoreMadeToSpecReq } from "./store/carts/[id]/made-to-spec/validators";
 import { StoreMadeToOrderTermsReq } from "./store/carts/[id]/made-to-order-terms/validators";
 import { AdminResolveDeliveryClaimReq } from "./admin/delivery-claims/[id]/validators";
+import { AdminOrderReferenceReq } from "./admin/orders/[id]/source/validators";
 import {
   PartnerCreateRegionReq,
   PartnerUpdateRegionReq,
@@ -6294,6 +6295,12 @@ export default defineMiddlewares({
       matcher: "/admin/delivery-claims/:id",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminResolveDeliveryClaimReq))],
+    },
+    {
+      // #2732: record who referred a buyer (order.metadata.acquisition.reference).
+      matcher: "/admin/orders/:id/source",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminOrderReferenceReq))],
     },
     // Task-Templates
     {

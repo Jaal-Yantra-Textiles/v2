@@ -54,7 +54,7 @@ export const notifyPartnersTermsJob: MaintenanceJob = {
       job_id: "notify-partners-terms",
       dry_run,
       applied: !dry_run && n("sent") > 0,
-      summary: `${dry_run ? `Would email ${n("would_send")}` : `Emailed ${n("sent")}`} partner(s); ${rows.filter((r) => r.reason === "nothing to accept").length} owe nothing; ${rows.filter((r) => r.reason === "already mailed").length} already mailed; ${rows.filter((r) => r.reason === "no admin email").length} without an email; ${n("error")} error(s)`,
+      summary: `${dry_run ? `Would email ${n("would_send")}` : `Emailed ${n("sent")}`} partner(s); ${rows.filter((r) => r.reason === "nothing to accept").length} owe nothing; ${rows.filter((r) => r.reason === "already mailed").length} already mailed; ${rows.filter((r) => r.reason === "no admin email").length} without an email; ${rows.filter((r) => r.reason?.startsWith("suppressed")).length} suppressed (bounced before, not sent); ${n("error")} error(s)`,
       changes,
       errors: rows.filter((r) => r.action === "error").map((r) => ({ id: r.partner_id, message: r.reason || "error" })),
     }

@@ -52,6 +52,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   // they ride the observability slice alongside the usage ledger.
   ["/admin/ops", "observability"],
   ["/admin/orders", "orders"],
+  // #2732: a buyer's damage / mismatch report on an order.
+  ["/admin/delivery-claims", "orders"],
   ["/admin/order-edits", "orders"],
   // #2532 — an order's GST tax invoices (send / pdf by invoice id).
   ["/admin/tax-invoices", "orders"],

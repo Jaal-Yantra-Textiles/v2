@@ -4,7 +4,9 @@ import * as Handlebars from "handlebars"
 
 import { EMAIL_TEMPLATES_MODULE } from "../modules/email_templates"
 import { PARTNER_MODULE } from "../modules/partner"
+import { BOT_SUPPRESSED_SEND_ID } from "./bot-recipients"
 import { UPDATES_FROM_EMAIL } from "./email-senders"
+import { EMAIL_SUPPRESSED_SEND_ID } from "./email-suppression-policy"
 import { partnerMakesForJyt, termsStatusFor, type TermsKind } from "./seller-terms"
 
 /**
@@ -84,6 +86,17 @@ export const TERMS_NOTICE_TEMPLATE = {
   html_content: `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#18181b"><p style="font-size:14px;line-height:1.6;color:#3f3f46">Hi {{first_name}},</p><p style="font-size:14px;line-height:1.6;color:#3f3f46">We have written down how JYT works with partners, so that both sides know where they stand. Please read and accept:</p><ul style="font-size:14px;line-height:1.6;color:#3f3f46">{{#each docs}}<li><a href="{{url}}" style="color:#18181b">{{label}}</a>{{#if is_new}} (new){{else}} (updated){{/if}}</li>{{/each}}</ul>{{#if has_supply}}<p style="font-size:14px;line-height:1.6;color:#3f3f46"><strong>Making and supplying for JYT</strong> covers the work we send you: we check quality when goods arrive, pay within 15 days of the goods reaching us and passing the check, and the designs and materials we give you stay ours.</p>{{/if}}<p style="margin:20px 0"><a href="{{terms_url}}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;font-size:13px;padding:10px 16px;border-radius:8px">Read and accept</a></p><p style="font-size:14px;line-height:1.6;color:#3f3f46">You can also accept them in the JYT partner app, which asks the next time you open it. If you have a question about anything in them, just reply to this email.</p><p style="font-size:12px;color:#a1a1aa;margin-top:24px">Jaal Yantra Textiles · {{current_year}}</p></div>`,
 }
 
+/**
+ * PURE — the provider really sent it. A suppressed send is recorded as
+ * status "success" with a placeholder external id (email-suppression-policy,
+ * bot-recipients), which the first run on 2026-12-09 counted as mailed.
+ */
+export function isRealSend(row: { status?: string | null; external_id?: string | null } | null | undefined): boolean {
+  if (!row || row.status !== "success") return false
+  const ext = String(row.external_id || "")
+  return Boolean(ext) && ext !== EMAIL_SUPPRESSED_SEND_ID && ext !== BOT_SUPPRESSED_SEND_ID
+}
+
 export type TermsNoticeRow = {
   partner_id: string
   partner_name: string | null
@@ -157,12 +170,15 @@ export async function notifyPartnersOfTerms(
       const subject = Handlebars.compile(template.subject)(data)
       const html = Handlebars.compile(template.html_content)(data)
       const key = todo.map(noticeKey).join("+")
+      const delivered: string[] = []
+      const suppressed: string[] = []
       for (const email of base.to) {
+        const idempotency_key = `terms-notice:${p.id}:${key}:${email}`
         await notifications.createNotifications({
           to: email,
           channel: "email",
           template: TERMS_NOTICE_TEMPLATE_KEY,
-          idempotency_key: `terms-notice:${p.id}:${key}:${email}`,
+          idempotency_key,
           data: {
             ...data,
             _template_subject: subject,
@@ -171,6 +187,17 @@ export async function notifyPartnersOfTerms(
             _template_processed: true,
           },
         } as any)
+        // Read the row back: a suppressed address (bounced before, or a bot)
+        // comes back status "success" with a placeholder id and was NOT sent.
+        const [row] = await notifications.listNotifications({ idempotency_key } as any, { take: 1 })
+        if (isRealSend(row)) delivered.push(email)
+        else suppressed.push(email)
+      }
+      if (!delivered.length) {
+        // Nothing left: do not record the notice, so a fixed address can be
+        // mailed by a later run.
+        rows.push({ ...base, action: "skipped", reason: `suppressed: ${suppressed.join(", ")}` })
+        continue
       }
       const now = new Date().toISOString()
       const fresh = await partnerSvc.retrievePartner(p.id, { select: ["id", "metadata"] })
@@ -180,7 +207,12 @@ export async function notifyPartnersOfTerms(
         ...Object.fromEntries(todo.map((d) => [noticeKey(d), now])),
       }
       await partnerSvc.updatePartners({ id: p.id, metadata: meta })
-      rows.push({ ...base, action: "sent" })
+      rows.push({
+        ...base,
+        to: delivered,
+        action: "sent",
+        ...(suppressed.length ? { reason: `not sent to suppressed: ${suppressed.join(", ")}` } : {}),
+      })
     } catch (e: any) {
       rows.push({ ...base, action: "error", reason: e?.message || String(e) })
     }

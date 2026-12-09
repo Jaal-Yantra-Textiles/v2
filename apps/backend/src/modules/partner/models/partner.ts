@@ -96,6 +96,12 @@ const Partner = model.define("partner", {
     // (founder 2026-12-07); FALSE = the maker hid themselves. Typed column,
     // not metadata — it decides who other partners can see.
     dropship_listed: model.boolean().default(true),
+    // #2732 — JYT brought this partner onto the platform (founder 2026-12-08:
+    // every current partner is). The seller terms charge 15% on JYT-onboarded
+    // makers; this records WHO counts. TRUE by default; staff switch it off for
+    // a partner who came on their own. Typed column, not metadata — it may
+    // decide money.
+    onboarded_by_jyt: model.boolean().default(true),
 
     // Relationships
     admins: model.hasMany(() => PartnerAdmin),
