@@ -817,23 +817,32 @@ actor PartnerAPI {
   /// The `terms` block of GET /partners/details — whether the partner still
   /// has to accept the current seller and maker terms.
   func termsStatus() async throws -> SellerTermsStatus? {
-    let response: PartnerDetailsTermsResponse = try await get(path: "partners/details")
-    return response.terms
+    try await allTermsStatus().terms
+  }
+
+  /// Both terms blocks of GET /partners/details in one read: `terms`
+  /// (seller and maker) and `supply_terms` (making for JYT, may be absent).
+  func allTermsStatus() async throws -> PartnerDetailsTermsResponse {
+    try await get(path: "partners/details")
   }
 
   /// POST /partners/terms/accept — the version must be the server's
   /// `current_version`; a stale one is refused with a message.
   /// The server requires an explicit `accepted: true` next to the version
   /// (backend api/partners/terms/validators.ts); the version alone is a 400.
+  /// `kind` says which document: "seller" (seller and maker terms) or
+  /// "supply" (making and supplying for JYT). All three fields are always
+  /// encoded; `kind` is never null.
   struct AcceptTermsBody: Encodable {
     let version: String
     var accepted = true
+    let kind: String
   }
 
-  func acceptTerms(version: String) async throws -> SellerTermsStatus {
+  func acceptTerms(version: String, kind: String = "seller") async throws -> SellerTermsStatus {
     let response: TermsAcceptResponse = try await post(
       path: "partners/terms/accept",
-      json: try JSONEncoder().encode(AcceptTermsBody(version: version)))
+      json: try JSONEncoder().encode(AcceptTermsBody(version: version, kind: kind)))
     return response.terms
   }
 

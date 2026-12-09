@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -283,12 +284,13 @@ fun OnboardingGate(auth: AuthViewModel, content: @Composable () -> Unit) {
 
     var step by remember { mutableStateOf<GateStep>(GateStep.Checking) }
     var businessName by remember { mutableStateOf("") }
-    var terms by remember { mutableStateOf<com.jyt.partner.models.TermsStatus?>(null) }
+    var pendingTerms by remember { mutableStateOf<List<com.jyt.partner.models.PendingTerms>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         // #2732 — a partner who joined under older seller terms accepts the
-        // current ones first. A failed check never blocks the app.
-        terms = runCatching { api.termsStatus() }.getOrNull()?.takeIf { it.needsAcceptance }
+        // current ones first, then (if JYT sends them work) the supply terms.
+        // A failed check never blocks the app.
+        pendingTerms = runCatching { api.pendingTerms() }.getOrNull().orEmpty()
         step = try {
             val details = api.partnerDetails()
             businessName = details.businessName ?: details.name.orEmpty()
@@ -302,9 +304,12 @@ fun OnboardingGate(auth: AuthViewModel, content: @Composable () -> Unit) {
         }
     }
 
-    val pending = terms
+    val pending = pendingTerms.firstOrNull()
     if (pending != null && step != GateStep.Checking) {
-        TermsStep(pending, onAccepted = { terms = null })
+        // key: a fresh tick box for each document.
+        androidx.compose.runtime.key(pending.kind) {
+            TermsStep(pending, onAccepted = { pendingTerms = pendingTerms.drop(1) })
+        }
         return
     }
 
@@ -330,11 +335,22 @@ fun OnboardingGate(auth: AuthViewModel, content: @Composable () -> Unit) {
 
 private enum class GateStep { Checking, Essentials, Store, Done }
 
+/** #2732 — the supply terms in short (the web portal shows the same, supply-terms-summary.tsx). */
+private val SUPPLY_TERMS_POINTS = listOf(
+    "Every job in writing" to "Each order or production run shows what to make, how many, the price and the date. Accepting it in the portal or app is your agreement.",
+    "Quality check on arrival" to "We check goods when they reach us. If pieces fail, you remake or repair them at your cost within the time we agree. If that can't be done, we don't pay for those pieces.",
+    "When you get paid" to "Within 15 days of the goods reaching us and passing the quality check, for the pieces that passed.",
+    "Our designs stay ours" to "Designs, patterns, samples and photos we give you belong to JYT (or our customer). Don't make or sell them for anyone else unless we agree in writing.",
+    "Our materials stay ours" to "Use material we give you only for our job and return what's left.",
+)
+
 /** #2732 — existing partners accept the CURRENT seller and maker terms
  *  (the web portal asks the same since #2832). Not dismissable: the only
  *  way on is to accept, or to sign out from the web. */
 @Composable
-private fun TermsStep(terms: com.jyt.partner.models.TermsStatus, onAccepted: () -> Unit) {
+private fun TermsStep(pending: com.jyt.partner.models.PendingTerms, onAccepted: () -> Unit) {
+    val terms = pending.status
+    val supply = pending.kind == com.jyt.partner.models.TermsKind.SUPPLY
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
@@ -343,19 +359,39 @@ private fun TermsStep(terms: com.jyt.partner.models.TermsStatus, onAccepted: () 
     var saving by remember { mutableStateOf(false) }
 
     AuthColumn {
-        Text("Our seller and maker terms have changed", style = JytText.h1, color = JytTheme.colors.fgBase)
         Text(
-            "Please read and accept the current terms to keep using JYT.",
+            if (supply) "Our terms for making for JYT" else "Our seller and maker terms have changed",
+            style = JytText.h1,
+            color = JytTheme.colors.fgBase,
+        )
+        Text(
+            if (supply) "You make or supply goods for JYT. These terms cover quality checks, when you are paid, and our designs."
+            else "Please read and accept the current terms to keep using JYT.",
             style = JytText.small,
             color = JytTheme.colors.fgSubtle,
         )
+        if (supply) {
+            SUPPLY_TERMS_POINTS.forEach { (title, body) ->
+                Text(
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) {
+                            append("$title. ")
+                        }
+                        append(body)
+                    },
+                    style = JytText.compactSmall,
+                    color = JytTheme.colors.fgSubtle,
+                )
+            }
+        }
         JytSecondaryButton(onClick = { uri.openUri(terms.url) }, modifier = Modifier.fillMaxWidth()) {
             Text("Read the terms")
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(checked = ticked, onCheckedChange = { ticked = it })
             Text(
-                "I have read and accept the seller and maker terms",
+                if (supply) "I have read and accept the terms for making and supplying for JYT"
+                else "I have read and accept the seller and maker terms",
                 style = JytText.compactSmall,
                 color = JytTheme.colors.fgBase,
             )
@@ -370,7 +406,7 @@ private fun TermsStep(terms: com.jyt.partner.models.TermsStatus, onAccepted: () 
             error = null
             scope.launch {
                 try {
-                    val after = PartnerApi.get(context).acceptTerms(terms.currentVersion)
+                    val after = PartnerApi.get(context).acceptTerms(terms.currentVersion, pending.kind)
                     if (after?.needsAcceptance == true) error = "The terms changed again. Read them and accept once more."
                     else onAccepted()
                 } catch (e: Exception) {

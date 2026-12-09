@@ -9,6 +9,10 @@ import Foundation
 // MARK: - Seller terms
 
 struct SellerTermsStatus: Codable, Hashable {
+  /// "seller" | "supply" — only the supply block carries it today.
+  var kind: String?
+  /// Supply terms only: whether they apply to this partner at all.
+  var applies: Bool?
   var current_version: String
   var url: String
   var accepted_version: String?
@@ -16,9 +20,21 @@ struct SellerTermsStatus: Codable, Hashable {
   var needs_acceptance: Bool
 }
 
-/// GET /partners/details — only the `terms` block is read here.
+/// GET /partners/details — only the `terms` (seller and maker) and
+/// `supply_terms` (making and supplying for JYT) blocks are read here.
+/// Older servers omit `supply_terms`.
 struct PartnerDetailsTermsResponse: Codable {
   var terms: SellerTermsStatus?
+  var supply_terms: SellerTermsStatus?
+
+  enum CodingKeys: String, CodingKey { case terms, supply_terms }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    terms = try c.decodeIfPresent(SellerTermsStatus.self, forKey: .terms)
+    // A malformed supply block must not break the seller check.
+    supply_terms = try? c.decodeIfPresent(SellerTermsStatus.self, forKey: .supply_terms)
+  }
 }
 
 /// POST /partners/terms/accept reply.

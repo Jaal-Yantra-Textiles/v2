@@ -23,12 +23,27 @@ data class TermsStatus(
 )
 
 @Serializable
-data class TermsResponse(val terms: TermsStatus? = null)
+data class TermsResponse(
+    val terms: TermsStatus? = null,
+    /** #2732 — "Making and supplying for JYT"; asked only of partners JYT sends work to. */
+    @SerialName("supply_terms") val supplyTerms: TermsStatus? = null,
+)
+
+/** Which terms document: the seller and maker terms, or the supply terms. */
+enum class TermsKind(val wire: String) { SELLER("seller"), SUPPLY("supply") }
+
+/** A document this partner still has to accept, seller terms first. */
+data class PendingTerms(val kind: TermsKind, val status: TermsStatus)
+
+fun TermsResponse.pending(): List<PendingTerms> = buildList {
+    terms?.takeIf { it.needsAcceptance }?.let { add(PendingTerms(TermsKind.SELLER, it)) }
+    supplyTerms?.takeIf { it.needsAcceptance }?.let { add(PendingTerms(TermsKind.SUPPLY, it)) }
+}
 
 @Serializable
 /** The server requires an explicit `accepted: true` next to the version
  *  (backend api/partners/terms/validators.ts); the version alone is a 400. */
-data class AcceptTermsBody(val version: String, val accepted: Boolean = true)
+data class AcceptTermsBody(val version: String, val accepted: Boolean = true, val kind: String = "seller")
 
 /** GET /partners/subscription — only what the plan screen shows. */
 @Serializable
