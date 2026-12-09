@@ -7,6 +7,7 @@ import { PartnerGeneralSection } from "../../../components/partners/partner-gene
 import { PartnerAdminsSection } from "../../../components/partners/partner-admins-section"
 import { PartnerLedgerSection } from "../../../components/partners/partner-ledger-section"
 import { PartnerCreditsSection } from "../../../components/partners/partner-credits-section"
+import { PartnerBillingSection } from "../../../components/partners/partner-billing-section"
 import { PartnerTasksSection } from "../../../components/partners/partner-tasks-section"
 import { PartnerFeedbacksSection } from "../../../components/partners/partner-feedbacks-section"
 import { PartnerStorefrontSection } from "../../../components/partners/partner-storefront-section"
@@ -97,6 +98,8 @@ const PartnerDetailPage = () => {
               the ledger says what is still owed, and this says how much of it
               money already in the partner's hands could discharge (#1712). */}
           <PartnerCreditsSection partnerId={partner.id} />
+          {/* #2732 — monthly bills (plan + 15% on own-account sales) and offers. */}
+          <PartnerBillingSection partnerId={partner.id} />
           <PartnerTransactionFeesSection partnerId={partner.id} />
           <PartnerFeedbacksSection partnerId={partner.id} />
         </TwoColumnPage.Sidebar>
