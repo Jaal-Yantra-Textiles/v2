@@ -1,3 +1,5 @@
+import { timingSafeEqual } from "node:crypto"
+
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
@@ -562,4 +564,17 @@ export async function getPublicTracking(
     stored,
     live: live.ok ? { tracking: live.tracking, checked_at: live.checked_at } : null,
   })
+}
+
+/**
+ * When `PUBLIC_TRACKING_KEY` is set, only our storefront (which checks
+ * Cloudflare Turnstile before it asks) may read tracking: a caller without the
+ * key gets the same 404 as an unknown AWB. Unset = open, as before.
+ */
+export function trackingKeyAccepted(expected: string | undefined, given: unknown): boolean {
+  const want = (expected || "").trim()
+  if (!want) return true
+  const got = Buffer.from(String((Array.isArray(given) ? given[0] : given) || ""))
+  const exp = Buffer.from(want)
+  return got.length === exp.length && timingSafeEqual(got, exp)
 }

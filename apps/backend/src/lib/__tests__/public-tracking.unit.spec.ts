@@ -15,6 +15,7 @@ import {
   normalizeAwb,
   parseCarrierTime,
   publicStatusFromTracking,
+  trackingKeyAccepted,
   sanitizePublicText,
   sanitizeTrackingEvents,
 } from "../public-tracking"
@@ -324,5 +325,21 @@ describe("publicStatusFromTracking — DTDC parcel never collected (Geetha #182)
         "booked"
       )
     ).toBe("picked_up")
+  })
+})
+
+describe("trackingKeyAccepted (Turnstile-gated page)", () => {
+  it("is open while no key is configured", () => {
+    expect(trackingKeyAccepted(undefined, undefined)).toBe(true)
+    expect(trackingKeyAccepted("", "anything")).toBe(true)
+  })
+  it("refuses a missing or wrong key once one is set", () => {
+    expect(trackingKeyAccepted("s3cret-key", undefined)).toBe(false)
+    expect(trackingKeyAccepted("s3cret-key", "wrong")).toBe(false)
+    expect(trackingKeyAccepted("s3cret-key", "s3cret-kez")).toBe(false)
+  })
+  it("accepts the right key (header may arrive as an array)", () => {
+    expect(trackingKeyAccepted("s3cret-key", "s3cret-key")).toBe(true)
+    expect(trackingKeyAccepted("s3cret-key", ["s3cret-key"])).toBe(true)
   })
 })

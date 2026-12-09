@@ -4,6 +4,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import {
   getPublicTracking,
   PUBLIC_TRACKING_NOT_FOUND,
+  trackingKeyAccepted,
   type PublicTrackingResponse,
 } from "../../../../../lib/public-tracking"
 
@@ -20,6 +21,13 @@ import {
  * one didn't resolve.
  */
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
+  res.setHeader("Cache-Control", "no-store")
+  res.setHeader("X-Robots-Tag", "noindex")
+  if (!trackingKeyAccepted(process.env.PUBLIC_TRACKING_KEY, req.headers["x-tracking-key"])) {
+    res.status(404).json(PUBLIC_TRACKING_NOT_FOUND)
+    return
+  }
+
   let body: PublicTrackingResponse | null = null
   try {
     body = await getPublicTracking(req.scope, req.params.awb)
@@ -29,8 +37,6 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     body = null
   }
 
-  res.setHeader("Cache-Control", "no-store")
-  res.setHeader("X-Robots-Tag", "noindex")
   if (!body) {
     res.status(404).json(PUBLIC_TRACKING_NOT_FOUND)
     return
