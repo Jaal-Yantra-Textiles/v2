@@ -11,6 +11,7 @@ import {
   renewalReminderStage,
   sendRenewalReminder,
 } from "../lib/partner-plan-renewal-email"
+import { nextPeriodEnd } from "../lib/partner-plan-period"
 
 /**
  * Subscription Renewal & Expiry Check
@@ -53,8 +54,7 @@ export default async function checkSubscriptionExpiry(
 
       // Free plans — auto-renew silently
       if (plan && plan.price === 0) {
-        const newEnd = new Date(now)
-        newEnd.setMonth(newEnd.getMonth() + 1)
+        const newEnd = nextPeriodEnd(now, plan?.interval)
 
         await service.updatePartnerSubscriptions({
           id: sub.id,
@@ -105,8 +105,7 @@ export default async function checkSubscriptionExpiry(
       })
 
       // Create a pending payment record
-      const newEnd = new Date(now)
-      newEnd.setMonth(newEnd.getMonth() + 1)
+      const newEnd = nextPeriodEnd(now, plan?.interval)
 
       await service.createSubscriptionPayments({
         subscription_id: sub.id,

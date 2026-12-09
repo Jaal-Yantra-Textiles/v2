@@ -8,6 +8,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { PARTNER_PLAN_MODULE } from "../../modules/partner-plan"
 import PartnerPlanService from "../../modules/partner-plan/service"
 import { PaymentProvider, SubscriptionStatus } from "../../modules/partner-plan/types"
+import { nextPeriodEnd } from "../../lib/partner-plan-period"
 
 export type CreatePartnerSubscriptionInput = {
   partner_id: string
@@ -34,8 +35,8 @@ const createSubscriptionStep = createStep(
     }
 
     const now = new Date()
-    const periodEnd = new Date(now)
-    periodEnd.setMonth(periodEnd.getMonth() + 1)
+    const plan = await service.retrievePartnerPlan(input.plan_id).catch(() => null)
+    const periodEnd = nextPeriodEnd(now, (plan as any)?.interval)
 
     const subscription = await service.createPartnerSubscriptions({
       partner_id: input.partner_id,
