@@ -1,4 +1,11 @@
-import { SELLER_TERMS_VERSION, termsStatus, withTermsAccepted } from "../seller-terms"
+import {
+  SELLER_TERMS_VERSION,
+  SUPPLY_TERMS_VERSION,
+  termsStatus,
+  termsStatusFor,
+  withTermsAccepted,
+  withTermsAcceptedFor,
+} from "../seller-terms"
 
 const acceptance = (version: string, at = "2026-12-08T10:00:00.000Z") => ({
   version,
@@ -34,6 +41,37 @@ describe("existing partners accept the current seller terms", () => {
 
   it("a first acceptance writes no empty history", () => {
     const next = withTermsAccepted({}, acceptance(SELLER_TERMS_VERSION))
+    expect(next).not.toHaveProperty("terms_acceptance_history")
+  })
+})
+
+describe("supply terms: making and supplying for JYT (#2732)", () => {
+  it("is asked only of partners JYT sends work to", () => {
+    expect(termsStatusFor("supply", null, false).needs_acceptance).toBe(false)
+    expect(termsStatusFor("supply", null, true)).toMatchObject({
+      kind: "supply",
+      current_version: SUPPLY_TERMS_VERSION,
+      url: "https://www.jaalyantra.com/supply-terms",
+      needs_acceptance: true,
+    })
+  })
+
+  it("accepting one document never counts as accepting the other", () => {
+    const sellerOnly = withTermsAccepted({}, acceptance(SELLER_TERMS_VERSION))
+    expect(termsStatus(sellerOnly).needs_acceptance).toBe(false)
+    expect(termsStatusFor("supply", sellerOnly, true).needs_acceptance).toBe(true)
+
+    const both = withTermsAcceptedFor("supply", sellerOnly, acceptance(SUPPLY_TERMS_VERSION))
+    expect(termsStatusFor("supply", both, true).needs_acceptance).toBe(false)
+    expect((both.supply_terms_acceptance as any).url).toBe("https://www.jaalyantra.com/supply-terms")
+    expect(both.terms_acceptance).toEqual(sellerOnly.terms_acceptance) // seller record untouched
+    expect(termsStatus(both).needs_acceptance).toBe(false)
+  })
+
+  it("re-accepting keeps the old supply acceptance in its own history", () => {
+    const old = acceptance("2026-01-01")
+    const next = withTermsAcceptedFor("supply", { supply_terms_acceptance: old }, acceptance(SUPPLY_TERMS_VERSION))
+    expect(next.supply_terms_acceptance_history).toEqual([{ ...old }])
     expect(next).not.toHaveProperty("terms_acceptance_history")
   })
 })

@@ -13,9 +13,12 @@ import { produceDesignsAsWorkOrder } from "../../apps/backend/src/workflows/desi
 import { syncWorkOrderFromMirror } from "../../apps/backend/src/lib/work-orders/sync-from-mirror"
 import {
   SELLER_TERMS_VERSION,
+  SUPPLY_TERMS_VERSION,
   termsAcceptance,
   termsStatus,
+  termsStatusFor,
   withTermsAccepted,
+  withTermsAcceptedFor,
 } from "../../apps/backend/src/lib/seller-terms"
 import Scrypt from "scrypt-kdf"
 import * as fs from "fs"
@@ -3540,6 +3543,16 @@ async function acceptCurrentTermsForSeededPartners(container: any, logger: any):
     await partnerModule.updatePartners({ id: p.id, metadata: withTermsAccepted(p.metadata, acceptance) })
   }
   logger.info(`E2E seed: ${stale.length} partner(s) accepted seller terms ${SELLER_TERMS_VERSION}`)
+
+  // #2732 — and the supply terms ("Making and supplying for JYT"), so its
+  // gate stays out of the way too. Re-read: the loop above changed metadata.
+  const fresh: any[] = await partnerModule.listPartners({}, { select: ["id", "metadata"], take: null })
+  const supplyStale = fresh.filter((p) => termsStatusFor("supply", p.metadata, true).needs_acceptance)
+  for (const p of supplyStale) {
+    const acceptance = termsAcceptance(SUPPLY_TERMS_VERSION, { "user-agent": "e2e-seed" }, null)
+    await partnerModule.updatePartners({ id: p.id, metadata: withTermsAcceptedFor("supply", p.metadata, acceptance) })
+  }
+  logger.info(`E2E seed: ${supplyStale.length} partner(s) accepted supply terms ${SUPPLY_TERMS_VERSION}`)
 }
 
 export default async function e2eSeed({ container }: ExecArgs) {
