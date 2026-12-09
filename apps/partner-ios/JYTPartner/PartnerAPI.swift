@@ -812,6 +812,32 @@ actor PartnerAPI {
     try await get(path: "partners/\(partnerId)/payments?limit=\(limit)")
   }
 
+  // MARK: - Seller terms, plan and billing (#2732)
+
+  /// The `terms` block of GET /partners/details — whether the partner still
+  /// has to accept the current seller and maker terms.
+  func termsStatus() async throws -> SellerTermsStatus? {
+    let response: PartnerDetailsTermsResponse = try await get(path: "partners/details")
+    return response.terms
+  }
+
+  /// POST /partners/terms/accept — the version must be the server's
+  /// `current_version`; a stale one is refused with a message.
+  func acceptTerms(version: String) async throws -> SellerTermsStatus {
+    let response: TermsAcceptResponse = try await post(
+      path: "partners/terms/accept",
+      json: try JSONEncoder().encode(["version": version]))
+    return response.terms
+  }
+
+  func subscription() async throws -> PartnerSubscriptionResponse {
+    try await get(path: "partners/subscription")
+  }
+
+  func billing() async throws -> PartnerBillingResponse {
+    try await get(path: "partners/billing")
+  }
+
   // MARK: - Push device tokens
   // The push leg of the partner notification system — the backend's
   // notification-push provider fans out to whatever the app registers here

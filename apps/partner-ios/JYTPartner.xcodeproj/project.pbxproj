@@ -36,6 +36,9 @@
 		5A100000000000000000004B /* InventoryShipmentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000002D /* InventoryShipmentSheet.swift */; };
 		5A10000000000000000000F5 /* MaterialModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F3 /* MaterialModels.swift */; };
 		5A10000000000000000000F6 /* AddMaterialSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F4 /* AddMaterialSheet.swift */; };
+		5A10000000000000000000F8 /* BillingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F7 /* BillingModels.swift */; };
+		5A10000000000000000000FA /* PlanBillingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F9 /* PlanBillingView.swift */; };
+		5A10000000000000000000FC /* TermsGateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000FB /* TermsGateView.swift */; };
 		5A10000000000000000000F1 /* InventoryShipmentActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F2 /* InventoryShipmentActions.swift */; };
 		5A100000000000000000004C /* IncomingDeliveriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000002E /* IncomingDeliveriesView.swift */; };
 		5A1000000000000000000061 /* TaskModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000051 /* TaskModels.swift */; };
@@ -81,6 +84,9 @@
 		5A100000000000000000002D /* InventoryShipmentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryShipmentSheet.swift; sourceTree = "<group>"; };
 		5A10000000000000000000F3 /* MaterialModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialModels.swift; sourceTree = "<group>"; };
 		5A10000000000000000000F4 /* AddMaterialSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddMaterialSheet.swift; sourceTree = "<group>"; };
+		5A10000000000000000000F7 /* BillingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillingModels.swift; sourceTree = "<group>"; };
+		5A10000000000000000000F9 /* PlanBillingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanBillingView.swift; sourceTree = "<group>"; };
+		5A10000000000000000000FB /* TermsGateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TermsGateView.swift; sourceTree = "<group>"; };
 		5A10000000000000000000F2 /* InventoryShipmentActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryShipmentActions.swift; sourceTree = "<group>"; };
 		5A100000000000000000002E /* IncomingDeliveriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingDeliveriesView.swift; sourceTree = "<group>"; };
 		5A1000000000000000000029 /* JYTPartner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JYTPartner.entitlements; sourceTree = "<group>"; };
@@ -146,6 +152,7 @@
 				5A1000000000000000000052 /* SharedFolderModels.swift */,
 				5A1000000000000000000053 /* PaymentModels.swift */,
 				5A10000000000000000000F3 /* MaterialModels.swift */,
+				5A10000000000000000000F7 /* BillingModels.swift */,
 				5A1000000000000000000026 /* PushManager.swift */,
 				5A1000000000000000000013 /* Keychain.swift */,
 				5A1000000000000000000011 /* Config.swift */,
@@ -189,6 +196,8 @@
 				5A1000000000000000000059 /* SharedFolderDetailView.swift */,
 				5A100000000000000000005A /* PaymentsView.swift */,
 				5A10000000000000000000F4 /* AddMaterialSheet.swift */,
+				5A10000000000000000000F9 /* PlanBillingView.swift */,
+				5A10000000000000000000FB /* TermsGateView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -295,6 +304,9 @@
 				5A100000000000000000004B /* InventoryShipmentSheet.swift in Sources */,
 				5A10000000000000000000F5 /* MaterialModels.swift in Sources */,
 				5A10000000000000000000F6 /* AddMaterialSheet.swift in Sources */,
+				5A10000000000000000000F8 /* BillingModels.swift in Sources */,
+				5A10000000000000000000FA /* PlanBillingView.swift in Sources */,
+				5A10000000000000000000FC /* TermsGateView.swift in Sources */,
 				5A10000000000000000000F1 /* InventoryShipmentActions.swift in Sources */,
 				5A100000000000000000004C /* IncomingDeliveriesView.swift in Sources */,
 				5A1000000000000000000061 /* TaskModels.swift in Sources */,

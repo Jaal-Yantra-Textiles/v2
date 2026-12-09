@@ -283,8 +283,12 @@ fun OnboardingGate(auth: AuthViewModel, content: @Composable () -> Unit) {
 
     var step by remember { mutableStateOf<GateStep>(GateStep.Checking) }
     var businessName by remember { mutableStateOf("") }
+    var terms by remember { mutableStateOf<com.jyt.partner.models.TermsStatus?>(null) }
 
     LaunchedEffect(Unit) {
+        // #2732 — a partner who joined under older seller terms accepts the
+        // current ones first. A failed check never blocks the app.
+        terms = runCatching { api.termsStatus() }.getOrNull()?.takeIf { it.needsAcceptance }
         step = try {
             val details = api.partnerDetails()
             businessName = details.businessName ?: details.name.orEmpty()
@@ -296,6 +300,12 @@ fun OnboardingGate(auth: AuthViewModel, content: @Composable () -> Unit) {
         } catch (e: Exception) {
             GateStep.Done
         }
+    }
+
+    val pending = terms
+    if (pending != null && step != GateStep.Checking) {
+        TermsStep(pending, onAccepted = { terms = null })
+        return
     }
 
     when (step) {
@@ -319,6 +329,59 @@ fun OnboardingGate(auth: AuthViewModel, content: @Composable () -> Unit) {
 }
 
 private enum class GateStep { Checking, Essentials, Store, Done }
+
+/** #2732 — existing partners accept the CURRENT seller and maker terms
+ *  (the web portal asks the same since #2832). Not dismissable: the only
+ *  way on is to accept, or to sign out from the web. */
+@Composable
+private fun TermsStep(terms: com.jyt.partner.models.TermsStatus, onAccepted: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val uri = LocalUriHandler.current
+    var ticked by rememberSaveable { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+
+    AuthColumn {
+        Text("Our seller and maker terms have changed", style = JytText.h1, color = JytTheme.colors.fgBase)
+        Text(
+            "Please read and accept the current terms to keep using JYT.",
+            style = JytText.small,
+            color = JytTheme.colors.fgSubtle,
+        )
+        JytSecondaryButton(onClick = { uri.openUri(terms.url) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Read the terms")
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = ticked, onCheckedChange = { ticked = it })
+            Text(
+                "I have read and accept the seller and maker terms",
+                style = JytText.compactSmall,
+                color = JytTheme.colors.fgBase,
+            )
+        }
+        ErrorLine(error)
+        BusyButton("Accept", "Saving…", saving) {
+            if (!ticked) {
+                error = "Tick the box to accept the terms."
+                return@BusyButton
+            }
+            saving = true
+            error = null
+            scope.launch {
+                try {
+                    val after = PartnerApi.get(context).acceptTerms(terms.currentVersion)
+                    if (after?.needsAcceptance == true) error = "The terms changed again. Read them and accept once more."
+                    else onAccepted()
+                } catch (e: Exception) {
+                    error = e.message ?: "Could not save. Try again."
+                } finally {
+                    saving = false
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun EssentialsStep(initialBusiness: String, onSaved: (WorkspaceChoice, String) -> Unit) {

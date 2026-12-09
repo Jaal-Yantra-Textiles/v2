@@ -312,6 +312,25 @@ class PartnerApi private constructor(
     suspend fun partnerDetails(): PartnerDetails =
         get<PartnerDetailsResponse>("partners/details").partner
 
+    /** #2732 — the seller and maker terms this partner has (not) accepted. */
+    suspend fun termsStatus(): com.jyt.partner.models.TermsStatus? =
+        get<com.jyt.partner.models.TermsResponse>("partners/details").terms
+
+    /** Accept the CURRENT terms; the server rejects any other version. */
+    suspend fun acceptTerms(version: String): com.jyt.partner.models.TermsStatus? =
+        postDecoding<com.jyt.partner.models.TermsResponse>(
+            "partners/terms/accept",
+            json.encodeToString(
+                com.jyt.partner.models.AcceptTermsBody.serializer(),
+                com.jyt.partner.models.AcceptTermsBody(version),
+            ),
+        ).terms
+
+    suspend fun subscription(): com.jyt.partner.models.SubscriptionResponse = get("partners/subscription")
+
+    /** #2732 — monthly bills (open + paid) and billing offers. */
+    suspend fun billing(): com.jyt.partner.models.PartnerBillingResponse = get("partners/billing")
+
     suspend fun partnerStores(): List<PartnerStoresResponse.StoreSummary> =
         get<PartnerStoresResponse>("partners/stores").stores
 
