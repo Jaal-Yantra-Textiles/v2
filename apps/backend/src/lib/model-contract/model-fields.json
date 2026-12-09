@@ -3032,6 +3032,56 @@
       "updated_at"
     ]
   },
+  "PartnerBill (modules/partner_billing/models/partner-bill.ts)": {
+    "file": "modules/partner_billing/models/partner-bill.ts",
+    "fields": [
+      "amount_due",
+      "created_at",
+      "credit_id",
+      "currency_code",
+      "deducted_amount",
+      "deleted_at",
+      "discount_amount",
+      "fees_amount",
+      "id",
+      "lines",
+      "metadata",
+      "paid_at",
+      "partner_id",
+      "payment_reference",
+      "payment_url",
+      "period_end",
+      "period_start",
+      "plan_amount",
+      "raw_amount_due",
+      "raw_deducted_amount",
+      "raw_discount_amount",
+      "raw_fees_amount",
+      "raw_plan_amount",
+      "sent_at",
+      "status",
+      "subscription_id",
+      "updated_at"
+    ]
+  },
+  "PartnerBillingOffer (modules/partner_billing/models/partner-billing-offer.ts)": {
+    "file": "modules/partner_billing/models/partner-billing-offer.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "expires_at",
+      "id",
+      "kind",
+      "metadata",
+      "partner_id",
+      "reason",
+      "remaining",
+      "source",
+      "status",
+      "updated_at",
+      "value"
+    ]
+  },
   "PartnerCapabilityKnowledge (modules/partner_capability/models/partner-capability-knowledge.ts)": {
     "file": "modules/partner_capability/models/partner-capability-knowledge.ts",
     "fields": [
