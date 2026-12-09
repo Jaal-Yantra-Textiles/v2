@@ -59,6 +59,11 @@ export function shipmentStatusFromTracking(
 
   // RTO first — "RTO DELIVERED" must not read as delivered.
   if (code === 9 || code === 10 || label.includes("RTO")) return "rto"
+  // DTDC pre-pickup wording ("Not Picked", "Pickup Awaited / Requested /
+  // Rescheduled") is still waiting at the sender; never read it as moved.
+  if (/\bNOT\s+PICKED\b/.test(label) || /\bPICK-?UP\b/.test(label)) {
+    return code === 42 || code === 6 ? "picked_up" : "pickup_scheduled"
+  }
   if (code === 7 || (label.includes("DELIVERED") && !label.includes("UNDELIVERED"))) {
     return "delivered"
   }

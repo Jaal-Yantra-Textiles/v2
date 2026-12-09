@@ -42,3 +42,24 @@ describe("deriveFulfillmentState (#437)", () => {
     expect(deriveFulfillmentState(undefined, "Delivered")).toBe("delivered")
   })
 })
+
+describe("deriveFulfillmentState — DTDC pre-pickup wording (Geetha #182)", () => {
+  it.each([
+    "Not Picked",
+    "NOT PICKED",
+    "Pickup Awaited",
+    "Pickup Requested",
+    "Pickup Rescheduled",
+    "Pickup scheduled",
+    "Undelivered",
+    "Not Delivered",
+  ])("%s holds the order (pending)", (text) => {
+    expect(deriveFulfillmentState(undefined, text)).toBe("pending")
+  })
+
+  it("a real pickup or delivery still moves it", () => {
+    expect(deriveFulfillmentState(undefined, "Picked Up")).toBe("shipped")
+    expect(deriveFulfillmentState(undefined, "In Transit")).toBe("shipped")
+    expect(deriveFulfillmentState(undefined, "Delivered")).toBe("delivered")
+  })
+})

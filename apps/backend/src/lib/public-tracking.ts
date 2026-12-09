@@ -221,7 +221,16 @@ export function publicStatusFromTracking(
   const mapped = shipmentStatusFromTracking(tracking)
   if (mapped) return publicStatusFromStored(mapped)
   const newest = newestEvent(tracking.events || [])
-  const byScan = newest ? SCAN_TYPE_STATUS[String(newest.scan_type || "").toLowerCase()] : undefined
+  if (!newest) return fallback
+  // The newest event's own wording first: the DTDC plugin tags every
+  // "Pickup Awaited / Rescheduled" and "Not Picked" event as `picked_up`, so
+  // trusting its scan_type showed "Picked up" for a parcel never collected.
+  const byText = shipmentStatusFromTracking({
+    current_status: newest.status || "",
+    current_status_code: undefined,
+  })
+  if (byText) return publicStatusFromStored(byText)
+  const byScan = SCAN_TYPE_STATUS[String(newest.scan_type || "").toLowerCase()]
   return byScan || fallback
 }
 

@@ -299,3 +299,30 @@ describe("getPublicTracking", () => {
     expect(out).toMatchObject({ awb: "EK123456789IN" })
   })
 })
+
+describe("publicStatusFromTracking — DTDC parcel never collected (Geetha #182)", () => {
+  // The DTDC plugin tags every pickup-ish event `picked_up`, including
+  // "Not Picked". The page showed "Picked up" for a parcel still at the seller.
+  const events = [
+    { timestamp: "08122026 1323", status: "Not Picked", location: "ISLAMPUR (MSD)", scan_type: "picked_up" },
+    { timestamp: "08122026 1216", status: "Pickup Rescheduled", location: "ISLAMPUR (MSD)", scan_type: "picked_up" },
+    { timestamp: "07122026 1622", status: "Pickup Awaited", location: "BAHARAMPORE BRANCH", scan_type: "picked_up" },
+  ]
+
+  it("an unplaceable headline + 'Not Picked' newest event reads as booked", () => {
+    expect(publicStatusFromTracking({ current_status: "SOMETHING NEW", events }, "booked")).toBe("booked")
+  })
+
+  it("a 'Not Picked' headline reads as booked", () => {
+    expect(publicStatusFromTracking({ current_status: "Not Picked", events }, "booked")).toBe("booked")
+  })
+
+  it("a real 'Picked Up' event still reads as picked up", () => {
+    expect(
+      publicStatusFromTracking(
+        { current_status: "SOMETHING NEW", events: [{ ...events[0], status: "Picked Up", timestamp: "09122026 1000" }, ...events] },
+        "booked"
+      )
+    ).toBe("picked_up")
+  })
+})
