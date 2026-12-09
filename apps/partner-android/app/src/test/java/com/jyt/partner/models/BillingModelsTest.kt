@@ -65,4 +65,32 @@ class BillingModelsTest {
         assertTrue(body, body.contains("\"accepted\":true"))
         assertTrue(body, body.contains("\"version\":\"2026-12-07\""))
     }
+
+    @Test
+    fun `supply accept body names the document`() {
+        val appJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val seller = appJson.encodeToString(AcceptTermsBody.serializer(), AcceptTermsBody("2026-12-07"))
+        assertTrue(seller, seller.contains("\"kind\":\"seller\""))
+        val supply = appJson.encodeToString(
+            AcceptTermsBody.serializer(),
+            AcceptTermsBody("2026-12-09", kind = TermsKind.SUPPLY.wire),
+        )
+        assertEquals("""{"version":"2026-12-09","accepted":true,"kind":"supply"}""", supply)
+    }
+
+    @Test
+    fun `seller terms come before supply terms, and only what is owed`() {
+        fun status(v: String, needs: Boolean) =
+            """{"current_version":"$v","url":"u","accepted_version":null,"accepted_at":null,"needs_acceptance":$needs}"""
+        val both = json.decodeFromString<TermsResponse>(
+            """{"terms":${status("2026-12-07", true)},"supply_terms":${status("2026-12-09", true)}}"""
+        ).pending()
+        assertEquals(listOf(TermsKind.SELLER, TermsKind.SUPPLY), both.map { it.kind })
+        val supplyOnly = json.decodeFromString<TermsResponse>(
+            """{"terms":${status("2026-12-07", false)},"supply_terms":${status("2026-12-09", true)}}"""
+        ).pending()
+        assertEquals(listOf(TermsKind.SUPPLY), supplyOnly.map { it.kind })
+        // An older server sends no supply_terms: nothing extra is asked.
+        assertTrue(json.decodeFromString<TermsResponse>("""{"terms":${status("2026-12-07", false)}}""").pending().isEmpty())
+    }
 }

@@ -56,7 +56,8 @@ struct RootView: View {
       .onAppear {
         push.enableAfterSignIn()
         // Partners who joined under older seller terms are asked to accept
-        // the current ones before carrying on. A failed check never blocks.
+        // the current ones, then partners who make for JYT the supply terms
+        // (#2732), one screen at a time. A failed check never blocks.
         termsGate.check()
       }
       .onDisappear { termsGate.reset() }
@@ -64,8 +65,13 @@ struct RootView: View {
         get: { termsGate.pending != nil },
         set: { if !$0 { termsGate.pending = nil } }
       )) {
-        if let terms = termsGate.pending {
-          TermsAcceptanceView(terms: terms) { termsGate.pending = nil }
+        if let pending = termsGate.pending {
+          // Seller terms first, then the supply terms; `.id` gives the
+          // supply screen a fresh (unticked) state after the seller accept.
+          TermsAcceptanceView(doc: pending.doc, terms: pending.status) {
+            termsGate.accepted()
+          }
+          .id(pending.doc)
         }
       }
       .sheet(isPresented: Binding(

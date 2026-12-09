@@ -15,6 +15,7 @@ import com.jyt.partner.models.PickupBooking
 import com.jyt.partner.models.ShipmentLabel
 import com.jyt.partner.models.CreatePaymentSubmissionBody
 import com.jyt.partner.models.PartnerPaymentsResponse
+import com.jyt.partner.models.pending
 import com.jyt.partner.models.PayableRunsResponse
 import com.jyt.partner.models.PaymentSubmission
 import com.jyt.partner.models.PaymentSubmissionListResponse
@@ -316,13 +317,20 @@ class PartnerApi private constructor(
     suspend fun termsStatus(): com.jyt.partner.models.TermsStatus? =
         get<com.jyt.partner.models.TermsResponse>("partners/details").terms
 
-    /** Accept the CURRENT terms; the server rejects any other version. */
-    suspend fun acceptTerms(version: String): com.jyt.partner.models.TermsStatus? =
+    /** Every terms document still to accept (seller terms, then supply terms). */
+    suspend fun pendingTerms(): List<com.jyt.partner.models.PendingTerms> =
+        get<com.jyt.partner.models.TermsResponse>("partners/details").pending()
+
+    /** Accept the CURRENT version of one document; the server rejects any other. */
+    suspend fun acceptTerms(
+        version: String,
+        kind: com.jyt.partner.models.TermsKind = com.jyt.partner.models.TermsKind.SELLER,
+    ): com.jyt.partner.models.TermsStatus? =
         postDecoding<com.jyt.partner.models.TermsResponse>(
             "partners/terms/accept",
             json.encodeToString(
                 com.jyt.partner.models.AcceptTermsBody.serializer(),
-                com.jyt.partner.models.AcceptTermsBody(version),
+                com.jyt.partner.models.AcceptTermsBody(version, kind = kind.wire),
             ),
         ).terms
 
