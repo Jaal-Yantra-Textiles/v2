@@ -31,6 +31,7 @@ import {
   makerPayoutHold,
 } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
+import { DYE_JOB_SOURCE, DYE_PAYOUT_HOLD_MESSAGE, dyePayoutHold } from "../dye-jobs/lib/dye-job-rules"
 
 export type ReviewPaymentSubmissionInput = {
   submission_id: string
@@ -73,6 +74,39 @@ const validateSubmissionForReviewStep = createStep(
     }
 
     return new StepResponse(submission)
+  }
+)
+
+/**
+ * #2766 — a dyer is paid only after the dyed fabric passed a check (colour,
+ * shrinkage; founder 2026-12-09). The payout is drafted on completion like any
+ * run's; approving it is what waits. Rejecting is never held.
+ */
+const assertDyeJobPayoutReleasedStep = createStep(
+  "assert-dye-job-payout-released",
+  async (input: { action: string; items: any[] }, { container }) => {
+    if (input.action !== "approve") return new StepResponse({ checked: 0 })
+    const runIds = Array.from(
+      new Set(
+        (input.items ?? []).flatMap((i: any) => (Array.isArray(i?.production_run_ids) ? i.production_run_ids : []))
+      )
+    ).filter(Boolean) as string[]
+    if (!runIds.length) return new StepResponse({ checked: 0 })
+    const runs: any[] = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).listProductionRuns(
+      { id: runIds },
+      { select: ["id", "metadata"] }
+    )
+    const dyeRuns = runs.filter((r) => r?.metadata?.source === DYE_JOB_SOURCE)
+    for (const run of dyeRuns) {
+      const hold = dyePayoutHold(run.metadata?.dye_job)
+      if (hold) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `This payout is for a dye job (run ${run.id}) and cannot be approved yet: ${DYE_PAYOUT_HOLD_MESSAGE[hold]}.`
+        )
+      }
+    }
+    return new StepResponse({ checked: dyeRuns.length })
   }
 )
 
@@ -452,6 +486,13 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
     const submission = validateSubmissionForReviewStep({
       submission_id: input.submission_id,
     })
+
+    assertDyeJobPayoutReleasedStep(
+      transform({ submission, input }, ({ submission, input }) => ({
+        action: input.action,
+        items: (submission as any).items ?? [],
+      }))
+    )
 
     assertEstimateJobPayoutReleasedStep(
       transform({ submission, input }, ({ submission, input }) => ({

@@ -218,6 +218,7 @@ import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/rep
 import { returnPurchaseMoneySchema } from "./admin/inventory-orders/[id]/return-to-producer/validators";
 import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/validators";
 import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema } from "./admin/estimate-jobs/validators";
+import { AdminCreateDyeJobReq, AdminDyeJobCheckReq, AdminDyeJobSettleReq } from "./admin/dye-jobs/validators";
 import { partnerEstimateJobCheckSchema } from "./partners/estimate-jobs/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
 import { AdminGetPartnersParamsSchema } from "./admin/persons/partner/validators";
@@ -5320,6 +5321,22 @@ export default defineMiddlewares({
       matcher: "/admin/purchase-bills/:id/refunds",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(recordBillRefundSchema))],
+    },
+    // #2766 — dye jobs: send fabric to a dyer, check the dyed fabric, retry a swap.
+    {
+      matcher: "/admin/dye-jobs",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminCreateDyeJobReq))],
+    },
+    {
+      matcher: "/admin/dye-jobs/:id/check",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminDyeJobCheckReq))],
+    },
+    {
+      matcher: "/admin/dye-jobs/:id/settle",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminDyeJobSettleReq))],
     },
     // #2753 QC — JYT decides a maker job's check; switch off an unpaid bill link.
     {

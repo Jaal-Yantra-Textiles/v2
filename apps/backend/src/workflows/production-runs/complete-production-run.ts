@@ -41,6 +41,7 @@ import {
   computeParentRollup,
   parentTotalsPatch,
 } from "./lib/parent-run-rollup"
+import { DYE_JOB_SOURCE } from "../dye-jobs/lib/dye-job-rules"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -128,6 +129,11 @@ export function checkCompletionOutput(input: {
   notes?: string | null
   rejectionReason?: string | null
   rejectionNotes?: string | null
+  /**
+   * #2766 — the work shrinks what it was given (dyeing: 11.5 m in, 10.8 m
+   * out). Less out than in is the expected answer, not missing units.
+   */
+  shrinkageExpected?: boolean
 }): CompletionOutputCheck {
   const assigned = Number(input.assigned ?? 0)
 
@@ -157,6 +163,10 @@ export function checkCompletionOutput(input: {
   const shortfall = assigned - accounted
 
   if (shortfall <= 0) {
+    return { ok: true, shortfall: 0 }
+  }
+
+  if (input.shrinkageExpected) {
     return { ok: true, shortfall: 0 }
   }
 
@@ -373,6 +383,7 @@ const completeRunWithLockStep = createStep(
         notes: input.notes,
         rejectionReason: input.rejection_reason,
         rejectionNotes: input.rejection_notes,
+        shrinkageExpected: freshRun.metadata?.source === DYE_JOB_SOURCE,
       })
 
       if (!check.ok) {
