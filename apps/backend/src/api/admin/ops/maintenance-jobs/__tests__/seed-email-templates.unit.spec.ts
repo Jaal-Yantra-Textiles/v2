@@ -182,10 +182,11 @@ describe("ops/maintenance-jobs seed-email-templates (#457)", () => {
       expect(body).toContain("cloth")
       expect(body).toContain("maker")
 
-      // 🔴 The sender that prod actually uses. The spec said jyt.com while the
-      // live row said jaalyantra.com, so an overwrite push would have moved a
-      // client-facing template onto the wrong domain.
-      expect(spec.from).toBe("designs@jaalyantra.com")
+      // 🔴 The sender that prod actually uses. The spec once said jyt.com while
+      // the live row said otherwise, so an overwrite push would have moved a
+      // client-facing template onto the wrong domain. Since 2026-12-09 every
+      // non-partner prod template sends from the updates subdomain.
+      expect(spec.from).toBe("updates@updates.jaalyantra.com")
     })
 
     it("no spec promises a variable its sender does not supply (#design-assigned)", () => {
