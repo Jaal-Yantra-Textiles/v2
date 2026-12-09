@@ -307,6 +307,7 @@ import {
   UpdateWorkNoteSchema,
 } from "./admin/work-notes/validators";
 import { CreatePartnerCreditSchema } from "./admin/partners/[id]/credits/validators";
+import { GrantPartnerBillingOfferSchema } from "./admin/partners/[id]/billing-offers/validators";
 import { ApplyPartnerCreditSchema } from "./admin/partners/[id]/credits/[creditId]/apply/validators";
 import { ListPaymentsByPersonQuerySchema } from "./admin/payments/persons/[id]/validators";
 import { ListPaymentsByPartnerQuerySchema } from "./admin/payments/partners/[id]/validators";
@@ -5483,6 +5484,13 @@ export default defineMiddlewares({
     },
     // Admin Partner Credits (#1712) — money the partner already holds that no
     // payout consumed. GET carries no body; POST is validated.
+    {
+      matcher: "/admin/partners/:id/billing-offers",
+      method: "POST",
+      middlewares: [
+        validateAndTransformBody(wrapSchema(GrantPartnerBillingOfferSchema)),
+      ],
+    },
     {
       matcher: "/admin/partners/:id/credits",
       method: "GET",

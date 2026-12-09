@@ -1,4 +1,6 @@
 import { MedusaService } from "@medusajs/framework/utils"
+import PartnerBill from "./models/partner-bill"
+import PartnerBillingOffer from "./models/partner-billing-offer"
 import PartnerFee from "./models/partner-fee"
 import {
   planShippingChargeUpsert,
@@ -17,6 +19,8 @@ import {
  */
 class PartnerBillingService extends MedusaService({
   PartnerFee,
+  PartnerBill,
+  PartnerBillingOffer,
 }) {
   /**
    * The existing accrued fee for an order, if any. Used for idempotency by the
