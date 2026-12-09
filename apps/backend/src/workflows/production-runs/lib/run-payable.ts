@@ -13,6 +13,7 @@
 
 import { isProvenanceRun } from "../../consumption-logs/lib/reconcile-production-consumption"
 import { isAggregateRun } from "./run-kind"
+import { DYE_JOB_SOURCE } from "../../dye-jobs/lib/dye-job-rules"
 
 export type RunForPayout = {
   id?: string
@@ -291,7 +292,8 @@ export const resolveRunLinePrice = (
 export type PayoutEligibility =
   | {
       eligible: true
-      design_id: string
+      /** Null only for a dye job (#2766): work on fabric, paid on a run line. */
+      design_id: string | null
       partner_id: string
       /** What the run is worth in total — already multiplied. */
       amount: number
@@ -320,7 +322,9 @@ export const assessRunPayout = (
   if (String(run.status || "") !== "completed") {
     return { eligible: false, reason: "run_not_completed" }
   }
-  if (!run.design_id) {
+  // #2766 — a dye job is work on fabric, not on a design; its pay is agreed
+  // up front (rate × metres sent + batch fee) and approval waits on a check.
+  if (!run.design_id && run.metadata?.source !== DYE_JOB_SOURCE) {
     return { eligible: false, reason: "no_design" }
   }
   if (!run.partner_id) {
@@ -401,7 +405,7 @@ export const assessRunPayout = (
 
   return {
     eligible: true,
-    design_id: String(run.design_id),
+    design_id: run.design_id ? String(run.design_id) : null,
     partner_id: String(run.partner_id),
     amount,
     quantity,

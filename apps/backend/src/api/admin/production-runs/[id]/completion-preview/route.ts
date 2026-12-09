@@ -15,6 +15,7 @@ import {
   MADE_TO_ORDER,
 } from "../../../../../workflows/production-runs/lib/run-output-variants"
 import { resolveRunVariant } from "../../../../../workflows/production-runs/lib/run-variant"
+import { DYE_JOB_SOURCE } from "../../../../../workflows/dye-jobs/lib/dye-job-rules"
 
 /**
  * GET /admin/production-runs/:id/completion-preview
@@ -78,6 +79,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
         rejected,
         allowShortfall: q.allow_shortfall === "true",
         notes: q.notes,
+        shrinkageExpected: run.metadata?.source === DYE_JOB_SOURCE,
       })
 
   // 2. What was made, per size/colour.

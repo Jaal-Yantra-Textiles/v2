@@ -60,12 +60,13 @@ export type AutoDraftOutcome = {
  */
 const runIsAlreadyClaimed = async (
   container: MedusaContainer,
-  designId: string,
+  designId: string | null,
   runId: string
 ): Promise<boolean> => {
   const service: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
+  // A designless run (a dye job, #2766) is claimed on a run line.
   const items = (await service.listPaymentSubmissionItems(
-    { design_id: [designId] },
+    designId ? { design_id: [designId] } : { source_type: "run", design_id: null },
     {}
   )) as any[]
 
@@ -111,6 +112,46 @@ export const autoDraftRunPayout = async (
     return { drafted: false, reason: "already_claimed", source }
   }
 
+  /**
+   * #2766 — a dye job has no design: its pay is one RUN line (the only shape
+   * a designless run can be billed on), at the agreed total.
+   */
+  if (!payout.design_id) {
+    try {
+      const { result } = await createPaymentSubmissionWorkflow(container).run({
+        input: {
+          partner_id: payout.partner_id,
+          design_ids: [],
+          status: "Draft",
+          require_design_status: false,
+          notes: `Drafted automatically when job ${runId} completed. Review the amount and submit when you're ready.`,
+          run_lines: [
+            {
+              run_ids: [runId],
+              amount: payout.amount,
+              quantity: payout.quantity,
+              label: String(run?.snapshot?.title || `Job ${runId}`),
+            },
+          ],
+          metadata: {
+            auto_drafted: true,
+            source,
+            production_run_id: runId,
+            cost_type: run?.cost_type ?? null,
+            ordered_quantity: run?.quantity ?? null,
+            partner_cost_estimate: run?.partner_cost_estimate ?? null,
+            payable_amount: payout.amount,
+          },
+        },
+      })
+      const submissionId = String((result as any)?.submission?.id ?? "")
+      logger.info(`[auto-draft-payment-submission] run ${runId}: drafted run-line submission ${submissionId} (${payout.amount}) via ${source}`)
+      return { drafted: true, reason: "drafted", submission_id: submissionId, source }
+    } catch (e: any) {
+      logger.info(`[auto-draft-payment-submission] run ${runId}: no draft created — ${String(e?.message || e)}`)
+      return { drafted: false, reason: String(e?.message || e), source }
+    }
+  }
   try {
     const { result } = await createPaymentSubmissionWorkflow(container).run({
       input: {

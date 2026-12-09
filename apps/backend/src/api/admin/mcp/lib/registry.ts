@@ -2479,6 +2479,106 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_estimate_job", "get_purchase_bill", "record_purchase_bill_refund"],
   },
   {
+    name: "list_dye_jobs",
+    description:
+      "List dye jobs (#2766): fabric sent to a dyer to be dyed a colour. Each row: the dyer's run id, status, pay (rate × metres SENT + batch fee), whether the stock swap happened (settled_at / settle_problem) and the check status (awaiting · passed · failed). Read.",
+    method: "GET",
+    path: "/admin/dye-jobs",
+    queryParams: ["partner_id", "status"],
+    inputSchema: obj({
+      partner_id: STR("Only this dyer's jobs."),
+      status: STR("Only runs in this status (sent_to_partner, in_progress, completed, cancelled …)."),
+    }),
+    nextSteps: ["get_dye_job", "record_dye_job_check"],
+  },
+  {
+    name: "get_dye_job",
+    description:
+      "Read one dye job by its production run id: fabric and dyed item, metres sent / counted in / out, pay, the loan and return transfers, check history, and payout_hold (why the dyer's payout cannot be approved yet). Read.",
+    method: "GET",
+    path: "/admin/dye-jobs/:id",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("The dye job's production run id (prod_run_...).") }, ["id"]),
+    nextSteps: ["record_dye_job_check", "settle_dye_job", "receive_material_transfer"],
+  },
+  {
+    name: "create_dye_job",
+    description:
+      "Send fabric to a dyer to be dyed (#2766). Sensitive: requires confirm:true. " +
+      "Finds the dyed colour in the fabric's colour group (or makes it, e.g. 'Cotton Linen — Black'), opens a job for the dyer (they accept/complete it in the partner portal and enter the metres that came out), " +
+      "puts the fabric in transit from from_location_id to the dyer's unit, and messages the dyer (bell + WhatsApp — cannot be recalled). " +
+      "Pay = rate_per_m × metres sent + batch_fee, drafted as a payout on completion and approvable only after record_dye_job_check passes. " +
+      "On completion the undyed metres counted in at the dyer are used up, the dyed metres are stocked there, and (return_to_origin, default true) a DRAFT return to the sender is made; return_to_origin false keeps the dyed fabric at the dyer's unit for the next job.",
+    method: "POST",
+    path: "/admin/dye-jobs",
+    bodyParams: [
+      "input_inventory_item_id",
+      "metres",
+      "from_location_id",
+      "dyer_partner_id",
+      "target_color",
+      "rate_per_m",
+      "batch_fee",
+      "return_to_origin",
+      "output_inventory_item_id",
+      "notes",
+    ],
+    write: true,
+    sensitive: true,
+    sideEffects: "Creates a production run + an in-transit material transfer; may create a colour (raw material + inventory item); messages the dyer.",
+    inputSchema: obj(
+      {
+        input_inventory_item_id: STR("The undyed fabric's inventory item (iitem_...)."),
+        metres: NUM("Metres sent to the dyer."),
+        from_location_id: STR("Where the fabric is now (sloc_...)."),
+        dyer_partner_id: STR("The dyer partner (must have a stock location)."),
+        target_color: STR("The colour it is dyed to, e.g. 'Black'."),
+        rate_per_m: NUM("INR per metre sent (0 if only a batch fee)."),
+        batch_fee: NUM("INR per batch (0 if only per metre)."),
+        return_to_origin: { type: "boolean", description: "true (default): draft a return of the dyed fabric to the sender. false: it stays at the dyer's unit." },
+        output_inventory_item_id: STR("Only when the fabric is not in a colour group: the dyed item to stock."),
+        notes: STR("Notes on the job."),
+      },
+      ["input_inventory_item_id", "metres", "from_location_id", "dyer_partner_id", "target_color"]
+    ),
+    nextSteps: ["get_dye_job", "receive_material_transfer"],
+  },
+  {
+    name: "record_dye_job_check",
+    description:
+      "Record the check on a completed dye job's fabric (colour match, shrinkage). Sensitive: requires confirm:true. " +
+      "pass — the dyer's payout can now be approved. fail — note required; the dyer is told on WhatsApp to redye at their cost and the payout stays held until a later check passes. Moves no money.",
+    method: "POST",
+    path: "/admin/dye-jobs/:id/check",
+    pathParams: ["id"],
+    bodyParams: ["result", "note"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The dye job's production run id."),
+        result: { type: "string", enum: ["pass", "fail"], description: "The verdict." },
+        note: STR("What is wrong (required on fail) — the dyer reads it."),
+      },
+      ["id", "result"]
+    ),
+    nextSteps: ["get_dye_job", "list_payment_submissions"],
+  },
+  {
+    name: "settle_dye_job",
+    description:
+      "Retry the stock swap of a COMPLETED dye job that could not settle (settle_problem set, e.g. the fabric was counted in at the dyer's unit only after completion). Sensitive: requires confirm:true. Moves stock at most once per job.",
+    method: "POST",
+    path: "/admin/dye-jobs/:id/settle",
+    pathParams: ["id"],
+    bodyParams: [],
+    write: true,
+    sensitive: true,
+    sideEffects: "Adjusts stock at the dyer's unit (undyed out, dyed in) and may draft a return transfer.",
+    inputSchema: obj({ id: STR("The dye job's production run id.") }, ["id"]),
+    nextSteps: ["get_dye_job"],
+  },
+  {
     name: "cancel_purchase_bill_link",
     description:
       "Switch off a producer's UNPAID PayU payment link on a purchase bill (pbill_...) — one nobody used, or one asking for an amount that is no longer right. Sensitive: requires confirm:true. " +
