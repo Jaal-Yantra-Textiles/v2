@@ -134,6 +134,26 @@ export async function retrieveQuoteTerms(
     .catch(() => null)
 }
 
+/**
+ * #2732 — record the buyer's "made to order, no change of mind" tick on the
+ * cart. The server stamps the time and wording; the order inherits it.
+ */
+export async function acceptMadeToOrderTerms(cartId: string) {
+  const headers = {
+    ...(await getAuthHeaders()),
+  }
+  await sdk.client
+    .fetch(`/store/carts/${cartId}/made-to-order-terms`, {
+      method: "POST",
+      body: { accepted: true },
+      headers,
+    })
+    .catch(medusaError)
+
+  const cartCacheTag = await getCacheTag("carts")
+  revalidateTag(cartCacheTag)
+}
+
 export async function getOrSetCart(countryCode: string) {
   const region = await getRegion(countryCode)
 

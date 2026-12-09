@@ -311,3 +311,25 @@ export async function lookupOrder(_prev: LookupState, formData: FormData): Promi
   if (!orderId) return fail("We couldn't find an order with that number and email.")
   redirect(`/${countryCode}/order/${orderId}`)
 }
+
+/** #2732 — the 7-day claim window and the buyer's claims so far. */
+export type DeliveryClaimsView = {
+  window: {
+    open: boolean
+    delivered_at: string | null
+    closes_at: string | null
+    reason: string | null
+  }
+  claims: { id: string; kind: string; status: string; created_at: string }[]
+}
+
+export async function retrieveDeliveryClaims(
+  orderId: string
+): Promise<DeliveryClaimsView | null> {
+  return sdk.client
+    .fetch<DeliveryClaimsView>(`/store/orders/${orderId}/delivery-claims`, {
+      method: "GET",
+      cache: "no-store",
+    })
+    .catch(() => null)
+}

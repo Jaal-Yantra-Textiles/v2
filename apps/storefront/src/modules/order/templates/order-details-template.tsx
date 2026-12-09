@@ -15,6 +15,7 @@ import React from "react"
 import { ReturnShippingOption } from "@lib/data/orders"
 import { canSelfCancel } from "@lib/util/order-payment"
 import CancelOrder from "@modules/order/components/cancel-order"
+import ReportProblem from "@modules/order/components/report-problem"
 
 type OrderDetailsTemplateProps = {
   order: HttpTypes.StoreOrder
@@ -53,6 +54,7 @@ const OrderDetailsTemplate: React.FC<OrderDetailsTemplateProps> = ({
         <Items order={order} />
         <ShippingDetails order={order} />
         <OrderSummary order={order} />
+        <ReportProblem orderId={order.id} />
         {!isPublic && returnShippingOptions.length > 0 && (
           <ReturnRequest order={order} returnShippingOptions={returnShippingOptions} />
         )}

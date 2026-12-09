@@ -954,6 +954,26 @@
       "updated_at"
     ]
   },
+  "DeliveryClaim (modules/order-approval/models/delivery-claim.ts)": {
+    "file": "modules/order-approval/models/delivery-claim.ts",
+    "fields": [
+      "contact_email",
+      "created_at",
+      "deleted_at",
+      "delivered_at",
+      "description",
+      "id",
+      "kind",
+      "metadata",
+      "order_id",
+      "photos",
+      "resolution_note",
+      "resolved_at",
+      "resolved_by",
+      "status",
+      "updated_at"
+    ]
+  },
   "DeploymentAccount (modules/deployment/models/deployment-account.ts)": {
     "file": "modules/deployment/models/deployment-account.ts",
     "fields": [
