@@ -18,7 +18,7 @@ import { model } from "@medusajs/framework/utils"
  * always show which offer it consumed.
  */
 const PartnerBillingOffer = model.define("partner_billing_offer", {
-  id: model.id({ prefix: "pboff" }).primaryKey(),
+  id: model.id({ prefix: "ptboff" }).primaryKey(),
   partner_id: model.text(),
   kind: model.enum(["free_plan_months", "fees_percent_off", "fixed_off"]),
   value: model.number(),

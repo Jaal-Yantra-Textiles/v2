@@ -36,7 +36,7 @@ const fee = (over: Partial<BillFeeRow> = {}): BillFeeRow => ({
 })
 
 const offer = (over: Partial<BillOffer>): BillOffer => ({
-  id: "pboff_1",
+  id: "ptboff_1",
   kind: "free_plan_months",
   value: 2,
   remaining: 2,
@@ -116,14 +116,14 @@ describe("partner monthly bill (#2732)", () => {
       const b = bill({ renewals: [monthly()], fees: [fee()], offers: [offer({})] })
       expect(b.discount_amount).toBe(1000)
       expect(b.total).toBe(1500)
-      expect(b.offer_uses).toEqual([{ offer_id: "pboff_1", remaining_after: 1, used_up: false }])
+      expect(b.offer_uses).toEqual([{ offer_id: "ptboff_1", remaining_after: 1, used_up: false }])
     })
 
     it("on a yearly renewal, 2 free months take 2/12 off ₹10,000", () => {
       const y = monthly({ months: 12, amount: 10000 })
       const b = bill({ renewals: [y], offers: [offer({})] })
       expect(b.discount_amount).toBe(1666.67)
-      expect(b.offer_uses[0]).toEqual({ offer_id: "pboff_1", remaining_after: 0, used_up: true })
+      expect(b.offer_uses[0]).toEqual({ offer_id: "ptboff_1", remaining_after: 0, used_up: true })
     })
 
     it("% off applies to the fees only, and counts down its bills", () => {
@@ -134,7 +134,7 @@ describe("partner monthly bill (#2732)", () => {
       })
       expect(b.discount_amount).toBe(750)
       expect(b.total).toBe(1750)
-      expect(b.offer_uses[0]).toEqual({ offer_id: "pboff_1", remaining_after: 2, used_up: false })
+      expect(b.offer_uses[0]).toEqual({ offer_id: "ptboff_1", remaining_after: 2, used_up: false })
     })
 
     it("a fixed amount off never takes the bill below zero and is used once", () => {

@@ -18,7 +18,7 @@ import { model } from "@medusajs/framework/utils"
  * contract. One bill per partner per period (unique index).
  */
 const PartnerBill = model.define("partner_bill", {
-  id: model.id({ prefix: "pbill" }).primaryKey(),
+  id: model.id({ prefix: "ptbill" }).primaryKey(),
   partner_id: model.text(),
   period_start: model.dateTime(),
   period_end: model.dateTime(),
