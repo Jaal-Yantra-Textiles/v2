@@ -6,6 +6,11 @@ import {
   SubscriptionPaymentStatus,
   PaymentProvider,
 } from "../modules/partner-plan/types"
+import {
+  alreadyReminded,
+  renewalReminderStage,
+  sendRenewalReminder,
+} from "../lib/partner-plan-renewal-email"
 
 /**
  * Subscription Renewal & Expiry Check
@@ -14,6 +19,8 @@ import {
  * 1. Auto-renew free plan subscriptions
  * 2. Mark paid plan subscriptions as past_due if payment not received
  * 3. Expire subscriptions that are past_due for 7+ days
+ * 4. Email the partner about a paid plan: renewing soon, payment due, last
+ *    reminder, ended (#2732 — until then all of the above happened silently)
  */
 export default async function checkSubscriptionExpiry(
   container: MedusaContainer
@@ -114,9 +121,30 @@ export default async function checkSubscriptionExpiry(
       pastDue++
     }
 
-    if (renewed + pastDue + expired > 0) {
+    // Reminders read the state AFTER the moves above, so a plan that went
+    // past_due tonight gets its "payment due" mail tonight.
+    let reminded = 0
+    try {
+      const [current] = await service.listAndCountPartnerSubscriptions(
+        { status: [SubscriptionStatus.ACTIVE, SubscriptionStatus.PAST_DUE, SubscriptionStatus.EXPIRED] } as any,
+        { take: 500, relations: ["plan"] }
+      )
+      for (const sub of current) {
+        const stage = renewalReminderStage(sub, now)
+        if (!stage || alreadyReminded(sub, stage)) continue
+        const r = await sendRenewalReminder(container, sub, stage, {
+          updateSubscription: (id, metadata) =>
+            service.updatePartnerSubscriptions({ id, metadata }),
+        })
+        if (r.sent) reminded++
+      }
+    } catch (e: any) {
+      logger.warn(`[subscription-check] reminders skipped: ${e?.message || e}`)
+    }
+
+    if (renewed + pastDue + expired + reminded > 0) {
       logger.info(
-        `[subscription-check] Renewed: ${renewed}, Past-due: ${pastDue}, Expired: ${expired}`
+        `[subscription-check] Renewed: ${renewed}, Past-due: ${pastDue}, Expired: ${expired}, Reminded: ${reminded}`
       )
     }
   } catch (e) {

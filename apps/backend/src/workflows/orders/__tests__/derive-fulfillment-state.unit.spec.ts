@@ -33,4 +33,12 @@ describe("deriveFulfillmentState (#437)", () => {
     // delivered code wins even if text is stale/ambiguous
     expect(deriveFulfillmentState(7, "In Transit")).toBe("delivered")
   })
+
+  it("never reads a return-to-origin parcel as progress toward the buyer", () => {
+    // DTDC / Delhivery text statuses — "RTO Delivered" contains "delivered".
+    expect(deriveFulfillmentState(undefined, "RTO Delivered")).toBe("pending")
+    expect(deriveFulfillmentState(undefined, "RTO In Transit")).toBe("pending")
+    expect(deriveFulfillmentState(undefined, "Returned to Origin")).toBe("pending")
+    expect(deriveFulfillmentState(undefined, "Delivered")).toBe("delivered")
+  })
 })

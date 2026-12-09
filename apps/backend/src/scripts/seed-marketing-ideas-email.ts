@@ -32,7 +32,7 @@ const TEMPLATE_KEY = "marketing-ideas-email"
 const TEMPLATE_DEFINITION = {
   name: "Daily Marketing Ideas",
   template_key: TEMPLATE_KEY,
-  from: "ops@jaalyantra.com",
+  from: "updates@updates.jaalyantra.com",
   subject: "Today's marketing moves — {{generated_date}}",
   html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">

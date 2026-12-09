@@ -15,7 +15,7 @@ export const QUOTE_TEMPLATE_KEY = "partner-quote-issued"
 export const QUOTE_TEMPLATE_DEFINITION = {
   name: "B2B Quote Issued",
   template_key: QUOTE_TEMPLATE_KEY,
-  from: "sales@jaalyantra.com",
+  from: "updates@updates.jaalyantra.com",
   subject: "Your quote from {{partner_name}}",
   html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -90,7 +90,7 @@ export const QUOTE_INTRODUCTION_TEMPLATE_KEY = "partner-quote-introduction"
 export const QUOTE_INTRODUCTION_TEMPLATE_DEFINITION = {
   name: "B2B Partner Introduction",
   template_key: QUOTE_INTRODUCTION_TEMPLATE_KEY,
-  from: "sales@jaalyantra.com",
+  from: "updates@updates.jaalyantra.com",
   subject: "An introduction to {{partner_name}}",
   html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -140,7 +140,7 @@ export const BRIEF_TEMPLATE_KEY = "partner-brief-shared"
 export const BRIEF_TEMPLATE_DEFINITION = {
   name: "B2B Brief Shared",
   template_key: BRIEF_TEMPLATE_KEY,
-  from: "sales@jaalyantra.com",
+  from: "updates@updates.jaalyantra.com",
   subject: "{{brief_title}}: choose how it's made",
   html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">

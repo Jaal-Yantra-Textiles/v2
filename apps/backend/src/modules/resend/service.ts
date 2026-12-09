@@ -15,6 +15,7 @@ import {
 import {
   createSuppressionGuard,
 } from "../../lib/email-suppression-lookup"
+import { replyToFor } from "../../lib/email-senders"
 
 type InjectedDependencies = {
   logger: Logger
@@ -118,10 +119,16 @@ class ResendNotificationProviderService extends AbstractNotificationProviderServ
 
     const attachments = toResendAttachments((notification as any).attachments)
 
+    // Replies: a send-only sender (updates.jaalyantra.com has no inbox) would
+    // bounce a customer's reply. A template may name its own reply-to; else
+    // EMAIL_REPLY_TO, else hello@jaalyantra.com.
+    const replyTo = replyToFor(templateData?._template_reply_to)
+
     const commonOptions = {
       from: fromAddress,
       to: [notification.to],
       subject,
+      replyTo,
       ...(attachments.length ? { attachments } : {}),
     }
 

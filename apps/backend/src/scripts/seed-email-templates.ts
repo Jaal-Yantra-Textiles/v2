@@ -17,7 +17,7 @@ export const emailTemplatesData = [
   {
     name: "Order Confirmation",
     template_key: "order-placed",
-    from: "orders@jyt.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Order Confirmation - Order {{order_display_id}}{{#if partner_name}} · {{partner_name}}{{/if}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -72,7 +72,7 @@ export const emailTemplatesData = [
   {
     name: "Password Reset",
     template_key: "password-reset",
-    from: "security@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Password Reset Request",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -104,7 +104,7 @@ export const emailTemplatesData = [
   {
     name: "Welcome Email",
     template_key: "customer-created",
-    from: "welcome@jyt.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Welcome to {{company_name}}!",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -138,7 +138,7 @@ export const emailTemplatesData = [
   {
     name: "General Notification",
     template_key: "general",
-    from: "notifications@jyt.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "{{title}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -166,7 +166,7 @@ export const emailTemplatesData = [
   {
     name: "Blog Subscriber Email",
     template_key: "blog-subscriber",
-    from: "blog@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "New Blog Post: {{blog_title}}",
     html_content: `
       <!DOCTYPE html>
@@ -306,7 +306,7 @@ export const emailTemplatesData = [
   {
     name: "Agreement Invitation",
     template_key: "agreement-invitation",
-    from: "agreements@jyt.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Agreement Review Required: {{agreement_title}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -382,7 +382,7 @@ export const emailTemplatesData = [
     {
     name: "Shipment Shipped",
     template_key: "order-shipment-created",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Your order {{order_id}} just shipped 🚚",
     html_content: `
       <!doctype html>
@@ -608,7 +608,7 @@ export const emailTemplatesData = [
   {
     name: "Shipment Delivered",
     template_key: "order-shipment-delivered",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Delivered: order {{#if order_display}}{{order_display}}{{else}}#{{order_id}}{{/if}} 📦",
     html_content: `
 <!doctype html>
@@ -712,7 +712,7 @@ export const emailTemplatesData = [
      * domain on a template that mails real clients. A seed spec that has
      * drifted from prod is not dormant — it is loaded and waiting.
      */
-    from: "designs@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     /*
      * Says the design is LODGED, not finished.
      *
@@ -790,7 +790,7 @@ export const emailTemplatesData = [
   {
     name: "Design Created Notification",
     template_key: "design-created",
-    from: "designs@jyt.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "New design created: {{design_name}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -835,7 +835,7 @@ export const emailTemplatesData = [
   {
     name: "Design Status Updated",
     template_key: "design-status-updated",
-    from: "designs@jyt.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Design update: {{design_name}} is now {{design_status}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -887,7 +887,7 @@ export const emailTemplatesData = [
   {
     name: "Design Inventory Linked",
     template_key: "design-inventory-linked",
-    from: "designs@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Materials assigned to your design: {{design_name}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -928,7 +928,7 @@ export const emailTemplatesData = [
   {
     name: "Design Production Started",
     template_key: "design-production-started",
-    from: "designs@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Production has started for your design: {{design_name}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -968,7 +968,7 @@ export const emailTemplatesData = [
   {
     name: "Design Production Completed",
     template_key: "design-production-completed",
-    from: "designs@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Production complete for your design: {{design_name}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -1095,7 +1095,7 @@ export const emailTemplatesData = [
   {
     name: "Partner Order Fulfilled",
     template_key: "partner-order-fulfilled",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Order #{{order_display_id}} has been fulfilled",
     html_content: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background-color: #f4f4f5;">
@@ -1179,7 +1179,7 @@ export const emailTemplatesData = [
   {
     name: "Partner Order Cancelled",
     template_key: "partner-order-cancelled",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Order #{{order_display_id}} has been cancelled",
     html_content: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background-color: #f4f4f5;">
@@ -1227,7 +1227,7 @@ export const emailTemplatesData = [
   {
     name: "Partner Verified",
     template_key: "partner-verified",
-    from: "partners@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Congratulations! Your partner account is verified",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -1269,7 +1269,7 @@ export const emailTemplatesData = [
   {
     name: "Partner Task Assigned",
     template_key: "partner-task-assigned",
-    from: "tasks@jyt.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "New task assigned: {{task_title}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -1310,7 +1310,7 @@ export const emailTemplatesData = [
   {
     name: "Inventory Order Assigned",
     template_key: "inventory-order-assigned",
-    from: "orders@jyt.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Inventory order assigned: {{order_number}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -1351,7 +1351,7 @@ export const emailTemplatesData = [
   {
     name: "Refund Processed",
     template_key: "refund-processed",
-    from: "orders@jyt.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Refund processed for order #{{order_display_id}}",
     html_content: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
@@ -1431,7 +1431,7 @@ export const emailTemplatesData = [
   {
     name: "Order Canceled",
     template_key: "order-canceled",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Order #{{order_display_id}} has been canceled",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1465,7 +1465,7 @@ export const emailTemplatesData = [
   {
     name: "Order Completed",
     template_key: "order-completed",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Your order #{{order_display_id}} is complete!",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1499,7 +1499,7 @@ export const emailTemplatesData = [
   {
     name: "Return Requested",
     template_key: "order-return-requested",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Return request received for order #{{order_display_id}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1532,7 +1532,7 @@ export const emailTemplatesData = [
   {
     name: "Return Received",
     template_key: "order-return-received",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Return received for order #{{order_display_id}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1559,7 +1559,7 @@ export const emailTemplatesData = [
   {
     name: "Claim Created",
     template_key: "order-claim-created",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Claim created for order #{{order_display_id}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1585,7 +1585,7 @@ export const emailTemplatesData = [
   {
     name: "Exchange Created",
     template_key: "order-exchange-created",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Exchange initiated for order #{{order_display_id}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1612,7 +1612,7 @@ export const emailTemplatesData = [
   {
     name: "Order Transfer Requested",
     template_key: "order-transfer-requested",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Order #{{order_display_id}} transfer request",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1639,7 +1639,7 @@ export const emailTemplatesData = [
   {
     name: "Fulfillment Created",
     template_key: "order-fulfillment-created",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Your order #{{order_display_id}} is being prepared",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1669,7 +1669,7 @@ export const emailTemplatesData = [
   {
     name: "Payment Captured",
     template_key: "payment-captured",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Payment received for order #{{order_display_id}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1704,7 +1704,7 @@ export const emailTemplatesData = [
   {
     name: "Admin Invite",
     template_key: "invite-created",
-    from: "admin@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "You're invited to join Jaal Yantra Textiles",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1736,7 +1736,7 @@ export const emailTemplatesData = [
   {
     name: "Order Edit Requested",
     template_key: "order-edit-requested",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Edit requested for order #{{order_display_id}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1765,7 +1765,7 @@ export const emailTemplatesData = [
   {
     name: "Design Order Changed",
     template_key: "design-order-changed",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "A change to the designs on your order #{{order_display_id}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1801,7 +1801,7 @@ export const emailTemplatesData = [
   {
     name: "Order Edit Confirmed",
     template_key: "order-edit-confirmed",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Order edit confirmed for #{{order_display_id}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1827,7 +1827,7 @@ export const emailTemplatesData = [
   {
     name: "Order Invoice",
     template_key: "order-invoice",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Invoice for order #{{order_display_id}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1885,7 +1885,7 @@ export const emailTemplatesData = [
   {
     name: "Order Tax Invoice",
     template_key: "order-tax-invoice",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Tax invoice {{invoice_number}} for order #{{order_display_id}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1928,7 +1928,7 @@ export const emailTemplatesData = [
   {
     name: "Delivery Confirmed",
     template_key: "delivery-created",
-    from: "orders@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Your order #{{order_display_id}} has been delivered",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1957,7 +1957,7 @@ export const emailTemplatesData = [
   {
     name: "Partner Admin Added",
     template_key: "partner-admin-added",
-    from: "partners@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "You've been added as an admin for {{partner_name}}",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -1990,7 +1990,7 @@ export const emailTemplatesData = [
   {
     name: "Abandoned Cart Reminder",
     template_key: "cart-abandoned",
-    from: "shop@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "You left something beautiful behind",
     html_content: `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"></head>
 <body style="margin:0;padding:0;font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#FAFAFA;">
@@ -2024,7 +2024,7 @@ export const emailTemplatesData = [
   {
     name: "Production Story (shopper asked)",
     template_key: "production-story",
-    from: "designs@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "How {{title}} was made",
     html_content: `<!DOCTYPE html>
 <html lang="en">
@@ -2175,7 +2175,7 @@ export const emailTemplatesData = [
   {
     name: "Admin — Manual Shipment Booking Requested",
     template_key: "manual-booking-requested-admin",
-    from: "no-reply@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "📮 {{title}}: order {{order_id}}",
     html_content: `<!doctype html>
 <html lang="en">
@@ -2314,7 +2314,7 @@ export const emailTemplatesData = [
   {
     name: "Admin — Manual Shipment Booked",
     template_key: "manual-booking-booked-admin",
-    from: "no-reply@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "✅ {{title}}",
     html_content: `<!doctype html>
 <html lang="en">
@@ -2481,7 +2481,7 @@ export const emailTemplatesData = [
   {
     name: "Admin — Manual Shipment Booking Cancelled",
     template_key: "manual-booking-cancelled-admin",
-    from: "no-reply@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "❌ {{title}}: order {{order_id}}",
     html_content: `<!doctype html>
 <html lang="en">

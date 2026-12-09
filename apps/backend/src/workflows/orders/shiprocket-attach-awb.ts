@@ -40,6 +40,11 @@ export function deriveFulfillmentState(
   if (code === 7) return "delivered"
   if (code === 6 || code === 42) return "shipped"
   const t = (statusText || "").toLowerCase()
+  // A parcel going BACK to the sender ("RTO In Transit", "RTO Delivered",
+  // "Returned to origin") is not progress toward the buyer. "RTO Delivered"
+  // contains "delivered" and used to read as delivered — closing the order and
+  // telling the buyer it arrived. Hold the order where it is instead.
+  if (/\brto\b|return/.test(t)) return "pending"
   // "out for delivery" contains "deliver" but is NOT delivered — match the
   // shipped signals first, then the exact "delivered" signal.
   if (

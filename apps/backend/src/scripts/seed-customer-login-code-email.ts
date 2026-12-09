@@ -20,7 +20,7 @@ export const customerLoginCodeEmailTemplates = [
     template_key: CUSTOMER_LOGIN_CODE_TEMPLATE_KEY,
     name: "Customer — Design studio sign-in code",
     template_type: "customer",
-    from: "designs@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     locale: "en",
     subject: "{{code}} is your Cici Label sign-in code",

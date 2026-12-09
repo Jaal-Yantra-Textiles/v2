@@ -23,7 +23,7 @@ export const reengagementEmailTemplates = [
     template_key: "win-back",
     name: "Customer — Win-Back / Re-engagement",
     template_type: "marketing",
-    from: "hello@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "We miss you, {{customer_name}} 💛",
     variables: {
@@ -40,7 +40,7 @@ export const reengagementEmailTemplates = [
     template_key: "back-in-stock",
     name: "Customer — Back in Stock Notification",
     template_type: "transactional",
-    from: "no-reply@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "🎉 It's back — {{product_title}} is available again",
     variables: {
@@ -57,7 +57,7 @@ export const reengagementEmailTemplates = [
     template_key: "browse-abandonment",
     name: "Customer — Browse Abandonment",
     template_type: "marketing",
-    from: "hello@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "Still thinking it over, {{customer_name}}?",
     variables: {
@@ -74,7 +74,7 @@ export const reengagementEmailTemplates = [
     template_key: "feedback-reminder",
     name: "Customer — Feedback Reminder",
     template_type: "transactional",
-    from: "no-reply@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     is_active: true,
     subject: "A quick reminder — how was order {{order_display}}? ⭐",
     variables: {
