@@ -24,6 +24,7 @@ import {
 } from "../../../../lib/payments/purchase-bill-payu"
 import { verifyPayuTransaction, type VerifyResult } from "./verify-payment"
 import { scheduleIdFromLinkRef, settlePayuBalance } from "../../../../lib/payments/payu-balance"
+import { partnerBillIdFromLinkRef, settlePartnerBillFromPayu } from "../../../../lib/partner-bill-payment"
 import { planCartCollection } from "../../../../lib/payments/deposit-collection"
 import { PAYMENT_SCHEDULE_MODULE } from "../../../../modules/payment_schedule"
 import {
@@ -66,6 +67,15 @@ export async function processPayuLinkWebhook(
   const billPaymentId = billPaymentIdFromLinkRef(payload.udf1)
   if (billPaymentId) {
     const settled = await settlePurchaseBillPayment(scope, billPaymentId, payload, {
+      verifyTransaction: deps.verifyTransaction,
+    })
+    return { completed: settled.settled, order_id: null, reason: settled.reason }
+  }
+
+  // #2732 — a partner's MONTHLY BILL link carries `ptbill:<bill id>`.
+  const partnerBillId = partnerBillIdFromLinkRef(payload.udf1)
+  if (partnerBillId) {
+    const settled = await settlePartnerBillFromPayu(scope, partnerBillId, payload, {
       verifyTransaction: deps.verifyTransaction,
     })
     return { completed: settled.settled, order_id: null, reason: settled.reason }

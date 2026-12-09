@@ -24,6 +24,8 @@ import { UPDATES_FROM_EMAIL } from "./email-senders"
 
 export const RENEWAL_TEMPLATE_KEY = "partner-plan-renewal-reminder"
 export const RENEWAL_REMINDERS_KEY = "renewal_reminders"
+/** `subscription.metadata.billing` on a plan paid through the monthly partner bill. */
+export const MONTHLY_BILL_BILLING = "monthly_bill"
 /** The job expires a plan after this many days past due. */
 export const GRACE_DAYS = 7
 const UPCOMING_DAYS = 3
@@ -39,6 +41,9 @@ export function renewalReminderStage(sub: any, now: Date = new Date()): RenewalS
   const end = new Date(sub.current_period_end).getTime()
   if (!Number.isFinite(end)) return null
   const t = now.getTime()
+  // On the monthly bill (#2732) the plan pauses / ends on an unpaid BILL, and
+  // the bill's own emails say so. Only "renews soon" still comes from here.
+  if (sub?.metadata?.billing === MONTHLY_BILL_BILLING && sub.status !== "active") return null
   switch (sub.status) {
     case "active":
       return end > t && end - t <= UPCOMING_DAYS * DAY ? "upcoming" : null
