@@ -10,16 +10,19 @@ import {
   alreadyReminded,
   renewalReminderStage,
   sendRenewalReminder,
+  MONTHLY_BILL_BILLING,
 } from "../lib/partner-plan-renewal-email"
-import { nextPeriodEnd } from "../lib/partner-plan-period"
+import { nextPeriodEnd, rollPaidPlanForward } from "../lib/partner-plan-period"
 
 /**
  * Subscription Renewal & Expiry Check
  *
  * Runs daily at midnight to:
  * 1. Auto-renew free plan subscriptions
- * 2. Mark paid plan subscriptions as past_due if payment not received
- * 3. Expire subscriptions that are past_due for 7+ days
+ * 2. Roll a paid plan into its next period at the renewal date, with a
+ *    pending renewal the monthly partner bill collects (#2732, postpaid)
+ * 3. Expire subscriptions that are past_due for 7+ days (legacy prepaid ones;
+ *    a monthly-bill plan is paused / ended by chase-partner-bills)
  * 4. Email the partner about a paid plan: renewing soon, payment due, last
  *    reminder, ended (#2732 — until then all of the above happened silently)
  */
@@ -38,7 +41,7 @@ export default async function checkSubscriptionExpiry(
     )
 
     let renewed = 0
-    let pastDue = 0
+    let rolled = 0
     let expired = 0
 
     for (const sub of subscriptions) {
@@ -97,27 +100,27 @@ export default async function checkSubscriptionExpiry(
         continue
       }
 
-      // Active paid plan that just expired — mark as past_due
-      // The partner needs to make a payment to renew
+      // Active paid plan at its renewal date (#2732): POSTPAID. The plan rolls
+      // into its next period and the renewal waits, pending, for the monthly
+      // bill on the 1st. It pauses only if that bill goes unpaid
+      // (chase-partner-bills), never on the renewal date itself.
+      // current_period_end is non-null here: the loop skipped subs without one.
+      const roll = rollPaidPlanForward({ current_period_end: sub.current_period_end as Date }, plan)
       await service.updatePartnerSubscriptions({
         id: sub.id,
-        status: SubscriptionStatus.PAST_DUE,
+        ...roll.subscription,
+        metadata: { ...((sub as any).metadata || {}), billing: MONTHLY_BILL_BILLING },
       })
-
-      // Create a pending payment record
-      const newEnd = nextPeriodEnd(now, plan?.interval)
-
       await service.createSubscriptionPayments({
         subscription_id: sub.id,
         amount: plan.price,
         currency_code: plan.currency_code || "inr",
         status: SubscriptionPaymentStatus.PENDING,
         provider: sub.payment_provider || PaymentProvider.MANUAL,
-        period_start: now,
-        period_end: newEnd,
+        ...roll.payment,
       })
 
-      pastDue++
+      rolled++
     }
 
     // Reminders read the state AFTER the moves above, so a plan that went
@@ -141,9 +144,9 @@ export default async function checkSubscriptionExpiry(
       logger.warn(`[subscription-check] reminders skipped: ${e?.message || e}`)
     }
 
-    if (renewed + pastDue + expired + reminded > 0) {
+    if (renewed + rolled + expired + reminded > 0) {
       logger.info(
-        `[subscription-check] Renewed: ${renewed}, Past-due: ${pastDue}, Expired: ${expired}, Reminded: ${reminded}`
+        `[subscription-check] Renewed: ${renewed}, Rolled to next bill: ${rolled}, Expired: ${expired}, Reminded: ${reminded}`
       )
     }
   } catch (e) {

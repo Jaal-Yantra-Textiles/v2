@@ -1,5 +1,6 @@
 import { z } from "@medusajs/framework/zod"
 
+import { mailPartnerBill } from "../../../../lib/partner-bill-payment"
 import { runPartnerBills } from "../../../../lib/partner-bill-run"
 import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./registry"
 
@@ -18,6 +19,11 @@ const paramsSchema = z.object({
         .map((s) => s.trim())
         .filter(Boolean)
     ),
+  /** Also email each new bill with its PayU link (apply only). */
+  send: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === "true"),
 })
 
 /**
@@ -30,15 +36,24 @@ export const generatePartnerBillsJob: MaintenanceJob = {
   id: "generate-partner-bills",
   label: "Generate monthly partner bills",
   description:
-    "For partners on a paid plan: bill the calendar month before run_at (default today). Each bill = plan renewals in that month (₹1,000 monthly; ₹10,000 yearly in its renewal month) + 15% on sales the partner collected on their own payment account − active offers (free months, % off fees, fixed off) − what JYT owes them (held back as a credit). One bill per partner per month; re-runs skip. Apply marks the fees invoiced and the offers used. Sends nothing. Preview first.",
+    "For partners on a paid plan: bill the calendar month before run_at (default today). Each bill = plan renewals in that month (₹1,000 monthly; ₹10,000 yearly in its renewal month) + 15% on sales the partner collected on their own payment account − active offers (free months, % off fees, fixed off) − what JYT owes them (held back as a credit). One bill per partner per month; re-runs skip. Apply marks the fees invoiced and the offers used. Sends nothing unless send=true (apply only). Preview first.",
   params: [
     { name: "run_at", type: "string", required: false, description: "A date in the month after the one to bill (2027-01-01 bills Dec 2026). Default today." },
     { name: "partner_ids", type: "string", required: false, description: "Comma-separated partner ids (default: every paid-plan partner)" },
+    { name: "send", type: "boolean", required: false, description: "On apply, also email each new bill with its PayU link (the monthly cron does this on the 1st)" },
   ],
   run: async (container, { dry_run, params }): Promise<MaintenanceJobResult> => {
     const p = paramsSchema.parse(params ?? {})
     const r = await runPartnerBills(container, { runAt: p.run_at, dryRun: dry_run, partnerIds: p.partner_ids })
     const month = r.period.start.slice(0, 7)
+    const mailed: Record<string, string> = {}
+    if (!dry_run && p.send) {
+      for (const row of r.rows) {
+        if (row.action !== "created" || !row.bill_id) continue
+        const m = await mailPartnerBill(container, row.bill_id)
+        mailed[row.bill_id] = m.sent ? `mailed ${m.to?.join(", ")}` : `not mailed: ${m.reason}`
+      }
+    }
     const changes: MaintenanceChange[] = r.rows.map((row) => ({
       entity: "partner_bill",
       id: row.bill_id ?? row.partner_id,
@@ -55,7 +70,7 @@ export const generatePartnerBillsJob: MaintenanceJob = {
             skipped: row.bill.skipped,
           }
         : null,
-      note: row.error ? `error: ${row.error}` : row.action,
+      note: row.error ? `error: ${row.error}` : [row.action, row.bill_id ? mailed[row.bill_id] : null].filter(Boolean).join(" · "),
     }))
     const made = r.rows.filter((x) => x.action === (dry_run ? "would_create" : "created"))
     const due = made.reduce((s, x) => s + (x.bill?.amount_due ?? 0), 0)

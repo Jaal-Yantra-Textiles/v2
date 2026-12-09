@@ -7,6 +7,7 @@ import { INTERNAL_PAYMENTS_MODULE } from "../modules/internal_payments"
 import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
 import { PARTNER_PLAN_MODULE } from "../modules/partner-plan"
 import { paymentCollectedBy } from "./dropship-supplier-pay"
+import { onPartnerBillPaid } from "./partner-bill-payment"
 import {
   BILL_CURRENCY,
   computePartnerBill,
@@ -281,6 +282,9 @@ async function saveBill(
     })
     await billing.updatePartnerBills({ id: billId, credit_id: c.id })
   }
+
+  // Nothing left to pay by link: the bill is settled now, so its renewals are too.
+  if (!(bill.amount_due > 0)) await onPartnerBillPaid(container, billId)
 
   return billId
 }

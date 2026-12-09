@@ -22,3 +22,19 @@ describe("partner plan period (yearly plans)", () => {
     expect(nextPeriodEnd(d("2026-12-09"), "yearly").toISOString()).toBe("2027-12-09T10:00:00.000Z")
   })
 })
+
+describe("rollPaidPlanForward (#2732 postpaid)", () => {
+  const { rollPaidPlanForward } = require("../partner-plan-period")
+
+  it("starts the next period where the last one ended, not on the run day", () => {
+    const r = rollPaidPlanForward({ current_period_end: "2026-12-15T00:00:00Z" }, { interval: "monthly" })
+    expect(r.subscription.current_period_start.toISOString()).toBe("2026-12-15T00:00:00.000Z")
+    expect(r.subscription.current_period_end.toISOString()).toBe("2027-01-15T00:00:00.000Z")
+    expect(r.payment).toEqual({ period_start: r.subscription.current_period_start, period_end: r.subscription.current_period_end })
+  })
+
+  it("a yearly plan rolls a year", () => {
+    const r = rollPaidPlanForward({ current_period_end: "2026-12-15T00:00:00Z" }, { interval: "yearly" })
+    expect(r.subscription.current_period_end.toISOString()).toBe("2027-12-15T00:00:00.000Z")
+  })
+})

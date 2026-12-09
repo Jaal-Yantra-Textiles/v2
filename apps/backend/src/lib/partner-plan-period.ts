@@ -29,3 +29,24 @@ export function addCalendarMonths(from: Date, months: number): Date {
 export function nextPeriodEnd(from: Date, interval: PlanIntervalValue): Date {
   return addCalendarMonths(from, planIntervalMonths(interval))
 }
+
+/**
+ * PURE — #2732 postpaid renewal. At the end of its period an active paid plan
+ * moves straight into the next one (contiguous: it starts where the old one
+ * ended, not on the day the job happens to run) and the renewal for that new
+ * period is recorded as a pending payment for the monthly bill.
+ */
+export function rollPaidPlanForward(
+  sub: { current_period_end: Date | string },
+  plan: { interval?: PlanIntervalValue } | null | undefined
+): {
+  subscription: { current_period_start: Date; current_period_end: Date }
+  payment: { period_start: Date; period_end: Date }
+} {
+  const start = new Date(sub.current_period_end)
+  const end = nextPeriodEnd(start, plan?.interval)
+  return {
+    subscription: { current_period_start: start, current_period_end: end },
+    payment: { period_start: start, period_end: end },
+  }
+}
