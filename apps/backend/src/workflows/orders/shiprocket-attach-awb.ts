@@ -45,6 +45,12 @@ export function deriveFulfillmentState(
   // contains "delivered" and used to read as delivered — closing the order and
   // telling the buyer it arrived. Hold the order where it is instead.
   if (/\brto\b|return/.test(t)) return "pending"
+  // Pre-pickup and failure wording carries the very words the checks below
+  // look for: DTDC's "Not Picked" contains "picked", "Pickup Awaited" /
+  // "Pickup Rescheduled" are not a pickup, and "Undelivered" / "Not Delivered"
+  // contain "delivered". Reading any of them as progress emailed a buyer about
+  // a parcel still sitting at the seller's door. Hold the order instead.
+  if (/\bnot\s+picked\b|\bpick-?up\b|undeliver|not\s+delivered/.test(t)) return "pending"
   // "out for delivery" contains "deliver" but is NOT delivered — match the
   // shipped signals first, then the exact "delivered" signal.
   if (
