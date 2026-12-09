@@ -823,10 +823,17 @@ actor PartnerAPI {
 
   /// POST /partners/terms/accept — the version must be the server's
   /// `current_version`; a stale one is refused with a message.
+  /// The server requires an explicit `accepted: true` next to the version
+  /// (backend api/partners/terms/validators.ts); the version alone is a 400.
+  struct AcceptTermsBody: Encodable {
+    let version: String
+    var accepted = true
+  }
+
   func acceptTerms(version: String) async throws -> SellerTermsStatus {
     let response: TermsAcceptResponse = try await post(
       path: "partners/terms/accept",
-      json: try JSONEncoder().encode(["version": version]))
+      json: try JSONEncoder().encode(AcceptTermsBody(version: version)))
     return response.terms
   }
 

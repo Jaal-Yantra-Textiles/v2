@@ -56,4 +56,13 @@ class BillingModelsTest {
         assertEquals("2026-12-07", r.terms!!.currentVersion)
         assertFalse(json.decodeFromString<TermsResponse>("""{"partner":{"id":"p"}}""").terms?.needsAcceptance ?: false)
     }
+
+    @Test
+    fun `accept body carries accepted true, as the server requires`() {
+        // Same settings as PartnerApi's Json (encodeDefaults = true).
+        val appJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val body = appJson.encodeToString(AcceptTermsBody.serializer(), AcceptTermsBody("2026-12-07"))
+        assertTrue(body, body.contains("\"accepted\":true"))
+        assertTrue(body, body.contains("\"version\":\"2026-12-07\""))
+    }
 }

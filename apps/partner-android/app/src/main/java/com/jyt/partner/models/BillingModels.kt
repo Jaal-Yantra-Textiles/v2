@@ -26,7 +26,9 @@ data class TermsStatus(
 data class TermsResponse(val terms: TermsStatus? = null)
 
 @Serializable
-data class AcceptTermsBody(val version: String)
+/** The server requires an explicit `accepted: true` next to the version
+ *  (backend api/partners/terms/validators.ts); the version alone is a 400. */
+data class AcceptTermsBody(val version: String, val accepted: Boolean = true)
 
 /** GET /partners/subscription — only what the plan screen shows. */
 @Serializable
