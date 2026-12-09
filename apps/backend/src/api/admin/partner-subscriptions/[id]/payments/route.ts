@@ -2,6 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { PARTNER_PLAN_MODULE } from "../../../../../modules/partner-plan"
 import PartnerPlanService from "../../../../../modules/partner-plan/service"
 import { SubscriptionPaymentStatus, SubscriptionStatus } from "../../../../../modules/partner-plan/types"
+import { nextPeriodEnd } from "../../../../../lib/partner-plan-period"
 
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const { id } = req.params
@@ -31,8 +32,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
   const now = new Date()
   const periodEnd = new Date(subscription.current_period_end || now)
-  const newPeriodEnd = new Date(periodEnd)
-  newPeriodEnd.setMonth(newPeriodEnd.getMonth() + 1)
+  const newPeriodEnd = nextPeriodEnd(periodEnd, (subscription.plan as any)?.interval)
 
   // Record the payment
   const payment = await service.createSubscriptionPayments({

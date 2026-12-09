@@ -70,6 +70,38 @@ const DEFAULT_PLANS = [
     },
   },
   {
+    name: "Your own payment account (yearly)",
+    slug: "growth-yearly",
+    description:
+      "₹10,000 a year: two months free. Money goes straight to your own PayU or Stripe. Plus 15% on sales to buyers JYT brings and on goods by makers JYT onboarded, billed monthly.",
+    price: 10000,
+    currency_code: "inr",
+    interval: PlanInterval.YEARLY,
+    sort_order: 1,
+    is_active: true,
+    // ₹1,000 × 12, shown struck through next to the yearly price.
+    metadata: { list_price: 12000, discount: true },
+    features: {
+      unlimited_products: true,
+      unlimited_staff: true,
+      unlimited_selling: true,
+      storefront_source_code: true,
+      jyt_emails: true,
+      custom_domain: true,
+      theme_customization: "full",
+      live_shipping: true,
+      shipping_partners: ["delhivery", "dhl", "ups", "fedex", "auspost"],
+      payment_processing_fee: "Your provider's fees + 15% on JYT-brought sales",
+      payment_gateways: ["payu", "stripe"],
+      analytics: "advanced",
+      ai_chat_support: true,
+      custom_modules: false,
+      custom_apis: false,
+      priority_support: true,
+      white_label: false,
+    },
+  },
+  {
     // Launch offer for partners billed outside India (charged via Stripe in EUR).
     // list price €18/mo, discounted to €7/mo incl. tax. `price` is what's charged;
     // `metadata.list_price` is the strikethrough shown in the UI.

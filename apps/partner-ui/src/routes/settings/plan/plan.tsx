@@ -20,6 +20,10 @@ import {
   PartnerPlan,
 } from "../../../hooks/api/subscription"
 
+/** "monthly" → "month", "yearly" → "year", so prices read "₹10,000/year". */
+const intervalUnit = (interval?: string) =>
+  interval === "yearly" ? "year" : interval === "monthly" ? "month" : interval || "month"
+
 function formatPrice(price: number, currency: string, freeLabel: string) {
   if (price === 0) return freeLabel
   return new Intl.NumberFormat("en-IN", {
@@ -251,7 +255,7 @@ export const SettingsPlan = () => {
                       )
                     : "-"}
                   {subscription.plan && (subscription.plan as any).price > 0
-                    ? `/${(subscription.plan as any).interval}`
+                    ? `/${intervalUnit((subscription.plan as any).interval)}`
                     : ""}
                 </Text>
 
@@ -356,7 +360,7 @@ export const SettingsPlan = () => {
                       {fmt(plan.price, plan.currency_code)}
                     </span>
                     {plan.price > 0 && (
-                      <span className="text-sm text-ui-fg-subtle">/{plan.interval}</span>
+                      <span className="text-sm text-ui-fg-subtle">/{intervalUnit(plan.interval)}</span>
                     )}
                   </div>
 
@@ -516,7 +520,7 @@ export const SettingsPlan = () => {
                       {fmt(plan.price, plan.currency_code)}
                       {plan.price > 0 && (
                         <span className="text-xs font-normal text-ui-fg-muted">
-                          /{plan.interval}
+                          /{intervalUnit(plan.interval)}
                         </span>
                       )}
                     </td>
