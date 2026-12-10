@@ -12,7 +12,7 @@ import {
   Badge,
   Textarea,
 } from "@medusajs/ui"
-import { ArrowPath, Plus, Trash, Sparkles } from "@medusajs/icons"
+import { ArrowPath, Trash, Sparkles } from "@medusajs/icons"
 
 import {
   RouteFocusModal,
@@ -646,7 +646,7 @@ const ThemeEditorInner = () => {
               <HeroPanel form={form} updateForm={updateForm} setForm={setFormSynced} sendPreview={sendPreview} debouncedSave={debouncedSave} />
             )}
             {activeSection === "navigation" && (
-              <NavigationPanel form={form} setForm={setFormSynced} debouncedSave={debouncedSave} />
+              <NavigationPanel form={form} updateForm={updateForm} setForm={setFormSynced} debouncedSave={debouncedSave} />
             )}
             {activeSection === "footer" && (
               <FooterPanel form={form} updateForm={updateForm} writeSection={writeSection} setForm={setFormSynced} debouncedSave={debouncedSave} />
@@ -710,6 +710,63 @@ function SectionHeading({ title, desc }: { title: string; desc: string }) {
   )
 }
 
+/**
+ * Background + text colour for one area of the storefront (header, footer,
+ * a home section). Blank = the store-wide colours; a blank text colour on a
+ * dark background flips to white automatically on the storefront.
+ *
+ * "Default" writes "" rather than undefined: top-level sections (footer,
+ * navigation) are merged field-by-field on save, so an undefined key would
+ * be dropped from the JSON and the old colour would survive.
+ */
+function AreaColorFields({
+  background,
+  text,
+  onChange,
+}: {
+  background?: string
+  text?: string
+  onChange: (patch: { background_color?: string; text_color?: string }) => void
+}) {
+  const rows = [
+    ["background_color", "Background Color", background, "store default", "#ffffff"],
+    ["text_color", "Text Color", text, "auto from background", "#1b1b1b"],
+  ] as const
+  return (
+    <>
+      {rows.map(([key, label, value, placeholder, swatch]) => (
+        <div key={key} className="space-y-1">
+          <Label size="xsmall">{label}</Label>
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              aria-label={label}
+              className="h-7 w-7 cursor-pointer rounded border border-ui-border-base shrink-0"
+              value={value || swatch}
+              onChange={(e) => onChange({ [key]: e.target.value })}
+            />
+            <Input
+              size="small"
+              placeholder={placeholder}
+              value={value || ""}
+              onChange={(e) => onChange({ [key]: e.target.value })}
+            />
+            {value ? (
+              <button
+                type="button"
+                className="text-xs text-ui-fg-interactive hover:underline shrink-0"
+                onClick={() => onChange({ [key]: "" })}
+              >
+                Default
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ))}
+    </>
+  )
+}
+
 function BrandingPanel({ form, updateForm }: PanelProps) {
   return (
     <>
@@ -750,6 +807,21 @@ function ColorsPanel({ form, updateForm }: PanelProps) {
     <>
       <SectionHeading title="Colors" desc="Customize storefront colors" />
       <div className="space-y-3">
+        <div className="flex items-start justify-between gap-3 rounded-md border border-ui-border-base p-2">
+          <div className="space-y-0.5">
+            <Label size="xsmall">Apply colours to the whole store</Label>
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              Off: only Primary is used (buttons, links). On: background, text,
+              muted text, borders and accent colour every page.
+            </Text>
+          </div>
+          <Switch
+            checked={form.colors?.apply_to_store === true}
+            onCheckedChange={(v) =>
+              updateForm("colors", { ...form.colors, apply_to_store: v })
+            }
+          />
+        </div>
         {(
           [
             ["primary", "Primary"],
@@ -1338,8 +1410,10 @@ function NavigationPanel({
   form,
   setForm,
   debouncedSave,
+  updateForm,
 }: {
   form: WebsiteTheme
+  updateForm: PanelProps["updateForm"]
   setForm: (f: WebsiteTheme) => void
   debouncedSave: (f: WebsiteTheme) => void
 }) {
@@ -1349,6 +1423,11 @@ function NavigationPanel({
     <>
       <SectionHeading title="Navigation" desc="Header bar and menu links" />
       <div className="space-y-3">
+        <AreaColorFields
+          background={nav.background_color}
+          text={nav.text_color}
+          onChange={(patch) => updateForm("navigation", patch)}
+        />
         <div className="space-y-1">
           <Label size="xsmall">Style</Label>
           <div className="grid grid-cols-3 gap-1">
@@ -1517,8 +1596,6 @@ function FooterPanel({
   form,
   updateForm,
   writeSection,
-  setForm,
-  debouncedSave,
 }: PanelProps & {
   writeSection: (section: keyof WebsiteTheme, value: any) => void
   setForm: (f: WebsiteTheme) => void
@@ -1540,6 +1617,11 @@ function FooterPanel({
             updateForm("footer", { ...form.footer, copyright_text: v })
           }
           placeholder="© 2026 Your Store. All rights reserved."
+        />
+        <AreaColorFields
+          background={form.footer?.background_color}
+          text={form.footer?.text_color}
+          onChange={(patch) => updateForm("footer", { ...form.footer, ...patch })}
         />
 
         <div className="flex items-center justify-between">
@@ -1648,8 +1730,6 @@ function HomeSectionsPanel({
   form,
   updateForm,
   writeSection,
-  setForm,
-  debouncedSave,
 }: PanelProps & {
   writeSection: (section: keyof WebsiteTheme, value: any) => void
   setForm: (f: WebsiteTheme) => void
@@ -1974,6 +2054,11 @@ function TextWithImageEditor({ hs, updateForm }: SubEditorProps) {
         onChange={(v) => write({ image_url: v })}
         compact
       />
+      <AreaColorFields
+        background={t.background_color}
+        text={t.text_color}
+        onChange={write}
+      />
       <FieldInput
         label="CTA Text"
         value={t.cta_text || ""}
@@ -2028,6 +2113,11 @@ function TestimonialsEditor({ hs, writeSection }: SubEditorWithWriteProps) {
         value={ts.heading || ""}
         onChange={(v) => writeTestimonials({ heading: v })}
         placeholder="What customers say"
+      />
+      <AreaColorFields
+        background={ts.background_color}
+        text={ts.text_color}
+        onChange={writeTestimonials}
       />
       <div className="flex items-center justify-between pt-1">
         <Label size="xsmall">Items</Label>
@@ -2209,6 +2299,11 @@ function NewsletterEditor({ hs, updateForm }: SubEditorProps) {
         value={n.placeholder || ""}
         onChange={(v) => write({ placeholder: v })}
         placeholder="you@example.com"
+      />
+      <AreaColorFields
+        background={n.background_color}
+        text={n.text_color}
+        onChange={write}
       />
       <FieldInput
         label="Button Text"
