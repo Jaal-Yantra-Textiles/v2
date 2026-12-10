@@ -194,6 +194,71 @@ export const buildBalancePayUrl = (
 ): string => `${backendUrl.replace(/\/+$/, "")}/stripe/pay/balance/${scheduleId}`
 
 /**
+ * The balance page on the SHOP (cicilabel.com), which is what a buyer is sent.
+ *
+ * The buyer bought on the shop and should pay on the shop, not on our API
+ * hostname. The page there renders the same Stripe session the backend page
+ * does (`POST /store/payment-schedules/:id/prepare-balance`), so the money
+ * lands in the same collection. No country segment: the shop's middleware
+ * adds the buyer's own.
+ *
+ * The backend page (`buildBalancePayUrl`) stays up for links already sent.
+ */
+export const buildStorefrontBalancePayUrl = (
+  storefrontUrl: string,
+  scheduleId: string
+): string => `${storefrontUrl.replace(/\/+$/, "")}/pay/balance/${scheduleId}`
+
+export const storefrontUrlFromEnv = (): string =>
+  process.env.MEDUSA_STOREFRONT_URL || "https://cicilabel.com"
+
+/**
+ * The link to hand a buyer for this schedule.
+ *
+ * A stored link is reused (it is the one the buyer was sent), EXCEPT the old
+ * backend Stripe page: that one is swapped for the shop page, so a re-send
+ * after this change gives the buyer the shop link. A PayU link is kept as is.
+ */
+export const balancePayUrlFor = (
+  schedule: { id: string; balance_link_ref?: string | null } | null | undefined
+): string | null => {
+  if (!schedule?.id) return null
+  const stored = schedule.balance_link_ref ?? null
+  const isOldBackendPage =
+    !!stored && stored.includes(`/stripe/pay/balance/${schedule.id}`)
+  if (stored && !isOldBackendPage) return stored
+  return buildStorefrontBalancePayUrl(storefrontUrlFromEnv(), schedule.id)
+}
+
+/**
+ * PURE: which of an order's payment collections is the BALANCE.
+ *
+ * The balance collection is the order's NON-completed one; the deposit's is
+ * `completed`. Matching the amount as well keeps it from showing the deposit's
+ * figure a second time. Falls back to any non-completed collection.
+ */
+export const pickBalanceCollection = <
+  T extends { status?: string | null; amount?: unknown }
+>(
+  collections: T[] | null | undefined,
+  balanceAmount: unknown
+): T | null => {
+  const list = collections ?? []
+  const expected = Number(balanceAmount)
+  return (
+    list.find(
+      (c) =>
+        c?.status !== "completed" &&
+        Number.isFinite(Number(c?.amount)) &&
+        Number.isFinite(expected) &&
+        Math.round(Number(c.amount) * 100) === Math.round(expected * 100)
+    ) ??
+    list.find((c) => c?.status !== "completed") ??
+    null
+  )
+}
+
+/**
  * Has the balance actually landed?
  *
  * ## 🔴 Why this is polled rather than pushed

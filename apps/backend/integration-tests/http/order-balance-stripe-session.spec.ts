@@ -10,7 +10,6 @@ import {
 } from "../helpers/pick-payment-provider"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { PAYMENT_SCHEDULE_MODULE } from "../../src/modules/payment_schedule"
-import { reconcileBalanceForSchedule } from "../../src/lib/payments/reconcile-balance"
 
 jest.setTimeout(300 * 1000)
 
@@ -177,6 +176,23 @@ setupSharedTestSuite(() => {
       await api.post(`/admin/orders/${orderId}/balance`, { confirm: true }, adminHeaders)
       const before = await balanceSide(orderId)
       expect(before.session).toBeTruthy()
+
+      // The link sent to the buyer is the SHOP page, not our API host.
+      const raised = await schedules().findByOrderId(orderId)
+      expect(raised.balance_link_ref).toMatch(/\/pay\/balance\/[A-Z0-9]+$/)
+      expect(raised.balance_link_ref).not.toContain("/stripe/")
+
+      // A balance raised before this change kept the backend link: pressing
+      // raise again moves it to the shop page and keeps it due.
+      await schedules().updatePaymentSchedules({
+        id: raised.id,
+        balance_link_ref: `https://v3.jaalyantra.com/stripe/pay/balance/${raised.id}`,
+      })
+      const again = await api.post(`/admin/orders/${orderId}/balance`, { confirm: true }, adminHeaders)
+      expect(JSON.stringify(again.data)).toContain(`/pay/balance/${raised.id}`)
+      const moved = await schedules().findByOrderId(orderId)
+      expect(moved.balance_link_ref).toBe(raised.balance_link_ref)
+      expect(moved.balance_status).toBe("due")
       const oldPi = await stripe().paymentIntents.retrieve(before.session.data.id)
       expect(oldPi.amount).toBe(minor(before.pending))
 
@@ -211,6 +227,17 @@ setupSharedTestSuite(() => {
       const pagePi = await stripe().paymentIntents.retrieve(secret!.split("_secret_")[0])
       expect(pagePi.amount).toBe(minor(after.pending))
 
+      // 4b. The shop page gets the SAME intent and the same amount.
+      const shop = await api.post(
+        `/store/payment-schedules/${schedule.id}/prepare-balance`,
+        {},
+        { headers: storeHeaders }
+      )
+      expect(shop.data.state).toBe("pay")
+      expect(shop.data.payment_session.client_secret).toBe(secret)
+      expect(shop.data.balance.amount).toBeCloseTo(after.pending, 2)
+      expect(shop.data.order.id).toBe(orderId)
+
       // 5. Pay it with Stripe's test card, run the webhook's workflow, reconcile.
       const confirmed = await stripe().paymentIntents.confirm(pagePi.id, {
         payment_method: "pm_card_visa",
@@ -228,9 +255,41 @@ setupSharedTestSuite(() => {
         } as any,
       })
 
-      const settled = await reconcileBalanceForSchedule(container(), schedule.id)
-      expect(settled.marked_paid).toBe(true)
+      // 6. The buyer's return to the shop page reconciles and shows "paid".
+      const back = await api.post(
+        `/store/payment-schedules/${schedule.id}/prepare-balance`,
+        {},
+        { headers: storeHeaders }
+      )
+      expect(back.data.state).toBe("paid")
+      expect(back.data.payment_session).toBeNull()
+      expect((await schedules().findByOrderId(orderId)).balance_status).toBe("paid")
       expect((await balanceSide(orderId)).pending).toBeCloseTo(0, 2)
+    })
+
+    it("the shop balance page: unknown link is 404, an unraised balance is not due", async () => {
+      const { api } = getSharedTestEnv()
+      const missing = await api
+        .post("/store/payment-schedules/01NOPE00000000000000000000/prepare-balance", {}, {
+          headers: storeHeaders,
+        })
+        .catch((e: any) => e.response)
+      expect(missing.status).toBe(404)
+
+      const orderId = await placedDepositOrder()
+      const sched = await schedules().findByOrderId(orderId)
+      const page = await api.post(
+        `/store/payment-schedules/${sched.id}/prepare-balance`,
+        {},
+        { headers: storeHeaders }
+      )
+      expect(page.status).toBe(200)
+      expect(page.data.state).toBe("not_due")
+      expect(page.data.payment_session).toBeNull()
+      expect(page.data.order.id).toBe(orderId)
+      // Buyer-safe summary only: no addresses or customer record.
+      expect(page.data.order.shipping_address).toBeUndefined()
+      expect(page.data.order.payment_collections).toBeUndefined()
     })
   })
 })

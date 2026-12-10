@@ -12,8 +12,11 @@ import {
 
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import {
+  balancePayUrlFor,
   buildBalancePayUrl,
+  buildStorefrontBalancePayUrl,
   planBalanceCollection,
+  storefrontUrlFromEnv,
   type BalancePlan,
 } from "../../lib/payments/balance-collection"
 import { createPayuBalanceLink } from "../../lib/payments/payu-balance"
@@ -241,10 +244,17 @@ const markDueStep = createStep(
       input.schedule?.balance_status === "due" &&
       input.schedule?.balance_link_ref
     ) {
-      return new StepResponse({
-        raised: true,
-        pay_url: String(input.schedule.balance_link_ref),
-      })
+      // Same link, except an old backend Stripe page, which moves to the shop
+      // page (both pay the same session; the old one keeps working).
+      const link = balancePayUrlFor({
+        id: input.plan.schedule_id,
+        balance_link_ref: input.schedule.balance_link_ref,
+      }) as string
+      if (link !== input.schedule.balance_link_ref) {
+        const schedules: any = container.resolve(PAYMENT_SCHEDULE_MODULE)
+        await schedules.markBalanceDue(input.plan.schedule_id, link)
+      }
+      return new StepResponse({ raised: true, pay_url: link })
     }
 
     /**
@@ -253,11 +263,10 @@ const markDueStep = createStep(
      * URL we think we sent are the same string, recoverable later from the row
      * rather than reconstructed from env at read time.
      */
-    const backendUrl =
-      process.env.MEDUSA_BACKEND_URL ||
-      process.env.BACKEND_URL ||
-      "https://v3.jaalyantra.com"
-    const stripeUrl = buildBalancePayUrl(backendUrl, input.plan.schedule_id)
+    const stripeUrl = buildStorefrontBalancePayUrl(
+      storefrontUrlFromEnv(),
+      input.plan.schedule_id
+    )
 
     // An INR deal took its deposit over PayU; its balance goes the same way.
     // Null (PayU unconfigured or refusing) falls back to the Stripe page.

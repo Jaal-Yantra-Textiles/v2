@@ -1,6 +1,6 @@
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
-import { planBalanceCollection } from "./balance-collection"
+import { balancePayUrlFor, planBalanceCollection } from "./balance-collection"
 import { reconcileBalanceForSchedule } from "./reconcile-balance"
 
 /**
@@ -57,7 +57,7 @@ export const describeOrderBalance = async (scope: any, orderId: string) => {
     balance_status: schedule.balance_status ?? null,
     balance_due_at: schedule.balance_due_at ?? null,
     /** The link already sent to the buyer, when one has been minted. */
-    balance_link: schedule.balance_link_ref ?? null,
+    balance_link: schedule.balance_link_ref ? balancePayUrlFor(schedule) : null,
     rail: schedule.rail ?? null,
     deposit_pct: schedule.deposit_pct ?? null,
     /** What makes the balance due: dispatch | sample_approved | manual. */

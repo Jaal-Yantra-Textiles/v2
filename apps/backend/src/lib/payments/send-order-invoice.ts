@@ -4,7 +4,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import { requestOrderBalanceWorkflow } from "../../workflows/payments/request-order-balance"
 import { sendNotificationEmailWorkflow } from "../../workflows/email/workflows/send-notification-email"
-import { buildBalancePayUrl } from "./balance-collection"
+import { balancePayUrlFor } from "./balance-collection"
 import { currentTaxInvoiceAttachment } from "../invoices/tax-invoice-attachment"
 import {
   buildOrderInvoiceVars,
@@ -93,10 +93,7 @@ export async function sendOrderInvoice(
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, resync.reason)
   }
 
-  const backendUrl =
-    process.env.MEDUSA_BACKEND_URL || process.env.BACKEND_URL || "https://v3.jaalyantra.com"
-  let payUrl: string | null =
-    schedule?.balance_link_ref ?? (schedule ? buildBalancePayUrl(backendUrl, schedule.id) : null)
+  let payUrl: string | null = balancePayUrlFor(schedule)
 
   const summarise = (t: Awaited<ReturnType<typeof currentTaxInvoiceAttachment>>) =>
     t.attach

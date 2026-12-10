@@ -30,6 +30,7 @@ import {
 import { PAYMENT_SCHEDULE_MODULE } from "../../../../../modules/payment_schedule"
 import { reconcileBalanceForSchedule } from "../../../../../lib/payments/reconcile-balance"
 import { ensureStripeSessionForCollection } from "../../../../../lib/payments/ensure-stripe-session"
+import { pickBalanceCollection } from "../../../../../lib/payments/balance-collection"
 
 const STRIPE_CSP = [
   "default-src 'self'",
@@ -169,15 +170,10 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       ],
       filters: { id: schedule.order_id },
     })
-    const collections = ((data?.[0] as any)?.payment_collections ?? []) as any[]
-    const expected = Number(schedule.balance_amount)
-    collection =
-      collections.find(
-        (c) =>
-          c?.status !== "completed" &&
-          Number.isFinite(Number(c?.amount)) &&
-          Math.round(Number(c.amount) * 100) === Math.round(expected * 100)
-      ) ?? collections.find((c) => c?.status !== "completed") ?? null
+    collection = pickBalanceCollection(
+      (data?.[0] as any)?.payment_collections,
+      schedule.balance_amount
+    )
   } catch (e: any) {
     logger?.warn?.(`[balance-page] collection lookup failed: ${e?.message ?? e}`)
   }
