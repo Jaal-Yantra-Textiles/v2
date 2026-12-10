@@ -22,6 +22,7 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import RawMaterialInventoryLink from "../../links/raw-material-data-inventory"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
+import { PARTNER_MODULE } from "../../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { RAW_MATERIAL_MODULE } from "../../modules/raw_material"
 import { createMaterialTransfer } from "../inventory-transfers/material-transfer"
@@ -35,6 +36,7 @@ import {
   DYE_JOB_SOURCE,
   type DyeJobRecord,
   dyeJobPay,
+  dyePayoutHold,
   planDyeSettle,
   sameColor,
   validateDyeJobInput,
@@ -425,10 +427,18 @@ export async function getDyeJob(container: any, runId: string) {
   const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
   const run: any = await runs.retrieveProductionRun(runId).catch(() => null)
   if (!run || !isDyeJobRun(run)) throw new MedusaError(MedusaError.Types.NOT_FOUND, `Dye job ${runId} not found.`)
+  const [partner] = run.partner_id
+    ? await container
+        .resolve(PARTNER_MODULE)
+        .listPartners({ id: run.partner_id }, { select: ["id", "name"], take: 1 })
+        .catch(() => [])
+    : []
   return {
     production_run_id: run.id,
     status: run.status,
     partner_id: run.partner_id,
+    partner_name: partner?.name ?? null,
+    created_at: run.created_at ?? null,
     produced_quantity: run.produced_quantity ?? null,
     title: run.snapshot?.title ?? null,
     dye_job: run.metadata.dye_job as DyeJobRecord,
@@ -441,16 +451,38 @@ export async function listDyeJobs(container: any, filters: { partner_id?: string
     { role: DYE_JOB_ROLE, ...(filters.partner_id ? { partner_id: filters.partner_id } : {}), ...(filters.status ? { status: filters.status } : {}) },
     { order: { created_at: "DESC" }, take: 100 }
   )
-  return rows
-    .filter(isDyeJobRun)
-    .map((r) => ({
+  const jobs = rows.filter(isDyeJobRun)
+
+  // The admin list reads in names, not ids: one lookup for every dyer shown.
+  const partnerIds = [...new Set(jobs.map((r) => r.partner_id).filter(Boolean))] as string[]
+  const names = new Map<string, string>()
+  if (partnerIds.length) {
+    const partners: any[] = await container
+      .resolve(PARTNER_MODULE)
+      .listPartners({ id: partnerIds }, { select: ["id", "name"] })
+      .catch(() => [])
+    for (const p of partners) names.set(p.id, p.name)
+  }
+
+  return jobs.map((r) => {
+    const dye: DyeJobRecord = r.metadata.dye_job
+    return {
       production_run_id: r.id,
       status: r.status,
       partner_id: r.partner_id,
+      partner_name: (r.partner_id && names.get(r.partner_id)) || null,
       title: r.snapshot?.title ?? null,
-      pay: r.metadata.dye_job.pay,
-      check: r.metadata.dye_job.check?.status ?? null,
-      settled_at: r.metadata.dye_job.settled_at ?? null,
-      settle_problem: r.metadata.dye_job.settle_problem ?? null,
-    }))
+      target_color: dye.target_color,
+      metres_sent: dye.metres_sent,
+      metres_received: dye.metres_received ?? null,
+      metres_out: dye.metres_out ?? null,
+      pay: dye.pay,
+      check: dye.check?.status ?? null,
+      payout_hold: dyePayoutHold(dye),
+      settled_at: dye.settled_at ?? null,
+      settling: (dye as any).settling === true,
+      settle_problem: dye.settle_problem ?? null,
+      created_at: r.created_at ?? null,
+    }
+  })
 }

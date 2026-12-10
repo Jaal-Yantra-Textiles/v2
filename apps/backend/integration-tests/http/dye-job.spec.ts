@@ -218,6 +218,20 @@ setupSharedTestSuite(() => {
       // Listed for the admin.
       const listed = await api.get(`/admin/dye-jobs?partner_id=${dyerId}`, adminHeaders)
       expect(listed.data.dye_jobs.map((j: any) => j.production_run_id)).toContain(runId)
+      // …in names and numbers the admin screen shows, not bare ids.
+      const row = listed.data.dye_jobs.find((j: any) => j.production_run_id === runId)
+      expect(row).toMatchObject({
+        partner_name: `Sahil Dyer ${unique}`,
+        target_color: "Black",
+        metres_sent: 11.5,
+        metres_received: 11.5,
+        metres_out: 10.8,
+        pay: 660,
+        check: "passed",
+        payout_hold: null,
+        settling: false,
+      })
+      expect(row.created_at).toBeTruthy()
     })
   })
 })
