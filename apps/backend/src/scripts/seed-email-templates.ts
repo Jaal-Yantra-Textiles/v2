@@ -1858,6 +1858,7 @@ export const emailTemplatesData = [
     <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:16px;">
       <tr><td style="padding:4px 0;color:#71717A;">Items</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{subtotal}}</td></tr>
       <tr><td style="padding:4px 0;color:#71717A;">Shipping</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{shipping}}</td></tr>
+      {{#if credits}}<tr><td style="padding:4px 0;color:#71717A;">Credits and discounts</td><td style="padding:4px 0;text-align:right;color:#16A34A;">{{credits}}</td></tr>{{/if}}
       <tr><td style="padding:6px 0;color:#18181B;font-weight:600;">Order total</td><td style="padding:6px 0;text-align:right;color:#18181B;font-weight:600;">{{order_total}}</td></tr>
       <tr><td style="padding:4px 0;color:#71717A;">Paid</td><td style="padding:4px 0;text-align:right;color:#18181B;">{{paid}}</td></tr>
     </table>
@@ -1876,7 +1877,7 @@ export const emailTemplatesData = [
     <p style="color:#71717A;font-size:11px;margin:0;">&copy; {{current_year}} Jaal Yantra Textiles</p>
   </div>
 </div></body></html>`,
-    variables: { customer_first_name: "Customer's first name", order_display_id: "Order display ID", lines: "Invoice lines (title, variant, quantity, unit_price, line_total, note)", subtotal: "Items total", shipping: "Shipping total", order_total: "Order total", paid: "Amount paid", balance_due: "Balance still owed (empty when fully paid)", pay_url: "Link to pay the balance", current_year: "Current year" },
+    variables: { customer_first_name: "Customer's first name", order_display_id: "Order display ID", lines: "Invoice lines (title, variant, quantity, unit_price, line_total, note)", subtotal: "Items total", shipping: "Shipping total", order_total: "Order total", credits: "Credits and discounts, e.g. −A$30.00 (empty when none)", paid: "Amount paid, net of refunds", balance_due: "Balance still owed (empty when fully paid)", pay_url: "Link to pay the balance", current_year: "Current year" },
     template_type: "order_invoice",
     is_active: true,
   },
