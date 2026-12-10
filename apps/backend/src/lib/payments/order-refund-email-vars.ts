@@ -3,6 +3,7 @@ import {
   paymentMethodWords,
   readAmount,
 } from "../../workflows/email/workflows/order-confirmation-email-lib"
+import { balancePayUrlFor } from "./balance-collection"
 
 /**
  * What the `order-refunded` email says (#2645 "Refund email"). Pure, so every
@@ -142,7 +143,7 @@ export const refundBalance = (
     amount: owed,
     when: dueNow ? null : BALANCE_WHEN_WORDS[trigger] ?? BALANCE_WHEN_WORDS.dispatch,
     due_now: dueNow,
-    link: dueNow ? schedule.balance_link_ref ?? null : null,
+    link: dueNow && schedule.balance_link_ref ? balancePayUrlFor(schedule) : null,
   }
 }
 
