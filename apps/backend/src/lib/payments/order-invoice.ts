@@ -164,6 +164,12 @@ export type OrderInvoiceVars = {
   subtotal: string
   shipping: string
   order_total: string
+  /**
+   * Credits and discounts that take items + shipping down to the order total,
+   * as "−A$30.00". Empty when there are none, so the template hides the row.
+   */
+  credits: string
+  /** What the buyer has paid and kept: captured minus refunded. */
   paid: string
   /** Empty string when nothing is owed, so `{{#if balance_due}}` hides the block. */
   balance_due: string
@@ -214,6 +220,24 @@ export function buildOrderInvoiceVars(input: {
     }
   })
 
+  /**
+   * 🔴 `summary.paid_total` is GROSS: Rune's order #176 showed "Paid A$195" on
+   * an A$165 order with A$60 still due, because A$90 had been refunded. The
+   * buyer reads that as being overcharged. Show what was paid and kept.
+   */
+  const grossPaid = readAmount(order?.summary?.paid_total) ?? 0
+  const refunded = readAmount(order?.summary?.refunded_total) ?? 0
+  const netPaid = Math.max(0, grossPaid - refunded)
+
+  // Items + shipping above the total is a credit or discount; without a row
+  // for it the invoice's own figures do not add up (A$180 + A$15 ≠ A$165).
+  const itemsTotal = readAmount(order?.item_total ?? order?.subtotal)
+  const shippingTotal = readAmount(order?.shipping_total) ?? 0
+  const orderTotal = readAmount(order?.total)
+  const creditAmount =
+    itemsTotal !== null && orderTotal !== null ? itemsTotal + shippingTotal - orderTotal : 0
+  const credits = cents(creditAmount) > 0 ? `−${formatMoney(creditAmount, currency)}` : ""
+
   const pending = readAmount(order?.summary?.pending_difference)
   const due = pending !== null && cents(pending) > 0 ? formatMoney(pending, currency) : ""
 
@@ -224,7 +248,8 @@ export function buildOrderInvoiceVars(input: {
     subtotal: money(order?.item_total ?? order?.subtotal),
     shipping: money(order?.shipping_total),
     order_total: money(order?.total),
-    paid: money(order?.summary?.paid_total ?? 0),
+    credits,
+    paid: formatMoney(netPaid, currency),
     balance_due: due,
     pay_url: due ? String(input.pay_url ?? "") : "",
     current_year: (input.now ?? new Date()).getFullYear(),

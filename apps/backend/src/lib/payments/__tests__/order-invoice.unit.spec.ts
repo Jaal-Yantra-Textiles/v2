@@ -102,6 +102,29 @@ describe("buildOrderInvoiceVars", () => {
     expect(vars.order_total).toContain("441.79")
   })
 
+  it("Rune #176: shows paid NET of refunds and the credit, so the figures add up", () => {
+    const vars = buildOrderInvoiceVars({
+      order: {
+        ...order,
+        item_total: 180,
+        shipping_total: 15,
+        total: 165,
+        summary: { pending_difference: 60, paid_total: 195, refunded_total: 90 },
+      },
+      pay_url: "https://cicilabel.com/pay/balance/x",
+    })
+    expect(vars.paid).toContain("105.00")
+    expect(vars.credits).toMatch(/^−.*30\.00$/)
+    expect(vars.order_total).toContain("165.00")
+    expect(vars.balance_due).toContain("60.00")
+  })
+
+  it("no credit row when items + shipping equal the total", () => {
+    const vars = buildOrderInvoiceVars({ order })
+    expect(vars.credits).toBe("")
+    expect(vars.paid).toContain("94.43")
+  })
+
   it("hides the balance and the link when nothing is owed", () => {
     const vars = buildOrderInvoiceVars({
       order: { ...order, summary: { pending_difference: 0, paid_total: 441.79 } },
