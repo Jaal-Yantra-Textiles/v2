@@ -323,6 +323,11 @@ const addDomainStep = createStep(
       const result = await provider.addDomain(input.projectId, domain)
       return new StepResponse(result)
     } catch (e: any) {
+      // Not fatal (DNS and the website record still help), but never silent: a
+      // refused domain means the shop cannot get a certificate and never loads.
+      container
+        .resolve("logger")
+        .error(`[provision-storefront] hosting refused domain ${domain}: ${e?.message ?? e}`)
       return new StepResponse({ name: domain, verified: false, error: e.message })
     }
   }
@@ -574,6 +579,27 @@ const createWebsiteRecordStep = createStep(
   ) => {
     const websiteService: WebsiteService = container.resolve(WEBSITE_MODULE)
     const domain = `${input.handle}.${input.rootDomain}`
+
+    // Re-provisioning under a corrected address: MOVE the partner's own website
+    // to the new domain. Creating a fresh one would leave their pages and theme
+    // behind on the old record.
+    const partnerSvc: PartnerService = container.resolve("partner")
+    const owner: any = await partnerSvc
+      .retrievePartner(input.partnerId, { select: ["id", "website_id"] } as any)
+      .catch(() => null)
+    if (owner?.website_id) {
+      const [own] = await websiteService.listAndCountWebsites(
+        { id: owner.website_id },
+        { take: 1 }
+      )
+      if (own.length) {
+        if (own[0].domain !== domain) {
+          await websiteService.updateWebsites({ id: own[0].id, domain } as any)
+        }
+        await websiteService.ensurePrimaryWebsiteDomain(own[0].id, domain)
+        return new StepResponse({ website: { ...own[0], domain }, created: false }, null)
+      }
+    }
 
     const [existing] = await websiteService.listAndCountWebsites({ domain }, { take: 1 })
     if (existing.length) {
