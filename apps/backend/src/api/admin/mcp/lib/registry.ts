@@ -10581,12 +10581,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           description:
             "{ title, subtitle, description, badge_text, background_image_url, overlay_opacity, cta_text, cta_link, secondary_cta_text, secondary_cta_link, layout, min_height, features: [{ title, description, icon }] }.",
         },
-        navigation: { type: "object", description: "Header links: { links: [{ label, href }] }." },
-        footer: { type: "object", description: "Footer text, links and social_links ([{ platform, url }])." },
+        navigation: { type: "object", description: "Header: { links: [{ label, href }], style, sticky, background_color, text_color }. Colours are #rrggbb; \"\" resets to the store default." },
+        footer: { type: "object", description: "Footer text, copyright_text, social_links ([{ platform, url }]), background_color, text_color (#rrggbb; \"\" resets)." },
         home_sections: {
           type: "object",
           description:
-            "{ sections_order: [...], trust_banner: { items: [{ text, icon }] }, text_with_image: { title, description, image_url, cta_text, cta_link, layout }, testimonials: { items: [{ quote, author, role }] }, banner, newsletter }. sections_order values: hero | trust_banner | collections | text_with_image | categories | testimonials | banner | newsletter; the default is [hero, collections, categories]. The /about page falls back to text_with_image.",
+            "{ sections_order: [...], trust_banner: { items: [{ text, icon }] }, text_with_image: { title, description, image_url, cta_text, cta_link, layout }, testimonials: { items: [{ quote, author, role }] }, banner, newsletter }. sections_order values: hero | trust_banner | collections | text_with_image | categories | testimonials | banner | newsletter; the default is [hero, collections, categories]. The /about page falls back to text_with_image. text_with_image, testimonials and newsletter each take background_color + text_color (#rrggbb). A blank text colour auto-picks light or dark from the background. 🔴 Each sub-section (banner, text_with_image, …) is REPLACED whole, so send every field of it.",
         },
         product_page: { type: "object", description: "Product page display options." },
         cart: { type: "object", description: "Cart display options." },

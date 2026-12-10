@@ -2,7 +2,6 @@ import { FetchError } from "@medusajs/js-sdk"
 import {
   QueryKey,
   UseQueryOptions,
-  UseMutationOptions,
   useMutation,
   useQuery,
 } from "@tanstack/react-query"
@@ -312,6 +311,8 @@ export type WebsiteTheme = {
     accent?: string
     muted?: string
     border?: string
+    /** Opt-in: paint background/text/muted/border/accent across the whole store. */
+    apply_to_store?: boolean
   }
   typography?: {
     font_family?: string
@@ -354,6 +355,9 @@ export type WebsiteTheme = {
     show_search?: boolean
     sticky?: boolean
     style?: "transparent" | "solid" | "bordered"
+    /** Area colours (#rrggbb, "" = store default). Text auto-picks from bg when blank. */
+    background_color?: string
+    text_color?: string
   }
   footer?: {
     text?: string
@@ -362,6 +366,9 @@ export type WebsiteTheme = {
     show_newsletter?: boolean
     newsletter_heading?: string
     newsletter_description?: string
+    /** Area colours (#rrggbb, "" = store default). Text auto-picks from bg when blank. */
+    background_color?: string
+    text_color?: string
   }
   home_sections?: {
     show_featured_collections?: boolean
@@ -384,6 +391,8 @@ export type WebsiteTheme = {
     trust_banner?: {
       items?: Array<{ icon?: string; text: string }>
       background?: string
+      /** Explicit text colour; blank = auto from background. */
+      text_color?: string
     }
     text_with_image?: {
       title?: string
@@ -392,16 +401,24 @@ export type WebsiteTheme = {
       cta_text?: string
       cta_link?: string
       layout?: "image-left" | "image-right"
+      /** Area colours (#rrggbb, "" = store default). Text auto-picks from bg when blank. */
+      background_color?: string
+      text_color?: string
     }
     testimonials?: {
       heading?: string
       items?: Array<{ quote: string; author: string; role?: string; avatar_url?: string }>
+      /** Area colours (#rrggbb, "" = store default). Text auto-picks from bg when blank. */
+      background_color?: string
+      text_color?: string
     }
     banner?: {
       title?: string
       description?: string
       background_image_url?: string
       background_color?: string
+      /** Explicit text colour; blank = auto from background. */
+      text_color?: string
       cta_text?: string
       cta_link?: string
     }
@@ -410,6 +427,9 @@ export type WebsiteTheme = {
       description?: string
       placeholder?: string
       button_text?: string
+      /** Area colours (#rrggbb, "" = store default). Text auto-picks from bg when blank. */
+      background_color?: string
+      text_color?: string
     }
   }
   product_page?: {
@@ -459,13 +479,6 @@ export type WebsiteTheme = {
     show_order_summary?: boolean
     show_free_shipping_bar?: boolean
     free_shipping_threshold?: string
-  }
-  animations?: {
-    enabled?: boolean
-    global_duration?: "fast" | "normal" | "slow"
-    hero_entrance?: string
-    section_entrance?: "none" | "fade-up" | "stagger"
-    stagger_delay?: number
   }
 }
 
