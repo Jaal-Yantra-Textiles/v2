@@ -4,6 +4,7 @@ import { provisionStorefrontWorkflow } from "../../../../../../workflows/stores/
 import { DEPLOYMENT_MODULE } from "../../../../../../modules/deployment"
 import type DeploymentService from "../../../../../../modules/deployment/service"
 import updatePartnerWorkflow from "../../../../../../workflows/partners/update-partner"
+import { storefrontSubdomain } from "../../../../../../lib/storefront/storefront-subdomain"
 
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN || "cicilabel.com"
 const STOREFRONT_REPO_ENV = process.env.VERCEL_STOREFRONT_REPO || ""
@@ -65,6 +66,15 @@ export const POST = async (
     )
   }
 
+  const handle = storefrontSubdomain(partner.handle || partner.name)
+  if (!handle) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "The partner's handle and name give no usable shop address."
+    )
+  }
+  const expectedDomain = `${handle}.${ROOT_DOMAIN}`
+
   // Check if already provisioned — verify the project actually exists on Vercel
   const existingProjectId =
     partner.vercel_project_id || partner.metadata?.vercel_project_id
@@ -80,13 +90,29 @@ export const POST = async (
       }
     }
 
-    if (projectExists) {
+    // A shop on the SHARED project whose address is not the one its handle
+    // gives (e.g. a bad old address Vercel refused) may be re-attached under
+    // the corrected address: shared mode only adds a domain, it creates no
+    // project. Shared = other partners run on the same project.
+    let reattach = false
+    if (projectExists && partner.storefront_domain && partner.storefront_domain !== expectedDomain) {
+      const { data: onProject } = await query.graph({
+        entity: "partners",
+        fields: ["id"],
+        filters: { vercel_project_id: existingProjectId },
+        pagination: { take: 2 },
+      } as any)
+      reattach = (onProject?.length ?? 0) > 1
+    }
+
+    if (projectExists && !reattach) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
         `Storefront already provisioned (Vercel project: ${existingProjectId}). Use the redeploy endpoint to update.`
       )
     }
 
+    if (!reattach) {
     // Stale refs — clean up table columns and legacy metadata before re-provisioning
     const currentMeta = (partner.metadata || {}) as Record<string, any>
     const cleanMeta: Record<string, any> = {}
@@ -110,6 +136,7 @@ export const POST = async (
     partner.metadata = cleanMeta
     partner.vercel_project_id = null
     partner.vercel_project_name = null
+    }
   }
 
   // 2. Find publishable API key linked to this sales channel
@@ -131,12 +158,6 @@ export const POST = async (
     )
   }
 
-  const rawHandle = partner.handle || partner.name.toLowerCase().replace(/[^a-z0-9-]/g, "-")
-  const handle = rawHandle
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]/g, "-")
-    .replace(/-{2,}/g, "-")
-    .replace(/^-|-$/g, "")
 
   const s3Config = getS3ImageConfig()
 
@@ -173,6 +194,6 @@ export const POST = async (
   res.status(201).json({
     message: "Storefront provisioned successfully",
     ...result,
-    storefront_url: `https://${handle}.${ROOT_DOMAIN}`,
+    storefront_url: `https://${expectedDomain}`,
   })
 }

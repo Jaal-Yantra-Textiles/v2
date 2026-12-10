@@ -7,6 +7,7 @@ import { getPartnerFromAuthContext } from "../../helpers"
 import { provisionStorefrontWorkflow } from "../../../../workflows/stores/provision-storefront"
 import { resolveHostingProviderForPartner } from "../../../../modules/deployment/providers/resolve-partner-provider"
 import updatePartnerWorkflow from "../../../../workflows/partners/update-partner"
+import { storefrontSubdomain } from "../../../../lib/storefront/storefront-subdomain"
 
 const ROOT_DOMAIN = process.env.ROOT_DOMAIN || "cicilabel.com"
 const STOREFRONT_REPO_ENV = process.env.VERCEL_STOREFRONT_REPO || ""
@@ -164,14 +165,13 @@ export const POST = async (
     )
   }
 
-  const rawHandle =
-    partnerData.handle ||
-    partnerData.name.toLowerCase().replace(/[^a-z0-9-]/g, "-")
-  const handle = rawHandle
-    .toLowerCase()
-    .replace(/[^a-z0-9._-]/g, "-")
-    .replace(/-{2,}/g, "-")
-    .replace(/^-|-$/g, "")
+  const handle = storefrontSubdomain(partnerData.handle || partnerData.name)
+  if (!handle) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "Your handle and business name give no usable shop address. Set a handle first."
+    )
+  }
 
   const s3Config = getS3ImageConfig()
 
