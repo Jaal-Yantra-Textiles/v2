@@ -218,6 +218,110 @@ setupSharedTestSuite(() => {
       // Listed for the admin.
       const listed = await api.get(`/admin/dye-jobs?partner_id=${dyerId}`, adminHeaders)
       expect(listed.data.dye_jobs.map((j: any) => j.production_run_id)).toContain(runId)
+      // …in names and numbers the admin screen shows, not bare ids.
+      const row = listed.data.dye_jobs.find((j: any) => j.production_run_id === runId)
+      expect(row).toMatchObject({
+        partner_name: `Sahil Dyer ${unique}`,
+        target_color: "Black",
+        metres_sent: 11.5,
+        metres_received: 11.5,
+        metres_out: 10.8,
+        pay: 660,
+        check: "passed",
+        payout_hold: null,
+        settling: false,
+      })
+      expect(row.created_at).toBeTruthy()
+    })
+
+    it("draft first: save the fabric, choose dyer + colour + pay later; nothing moves or is told until it is sent", async () => {
+      const container = getContainer()
+      const unique = Date.now() + Math.floor(Math.random() * 1000)
+
+      const email = `dyer-d-${unique}@jyt.test`
+      await post("/auth/partner/emailpass/register", { email, password: PASSWORD }, {})
+      const login = await post("/auth/partner/emailpass", { email, password: PASSWORD }, {})
+      const partner = await post(
+        "/partners",
+        { name: `Draft Dyer ${unique}`, handle: `draft-dyer-${unique}`, admin: { email, first_name: "D", last_name: "D" } },
+        { headers: { Authorization: `Bearer ${login.data.token}` } }
+      )
+      const dyerId = partner.data.partner.id as string
+      const home = (await post("/admin/stock-locations", { name: `Home ${unique}` })).data.stock_location.id as string
+      const vat = (await post("/admin/stock-locations", { name: `Vat ${unique}` })).data.stock_location.id as string
+      await post("/admin/location-ownership", { stock_location_id: home, is_core: true })
+      await post("/admin/location-ownership", { stock_location_id: vat, is_core: false })
+      const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+      await link.create([
+        { [PARTNER_MODULE]: { partner_id: dyerId }, [Modules.STOCK_LOCATION]: { stock_location_id: vat } },
+      ])
+      const group = (await post("/admin/raw-material-groups", { name: `Mul ${unique}` })).data.raw_material_group
+      const withUndyed = (
+        await post(`/admin/raw-material-groups/${group.id}/colors`, { name: `Mul ${unique}`, color: "Undyed" })
+      ).data.raw_material_group
+      const undyedRm = withUndyed.raw_materials.find((r: any) => r.color === "Undyed")
+      const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+      const undyed = (
+        await query.graph({
+          entity: RawMaterialInventoryLink.entryPoint,
+          fields: ["inventory_item.id"],
+          filters: { raw_materials_id: undyedRm.id },
+        })
+      ).data[0].inventory_item.id as string
+      await post(`/admin/inventory-items/${undyed}/location-levels`, { location_id: home, stocked_quantity: 20 })
+
+      // Step one refuses nonsense like the full create does.
+      expect((await attempt("/admin/dye-jobs/drafts", { input_inventory_item_id: undyed, from_location_id: home, metres: 0 })).status).toBe(400)
+      expect(
+        (await attempt("/admin/dye-jobs/drafts", { input_inventory_item_id: undyed, from_location_id: home, metres: 6, dyer_partner_id: dyerId })).status
+      ).toBe(400)
+
+      const saved = await post("/admin/dye-jobs/drafts", { input_inventory_item_id: undyed, from_location_id: home, metres: 6, notes: "Rush: wedding order" })
+      expect(saved.status).toBe(201)
+      const runId = saved.data.dye_job.production_run_id as string
+
+      // A draft: no dyer, nothing lent, stock where it was, no colour or pay shown.
+      const runs: any = container.resolve("production_runs")
+      const draftRun = await runs.retrieveProductionRun(runId)
+      expect(draftRun).toMatchObject({ status: "draft", partner_id: null })
+      expect(draftRun.metadata.dye_job).toEqual({
+        draft: true,
+        input_inventory_item_id: undyed,
+        from_location_id: home,
+        metres_sent: 6,
+        notes: "Rush: wedding order",
+      })
+      expect(await levelAt(undyed, home)).toBe(20)
+      const listed = (await api.get("/admin/dye-jobs", adminHeaders)).data.dye_jobs.find((j: any) => j.production_run_id === runId)
+      expect(listed).toMatchObject({ draft: true, status: "draft", target_color: null, pay: null, payout_hold: null, metres_sent: 6 })
+      const got = (await api.get(`/admin/dye-jobs/${runId}`, adminHeaders)).data.dye_job
+      expect(got).toMatchObject({ draft: true, payout_hold: null, notes: "Rush: wedding order" })
+
+      // Step two refuses a job that pays nothing, and the draft stays a draft.
+      const send = { dyer_partner_id: dyerId, target_color: "Indigo", rate_per_m: 40, batch_fee: 0 }
+      expect((await attempt(`/admin/dye-jobs/${runId}/send`, { ...send, rate_per_m: 0 })).status).toBe(400)
+      expect((await runs.retrieveProductionRun(runId)).status).toBe("draft")
+
+      // Sent: the dyer's run, paid on the drafted metres, fabric lent.
+      const sent = await post(`/admin/dye-jobs/${runId}/send`, send)
+      expect(sent.data.dye_job).toMatchObject({ production_run_id: runId, pay: 240, output_created: true })
+      expect(sent.data.dye_job.loan_transfer_id).toBeTruthy()
+      const sentRun = await runs.retrieveProductionRun(runId)
+      expect(sentRun).toMatchObject({ status: "sent_to_partner", partner_id: dyerId, partner_cost_estimate: 240 })
+      expect(sentRun.metadata.dye_job.draft).toBeUndefined()
+      // The note written on the draft survives the send.
+      expect(sentRun.metadata.dye_job.notes).toBe("Rush: wedding order")
+      expect(sentRun.metadata.dye_job).toMatchObject({ target_color: "Indigo", metres_sent: 6, dyer_location_id: vat, loan_transfer_id: sent.data.dye_job.loan_transfer_id })
+
+      // It cannot be sent twice, and a sent job cannot be discarded as a draft.
+      expect((await attempt(`/admin/dye-jobs/${runId}/send`, send)).status).toBe(400)
+      expect((await api.delete(`/admin/dye-jobs/${runId}`, adminHeaders).catch((e: any) => e.response)).status).toBe(400)
+
+      // A draft nobody sends can be thrown away.
+      const spare = await post("/admin/dye-jobs/drafts", { input_inventory_item_id: undyed, from_location_id: home, metres: 2 })
+      const spareId = spare.data.dye_job.production_run_id as string
+      expect((await api.delete(`/admin/dye-jobs/${spareId}`, adminHeaders)).data).toMatchObject({ discarded: true })
+      expect((await api.get(`/admin/dye-jobs/${spareId}`, adminHeaders).catch((e: any) => e.response)).status).toBe(404)
     })
   })
 })

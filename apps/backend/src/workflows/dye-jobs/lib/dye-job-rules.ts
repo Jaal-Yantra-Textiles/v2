@@ -38,7 +38,24 @@ export type DyeJobRecord = {
   return_transfer_id?: string | null
   check?: { status: DyeCheckStatus; at?: string | null; note?: string | null; by?: string | null; history?: any[] } | null
   settle_problem?: string | null
+  /** Staff note for the job. Kept here: production runs have no notes column. */
+  notes?: string | null
 }
+
+/**
+ * A dye job saved before the dyer, colour and pay are chosen: just the fabric,
+ * where it is and how much. Nothing has moved and nobody has been told. The
+ * run is `draft` with no partner; "send" turns it into a full `DyeJobRecord`.
+ */
+export type DyeJobDraftRecord = {
+  draft: true
+  input_inventory_item_id: string
+  from_location_id: string
+  metres_sent: number
+  notes?: string | null
+}
+
+export const isDyeJobDraftRecord = (d: any): d is DyeJobDraftRecord => d?.draft === true
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 

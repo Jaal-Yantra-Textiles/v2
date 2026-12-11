@@ -54,6 +54,11 @@ export default function ProductionHub() {
             description="Studios, ateliers, and makers we manufacture with."
             to="/partners"
           />
+          <QuickLinkCard
+            title="Dye jobs"
+            description="Fabric sent to a dyer and back as a dyed colour; check it, then pay the dyer."
+            to="/dye-jobs"
+          />
         </div>
       </div>
     </Container>
