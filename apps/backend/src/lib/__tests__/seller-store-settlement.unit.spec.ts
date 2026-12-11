@@ -4,6 +4,7 @@ import {
   refundedAmount,
   sellerChannels,
   settleStoreSale,
+  shippingShortfall,
 } from "../seller-store-settlement"
 
 const NOW = new Date("2026-12-20T00:00:00.000Z")
@@ -199,5 +200,33 @@ describe("foldStoreSaleClaims (#2815)", () => {
       line({ source_type: "run", created_at: "2026-08-28T00:00:00.000Z", submission: { status: "Rejected" } }),
     ])
     expect(paidElsewhere.size).toBe(0)
+  })
+})
+
+describe("shipping shortfall (courier cost beyond the buyer's shipping, from 1 Jan 2027)", () => {
+  const fee = (charges: any[]) => ({ id: "pfee_1", currency_code: "inr", metadata: { shipping_charges: charges } })
+  const ch = (amount: number, recorded_at = "2027-01-05T00:00:00Z", currency_code = "INR") => ({
+    fulfillment_id: `ful_${amount}`, amount, currency_code, carrier: "dtdc", awb: null, recorded_at,
+  })
+  const o = (shipping: number[]) => ({ id: "order_1", currency_code: "inr", shipping_methods: shipping.map((amount) => ({ amount })) })
+
+  it("deducts what the courier cost beyond what the buyer paid", () => {
+    expect(shippingShortfall(o([80]), [fee([ch(130)])])).toBe(50)
+    expect(shippingShortfall(o([80]), [fee([ch(60), ch(70)])])).toBe(50)
+  })
+  it("deducts nothing when the buyer's charge covers the courier", () => {
+    expect(shippingShortfall(o([150]), [fee([ch(130)])])).toBe(0)
+  })
+  it("ignores parcels before the notice date, foreign-currency lines, and orders with no JYT label", () => {
+    expect(shippingShortfall(o([0]), [fee([ch(130, "2026-12-31T23:59:00Z")])])).toBe(0)
+    expect(shippingShortfall(o([0]), [fee([ch(5, undefined, "EUR")])])).toBe(0)
+    expect(shippingShortfall(o([0]), [])).toBe(0)
+  })
+  it("comes off the seller's amount", () => {
+    const base = order()
+    const without = settleStoreSale(base, { fxRate: 1, makerPay: new Map(), now: NOW, collectedBy: "jyt" })
+    const withShip = settleStoreSale(base, { fxRate: 1, makerPay: new Map(), now: NOW, collectedBy: "jyt", shipping: 50 })
+    expect(withShip.shipping).toBe(50)
+    expect(withShip.amount).toBe(without.amount - 50)
   })
 })
