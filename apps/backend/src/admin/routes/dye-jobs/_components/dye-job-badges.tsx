@@ -14,6 +14,7 @@ type StatusLike = { status: string; settled_at: string | null | undefined; settl
  * happen is NOT "Done": the dyed metres are not on the books yet.
  */
 export const DyeJobStatusBadge = ({ job }: { job: StatusLike }) => {
+  if (job.status === "draft") return <StatusBadge color="grey">Draft</StatusBadge>
   if (job.status === "cancelled") return <StatusBadge color="grey">Cancelled</StatusBadge>
   if (job.status === "completed") {
     if (job.settled_at) return <StatusBadge color="green">Done</StatusBadge>

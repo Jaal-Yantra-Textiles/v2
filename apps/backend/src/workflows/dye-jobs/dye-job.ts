@@ -34,8 +34,10 @@ import {
   DYE_JOB_INPUT_PROBLEM_MESSAGE,
   DYE_JOB_ROLE,
   DYE_JOB_SOURCE,
+  type DyeJobDraftRecord,
   type DyeJobRecord,
   dyeJobPay,
+  isDyeJobDraftRecord,
   dyePayoutHold,
   planDyeSettle,
   sameColor,
@@ -106,7 +108,13 @@ async function findOrCreateDyedColor(
   return { inventory_item_id: made.inventory_item_id, created: true }
 }
 
-export async function createDyeJob(container: any, input: CreateDyeJobInput) {
+/**
+ * Everything that must be true before fabric goes to a dyer, and the record
+ * that describes the job. Shared by a direct create and by sending a draft, so
+ * both apply the same rules. Writes nothing except, when the dyed colour does
+ * not exist yet, adding it to the fabric's group.
+ */
+async function prepareDyeJob(container: any, input: CreateDyeJobInput) {
   const dyer = await resolvePartnerLocation(container, input.dyer_partner_id)
   if (!dyer.location_id) {
     throw new MedusaError(
@@ -160,15 +168,13 @@ export async function createDyeJob(container: any, input: CreateDyeJobInput) {
     return_to_origin: input.return_to_origin !== false,
     loan_transfer_id: null,
     check: null,
+    notes: input.notes?.trim() || null,
   }
-
-  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
-  const run: any = await runs.createProductionRuns({
+  const runFields = {
     role: DYE_JOB_ROLE,
     partner_id: input.dyer_partner_id,
     quantity: record.metres_sent,
     run_type: "production",
-    status: "sent_to_partner",
     partner_cost_estimate: pay,
     cost_type: "total",
     cost_currency: "inr",
@@ -179,37 +185,176 @@ export async function createDyeJob(container: any, input: CreateDyeJobInput) {
       target_color: record.target_color,
     },
     captured_at: new Date(),
-    notes: input.notes ?? null,
-    metadata: { source: DYE_JOB_SOURCE, dye_job: record },
-  } as any)
+  }
+  return { fabric, record, output_created, runFields }
+}
 
-  // Lend the fabric to the run. No return of UNDYED fabric is planned: what
-  // comes back is the dyed colour, drafted on completion.
+/**
+ * Lend the fabric to the run, store the record, project the dyer's work order
+ * and tell the dyer. `undo` puts the run back the way it was when the loan
+ * cannot be made, so a failed hand-over leaves nothing half-sent.
+ */
+async function handOverDyeJob(
+  container: any,
+  runId: string,
+  input: CreateDyeJobInput,
+  prep: Awaited<ReturnType<typeof prepareDyeJob>>,
+  undo: () => Promise<unknown>
+) {
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const { record, fabric } = prep
+  // No return of UNDYED fabric is planned: what comes back is the dyed
+  // colour, drafted on completion.
   let loan: any
   try {
     loan = await createMaterialTransfer(container, {
-      inventoryItemId: input.input_inventory_item_id,
-      fromLocationId: input.from_location_id,
-      toLocationId: dyer.location_id,
+      inventoryItemId: record.input_inventory_item_id,
+      fromLocationId: record.from_location_id,
+      toLocationId: record.dyer_location_id,
       quantity: record.metres_sent,
       reason: "finishing",
-      notes: `Dye job ${run.id}: ${fmtNum(record.metres_sent)} m to dye ${record.target_color}.`,
+      notes: `Dye job ${runId}: ${fmtNum(record.metres_sent)} m to dye ${record.target_color}.`,
       actingUserId: input.acting_user_id ?? undefined,
-      forProductionRunId: run.id,
+      forProductionRunId: runId,
       returnToOrigin: false,
     } as any)
   } catch (e) {
-    await runs.deleteProductionRuns(run.id).catch(() => undefined)
+    await undo().catch(() => undefined)
     throw e
   }
   record.loan_transfer_id = loan.id
-  await runs.updateProductionRuns({ id: run.id, metadata: { source: DYE_JOB_SOURCE, dye_job: record } })
+  await runs.updateProductionRuns({ id: runId, metadata: { source: DYE_JOB_SOURCE, dye_job: record } })
 
   // The dyer's work-order line, so the job shows in their orders (best-effort).
-  await projectRunToUnifiedOrder(container, run.id).catch(() => undefined)
+  await projectRunToUnifiedOrder(container, runId).catch(() => undefined)
 
-  const notified = await notifyDyer(container, run.id, input.dyer_partner_id, record, fabric.item.title)
-  return { production_run_id: run.id, loan_transfer_id: loan.id, output_inventory_item_id, output_created, pay, notified }
+  const notified = await notifyDyer(container, runId, input.dyer_partner_id, record, fabric.item.title)
+  return {
+    production_run_id: runId,
+    loan_transfer_id: loan.id,
+    output_inventory_item_id: record.output_inventory_item_id,
+    output_created: prep.output_created,
+    pay: record.pay,
+    notified,
+  }
+}
+
+export async function createDyeJob(container: any, input: CreateDyeJobInput) {
+  const prep = await prepareDyeJob(container, input)
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const run: any = await runs.createProductionRuns({
+    ...prep.runFields,
+    status: "sent_to_partner",
+    metadata: { source: DYE_JOB_SOURCE, dye_job: prep.record },
+  } as any)
+  return handOverDyeJob(container, run.id, input, prep, () => runs.deleteProductionRuns(run.id))
+}
+
+export type CreateDyeJobDraftInput = {
+  input_inventory_item_id: string
+  from_location_id: string
+  metres: number
+  notes?: string | null
+}
+
+/**
+ * Step one: save the fabric, where it is and how much. Nothing moves and no
+ * partner is told; the run is a `draft` with no partner until it is sent.
+ */
+export async function createDyeJobDraft(container: any, input: CreateDyeJobDraftInput) {
+  if (!(Number(input.metres) > 0)) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, DYE_JOB_INPUT_PROBLEM_MESSAGE.metres_must_be_positive)
+  }
+  const fabric = await readFabric(container, input.input_inventory_item_id)
+  const draft: DyeJobDraftRecord = {
+    draft: true,
+    input_inventory_item_id: input.input_inventory_item_id,
+    from_location_id: input.from_location_id,
+    metres_sent: Number(input.metres),
+    notes: input.notes?.trim() || null,
+  }
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const run: any = await runs.createProductionRuns({
+    role: DYE_JOB_ROLE,
+    partner_id: null,
+    quantity: draft.metres_sent,
+    run_type: "production",
+    status: "draft",
+    snapshot: {
+      kind: DYE_JOB_SOURCE,
+      title: `Dye ${fmtNum(draft.metres_sent)} m of ${fabric.item.title}`,
+      input_item_title: fabric.item.title,
+    },
+    captured_at: new Date(),
+    metadata: { source: DYE_JOB_SOURCE, dye_job: draft },
+  } as any)
+  return { production_run_id: run.id, draft: true }
+}
+
+export type SendDyeJobInput = Omit<CreateDyeJobInput, "input_inventory_item_id" | "from_location_id" | "metres">
+
+/**
+ * Step two: choose the dyer, the colour and the pay, and send. Same rules and
+ * the same hand-over as a direct create. The draft is claimed with a
+ * conditional UPDATE first, so a double click cannot send the fabric twice; if
+ * the hand-over fails the run goes back to being the draft it was.
+ */
+export async function sendDyeJob(container: any, runId: string, input: SendDyeJobInput) {
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const run: any = await runs.retrieveProductionRun(runId).catch(() => null)
+  if (!run || !isDyeJobRun(run)) throw new MedusaError(MedusaError.Types.NOT_FOUND, `Dye job ${runId} not found.`)
+  const draft = run.metadata.dye_job
+  if (run.status !== "draft" || !isDyeJobDraftRecord(draft)) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This dye job has already been sent to a dyer.")
+  }
+  const full: CreateDyeJobInput = {
+    ...input,
+    input_inventory_item_id: draft.input_inventory_item_id,
+    from_location_id: draft.from_location_id,
+    metres: draft.metres_sent,
+    notes: input.notes ?? draft.notes ?? null,
+  }
+  const prep = await prepareDyeJob(container, full)
+
+  const knex: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const claimed = await knex.raw(
+    `update production_runs set status = 'sent_to_partner', updated_at = now()
+      where id = ? and status = 'draft' and deleted_at is null returning id`,
+    [runId]
+  )
+  if (!claimed.rows?.length) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This dye job has already been sent to a dyer.")
+  }
+  await runs.updateProductionRuns({
+    id: runId,
+    ...prep.runFields,
+    metadata: { source: DYE_JOB_SOURCE, dye_job: prep.record },
+  })
+  const restore = {
+    id: runId,
+    status: "draft",
+    partner_id: null,
+    quantity: run.quantity,
+    partner_cost_estimate: run.partner_cost_estimate ?? null,
+    snapshot: run.snapshot,
+    metadata: run.metadata,
+  }
+  return handOverDyeJob(container, runId, full, prep, () => runs.updateProductionRuns(restore))
+}
+
+/** Throw away a draft nobody has sent. A sent job is cancelled as a run instead. */
+export async function discardDyeJobDraft(container: any, runId: string) {
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const run: any = await runs.retrieveProductionRun(runId).catch(() => null)
+  if (!run || !isDyeJobRun(run)) throw new MedusaError(MedusaError.Types.NOT_FOUND, `Dye job ${runId} not found.`)
+  if (run.status !== "draft" || !isDyeJobDraftRecord(run.metadata.dye_job)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "Only a draft can be discarded. This job was sent to the dyer: cancel the production run instead."
+    )
+  }
+  await runs.softDeleteProductionRuns(runId)
+  return { production_run_id: runId, discarded: true }
 }
 
 async function notifyDyer(container: any, runId: string, partnerId: string, d: DyeJobRecord, fabricTitle: string) {
@@ -441,7 +586,9 @@ export async function getDyeJob(container: any, runId: string) {
     created_at: run.created_at ?? null,
     produced_quantity: run.produced_quantity ?? null,
     title: run.snapshot?.title ?? null,
-    dye_job: run.metadata.dye_job as DyeJobRecord,
+    notes: run.metadata.dye_job?.notes ?? null,
+    draft: isDyeJobDraftRecord(run.metadata.dye_job),
+    dye_job: run.metadata.dye_job as DyeJobRecord | DyeJobDraftRecord,
   }
 }
 
@@ -465,20 +612,24 @@ export async function listDyeJobs(container: any, filters: { partner_id?: string
   }
 
   return jobs.map((r) => {
-    const dye: DyeJobRecord = r.metadata.dye_job
+    const raw = r.metadata.dye_job
+    const draft = isDyeJobDraftRecord(raw)
+    // A draft has no colour, dyer or pay yet; read those as empty, not as 0.
+    const dye: Partial<DyeJobRecord> = draft ? { metres_sent: raw.metres_sent } : raw
     return {
       production_run_id: r.id,
       status: r.status,
+      draft,
       partner_id: r.partner_id,
       partner_name: (r.partner_id && names.get(r.partner_id)) || null,
       title: r.snapshot?.title ?? null,
-      target_color: dye.target_color,
-      metres_sent: dye.metres_sent,
+      target_color: dye.target_color ?? null,
+      metres_sent: dye.metres_sent ?? null,
       metres_received: dye.metres_received ?? null,
       metres_out: dye.metres_out ?? null,
-      pay: dye.pay,
+      pay: draft ? null : (dye.pay ?? null),
       check: dye.check?.status ?? null,
-      payout_hold: dyePayoutHold(dye),
+      payout_hold: draft ? null : dyePayoutHold(dye as DyeJobRecord),
       settled_at: dye.settled_at ?? null,
       settling: (dye as any).settling === true,
       settle_problem: dye.settle_problem ?? null,

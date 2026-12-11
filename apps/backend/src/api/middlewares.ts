@@ -218,7 +218,7 @@ import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/rep
 import { returnPurchaseMoneySchema } from "./admin/inventory-orders/[id]/return-to-producer/validators";
 import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/validators";
 import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema } from "./admin/estimate-jobs/validators";
-import { AdminCreateDyeJobReq, AdminDyeJobCheckReq, AdminDyeJobSettleReq } from "./admin/dye-jobs/validators";
+import { AdminCreateDyeJobReq, AdminCreateDyeJobDraftReq, AdminDyeJobCheckReq, AdminDyeJobSettleReq, AdminSendDyeJobReq } from "./admin/dye-jobs/validators";
 import { partnerEstimateJobCheckSchema } from "./partners/estimate-jobs/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
 import { AdminGetPartnersParamsSchema } from "./admin/persons/partner/validators";
@@ -5327,6 +5327,16 @@ export default defineMiddlewares({
       matcher: "/admin/dye-jobs",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminCreateDyeJobReq))],
+    },
+    {
+      matcher: "/admin/dye-jobs/drafts",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminCreateDyeJobDraftReq))],
+    },
+    {
+      matcher: "/admin/dye-jobs/:id/send",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminSendDyeJobReq))],
     },
     {
       matcher: "/admin/dye-jobs/:id/check",

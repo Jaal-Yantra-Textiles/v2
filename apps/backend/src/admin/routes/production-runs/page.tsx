@@ -396,6 +396,11 @@ const ProductionRunsListPage = () => {
             </Text>
           </div>
           <div className="flex flex-col items-end gap-y-2">
+            <div className="flex items-center gap-x-2">
+              {/* #2766 — a dye job is a production run sent to a dyer; its own screen shows the check and the pay hold. */}
+              <Button size="small" variant="secondary" onClick={() => navigate("/dye-jobs")}>
+                Dye jobs
+              </Button>
             <div className="w-72">
               <Input
                 size="small"
@@ -405,6 +410,7 @@ const ProductionRunsListPage = () => {
                 onChange={(e) => setPartnerTerm(e.target.value)}
                 data-testid="partner-runs-search"
               />
+            </div>
             </div>
             {partnerTerm.trim().length >= 2 && (
               <div className="flex max-w-[480px] flex-wrap justify-end gap-1">

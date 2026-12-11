@@ -1,18 +1,22 @@
 import { useState } from "react"
-import { Link, UIMatch, useParams } from "react-router-dom"
-import { Badge, Button, Container, Heading, Text, Textarea, toast } from "@medusajs/ui"
+import { Link, UIMatch, useNavigate, useParams } from "react-router-dom"
+import { Badge, Button, Container, Heading, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
 
 import { TwoColumnPage } from "../../../components/pages/two-column-pages"
 import { TwoColumnPageSkeleton } from "../../../components/table/skeleton"
 import {
   AdminDyeJob,
+  AdminDyeJobDraftRecord,
+  AdminDyeJobRecord,
   PAYOUT_HOLD_LABEL,
+  isDraftRecord,
+  useDiscardDyeJobDraft,
   useDyeJob,
   useRecordDyeJobCheck,
   useSettleDyeJob,
 } from "../../../hooks/api/dye-jobs"
 import { useInventoryItem } from "../../../hooks/api/raw-materials"
-import { useStockLocations } from "../../../hooks/api/stock_location"
+import { useAllStockLocations } from "../../../hooks/api/stock_location"
 import { DyeJobStatusBadge, formatInr, formatMetres } from "../_components/dye-job-badges"
 
 const fmtDate = (v?: string | null) =>
@@ -43,8 +47,8 @@ const useItemTitle = (id?: string | null) => {
 }
 
 const OverviewSection = ({ job }: { job: AdminDyeJob }) => {
-  const d = job.dye_job
-  const { stock_locations = [] } = useStockLocations()
+  const d = job.dye_job as AdminDyeJobRecord
+  const { stock_locations = [] } = useAllStockLocations()
   const loc = (id?: string | null) => (stock_locations as any[]).find((l) => l.id === id)?.name || id || "—"
   const fabric = useItemTitle(d.input_inventory_item_id)
   const dyed = useItemTitle(d.output_inventory_item_id)
@@ -89,7 +93,7 @@ const OverviewSection = ({ job }: { job: AdminDyeJob }) => {
 }
 
 const CheckSection = ({ job }: { job: AdminDyeJob }) => {
-  const d = job.dye_job
+  const d = job.dye_job as AdminDyeJobRecord
   const [note, setNote] = useState("")
   const { mutateAsync, isPending, variables } = useRecordDyeJobCheck(job.production_run_id)
   const counted = !!d.settled_at
@@ -187,7 +191,7 @@ const CheckSection = ({ job }: { job: AdminDyeJob }) => {
 }
 
 const PaySection = ({ job }: { job: AdminDyeJob }) => {
-  const d = job.dye_job
+  const d = job.dye_job as AdminDyeJobRecord
   return (
     <Container className="divide-y p-0">
       <div className="flex items-center justify-between px-6 py-4">
@@ -223,7 +227,7 @@ const PaySection = ({ job }: { job: AdminDyeJob }) => {
  * button that does nothing.
  */
 const StockSwapSection = ({ job }: { job: AdminDyeJob }) => {
-  const d = job.dye_job
+  const d = job.dye_job as AdminDyeJobRecord
   const { mutateAsync, isPending } = useSettleDyeJob(job.production_run_id)
   if (job.status !== "completed" || d.settled_at) return null
 
@@ -267,6 +271,63 @@ const StockSwapSection = ({ job }: { job: AdminDyeJob }) => {
   )
 }
 
+/**
+ * A draft: just the fabric, where it is and how much. Nothing has moved and
+ * no dyer has been told. Step two (the drawer) chooses the dyer and sends.
+ */
+const DraftSection = ({ job, draft }: { job: AdminDyeJob; draft: AdminDyeJobDraftRecord }) => {
+  const navigate = useNavigate()
+  const prompt = usePrompt()
+  const { stock_locations = [] } = useAllStockLocations()
+  const from = (stock_locations as any[]).find((l) => l.id === draft.from_location_id)?.name || draft.from_location_id
+  const fabric = useItemTitle(draft.input_inventory_item_id)
+  const { mutateAsync: discard, isPending } = useDiscardDyeJobDraft(job.production_run_id)
+
+  const onDiscard = async () => {
+    const ok = await prompt({
+      title: "Discard this draft?",
+      description: "Nothing was sent, so nothing else changes.",
+      confirmText: "Discard",
+      cancelText: "Keep it",
+    })
+    if (!ok) return
+    try {
+      await discard()
+      toast.success("Draft discarded")
+      navigate("/dye-jobs")
+    } catch (e: any) {
+      toast.error(e?.message || "Could not discard the draft")
+    }
+  }
+
+  return (
+    <Container className="divide-y p-0">
+      <div className="flex items-center justify-between px-6 py-4">
+        <div>
+          <Heading>Draft dye job</Heading>
+          <Text size="small" className="text-ui-fg-subtle">
+            Saved {fmtDate(job.created_at)}. Nothing has moved and no dyer has been told.
+          </Text>
+        </div>
+        <DyeJobStatusBadge job={{ status: job.status, settled_at: null }} />
+      </div>
+      <Row label="Fabric">{fabric}</Row>
+      <Row label="From">{from}</Row>
+      <Row label="Metres">{formatMetres(draft.metres_sent)}</Row>
+      <Row label="Dyer, colour and pay">Not chosen yet</Row>
+      {job.notes ? <Row label="Note">{job.notes}</Row> : null}
+      <div className="flex items-center justify-end gap-x-2 px-6 py-4">
+        <Button size="small" variant="secondary" onClick={onDiscard} isLoading={isPending}>
+          Discard draft
+        </Button>
+        <Button size="small" asChild>
+          <Link to="send">Choose dyer and send</Link>
+        </Button>
+      </div>
+    </Container>
+  )
+}
+
 const DyeJobDetailPage = () => {
   const { id } = useParams()
   const { dye_job, isLoading, isError, error } = useDyeJob(id!, { enabled: !!id })
@@ -276,8 +337,26 @@ const DyeJobDetailPage = () => {
     return <TwoColumnPageSkeleton mainSections={2} sidebarSections={1} />
   }
 
+  if (isDraftRecord(dye_job.dye_job)) {
+    return (
+      <TwoColumnPage data={dye_job} hasOutlet showJSON>
+        <TwoColumnPage.Main>
+          <DraftSection job={dye_job} draft={dye_job.dye_job} />
+        </TwoColumnPage.Main>
+        <TwoColumnPage.Sidebar>
+          <Container className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-subtle">
+              Step 2: choose the dyer, the colour and the pay, then send. Sending lends the fabric to the dyer and
+              messages them.
+            </Text>
+          </Container>
+        </TwoColumnPage.Sidebar>
+      </TwoColumnPage>
+    )
+  }
+
   return (
-    <TwoColumnPage data={dye_job} hasOutlet={false} showJSON>
+    <TwoColumnPage data={dye_job} hasOutlet showJSON>
       <TwoColumnPage.Main>
         <OverviewSection job={dye_job} />
         <CheckSection job={dye_job} />

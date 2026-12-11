@@ -27,6 +27,7 @@ const columnHelper = createDataTableColumnHelper<AdminDyeJobListItem>()
 const filterHelper = createDataTableFilterHelper<AdminDyeJobListItem>()
 
 const STATUS_OPTIONS = [
+  { label: "Draft", value: "draft" },
   { label: "With the dyer", value: "sent_to_partner" },
   { label: "Dyeing", value: "in_progress" },
   { label: "Done", value: "completed" },
@@ -38,15 +39,20 @@ const PAGE_SIZE = 20
 const columns = [
   columnHelper.accessor("partner_name", {
     header: "Dyer",
-    cell: ({ row }) => (
-      <Text size="small" leading="compact" weight="plus">
-        {row.original.partner_name || "—"}
-      </Text>
-    ),
+    cell: ({ row }) =>
+      row.original.draft ? (
+        <Text size="small" className="text-ui-fg-muted">
+          Not chosen yet
+        </Text>
+      ) : (
+        <Text size="small" leading="compact" weight="plus">
+          {row.original.partner_name || "—"}
+        </Text>
+      ),
   }),
   columnHelper.accessor("target_color", {
     header: "Dyed to",
-    cell: ({ getValue }) => <Text size="small">{getValue()}</Text>,
+    cell: ({ getValue }) => <Text size="small">{getValue() || "—"}</Text>,
   }),
   columnHelper.display({
     id: "metres",
@@ -74,7 +80,7 @@ const columns = [
     header: "Pay",
     cell: ({ row }) => {
       const j = row.original
-      if (j.status === "cancelled") return <Text size="small" className="text-ui-fg-muted">—</Text>
+      if (j.draft || j.status === "cancelled") return <Text size="small" className="text-ui-fg-muted">—</Text>
       if (!j.payout_hold) return <Badge size="2xsmall" color="green">Can be paid</Badge>
       return (
         <Badge size="2xsmall" color={j.payout_hold === "check_failed" ? "red" : "orange"}>

@@ -26,16 +26,18 @@ export type DyePayoutHold = "not_settled" | "awaiting_check" | "check_failed"
 export type AdminDyeJobListItem = {
   production_run_id: string
   status: string
+  /** Saved with just the fabric; no dyer, colour or pay yet. */
+  draft: boolean
   partner_id: string | null
   partner_name: string | null
   title: string | null
-  target_color: string
+  target_color: string | null
   metres_sent: number
   /** Counted in at the dyer's unit. */
   metres_received: number | null
   /** Dyed metres that came out. */
   metres_out: number | null
-  pay: number
+  pay: number | null
   check: DyeCheckStatus | null
   payout_hold: DyePayoutHold | null
   settled_at: string | null
@@ -73,15 +75,25 @@ export type AdminDyeJobRecord = {
   notes?: string | null
 }
 
+/** A draft: the fabric, where it is and how much. Nothing has moved. */
+export type AdminDyeJobDraftRecord = {
+  draft: true
+  input_inventory_item_id: string
+  from_location_id: string
+  metres_sent: number
+}
+
 export type AdminDyeJob = {
   production_run_id: string
   status: string
+  draft: boolean
+  notes: string | null
   partner_id: string | null
   partner_name: string | null
   created_at: string | null
   produced_quantity: number | null
   title: string | null
-  dye_job: AdminDyeJobRecord
+  dye_job: AdminDyeJobRecord | AdminDyeJobDraftRecord
   payout_hold: DyePayoutHold | null
 }
 
@@ -97,6 +109,21 @@ export type AdminCreateDyeJobPayload = {
   output_inventory_item_id?: string
   notes?: string
 }
+
+export type AdminCreateDyeJobDraftPayload = {
+  input_inventory_item_id: string
+  from_location_id: string
+  metres: number
+  notes?: string
+}
+
+export type AdminSendDyeJobPayload = Omit<
+  AdminCreateDyeJobPayload,
+  "input_inventory_item_id" | "from_location_id" | "metres"
+>
+
+export const isDraftRecord = (d: AdminDyeJob["dye_job"]): d is AdminDyeJobDraftRecord =>
+  (d as AdminDyeJobDraftRecord)?.draft === true
 
 export type AdminDyeJobsQuery = { partner_id?: string; status?: string }
 
@@ -186,6 +213,57 @@ export const useSettleDyeJob = (
     ...options,
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: dyeJobQueryKeys.detail(id) })
+      queryClient.invalidateQueries({ queryKey: dyeJobQueryKeys.lists() })
+      options?.onSuccess?.(...args)
+    },
+  })
+}
+
+/** Step one: save the fabric as a draft. Nothing moves and no dyer is told. */
+export const useCreateDyeJobDraft = (
+  options?: UseMutationOptions<{ dye_job: { production_run_id: string } }, FetchError, AdminCreateDyeJobDraftPayload>
+) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload) =>
+      sdk.client.fetch<{ dye_job: { production_run_id: string } }>("/admin/dye-jobs/drafts", {
+        method: "POST",
+        body: payload,
+      }),
+    ...options,
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: dyeJobQueryKeys.lists() })
+      options?.onSuccess?.(...args)
+    },
+  })
+}
+
+/** Step two: choose the dyer, colour and pay, and send. Messages the dyer. */
+export const useSendDyeJob = (
+  id: string,
+  options?: UseMutationOptions<{ dye_job: any }, FetchError, AdminSendDyeJobPayload>
+) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (payload) =>
+      sdk.client.fetch<{ dye_job: any }>(`/admin/dye-jobs/${id}/send`, { method: "POST", body: payload }),
+    ...options,
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: dyeJobQueryKeys.detail(id) })
+      queryClient.invalidateQueries({ queryKey: dyeJobQueryKeys.lists() })
+      options?.onSuccess?.(...args)
+    },
+  })
+}
+
+/** Throw away a draft nobody has sent. */
+export const useDiscardDyeJobDraft = (id: string, options?: UseMutationOptions<any, FetchError, void>) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => sdk.client.fetch(`/admin/dye-jobs/${id}`, { method: "DELETE" }),
+    ...options,
+    onSuccess: (...args) => {
+      queryClient.removeQueries({ queryKey: dyeJobQueryKeys.detail(id) })
       queryClient.invalidateQueries({ queryKey: dyeJobQueryKeys.lists() })
       options?.onSuccess?.(...args)
     },

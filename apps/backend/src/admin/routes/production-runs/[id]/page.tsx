@@ -257,6 +257,16 @@ const ProductionRunDetailPage = () => {
   return (
     <TwoColumnPage data={run} hasOutlet={true} showJSON showMetadata>
       <TwoColumnPage.Main>
+        {(run as any)?.metadata?.source === "dye_job" && (
+          <Container className="flex items-center justify-between px-6 py-4">
+            <Text size="small" className="text-ui-fg-subtle">
+              This run is a dye job: fabric sent to a dyer. Its check and the dyer&apos;s pay are on the dye job page.
+            </Text>
+            <Button size="small" variant="secondary" onClick={() => navigate(`/dye-jobs/${run.id}`)}>
+              Open dye job
+            </Button>
+          </Container>
+        )}
         {/* Header */}
         <Container className="divide-y p-0">
           <div className="flex items-center justify-between px-6 py-4">
