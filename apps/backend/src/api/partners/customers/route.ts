@@ -1,6 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import { getPartnerStore, tryGetPartnerStore } from "../helpers"
+import { minimalAdoptedCustomer } from "./minimal-customer"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -152,7 +153,9 @@ export const POST = async (
       [Modules.STORE]: { store_id: store.id },
       [Modules.CUSTOMER]: { customer_id: adoptee.id },
     })
-    return res.json({ customer: adoptee, adopted: true })
+    // Only the fields needed to recognise the buyer — not another store's
+    // metadata / company / audit fields (2026-12-11 audit).
+    return res.json({ customer: minimalAdoptedCustomer(adoptee), adopted: true })
   }
 
   // 3. Nobody by that address. Create them.

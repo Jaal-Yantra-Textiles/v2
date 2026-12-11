@@ -162,3 +162,26 @@ describe("#1982 productsMissingShippingProfile", () => {
     ).toEqual([{ product_id: "prod_1", side: "partner" }])
   })
 })
+
+describe("what a partner may see and change (cross-partner leak, 2026-12-11)", () => {
+  const { partnerCanSeeProfile, partnerOwnsProfile } = require("../shipping-profile-selection")
+  const house = { id: "sp_h", name: "Default Shipping Profile", type: "default", metadata: null }
+  const shared = { id: "sp_p", name: "Partner Shipping Profile", type: "custom", metadata: null }
+  const wovenDropship = { id: "sp_w", name: "Drop-ship · Woven Fabric Studio", type: "dropship", metadata: { supplier_partner_id: "pt_woven" } }
+  const mine = { id: "sp_m", name: "Heavy parcels", type: "custom", metadata: { partner_id: "pt_me" } }
+  const theirs = { id: "sp_t", name: "Their parcels", type: "custom", metadata: { partner_id: "pt_other" } }
+
+  it("sees the shared profile, its own drop-ship profile and its own profiles only", () => {
+    const seen = [house, shared, wovenDropship, mine, theirs].filter((p) => partnerCanSeeProfile(p, "pt_me")).map((p) => p.id)
+    expect(seen).toEqual(["sp_p", "sp_m"])
+    expect(partnerCanSeeProfile(wovenDropship, "pt_woven")).toBe(true)
+    expect(partnerCanSeeProfile(shared, "")).toBe(false)
+  })
+
+  it("changes or deletes only a profile it created", () => {
+    expect(partnerOwnsProfile(mine, "pt_me")).toBe(true)
+    expect(partnerOwnsProfile(shared, "pt_me")).toBe(false)
+    expect(partnerOwnsProfile(wovenDropship, "pt_woven")).toBe(false)
+    expect(partnerOwnsProfile(theirs, "pt_me")).toBe(false)
+  })
+})

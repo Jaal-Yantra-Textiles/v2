@@ -108,6 +108,8 @@ import { PartnerPeopleSchema } from "./validators";
 import { reFetchPartner } from "./helpers";
 import { listPeopleOfPartner } from "../../../workflows/partner/list-partner-people";
 import addPeoplePartnerWorkflow from "../../../workflows/partner/add-people-partner";
+import { getPartnerFromAuthContext } from "../helpers";
+import { assertOwnPartnerId } from "./assert-own-partner";
 
 export const POST = async (
     req: AuthenticatedMedusaRequest<PartnerPeopleSchema>,
@@ -115,6 +117,9 @@ export const POST = async (
 ) => {
     
     const partnerId = req.params.id
+    // 🔴 Only the caller's own partner (NOT_FOUND otherwise).
+    const caller = await getPartnerFromAuthContext(req.auth_context, req.scope)
+    assertOwnPartnerId(caller?.id, partnerId)
     const { people } = req.validatedBody
 
      await addPeoplePartnerWorkflow(req.scope).run({
@@ -134,6 +139,9 @@ export const GET = async (
     res: MedusaResponse
 ) => {
     const  partnerId = req.params.id
+    // 🔴 Only the caller's own partner (NOT_FOUND otherwise).
+    const caller = await getPartnerFromAuthContext(req.auth_context, req.scope)
+    assertOwnPartnerId(caller?.id, partnerId)
     const {result:partner} = await listPeopleOfPartner(req.scope).run({
         input: {
             partnerId: partnerId

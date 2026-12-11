@@ -5,6 +5,34 @@ import {
   deleteProductTypesWorkflow,
 } from "@medusajs/medusa/core-flows"
 import { getPartnerFromAuthContext } from "../../helpers"
+import { buildPartnerProductTypeInput, partnerOwnsProductType } from "../ownership"
+
+/**
+ * Product types are shared vocabulary: a partner may only change or delete a
+ * type they created (metadata.partner_id). Returns the row.
+ */
+const loadOwnedProductType = async (
+  req: AuthenticatedMedusaRequest,
+  partnerId: string
+) => {
+  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "product_types",
+    fields: ["id", "value", "metadata"],
+    filters: { id: req.params.id },
+  })
+  const type = data?.[0] as any
+  if (!type) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Product type not found")
+  }
+  if (!partnerOwnsProductType(type, partnerId)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This product type is shared by every store, so it can't be changed here. Create your own type instead."
+    )
+  }
+  return type
+}
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -47,10 +75,17 @@ export const POST = async (
     )
   }
 
+  const existing = await loadOwnedProductType(req, partner.id)
+  const update = buildPartnerProductTypeInput(
+    req.body as Record<string, any>,
+    partner.id,
+    existing.metadata
+  )
+
   const { result } = await updateProductTypesWorkflow(req.scope).run({
     input: {
       selector: { id: req.params.id },
-      update: req.body as any,
+      update: update as any,
     },
   })
 
@@ -68,6 +103,8 @@ export const DELETE = async (
       "No partner associated with this account"
     )
   }
+
+  await loadOwnedProductType(req, partner.id)
 
   await deleteProductTypesWorkflow(req.scope).run({
     input: { ids: [req.params.id] },

@@ -2,6 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { ContainerRegistrationKeys, Modules, MedusaError } from "@medusajs/framework/utils"
 
 import { applyReservationListFilters } from "./list-filters"
+import { assertPartnerCanReserveAt, partnerReservableLocationIds } from "./reservation-scope"
 
 /**
  * GET /partners/reservations
@@ -118,32 +119,15 @@ export const POST = async (
     )
   }
 
-  // Verify the location belongs to this partner
-  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY) as any
-  const { data: partners } = await query.graph({
-    entity: "partners",
-    fields: ["stores.default_sales_channel_id"],
-    filters: { id: partnerId },
+  // Fail closed: the location must be one of this partner's (store locations
+  // or home warehouse) and the item must be stocked there. Previously a
+  // partner with no store/channel skipped the check entirely.
+  const allowed = await partnerReservableLocationIds(req.auth_context, req.scope)
+  await assertPartnerCanReserveAt(req.scope, {
+    allowed,
+    locationId: body.location_id,
+    inventoryItemId: body.inventory_item_id,
   })
-
-  const salesChannelId = partners?.[0]?.stores?.[0]?.default_sales_channel_id
-  if (salesChannelId) {
-    const { data: channels } = await query.graph({
-      entity: "sales_channels",
-      fields: ["stock_locations.id"],
-      filters: { id: salesChannelId },
-    })
-    const partnerLocationIds = (channels?.[0]?.stock_locations || [])
-      .map((l: any) => l?.id)
-      .filter(Boolean)
-
-    if (!partnerLocationIds.includes(body.location_id)) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_FOUND,
-        "Location not found for this partner"
-      )
-    }
-  }
 
   const inventoryService = req.scope.resolve(Modules.INVENTORY) as any
   const reservation = await inventoryService.createReservationItems({

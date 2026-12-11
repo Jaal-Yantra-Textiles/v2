@@ -2,6 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { linkSalesChannelsToStockLocationWorkflow } from "@medusajs/medusa/core-flows"
 import { validatePartnerStoreAccess } from "../../../../../helpers"
+import { foreignSalesChannelIds, storeOwnedSalesChannelIds } from "./channel-scope"
 
 export const POST = async (
   req: AuthenticatedMedusaRequest,
@@ -21,7 +22,16 @@ export const POST = async (
     )
   }
 
-  const { add, remove } = req.body as { add?: string[]; remove?: string[] }
+  const { add, remove } = (req.body || {}) as { add?: string[]; remove?: string[] }
+
+  // Only the store's own channel may be linked / unlinked here.
+  const foreign = foreignSalesChannelIds({ add, remove }, storeOwnedSalesChannelIds(store))
+  if (foreign.length) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_FOUND,
+      `Sales channel not found for this store: ${foreign.join(", ")}`
+    )
+  }
 
   if (add?.length || remove?.length) {
     await linkSalesChannelsToStockLocationWorkflow(req.scope).run({

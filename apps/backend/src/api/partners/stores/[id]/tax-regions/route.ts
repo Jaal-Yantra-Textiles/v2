@@ -1,61 +1,28 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { createTaxRegionsWorkflow } from "@medusajs/medusa/core-flows"
-import { validatePartnerStoreAccess, getPartnerFromAuthContext } from "../../../helpers"
-import partnerRegionLink from "../../../../../links/partner-region"
+import { validatePartnerStoreAccess } from "../../../helpers"
+import {
+  loadPartnerTaxRegion,
+  partnerTaxCountryCodes,
+  TAX_REGION_OWNER_KEY,
+} from "./tax-scope"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  const { store } = await validatePartnerStoreAccess(
+  const { partner, store } = await validatePartnerStoreAccess(
     req.auth_context,
     req.params.id,
     req.scope
   )
 
-  const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
+  // Countries of the partner's regions (partner↔region link + the store's
+  // default region). Lowercased: Medusa stores iso_2 lowercase while
+  // partner-ui dropdowns sometimes send "IN".
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
-
-  // Get all regions linked to this partner
-  const { data: links } = await query.graph({
-    entity: partnerRegionLink.entryPoint,
-    filters: { partner_id: partner!.id },
-    fields: ["region_id", "region.countries.iso_2"],
-  })
-
-  // Collect all country codes from partner's regions.
-  // Lowercase defensively: partner-ui dropdowns sometimes send "IN" /
-  // "US" while Medusa stores `country.iso_2` lowercase. Without the
-  // normalization here, a tax_region created with country_code: "IN"
-  // never matches the filter `country_code IN ['in']` and disappears
-  // from the partner table view. (Surfaced by partner-ui testing —
-  // see commit message.)
-  const countryCodes: string[] = []
-  for (const link of links || []) {
-    const countries = link.region?.countries || []
-    for (const c of countries) {
-      if (c.iso_2) countryCodes.push(String(c.iso_2).toLowerCase())
-    }
-  }
-
-  // Also include countries from the store's default region (backwards compat)
-  if (store.default_region_id) {
-    const hasDefaultInLinks = (links || []).some(
-      (l: any) => l.region_id === store.default_region_id
-    )
-    if (!hasDefaultInLinks) {
-      const { data: defaultRegions } = await query.graph({
-        entity: "regions",
-        fields: ["countries.iso_2"],
-        filters: { id: store.default_region_id },
-      })
-      const defaultCountries = (defaultRegions?.[0]?.countries ?? [])
-        .map((c: any) => String(c.iso_2 ?? "").toLowerCase())
-        .filter(Boolean)
-      countryCodes.push(...defaultCountries)
-    }
-  }
+  const countryCodes = [...(await partnerTaxCountryCodes(partner.id, store, req.scope))]
 
   // Mirror admin's handler: read filters + queryConfig populated by
   // the validateAndTransformQuery middleware (wired in middlewares.ts
@@ -76,9 +43,17 @@ export const GET = async (
   const filters: Record<string, any> = {
     ...filterableFields,
   }
-  if (countryCodes.length) {
-    filters.country_code = [...new Set(countryCodes)]
+  // A partner with no region countries sees NO tax regions — previously the
+  // filter was skipped and every tax region on the platform came back.
+  if (!countryCodes.length) {
+    return res.json({
+      tax_regions: [],
+      count: 0,
+      offset: pagination.skip ?? 0,
+      limit: pagination.take ?? 20,
+    })
   }
+  filters.country_code = countryCodes
 
   const { data: taxRegions, metadata } = await query.graph({
     entity: "tax_regions",
@@ -99,7 +74,7 @@ export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  await validatePartnerStoreAccess(
+  const { partner, store } = await validatePartnerStoreAccess(
     req.auth_context,
     req.params.id,
     req.scope
@@ -113,10 +88,34 @@ export const POST = async (
   // this fix would have masked the create with either side
   // normalizing — doing both makes it impossible to recur regardless
   // of how the UI evolves.
-  const normalizedBody = {
+  const normalizedBody: Record<string, any> = {
     ...body,
     country_code: body.country_code ? String(body.country_code).toLowerCase() : body.country_code,
     province_code: body.province_code ? String(body.province_code).toLowerCase() : body.province_code,
+  }
+
+  // 🔴 Tax regions are platform-wide (one per country, every store is taxed
+  // from it). A partner may only create one for a country in their own
+  // regions, and a province only under a parent region they created.
+  const countryCodes = await partnerTaxCountryCodes(partner.id, store, req.scope)
+  if (!normalizedBody.country_code || !countryCodes.has(normalizedBody.country_code)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "You can only add tax regions for countries in your own regions."
+    )
+  }
+  if (normalizedBody.parent_id) {
+    await loadPartnerTaxRegion(req.scope, {
+      partnerId: partner.id,
+      countryCodes,
+      taxRegionId: normalizedBody.parent_id,
+      mode: "write",
+    })
+  }
+  // Stamp the creator: only this partner may later change / delete it.
+  normalizedBody.metadata = {
+    ...(normalizedBody.metadata || {}),
+    [TAX_REGION_OWNER_KEY]: partner.id,
   }
 
   const { result } = await createTaxRegionsWorkflow(req.scope).run({

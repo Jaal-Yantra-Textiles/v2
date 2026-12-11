@@ -1,6 +1,5 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-import { createSalesChannelsWorkflow } from "@medusajs/medusa/core-flows"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { validatePartnerStoreAccess } from "../../../helpers"
 
 export const GET = async (
@@ -66,6 +65,13 @@ export const GET = async (
   })
 }
 
+/**
+ * 🔴 Refused. This used to create a sales channel straight from the raw body,
+ * linked to nothing: an orphan the partner couldn't see or manage (the
+ * `[channelId]` routes only accept the store's default channel), and any
+ * partner could mint platform-wide channels. A partner store has exactly one
+ * sales channel, created at store setup (create-store-with-defaults).
+ */
 export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
@@ -76,13 +82,8 @@ export const POST = async (
     req.scope
   )
 
-  const body = req.body as Record<string, any>
-
-  const { result } = await createSalesChannelsWorkflow(req.scope).run({
-    input: {
-      salesChannelsData: [body] as any,
-    },
-  })
-
-  res.status(201).json({ sales_channel: result[0] })
+  throw new MedusaError(
+    MedusaError.Types.NOT_ALLOWED,
+    "Your store has one sales channel, set up with the store. Extra sales channels can't be added from your account; contact JYT support if you need one."
+  )
 }

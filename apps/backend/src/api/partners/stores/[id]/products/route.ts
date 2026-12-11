@@ -2,10 +2,12 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import {
   logWorkflowPhases,
+  validatePartnerOwnsEntities,
   validatePartnerStoreAccess,
 } from "../../../helpers"
 import listStoreProductsWorkflow from "../../../../../workflows/partner/list-store-products"
 import { createPartnerProductWorkflow } from "../../../../../workflows/partner/create-partner-product"
+import { productBodyEntityIds } from "./body-entity-ids"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -42,6 +44,29 @@ export const POST = async (
     req.params.id,
     req.scope
   )
+
+  // Validate both ends: a collection or category named in the body must be
+  // one of this partner's, or a partner could file their product into JYT's
+  // or another partner's collection. `type_id` is global by design.
+  const { collectionIds, categoryIds } = productBodyEntityIds(
+    req.body as Record<string, any>
+  )
+  if (collectionIds.length) {
+    await validatePartnerOwnsEntities(
+      req.auth_context,
+      "product_collections",
+      collectionIds,
+      req.scope
+    )
+  }
+  if (categoryIds.length) {
+    await validatePartnerOwnsEntities(
+      req.auth_context,
+      "product_categories",
+      categoryIds,
+      req.scope
+    )
+  }
 
   // Everything past auth — sales-channel injection, the #859 artisan proposal
   // gate, inventory-level seeding and the FX fanout — lives in

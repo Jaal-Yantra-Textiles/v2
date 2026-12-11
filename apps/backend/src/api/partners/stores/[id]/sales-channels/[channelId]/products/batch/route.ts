@@ -2,16 +2,18 @@ import {
   AuthenticatedMedusaRequest,
   MedusaResponse,
 } from "@medusajs/framework/http"
-import { MedusaError, Modules } from "@medusajs/framework/utils"
-import { validatePartnerStoreAccess } from "../../../../../../helpers"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import { LinkDefinition } from "@medusajs/framework/types"
+import { validatePartnerStoreAccess } from "../../../../../../helpers"
+import partnerProductLink from "../../../../../../../../links/partner-product"
+import { unownedSalesChannelBatchIds } from "./ownership"
 
 export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
   const { id: storeId, channelId } = req.params
-  const { store } = await validatePartnerStoreAccess(
+  const { partner, store } = await validatePartnerStoreAccess(
     req.auth_context,
     storeId,
     req.scope
@@ -27,6 +29,46 @@ export const POST = async (
   const { add, remove } = req.body as {
     add?: string[]
     remove?: string[]
+  }
+
+  // Validate both ends: owning the channel in the URL says nothing about
+  // owning the product ids in the body. One NOT_FOUND for the whole request,
+  // naming nothing, so a probe cannot tell "not yours" from "no such id".
+  const addIds = Array.isArray(add) ? add : []
+  const removeIds = Array.isArray(remove) ? remove : []
+  const allIds = [...new Set([...addIds, ...removeIds].filter(Boolean))]
+  if (allIds.length) {
+    const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: products } = await query.graph({
+      entity: "products",
+      fields: ["id", "sales_channels.id"],
+      filters: { id: allIds },
+    })
+    const productChannels: Record<string, string[]> = {}
+    for (const p of (products || []) as any[]) {
+      productChannels[p.id] = ((p.sales_channels || []) as any[]).map((c) => c?.id)
+    }
+    let linkedProductIds: string[] = []
+    if (addIds.length) {
+      const { data: links } = await query.graph({
+        entity: partnerProductLink.entryPoint,
+        fields: ["partner_id", "product_id"],
+        filters: { partner_id: partner.id, product_id: addIds } as any,
+      })
+      linkedProductIds = ((links || []) as any[])
+        .filter((l) => l?.partner_id === partner.id)
+        .map((l) => l.product_id)
+    }
+    const unowned = unownedSalesChannelBatchIds({
+      add: addIds,
+      remove: removeIds,
+      productChannels,
+      linkedProductIds,
+      channelId,
+    })
+    if (unowned.length) {
+      throw new MedusaError(MedusaError.Types.NOT_FOUND, "Product not found")
+    }
   }
 
   const remoteLink = req.scope.resolve("remoteLink")

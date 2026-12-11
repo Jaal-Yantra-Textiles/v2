@@ -2,6 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { createProductTypesWorkflow } from "@medusajs/medusa/core-flows"
 import { getPartnerFromAuthContext, getPartnerStore } from "../helpers"
+import { buildPartnerProductTypeInput } from "./ownership"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -64,9 +65,15 @@ export const POST = async (
     )
   }
 
+  const input = buildPartnerProductTypeInput(req.body as Record<string, any>, partner.id)
+  if (!input.value) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "value is required")
+  }
+
+  // Stamp the creator so only this partner may later change / delete it.
   const { result } = await createProductTypesWorkflow(req.scope).run({
     input: {
-      product_types: [req.body as any],
+      product_types: [input as any],
     },
   })
 

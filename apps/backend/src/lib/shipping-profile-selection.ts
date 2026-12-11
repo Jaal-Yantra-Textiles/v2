@@ -174,3 +174,29 @@ export function productsMissingShippingProfile(
       return { product_id: p.id, side }
     })
 }
+
+/** The key a partner-created profile carries in `metadata`. */
+export const PROFILE_OWNER_KEY = "partner_id"
+
+/**
+ * PURE: may this partner SEE the profile? The shared partner profile, the
+ * drop-ship profile JYT made for them (`metadata.supplier_partner_id`), and
+ * profiles they created themselves (`metadata.partner_id`). Never the house
+ * profile, nor another partner's drop-ship or own profile: their names carry
+ * the other partner's business name.
+ */
+export function partnerCanSeeProfile(profile: any, partnerId: string): boolean {
+  if (!profile || !partnerId) return false
+  if (profile.name === PARTNER_SHIPPING_PROFILE_NAME && profile.type === PARTNER_SHIPPING_PROFILE_TYPE) return true
+  const meta = (profile.metadata || {}) as Record<string, unknown>
+  return meta.supplier_partner_id === partnerId || meta[PROFILE_OWNER_KEY] === partnerId
+}
+
+/**
+ * PURE: may this partner CHANGE or DELETE the profile? Only one they created.
+ * The shared partner profile and drop-ship profiles carry every partner's
+ * (or JYT's) shipping options: editing one would break others' checkout.
+ */
+export function partnerOwnsProfile(profile: any, partnerId: string): boolean {
+  return !!profile && !!partnerId && (profile.metadata || {})[PROFILE_OWNER_KEY] === partnerId
+}

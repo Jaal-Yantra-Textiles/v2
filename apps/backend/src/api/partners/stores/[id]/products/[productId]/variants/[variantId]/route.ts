@@ -5,7 +5,11 @@ import {
   updateProductVariantsWorkflow,
 } from "@medusajs/medusa/core-flows"
 import { remapVariantResponse } from "@medusajs/medusa/api/admin/products/helpers"
-import { scopeAndAggregateVariantInventory, validatePartnerStoreAccess } from "../../../../../../helpers"
+import {
+  assertStoreOwnsProduct,
+  scopeAndAggregateVariantInventory,
+  validatePartnerStoreAccess,
+} from "../../../../../../helpers"
 import { requestVariantPriceFanout } from "../../../../../../../../workflows/fx/fanout-variant-prices"
 
 export const GET = async (
@@ -17,6 +21,9 @@ export const GET = async (
     req.params.id,
     req.scope
   )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope, {
+    variantId: req.params.variantId,
+  })
 
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
 
@@ -74,6 +81,9 @@ export const POST = async (
     req.params.id,
     req.scope
   )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope, {
+    variantId: req.params.variantId,
+  })
 
   const body = req.body as Record<string, any>
 
@@ -116,11 +126,14 @@ export const DELETE = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  await validatePartnerStoreAccess(
+  const { store } = await validatePartnerStoreAccess(
     req.auth_context,
     req.params.id,
     req.scope
   )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope, {
+    variantId: req.params.variantId,
+  })
 
   await deleteProductVariantsWorkflow(req.scope).run({ input: { ids: [req.params.variantId] } })
 
