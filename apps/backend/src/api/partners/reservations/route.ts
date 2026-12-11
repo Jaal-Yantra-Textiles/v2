@@ -1,5 +1,5 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys, Modules, MedusaError } from "@medusajs/framework/utils"
+import { Modules, MedusaError } from "@medusajs/framework/utils"
 
 import { applyReservationListFilters } from "./list-filters"
 import { assertPartnerCanReserveAt, partnerReservableLocationIds } from "./reservation-scope"
@@ -22,29 +22,11 @@ export const GET = async (
     )
   }
 
-  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY) as any
-
-  // Find the partner's stock locations via their store's sales channel
-  const { data: partners } = await query.graph({
-    entity: "partners",
-    fields: ["stores.default_sales_channel_id"],
-    filters: { id: partnerId },
-  })
-
-  const salesChannelId = partners?.[0]?.stores?.[0]?.default_sales_channel_id
-  if (!salesChannelId) {
-    return res.json({ reservations: [], count: 0, limit: 20, offset: 0 })
-  }
-
-  const { data: channels } = await query.graph({
-    entity: "sales_channels",
-    fields: ["stock_locations.id"],
-    filters: { id: salesChannelId },
-  })
-
-  const partnerLocationIds = (channels?.[0]?.stock_locations || [])
-    .map((l: any) => l?.id)
-    .filter(Boolean)
+  // Same location set create/update use: the store's locations + the
+  // partner's home warehouse. None → nothing to list (fail closed).
+  const partnerLocationIds = [
+    ...(await partnerReservableLocationIds(req.auth_context, req.scope)),
+  ]
 
   if (!partnerLocationIds.length) {
     return res.json({ reservations: [], count: 0, limit: 20, offset: 0 })

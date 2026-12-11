@@ -1,50 +1,33 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys, Modules, MedusaError } from "@medusajs/framework/utils"
+import { Modules, MedusaError } from "@medusajs/framework/utils"
 import {
   assertPartnerCanReserveAt,
   mergedReservationLocation,
   partnerReservableLocationIds,
+  reservationLocationAllowed,
 } from "../reservation-scope"
 
 /**
- * Verify reservation belongs to a partner's stock locations.
+ * Verify the reservation sits at one of the partner's locations — the same
+ * set create/update use (store locations + home warehouse). NOT_FOUND
+ * otherwise, and fails closed when the partner has no locations.
  */
 async function verifyReservationOwnership(
-  partnerId: string,
+  authContext: AuthenticatedMedusaRequest["auth_context"],
   reservationId: string,
   scope: any
 ): Promise<any> {
-  const query = scope.resolve(ContainerRegistrationKeys.QUERY) as any
+  const allowed = await partnerReservableLocationIds(authContext, scope)
+  if (!allowed.size) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Reservation not found")
+  }
+
   const inventoryService = scope.resolve(Modules.INVENTORY) as any
-
-  const reservation = await inventoryService.retrieveReservationItem(reservationId)
-  if (!reservation) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Reservation not found")
-  }
-
-  // Check location belongs to partner
-  const { data: partners } = await query.graph({
-    entity: "partners",
-    fields: ["stores.default_sales_channel_id"],
-    filters: { id: partnerId },
-  })
-
-  const salesChannelId = partners?.[0]?.stores?.[0]?.default_sales_channel_id
-  if (!salesChannelId) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Reservation not found")
-  }
-
-  const { data: channels } = await query.graph({
-    entity: "sales_channels",
-    fields: ["stock_locations.id"],
-    filters: { id: salesChannelId },
-  })
-
-  const partnerLocationIds = (channels?.[0]?.stock_locations || [])
-    .map((l: any) => l?.id)
-    .filter(Boolean)
-
-  if (!partnerLocationIds.includes(reservation.location_id)) {
+  const [reservation] = await inventoryService.listReservationItems(
+    { id: reservationId },
+    { take: 1 }
+  )
+  if (!reservation || !reservationLocationAllowed(reservation.location_id, allowed)) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Reservation not found")
   }
 
@@ -63,7 +46,7 @@ export const GET = async (
     throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Partner authentication required")
   }
 
-  const reservation = await verifyReservationOwnership(partnerId, req.params.id, req.scope)
+  const reservation = await verifyReservationOwnership(req.auth_context, req.params.id, req.scope)
   res.json({ reservation })
 }
 
@@ -80,7 +63,7 @@ export const POST = async (
     throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Partner authentication required")
   }
 
-  const existing = await verifyReservationOwnership(partnerId, req.params.id, req.scope)
+  const existing = await verifyReservationOwnership(req.auth_context, req.params.id, req.scope)
 
   const raw = (req.body || {}) as {
     quantity?: number
@@ -127,7 +110,7 @@ export const DELETE = async (
     throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Partner authentication required")
   }
 
-  await verifyReservationOwnership(partnerId, req.params.id, req.scope)
+  await verifyReservationOwnership(req.auth_context, req.params.id, req.scope)
 
   const inventoryService = req.scope.resolve(Modules.INVENTORY) as any
   await inventoryService.deleteReservationItems(req.params.id)

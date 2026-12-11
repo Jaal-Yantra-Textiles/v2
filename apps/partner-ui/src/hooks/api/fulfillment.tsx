@@ -11,22 +11,8 @@ import { FetchError } from "@medusajs/js-sdk"
 const FULFILLMENTS_QUERY_KEY = "fulfillments" as const
 export const fulfillmentsQueryKeys = queryKeysFactory(FULFILLMENTS_QUERY_KEY)
 
-export const useCreateFulfillment = (
-  options?: UseMutationOptions<any, FetchError, any>
-) => {
-  return useMutation({
-    mutationFn: (payload: any) =>
-      sdk.client.fetch(`/partners/fulfillments`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
-      queryClient.invalidateQueries({ queryKey: fulfillmentsQueryKeys.lists() })
-      queryClient.invalidateQueries({
-        queryKey: ordersQueryKeys.all,
-      })
-      options?.onSuccess?.(data, variables, context)
-    },
-    ...options,
-  })
-}
+// Standalone `POST /partners/fulfillments` is retired (#2854): fulfillments are
+// created from the order — see hooks/api/orders (`/partners/orders/:id/fulfillments`).
 
 export const useCancelFulfillment = (
   id: string,
@@ -35,12 +21,12 @@ export const useCancelFulfillment = (
   return useMutation({
     mutationFn: () =>
       sdk.client.fetch(`/partners/fulfillments/${id}/cancel`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: fulfillmentsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.all,
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -56,12 +42,12 @@ export const useCreateFulfillmentShipment = (
 ) => {
   return useMutation({
     mutationFn: (payload: HttpTypes.AdminCreateFulfillmentShipment) =>
-      sdk.client.fetch(`/partners/fulfillments/${fulfillmentId}/shipment`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<{ fulfillment: HttpTypes.AdminFulfillment }>(`/partners/fulfillments/${fulfillmentId}/shipment`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.all,
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })

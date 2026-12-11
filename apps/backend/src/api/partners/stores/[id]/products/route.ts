@@ -56,7 +56,8 @@ export const POST = async (
       req.auth_context,
       "product_collections",
       collectionIds,
-      req.scope
+      req.scope,
+      req.params.id
     )
   }
   if (categoryIds.length) {
@@ -64,7 +65,8 @@ export const POST = async (
       req.auth_context,
       "product_categories",
       categoryIds,
-      req.scope
+      req.scope,
+      req.params.id
     )
   }
 

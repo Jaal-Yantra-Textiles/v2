@@ -307,13 +307,29 @@ export type PartnerScopedEntity =
     | "customer_groups"
     | "price_lists"
 
+/**
+ * The store an ownership check runs against. With `storeId` (routes under
+ * `/partners/stores/:id/...`) it is THAT store, after confirming the partner
+ * owns it; without it, the partner's first store (legacy behaviour for routes
+ * that carry no store id).
+ */
+const resolveOwnershipStore = (
+    authContext: { actor_id?: string | null } | undefined,
+    container: MedusaContainer,
+    storeId?: string,
+): Promise<{ partner: any; store: any }> =>
+    storeId
+        ? validatePartnerStoreAccess(authContext, storeId, container)
+        : getPartnerStore(authContext, container)
+
 export const validatePartnerEntityOwnership = async (
     authContext: { actor_id?: string | null } | undefined,
     entityType: PartnerScopedEntity,
     entityId: string,
     container: MedusaContainer,
+    storeId?: string,
 ): Promise<{ partner: any; store: any }> => {
-    const { partner, store } = await getPartnerStore(authContext, container)
+    const { partner, store } = await resolveOwnershipStore(authContext, container, storeId)
 
     const query = container.resolve(ContainerRegistrationKeys.QUERY)
     const { data } = await query.graph({
@@ -374,8 +390,9 @@ export const validatePartnerOwnsEntities = async (
     entityType: PartnerScopedEntity,
     entityIds: string[],
     container: MedusaContainer,
+    storeId?: string,
 ): Promise<{ partner: any; store: any }> => {
-    const { partner, store } = await getPartnerStore(authContext, container)
+    const { partner, store } = await resolveOwnershipStore(authContext, container, storeId)
 
     const ids = (entityIds || []).filter(Boolean)
     if (!ids.length) {

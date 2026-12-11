@@ -7,7 +7,7 @@ export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  const { store } = await validatePartnerEntityOwnership(
+  const { partner, store } = await validatePartnerEntityOwnership(
     req.auth_context,
     "product_categories",
     req.params.id,
@@ -20,7 +20,8 @@ export const POST = async (
   await assertStoreOwnsProductIds(
     store,
     [...(Array.isArray(add) ? add : []), ...(Array.isArray(remove) ? remove : [])],
-    req.scope
+    req.scope,
+    partner.id
   )
 
   await batchLinkProductsToCategoryWorkflow(req.scope).run({

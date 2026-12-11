@@ -1,5 +1,6 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { requestOrderEditRequestWorkflow } from "@medusajs/medusa/core-flows"
+import { assertNotWorkOrder } from "../../../helpers"
 import { resolvePartnerOrderEditOrderId } from "../resolve-order-edit-order"
 
 export const POST = async (
@@ -8,6 +9,7 @@ export const POST = async (
 ) => {
   // Fails closed: NOT_FOUND unless :id resolves to an order this partner owns.
   const orderId = await resolvePartnerOrderEditOrderId(req.auth_context, req.params.id, req.scope)
+  await assertNotWorkOrder(orderId, req.scope)
 
   const { result } = await requestOrderEditRequestWorkflow(req.scope).run({
     input: {

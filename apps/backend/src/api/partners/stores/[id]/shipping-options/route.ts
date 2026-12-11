@@ -7,6 +7,10 @@ import {
   validatePartnerStoreAccess,
 } from "../../../helpers"
 import { PartnerCreateShippingOptionReq } from "../validators"
+import {
+  assertPartnerMayUseRequestedType,
+  stampInlineShippingOptionType,
+} from "./type-scope"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -88,7 +92,7 @@ export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  const { store } = await validatePartnerStoreAccess(
+  const { partner, store } = await validatePartnerStoreAccess(
     req.auth_context,
     req.params.id,
     req.scope
@@ -100,6 +104,13 @@ export const POST = async (
     { serviceZoneId: body.service_zone_id },
     req.scope
   )
+  // Shipping option types are platform-wide: an existing type must be shared
+  // or this partner's (checked on the raw body so `type.id` counts too), and
+  // an inline new type is stamped as theirs rather than minted as shared.
+  await assertPartnerMayUseRequestedType(req.scope, req.body as any, partner.id)
+  if (body.type) {
+    body.type = stampInlineShippingOptionType(body.type, partner.id)
+  }
 
   // #1983 — a partner's option always goes on the partner profile, whatever the
   // client sent. The profile table is platform-wide, so a client-chosen id
