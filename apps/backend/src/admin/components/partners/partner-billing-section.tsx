@@ -54,7 +54,9 @@ const BillRow = ({ partnerId, bill }: { partnerId: string; bill: PartnerBill }) 
   const markPaid = useMarkPartnerBillPaid(partnerId)
   const [reference, setReference] = useState("")
   const [showPay, setShowPay] = useState(false)
-  const total = Number(bill.plan_amount) + Number(bill.fees_amount) - Number(bill.discount_amount)
+  // Parcels JYT shipped are their own lines (included ones at ₹0).
+  const shipping = (bill.lines || []).filter((l) => l.type === "shipping").reduce((s, l) => s + Number(l.amount || 0), 0)
+  const total = Number(bill.plan_amount) + Number(bill.fees_amount) + shipping - Number(bill.discount_amount)
 
   const onSend = async () => {
     try {

@@ -15,6 +15,10 @@
  *     payment gateway + commission, default 2% + 15%; founder 2026-12-07,
  *     "deduct from payout"). The buyer's shipping charge pays the courier and
  *     tax is JYT's to remit, so neither is the seller's.
+ *   - Less the shipping shortfall (founder 2026-12-11): when JYT booked the
+ *     courier and its cost is more than the buyer paid for shipping, the
+ *     difference comes off the payout. Only parcels labelled from
+ *     SHIPPING_BILLED_FROM (the notice date) count.
  *   - A refund AFTER the seller was paid is recovered from their next payout
  *     (founder 2026-12-07): `recoverOverpaidStoreSale` opens a partner credit
  *     for the overpaid amount, which staff apply to the next payout.
@@ -44,6 +48,8 @@ import {
   type SupplierPaySnapshot,
 } from "./dropship-supplier-pay"
 import { applyRate, fetchExchangeRate } from "./fx/exchange-rate"
+import { SHIPPING_BILLED_FROM } from "./partner-bill"
+import { readShippingCharges } from "../modules/partner_billing/shipping-ledger"
 
 /** Days after full delivery before a sale is paid out (the return window). */
 export const SELLER_SETTLEMENT_HOLD_DAYS = 7
@@ -92,6 +98,8 @@ export type StoreSaleSettlement = {
   refunded: number
   /** The store fee JYT accrued on the order (gateway + commission), INR. */
   fee: number
+  /** Courier cost JYT paid beyond the buyer's shipping charge, INR. */
+  shipping: number
   /** What the seller is owed for the order in total. */
   amount: number
   /** Already on live (not rejected) payouts. */
@@ -145,6 +153,8 @@ export function settleStoreSale(
     collectedBy?: "jyt" | "seller"
     /** The store fee on the order, INR. */
     fee?: number
+    /** The shipping shortfall on the order, INR (`shippingShortfall`). */
+    shipping?: number
   }
 ): Omit<StoreSaleSettlement, "claimed" | "payable" | "store_name"> {
   const now = ctx.now ?? new Date()
@@ -167,7 +177,8 @@ export function settleStoreSale(
   const makerPay = round2(lines.reduce((s, l) => s + l.maker_pay, 0))
   const refunded = applyRate(refundedAmount(order), ctx.fxRate)
   const fee = round2(num(ctx.fee))
-  const amount = round2(Math.max(0, goods - makerPay - refunded - fee))
+  const shipping = round2(Math.max(0, num(ctx.shipping)))
+  const amount = round2(Math.max(0, goods - makerPay - refunded - fee - shipping))
 
   const deliveredAt = fullyDeliveredAt(order)
   const releasableAt = deliveredAt
@@ -193,9 +204,29 @@ export function settleStoreSale(
     maker_pay: makerPay,
     refunded,
     fee,
+    shipping,
     amount,
     lines,
   }
+}
+
+/**
+ * PURE — what JYT paid the courier on this order beyond the buyer's shipping
+ * charge, in the ORDER currency. Counts only charges in the order currency
+ * (the ledger stores converted ones that way) labelled on or after
+ * SHIPPING_BILLED_FROM. A seller on their own courier has no charge lines,
+ * so owes nothing here.
+ */
+export function shippingShortfall(order: any, feeRows: any[]): number {
+  const from = new Date(SHIPPING_BILLED_FROM).getTime()
+  const cur = String(order?.currency_code || "inr").toUpperCase()
+  const courier = (feeRows || [])
+    .flatMap((f) => readShippingCharges({ ...f, currency_code: f?.currency_code || cur }))
+    .filter((c) => c.currency_code === cur && c.recorded_at && new Date(c.recorded_at).getTime() >= from)
+    .reduce((t, c) => t + num(c.amount), 0)
+  if (!(courier > 0)) return 0
+  const buyerPaid = (order?.shipping_methods || []).reduce((t: number, m: any) => t + num(m?.amount), 0)
+  return round2(Math.max(0, courier - buyerPaid))
 }
 
 /**
@@ -251,6 +282,7 @@ const ORDER_FIELDS = [
   "items.adjustments.amount",
   "items.tax_lines.rate",
   "items.detail.delivered_quantity",
+  "shipping_methods.amount",
   "fulfillments.id",
   "fulfillments.delivered_at",
   "fulfillments.canceled_at",
@@ -456,7 +488,8 @@ export async function listStoreSaleSettlements(
     const fxRate = await rateFor(String(order.currency_code || "inr"))
     const makerPay = await makerPayByLine(order, productMeta, fxRate)
     const fee = applyRate(storeFeeFor(order, fees.get(order.id) ?? [], makerPay, fxRate), fxRate)
-    const base = settleStoreSale(order, { fxRate, makerPay, fee, now: opts.now })
+    const shipping = applyRate(shippingShortfall(order, fees.get(order.id) ?? []), fxRate)
+    const base = settleStoreSale(order, { fxRate, makerPay, fee, shipping, now: opts.now })
     const claimed = claims.get(order.id) ?? 0
     // #2815 — settled by an older payout of another kind: nothing more is owed.
     const settledElsewhere = paidElsewhere.has(order.id)

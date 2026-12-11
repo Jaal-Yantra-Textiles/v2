@@ -47,7 +47,9 @@ export const offerText = (o: PartnerBillingOffer) => {
 }
 
 const BillCard = ({ bill }: { bill: PartnerBill }) => {
-  const total = bill.plan_amount + bill.fees_amount - bill.discount_amount
+  // Parcels JYT shipped are their own lines (included ones at ₹0).
+  const shipping = (bill.lines || []).filter((l) => l.type === "shipping").reduce((s, l) => s + Number(l.amount || 0), 0)
+  const total = bill.plan_amount + bill.fees_amount + shipping - bill.discount_amount
   const due = dueDate(bill.sent_at)
   return (
     <div className="flex flex-col gap-y-2 px-6 py-4">

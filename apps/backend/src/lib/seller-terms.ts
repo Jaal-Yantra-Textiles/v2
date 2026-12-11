@@ -7,7 +7,7 @@
 export const TERMS_ACCEPTANCE_KEY = "terms_acceptance"
 export const SELLER_TERMS_URL = "https://www.jaalyantra.com/seller-terms"
 /** Bump with every change to the published terms. */
-export const SELLER_TERMS_VERSION = "2026-12-07"
+export const SELLER_TERMS_VERSION = "2026-12-11"
 
 export type TermsAcceptance = {
   version: string

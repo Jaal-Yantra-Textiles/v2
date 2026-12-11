@@ -2,7 +2,7 @@ import { Text } from "@medusajs/ui"
 
 /** The published terms (jaalyantra.com/seller-terms) and the version this summary describes. */
 export const SELLER_TERMS_URL = "https://www.jaalyantra.com/seller-terms"
-export const SELLER_TERMS_VERSION = "2026-12-07"
+export const SELLER_TERMS_VERSION = "2026-12-11"
 
 /**
  * The seller and maker terms in plain words, shown above the "I accept" tick
@@ -28,7 +28,7 @@ const POINTS: Array<{ title: string; body: string }> = [
   {
     title: "What we charge",
     body:
-      "Sales we collect: 2% for payments and 15% commission, taken from your payout; when a maker ships for you, the 15% is only on your share. Your own payment account: ₹1,000 a month (or your dedicated instance's fee), plus 15% on buyers we bring and on work by makers we onboarded.",
+      "Sales we collect: 2% for payments and 15% commission, taken from your payout; when a maker ships for you, the 15% is only on your share. Your own payment account: ₹1,000 a month (or your dedicated instance's fee), plus 15% on buyers we bring and on work by makers we onboarded. Shipping through JYT: the courier cost per parcel; the ₹1,000 plan includes 5 parcels a month up to 1 kg each (from 1 January 2027).",
   },
   {
     title: "When you get paid",

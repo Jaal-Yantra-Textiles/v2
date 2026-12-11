@@ -63,6 +63,7 @@ export const generatePartnerBillsJob: MaintenanceJob = {
         ? {
             plan: row.bill.plan_amount,
             fees: row.bill.fees_amount,
+            shipping: row.bill.shipping_amount,
             discount: row.bill.discount_amount,
             from_payouts: row.bill.deducted_amount,
             due_by_link: row.bill.amount_due,

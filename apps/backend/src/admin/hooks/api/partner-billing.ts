@@ -9,7 +9,7 @@ import { partnersQueryKeys as adminPartnersQueryKeys } from "./partners-admin"
 export const PARTNER_BILLING_QUERY_KEY = "partner-billing" as const
 
 export type PartnerBillLine = {
-  type: "plan" | "fee" | "discount"
+  type: "plan" | "fee" | "discount" | "shipping"
   label: string
   amount: number
 }

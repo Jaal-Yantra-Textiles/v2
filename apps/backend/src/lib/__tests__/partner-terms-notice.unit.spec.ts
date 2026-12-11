@@ -47,4 +47,16 @@ describe("terms email (#2732)", () => {
     expect(both).toContain("pay within 15 days")
     expect(render(false)).not.toContain("pay within 15 days")
   })
+
+  it("says what changed only to a partner who accepted an older seller terms version", () => {
+    const render = (metadata: any) =>
+      Handlebars.compile(TERMS_NOTICE_TEMPLATE.html_content)(
+        termsNoticeData(owedTerms(metadata, false), { name: "Ravi Looms" }, "https://partner.jaalyantra.com")
+      )
+    const updated = render({ terms_acceptance: accepted("2026-12-07") })
+    expect(updated).toContain("Seller and maker terms</a> (updated)")
+    expect(updated).toContain("What changed in the seller terms")
+    expect(updated).toContain("5 parcels a month through JYT are included, each up to 1 kg")
+    expect(render({})).not.toContain("What changed")
+  })
 })

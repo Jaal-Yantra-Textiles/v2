@@ -6,6 +6,7 @@ import { FX_RATES_MODULE } from "../modules/fx_rates"
 import { INTERNAL_PAYMENTS_MODULE } from "../modules/internal_payments"
 import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
 import { PARTNER_PLAN_MODULE } from "../modules/partner-plan"
+import { readShippingCharges } from "../modules/partner_billing/shipping-ledger"
 import { paymentCollectedBy } from "./dropship-supplier-pay"
 import { onPartnerBillPaid } from "./partner-bill-payment"
 import {
@@ -15,6 +16,7 @@ import {
   type BillFeeRow,
   type BillOffer,
   type BillPlanRenewal,
+  type BillShipment,
   type ComputedBill,
 } from "./partner-bill"
 
@@ -124,7 +126,25 @@ export async function runPartnerBills(
         { partner_id: partnerId, status: "accrued" },
         { take: null }
       )
-      const orderIds = [...new Set(feeRows.map((f) => String(f.order_id)))]
+      // ── parcels: every JYT-booked label on this partner's orders, minus
+      //    those an earlier bill already covered ──
+      const allFeeRows: any[] = await billing.listPartnerFees({ partner_id: partnerId }, { take: null })
+      const priorBills: any[] = await billing.listPartnerBills({ partner_id: partnerId }, { take: null })
+      const alreadyBilled = new Set<string>()
+      for (const b of priorBills) {
+        for (const l of Array.isArray(b?.lines) ? b.lines : []) {
+          if (l?.type === "shipping" && l.fulfillment_id) alreadyBilled.add(String(l.fulfillment_id))
+        }
+      }
+      const parcels = allFeeRows.flatMap((f) =>
+        readShippingCharges(f)
+          .filter((c) => c.fulfillment_id && !alreadyBilled.has(String(c.fulfillment_id)))
+          .map((c) => ({ fee: f, charge: c }))
+      )
+
+      const orderIds = [
+        ...new Set([...feeRows, ...parcels.map((p) => p.fee)].map((f) => String(f.order_id))),
+      ]
       const orders: any[] = orderIds.length
         ? (
             await query.graph({
@@ -152,7 +172,27 @@ export async function runPartnerBills(
           collected_by: o ? paymentCollectedBy(o) : "jyt",
         }
       })
-      for (const c of new Set([...fees.map((f) => f.currency_code), ...renewals.map((r) => r.currency_code)])) {
+      const shipments: BillShipment[] = parcels.map(({ fee, charge }) => {
+        const o = byOrder.get(String(fee.order_id))
+        return {
+          fulfillment_id: String(charge.fulfillment_id),
+          order_id: String(fee.order_id),
+          display_id: o?.display_id ?? null,
+          amount: charge.amount,
+          currency_code: String(charge.currency_code || fee.currency_code || "inr"),
+          carrier: charge.carrier,
+          awb: charge.awb,
+          recorded_at: charge.recorded_at,
+          weight_kg: charge.weight_kg ?? null,
+          // Unreadable order → JYT-collected → never billed (as for fees).
+          collected_by: o ? paymentCollectedBy(o) : "jyt",
+        }
+      })
+      for (const c of new Set([
+        ...fees.map((f) => f.currency_code),
+        ...renewals.map((r) => r.currency_code),
+        ...shipments.map((p) => p.currency_code),
+      ])) {
         await rateFor(c)
       }
 
@@ -187,6 +227,7 @@ export async function runPartnerBills(
         period,
         renewals,
         fees,
+        shipments,
         offers,
         owed_now: owedNow,
         open_credits: openCredits,
@@ -235,7 +276,12 @@ async function saveBill(
     lines: bill.lines,
     subscription_id: input.subscriptionId,
     paid_at: bill.amount_due > 0 ? null : new Date(),
-    metadata: { offer_uses: bill.offer_uses, skipped: bill.skipped },
+    metadata: {
+      offer_uses: bill.offer_uses,
+      skipped: bill.skipped,
+      shipping_amount: bill.shipping_amount,
+      shipment_fulfillment_ids: bill.shipment_fulfillment_ids,
+    },
   })
   const billId = String(created.id)
 
