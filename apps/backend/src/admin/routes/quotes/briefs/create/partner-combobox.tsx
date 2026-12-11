@@ -1,3 +1,5 @@
+import { XMarkMini } from "@medusajs/icons"
+import { Badge } from "@medusajs/ui"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useMemo, useState } from "react"
 
@@ -26,12 +28,19 @@ export const PartnerCombobox = ({
   onChange,
   placeholder = "Search partners",
   exclude = [],
+  showPicked = false,
 }: {
   value: PartnerPick[]
   onChange: (next: PartnerPick[]) => void
   placeholder?: string
   /** Partner ids never offered (e.g. an enquiry's producer, #2856). */
   exclude?: string[]
+  /**
+   * List the picked partners by name under the box (#2858): with two or more
+   * picked, the Combobox itself only says "2 Selected". Off where the page
+   * already lists the picks (the brief's workshop rows).
+   */
+  showPicked?: boolean
 }) => {
   const [search, setSearch] = useState("")
   const { data } = usePartnerSearch(search)
@@ -44,7 +53,7 @@ export const PartnerCombobox = ({
   }, [data, value, exclude.join(",")])
 
   const names = new Map(options.map((o) => [o.value, o.label]))
-  return (
+  const box = (
     <Combobox
       value={value.map((p) => p.id)}
       onChange={(ids) => onChange(((ids as string[]) ?? []).map((id) => ({ id, name: names.get(id) ?? id })))}
@@ -53,6 +62,29 @@ export const PartnerCombobox = ({
       options={options}
       placeholder={placeholder}
     />
+  )
+  if (!showPicked) return box
+  return (
+    <div className="flex flex-col gap-y-2">
+      {box}
+      {value.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {value.map((p) => (
+            <Badge key={p.id} size="2xsmall" className="flex items-center gap-x-1">
+              {p.name}
+              <button
+                type="button"
+                aria-label={`Remove ${p.name}`}
+                className="text-ui-fg-muted hover:text-ui-fg-subtle"
+                onClick={() => onChange(value.filter((v) => v.id !== p.id))}
+              >
+                <XMarkMini />
+              </button>
+            </Badge>
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
 

@@ -164,6 +164,7 @@ export const CreateEnquiryForm = () => {
                           onChange={field.onChange}
                           exclude={producer ? [producer.id] : []}
                           placeholder="Search suppliers"
+                          showPicked
                         />
                       </Form.Control>
                       <Form.ErrorMessage />

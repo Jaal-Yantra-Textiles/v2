@@ -25,6 +25,7 @@ import {
   useGenerateShiprocketLabel,
   useShiprocketRates,
 } from "../../../hooks/api/design-orders"
+import { ExternalAwbSection } from "./external-awb-section"
 
 /**
  * #649 P3 — drive Shiprocket / Delhivery from a RETAIL order in admin.
@@ -747,6 +748,8 @@ export const CarrierShipmentForm = ({ orderId }: { orderId: string }) => {
             tracking flows in as if we had booked it.
           </Text>
         </div>
+
+        <ExternalAwbSection orderId={order.id} onDone={() => refetch()} />
       </div>
     </div>
   )
