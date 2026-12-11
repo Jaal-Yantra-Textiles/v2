@@ -3322,6 +3322,7 @@
       "accepted_cart_id",
       "adjusted_at",
       "balance_trigger",
+      "buyer_partner_id",
       "buyer_tax_id",
       "buyer_tax_id_type",
       "created_at",
@@ -3337,6 +3338,7 @@
       "duties_prepaid",
       "email_sent_at",
       "email_sent_to",
+      "enquiry_id",
       "events",
       "expires_at",
       "id",
@@ -3499,6 +3501,38 @@
       "kind",
       "media_urls",
       "message",
+      "updated_at"
+    ]
+  },
+  "PartnerQuoteEnquiry (modules/partner-quote/models/partner-quote-enquiry.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-enquiry.ts",
+    "fields": [
+      "buyer_partner_id",
+      "created_at",
+      "created_by_id",
+      "created_by_type",
+      "deleted_at",
+      "destination_country_code",
+      "details",
+      "id",
+      "metadata",
+      "quantity",
+      "status",
+      "suppliers",
+      "title",
+      "updated_at"
+    ]
+  },
+  "PartnerQuoteEnquirySupplier (modules/partner-quote/models/partner-quote-enquiry-supplier.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-enquiry-supplier.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "enquiry",
+      "id",
+      "quote_id",
+      "status",
+      "supplier_partner_id",
       "updated_at"
     ]
   },

@@ -129,6 +129,13 @@ export type MintQuoteInput = {
   /** What makes the balance due. Null/omitted means `dispatch`. */
   balance_trigger?: "dispatch" | "sample_approved" | "manual" | null
   created_by?: string | null
+  /**
+   * #2856 — the producer enquiry this quote answers, and the producer partner
+   * it is for. Both absent on every ordinary quote, which then persists
+   * exactly as before (null, null).
+   */
+  enquiry_id?: string | null
+  buyer_partner_id?: string | null
   /** Injected so the whole mint is deterministic under test. */
   now?: Date
 }
@@ -996,6 +1003,8 @@ const persistQuoteStep = createStep(
       status: "active",
       expires_at: new Date(input.expires_at),
       created_by: input.mint.created_by ?? null,
+      enquiry_id: input.mint.enquiry_id ?? null,
+      buyer_partner_id: input.mint.buyer_partner_id ?? null,
       // #1440: columns, not metadata. `customer_group_id` is the key the
       // supersede step queries on, and a json key cannot be filtered.
       customer_id: input.buyer.customer_id,

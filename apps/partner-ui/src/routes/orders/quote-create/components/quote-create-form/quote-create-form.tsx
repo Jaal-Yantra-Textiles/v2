@@ -1,5 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Button, ProgressStatus, ProgressTabs, toast } from "@medusajs/ui"
+import {
+  Button,
+  ProgressStatus,
+  ProgressTabs,
+  Text,
+  toast,
+} from "@medusajs/ui"
 import { useState } from "react"
 import { FieldPath, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -12,6 +18,7 @@ import { z } from "@medusajs/framework/zod"
 import { RouteFocusModal } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
+import type { PartnerEnquiry } from "../../../../../hooks/api/partner-enquiries"
 import {
   MintPartnerQuoteResponse,
   QuoteReadiness,
@@ -53,12 +60,18 @@ type QuoteCreateFormProps = {
   defaultCurrency?: string
   /** ISO-2 of the store's dispatch country, or null when unknown (#1447). */
   originCountryCode?: string | null
+  /**
+   * #2856 — the producer enquiry this quote answers, when opened from one.
+   * Prefills the buyer and destination, and is sent as `enquiry_id`.
+   */
+  enquiry?: PartnerEnquiry | null
 }
 
 export const QuoteCreateForm = ({
   currencies,
   defaultCurrency,
   originCountryCode,
+  enquiry,
 }: QuoteCreateFormProps) => {
   const [tab, setTab] = useState<Tab>(Tab.BUYER)
   const [tabState, setTabState] = useState<TabState>(initialTabState)
@@ -78,12 +91,16 @@ export const QuoteCreateForm = ({
   const form = useForm<QuoteCreateSchemaType>({
     defaultValues: {
       buyer_email: "",
+      // #2856 — blank email on an enquiry quote = the producer's own email,
+      // which the backend fills from the partner record.
+      enquiry_id: enquiry?.id,
       recipient_name: "",
-      recipient_company: "",
+      recipient_company: enquiry?.buyer_partner?.name ?? "",
       buyer_tax_id: "",
       buyer_tax_id_type: "",
       partner_note: "",
-      destination_country_code: "in",
+      destination_country_code:
+        enquiry?.destination_country_code?.toLowerCase() || "in",
       destination_postal_code: "",
       destination_city: "",
       currency_code: defaultCurrency ?? currencies[0] ?? "inr",
@@ -187,6 +204,13 @@ export const QuoteCreateForm = ({
         destination_postal_code: data.destination_postal_code || null,
         destination_city: data.destination_city || null,
         currency_code: data.currency_code,
+        /**
+         * 🔴 Was left out, so a freight typed by hand never reached the
+         * preflight: an unrateable lane stayed "freight needs a manual rate"
+         * however many times the partner typed one, and the quote could not
+         * be minted from the form (#2856). The mint sends it; so must this.
+         */
+        freight_override_amount: data.freight_override_amount ?? null,
       })
       assessed = result.readiness
       setReadiness(result.readiness)
@@ -211,7 +235,12 @@ export const QuoteCreateForm = ({
 
     await mutateAsync(
       {
-        buyer_email: data.buyer_email,
+        // Omitted when blank: only allowed on an enquiry quote, where the
+        // backend defaults it to the producer's email (#2856).
+        ...(data.buyer_email?.trim()
+          ? { buyer_email: data.buyer_email.trim() }
+          : {}),
+        ...(data.enquiry_id ? { enquiry_id: data.enquiry_id } : {}),
         recipient_name: data.recipient_name || null,
         recipient_company: data.recipient_company || null,
         // Empty means "none given", never an empty registration.
@@ -253,7 +282,9 @@ export const QuoteCreateForm = ({
       {
         onSuccess: (result) => {
           toast.success(
-            t("quotes.create.successToast", "Quote minted — copy the link.")
+            enquiry
+              ? t("quotes.create.enquirySuccessToast", "Quote sent to the producer.")
+              : t("quotes.create.successToast", "Quote minted — copy the link.")
           )
           setMinted(result)
         },
@@ -262,6 +293,32 @@ export const QuoteCreateForm = ({
         },
       }
     )
+  }, (errors) => {
+    /**
+     * A field that fails validation on a tab the partner is not looking at
+     * used to make "Mint quote" do nothing at all, with no message. Name the
+     * first problem and open the tab that holds it.
+     */
+    const keys = Object.keys(errors) as (keyof typeof errors)[]
+    if (!keys.length) {
+      return
+    }
+    const first = keys[0]
+    const message: string =
+      (errors[first] as { message?: string } | undefined)?.message ||
+      String(
+        t("quotes.create.invalidField", "Check the field: {{field}}", {
+          field: String(first),
+        })
+      )
+    toast.error(message)
+    if ((QuoteBuyerFields as readonly string[]).includes(String(first))) {
+      setTab(Tab.BUYER)
+    } else if ((QuoteProductFields as readonly string[]).includes(String(first))) {
+      setTab(Tab.PRODUCT)
+    } else {
+      setTab(Tab.QUANTITY)
+    }
   })
 
   const partialFormValidation = (
@@ -346,7 +403,19 @@ export const QuoteCreateForm = ({
   }
 
   if (minted) {
-    return <QuoteMintedPanel result={minted} />
+    return (
+      <QuoteMintedPanel
+        result={minted}
+        enquiry={
+          enquiry
+            ? {
+                id: enquiry.id,
+                producerName: enquiry.buyer_partner?.name ?? "The producer",
+              }
+            : null
+        }
+      />
+    )
   }
 
   return (
@@ -389,10 +458,38 @@ export const QuoteCreateForm = ({
               className="size-full overflow-y-auto p-16"
               value={Tab.BUYER}
             >
+              {enquiry ? (
+                <div className="mb-8 rounded-md border border-ui-border-base bg-ui-bg-subtle px-4 py-3">
+                  <Text size="small" weight="plus" className="break-words">
+                    {t("quotes.create.enquiryBanner", "Quote for {{producer}}: {{title}}", {
+                      producer: enquiry.buyer_partner?.name ?? "the producer",
+                      title: enquiry.title,
+                    })}
+                  </Text>
+                  {enquiry.quantity !== null && enquiry.quantity !== undefined ? (
+                    <Text size="xsmall" className="text-ui-fg-subtle">
+                      {t("quotes.create.enquiryQuantity", "They asked for {{quantity}}.", {
+                        quantity: enquiry.quantity,
+                      })}
+                    </Text>
+                  ) : null}
+                  {enquiry.details?.trim() ? (
+                    <Text
+                      size="xsmall"
+                      className="text-ui-fg-subtle whitespace-pre-wrap break-words"
+                    >
+                      {enquiry.details.trim()}
+                    </Text>
+                  ) : null}
+                </div>
+              ) : null}
               <QuoteBuyerForm
                 form={form}
                 currencies={currencies}
                 originCountryCode={originCountryCode}
+                enquiryBuyerName={
+                  enquiry ? enquiry.buyer_partner?.name ?? "the producer" : null
+                }
               />
             </ProgressTabs.Content>
             <ProgressTabs.Content

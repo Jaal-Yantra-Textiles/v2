@@ -406,6 +406,8 @@ import { CreatePartnerWarehouseReq } from "./partners/warehouses/validators";
 import { PartnerCreateProductReq, PartnerArtisanProductDetailReq, PartnerProductSpecReq, PartnerStoreCreateProductReq, PartnerQuickCreateProductReq } from "./partners/products/validators";
 import { PartnerCreatePriceListReq, PartnerUpdatePriceListReq } from "./partners/price-lists/validators";
 import { AdjustQuoteReq, MintDesignVariantReq, PartnerMintQuoteReq, QuoteReadinessReq } from "./partners/quotes/validators";
+import { AdminCreateQuoteEnquiryReq, AdminEnquiryPaymentLinkReq, AdminUpdateQuoteEnquiryReq } from "./admin/quote-enquiries/validators";
+import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partners/enquiries/validators";
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
@@ -7708,6 +7710,25 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteBriefReq))],
     },
+    /**
+     * Producer enquiries (#2856). Admin auth comes from the /admin/* default;
+     * only the bodies need naming.
+     */
+    {
+      matcher: "/admin/quote-enquiries",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminCreateQuoteEnquiryReq))],
+    },
+    {
+      matcher: "/admin/quote-enquiries/:id",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteEnquiryReq))],
+    },
+    {
+      matcher: "/admin/quote-enquiries/:id/payment-link",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminEnquiryPaymentLinkReq))],
+    },
     {
       // Artwork upload: base64 JSON, so the body limit is raised for THIS route
       // only (10 MB file ≈ 13.4 MB base64).
@@ -7788,6 +7809,50 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    // Producer enquiries (#2856). Every route named explicitly — the /partners/*
+    // wildcard authenticates nobody. The nested routes come BEFORE /:id.
+    {
+      matcher: "/partners/enquiries",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/enquiries/:id/decline",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/enquiries/:id/quotes/:quoteId/accept",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerAcceptEnquiryQuoteReq)),
+      ],
+    },
+    {
+      matcher: "/partners/enquiries/:id",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/enquiries/:id",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerUpdateEnquiryReq)),
       ],
     },
     // Partner price list endpoints (#1405). Unlike customer-groups above,

@@ -1,4 +1,5 @@
-import { Button, Checkbox, Heading, Label, Text, toast } from "@medusajs/ui"
+import { Checkbox, Label, Text, toast } from "@medusajs/ui"
+import { TermsGateShell } from "./terms-gate-shell"
 import { useState } from "react"
 
 import {
@@ -34,56 +35,49 @@ export const SupplyTermsGate = () => {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-ui-bg-overlay p-4"
-      role="dialog"
-      aria-modal="true"
-      data-testid="supply-terms-gate"
-    >
-      <div className="bg-ui-bg-base shadow-elevation-modal flex max-h-[90vh] w-full max-w-lg flex-col gap-y-3 overflow-y-auto rounded-xl p-6">
-        <Heading level="h2">{first ? "Our terms for making for JYT" : "Our terms for making for JYT have changed"}</Heading>
-        <Text size="small" className="text-ui-fg-subtle">
-          You make or supply goods for JYT. These terms cover quality checks, when you are paid, and our designs.
-        </Text>
-        {stale ? (
+    <TermsGateShell
+      testId="supply-terms-gate"
+      title={first ? "Our terms for making for JYT" : "Our terms for making for JYT have changed"}
+      intro={"You make or supply goods for JYT. These terms cover quality checks, when you are paid, and our designs."}
+      body={
+        stale ? (
           <Text size="small" className="text-ui-fg-error">
             A newer version of the terms is out. Reload the page to read it.
           </Text>
         ) : (
-          <>
-            <SupplyTermsSummary />
-            <div className="flex items-start gap-x-2 text-left">
-              <Checkbox
-                id="accept_supply_terms"
-                checked={ticked}
-                onCheckedChange={(v) => setTicked(v === true)}
-                data-testid="accept-supply-terms"
-              />
-              <Label htmlFor="accept_supply_terms" size="small" className="text-ui-fg-subtle cursor-pointer">
-                I have read and accept the{" "}
-                <a
-                  href={terms.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-ui-fg-interactive underline"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  terms for making and supplying for JYT
-                </a>
-                .
-              </Label>
-            </div>
-          </>
-        )}
-        <Button
-          onClick={stale ? () => window.location.reload() : onAccept}
-          disabled={!stale && !ticked}
-          isLoading={accept.isPending}
-          data-testid="accept-supply-terms-submit"
-        >
-          {stale ? "Reload" : "Accept and continue"}
-        </Button>
-      </div>
-    </div>
+          <SupplyTermsSummary plain />
+        )
+      }
+      consent={
+        stale ? null : (
+          <div className="flex items-start gap-x-2 text-left">
+            <Checkbox
+              id="accept_supply_terms"
+              checked={ticked}
+              onCheckedChange={(v) => setTicked(v === true)}
+              data-testid="accept-supply-terms"
+            />
+            <Label htmlFor="accept_supply_terms" size="small" className="text-ui-fg-subtle cursor-pointer">
+              I have read and accept the{" "}
+              <a
+                href={terms.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-ui-fg-interactive underline"
+                onClick={(e) => e.stopPropagation()}
+              >
+                terms for making and supplying for JYT
+              </a>
+              .
+            </Label>
+          </div>
+        )
+      }
+      buttonLabel={stale ? "Reload" : "Accept and continue"}
+      buttonTestId="accept-supply-terms-submit"
+      disabled={!stale && !ticked}
+      loading={accept.isPending}
+      onButton={stale ? () => window.location.reload() : onAccept}
+    />
   )
 }

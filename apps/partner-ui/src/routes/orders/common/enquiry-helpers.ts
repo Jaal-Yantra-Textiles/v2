@@ -1,0 +1,102 @@
+import type {
+  EnquiryQuote,
+  PartnerEnquiry,
+} from "../../../hooks/api/partner-enquiries"
+
+/**
+ * #2856 — pure helpers for the producer-enquiry screens. Kept free of React so
+ * they can be unit-tested.
+ */
+
+/**
+ * Whether a quote still stands. The server's `status_effective` wins when it
+ * is there; otherwise `status` + `expires_at`, with `<=` like the server.
+ */
+export const quoteEffectiveStatus = (
+  quote: Pick<EnquiryQuote, "status" | "status_effective" | "expires_at">,
+  now: number = Date.now()
+): string => {
+  if (quote.status_effective) return quote.status_effective
+  if (quote.status !== "active") return quote.status
+  return quote.expires_at && new Date(quote.expires_at).getTime() <= now
+    ? "expired"
+    : "active"
+}
+
+/** A quote the buyer can still press "Accept & pay" on. */
+export const canAcceptQuote = (
+  quote: EnquiryQuote,
+  now: number = Date.now()
+): boolean =>
+  !quote.accepted_cart_id && quoteEffectiveStatus(quote, now) === "active"
+
+export type BestQuote =
+  | { kind: "none" }
+  | { kind: "mixed_currencies" }
+  | { kind: "best"; amount: number; currency_code: string; quote_id: string }
+
+/**
+ * The lowest landed total among the quotes that still stand.
+ *
+ * 🔑 Only compared within one currency. "Lowest" across INR and USD is a
+ * number with no meaning, so mixed currencies say so instead of picking one.
+ */
+export const bestLandedQuote = (
+  quotes: EnquiryQuote[] | undefined,
+  now: number = Date.now()
+): BestQuote => {
+  const priced = (quotes ?? []).filter(
+    (q) =>
+      q.quoted_landed_total !== null &&
+      q.quoted_landed_total !== undefined &&
+      quoteEffectiveStatus(q, now) === "active"
+  )
+  if (!priced.length) return { kind: "none" }
+
+  const currencies = new Set(priced.map((q) => q.currency_code.toLowerCase()))
+  if (currencies.size > 1) return { kind: "mixed_currencies" }
+
+  const best = priced.reduce((min, q) =>
+    Number(q.quoted_landed_total) < Number(min.quoted_landed_total) ? q : min
+  )
+  return {
+    kind: "best",
+    amount: Number(best.quoted_landed_total),
+    currency_code: best.currency_code,
+    quote_id: best.id,
+  }
+}
+
+/**
+ * The supplier's own row. As a supplier the backend returns ONLY my row, so
+ * this is the first one; the partner id is matched when given.
+ */
+export const mySupplierRow = (
+  enquiry: Pick<PartnerEnquiry, "suppliers">,
+  partnerId?: string | null
+) => {
+  const rows = enquiry.suppliers ?? []
+  if (partnerId) {
+    return rows.find((r) => r.supplier_partner_id === partnerId) ?? null
+  }
+  return rows[0] ?? null
+}
+
+/** The path that opens the quote form for an enquiry. */
+export const quoteCreatePathForEnquiry = (enquiryId: string) =>
+  `/orders/quotes/create?enquiry_id=${encodeURIComponent(enquiryId)}`
+
+/** "5 Pashminas · 5 pcs · to AU" — the one-line summary of the ask. */
+export const enquirySummaryLine = (
+  enquiry: Pick<PartnerEnquiry, "quantity" | "destination_country_code">
+) =>
+  [
+    enquiry.quantity !== null && enquiry.quantity !== undefined
+      ? `Qty ${enquiry.quantity}`
+      : null,
+    enquiry.destination_country_code
+      ? `to ${enquiry.destination_country_code.toUpperCase()}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")

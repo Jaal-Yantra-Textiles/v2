@@ -1,0 +1,234 @@
+import {
+  enquiryAcceptProblem,
+  enquiryRoleFor,
+  normaliseSupplierIds,
+  pickPartnerContact,
+  planSupplierSet,
+  quoteLineTitle,
+  shapeEnquiry,
+  shapeQuoteSummary,
+  supplierDeclineProblem,
+  supplierQuoteProblem,
+  supplierSetProblem,
+  type EnquiryRow,
+  type EnquirySupplierRow,
+  type QuoteSummary,
+} from "../enquiry"
+
+const row = (over: Partial<EnquirySupplierRow> = {}): EnquirySupplierRow => ({
+  id: "qenqs_1",
+  supplier_partner_id: "p_a",
+  status: "invited",
+  quote_id: null,
+  ...over,
+})
+
+const enquiry = (over: Partial<EnquiryRow> = {}): EnquiryRow => ({
+  id: "qenq_1",
+  buyer_partner_id: "p_buyer",
+  title: "5 Pashminas",
+  details: null,
+  quantity: 5,
+  destination_country_code: "in",
+  status: "open",
+  created_by_type: "admin",
+  created_at: "2026-12-11T00:00:00Z",
+  updated_at: "2026-12-11T00:00:00Z",
+  suppliers: [
+    row({ id: "qenqs_a", supplier_partner_id: "p_a", status: "quoted", quote_id: "q_a" }),
+    row({ id: "qenqs_b", supplier_partner_id: "p_b", status: "invited" }),
+  ],
+  ...over,
+})
+
+const summary = (id: string, partner_id: string): QuoteSummary => ({
+  id,
+  partner_id,
+  supplier_name: null,
+  status: "active",
+  currency_code: "inr",
+  quoted_subtotal: 100,
+  quoted_freight: 10,
+  quoted_landed_total: 110,
+  expires_at: null,
+  accepted_cart_id: null,
+  payment: null,
+  lines: [],
+})
+
+describe("enquiryRoleFor", () => {
+  it("names the buyer, a supplier, or nobody", () => {
+    expect(enquiryRoleFor(enquiry(), "p_buyer")).toBe("buyer")
+    expect(enquiryRoleFor(enquiry(), "p_a")).toBe("supplier")
+    expect(enquiryRoleFor(enquiry(), "p_stranger")).toBeNull()
+    expect(enquiryRoleFor(enquiry(), null)).toBeNull()
+    expect(enquiryRoleFor(enquiry(), "")).toBeNull()
+  })
+})
+
+describe("supplier set", () => {
+  it("normalises ids: trims, de-dupes, drops empties", () => {
+    expect(normaliseSupplierIds([" p_a", "p_a", "", "p_b"])).toEqual(["p_a", "p_b"])
+  })
+
+  it("refuses the buyer as its own supplier", () => {
+    expect(supplierSetProblem("p_buyer", ["p_a", "p_buyer"])).toMatch(/own enquiry/)
+    expect(supplierSetProblem("p_buyer", ["p_a"])).toBeNull()
+  })
+
+  it("invites new ids and removes ONLY invited rows with no quote", () => {
+    const existing = [
+      row({ id: "r_inv", supplier_partner_id: "p_inv", status: "invited" }),
+      row({ id: "r_quoted", supplier_partner_id: "p_quoted", status: "quoted", quote_id: "q1" }),
+      row({ id: "r_declined", supplier_partner_id: "p_declined", status: "declined" }),
+      row({ id: "r_keep", supplier_partner_id: "p_keep", status: "invited" }),
+    ]
+    const plan = planSupplierSet(existing, ["p_keep", "p_new", "p_new"])
+    expect(plan.create).toEqual(["p_new"])
+    expect(plan.remove).toEqual(["r_inv"])
+    expect(plan.keep.sort()).toEqual(["r_declined", "r_keep", "r_quoted"])
+  })
+
+  it("never removes an invited row that somehow carries a quote", () => {
+    const plan = planSupplierSet([row({ id: "r", status: "invited", quote_id: "q" })], ["p_other"])
+    expect(plan.remove).toEqual([])
+  })
+})
+
+describe("supplier actions", () => {
+  it("quoting needs an open enquiry and an invited/quoted row", () => {
+    expect(supplierQuoteProblem({ status: "open" }, { status: "invited" })).toBeNull()
+    expect(supplierQuoteProblem({ status: "open" }, { status: "quoted" })).toBeNull()
+    expect(supplierQuoteProblem({ status: "closed" }, { status: "invited" })).toMatch(/no longer open/)
+    expect(supplierQuoteProblem({ status: "open" }, { status: "declined" })).toMatch(/declined/)
+    expect(supplierQuoteProblem({ status: "open" }, null)).toBe("not_found")
+  })
+
+  it("declining only while invited", () => {
+    expect(supplierDeclineProblem({ status: "open" }, { status: "invited" })).toBeNull()
+    expect(supplierDeclineProblem({ status: "open" }, { status: "quoted" })).toMatch(/already quoted/)
+    expect(supplierDeclineProblem({ status: "open" }, { status: "declined" })).toMatch(/already declined/)
+    expect(supplierDeclineProblem(null, { status: "invited" })).toBe("not_found")
+  })
+})
+
+describe("enquiryAcceptProblem", () => {
+  const e = { id: "qenq_1", buyer_partner_id: "p_buyer", status: "open" as const }
+  const q = { enquiry_id: "qenq_1", buyer_partner_id: "p_buyer", status: "active" }
+
+  it("lets the buyer accept a quote made for them on this enquiry", () => {
+    expect(enquiryAcceptProblem(e, q, "p_buyer")).toBeNull()
+  })
+
+  it("is not_found for every ownership miss", () => {
+    expect(enquiryAcceptProblem(e, q, "p_a")).toBe("not_found")
+    expect(enquiryAcceptProblem(e, { ...q, enquiry_id: "qenq_other" }, "p_buyer")).toBe("not_found")
+    expect(enquiryAcceptProblem(e, { ...q, buyer_partner_id: "p_x" }, "p_buyer")).toBe("not_found")
+    expect(enquiryAcceptProblem(e, { ...q, status: "draft" }, "p_buyer")).toBe("not_found")
+    expect(enquiryAcceptProblem(null, q, "p_buyer")).toBe("not_found")
+    expect(enquiryAcceptProblem(e, null, "p_buyer")).toBe("not_found")
+  })
+
+  it("refuses a cancelled enquiry", () => {
+    expect(enquiryAcceptProblem({ ...e, status: "cancelled" }, q, "p_buyer")).toMatch(/cancelled/)
+  })
+})
+
+describe("shapeEnquiry — visibility", () => {
+  const partners = new Map([
+    ["p_buyer", { id: "p_buyer", name: "Producer", handle: "producer" }],
+    ["p_a", { id: "p_a", name: "Supplier A", handle: "a" }],
+    ["p_b", { id: "p_b", name: "Supplier B", handle: "b" }],
+  ])
+  const quotes = [summary("q_a", "p_a"), summary("q_b", "p_b")]
+
+  it("buyer and admin see every supplier and quote", () => {
+    for (const audience of ["buyer", "admin"] as const) {
+      const v = shapeEnquiry(enquiry(), { audience, viewerPartnerId: "p_buyer", partners, quotes })
+      expect(v.suppliers.map((s) => s.supplier_partner_id).sort()).toEqual(["p_a", "p_b"])
+      expect(v.quotes.map((q) => q.id).sort()).toEqual(["q_a", "q_b"])
+      expect(v.buyer_partner?.name).toBe("Producer")
+    }
+  })
+
+  it("a supplier sees ONLY its own row and its own quote", () => {
+    const v = shapeEnquiry(enquiry(), { audience: "supplier", viewerPartnerId: "p_a", partners, quotes })
+    expect(v.suppliers).toHaveLength(1)
+    expect(v.suppliers[0].supplier_partner_id).toBe("p_a")
+    expect(v.quotes.map((q) => q.id)).toEqual(["q_a"])
+    expect(JSON.stringify(v)).not.toContain("\"p_b\"")
+    expect(JSON.stringify(v)).not.toContain("Supplier B")
+  })
+
+  it("a supplier with no quote yet sees no quotes, even if handed some", () => {
+    const v = shapeEnquiry(enquiry(), { audience: "supplier", viewerPartnerId: "p_b", partners, quotes })
+    expect(v.suppliers.map((s) => s.supplier_partner_id)).toEqual(["p_b"])
+    expect(v.quotes).toEqual([])
+  })
+
+  it("a supplier with no viewer id sees nothing", () => {
+    const v = shapeEnquiry(enquiry(), { audience: "supplier", viewerPartnerId: null, partners, quotes })
+    expect(v.suppliers).toEqual([])
+    expect(v.quotes).toEqual([])
+  })
+})
+
+describe("shapeQuoteSummary", () => {
+  it("keeps money as stored, sorts lines, and titles them product · variant", () => {
+    const s = shapeQuoteSummary(
+      {
+        id: "q1",
+        partner_id: "p_a",
+        currency_code: "inr",
+        quoted_subtotal: "1200",
+        quoted_freight: null,
+        quoted_landed_total: 1350.5,
+        expires_at: "2026-12-25T00:00:00.000Z",
+        accepted_cart_id: null,
+        lines: [
+          { variant_id: "v2", quantity: 2, position: 1, quoted_unit_amount: 100, quoted_subtotal: 200 },
+          { variant_id: "v1", quantity: 5, position: 0, quoted_unit_amount: "200", quoted_subtotal: 1000 },
+        ],
+      },
+      {
+        status: "active",
+        supplierName: "Supplier A",
+        variants: new Map([
+          ["v1", { product_title: "Pashmina", variant_title: "Natural", thumbnail: "t.jpg", product_id: "prod_1" }],
+          ["v2", { product_title: "Stole", variant_title: "Default variant", thumbnail: null, product_id: "prod_2" }],
+        ]),
+      }
+    )
+    expect(s.quoted_subtotal).toBe(1200)
+    expect(s.quoted_freight).toBeNull()
+    expect(s.quoted_landed_total).toBe(1350.5)
+    expect(s.lines.map((l) => l.title)).toEqual(["Pashmina · Natural", "Stole"])
+    expect(s.lines[0]).toMatchObject({ product_id: "prod_1", thumbnail: "t.jpg", quantity: 5, quoted_unit_amount: 200 })
+    expect(s.supplier_name).toBe("Supplier A")
+  })
+
+  it("titles fall back sensibly", () => {
+    expect(quoteLineTitle(null, null)).toBe("Item")
+    expect(quoteLineTitle("Shawl", "Shawl")).toBe("Shawl")
+    expect(quoteLineTitle(null, "Red")).toBe("Red")
+  })
+})
+
+describe("pickPartnerContact", () => {
+  it("prefers the owner, lower-cases the email, and names the person", () => {
+    expect(
+      pickPartnerContact({
+        admins: [
+          { email: "Ops@X.com", role: "admin", first_name: "Ops" },
+          { email: "Owner@X.com", role: "owner", first_name: "Asha", last_name: "K" },
+        ],
+      })
+    ).toEqual({ email: "owner@x.com", name: "Asha K" })
+  })
+
+  it("falls back to any admin with an email, else null", () => {
+    expect(pickPartnerContact({ admins: [{ email: "", role: "owner" }, { email: "a@x.com", role: "admin" }] }).email).toBe("a@x.com")
+    expect(pickPartnerContact({ admins: [] })).toEqual({ email: null, name: null })
+    expect(pickPartnerContact(null)).toEqual({ email: null, name: null })
+  })
+})

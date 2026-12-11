@@ -1,0 +1,377 @@
+/**
+ * Producer enquiries (#2856) — the PURE rules.
+ *
+ * Everything that decides who may see or change what lives here, without a
+ * container, so it can be tested exhaustively. The routes and workflow steps
+ * read rows and hand them to these functions; none of them re-derive a rule.
+ *
+ * 🔴 The one that matters most is `shapeEnquiry` for a SUPPLIER: it must never
+ * carry another supplier's row or another supplier's quote. A supplier learning
+ * who else was asked — or their prices — is exactly the cross-partner leak the
+ * ownership audit (#2853) closed ~40 of.
+ */
+
+export type EnquiryStatus = "open" | "closed" | "cancelled"
+export type EnquirySupplierStatus = "invited" | "quoted" | "declined"
+export type EnquiryRole = "buyer" | "supplier"
+
+export type EnquirySupplierRow = {
+  id: string
+  supplier_partner_id: string
+  status: EnquirySupplierStatus
+  quote_id: string | null
+}
+
+export type EnquiryRow = {
+  id: string
+  buyer_partner_id: string
+  title: string
+  details: string | null
+  quantity: number | null
+  destination_country_code: string | null
+  status: EnquiryStatus
+  created_by_type: "admin" | "partner"
+  created_at: Date | string
+  updated_at: Date | string
+  suppliers?: EnquirySupplierRow[] | null
+}
+
+export type PartnerRef = { id: string; name: string | null; handle: string | null }
+
+export type QuoteSummaryLine = {
+  variant_id: string
+  product_id: string | null
+  title: string
+  thumbnail: string | null
+  quantity: number
+  quoted_unit_amount: number | null
+  quoted_subtotal: number | null
+}
+
+export type QuoteSummary = {
+  id: string
+  partner_id: string
+  supplier_name: string | null
+  status: string
+  currency_code: string
+  quoted_subtotal: number | null
+  quoted_freight: number | null
+  quoted_landed_total: number | null
+  expires_at: string | null
+  accepted_cart_id: string | null
+  /** How an ACCEPTED quote gets paid; null until it is accepted. */
+  payment: QuotePayment | null
+  lines: QuoteSummaryLine[]
+}
+
+/**
+ * How the producer pays for an accepted quote (#2856).
+ *
+ * - `storefront`: the supplier has a shop of their own, and checkout runs there.
+ * - `jyt_link`: the supplier has NO shop. The cart sits on the supplier's sales
+ *   channel, which our main storefront cannot open, so a checkout link would
+ *   land on a broken page. Instead admin turns the cart into an order and
+ *   emails the producer a payment link (`order_id` / `link_sent_at` once done).
+ */
+export type QuotePayment = {
+  via: "storefront" | "jyt_link"
+  order_id: string | null
+  link_sent_at: string | null
+}
+
+/** Cart metadata keys the admin "send payment link" step stamps. */
+export const QUOTE_PAYMENT_ORDER_KEY = "payment_link_order_id"
+export const QUOTE_PAYMENT_SENT_KEY = "payment_link_sent_at"
+
+/** PURE: the payment state of one quote. */
+export function quotePaymentState(input: {
+  acceptedCartId: string | null | undefined
+  supplierHasStorefront: boolean
+  cartMetadata?: Record<string, unknown> | null
+}): QuotePayment | null {
+  if (!input.acceptedCartId) return null
+  const meta = input.cartMetadata ?? {}
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : null)
+  return {
+    via: input.supplierHasStorefront ? "storefront" : "jyt_link",
+    order_id: str(meta[QUOTE_PAYMENT_ORDER_KEY]),
+    link_sent_at: str(meta[QUOTE_PAYMENT_SENT_KEY]),
+  }
+}
+
+export type EnquiryView = {
+  id: string
+  buyer_partner_id: string
+  buyer_partner: PartnerRef | null
+  title: string
+  details: string | null
+  quantity: number | null
+  destination_country_code: string | null
+  status: EnquiryStatus
+  created_by_type: "admin" | "partner"
+  created_at: Date | string
+  updated_at: Date | string
+  suppliers: Array<{
+    id: string
+    supplier_partner_id: string
+    supplier_partner: PartnerRef | null
+    status: EnquirySupplierStatus
+    quote_id: string | null
+  }>
+  quotes: QuoteSummary[]
+}
+
+/** Who the caller is on this enquiry, or null — which every route turns into a 404. */
+export function enquiryRoleFor(
+  enquiry: Pick<EnquiryRow, "buyer_partner_id" | "suppliers">,
+  partnerId: string | null | undefined
+): EnquiryRole | null {
+  if (!partnerId) return null
+  if (enquiry.buyer_partner_id === partnerId) return "buyer"
+  if ((enquiry.suppliers ?? []).some((s) => s.supplier_partner_id === partnerId)) {
+    return "supplier"
+  }
+  return null
+}
+
+/** Trimmed, de-duplicated, empties dropped — in first-seen order. */
+export function normaliseSupplierIds(ids: readonly string[] | null | undefined): string[] {
+  const out: string[] = []
+  for (const raw of ids ?? []) {
+    const id = String(raw ?? "").trim()
+    if (id && !out.includes(id)) out.push(id)
+  }
+  return out
+}
+
+/**
+ * The buyer can't be a supplier on its own enquiry. Returns the message for a
+ * 400, or null when the set is fine.
+ */
+export function supplierSetProblem(
+  buyerPartnerId: string,
+  supplierIds: readonly string[]
+): string | null {
+  if (supplierIds.includes(buyerPartnerId)) {
+    return "The producer can't be invited as a supplier on its own enquiry."
+  }
+  return null
+}
+
+/**
+ * The supplier set REPLACE rule.
+ *
+ * New ids become `invited` rows. A dropped id is removed ONLY while its row is
+ * still `invited` with no quote — a quoted or declined row is the record of
+ * what happened and stays, even when the admin no longer lists it.
+ */
+export function planSupplierSet(
+  existing: readonly EnquirySupplierRow[],
+  nextIds: readonly string[]
+): { create: string[]; remove: string[]; keep: string[] } {
+  const next = normaliseSupplierIds(nextIds)
+  const have = new Map(existing.map((r) => [r.supplier_partner_id, r]))
+
+  const create = next.filter((id) => !have.has(id))
+  const remove: string[] = []
+  const keep: string[] = []
+
+  for (const row of existing) {
+    if (next.includes(row.supplier_partner_id)) {
+      keep.push(row.id)
+    } else if (row.status === "invited" && !row.quote_id) {
+      remove.push(row.id)
+    } else {
+      keep.push(row.id)
+    }
+  }
+  return { create, remove, keep }
+}
+
+/**
+ * May this supplier quote on this enquiry? Null when yes, else why not.
+ * A declined supplier must be re-invited (by an admin) before quoting.
+ */
+export function supplierQuoteProblem(
+  enquiry: Pick<EnquiryRow, "status"> | null,
+  row: Pick<EnquirySupplierRow, "status"> | null
+): string | null {
+  if (!enquiry || !row) return "not_found"
+  if (enquiry.status !== "open") return "This enquiry is no longer open for quotes."
+  if (row.status !== "invited" && row.status !== "quoted") {
+    return "You declined this enquiry, so you can't quote on it."
+  }
+  return null
+}
+
+/** May this supplier decline? Only while still invited. */
+export function supplierDeclineProblem(
+  enquiry: Pick<EnquiryRow, "status"> | null,
+  row: Pick<EnquirySupplierRow, "status"> | null
+): string | null {
+  if (!enquiry || !row) return "not_found"
+  if (row.status !== "invited") {
+    return row.status === "declined"
+      ? "You have already declined this enquiry."
+      : "You have already quoted on this enquiry."
+  }
+  return null
+}
+
+const num = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n : null
+}
+
+const iso = (v: unknown): string | null => {
+  if (!v) return null
+  const d = new Date(v as any)
+  return Number.isNaN(d.getTime()) ? null : d.toISOString()
+}
+
+/** The line title the UIs show: "Pashmina shawl · Natural". */
+export function quoteLineTitle(
+  productTitle: string | null | undefined,
+  variantTitle: string | null | undefined
+): string {
+  const p = (productTitle ?? "").trim()
+  const v = (variantTitle ?? "").trim()
+  if (p && v && v.toLowerCase() !== "default" && v.toLowerCase() !== "default variant" && v !== p) {
+    return `${p} · ${v}`
+  }
+  return p || v || "Item"
+}
+
+/** One quote row (+ lines + variant info) → QuoteSummary. Money passes through as stored. */
+export function shapeQuoteSummary(
+  quote: any,
+  opts: {
+    status: string
+    supplierName: string | null
+    /** Computed by the loader; omitted = not accepted / unknown. */
+    payment?: QuotePayment | null
+    variants: Map<string, { product_title?: string | null; variant_title?: string | null; thumbnail?: string | null; product_id?: string | null }>
+  }
+): QuoteSummary {
+  const lines = [...((quote?.lines ?? []) as any[])].sort(
+    (a, b) => Number(a?.position ?? 0) - Number(b?.position ?? 0)
+  )
+  return {
+    id: quote.id,
+    partner_id: quote.partner_id,
+    supplier_name: opts.supplierName,
+    status: opts.status,
+    currency_code: quote.currency_code,
+    quoted_subtotal: num(quote.quoted_subtotal),
+    quoted_freight: num(quote.quoted_freight),
+    quoted_landed_total: num(quote.quoted_landed_total),
+    expires_at: iso(quote.expires_at),
+    accepted_cart_id: quote.accepted_cart_id ?? null,
+    payment: opts.payment ?? null,
+    lines: lines.map((l) => {
+      const v = opts.variants.get(l.variant_id)
+      return {
+        variant_id: l.variant_id,
+        product_id: l.product_id ?? v?.product_id ?? null,
+        title: quoteLineTitle(v?.product_title, v?.variant_title),
+        thumbnail: v?.thumbnail ?? null,
+        quantity: Number(l.quantity ?? 0),
+        quoted_unit_amount: num(l.quoted_unit_amount),
+        quoted_subtotal: num(l.quoted_subtotal),
+      }
+    }),
+  }
+}
+
+/**
+ * Enquiry row → the response shape, FILTERED for the audience.
+ *
+ * - admin / buyer: every supplier row, every quote.
+ * - supplier: its OWN row only, and only its own quote(s). Never anyone else's.
+ */
+export function shapeEnquiry(
+  enquiry: EnquiryRow,
+  opts: {
+    audience: "admin" | EnquiryRole
+    viewerPartnerId?: string | null
+    partners: Map<string, PartnerRef>
+    quotes: QuoteSummary[]
+  }
+): EnquiryView {
+  const allRows = enquiry.suppliers ?? []
+  let rows = allRows
+  let quotes = opts.quotes
+
+  if (opts.audience === "supplier") {
+    const me = opts.viewerPartnerId ?? "__nobody__"
+    rows = allRows.filter((r) => r.supplier_partner_id === me)
+    const myQuoteIds = new Set(rows.map((r) => r.quote_id).filter(Boolean) as string[])
+    quotes = opts.quotes.filter((q) => q.partner_id === me && myQuoteIds.has(q.id))
+  }
+
+  return {
+    id: enquiry.id,
+    buyer_partner_id: enquiry.buyer_partner_id,
+    buyer_partner: opts.partners.get(enquiry.buyer_partner_id) ?? null,
+    title: enquiry.title,
+    details: enquiry.details ?? null,
+    quantity: enquiry.quantity ?? null,
+    destination_country_code: enquiry.destination_country_code ?? null,
+    status: enquiry.status,
+    created_by_type: enquiry.created_by_type,
+    created_at: enquiry.created_at,
+    updated_at: enquiry.updated_at,
+    suppliers: [...rows]
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+      .map((r) => ({
+        id: r.id,
+        supplier_partner_id: r.supplier_partner_id,
+        supplier_partner: opts.partners.get(r.supplier_partner_id) ?? null,
+        status: r.status,
+        quote_id: r.quote_id ?? null,
+      })),
+    quotes,
+  }
+}
+
+/**
+ * The quote's buyer email/name, defaulted from the producer partner (#2856).
+ * Owner admin first, then any admin with an email. Never guessed beyond that.
+ */
+export function pickPartnerContact(partner: any): { email: string | null; name: string | null } {
+  const admins = ((partner?.admins ?? []) as any[]).filter(
+    (a) => typeof a?.email === "string" && a.email.trim()
+  )
+  const owner = admins.find((a) => a?.role === "owner") ?? admins[0] ?? null
+  const personName = owner
+    ? [owner.first_name, owner.last_name].filter(Boolean).join(" ").trim() || null
+    : null
+  return {
+    email: owner ? String(owner.email).trim().toLowerCase() : null,
+    name: personName,
+  }
+}
+
+/**
+ * May this partner accept this quote through this enquiry? `"not_found"` for
+ * every ownership miss (the route answers 404 — a stranger learns nothing),
+ * a message for a real refusal, or null.
+ *
+ * All three must agree: the enquiry is mine, the quote answers THIS enquiry,
+ * and the quote was made FOR me. A quote id from another enquiry, or one minted
+ * for someone else, is not found — never "not yours".
+ */
+export function enquiryAcceptProblem(
+  enquiry: Pick<EnquiryRow, "id" | "buyer_partner_id" | "status"> | null,
+  quote: { enquiry_id?: string | null; buyer_partner_id?: string | null; status?: string } | null,
+  partnerId: string | null | undefined
+): "not_found" | string | null {
+  if (!enquiry || !quote || !partnerId) return "not_found"
+  if (enquiry.buyer_partner_id !== partnerId) return "not_found"
+  if (quote.enquiry_id !== enquiry.id) return "not_found"
+  if (quote.buyer_partner_id !== partnerId) return "not_found"
+  if (quote.status === "draft") return "not_found"
+  if (enquiry.status === "cancelled") return "This enquiry was cancelled."
+  return null
+}

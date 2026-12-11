@@ -75,8 +75,40 @@ export const dutyUndertakingRefinement = (
   }
 }
 
+/**
+ * The buyer email is required EXCEPT on a quote made from a producer enquiry
+ * (#2856): there the buyer is the producer partner, and the backend defaults
+ * their email from the partner record. Blank is "use the producer's", never a
+ * typo — a non-blank value must still be a real address.
+ */
+export const buyerEmailRefinement = (
+  value: { buyer_email?: string | null; enquiry_id?: string | null },
+  ctx: z.RefinementCtx
+) => {
+  const email = String(value.buyer_email ?? "").trim()
+  if (!email) {
+    if (!value.enquiry_id) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Enter the buyer's email.",
+        path: ["buyer_email"],
+      })
+    }
+    return
+  }
+  if (!z.string().email().safeParse(email).success) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Enter a valid email address.",
+      path: ["buyer_email"],
+    })
+  }
+}
+
 export const QuoteBuyerShape = z.object({
-  buyer_email: z.string().email(),
+  buyer_email: z.string(),
+  /** The producer enquiry this quote answers (#2856). */
+  enquiry_id: z.string().optional(),
   recipient_name: z.string().optional(),
   recipient_company: z.string().optional(),
   /**
@@ -140,9 +172,10 @@ export const QuoteBuyerShape = z.object({
   duty_basis: z.string().max(500).nullish(),
 })
 
-export const QuoteBuyerSchema = QuoteBuyerShape.superRefine(
-  dutyUndertakingRefinement
-)
+export const QuoteBuyerSchema = QuoteBuyerShape.superRefine((value, ctx) => {
+  buyerEmailRefinement(value, ctx)
+  dutyUndertakingRefinement(value, ctx)
+})
 
 export const QuoteProductsSchema = z.object({
   product_ids: z.array(z.object({ id: z.string() })),
@@ -155,8 +188,29 @@ export const QuoteProductsSchema = z.object({
  * whose amount cannot be resolved is dropped, never zeroed, because a zero
  * would mint an ACTIVE price of zero that the cart would honour.
  */
+/**
+ * A number typed into a DataGrid cell arrives as TEXT — the grid's number cell
+ * hands the input's string to the form on blur. `z.number()` refused "5", so a
+ * typed quantity failed validation and the quote could not be minted (#2856).
+ * Blank stays "no value" (null), never a zero; anything else becomes a number,
+ * and a non-number is still refused.
+ */
+export const gridNumber = z.preprocess(
+  (value) => {
+    if (value === "" || value === null || value === undefined) {
+      return null
+    }
+    if (typeof value === "string") {
+      const n = Number(value.trim())
+      return Number.isNaN(n) ? value : n
+    }
+    return value
+  },
+  z.number().nullish()
+)
+
 export const QuoteQuantitiesSchema = z.object({
-  quantities: z.record(z.string(), z.number().nullish()),
+  quantities: z.record(z.string(), gridNumber),
 
   /**
    * The trade price, per variant (#1446). Both are optional and mutually
@@ -172,8 +226,8 @@ export const QuoteQuantitiesSchema = z.object({
    * override", and it is dropped rather than sent — a 0 would ask the backend
    * to mint an ACTIVE price of zero, which it refuses outright.
    */
-  discounts: z.record(z.string(), z.number().nullish()),
-  overrides: z.record(z.string(), z.number().nullish()),
+  discounts: z.record(z.string(), gridNumber),
+  overrides: z.record(z.string(), gridNumber),
 
   /**
    * variant_id → design_id, for lines the partner picked as a DESIGN (#1486).
@@ -193,12 +247,16 @@ export const QuoteQuantitiesSchema = z.object({
  */
 export const QuoteCreateSchema = QuoteBuyerShape.merge(QuoteProductsSchema)
   .merge(QuoteQuantitiesSchema)
-  .superRefine(dutyUndertakingRefinement)
+  .superRefine((value, ctx) => {
+    buyerEmailRefinement(value, ctx)
+    dutyUndertakingRefinement(value, ctx)
+  })
 
 export type QuoteCreateSchemaType = z.infer<typeof QuoteCreateSchema>
 
 export const QuoteBuyerFields = [
   "buyer_email",
+  "enquiry_id",
   "recipient_name",
   "recipient_company",
   "buyer_tax_id",

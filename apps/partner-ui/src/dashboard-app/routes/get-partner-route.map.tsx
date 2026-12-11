@@ -750,6 +750,27 @@ export function getPartnerRouteMap(): RouteObject[] {
                     },
                   ],
                 },
+                // #2856 — producer enquiries: the producer's asks and the quotes
+                // suppliers sent for them, plus asks sent TO this partner as a
+                // supplier (`?role=supplier`). Static, so it ranks above `:id`;
+                // the detail is a sibling of the list for the same reason as
+                // quotes below, and the edit drawer is the detail's child.
+                {
+                  path: "enquiries",
+                  lazy: () => import("../../routes/orders/enquiry-list"),
+                  handle: { breadcrumb: () => "Buying requests" },
+                },
+                {
+                  path: "enquiries/:enquiryId",
+                  lazy: () => import("../../routes/orders/enquiry-detail"),
+                  handle: { breadcrumb: () => "Buying request" },
+                  children: [
+                    {
+                      path: "edit",
+                      lazy: () => import("../../routes/orders/enquiry-edit"),
+                    },
+                  ],
+                },
                 // #1389 S5 — the quote detail. A SIBLING of the list rather
                 // than a child: the list renders its own <Outlet/> for the
                 // create modal, and nesting a full page there would draw the
