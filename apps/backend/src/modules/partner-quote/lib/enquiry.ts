@@ -59,7 +59,44 @@ export type QuoteSummary = {
   quoted_landed_total: number | null
   expires_at: string | null
   accepted_cart_id: string | null
+  /** How an ACCEPTED quote gets paid; null until it is accepted. */
+  payment: QuotePayment | null
   lines: QuoteSummaryLine[]
+}
+
+/**
+ * How the producer pays for an accepted quote (#2856).
+ *
+ * - `storefront`: the supplier has a shop of their own, and checkout runs there.
+ * - `jyt_link`: the supplier has NO shop. The cart sits on the supplier's sales
+ *   channel, which our main storefront cannot open, so a checkout link would
+ *   land on a broken page. Instead admin turns the cart into an order and
+ *   emails the producer a payment link (`order_id` / `link_sent_at` once done).
+ */
+export type QuotePayment = {
+  via: "storefront" | "jyt_link"
+  order_id: string | null
+  link_sent_at: string | null
+}
+
+/** Cart metadata keys the admin "send payment link" step stamps. */
+export const QUOTE_PAYMENT_ORDER_KEY = "payment_link_order_id"
+export const QUOTE_PAYMENT_SENT_KEY = "payment_link_sent_at"
+
+/** PURE: the payment state of one quote. */
+export function quotePaymentState(input: {
+  acceptedCartId: string | null | undefined
+  supplierHasStorefront: boolean
+  cartMetadata?: Record<string, unknown> | null
+}): QuotePayment | null {
+  if (!input.acceptedCartId) return null
+  const meta = input.cartMetadata ?? {}
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : null)
+  return {
+    via: input.supplierHasStorefront ? "storefront" : "jyt_link",
+    order_id: str(meta[QUOTE_PAYMENT_ORDER_KEY]),
+    link_sent_at: str(meta[QUOTE_PAYMENT_SENT_KEY]),
+  }
 }
 
 export type EnquiryView = {
@@ -212,6 +249,8 @@ export function shapeQuoteSummary(
   opts: {
     status: string
     supplierName: string | null
+    /** Computed by the loader; omitted = not accepted / unknown. */
+    payment?: QuotePayment | null
     variants: Map<string, { product_title?: string | null; variant_title?: string | null; thumbnail?: string | null; product_id?: string | null }>
   }
 ): QuoteSummary {
@@ -229,6 +268,7 @@ export function shapeQuoteSummary(
     quoted_landed_total: num(quote.quoted_landed_total),
     expires_at: iso(quote.expires_at),
     accepted_cart_id: quote.accepted_cart_id ?? null,
+    payment: opts.payment ?? null,
     lines: lines.map((l) => {
       const v = opts.variants.get(l.variant_id)
       return {

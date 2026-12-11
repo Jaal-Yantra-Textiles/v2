@@ -28,3 +28,10 @@ export const AdminUpdateQuoteEnquiryReq = EnquiryFieldsShape.partial().extend({
   supplier_partner_ids: z.array(z.string().min(1)).min(1, "Invite at least one supplier").optional(),
 })
 export type AdminUpdateQuoteEnquiryReqType = z.infer<typeof AdminUpdateQuoteEnquiryReq>
+
+export const AdminEnquiryPaymentLinkReq = z.object({
+  quote_id: z.string().min(1).nullish(),
+  preview: z.boolean().optional(),
+  confirm: z.boolean().optional(),
+})
+export type AdminEnquiryPaymentLinkReqType = z.infer<typeof AdminEnquiryPaymentLinkReq>

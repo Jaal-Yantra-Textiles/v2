@@ -4,6 +4,7 @@ import { PARTNER_QUOTE_MODULE } from ".."
 import {
   enquiryRoleFor,
   pickPartnerContact,
+  quotePaymentState,
   shapeEnquiry,
   shapeQuoteSummary,
   supplierQuoteProblem,
@@ -14,6 +15,7 @@ import {
   type QuoteSummary,
 } from "./enquiry"
 import { effectiveQuoteStatus } from "./token"
+import { partnerStorefrontOrigin } from "../../../lib/carts/recovery-link"
 
 /**
  * Producer enquiries (#2856) — the READS behind every enquiry response.
@@ -49,19 +51,42 @@ export async function retrieveEnquiryForPartner(
   return { row, role }
 }
 
-async function loadPartners(scope: any, ids: string[]): Promise<Map<string, PartnerRef>> {
-  const out = new Map<string, PartnerRef>()
+type LoadedPartner = PartnerRef & { has_storefront: boolean }
+
+async function loadPartners(scope: any, ids: string[]): Promise<Map<string, LoadedPartner>> {
+  const out = new Map<string, LoadedPartner>()
   const unique = [...new Set(ids.filter(Boolean))]
   if (!unique.length) return out
   const query: any = scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "partners",
-    fields: ["id", "name", "handle"],
+    fields: ["id", "name", "handle", "storefront_domain", "custom_domain", "custom_domain_verified"],
     filters: { id: unique },
   })
   for (const p of (data ?? []) as any[]) {
-    out.set(p.id, { id: p.id, name: p.name ?? null, handle: p.handle ?? null })
+    out.set(p.id, {
+      id: p.id,
+      name: p.name ?? null,
+      handle: p.handle ?? null,
+      // The same rule the checkout link uses to pick the supplier's host.
+      has_storefront: Boolean(partnerStorefrontOrigin(p)),
+    })
   }
+  return out
+}
+
+/** Accepted carts' metadata, for the "payment link sent" stamps. */
+async function loadCartMetadata(scope: any, cartIds: string[]): Promise<Map<string, Record<string, unknown>>> {
+  const out = new Map<string, Record<string, unknown>>()
+  const unique = [...new Set(cartIds.filter(Boolean))]
+  if (!unique.length) return out
+  const query: any = scope.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "cart",
+    fields: ["id", "metadata"],
+    filters: { id: unique },
+  })
+  for (const c of (data ?? []) as any[]) out.set(c.id, (c.metadata ?? {}) as Record<string, unknown>)
   return out
 }
 
@@ -154,11 +179,15 @@ export async function buildEnquiryViews(
   }
   for (const q of allQuotes) partnerIds.push(q.partner_id)
 
-  const [partners, variants] = await Promise.all([
+  const [partners, variants, carts] = await Promise.all([
     loadPartners(scope, partnerIds),
     loadVariants(
       scope,
       allQuotes.flatMap((q) => ((q.lines ?? []) as any[]).map((l) => l.variant_id))
+    ),
+    loadCartMetadata(
+      scope,
+      allQuotes.map((q) => q.accepted_cart_id).filter(Boolean)
     ),
   ])
 
@@ -168,6 +197,11 @@ export async function buildEnquiryViews(
       shapeQuoteSummary(q, {
         status: effectiveQuoteStatus(q, now),
         supplierName: partners.get(q.partner_id)?.name ?? null,
+        payment: quotePaymentState({
+          acceptedCartId: q.accepted_cart_id,
+          supplierHasStorefront: partners.get(q.partner_id)?.has_storefront ?? false,
+          cartMetadata: q.accepted_cart_id ? carts.get(q.accepted_cart_id) ?? null : null,
+        }),
         variants,
       })
     )

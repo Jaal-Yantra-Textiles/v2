@@ -22,6 +22,10 @@ import { formatMoney } from "../../common/purchase-format"
  * checkout link. Opened in a new tab (the app's webview opens `_blank` in the
  * system browser, as every other pay link here does). If the browser blocks
  * the popup, the link stays on the card to tap.
+ *
+ * A supplier with no shop of their own has no checkout to open: the accept
+ * comes back with no link, and JYT emails the producer a payment link instead.
+ * The card says so, then says when it was sent (`quote.payment`).
  */
 export const EnquiryQuoteCard = ({
   enquiryId,
@@ -36,10 +40,12 @@ export const EnquiryQuoteCard = ({
   const prompt = usePrompt()
   const accept = useAcceptEnquiryQuote(enquiryId)
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null)
-  const [emailed, setEmailed] = useState(false)
+  const [linkComing, setLinkComing] = useState(false)
 
   const status = quoteEffectiveStatus(quote)
   const accepted = !!quote.accepted_cart_id
+  const viaJyt = quote.payment?.via === "jyt_link"
+  const linkSentAt = quote.payment?.link_sent_at ?? null
   const acceptable = canAcceptQuote(quote)
   const money = (n: number | null | undefined) =>
     n === null || n === undefined ? "—" : formatMoney(n, quote.currency_code)
@@ -49,7 +55,7 @@ export const EnquiryQuoteCard = ({
       title: t("enquiries.accept.title", "Accept this quote?"),
       description: t(
         "enquiries.accept.description",
-        "You are accepting {{supplier}}'s quote for {{total}}, delivered. We will open the payment page next.",
+        "You are accepting {{supplier}}'s quote for {{total}}, delivered. Next you pay: either the payment page opens, or JYT emails you a payment link.",
         {
           supplier: quote.supplier_name ?? "this supplier",
           total: money(quote.quoted_landed_total),
@@ -69,11 +75,11 @@ export const EnquiryQuoteCard = ({
           t("enquiries.accept.success", "Quote accepted. Opening the payment page.")
         )
       } else {
-        setEmailed(true)
+        setLinkComing(true)
         toast.success(
           t(
-            "enquiries.accept.emailed",
-            "Quote accepted. We have emailed you the payment link."
+            "enquiries.accept.linkComing",
+            "Quote accepted. JYT will email you a payment link."
           )
         )
       }
@@ -150,7 +156,7 @@ export const EnquiryQuoteCard = ({
         </div>
       </div>
 
-      {acceptable && !checkoutUrl && !emailed ? (
+      {acceptable && !checkoutUrl && !linkComing ? (
         <Button
           size="small"
           className="w-full sm:w-auto sm:self-end"
@@ -179,10 +185,23 @@ export const EnquiryQuoteCard = ({
         </div>
       ) : null}
 
-      {emailed ? (
+      {linkSentAt ? (
         <div className="rounded-md bg-ui-bg-subtle p-3">
           <Text size="small">
-            Accepted. We have emailed you the payment link.
+            {t(
+              "enquiries.payment.linkSent",
+              "We emailed you a payment link on {{date}}. Pay from that email to confirm the order.",
+              { date: new Date(linkSentAt).toLocaleDateString() }
+            )}
+          </Text>
+        </div>
+      ) : linkComing || (accepted && viaJyt) ? (
+        <div className="rounded-md bg-ui-bg-subtle p-3">
+          <Text size="small">
+            {t(
+              "enquiries.payment.linkComing",
+              "Accepted. JYT will email you a payment link shortly."
+            )}
           </Text>
         </div>
       ) : null}

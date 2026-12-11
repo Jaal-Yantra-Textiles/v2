@@ -85,6 +85,14 @@ export async function sendOrderPaymentLink(
       "display_id",
       "email",
       "currency_code",
+      /**
+       * 🔴 `total` MUST be asked for alongside `summary`. Without a totals
+       * field the summary comes back as STORED, and on a just-converted draft
+       * that is the pre-tax figure: a ₹1,57,800 + 5% GST order asked the buyer
+       * for ₹1,57,800 (measured locally, #2856). Asking for `total` makes the
+       * order module recompute `pending_difference` with tax: ₹1,65,690.
+       */
+      "total",
       "summary",
       "items.title",
       "items.variant_title",

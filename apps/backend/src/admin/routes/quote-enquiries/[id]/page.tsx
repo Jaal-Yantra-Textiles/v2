@@ -1,12 +1,17 @@
 import { ArrowUpRightOnBox, PencilSquare, Users } from "@medusajs/icons"
-import { Container, Heading, StatusBadge, Text } from "@medusajs/ui"
+import { Button, Container, Heading, StatusBadge, Text, toast, usePrompt } from "@medusajs/ui"
 import { useState } from "react"
 import { Link, UIMatch, useParams } from "react-router-dom"
 
 import { ActionMenu } from "../../../components/common/action-menu"
 import { TwoColumnPage } from "../../../components/pages/two-column-pages"
 import { TwoColumnPageSkeleton } from "../../../components/table/skeleton"
-import { AdminEnquiry, EnquiryQuoteSummary, useQuoteEnquiry } from "../../../hooks/api/quote-enquiries"
+import {
+  AdminEnquiry,
+  EnquiryQuoteSummary,
+  useEnquiryPaymentLink,
+  useQuoteEnquiry,
+} from "../../../hooks/api/quote-enquiries"
 import { ENQUIRY_STATUS, QUOTE_STATUS, SUPPLIER_STATUS, money } from "../lib/status"
 import { EditEnquiryDrawer, EditSuppliersDrawer } from "./enquiry-drawers"
 
@@ -87,10 +92,10 @@ const EnquiryPage = () => {
           <Container className="divide-y p-0">
             <SectionHeader
               title="Quotes"
-              subtitle="What the suppliers sent. The producer accepts one in their app; accepting opens checkout on that supplier's store."
+              subtitle="What the suppliers sent. The producer accepts one in their app. If that supplier has a shop, checkout opens there; if not, you send the producer a payment link from here."
             />
             {e.quotes?.length ? (
-              e.quotes.map((q) => <QuoteCard key={q.id} quote={q} />)
+              e.quotes.map((q) => <QuoteCard key={q.id} enquiryId={e.id} quote={q} />)
             ) : (
               <div className="px-6 py-4">
                 <Text size="small" className="text-ui-fg-subtle">
@@ -148,7 +153,57 @@ const SuppliersCard = ({ enquiry: e, onEdit }: { enquiry: AdminEnquiry; onEdit: 
   </Container>
 )
 
-const QuoteCard = ({ quote: q }: { quote: EnquiryQuoteSummary }) => {
+/**
+ * The supplier has no shop, so the producer could not check out (#2856). Make
+ * the order and email the producer a payment link: preview → confirm → send.
+ */
+const PaymentLinkPanel = ({ enquiryId, quote: q }: { enquiryId: string; quote: EnquiryQuoteSummary }) => {
+  const prompt = usePrompt()
+  const send = useEnquiryPaymentLink(enquiryId)
+  const sentAt = q.payment?.link_sent_at ?? null
+  const orderId = q.payment?.order_id ?? null
+
+  const handleSend = async () => {
+    try {
+      const { payment_link: pre } = await send.mutateAsync({ quote_id: q.id, preview: true })
+      const ok = await prompt({
+        title: sentAt ? "Send the payment link again?" : "Send the payment link?",
+        description: `${pre.to ?? "The producer"} will be emailed a link to pay ${pre.amount_due ?? "the quote"}.${
+          pre.order_id ? "" : " This creates the order on the supplier's sales channel."
+        } An email cannot be recalled.`,
+        confirmText: "Send link",
+        cancelText: "Cancel",
+      })
+      if (!ok) return
+      const { payment_link: res } = await send.mutateAsync({ quote_id: q.id, confirm: true })
+      toast.success(res.sent ? `Payment link sent to ${res.to}` : "The link was not sent")
+    } catch (err: any) {
+      toast.error(err?.message ?? "Could not send the payment link")
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-y-2 rounded-md bg-ui-bg-subtle p-3">
+      <Text size="small">
+        {sentAt
+          ? `Payment link sent on ${new Date(sentAt).toLocaleDateString()}.`
+          : "This supplier has no shop of their own, so the producer is waiting for a payment link from us."}
+      </Text>
+      <div className="flex items-center gap-x-3">
+        <Button size="small" variant={sentAt ? "secondary" : "primary"} isLoading={send.isPending} onClick={handleSend}>
+          {sentAt ? "Send again" : "Send payment link"}
+        </Button>
+        {orderId && (
+          <Link to={`/orders/${orderId}`} className="text-ui-fg-interactive txt-compact-small hover:underline">
+            View order
+          </Link>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const QuoteCard = ({ enquiryId, quote: q }: { enquiryId: string; quote: EnquiryQuoteSummary }) => {
   // The backend keeps an accepted quote "active" and sets accepted_cart_id.
   const qs = QUOTE_STATUS[q.accepted_cart_id ? "accepted" : q.status]
   return (
@@ -208,6 +263,7 @@ const QuoteCard = ({ quote: q }: { quote: EnquiryQuoteSummary }) => {
               : "No expiry"}
         </Text>
       </div>
+      {q.accepted_cart_id && q.payment?.via === "jyt_link" && <PaymentLinkPanel enquiryId={enquiryId} quote={q} />}
     </div>
   )
 }

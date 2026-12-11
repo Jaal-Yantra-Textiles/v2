@@ -70,6 +70,15 @@ export type EnquiryQuote = {
   quoted_landed_total: number | null
   expires_at: string | null
   accepted_cart_id: string | null
+  /**
+   * How an accepted quote is paid: at the supplier's own shop, or by a link
+   * JYT emails when the supplier has no shop. Null until accepted.
+   */
+  payment?: {
+    via: "storefront" | "jyt_link"
+    order_id: string | null
+    link_sent_at: string | null
+  } | null
   lines: EnquiryQuoteLine[]
 }
 
@@ -118,8 +127,9 @@ export type UpdatePartnerEnquiryPayload = {
 
 export type AcceptEnquiryQuoteResponse = {
   acceptance: unknown
-  /** Null when no link could be composed; the buyer is emailed the link instead. */
+  /** Null when the supplier has no shop of their own (`payment_via: "jyt_link"`): JYT emails a payment link. */
   checkout_url: string | null
+  payment_via?: "storefront" | "jyt_link"
 }
 
 export const usePartnerEnquiries = (

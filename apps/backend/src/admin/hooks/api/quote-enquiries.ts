@@ -44,6 +44,8 @@ export type EnquiryQuoteSummary = {
   quoted_landed_total: number | null
   expires_at: string | null
   accepted_cart_id: string | null
+  /** Null until accepted. `jyt_link`: supplier has no shop, admin sends the link. */
+  payment: { via: "storefront" | "jyt_link"; order_id: string | null; link_sent_at: string | null } | null
   lines: EnquiryQuoteLine[]
 }
 
@@ -112,6 +114,38 @@ export const useUpdateQuoteEnquiry = (id: string) => {
     mutationFn: (body) => sdk.client.fetch(`/admin/quote-enquiries/${id}`, { method: "POST", body }),
     onSuccess: ({ enquiry }) => {
       qc.setQueryData(enquiryQueryKeys.detail(id), { enquiry })
+      return qc.invalidateQueries({ queryKey: enquiryQueryKeys.all })
+    },
+  })
+}
+
+export type EnquiryPaymentLinkResult = {
+  preview: boolean
+  sent: boolean
+  quote_id: string
+  cart_id: string
+  order_id: string | null
+  created_order: boolean
+  to: string | null
+  amount_due: string | null
+  pay_url: string | null
+}
+
+/**
+ * The producer accepted a quote from a supplier with no shop: make the order
+ * and email the producer a payment link. Preview first; send with confirm.
+ */
+export const useEnquiryPaymentLink = (id: string) => {
+  const qc = useQueryClient()
+  return useMutation<
+    { payment_link: EnquiryPaymentLinkResult },
+    FetchError,
+    { quote_id?: string; preview?: boolean; confirm?: boolean }
+  >({
+    mutationFn: (body) =>
+      sdk.client.fetch(`/admin/quote-enquiries/${id}/payment-link`, { method: "POST", body }),
+    onSuccess: (_res, body) => {
+      if (body.preview) return
       return qc.invalidateQueries({ queryKey: enquiryQueryKeys.all })
     },
   })

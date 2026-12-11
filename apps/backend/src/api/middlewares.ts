@@ -406,7 +406,7 @@ import { CreatePartnerWarehouseReq } from "./partners/warehouses/validators";
 import { PartnerCreateProductReq, PartnerArtisanProductDetailReq, PartnerProductSpecReq, PartnerStoreCreateProductReq, PartnerQuickCreateProductReq } from "./partners/products/validators";
 import { PartnerCreatePriceListReq, PartnerUpdatePriceListReq } from "./partners/price-lists/validators";
 import { AdjustQuoteReq, MintDesignVariantReq, PartnerMintQuoteReq, QuoteReadinessReq } from "./partners/quotes/validators";
-import { AdminCreateQuoteEnquiryReq, AdminUpdateQuoteEnquiryReq } from "./admin/quote-enquiries/validators";
+import { AdminCreateQuoteEnquiryReq, AdminEnquiryPaymentLinkReq, AdminUpdateQuoteEnquiryReq } from "./admin/quote-enquiries/validators";
 import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partners/enquiries/validators";
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
@@ -7723,6 +7723,11 @@ export default defineMiddlewares({
       matcher: "/admin/quote-enquiries/:id",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteEnquiryReq))],
+    },
+    {
+      matcher: "/admin/quote-enquiries/:id/payment-link",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminEnquiryPaymentLinkReq))],
     },
     {
       // Artwork upload: base64 JSON, so the body limit is raised for THIS route
