@@ -52,6 +52,7 @@ const summary = (id: string, partner_id: string): QuoteSummary => ({
   quoted_landed_total: 110,
   expires_at: null,
   accepted_cart_id: null,
+  payment: null,
   lines: [],
 })
 
