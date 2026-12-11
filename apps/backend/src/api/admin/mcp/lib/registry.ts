@@ -9630,6 +9630,86 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ),
     sideEffects: "The buyer sees the change on her next view. Sends nothing.",
   },
+
+  // ===== Producer enquiries (#2856) ========================================
+  // A producer partner asks for goods ("5 Pashminas"); the suppliers we invite
+  // each answer with their own partner quote. Writes here send NOTHING.
+  {
+    name: "list_quote_enquiries",
+    description:
+      "List producer enquiries, newest first: title, quantity, the producer (buyer partner), each invited supplier and their status (invited/quoted/declined), and the quotes received so far. Read.",
+    method: "GET",
+    path: "/admin/quote-enquiries",
+    queryParams: ["buyer_partner_id", "status", "limit", "offset"],
+    inputSchema: obj({
+      buyer_partner_id: STR("Only enquiries for this producer partner."),
+      status: STR("'open' | 'closed' | 'cancelled'."),
+      limit: INT("Max enquiries (default 20, max 100)."),
+      offset: INT("Pagination offset."),
+    }),
+    nextSteps: ["update_quote_enquiry"],
+  },
+  {
+    name: "create_quote_enquiry",
+    description:
+      "Post an enquiry FOR a producer partner (the buyer) and invite supplier partners to quote on it. The producer sees it in their partner app; each invited supplier sees it (but never the other suppliers) and answers with a normal quote from their own store. Sends no message. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-enquiries",
+    write: true,
+    sensitive: true,
+    bodyParams: [
+      "buyer_partner_id", "title", "details", "quantity",
+      "destination_country_code", "supplier_partner_ids",
+    ],
+    inputSchema: obj(
+      {
+        buyer_partner_id: STR("The producer partner asking for the goods."),
+        title: STR("What is wanted, e.g. '5 Pashminas'."),
+        details: STR("Longer description: colours, sizes, deadline."),
+        quantity: INT("How many pieces."),
+        destination_country_code: STR("ISO-2 country the goods go to."),
+        supplier_partner_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "Partners invited to quote (at least one). Never the producer itself.",
+        },
+      },
+      ["buyer_partner_id", "title", "supplier_partner_ids"]
+    ),
+    sideEffects: "Creates the enquiry and one 'invited' row per supplier. The producer and suppliers see it in their apps. Nobody is messaged.",
+    nextSteps: ["list_quote_enquiries"],
+  },
+  {
+    name: "update_quote_enquiry",
+    description:
+      "Change an enquiry's title, details, quantity, destination or status (open/closed/cancelled), or REPLACE its supplier list. When replacing suppliers: new ids are invited; a dropped supplier is removed only if still 'invited' with no quote — quoted or declined suppliers stay. Partial. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-enquiries/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: [
+      "title", "details", "quantity", "destination_country_code",
+      "status", "supplier_partner_ids",
+    ],
+    inputSchema: obj(
+      {
+        id: STR("Enquiry id (qenq_...)."),
+        title: STR("New title."),
+        details: STR("New details."),
+        quantity: INT("New quantity."),
+        destination_country_code: STR("ISO-2 country."),
+        status: { type: "string", enum: ["open", "closed", "cancelled"], description: "closed/cancelled stops new quotes and producer edits." },
+        supplier_partner_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "The FULL supplier list (replaces the current one). Never the producer itself.",
+        },
+      },
+      ["id"]
+    ),
+    sideEffects: "Producer and suppliers see the change on their next view. Sends nothing.",
+  },
   {
     name: "add_quote_brief_partner",
     description:

@@ -287,6 +287,15 @@ const PartnerQuote = model.define("partner_quote", {
   customer_group_id: model.text().nullable(),
   price_list_id: model.text().nullable(),
 
+  /**
+   * #2856 — the producer enquiry this quote answers, and the producer partner
+   * it is FOR. Both null on every ordinary quote. `buyer_partner_id` is what the
+   * producer's accept route checks ownership against; indexes live in the
+   * migration, same convention as `customer_group_id`.
+   */
+  enquiry_id: model.text().nullable(),
+  buyer_partner_id: model.text().nullable(),
+
   // ===== Token + lifecycle ================================================
   // sha256(raw). The raw token is returned once, at mint.
   /**

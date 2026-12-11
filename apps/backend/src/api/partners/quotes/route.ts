@@ -1,5 +1,5 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { PARTNER_QUOTE_MODULE } from "../../../modules/partner-quote"
 import { resolveQuoteRegion } from "../../../modules/partner-quote/lib/resolve-region"
@@ -9,6 +9,8 @@ import { withEffectiveStatus } from "../../../modules/partner-quote/lib/token"
 import { totalQuotedQuantity } from "../../../modules/partner-quote/lib/quote-email"
 import { deliverQuoteEmail } from "../../../workflows/partner-quote/deliver-quote-email"
 import { mintQuoteWorkflow } from "../../../workflows/partner-quote/mint-quote"
+import { markEnquirySupplierQuotedWorkflow } from "../../../workflows/partner-quote/quote-enquiry"
+import { resolveSupplierQuoteEnquiry } from "../../../modules/partner-quote/lib/enquiry-view"
 import { getPartnerStore, tryGetPartnerStore } from "../helpers"
 import {
   ensureDesignProductsInCatalogue,
@@ -72,6 +74,24 @@ export const POST = async (
   const body = req.validatedBody as any
 
   /**
+   * #2856 — quoting FROM a producer enquiry. Checked first, before anything is
+   * resolved or minted, so a refusal costs nothing: the caller must be an
+   * invited (or already quoted) supplier on an OPEN enquiry, else 404 / 400.
+   * The buyer's email and name default from the producer partner. Absent
+   * `enquiry_id`, nothing below changes.
+   */
+  const fromEnquiry = body.enquiry_id
+    ? await resolveSupplierQuoteEnquiry(req.scope, body.enquiry_id, partner.id)
+    : null
+  const buyerEmail: string | undefined = body.buyer_email ?? fromEnquiry?.buyer.email ?? undefined
+  if (!buyerEmail) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "The producer on this enquiry has no admin email to send the quote to — enter a buyer email."
+    )
+  }
+
+  /**
    * #1486 — a line may name a design instead of a variant. Resolved HERE, not
    * in the workflow, because the two surfaces scope it differently: a partner
    * may only quote designs they own or are assigned to, while an admin quotes
@@ -129,9 +149,9 @@ export const POST = async (
     input: {
       partner_id: partner.id,
       store: { id: store.id, default_location_id: store.default_location_id },
-      buyer_email: body.buyer_email,
-      recipient_name: body.recipient_name ?? null,
-      recipient_company: body.recipient_company ?? null,
+      buyer_email: buyerEmail,
+      recipient_name: body.recipient_name ?? fromEnquiry?.buyer.name ?? null,
+      recipient_company: body.recipient_company ?? fromEnquiry?.buyer.company ?? null,
       // The buyer's own registration, for the document header. It changes no
       // number on the quote — tax follows the seller's jurisdiction (#1447).
       buyer_tax_id: body.buyer_tax_id ?? null,
@@ -173,8 +193,23 @@ export const POST = async (
       // What makes the balance due. Null means `dispatch`.
       balance_trigger: body.balance_trigger ?? null,
       created_by: req.auth_context?.actor_id ?? null,
+      enquiry_id: fromEnquiry?.enquiry.id ?? null,
+      buyer_partner_id: fromEnquiry?.enquiry.buyer_partner_id ?? null,
     },
   })
+
+  // #2856 — the supplier's row on the enquiry now points at this quote. The
+  // quote already carries `enquiry_id`, so the producer sees it even if this
+  // bookkeeping write were to fail.
+  if (fromEnquiry && (result as any)?.quote?.id) {
+    await markEnquirySupplierQuotedWorkflow(req.scope).run({
+      input: {
+        enquiry_id: fromEnquiry.enquiry.id,
+        partner_id: partner.id,
+        quote_id: (result as any).quote.id,
+      },
+    })
+  }
 
   // Best-effort: activity logging must never turn a successful mint into a 500.
   // A lost log line is recoverable; a failed mint that already created a live

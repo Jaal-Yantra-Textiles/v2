@@ -14,6 +14,11 @@ type QuoteBuyerFormProps = {
   currencies: string[]
   /** ISO-2 of the store's dispatch country, or null when unknown (#1447). */
   originCountryCode?: string | null
+  /**
+   * #2856 — set when the quote answers a producer enquiry. The buyer email
+   * becomes optional: blank means the producer's own email.
+   */
+  enquiryBuyerName?: string | null
 }
 
 /**
@@ -29,6 +34,7 @@ export const QuoteBuyerForm = ({
   form,
   currencies,
   originCountryCode,
+  enquiryBuyerName,
 }: QuoteBuyerFormProps) => {
   const { t } = useTranslation()
 
@@ -85,7 +91,18 @@ export const QuoteBuyerForm = ({
           name="buyer_email"
           render={({ field }) => (
             <Form.Item>
-              <Form.Label>{t("fields.email", "Buyer email")}</Form.Label>
+              <Form.Label optional={!!enquiryBuyerName}>
+                {t("fields.email", "Buyer email")}
+              </Form.Label>
+              {enquiryBuyerName ? (
+                <Form.Hint>
+                  {t(
+                    "quotes.buyer.enquiryEmailHint",
+                    "Leave blank to send it to {{producer}}'s own email.",
+                    { producer: enquiryBuyerName }
+                  )}
+                </Form.Hint>
+              ) : null}
               <Form.Control>
                 <Combobox
                   options={customers.options}

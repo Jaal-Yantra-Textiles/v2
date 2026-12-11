@@ -155,7 +155,17 @@ export type MintPartnerQuoteResponse = {
 }
 
 export type MintPartnerQuotePayload = {
-  buyer_email: string
+  /**
+   * Required by the backend unless `enquiry_id` is given — then it defaults
+   * to the producer partner's email (#2856).
+   */
+  buyer_email?: string
+  /**
+   * The producer enquiry this quote answers (#2856). The caller must be an
+   * invited (or already quoted) supplier on an OPEN enquiry; the quote is then
+   * shown to the producer under that enquiry.
+   */
+  enquiry_id?: string | null
   recipient_name?: string | null
   /** The buyer's stated registration. Recorded on the document, never verified. */
   buyer_tax_id?: string | null
@@ -307,9 +317,17 @@ export const useMintPartnerQuote = (
       )
     },
     onSuccess: async (data, variables, _mutateResult, context) => {
-      await queryClient.invalidateQueries({
-        queryKey: partnerQuotesQueryKeys.lists(),
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: partnerQuotesQueryKeys.lists(),
+        }),
+        // #2856 — a quote made from an enquiry flips my supplier row to
+        // `quoted`. The literal key (= `partnerEnquiriesQueryKeys.all`) avoids
+        // a circular import with partner-enquiries.tsx, which imports this file.
+        variables?.enquiry_id
+          ? queryClient.invalidateQueries({ queryKey: ["partner-enquiries"] })
+          : Promise.resolve(),
+      ])
       options?.onSuccess?.(data, variables, _mutateResult, context)
     },
     ...options,

@@ -1,5 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Button, ProgressStatus, ProgressTabs, toast } from "@medusajs/ui"
+import {
+  Button,
+  ProgressStatus,
+  ProgressTabs,
+  Text,
+  toast,
+} from "@medusajs/ui"
 import { useState } from "react"
 import { FieldPath, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -12,6 +18,7 @@ import { z } from "@medusajs/framework/zod"
 import { RouteFocusModal } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
+import type { PartnerEnquiry } from "../../../../../hooks/api/partner-enquiries"
 import {
   MintPartnerQuoteResponse,
   QuoteReadiness,
@@ -53,12 +60,18 @@ type QuoteCreateFormProps = {
   defaultCurrency?: string
   /** ISO-2 of the store's dispatch country, or null when unknown (#1447). */
   originCountryCode?: string | null
+  /**
+   * #2856 — the producer enquiry this quote answers, when opened from one.
+   * Prefills the buyer and destination, and is sent as `enquiry_id`.
+   */
+  enquiry?: PartnerEnquiry | null
 }
 
 export const QuoteCreateForm = ({
   currencies,
   defaultCurrency,
   originCountryCode,
+  enquiry,
 }: QuoteCreateFormProps) => {
   const [tab, setTab] = useState<Tab>(Tab.BUYER)
   const [tabState, setTabState] = useState<TabState>(initialTabState)
@@ -78,12 +91,16 @@ export const QuoteCreateForm = ({
   const form = useForm<QuoteCreateSchemaType>({
     defaultValues: {
       buyer_email: "",
+      // #2856 — blank email on an enquiry quote = the producer's own email,
+      // which the backend fills from the partner record.
+      enquiry_id: enquiry?.id,
       recipient_name: "",
-      recipient_company: "",
+      recipient_company: enquiry?.buyer_partner?.name ?? "",
       buyer_tax_id: "",
       buyer_tax_id_type: "",
       partner_note: "",
-      destination_country_code: "in",
+      destination_country_code:
+        enquiry?.destination_country_code?.toLowerCase() || "in",
       destination_postal_code: "",
       destination_city: "",
       currency_code: defaultCurrency ?? currencies[0] ?? "inr",
@@ -211,7 +228,12 @@ export const QuoteCreateForm = ({
 
     await mutateAsync(
       {
-        buyer_email: data.buyer_email,
+        // Omitted when blank: only allowed on an enquiry quote, where the
+        // backend defaults it to the producer's email (#2856).
+        ...(data.buyer_email?.trim()
+          ? { buyer_email: data.buyer_email.trim() }
+          : {}),
+        ...(data.enquiry_id ? { enquiry_id: data.enquiry_id } : {}),
         recipient_name: data.recipient_name || null,
         recipient_company: data.recipient_company || null,
         // Empty means "none given", never an empty registration.
@@ -389,10 +411,38 @@ export const QuoteCreateForm = ({
               className="size-full overflow-y-auto p-16"
               value={Tab.BUYER}
             >
+              {enquiry ? (
+                <div className="mb-8 rounded-md border border-ui-border-base bg-ui-bg-subtle px-4 py-3">
+                  <Text size="small" weight="plus" className="break-words">
+                    {t("quotes.create.enquiryBanner", "Quote for {{producer}}: {{title}}", {
+                      producer: enquiry.buyer_partner?.name ?? "the producer",
+                      title: enquiry.title,
+                    })}
+                  </Text>
+                  {enquiry.quantity !== null && enquiry.quantity !== undefined ? (
+                    <Text size="xsmall" className="text-ui-fg-subtle">
+                      {t("quotes.create.enquiryQuantity", "They asked for {{quantity}}.", {
+                        quantity: enquiry.quantity,
+                      })}
+                    </Text>
+                  ) : null}
+                  {enquiry.details?.trim() ? (
+                    <Text
+                      size="xsmall"
+                      className="text-ui-fg-subtle whitespace-pre-wrap break-words"
+                    >
+                      {enquiry.details.trim()}
+                    </Text>
+                  ) : null}
+                </div>
+              ) : null}
               <QuoteBuyerForm
                 form={form}
                 currencies={currencies}
                 originCountryCode={originCountryCode}
+                enquiryBuyerName={
+                  enquiry ? enquiry.buyer_partner?.name ?? "the producer" : null
+                }
               />
             </ProgressTabs.Content>
             <ProgressTabs.Content

@@ -235,6 +235,12 @@ const ordersNavItems = (t: TFunction): Array<{ label: string; to: string }> => [
   // `String()`: this `t` overload types a defaulted lookup as `unknown`, which
   // CI's changed-file type check rejects against the nav item's `label: string`.
   { label: String(t("app.nav.main.quotes", "Quotes")), to: "/orders/quotes" },
+  // #2856 — asks JYT sources quotes for (as a producer) or sends to you (as a
+  // supplier). Beside Quotes because every answer to one IS a quote.
+  {
+    label: String(t("app.nav.main.enquiries", "Enquiries")),
+    to: "/orders/enquiries",
+  },
 ]
 
 export const buildCoreRoutes = (

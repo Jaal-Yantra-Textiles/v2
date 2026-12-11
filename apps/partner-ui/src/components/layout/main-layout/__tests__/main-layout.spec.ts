@@ -44,3 +44,12 @@ describe("buildCoreRoutes — Quotes nav", () => {
     expect(getSidebarPreset("designer")["/orders"]?.hidden).not.toBe(true)
   })
 })
+
+describe("buildCoreRoutes — Enquiries nav (#2856)", () => {
+  it.each(["designer", "seller", "manufacturer", undefined] as const)(
+    "includes Enquiries under Orders for %s",
+    (workspaceType) => {
+      expect(ordersItemPaths(workspaceType)).toContain("/orders/enquiries")
+    }
+  )
+})

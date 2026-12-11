@@ -434,6 +434,9 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
  *     come back, not a claim that the omission is correct.
  */
 const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
+  "partner:mint_quote": {
+    enquiry_id: "quoting FROM a producer enquiry (#2856) happens in the partner app's enquiry screen, where the enquiry is in hand; the agent mints ordinary quotes",
+  },
   "admin:record_partner_payment": {
     personIds: "the tool records money paid to a PARTNER; paying a person is a different conversation and would skip the same-partner payout guard",
     attachments: "a receipt is an uploaded file id/URL — the agent has no upload path; attach it from the admin payment page",

@@ -1,5 +1,8 @@
+import { useSearchParams } from "react-router-dom"
+
 import { RouteFocusModal } from "../../../components/modals"
 import { Skeleton } from "../../../components/common/skeleton"
+import { usePartnerEnquiry } from "../../../hooks/api/partner-enquiries"
 import { usePartnerStores } from "../../../hooks/api/partner-stores"
 import { QuoteCreateForm } from "./components/quote-create-form/quote-create-form"
 
@@ -11,7 +14,17 @@ import { QuoteCreateForm } from "./components/quote-create-form/quote-create-for
  * would produce a quote nothing can fulfil.
  */
 export const QuoteCreate = () => {
-  const { stores, isPending } = usePartnerStores()
+  const { stores, isPending: storesPending } = usePartnerStores()
+
+  /**
+   * #2856 — `?enquiry_id=` opens the form as a supplier's answer to a producer
+   * enquiry. The enquiry is loaded BEFORE the form mounts, because it prefills
+   * the form's default values, which react-hook-form reads once.
+   */
+  const [searchParams] = useSearchParams()
+  const enquiryId = searchParams.get("enquiry_id") ?? ""
+  const { enquiry, isPending: enquiryPending } = usePartnerEnquiry(enquiryId)
+  const isPending = storesPending || (!!enquiryId && enquiryPending)
   const store = stores?.[0]
 
   const supported = (store?.supported_currencies ?? []).map(
@@ -50,6 +63,7 @@ export const QuoteCreate = () => {
           currencies={supported}
           defaultCurrency={defaultCurrency}
           originCountryCode={originCountryCode}
+          enquiry={enquiryId ? enquiry ?? null : null}
         />
       )}
     </RouteFocusModal>

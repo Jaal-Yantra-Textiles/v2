@@ -25,10 +25,13 @@ export const PartnerCombobox = ({
   value,
   onChange,
   placeholder = "Search partners",
+  exclude = [],
 }: {
   value: PartnerPick[]
   onChange: (next: PartnerPick[]) => void
   placeholder?: string
+  /** Partner ids never offered (e.g. an enquiry's producer, #2856). */
+  exclude?: string[]
 }) => {
   const [search, setSearch] = useState("")
   const { data } = usePartnerSearch(search)
@@ -36,8 +39,9 @@ export const PartnerCombobox = ({
   const options = useMemo(() => {
     const byId = new Map<string, string>(value.map((p) => [p.id, p.name]))
     for (const p of data?.partners ?? []) byId.set(p.id, p.name || p.handle)
+    for (const id of exclude) byId.delete(id)
     return [...byId].map(([id, name]) => ({ value: id, label: name }))
-  }, [data, value])
+  }, [data, value, exclude.join(",")])
 
   const names = new Map(options.map((o) => [o.value, o.label]))
   return (
@@ -56,9 +60,11 @@ export const PartnerCombobox = ({
 export const SinglePartnerCombobox = ({
   value,
   onChange,
+  placeholder = "Search partners",
 }: {
   value: PartnerPick | null
   onChange: (next: PartnerPick | null) => void
+  placeholder?: string
 }) => {
   const [search, setSearch] = useState("")
   const { data } = usePartnerSearch(search)
@@ -79,7 +85,7 @@ export const SinglePartnerCombobox = ({
       onSearchValueChange={setSearch}
       options={options}
       allowClear
-      placeholder="Search partners"
+      placeholder={placeholder}
     />
   )
 }

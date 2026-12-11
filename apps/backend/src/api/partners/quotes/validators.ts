@@ -348,9 +348,31 @@ export const AdjustQuoteReq = AdjustQuoteShape.refine(
 
 export type AdjustQuoteReqType = z.infer<typeof AdjustQuoteShape>
 
-export const PartnerMintQuoteReq = PartnerMintQuoteShape.superRefine(
+/**
+ * The PARTNER mint body: the shared shape plus `enquiry_id` (#2856).
+ *
+ * 🔑 Extended here, not on `PartnerMintQuoteShape`, because the admin twin and
+ * the MCP tool vocabulary are both pinned to that shape and neither quotes
+ * from an enquiry. With an `enquiry_id`, `buyer_email` may be omitted — it
+ * defaults to the producer partner's admin email. Without one, it is required
+ * exactly as before.
+ */
+export const PartnerMintQuoteBodyShape = PartnerMintQuoteShape.extend({
+  buyer_email: z.string().email().optional(),
+  enquiry_id: z.string().min(1).optional(),
+})
+
+export const PartnerMintQuoteReq = PartnerMintQuoteBodyShape.superRefine(
   dutyUndertakingRefinement
-)
+).superRefine((body, ctx) => {
+  if (!body.enquiry_id && !body.buyer_email) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["buyer_email"],
+      message: "Required",
+    })
+  }
+})
 
 /**
  * The readiness preflight body (#1445).

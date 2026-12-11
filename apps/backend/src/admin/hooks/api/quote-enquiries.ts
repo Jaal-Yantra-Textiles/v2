@@ -1,0 +1,118 @@
+import { FetchError } from "@medusajs/js-sdk"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+
+import { sdk } from "../../lib/config"
+import { queryKeysFactory } from "../../lib/query-key-factory"
+
+/**
+ * #2856 — producer enquiries: we post a job FOR a producer partner and invite
+ * supplier partners; each supplier answers with a normal partner quote.
+ */
+export const enquiryQueryKeys = queryKeysFactory("quote_enquiries" as const)
+
+export type EnquiryStatus = "open" | "closed" | "cancelled"
+export type EnquirySupplierStatus = "invited" | "quoted" | "declined"
+
+export type EnquiryPartnerRef = { id: string; name: string; handle?: string | null }
+
+export type EnquirySupplier = {
+  id: string
+  supplier_partner_id: string
+  supplier_partner: EnquiryPartnerRef | null
+  status: EnquirySupplierStatus
+  quote_id: string | null
+}
+
+export type EnquiryQuoteLine = {
+  variant_id: string
+  product_id: string
+  title: string
+  thumbnail: string | null
+  quantity: number
+  quoted_unit_amount: number
+  quoted_subtotal: number
+}
+
+export type EnquiryQuoteSummary = {
+  id: string
+  partner_id: string
+  supplier_name: string | null
+  status: string
+  currency_code: string
+  quoted_subtotal: number | null
+  quoted_freight: number | null
+  quoted_landed_total: number | null
+  expires_at: string | null
+  accepted_cart_id: string | null
+  lines: EnquiryQuoteLine[]
+}
+
+export type AdminEnquiry = {
+  id: string
+  buyer_partner_id: string
+  buyer_partner: EnquiryPartnerRef | null
+  title: string
+  details: string | null
+  quantity: number | null
+  destination_country_code: string | null
+  status: EnquiryStatus
+  created_by_type: "admin" | "partner"
+  created_at: string
+  updated_at: string
+  suppliers: EnquirySupplier[]
+  quotes: EnquiryQuoteSummary[]
+}
+
+export type EnquiryListQuery = {
+  limit?: number
+  offset?: number
+  status?: string
+  buyer_partner_id?: string
+}
+
+export type CreateEnquiryBody = {
+  buyer_partner_id: string
+  title: string
+  details?: string | null
+  quantity?: number | null
+  destination_country_code?: string | null
+  supplier_partner_ids: string[]
+}
+
+export type UpdateEnquiryBody = Partial<
+  Pick<AdminEnquiry, "title" | "details" | "quantity" | "destination_country_code" | "status">
+> & { supplier_partner_ids?: string[] }
+
+export const useQuoteEnquiries = (query: EnquiryListQuery = {}) =>
+  useQuery({
+    queryKey: enquiryQueryKeys.list(query),
+    queryFn: () =>
+      sdk.client.fetch<{ enquiries: AdminEnquiry[]; count: number }>("/admin/quote-enquiries", { query }),
+  })
+
+export const useQuoteEnquiry = (id: string) =>
+  useQuery({
+    queryKey: enquiryQueryKeys.detail(id),
+    queryFn: () => sdk.client.fetch<{ enquiry: AdminEnquiry }>(`/admin/quote-enquiries/${id}`),
+    enabled: !!id,
+  })
+
+export const useCreateQuoteEnquiry = () => {
+  const qc = useQueryClient()
+  return useMutation<{ enquiry: AdminEnquiry }, FetchError, CreateEnquiryBody>({
+    mutationFn: (body) => sdk.client.fetch("/admin/quote-enquiries", { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: enquiryQueryKeys.lists() }),
+  })
+}
+
+/** Fields, status and the supplier set all go through this one route. */
+export const useUpdateQuoteEnquiry = (id: string) => {
+  const qc = useQueryClient()
+  return useMutation<{ enquiry: AdminEnquiry }, FetchError, UpdateEnquiryBody>({
+    mutationFn: (body) => sdk.client.fetch(`/admin/quote-enquiries/${id}`, { method: "POST", body }),
+    onSuccess: ({ enquiry }) => {
+      qc.setQueryData(enquiryQueryKeys.detail(id), { enquiry })
+      return qc.invalidateQueries({ queryKey: enquiryQueryKeys.all })
+    },
+  })
+}

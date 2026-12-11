@@ -8,6 +8,8 @@ import PartnerQuoteBriefStep from "./models/partner-quote-brief-step"
 import PartnerQuoteBriefChoice from "./models/partner-quote-brief-choice"
 import PartnerQuoteBriefQuestion from "./models/partner-quote-brief-question"
 import PartnerQuoteBriefUpdate from "./models/partner-quote-brief-update"
+import PartnerQuoteEnquiry from "./models/partner-quote-enquiry"
+import PartnerQuoteEnquirySupplier from "./models/partner-quote-enquiry-supplier"
 
 class PartnerQuoteService extends MedusaService({
   PartnerQuote,
@@ -19,6 +21,8 @@ class PartnerQuoteService extends MedusaService({
   PartnerQuoteBriefChoice,
   PartnerQuoteBriefQuestion,
   PartnerQuoteBriefUpdate,
+  PartnerQuoteEnquiry,
+  PartnerQuoteEnquirySupplier,
 }) {
   /**
    * Look up a quote by the sha256 of its raw token. Returns null when no row

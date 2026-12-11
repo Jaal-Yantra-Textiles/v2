@@ -1,0 +1,30 @@
+import { z } from "@medusajs/framework/zod"
+
+/**
+ * Producer enquiries (#2856). `zodValidator` forces `.strict()`, so every field
+ * the UIs may send must be named here.
+ */
+const countryCode = z
+  .string()
+  .trim()
+  .length(2, "Use a two-letter country code")
+  .transform((s) => s.toLowerCase())
+
+export const EnquiryFieldsShape = z.object({
+  title: z.string().trim().min(1).max(200),
+  details: z.string().max(5000).nullish(),
+  quantity: z.number().int().positive().nullish(),
+  destination_country_code: countryCode.nullish(),
+})
+
+export const AdminCreateQuoteEnquiryReq = EnquiryFieldsShape.extend({
+  buyer_partner_id: z.string().min(1),
+  supplier_partner_ids: z.array(z.string().min(1)).min(1, "Invite at least one supplier"),
+})
+export type AdminCreateQuoteEnquiryReqType = z.infer<typeof AdminCreateQuoteEnquiryReq>
+
+export const AdminUpdateQuoteEnquiryReq = EnquiryFieldsShape.partial().extend({
+  status: z.enum(["open", "closed", "cancelled"]).optional(),
+  supplier_partner_ids: z.array(z.string().min(1)).min(1, "Invite at least one supplier").optional(),
+})
+export type AdminUpdateQuoteEnquiryReqType = z.infer<typeof AdminUpdateQuoteEnquiryReq>
