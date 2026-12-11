@@ -5,7 +5,7 @@ import { queryKeysFactory } from "../../lib/query-key-factory"
 
 /** #2732 — the signed-in partner's monthly bills and billing offers. */
 
-export type PartnerBillLine = { type: "plan" | "fee" | "discount"; label: string; amount: number }
+export type PartnerBillLine = { type: "plan" | "fee" | "discount" | "shipping"; label: string; amount: number }
 
 export type PartnerBill = {
   id: string

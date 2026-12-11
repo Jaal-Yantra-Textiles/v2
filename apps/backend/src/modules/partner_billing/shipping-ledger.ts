@@ -58,6 +58,12 @@ export type ShippingChargeLine = {
   awb: string | null
   recorded_at: string | null
   /**
+   * The parcel's declared weight, in kg, when the label path knew it. Decides
+   * whether the box counts against a paid plan's included shipments (#2732
+   * follow-up). Null on every line written before weights were kept.
+   */
+  weight_kg?: number | null
+  /**
    * Present only when this line was converted. Absent means `amount` is exactly
    * what the carrier charged — which is every line written before FX existed,
    * and every line whose carrier already quoted in the order's currency.
@@ -136,6 +142,13 @@ function readFx(raw: any): ShippingFxRecord | null {
   }
 }
 
+/** A positive, finite weight in kg, or null. */
+function readWeight(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") return null
+  const n = Number(raw)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
 /** Existing reversals, defensively — `metadata` is free-form jsonb. */
 export function readShippingReversals(
   metadata: Record<string, any> | null | undefined
@@ -170,6 +183,7 @@ export function readShippingCharges(
       carrier: c?.carrier || null,
       awb: c?.awb || null,
       recorded_at: c?.recorded_at || null,
+      weight_kg: readWeight(c?.weight_kg),
       fx: readFx(c?.fx),
     }))
   }
@@ -249,6 +263,8 @@ export type ShippingChargeInput = {
   carrier: string | null
   awb?: string | null
   recorded_at: string
+  /** The parcel's declared weight in kg, when known. */
+  weight_kg?: number | null
   /**
    * Set by the caller when `amount`/`currency_code` are already the CONVERTED,
    * order-currency figures. Resolving a rate needs the fx_rates module, which
@@ -333,6 +349,7 @@ export function planShippingChargeUpsert(
     carrier: charge.carrier || null,
     awb: charge.awb || null,
     recorded_at: charge.recorded_at,
+    weight_kg: readWeight(charge.weight_kg),
     fx: readFx(charge.fx),
   }
 

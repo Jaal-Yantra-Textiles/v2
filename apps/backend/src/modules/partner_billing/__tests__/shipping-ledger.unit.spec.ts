@@ -91,6 +91,7 @@ describe("readShippingCharges — legacy rows", () => {
       carrier: null,
       awb: null,
       recorded_at: null,
+      weight_kg: null,
       fx: null,
     })
     expect(lines[1].amount).toBe(0)
@@ -510,5 +511,26 @@ describe("the FX ledger round trip (#1305)", () => {
     expect(planned.reversal.amount).toBe(123.32)
     expect(planned.reversal.fx!.original_amount).toBe(11767)
     expect(planned.update.shipping_amount).toBeNull()
+  })
+})
+
+describe("parcel weight on a charge line", () => {
+  it("keeps a positive weight and drops anything else", () => {
+    const fee = { id: "pfee_1", currency_code: "inr", metadata: {} }
+    const kept = planShippingChargeUpsert(fee, { ...charge(), weight_kg: 0.75 } as any)!
+    expect(kept.metadata.shipping_charges[0].weight_kg).toBe(0.75)
+    for (const bad of [0, -1, "x", null, undefined]) {
+      const u = planShippingChargeUpsert(fee, { ...charge(), weight_kg: bad } as any)!
+      expect(u.metadata.shipping_charges[0].weight_kg).toBeNull()
+    }
+  })
+
+  it("reads a stored weight back, and null on lines written before weights", () => {
+    const lines = readShippingCharges({
+      id: "pfee_1",
+      currency_code: "inr",
+      metadata: { shipping_charges: [{ ...charge(), weight_kg: 1.2 }, charge({ fulfillment_id: "ful_2" })] },
+    })
+    expect(lines.map((l) => l.weight_kg)).toEqual([1.2, null])
   })
 })

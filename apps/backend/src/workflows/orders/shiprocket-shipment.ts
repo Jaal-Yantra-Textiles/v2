@@ -743,7 +743,8 @@ export async function createShiprocketShipmentForFulfillment(
     input.orderId,
     input.fulfillmentId,
     carrier,
-    result
+    result,
+    shipmentInput.weight_grams
   )
 
   return { ...result, fulfillment_id: input.fulfillmentId }
@@ -773,7 +774,8 @@ async function recordPlatformShippingCost(
   orderId: string,
   fulfillmentId: string,
   carrier: string,
-  result: ShipmentResult
+  result: ShipmentResult,
+  weightGrams?: number | null
 ): Promise<void> {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   try {
@@ -798,6 +800,7 @@ async function recordPlatformShippingCost(
       ).toUpperCase(),
       carrier,
       awb: result.awb || null,
+      weight_kg: Number(weightGrams) > 0 ? Number(weightGrams) / 1000 : null,
     })
   } catch (e: any) {
     logger?.warn?.(

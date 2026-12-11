@@ -14,9 +14,43 @@
  *   billed on own-account sales: JYT never handled that money.
  * - Offers (free plan months, % off fees, fixed off) reduce the bill.
  * - What JYT owes the partner is taken first; a PayU link collects the rest.
+ *
+ * Shipping (founder 2026-12-11):
+ * - Parcels JYT ships on orders the partner collected on their OWN payment
+ *   account are billed at the courier cost. (On a JYT-collected sale JYT
+ *   already holds the buyer's shipping charge, so nothing is billed.)
+ * - The first SHIPMENTS_INCLUDED_PER_MONTH such parcels in a month are
+ *   included, oldest first, if they weigh up to INCLUDED_SHIPMENT_MAX_KG.
+ *   A heavier parcel is billed and does not use up an included one. A parcel
+ *   with no recorded weight counts as within the limit: we never bill a
+ *   weight we cannot show.
+ * - Only parcels labelled on or after SHIPPING_BILLED_FROM are billed: the
+ *   date partners were given notice for.
  */
 
 export const BILL_CURRENCY = "inr"
+
+/** Parcels a month a paid plan gets through JYT's shipping at no charge. */
+export const SHIPMENTS_INCLUDED_PER_MONTH = 5
+/** Heaviest parcel (kg) that can be one of the included shipments. */
+export const INCLUDED_SHIPMENT_MAX_KG = 1
+/** Parcels labelled before this are never billed (the notice date). */
+export const SHIPPING_BILLED_FROM = "2027-01-01T00:00:00.000Z"
+
+/** One parcel JYT booked on its courier account for this partner. */
+export type BillShipment = {
+  fulfillment_id: string
+  order_id: string
+  display_id?: number | null
+  /** courier cost, in `currency_code` */
+  amount: number
+  currency_code: string
+  carrier: string | null
+  awb: string | null
+  recorded_at: string | null
+  weight_kg: number | null
+  collected_by: "jyt" | "seller"
+}
 
 export type BillPlanRenewal = {
   /** subscription_payment id (pending) */
@@ -58,6 +92,18 @@ export type BillLine =
   | { type: "plan"; label: string; amount: number; payment_id: string; subscription_id: string; months: number }
   | { type: "fee"; label: string; amount: number; fee_id: string; order_id: string }
   | { type: "discount"; label: string; amount: number; offer_id: string }
+  | {
+      type: "shipping"
+      label: string
+      /** what is billed: 0 for an included parcel */
+      amount: number
+      courier_cost: number
+      included: boolean
+      fulfillment_id: string
+      order_id: string
+      awb: string | null
+      weight_kg: number | null
+    }
 
 export type OfferUse = {
   offer_id: string
@@ -71,8 +117,10 @@ export type ComputedBill = {
   currency_code: string
   plan_amount: number
   fees_amount: number
+  /** courier cost of billed parcels (included ones are 0) */
+  shipping_amount: number
   discount_amount: number
-  /** plan + fees − discounts, never below 0 */
+  /** plan + fees + shipping − discounts, never below 0 */
   total: number
   deducted_amount: number
   amount_due: number
@@ -82,9 +130,11 @@ export type ComputedBill = {
   fee_ids: string[]
   /** pending subscription payments the bill claims */
   plan_payment_ids: string[]
+  /** fulfillments whose parcels this bill covers, billed or included */
+  shipment_fulfillment_ids: string[]
   /** inputs skipped, with why — shown in the preview */
   skipped: { id: string; reason: string }[]
-  /** nothing to bill: no renewal, no own-account fees */
+  /** nothing to bill: no renewal, no own-account fees, no parcels */
   empty: boolean
 }
 
@@ -122,6 +172,8 @@ export function computePartnerBill(input: {
   period: { start: Date; end: Date }
   renewals: BillPlanRenewal[]
   fees: BillFeeRow[]
+  /** parcels not on an earlier bill */
+  shipments?: BillShipment[]
   offers: BillOffer[]
   /** money JYT owes the partner right now (INR), before this bill */
   owed_now: number
@@ -199,8 +251,57 @@ export function computePartnerBill(input: {
   }
   lines.push(...feeLines)
 
+  // ── Parcels JYT shipped on own-account orders ────────────────────────
+  const shipLines: Extract<BillLine, { type: "shipping" }>[] = []
+  const billedFrom = new Date(SHIPPING_BILLED_FROM).getTime()
+  const eligible = (input.shipments || [])
+    .filter((p) => {
+      if (!inPeriod(p.recorded_at, start, end)) {
+        skipped.push({ id: p.fulfillment_id, reason: "parcel outside this month" })
+        return false
+      }
+      if (new Date(p.recorded_at as string).getTime() < billedFrom) {
+        skipped.push({ id: p.fulfillment_id, reason: "parcel before shipping was billed" })
+        return false
+      }
+      if (p.collected_by !== "seller") {
+        skipped.push({ id: p.fulfillment_id, reason: "JYT collected this sale and holds the buyer's shipping" })
+        return false
+      }
+      return true
+    })
+    .sort((a, b) => new Date(a.recorded_at as string).getTime() - new Date(b.recorded_at as string).getTime())
+  let includedUsed = 0
+  for (const p of eligible) {
+    const cost = toInr(num(p.amount), p.currency_code)
+    if (cost == null) {
+      skipped.push({ id: p.fulfillment_id, reason: `no rate for ${p.currency_code}` })
+      continue
+    }
+    const ref = p.display_id != null ? `#${p.display_id}` : p.order_id
+    const light = p.weight_kg == null || p.weight_kg <= INCLUDED_SHIPMENT_MAX_KG
+    const included = light && includedUsed < SHIPMENTS_INCLUDED_PER_MONTH
+    if (included) includedUsed++
+    const kg = p.weight_kg != null ? `, ${round2(p.weight_kg)} kg` : ""
+    shipLines.push({
+      type: "shipping",
+      label: included
+        ? `Shipping, order ${ref}${kg}: included (${includedUsed} of ${SHIPMENTS_INCLUDED_PER_MONTH})`
+        : `Shipping, order ${ref}${kg}${light ? "" : `: over ${INCLUDED_SHIPMENT_MAX_KG} kg`}`,
+      amount: included ? 0 : cost,
+      courier_cost: cost,
+      included,
+      fulfillment_id: p.fulfillment_id,
+      order_id: p.order_id,
+      awb: p.awb,
+      weight_kg: p.weight_kg,
+    })
+  }
+  lines.push(...shipLines)
+
   const plan_amount = round2(planLines.reduce((s, l) => s + l.amount, 0))
   const fees_amount = round2(feeLines.reduce((s, l) => s + l.amount, 0))
+  const shipping_amount = round2(shipLines.reduce((s, l) => s + l.amount, 0))
 
   // ── Offers ───────────────────────────────────────────────────────────
   const live = input.offers.filter(
@@ -269,7 +370,7 @@ export function computePartnerBill(input: {
   lines.push(...discounts)
 
   const discount_amount = round2(discounts.reduce((s, d) => s + d.amount, 0))
-  const total = round2(Math.max(0, plan_amount + fees_amount - discount_amount))
+  const total = round2(Math.max(0, plan_amount + fees_amount + shipping_amount - discount_amount))
 
   // ── Take from what JYT owes first ────────────────────────────────────
   const available = round2(Math.max(0, num(input.owed_now) - num(input.open_credits)))
@@ -280,6 +381,7 @@ export function computePartnerBill(input: {
     currency_code: BILL_CURRENCY,
     plan_amount,
     fees_amount,
+    shipping_amount,
     discount_amount,
     total,
     deducted_amount,
@@ -288,7 +390,8 @@ export function computePartnerBill(input: {
     offer_uses,
     fee_ids: feeLines.map((l) => l.fee_id),
     plan_payment_ids: planLines.map((l) => l.payment_id),
+    shipment_fulfillment_ids: shipLines.map((l) => l.fulfillment_id),
     skipped,
-    empty: planLines.length === 0 && feeLines.length === 0,
+    empty: planLines.length === 0 && feeLines.length === 0 && shipLines.length === 0,
   }
 }

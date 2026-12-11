@@ -5,6 +5,7 @@ import {
   type BillFeeRow,
   type BillOffer,
   type BillPlanRenewal,
+  type BillShipment,
 } from "../partner-bill"
 
 const period = previousMonth(new Date("2027-01-01T03:00:00Z")) // Dec 2026
@@ -180,5 +181,73 @@ describe("partner monthly bill (#2732)", () => {
 
   it("commissionOf falls back to fee minus gateway when the split is missing", () => {
     expect(commissionOf(fee({ commission_amount: null }))).toBe(1500)
+  })
+})
+
+describe("computePartnerBill — shipping (5 included a month, up to 1 kg)", () => {
+  const JAN = previousMonth(new Date("2027-02-01T03:00:00Z"))
+  const FEB1 = new Date("2027-02-01T03:00:00Z")
+  const parcel = (i: number, over: Partial<BillShipment> = {}): BillShipment => ({
+    fulfillment_id: `ful_${i}`,
+    order_id: `order_${i}`,
+    display_id: 600 + i,
+    amount: 100,
+    currency_code: "inr",
+    carrier: "dtdc",
+    awb: `AWB${i}`,
+    recorded_at: `2027-01-${String(10 + i).padStart(2, "0")}T00:00:00Z`,
+    weight_kg: 0.5,
+    collected_by: "seller",
+    ...over,
+  })
+  const jan = (shipments: BillShipment[]) => bill({ period: JAN, now: FEB1, shipments })
+
+  it("includes the first five parcels and bills the sixth at courier cost", () => {
+    const b = jan([1, 2, 3, 4, 5, 6].map((i) => parcel(i)))
+    const ship = b.lines.filter((l) => l.type === "shipping") as any[]
+    expect(ship.filter((l) => l.included)).toHaveLength(5)
+    expect(ship.find((l) => l.fulfillment_id === "ful_6")).toMatchObject({ included: false, amount: 100 })
+    expect(b.shipping_amount).toBe(100)
+    expect(b.total).toBe(100)
+    expect(b.empty).toBe(false)
+    expect(b.shipment_fulfillment_ids).toHaveLength(6)
+  })
+
+  it("a parcel over 1 kg is billed and leaves its included slot for a lighter one", () => {
+    const b = jan([parcel(1, { weight_kg: 2.5, amount: 300 }), ...[2, 3, 4, 5, 6].map((i) => parcel(i))])
+    expect(b.shipping_amount).toBe(300)
+    const heavy = b.lines.find((l: any) => l.fulfillment_id === "ful_1") as any
+    expect(heavy.label).toContain("over 1 kg")
+  })
+
+  it("exactly 1 kg and an unknown weight both count as included", () => {
+    const b = jan([parcel(1, { weight_kg: 1 }), parcel(2, { weight_kg: null })])
+    expect(b.shipping_amount).toBe(0)
+  })
+
+  it("never bills a parcel on a sale JYT collected", () => {
+    const b = jan([1, 2, 3, 4, 5, 6, 7].map((i) => parcel(i, { collected_by: "jyt" })))
+    expect(b.shipping_amount).toBe(0)
+    expect(b.lines.filter((l) => l.type === "shipping")).toHaveLength(0)
+    expect(b.empty).toBe(true)
+  })
+
+  it("never bills a parcel labelled before the notice date", () => {
+    const b = bill({ shipments: [1, 2, 3, 4, 5, 6, 7].map((i) => parcel(i, { recorded_at: "2026-12-12T00:00:00Z" })) })
+    expect(b.shipping_amount).toBe(0)
+    expect(b.skipped.some((s) => s.reason === "parcel before shipping was billed")).toBe(true)
+  })
+
+  it("leaves out parcels from another month", () => {
+    const b = jan([parcel(1, { recorded_at: "2027-02-03T00:00:00Z" })])
+    expect(b.lines).toHaveLength(0)
+  })
+
+  it("converts a foreign-currency courier cost, and skips it with no rate", () => {
+    const six = [1, 2, 3, 4, 5].map((i) => parcel(i))
+    expect(jan([...six, parcel(6, { amount: 2, currency_code: "eur" })]).shipping_amount).toBe(180)
+    const b = jan([...six, parcel(6, { amount: 2, currency_code: "usd" })])
+    expect(b.shipping_amount).toBe(0)
+    expect(b.skipped.find((s) => s.id === "ful_6")?.reason).toBe("no rate for usd")
   })
 })
