@@ -184,6 +184,46 @@ function formatMoney(amount: number, currency?: string | null): string {
  * Takes an `orderId` rather than the widget's `DetailWidgetProps`, because it
  * now has two callers: the drawer route and (for its summary) the widget.
  */
+/**
+ * The booking runs as steps (#2858): pick HOW, then only that path's fields.
+ * It used to be one long page with three different ways of shipping stacked
+ * on top of each other.
+ */
+type ShipMethod = "book" | "attach" | "other"
+type ShipStep = "how" | "parcel" | "label" | "awb" | "other"
+
+const STEPS: Record<ShipMethod, ShipStep[]> = {
+  book: ["how", "parcel", "label"],
+  attach: ["how", "awb"],
+  other: ["how", "other"],
+}
+
+const STEP_LABEL: Record<ShipStep, string> = {
+  how: "How",
+  parcel: "Parcel",
+  label: "Courier & label",
+  awb: "AWB",
+  other: "Details",
+}
+
+const METHODS: { value: ShipMethod; title: string; hint: string }[] = [
+  {
+    value: "book",
+    title: "Book a label",
+    hint: "Pick a carrier, weigh the parcel, compare couriers and generate the label (AWB).",
+  },
+  {
+    value: "attach",
+    title: "Attach an AWB from one of our carriers",
+    hint: "Booked on Shiprocket, Delhivery or Blue Dart's own site. We look it up and tracking flows in.",
+  },
+  {
+    value: "other",
+    title: "Other carrier",
+    hint: "India Post, a local courier, a counter booking. Nothing is checked or tracked for us.",
+  },
+]
+
 export const CarrierShipmentForm = ({ orderId }: { orderId: string }) => {
   const order = { id: orderId }
   const { data, isLoading, refetch } = useQuery({
@@ -295,6 +335,8 @@ export const CarrierShipmentForm = ({ orderId }: { orderId: string }) => {
 
   const [labelUrl, setLabelUrl] = useState<string | null>(null)
   const [awbInput, setAwbInput] = useState("")
+  const [method, setMethod] = useState<ShipMethod>("book")
+  const [step, setStep] = useState(0)
 
   // Cancelling a waybill. Two-step on purpose: it costs money at the carrier and
   // cannot be undone, so the reason field doubles as the confirmation gesture.
@@ -409,7 +451,7 @@ export const CarrierShipmentForm = ({ orderId }: { orderId: string }) => {
   // sat two days waiting for a pickup booked by hand on Delhivery's dashboard.
   if (existing.awb) {
     return (
-      <div className="divide-y">
+      <div className="h-full divide-y overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4">
           <div className="flex items-center gap-x-2">
             <TruckFast className="text-ui-fg-subtle" />
@@ -571,185 +613,268 @@ export const CarrierShipmentForm = ({ orderId }: { orderId: string }) => {
     )
   }
 
+  const steps = STEPS[method]
+  const stepIndex = Math.min(step, steps.length - 1)
+  const current = steps[stepIndex]
+  const isLast = stepIndex === steps.length - 1
+
   return (
     /*
       No heading row: the focus modal already titles itself "Book a carrier
-      shipment". Repeating "Carrier Shipment" immediately underneath was the
-      card header left over from when this rendered as a Container on the order
-      page, and two titles in a row read as a rendering fault.
+      shipment". Steps on top, the step's fields scrolling in the middle,
+      Back / Continue pinned at the bottom so they never scroll away.
     */
-    <div className="divide-y">
-      <div className="flex flex-col gap-y-4 px-6 py-4">
-        <Text size="small" className="text-ui-fg-subtle">
-          Generate a real carrier label (AWB) for this order, or attach one that
-          was booked outside the system. This does not mark the order shipped —
-          hand the parcel over first, then mark it shipped as usual.
-        </Text>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-y-1">
-            <Label size="small" htmlFor="carrier">
-              Carrier
-            </Label>
-            <Select
-              value={carrier}
-              onValueChange={(v) => {
-                setCarrierChoice(v)
-                // A quote belongs to the carrier that produced it.
-                setRatesRequested(false)
-                setCourierId("")
-              }}
+    <div className="flex h-full min-h-0 flex-col">
+      <ol className="flex items-center gap-x-2 border-b px-6 py-3">
+        {steps.map((s, i) => (
+          <li key={s} className="flex items-center gap-x-2">
+            {i > 0 && <span className="text-ui-fg-muted">›</span>}
+            <button
+              type="button"
+              disabled={i > stepIndex}
+              onClick={() => setStep(i)}
+              className="disabled:cursor-default"
             >
-              <Select.Trigger id="carrier">
-                <Select.Value />
-              </Select.Trigger>
-              <Select.Content>
-                {availableCarriers.map((c) => (
-                  <Select.Item key={c.value} value={c.value}>
-                    {c.label}
-                  </Select.Item>
-                ))}
-              </Select.Content>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-y-1">
-            <Label size="small" htmlFor="weight_grams">
-              Weight (g)
-            </Label>
-            <Input
-              id="weight_grams"
-              type="number"
-              min={1}
-              placeholder="500"
-              value={weight}
-              onChange={(e) => setWeight(e.target.value)}
-            />
-          </div>
-        </div>
+              <Badge size="2xsmall" color={i === stepIndex ? "blue" : i < stepIndex ? "green" : "grey"}>
+                {i + 1}. {STEP_LABEL[s]}
+              </Badge>
+            </button>
+          </li>
+        ))}
+      </ol>
 
-        <div className="grid grid-cols-3 gap-3">
-          {(
-            [
-              ["Length (cm)", length, setLength],
-              ["Width (cm)", width, setWidth],
-              ["Height (cm)", height, setHeight],
-            ] as const
-          ).map(([label, value, set]) => (
-            <div key={label} className="flex flex-col gap-y-1">
-              <Label size="small">{label}</Label>
-              <Input
-                type="number"
-                min={1}
-                placeholder="—"
-                value={value}
-                onChange={(e) => set(e.target.value)}
-              />
-            </div>
-          ))}
-        </div>
-
-        {isShiprocket ? (
-          <div className="flex flex-col gap-y-2">
-            {!ratesRequested ? (
-              <div>
-                <Button
-                  variant="secondary"
-                  size="small"
-                  onClick={() => setRatesRequested(true)}
-                >
-                  Compare couriers
-                </Button>
-                <Text size="xsmall" className="text-ui-fg-subtle mt-1">
-                  Optional — quotes the parcel above against the live carrier.
-                  Skip it and the carrier auto-selects.
-                </Text>
-              </div>
-            ) : ratesLoading ? (
-              <Skeleton className="h-9 w-full" />
-            ) : ratesError ? (
-              <Text size="small" className="text-ui-fg-error">
-                {(ratesError as Error).message}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-[720px] flex-col gap-y-4 px-6 py-6">
+          {current === "how" && (
+            <>
+              <Text size="small" className="text-ui-fg-subtle">
+                None of these marks the order shipped on its own. Hand the
+                parcel over first, then mark it shipped as usual.
               </Text>
-            ) : (
+              <div className="flex flex-col gap-y-2" role="radiogroup">
+                {METHODS.map((m) => (
+                  <button
+                    key={m.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={method === m.value}
+                    onClick={() => setMethod(m.value)}
+                    className={
+                      "flex flex-col gap-y-1 rounded-lg border px-4 py-3 text-left transition-colors " +
+                      (method === m.value
+                        ? "border-ui-border-interactive bg-ui-bg-highlight"
+                        : "hover:bg-ui-bg-base-hover")
+                    }
+                  >
+                    <Text size="small" weight="plus">
+                      {m.title}
+                    </Text>
+                    <Text size="xsmall" className="text-ui-fg-subtle">
+                      {m.hint}
+                    </Text>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {current === "parcel" && (
+            <>
+            <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-y-1">
-                <Label size="small" htmlFor="courier">
-                  Courier
+                <Label size="small" htmlFor="carrier">
+                  Carrier
                 </Label>
-                <Select value={courierId} onValueChange={setCourierId}>
-                  <Select.Trigger id="courier">
-                    <Select.Value placeholder="Auto-select" />
+                <Select
+                  value={carrier}
+                  onValueChange={(v) => {
+                    setCarrierChoice(v)
+                    // A quote belongs to the carrier that produced it.
+                    setRatesRequested(false)
+                    setCourierId("")
+                  }}
+                >
+                  <Select.Trigger id="carrier">
+                    <Select.Value />
                   </Select.Trigger>
                   <Select.Content>
-                    {(ratesData?.rates || []).map((r) => (
-                      <Select.Item
-                        key={String(r.courier_id)}
-                        value={String(r.courier_id)}
-                      >
-                        {r.courier_name} · {formatMoney(r.amount, r.currency_code)}
-                        {r.estimated_days ? ` · ${r.estimated_days}d` : ""}
-                        {r.is_recommended ? " · recommended" : ""}
+                    {availableCarriers.map((c) => (
+                      <Select.Item key={c.value} value={c.value}>
+                        {c.label}
                       </Select.Item>
                     ))}
                   </Select.Content>
                 </Select>
               </div>
+              <div className="flex flex-col gap-y-1">
+                <Label size="small" htmlFor="weight_grams">
+                  Weight (g)
+                </Label>
+                <Input
+                  id="weight_grams"
+                  type="number"
+                  min={1}
+                  placeholder="500"
+                  value={weight}
+                  onChange={(e) => setWeight(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-3">
+              {(
+                [
+                  ["Length (cm)", length, setLength],
+                  ["Width (cm)", width, setWidth],
+                  ["Height (cm)", height, setHeight],
+                ] as const
+              ).map(([label, value, set]) => (
+                <div key={label} className="flex flex-col gap-y-1">
+                  <Label size="small">{label}</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    placeholder="—"
+                    value={value}
+                    onChange={(e) => set(e.target.value)}
+                  />
+                </div>
+              ))}
+            </div>
+            </>
+          )}
+
+          {current === "label" && (
+            <>
+              <Text size="small" className="text-ui-fg-subtle">
+                {carrierLabel(carrier)} ·{" "}
+                {weightGrams ? `${weightGrams} g` : "default weight"}
+                {dimensionsCm ? ` · ${dimensionsCm.length}×${dimensionsCm.width}×${dimensionsCm.height} cm` : ""}
+              </Text>
+            {isShiprocket ? (
+              <div className="flex flex-col gap-y-2">
+                {!ratesRequested ? (
+                  <div>
+                    <Button
+                      variant="secondary"
+                      size="small"
+                      onClick={() => setRatesRequested(true)}
+                    >
+                      Compare couriers
+                    </Button>
+                    <Text size="xsmall" className="text-ui-fg-subtle mt-1">
+                      Optional — quotes the parcel above against the live carrier.
+                      Skip it and the carrier auto-selects.
+                    </Text>
+                  </div>
+                ) : ratesLoading ? (
+                  <Skeleton className="h-9 w-full" />
+                ) : ratesError ? (
+                  <Text size="small" className="text-ui-fg-error">
+                    {(ratesError as Error).message}
+                  </Text>
+                ) : (
+                  <div className="flex flex-col gap-y-1">
+                    <Label size="small" htmlFor="courier">
+                      Courier
+                    </Label>
+                    <Select value={courierId} onValueChange={setCourierId}>
+                      <Select.Trigger id="courier">
+                        <Select.Value placeholder="Auto-select" />
+                      </Select.Trigger>
+                      <Select.Content>
+                        {(ratesData?.rates || []).map((r) => (
+                          <Select.Item
+                            key={String(r.courier_id)}
+                            value={String(r.courier_id)}
+                          >
+                            {r.courier_name} · {formatMoney(r.amount, r.currency_code)}
+                            {r.estimated_days ? ` · ${r.estimated_days}d` : ""}
+                            {r.is_recommended ? " · recommended" : ""}
+                          </Select.Item>
+                        ))}
+                      </Select.Content>
+                    </Select>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {carrier === "bluedart"
+                  ? "Blue Dart carries the parcel itself — there is no courier picker. It serves international destinations too, on its IPC export product."
+                  : "Delhivery assigns the courier itself — there is no courier picker, and it serves domestic destinations only."}
+              </Text>
             )}
-          </div>
-        ) : (
-          <Text size="xsmall" className="text-ui-fg-subtle">
-            {carrier === "bluedart"
-              ? "Blue Dart carries the parcel itself — there is no courier picker. It serves international destinations too, on its IPC export product."
-              : "Delhivery assigns the courier itself — there is no courier picker, and it serves domestic destinations only."}
-          </Text>
-        )}
 
-        <div className="flex items-center gap-x-2">
-          <Button
-            variant="primary"
-            size="small"
-            isLoading={isGenerating}
-            onClick={handleGenerate}
-          >
-            Generate label
+            <div className="flex items-center gap-x-2">
+              <Button
+                variant="primary"
+                size="small"
+                isLoading={isGenerating}
+                onClick={handleGenerate}
+              >
+                Generate label
+              </Button>
+              {labelUrl ? (
+                <Button variant="secondary" size="small" asChild>
+                  <a href={labelUrl} target="_blank" rel="noreferrer">
+                    <ArrowUpRightOnBox className="mr-1 h-4 w-4" />
+                    Open label
+                  </a>
+                </Button>
+              ) : null}
+            </div>
+            </>
+          )}
+
+          {current === "awb" && (
+          <div className="flex flex-col gap-y-1">
+            <Label size="small" htmlFor="awb">
+              AWB
+            </Label>
+            <div className="flex items-center gap-x-2">
+              <Input
+                id="awb"
+                placeholder="Existing AWB"
+                value={awbInput}
+                onChange={(e) => setAwbInput(e.target.value)}
+              />
+              <Button
+                variant="secondary"
+                size="small"
+                disabled={!awbInput.trim()}
+                isLoading={isAttaching}
+                onClick={handleAttach}
+              >
+                Attach
+              </Button>
+            </div>
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              Looks the AWB up read-only and stamps it onto the fulfillment, so
+              tracking flows in as if we had booked it.
+            </Text>
+          </div>
+          )}
+
+          {current === "other" && <ExternalAwbSection orderId={order.id} onDone={() => refetch()} />}
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between border-t px-6 py-3">
+        <Button
+          size="small"
+          variant="secondary"
+          type="button"
+          disabled={stepIndex === 0}
+          onClick={() => setStep(stepIndex - 1)}
+        >
+          Back
+        </Button>
+        {!isLast && (
+          <Button size="small" type="button" onClick={() => setStep(stepIndex + 1)}>
+            Continue
           </Button>
-          {labelUrl ? (
-            <Button variant="secondary" size="small" asChild>
-              <a href={labelUrl} target="_blank" rel="noreferrer">
-                <ArrowUpRightOnBox className="mr-1 h-4 w-4" />
-                Open label
-              </a>
-            </Button>
-          ) : null}
-        </div>
-
-        <div className="flex flex-col gap-y-1 border-t pt-4">
-          <Label size="small" htmlFor="awb">
-            Already booked elsewhere?
-          </Label>
-          <div className="flex items-center gap-x-2">
-            <Input
-              id="awb"
-              placeholder="Existing AWB"
-              value={awbInput}
-              onChange={(e) => setAwbInput(e.target.value)}
-            />
-            <Button
-              variant="secondary"
-              size="small"
-              disabled={!awbInput.trim()}
-              isLoading={isAttaching}
-              onClick={handleAttach}
-            >
-              Attach
-            </Button>
-          </div>
-          <Text size="xsmall" className="text-ui-fg-subtle">
-            Looks the AWB up read-only and stamps it onto the fulfillment, so
-            tracking flows in as if we had booked it.
-          </Text>
-        </div>
-
-        <ExternalAwbSection orderId={order.id} onDone={() => refetch()} />
+        )}
       </div>
     </div>
   )

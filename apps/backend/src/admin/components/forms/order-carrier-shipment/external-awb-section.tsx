@@ -65,7 +65,7 @@ export const ExternalAwbSection = ({
   }
 
   return (
-    <div className="flex flex-col gap-y-3 border-t pt-4">
+    <div className="flex flex-col gap-y-3">
       <div className="flex flex-col gap-y-1">
         <Label size="small" weight="plus">
           Other carrier (India Post, local courier…)
