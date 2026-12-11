@@ -202,7 +202,7 @@ const STEP_LABEL: Record<ShipStep, string> = {
   how: "How",
   parcel: "Parcel",
   label: "Courier & label",
-  awb: "AWB",
+  awb: "Shiprocket AWB",
   other: "Details",
 }
 
@@ -214,13 +214,13 @@ const METHODS: { value: ShipMethod; title: string; hint: string }[] = [
   },
   {
     value: "attach",
-    title: "Attach an AWB from one of our carriers",
-    hint: "Booked on Shiprocket, Delhivery or Blue Dart's own site. We look it up and tracking flows in.",
+    title: "Attach a Shiprocket AWB",
+    hint: "Booked on Shiprocket's own site. We look it up there and tracking flows in. Only Shiprocket numbers work here.",
   },
   {
     value: "other",
     title: "Other carrier",
-    hint: "India Post, a local courier, a counter booking. Nothing is checked or tracked for us.",
+    hint: "India Post, a local courier, or a Delhivery / Blue Dart / DTDC waybill made on their own site. Nothing is checked or tracked for us.",
   },
 ]
 
@@ -850,8 +850,9 @@ export const CarrierShipmentForm = ({ orderId }: { orderId: string }) => {
               </Button>
             </div>
             <Text size="xsmall" className="text-ui-fg-subtle">
-              Looks the AWB up read-only and stamps it onto the fulfillment, so
-              tracking flows in as if we had booked it.
+              Looks the AWB up on Shiprocket (read-only) and stamps it onto the
+              fulfillment, so tracking flows in as if we had booked it. Any other
+              carrier's number is rejected: go Back and pick Other carrier.
             </Text>
           </div>
           )}
