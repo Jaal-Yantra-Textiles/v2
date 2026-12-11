@@ -115,7 +115,7 @@ const QuoteEnquiriesPage = () => {
           <div className="flex items-center gap-x-2">
             <DataTable.FilterMenu tooltip="Filter buying requests" />
             <Button size="small" onClick={() => navigate("/quote-enquiries/create")}>
-              New enquiry
+              New buying request
             </Button>
           </div>
         </DataTable.Toolbar>

@@ -111,7 +111,7 @@ export const EditEnquiryDrawer = ({
               </Select.Content>
             </Select>
             <Text size="small" className="text-ui-fg-subtle">
-              Only an open enquiry takes new quotes, and only then can the producer edit it.
+              Only an open buying request takes new quotes, and only then can the producer edit it.
             </Text>
           </div>
           {error && (
@@ -195,7 +195,7 @@ export const EditSuppliersDrawer = ({
           {locked.length > 0 && (
             <div className="flex flex-col gap-y-2">
               <Label size="small" weight="plus">
-                Stay on the enquiry
+                Stay on the buying request
               </Label>
               {locked.map((s) => {
                 const ss = SUPPLIER_STATUS[s.status]

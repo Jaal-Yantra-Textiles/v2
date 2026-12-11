@@ -137,6 +137,9 @@ const BuyerRow = ({ enquiry: e }: { enquiry: PartnerEnquiry }) => {
   const quotes = e.quotes ?? []
   const best = bestLandedQuote(quotes)
   const summary = enquirySummaryLine(e)
+  // An accepted quote is no longer an offer to compare, so it is not "best";
+  // say it was accepted rather than "No quotes yet" next to "1 quote".
+  const accepted = quotes.find((q) => !!q.accepted_cart_id) ?? null
 
   return (
     <Link
@@ -161,7 +164,18 @@ const BuyerRow = ({ enquiry: e }: { enquiry: PartnerEnquiry }) => {
           </Text>
         </div>
         <div className="flex flex-col sm:items-end">
-          {best.kind === "best" ? (
+          {accepted ? (
+            <>
+              <Text size="xsmall" className="text-ui-fg-muted">
+                Accepted
+              </Text>
+              <Text size="small" weight="plus">
+                {accepted.quoted_landed_total === null
+                  ? "—"
+                  : formatMoney(accepted.quoted_landed_total, accepted.currency_code)}
+              </Text>
+            </>
+          ) : best.kind === "best" ? (
             <>
               <Text size="xsmall" className="text-ui-fg-muted">
                 Best landed total

@@ -55,7 +55,7 @@ const EnquiryPage = () => {
     return (
       <Container>
         <Text size="small" className="text-ui-fg-subtle">
-          This enquiry could not be loaded.
+          This buying request could not be loaded.
         </Text>
       </Container>
     )

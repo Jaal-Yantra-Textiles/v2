@@ -282,7 +282,9 @@ export const QuoteCreateForm = ({
       {
         onSuccess: (result) => {
           toast.success(
-            t("quotes.create.successToast", "Quote minted — copy the link.")
+            enquiry
+              ? t("quotes.create.enquirySuccessToast", "Quote sent to the producer.")
+              : t("quotes.create.successToast", "Quote minted — copy the link.")
           )
           setMinted(result)
         },
