@@ -4,12 +4,16 @@ import { deleteCustomersWorkflow } from "@medusajs/medusa/core-flows"
 import storeCustomerLink from "../../../../links/store-customer-link"
 import { validatePartnerEntityOwnership } from "../../helpers"
 import { shouldDeletePlatformCustomer } from "./customer-delete-decision"
+import {
+  partnerCustomerUpdate,
+  presentCustomerForPartner,
+} from "./customer-update-fields"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  await validatePartnerEntityOwnership(
+  const { partner } = await validatePartnerEntityOwnership(
     req.auth_context,
     "customers",
     req.params.id,
@@ -19,14 +23,21 @@ export const GET = async (
   const customerService = req.scope.resolve(Modules.CUSTOMER) as any
   const customer = await customerService.retrieveCustomer(req.params.id)
 
-  res.json({ customer })
+  // The row is shared by every store that adopted it: show only this
+  // partner's metadata slice, never another store's notes.
+  res.json({ customer: presentCustomerForPartner(customer, partner.id) })
 }
 
+/**
+ * Edits the SHARED customer row, so only plain profile fields pass and
+ * metadata goes into this partner's own namespace — see
+ * `partnerCustomerUpdate` (2026-12-11 audit).
+ */
 export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  await validatePartnerEntityOwnership(
+  const { partner } = await validatePartnerEntityOwnership(
     req.auth_context,
     "customers",
     req.params.id,
@@ -34,9 +45,18 @@ export const POST = async (
   )
 
   const customerService = req.scope.resolve(Modules.CUSTOMER) as any
-  const customer = await customerService.updateCustomers(req.params.id, req.body as any)
+  const current = await customerService.retrieveCustomer(req.params.id)
+  const update = partnerCustomerUpdate(
+    req.body as Record<string, any>,
+    current,
+    partner.id
+  )
 
-  res.json({ customer })
+  const customer = Object.keys(update).length
+    ? await customerService.updateCustomers(req.params.id, update)
+    : current
+
+  res.json({ customer: presentCustomerForPartner(customer, partner.id) })
 }
 
 /**

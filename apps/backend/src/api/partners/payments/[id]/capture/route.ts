@@ -1,6 +1,10 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { capturePaymentWorkflow } from "@medusajs/medusa/core-flows"
-import { assertPartnerOwnsPayment, getPartnerSalesChannelId } from "../../../helpers"
+import {
+  assertNotWorkOrder,
+  assertPartnerOwnsPayment,
+  getPartnerSalesChannelId,
+} from "../../../helpers"
 
 export const POST = async (
   req: AuthenticatedMedusaRequest,
@@ -8,7 +12,9 @@ export const POST = async (
 ) => {
   await getPartnerSalesChannelId(req.auth_context, req.scope)
   // 🔴 The payment must be on an order this partner owns (NOT_FOUND otherwise).
-  await assertPartnerOwnsPayment(req.auth_context, req.params.id, req.scope)
+  const { orderId } = await assertPartnerOwnsPayment(req.auth_context, req.params.id, req.scope)
+  // A work order has no retail payments to move (NOT_ALLOWED).
+  await assertNotWorkOrder(orderId, req.scope)
 
   const body = (req.body ?? {}) as any
   const { result } = await capturePaymentWorkflow(req.scope).run({

@@ -1,35 +1,22 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { createFulfillmentWorkflow } from "@medusajs/medusa/core-flows"
-import {
-  assertNotWorkOrder,
-  getPartnerStore,
-  partnerStoreLocationIds,
-  validatePartnerOrderOwnership,
-} from "../helpers"
-import { checkPartnerFulfillmentBody } from "./check-create-body"
+import { MedusaError } from "@medusajs/framework/utils"
 
 /**
- * Standalone fulfillment create. partner-ui has a hook for it
- * (`useCreateFulfillment`) but no screen calls it today; order fulfillments go
- * through `/partners/orders/:id/fulfillments`. Guarded anyway (2026-12-11).
+ * Standalone fulfillment create — RETIRED (2026-12-11, #2854).
+ *
+ * `createFulfillmentWorkflow` makes a fulfillment that is NOT linked to its
+ * order (no order ↔ fulfillment link), so the cancel / shipment routes —
+ * which prove ownership through that link — 404 on it afterwards. No
+ * partner-ui screen used it. Fulfillments are created from the order:
+ * `POST /partners/orders/:id/fulfillments` (ownership + work-order checks,
+ * linked to the order).
  */
 export const POST = async (
-  req: AuthenticatedMedusaRequest,
-  res: MedusaResponse
+  _req: AuthenticatedMedusaRequest,
+  _res: MedusaResponse
 ) => {
-  const { store } = await getPartnerStore(req.auth_context, req.scope)
-  const owned = await partnerStoreLocationIds(store, req.scope)
-  const { orderId } = checkPartnerFulfillmentBody(req.body, owned)
-
-  await validatePartnerOrderOwnership(req.auth_context, orderId, req.scope)
-  await assertNotWorkOrder(orderId, req.scope)
-
-  // `order_id` is not part of the workflow input; strip it so the input is
-  // exactly what the workflow expects.
-  const { order_id: _orderId, ...input } = (req.body ?? {}) as any
-  const { result } = await createFulfillmentWorkflow(req.scope).run({
-    input,
-  })
-
-  res.json({ fulfillment: result })
+  throw new MedusaError(
+    MedusaError.Types.NOT_ALLOWED,
+    "Create fulfillments from the order: POST /partners/orders/:id/fulfillments"
+  )
 }

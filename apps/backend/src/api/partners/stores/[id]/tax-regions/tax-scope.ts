@@ -146,3 +146,93 @@ export const loadPartnerTaxRegion = async (
   }
   return region
 }
+
+export const sharedTaxCountryMessage = (countryCode: string) =>
+  `Tax for ${String(countryCode).toUpperCase()} is shared with other stores and is set by JYT`
+
+/**
+ * PURE: may this partner CREATE a tax region for this country?
+ *
+ * A tax region taxes every store's checkout for its country, so a partner may
+ * only add one when the country is used SOLELY by this partner's regions:
+ *  - every region holding the country is linked to this partner and to no
+ *    one else (an unlinked region is JYT's; JYT's admin regions are also
+ *    propagated to every partner, so a region linked to others is shared),
+ *  - and every tax region that already exists for the country is one this
+ *    partner created.
+ */
+export const partnerMayCreateTaxRegionFor = (args: {
+  countryCode: string | null | undefined
+  partnerId: string
+  regions: Array<{ id: string; countries?: Array<{ iso_2?: string | null } | null> | null }>
+  links: Array<{ region_id?: string | null; partner_id?: string | null }>
+  existingTaxRegions: TaxRegionLike[]
+}): boolean => {
+  const code = args.countryCode ? String(args.countryCode).toLowerCase() : ""
+  if (!code || !args.partnerId) return false
+
+  const regionIds = args.regions
+    .filter((r) =>
+      (r?.countries || []).some((c) => c?.iso_2 && String(c.iso_2).toLowerCase() === code)
+    )
+    .map((r) => r.id)
+  if (!regionIds.length) return false
+
+  for (const regionId of regionIds) {
+    const partners = new Set(
+      args.links
+        .filter((l) => l?.region_id === regionId && l?.partner_id)
+        .map((l) => l.partner_id as string)
+    )
+    if (partners.size !== 1 || !partners.has(args.partnerId)) return false
+  }
+
+  for (const tr of args.existingTaxRegions) {
+    if (!tr?.country_code || String(tr.country_code).toLowerCase() !== code) continue
+    if ((tr.metadata || {})[TAX_REGION_OWNER_KEY] !== args.partnerId) return false
+  }
+  return true
+}
+
+/**
+ * Throws NOT_ALLOWED unless the country is used solely by this partner's
+ * regions and has no tax region the partner didn't create.
+ */
+export const assertPartnerMayCreateTaxRegionFor = async (
+  container: MedusaContainer,
+  args: { partnerId: string; countryCode: string }
+): Promise<void> => {
+  const query = container.resolve(ContainerRegistrationKeys.QUERY)
+  const code = String(args.countryCode).toLowerCase()
+
+  const { data: regions } = await query.graph({
+    entity: "regions",
+    fields: ["id", "countries.iso_2"],
+  })
+  const withCountry = ((regions || []) as any[]).filter((r) =>
+    (r?.countries || []).some((c: any) => c?.iso_2 && String(c.iso_2).toLowerCase() === code)
+  )
+  const { data: links } = withCountry.length
+    ? await query.graph({
+        entity: partnerRegionLink.entryPoint,
+        fields: ["region_id", "partner_id"],
+        filters: { region_id: withCountry.map((r) => r.id) },
+      })
+    : { data: [] as any[] }
+  const { data: existingTaxRegions } = await query.graph({
+    entity: "tax_regions",
+    fields: ["id", "country_code", "metadata"],
+    filters: { country_code: code },
+  })
+
+  const ok = partnerMayCreateTaxRegionFor({
+    countryCode: code,
+    partnerId: args.partnerId,
+    regions: withCountry,
+    links: (links || []) as any[],
+    existingTaxRegions: (existingTaxRegions || []) as any[],
+  })
+  if (!ok) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, sharedTaxCountryMessage(code))
+  }
+}

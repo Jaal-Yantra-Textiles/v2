@@ -9,6 +9,7 @@ import {
   validatePartnerStoreAccess,
 } from "../../../../helpers"
 import { PartnerUpdateShippingOptionReq } from "../../validators"
+import { assertPartnerMayUseRequestedType } from "../type-scope"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -53,7 +54,7 @@ export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  const { store } = await validatePartnerStoreAccess(
+  const { partner, store } = await validatePartnerStoreAccess(
     req.auth_context,
     req.params.id,
     req.scope
@@ -63,13 +64,24 @@ export const POST = async (
     { shippingOptionId: req.params.optionId },
     req.scope
   )
+  // Another partner's shipping option type is never attachable. The update
+  // validator drops `type_id` / `type.id` today; checking the raw body keeps
+  // that true if the validator ever grows them.
+  await assertPartnerMayUseRequestedType(req.scope, req.body as any, partner.id)
 
   // #1983 — a partner cannot move an option between shipping profiles. The
   // profile is the side of the strict house/partner split, and the server
   // decides it at create time; dropping it here (rather than forcing the
   // partner profile) never re-points an option this route did not create.
-  const { shipping_profile_id: _ignoredProfile, ...body } =
-    PartnerUpdateShippingOptionReq.parse(req.body)
+  // `type` is dropped too: a nested type object on update can rewrite the
+  // option's CURRENT type row, which is usually a shared one ("Standard")
+  // used by every partner. partner-ui never sends it; types are edited
+  // through /partners/shipping-option-types, which checks ownership.
+  const {
+    shipping_profile_id: _ignoredProfile,
+    type: _ignoredType,
+    ...body
+  } = PartnerUpdateShippingOptionReq.parse(req.body)
 
   // Use updateShippingOptionsWorkflow rather than the bare fulfillment
   // service. Shipping option prices live in the pricing module and are

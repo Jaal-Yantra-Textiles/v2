@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { createTaxRegionsWorkflow } from "@medusajs/medusa/core-flows"
 import { validatePartnerStoreAccess } from "../../../helpers"
 import {
+  assertPartnerMayCreateTaxRegionFor,
   loadPartnerTaxRegion,
   partnerTaxCountryCodes,
   TAX_REGION_OWNER_KEY,
@@ -104,6 +105,13 @@ export const POST = async (
       "You can only add tax regions for countries in your own regions."
     )
   }
+  // A tax region taxes EVERY store's checkout for its country: refuse when the
+  // country is also in a JYT region or another partner's region, or already
+  // has a tax region this partner didn't create.
+  await assertPartnerMayCreateTaxRegionFor(req.scope, {
+    partnerId: partner.id,
+    countryCode: normalizedBody.country_code,
+  })
   if (normalizedBody.parent_id) {
     await loadPartnerTaxRegion(req.scope, {
       partnerId: partner.id,

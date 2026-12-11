@@ -25,3 +25,27 @@ describe("productIdsOutsideChannel", () => {
     expect(productIdsOutsideChannel(products, [], "sc_mine")).toEqual([])
   })
 })
+
+describe("productIdsOutsideChannel with partner-linked products", () => {
+  const products = [
+    { id: "prod_mine", sales_channels: [{ id: "sc_mine" }] },
+    { id: "prod_proposal", sales_channels: [{ id: "sc_core" }] },
+    { id: "prod_jyt", sales_channels: [{ id: "sc_core" }] },
+  ]
+
+  it("passes a product linked to the partner even outside the store channel", () => {
+    expect(
+      productIdsOutsideChannel(products, ["prod_mine", "prod_proposal"], "sc_mine", ["prod_proposal"])
+    ).toEqual([])
+  })
+
+  it("passes a linked product when the store has no channel", () => {
+    expect(productIdsOutsideChannel(products, ["prod_proposal"], null, ["prod_proposal"])).toEqual([])
+  })
+
+  it("still flags an unlinked foreign product and a linked id that no longer exists", () => {
+    expect(
+      productIdsOutsideChannel(products, ["prod_jyt", "prod_gone"], "sc_mine", ["prod_proposal", "prod_gone"])
+    ).toEqual(["prod_jyt", "prod_gone"])
+  })
+})

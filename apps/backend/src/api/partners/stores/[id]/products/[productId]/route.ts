@@ -127,10 +127,10 @@ export const POST = async (
   // in JYT's or another partner's collection.
   const { collectionIds, categoryIds } = productBodyEntityIds(body)
   if (collectionIds.length) {
-    await validatePartnerOwnsEntities(req.auth_context, "product_collections", collectionIds, req.scope)
+    await validatePartnerOwnsEntities(req.auth_context, "product_collections", collectionIds, req.scope, req.params.id)
   }
   if (categoryIds.length) {
-    await validatePartnerOwnsEntities(req.auth_context, "product_categories", categoryIds, req.scope)
+    await validatePartnerOwnsEntities(req.auth_context, "product_categories", categoryIds, req.scope, req.params.id)
   }
   const productService = req.scope.resolve(Modules.PRODUCT) as any
   const updated = await productService.updateProducts(req.params.productId, body)
