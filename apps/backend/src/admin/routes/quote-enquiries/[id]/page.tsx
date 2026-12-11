@@ -213,7 +213,7 @@ const QuoteCard = ({ quote: q }: { quote: EnquiryQuoteSummary }) => {
 }
 
 export const handle = {
-  breadcrumb: (match: UIMatch<{ id: string }>) => match.params.id ?? "Enquiry",
+  breadcrumb: (match: UIMatch<{ id: string }>) => match.params.id ?? "Buying request",
 }
 
 export default EnquiryPage

@@ -41,7 +41,7 @@ export const CreateEnquiryForm = () => {
   const handleSubmit = form.handleSubmit((values) =>
     create.mutate(toCreateEnquiryBody(values), {
       onSuccess: ({ enquiry }) => {
-        toast.success("Enquiry posted")
+        toast.success("Buying request posted")
         handleSuccess(`/quote-enquiries/${enquiry.id}`)
       },
       onError: (e) => toast.error(e.message),
@@ -53,7 +53,7 @@ export const CreateEnquiryForm = () => {
       <KeyboundForm onSubmit={handleSubmit} className="flex h-full flex-col overflow-hidden">
         <RouteFocusModal.Header>
           <RouteFocusModal.Title asChild>
-            <span className="sr-only">New enquiry</span>
+            <span className="sr-only">New buying request</span>
           </RouteFocusModal.Title>
         </RouteFocusModal.Header>
 
@@ -61,7 +61,7 @@ export const CreateEnquiryForm = () => {
           <div className="flex flex-col items-center p-16">
             <div className="flex w-full max-w-[720px] flex-col gap-y-8">
               <div>
-                <Heading>New enquiry</Heading>
+                <Heading>New buying request</Heading>
                 <Text size="small" className="text-ui-fg-subtle">
                   A job for a producer. The suppliers you invite each answer with their own quote, at their own trade
                   prices; the producer compares them and accepts one in their app.

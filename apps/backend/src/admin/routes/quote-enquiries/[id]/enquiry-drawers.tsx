@@ -54,7 +54,7 @@ export const EditEnquiryDrawer = ({
       { title: title.trim(), details: details.trim() || null, quantity: qty, destination_country_code: cc ?? null, status },
       {
         onSuccess: () => {
-          toast.success("Enquiry saved")
+          toast.success("Buying request saved")
           onClose()
         },
         onError: (err) => toast.error(err.message),
@@ -65,7 +65,7 @@ export const EditEnquiryDrawer = ({
     <Drawer open={open} onOpenChange={(o) => !o && onClose()}>
       <Drawer.Content>
         <Drawer.Header>
-          <Drawer.Title>Edit enquiry</Drawer.Title>
+          <Drawer.Title>Edit buying request</Drawer.Title>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
           <div className="flex flex-col gap-y-2">

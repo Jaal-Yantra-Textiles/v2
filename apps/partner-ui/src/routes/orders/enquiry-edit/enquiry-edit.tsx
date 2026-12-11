@@ -31,7 +31,7 @@ export const EnquiryEdit = () => {
   return (
     <RouteDrawer>
       <RouteDrawer.Header>
-        <Heading>{t("enquiries.edit.title", "Edit enquiry")}</Heading>
+        <Heading>{t("enquiries.edit.title", "Edit buying request")}</Heading>
       </RouteDrawer.Header>
       {isPending && (
         <div className="space-y-4 p-6">
@@ -48,7 +48,7 @@ export const EnquiryEdit = () => {
           <Text size="small" className="text-ui-fg-subtle">
             {t(
               "enquiries.edit.closed",
-              "Only an open enquiry you asked for can be edited."
+              "Only an open buying request you asked for can be edited."
             )}
           </Text>
         </RouteDrawer.Body>
@@ -60,7 +60,7 @@ export const EnquiryEdit = () => {
 }
 
 const EditEnquirySchema = z.object({
-  title: z.string().trim().min(1, "Give the enquiry a title."),
+  title: z.string().trim().min(1, "Give the buying request a title."),
   details: z.string().optional(),
   // Kept as text so a cleared field is "no quantity", never a 0.
   quantity: z
@@ -103,7 +103,7 @@ const EditEnquiryForm = ({ enquiry }: { enquiry: PartnerEnquiry }) => {
         destination_country_code:
           data.destination_country_code?.toLowerCase() || null,
       })
-      toast.success(t("enquiries.edit.success", "Enquiry updated."))
+      toast.success(t("enquiries.edit.success", "Buying request updated."))
       handleSuccess()
     } catch (e) {
       toast.error((e as Error).message)

@@ -42,7 +42,7 @@ const QuoteEnquiriesPage = () => {
 
   const columns = useMemo(
     () => [
-      columnHelper.accessor("title", { header: "Enquiry" }),
+      columnHelper.accessor("title", { header: "Buying request" }),
       columnHelper.accessor("buyer_partner", {
         header: "Producer",
         cell: ({ row }) => row.original.buyer_partner?.name ?? row.original.buyer_partner_id,
@@ -107,13 +107,13 @@ const QuoteEnquiriesPage = () => {
       <DataTable instance={table}>
         <DataTable.Toolbar className="flex flex-col justify-between gap-y-4 px-6 py-4 md:flex-row">
           <div>
-            <Heading>Enquiries</Heading>
+            <Heading>Buying requests</Heading>
             <Text size="small" className="text-ui-fg-subtle">
               Jobs posted for a producer. Each invited supplier answers with its own quote; the producer picks one in their app.
             </Text>
           </div>
           <div className="flex items-center gap-x-2">
-            <DataTable.FilterMenu tooltip="Filter enquiries" />
+            <DataTable.FilterMenu tooltip="Filter buying requests" />
             <Button size="small" onClick={() => navigate("/quote-enquiries/create")}>
               New enquiry
             </Button>
@@ -122,10 +122,10 @@ const QuoteEnquiriesPage = () => {
         <DataTable.Table
           emptyState={{
             empty: {
-              heading: "No enquiries yet",
+              heading: "No buying requests yet",
               description: "Post one when a producer needs material or work from other partners.",
             },
-            filtered: { heading: "No matching enquiries", description: "No enquiry has this status." },
+            filtered: { heading: "No matching buying requests", description: "No buying request has this status." },
           }}
         />
         <DataTable.Pagination />
@@ -136,11 +136,11 @@ const QuoteEnquiriesPage = () => {
 
 /** Beside Quotes under Orders, the same way `routes/quotes` is configured. */
 export const config = defineRouteConfig({
-  label: "Enquiries",
+  label: "Buying requests",
   icon: InboxSolid,
   nested: "/orders",
 })
 
-export const handle = { breadcrumb: () => "Enquiries" }
+export const handle = { breadcrumb: () => "Buying requests" }
 
 export default QuoteEnquiriesPage

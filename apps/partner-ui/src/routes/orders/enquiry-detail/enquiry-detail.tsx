@@ -56,7 +56,7 @@ export const EnquiryDetail = () => {
       {!enquiry ? (
         <Container>
           <Text size="small" className="text-ui-fg-subtle">
-            {t("enquiries.notFound", "Enquiry not found.")}
+            {t("enquiries.notFound", "Buying request not found.")}
           </Text>
         </Container>
       ) : (
@@ -166,7 +166,7 @@ const SupplierActions = ({ enquiry }: { enquiry: PartnerEnquiry }) => {
 
   const handleDecline = async () => {
     const confirmed = await prompt({
-      title: t("enquiries.decline.title", "Decline this enquiry?"),
+      title: t("enquiries.decline.title", "Decline this buying request?"),
       description: t(
         "enquiries.decline.description",
         "We will tell JYT you are not quoting for this. You cannot quote on it after declining."
@@ -178,7 +178,7 @@ const SupplierActions = ({ enquiry }: { enquiry: PartnerEnquiry }) => {
     if (!confirmed) return
     try {
       await decline.mutateAsync()
-      toast.success(t("enquiries.decline.success", "Enquiry declined."))
+      toast.success(t("enquiries.decline.success", "Buying request declined."))
     } catch (e: any) {
       toast.error(
         e?.message ?? t("enquiries.decline.error", "Could not decline.")
@@ -195,9 +195,9 @@ const SupplierActions = ({ enquiry }: { enquiry: PartnerEnquiry }) => {
       <div className="flex flex-col gap-y-3 px-6 py-4">
         <Text size="small" className="text-ui-fg-subtle">
           {!open
-            ? "This enquiry is no longer open."
+            ? "This buying request is no longer open."
             : mine?.status === "declined"
-              ? "You declined this enquiry."
+              ? "You declined this buying request."
               : mine?.status === "quoted"
                 ? "You have sent a quote. You can send a new one if your prices change."
                 : "Quote from your own store at your trade prices. The producer sees your quote next to others and pays for the one they choose."}

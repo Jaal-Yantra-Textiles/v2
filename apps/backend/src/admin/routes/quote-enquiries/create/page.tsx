@@ -9,6 +9,6 @@ const CreateEnquiryPage = () => (
   </RouteFocusModal>
 )
 
-export const handle = { breadcrumb: () => "New enquiry" }
+export const handle = { breadcrumb: () => "New buying request" }
 
 export default CreateEnquiryPage

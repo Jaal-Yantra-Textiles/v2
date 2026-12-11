@@ -7,6 +7,7 @@ import {
   enquiryPaging,
   retrieveEnquiryRow,
 } from "../../../modules/partner-quote/lib/enquiry-view"
+import { notifySuppliersOfEnquiry } from "../../../lib/enquiry-supplier-notice"
 import { createQuoteEnquiryWorkflow } from "../../../workflows/partner-quote/quote-enquiry"
 import type { AdminCreateQuoteEnquiryReqType } from "./validators"
 
@@ -46,7 +47,12 @@ export const POST = async (
       created_by_id: req.auth_context?.actor_id ?? null,
     },
   })
+  // Email each invited supplier (#2856). Never fails the request.
+  const notified = await notifySuppliersOfEnquiry(req.scope, {
+    enquiryId: result.id,
+    supplierPartnerIds: body.supplier_partner_ids,
+  })
   const row = await retrieveEnquiryRow(req.scope, result.id)
   const enquiry = await buildEnquiryView(req.scope, row!, "admin")
-  res.status(201).json({ enquiry })
+  res.status(201).json({ enquiry, notified })
 }

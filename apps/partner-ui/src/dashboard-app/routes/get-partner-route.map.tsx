@@ -758,12 +758,12 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "enquiries",
                   lazy: () => import("../../routes/orders/enquiry-list"),
-                  handle: { breadcrumb: () => "Enquiries" },
+                  handle: { breadcrumb: () => "Buying requests" },
                 },
                 {
                   path: "enquiries/:enquiryId",
                   lazy: () => import("../../routes/orders/enquiry-detail"),
-                  handle: { breadcrumb: () => "Enquiry" },
+                  handle: { breadcrumb: () => "Buying request" },
                   children: [
                     {
                       path: "edit",

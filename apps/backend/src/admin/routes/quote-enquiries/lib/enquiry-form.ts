@@ -49,12 +49,12 @@ export type EnquiryFormErrors = Partial<Record<"producer" | "title" | "quantity"
 
 export const validateEnquiryForm = (v: EnquiryFormValues): EnquiryFormErrors => {
   const errors: EnquiryFormErrors = {}
-  if (!v.producer) errors.producer = "Pick the producer the enquiry is for"
-  if (!v.title.trim()) errors.title = "Give the enquiry a title"
+  if (!v.producer) errors.producer = "Pick the producer the buying request is for"
+  if (!v.title.trim()) errors.title = "Give the buying request a title"
   if (Number.isNaN(parseQuantity(v.quantity))) errors.quantity = "Quantity must be a whole number above 0"
   if (parseCountry(v.country) === undefined) errors.country = "Use a two-letter country code, e.g. in or au"
   if (v.producer && v.suppliers.some((s) => s.id === v.producer!.id)) {
-    errors.suppliers = "The producer can't also be a supplier on its own enquiry"
+    errors.suppliers = "The producer can't also be a supplier on its own buying request"
   } else if (!withoutProducer(v.suppliers, v.producer?.id).length) {
     errors.suppliers = "Invite at least one supplier"
   }

@@ -66,7 +66,7 @@ export const EnquiryList = () => {
       <Container className="divide-y p-0">
         <div className="flex flex-col gap-y-3 px-6 py-4">
           <div>
-            <Heading>{t("enquiries.domain", "Enquiries")}</Heading>
+            <Heading>{t("enquiries.domain", "Buying requests")}</Heading>
             <Text size="small" className="text-ui-fg-subtle">
               {role === "buyer"
                 ? t(
@@ -86,7 +86,7 @@ export const EnquiryList = () => {
               variant={role === "buyer" ? "primary" : "secondary"}
               onClick={() => setRole("buyer")}
             >
-              {t("enquiries.tabs.buyer", "Your enquiries")}
+              {t("enquiries.tabs.buyer", "Your buying requests")}
             </Button>
             <Button
               size="small"
@@ -111,11 +111,11 @@ export const EnquiryList = () => {
               {role === "buyer"
                 ? t(
                     "enquiries.empty.buyer",
-                    "No enquiries yet. Tell JYT what you need and we will ask suppliers to quote."
+                    "No buying requests yet. Tell JYT what you need and we will ask suppliers to quote."
                   )
                 : t(
                     "enquiries.empty.supplier",
-                    "No enquiries have been sent to you yet."
+                    "No buying requests have been sent to you yet."
                   )}
             </Text>
           </div>

@@ -238,7 +238,7 @@ const ordersNavItems = (t: TFunction): Array<{ label: string; to: string }> => [
   // #2856 — asks JYT sources quotes for (as a producer) or sends to you (as a
   // supplier). Beside Quotes because every answer to one IS a quote.
   {
-    label: String(t("app.nav.main.enquiries", "Enquiries")),
+    label: String(t("app.nav.main.enquiries", "Buying requests")),
     to: "/orders/enquiries",
   },
 ]
