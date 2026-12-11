@@ -1,5 +1,10 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, Modules, MedusaError } from "@medusajs/framework/utils"
+import {
+  assertPartnerCanReserveAt,
+  mergedReservationLocation,
+  partnerReservableLocationIds,
+} from "../reservation-scope"
 
 /**
  * Verify reservation belongs to a partner's stock locations.
@@ -75,12 +80,30 @@ export const POST = async (
     throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Partner authentication required")
   }
 
-  await verifyReservationOwnership(partnerId, req.params.id, req.scope)
+  const existing = await verifyReservationOwnership(partnerId, req.params.id, req.scope)
 
-  const body = req.body as {
+  const raw = (req.body || {}) as {
     quantity?: number
     location_id?: string
     description?: string
+  }
+  // Known fields only — the body can't re-point the reservation at another
+  // inventory item.
+  const body: { quantity?: number; location_id?: string; description?: string } = {}
+  if (raw.quantity !== undefined) body.quantity = raw.quantity
+  if (raw.location_id !== undefined && raw.location_id !== null) body.location_id = raw.location_id
+  if (raw.description !== undefined) body.description = raw.description
+
+  // Moving the reservation: the new location must be the partner's and the
+  // item must be stocked there.
+  const targetLocation = mergedReservationLocation(existing, body)
+  if (targetLocation !== existing.location_id) {
+    const allowed = await partnerReservableLocationIds(req.auth_context, req.scope)
+    await assertPartnerCanReserveAt(req.scope, {
+      allowed,
+      locationId: targetLocation,
+      inventoryItemId: existing.inventory_item_id,
+    })
   }
 
   const inventoryService = req.scope.resolve(Modules.INVENTORY) as any

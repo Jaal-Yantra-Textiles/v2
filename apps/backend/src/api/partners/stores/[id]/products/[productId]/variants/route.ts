@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { createProductVariantsWorkflow } from "@medusajs/medusa/core-flows"
 import { remapVariantResponse } from "@medusajs/medusa/api/admin/products/helpers"
 import {
+  assertStoreOwnsProduct,
   ensureInventoryLevelsForVariants,
   scopeAndAggregateVariantInventory,
   validatePartnerStoreAccess,
@@ -18,6 +19,7 @@ export const GET = async (
     req.params.id,
     req.scope
   )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope)
 
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data: products } = await query.graph({
@@ -50,6 +52,7 @@ export const POST = async (
     req.params.id,
     req.scope
   )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope)
 
   const body = req.body as Record<string, any>
 

@@ -116,12 +116,19 @@ export const partnerStoreLocationIds = async (
  */
 export const assertStoreOwnsShippingTarget = async (
     store: { default_location_id?: string | null; default_sales_channel_id?: string | null },
-    target: { shippingOptionId?: string; serviceZoneId?: string },
+    target: { shippingOptionId?: string; serviceZoneId?: string; fulfillmentSetId?: string },
     container: MedusaContainer,
 ): Promise<void> => {
     const query = container.resolve(ContainerRegistrationKeys.QUERY)
     let locationId: string | undefined
-    if (target.shippingOptionId) {
+    if (target.fulfillmentSetId) {
+        const { data } = await query.graph({
+            entity: "fulfillment_sets",
+            fields: ["id", "location.id"],
+            filters: { id: target.fulfillmentSetId },
+        })
+        locationId = (data?.[0] as any)?.location?.id
+    } else if (target.shippingOptionId) {
         const { data } = await query.graph({
             entity: "shipping_options",
             fields: ["id", "service_zone.fulfillment_set.location.id"],
@@ -141,7 +148,9 @@ export const assertStoreOwnsShippingTarget = async (
     if (!locationId || !owned.has(locationId)) {
         throw new MedusaError(
             MedusaError.Types.NOT_FOUND,
-            target.shippingOptionId
+            target.fulfillmentSetId
+                ? "Fulfillment set not found for this store"
+                : target.shippingOptionId
                 ? "Shipping option not found for this store"
                 : "Service zone not found for this store"
         )
@@ -770,4 +779,94 @@ export const logWorkflowPhases = (
         typeof v === "number" ? `${k}=${v}ms` : `${k}=${v}`
     )
     logger?.info?.(`[${label}] ${requestId} total=${totalMs}ms ${parts.join(" ")}`)
+}
+
+
+/**
+ * 🔴 A product (and optionally one of its variants) in a partner URL must be
+ * sold in THAT partner's store channel. `validatePartnerStoreAccess` proves
+ * only the store id in the path; without this any partner could read, edit or
+ * delete JYT's or another partner's product by id (audit 2026-12-11).
+ * NOT_FOUND, so the answer does not confirm the id exists elsewhere.
+ */
+export const assertStoreOwnsProduct = async (
+    store: { default_sales_channel_id?: string | null },
+    productId: string,
+    container: MedusaContainer,
+    opts: { variantId?: string } = {},
+): Promise<void> => {
+    const query = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+        entity: "products",
+        fields: ["id", "sales_channels.id", "variants.id"],
+        filters: { id: productId },
+    })
+    const product = data?.[0] as any
+    const channels = ((product?.sales_channels || []) as any[]).map((c) => c?.id)
+    if (!product || !store.default_sales_channel_id || !channels.includes(store.default_sales_channel_id)) {
+        throw new MedusaError(MedusaError.Types.NOT_FOUND, "Product not found")
+    }
+    if (opts.variantId && !((product.variants || []) as any[]).some((v) => v?.id === opts.variantId)) {
+        throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found on this product")
+    }
+}
+
+/**
+ * 🔴 A payment id from a partner URL must belong to an order the partner
+ * owns (payment → payment collection → order). Before the 2026-12-11 audit
+ * any partner could read, capture or REFUND any payment on the platform.
+ */
+export const assertPartnerOwnsPayment = async (
+    authContext: { actor_id?: string | null } | undefined,
+    paymentId: string,
+    container: MedusaContainer,
+): Promise<{ orderId: string }> => {
+    const query = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: payments } = await query.graph({
+        entity: "payments",
+        fields: ["id", "payment_collection_id"],
+        filters: { id: paymentId },
+    })
+    const collectionId = (payments?.[0] as any)?.payment_collection_id
+    const { data: links } = collectionId
+        ? await query.graph({
+              entity: "order_payment_collection",
+              fields: ["order_id"],
+              filters: { payment_collection_id: collectionId },
+          })
+        : { data: [] as any[] }
+    const orderId = (links?.[0] as any)?.order_id
+    if (!orderId) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Payment not found")
+    try {
+        await validatePartnerOrderOwnership(authContext, orderId, container)
+    } catch {
+        throw new MedusaError(MedusaError.Types.NOT_FOUND, "Payment not found")
+    }
+    return { orderId }
+}
+
+/**
+ * 🔴 A fulfillment id from a partner URL must belong to an order the partner
+ * owns (order ↔ fulfillment link). Before the 2026-12-11 audit any partner
+ * could cancel or mark shipped any fulfillment on the platform.
+ */
+export const assertPartnerOwnsFulfillment = async (
+    authContext: { actor_id?: string | null } | undefined,
+    fulfillmentId: string,
+    container: MedusaContainer,
+): Promise<{ orderId: string }> => {
+    const query = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: links } = await query.graph({
+        entity: "order_fulfillment",
+        fields: ["order_id"],
+        filters: { fulfillment_id: fulfillmentId },
+    })
+    const orderId = (links?.[0] as any)?.order_id
+    if (!orderId) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfillment not found")
+    try {
+        await validatePartnerOrderOwnership(authContext, orderId, container)
+    } catch {
+        throw new MedusaError(MedusaError.Types.NOT_FOUND, "Fulfillment not found")
+    }
+    return { orderId }
 }

@@ -19,14 +19,17 @@ export const GET = async (
   const { location_id: homeLocationId } = await resolvePartnerHomeLocation(req.auth_context, req.scope)
   const locationId = homeLocationId
 
+  // Fail closed: a partner with no home location sees no levels — never
+  // every location's stock for the item (JYT's and other partners').
+  if (!locationId) {
+    return res.json({ inventory_levels: [], count: 0, offset: 0, limit: 100 })
+  }
+
   const { id } = req.params
   const inventoryService = req.scope.resolve(Modules.INVENTORY) as any
 
   // Only return levels at the partner's location
-  const filters: any = { inventory_item_id: id }
-  if (locationId) {
-    filters.location_id = locationId
-  }
+  const filters: any = { inventory_item_id: id, location_id: locationId }
 
   const [levels, count] = await inventoryService.listAndCountInventoryLevels(
     filters,

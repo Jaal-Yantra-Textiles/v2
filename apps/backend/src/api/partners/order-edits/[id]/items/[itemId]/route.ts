@@ -1,29 +1,22 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { orderEditUpdateItemQuantityWorkflow, removeItemOrderEditActionWorkflow } from "@medusajs/medusa/core-flows"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { validatePartnerOrderOwnership } from "../../../../helpers"
+import { resolvePartnerOrderEditOrderId } from "../../resolve-order-edit-order"
 
 export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
-  const { data } = await query.graph({
-    entity: "order_change",
-    fields: ["id", "order_id"],
-    filters: { id: req.params.id },
-  })
-  const orderChange = data?.[0] as any
-  if (orderChange?.order_id) {
-    await validatePartnerOrderOwnership(req.auth_context, orderChange.order_id, req.scope)
-  }
+  // Fails closed: NOT_FOUND unless :id resolves to an order this partner owns.
+  const orderId = await resolvePartnerOrderEditOrderId(req.auth_context, req.params.id, req.scope)
 
-  const body = req.body as any
+  const body = (req.body ?? {}) as any
   const { result } = await orderEditUpdateItemQuantityWorkflow(req.scope).run({
     input: {
-      order_id: orderChange?.order_id || req.params.id,
-      item_id: req.params.itemId,
       ...body,
+      // After the spread: a body `order_id` / `item_id` must not redirect the
+      // edit to an order whose ownership was never checked.
+      order_id: orderId,
+      item_id: req.params.itemId,
     },
   })
 
@@ -34,20 +27,12 @@ export const DELETE = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
-  const { data } = await query.graph({
-    entity: "order_change",
-    fields: ["id", "order_id"],
-    filters: { id: req.params.id },
-  })
-  const orderChange = data?.[0] as any
-  if (orderChange?.order_id) {
-    await validatePartnerOrderOwnership(req.auth_context, orderChange.order_id, req.scope)
-  }
+  // Fails closed: NOT_FOUND unless :id resolves to an order this partner owns.
+  const orderId = await resolvePartnerOrderEditOrderId(req.auth_context, req.params.id, req.scope)
 
   const { result } = await removeItemOrderEditActionWorkflow(req.scope).run({
     input: {
-      order_id: orderChange?.order_id || req.params.id,
+      order_id: orderId,
       action_id: req.params.itemId,
     },
   })

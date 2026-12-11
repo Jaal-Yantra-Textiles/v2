@@ -7,7 +7,7 @@ import {
   createAndLinkProductOptionsToProductWorkflow,
   setProductProductOptionsWorkflow,
 } from "@medusajs/medusa/core-flows"
-import { validatePartnerStoreAccess } from "../../../../../helpers"
+import { assertStoreOwnsProduct, validatePartnerStoreAccess } from "../../../../../helpers"
 import {
   findCuratedOption,
   listProductOptions,
@@ -21,7 +21,12 @@ export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  await validatePartnerStoreAccess(req.auth_context, req.params.id, req.scope)
+  const { store } = await validatePartnerStoreAccess(
+    req.auth_context,
+    req.params.id,
+    req.scope
+  )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope)
 
   const body = req.body as Record<string, any>
   const productId = req.params.productId

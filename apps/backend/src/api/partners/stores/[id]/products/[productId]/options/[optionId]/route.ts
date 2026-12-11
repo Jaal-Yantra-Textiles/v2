@@ -4,7 +4,7 @@ import {
 } from "@medusajs/framework/http"
 import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { setProductProductOptionsWorkflow } from "@medusajs/medusa/core-flows"
-import { validatePartnerStoreAccess } from "../../../../../../helpers"
+import { assertStoreOwnsProduct, validatePartnerStoreAccess } from "../../../../../../helpers"
 import {
   listProductOptions,
   normalizeTitle,
@@ -44,7 +44,12 @@ export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  await validatePartnerStoreAccess(req.auth_context, req.params.id, req.scope)
+  const { store } = await validatePartnerStoreAccess(
+    req.auth_context,
+    req.params.id,
+    req.scope
+  )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope)
 
   const productId = req.params.productId
   const optionId = req.params.optionId
@@ -129,7 +134,12 @@ export const DELETE = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  await validatePartnerStoreAccess(req.auth_context, req.params.id, req.scope)
+  const { store } = await validatePartnerStoreAccess(
+    req.auth_context,
+    req.params.id,
+    req.scope
+  )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope)
 
   const productId = req.params.productId
   const optionId = req.params.optionId

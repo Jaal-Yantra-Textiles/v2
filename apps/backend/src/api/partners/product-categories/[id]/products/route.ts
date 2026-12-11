@@ -1,12 +1,13 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { batchLinkProductsToCategoryWorkflow } from "@medusajs/medusa/core-flows"
 import { validatePartnerEntityOwnership } from "../../../helpers"
+import { assertStoreOwnsProductIds } from "../../../product-collections/[id]/products/store-products"
 
 export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  await validatePartnerEntityOwnership(
+  const { store } = await validatePartnerEntityOwnership(
     req.auth_context,
     "product_categories",
     req.params.id,
@@ -14,6 +15,13 @@ export const POST = async (
   )
 
   const { add, remove } = req.body as { add?: string[]; remove?: string[] }
+
+  // Validate both ends: the product ids in the body must be this partner's.
+  await assertStoreOwnsProductIds(
+    store,
+    [...(Array.isArray(add) ? add : []), ...(Array.isArray(remove) ? remove : [])],
+    req.scope
+  )
 
   await batchLinkProductsToCategoryWorkflow(req.scope).run({
     input: {

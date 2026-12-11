@@ -69,10 +69,8 @@ export const SalesChannelListTable = () => {
         emptyState={emptyState}
         heading={t("salesChannels.domain")}
         subHeading={t("salesChannels.subtitle")}
-        action={{
-          label: t("actions.create"),
-          to: "/settings/sales-channels/create",
-        }}
+        // No "Create": a store has exactly one sales channel, its default.
+        // The API refuses extra channels (they were orphans nobody could manage).
         rowHref={(row) => `/settings/sales-channels/${row.id}`}
       />
     </Container>

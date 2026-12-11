@@ -2,7 +2,13 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import { deleteProductsWorkflow } from "@medusajs/medusa/core-flows"
 import { remapProductResponse } from "@medusajs/medusa/api/admin/products/helpers"
-import { scopeAndAggregateVariantInventory, validatePartnerStoreAccess } from "../../../../helpers"
+import {
+  assertStoreOwnsProduct,
+  scopeAndAggregateVariantInventory,
+  validatePartnerOwnsEntities,
+  validatePartnerStoreAccess,
+} from "../../../../helpers"
+import { productBodyEntityIds } from "../body-entity-ids"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -13,6 +19,7 @@ export const GET = async (
     req.params.id,
     req.scope
   )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope)
 
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   // Fetch prices via the price_set relation so we can reconstruct the flat
@@ -94,11 +101,12 @@ export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  await validatePartnerStoreAccess(
+  const { store } = await validatePartnerStoreAccess(
     req.auth_context,
     req.params.id,
     req.scope
   )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope)
 
   // Two callers, two body shapes. partner-ui posts the product fields FLAT
   // (`{ title, status, … }`); the MCP tool `update_store_product` declares
@@ -114,6 +122,16 @@ export const POST = async (
           ...(raw.metadata !== undefined ? { metadata: raw.metadata } : {}),
         }
       : raw
+  // A collection or category named in the edit must be the partner's own,
+  // as on create: else a partner could file their product (or steal a slot)
+  // in JYT's or another partner's collection.
+  const { collectionIds, categoryIds } = productBodyEntityIds(body)
+  if (collectionIds.length) {
+    await validatePartnerOwnsEntities(req.auth_context, "product_collections", collectionIds, req.scope)
+  }
+  if (categoryIds.length) {
+    await validatePartnerOwnsEntities(req.auth_context, "product_categories", categoryIds, req.scope)
+  }
   const productService = req.scope.resolve(Modules.PRODUCT) as any
   const updated = await productService.updateProducts(req.params.productId, body)
 
@@ -124,11 +142,12 @@ export const DELETE = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  await validatePartnerStoreAccess(
+  const { store } = await validatePartnerStoreAccess(
     req.auth_context,
     req.params.id,
     req.scope
   )
+  await assertStoreOwnsProduct(store, req.params.productId, req.scope)
 
   // Use the workflow instead of direct service call so that
   // sales channel links, index engine entries, and remote links
