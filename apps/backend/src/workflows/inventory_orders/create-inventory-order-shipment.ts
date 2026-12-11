@@ -305,8 +305,24 @@ export async function createInventoryOrderShipment(
     destinationAddress.country_code || "IN"
   )
 
+  // Earlier shipments (cancelled included) — each rebooking needs a fresh
+  // carrier reference. Best-effort: on a read failure the first-booking
+  // reference is used, which is what every booking sent before this fix.
+  let priorShipmentCount = 0
+  try {
+    const { data: shipRows } = await query.graph({
+      entity: "inventory_orders",
+      fields: ["inventory_shipments.id"],
+      filters: { id: order.id },
+    })
+    priorShipmentCount = (shipRows?.[0]?.inventory_shipments || []).filter(Boolean).length
+  } catch {
+    // keep 0
+  }
+
   const shipmentInput = buildInventoryOrderShipmentInput(orderForShipment as any, {
     pickupLocationName,
+    priorShipmentCount,
     weightGrams: input.weightGrams,
     // Map breadth → width so the operator-entered breadth reaches the courier
     // (the client reads dimensions_cm.width); undefined dims still default.
