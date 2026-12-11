@@ -183,7 +183,7 @@ export const CreateEnquiryForm = () => {
               </Button>
             </RouteFocusModal.Close>
             <Button size="small" type="submit" isLoading={create.isPending} disabled={create.isPending}>
-              Post enquiry
+              Post buying request
             </Button>
           </div>
         </RouteFocusModal.Footer>

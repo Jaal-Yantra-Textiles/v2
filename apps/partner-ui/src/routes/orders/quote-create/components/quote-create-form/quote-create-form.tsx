@@ -204,6 +204,13 @@ export const QuoteCreateForm = ({
         destination_postal_code: data.destination_postal_code || null,
         destination_city: data.destination_city || null,
         currency_code: data.currency_code,
+        /**
+         * 🔴 Was left out, so a freight typed by hand never reached the
+         * preflight: an unrateable lane stayed "freight needs a manual rate"
+         * however many times the partner typed one, and the quote could not
+         * be minted from the form (#2856). The mint sends it; so must this.
+         */
+        freight_override_amount: data.freight_override_amount ?? null,
       })
       assessed = result.readiness
       setReadiness(result.readiness)
@@ -284,6 +291,32 @@ export const QuoteCreateForm = ({
         },
       }
     )
+  }, (errors) => {
+    /**
+     * A field that fails validation on a tab the partner is not looking at
+     * used to make "Mint quote" do nothing at all, with no message. Name the
+     * first problem and open the tab that holds it.
+     */
+    const keys = Object.keys(errors) as (keyof typeof errors)[]
+    if (!keys.length) {
+      return
+    }
+    const first = keys[0]
+    const message: string =
+      (errors[first] as { message?: string } | undefined)?.message ||
+      String(
+        t("quotes.create.invalidField", "Check the field: {{field}}", {
+          field: String(first),
+        })
+      )
+    toast.error(message)
+    if ((QuoteBuyerFields as readonly string[]).includes(String(first))) {
+      setTab(Tab.BUYER)
+    } else if ((QuoteProductFields as readonly string[]).includes(String(first))) {
+      setTab(Tab.PRODUCT)
+    } else {
+      setTab(Tab.QUANTITY)
+    }
   })
 
   const partialFormValidation = (
@@ -368,7 +401,19 @@ export const QuoteCreateForm = ({
   }
 
   if (minted) {
-    return <QuoteMintedPanel result={minted} />
+    return (
+      <QuoteMintedPanel
+        result={minted}
+        enquiry={
+          enquiry
+            ? {
+                id: enquiry.id,
+                producerName: enquiry.buyer_partner?.name ?? "The producer",
+              }
+            : null
+        }
+      />
+    )
   }
 
   return (

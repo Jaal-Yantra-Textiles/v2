@@ -40,6 +40,13 @@ export default defineConfig(({ mode }) => {
       alias: [
         { find: /^react$/, replacement: require.resolve("react") },
         { find: /^react-dom$/, replacement: require.resolve("react-dom") },
+        // 🔴 @hookform/resolvers 3.x rethrows zod 4 errors, so every failed
+        // form check was a dead button with no message. Our own resolver
+        // stands in for it on this exact id — see src/lib/zod-resolver.ts.
+        {
+          find: /^@hookform\/resolvers\/zod$/,
+          replacement: pathResolve(process.cwd(), "src/lib/zod-resolver.ts"),
+        },
       ],
       dedupe: [
         "react",

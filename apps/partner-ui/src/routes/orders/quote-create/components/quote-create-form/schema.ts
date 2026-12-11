@@ -188,8 +188,29 @@ export const QuoteProductsSchema = z.object({
  * whose amount cannot be resolved is dropped, never zeroed, because a zero
  * would mint an ACTIVE price of zero that the cart would honour.
  */
+/**
+ * A number typed into a DataGrid cell arrives as TEXT — the grid's number cell
+ * hands the input's string to the form on blur. `z.number()` refused "5", so a
+ * typed quantity failed validation and the quote could not be minted (#2856).
+ * Blank stays "no value" (null), never a zero; anything else becomes a number,
+ * and a non-number is still refused.
+ */
+export const gridNumber = z.preprocess(
+  (value) => {
+    if (value === "" || value === null || value === undefined) {
+      return null
+    }
+    if (typeof value === "string") {
+      const n = Number(value.trim())
+      return Number.isNaN(n) ? value : n
+    }
+    return value
+  },
+  z.number().nullish()
+)
+
 export const QuoteQuantitiesSchema = z.object({
-  quantities: z.record(z.string(), z.number().nullish()),
+  quantities: z.record(z.string(), gridNumber),
 
   /**
    * The trade price, per variant (#1446). Both are optional and mutually
@@ -205,8 +226,8 @@ export const QuoteQuantitiesSchema = z.object({
    * override", and it is dropped rather than sent — a 0 would ask the backend
    * to mint an ACTIVE price of zero, which it refuses outright.
    */
-  discounts: z.record(z.string(), z.number().nullish()),
-  overrides: z.record(z.string(), z.number().nullish()),
+  discounts: z.record(z.string(), gridNumber),
+  overrides: z.record(z.string(), gridNumber),
 
   /**
    * variant_id → design_id, for lines the partner picked as a DESIGN (#1486).

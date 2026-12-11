@@ -364,6 +364,8 @@ export type QuoteReadinessPayload = {
   currency_code: string
   region_id?: string | null
   carrier?: string
+  /** A hand-named freight makes an unrateable lane assessable (#1439 S12). */
+  freight_override_amount?: number | null
 }
 
 /**

@@ -41,9 +41,14 @@ const POINTS: Array<{ title: string; body: string }> = [
   },
 ]
 
-export const SellerTermsSummary = () => (
+/** `plain`: no box of its own, for inside a dialog that already frames it. */
+export const SellerTermsSummary = ({ plain = false }: { plain?: boolean } = {}) => (
   <div
-    className="border-ui-border-base bg-ui-bg-subtle flex flex-col gap-y-2 rounded-lg border p-3 text-left"
+    className={
+      plain
+        ? "flex flex-col gap-y-2 text-left"
+        : "border-ui-border-base bg-ui-bg-subtle flex flex-col gap-y-2 rounded-lg border p-3 text-left"
+    }
     data-testid="seller-terms-summary"
   >
     <Text size="small" weight="plus">

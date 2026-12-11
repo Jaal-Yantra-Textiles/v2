@@ -1,5 +1,5 @@
 import { CheckCircleSolid, ExclamationCircle } from "@medusajs/icons"
-import { Alert, Button, Heading, IconButton, Input, Text, toast } from "@medusajs/ui"
+import { Alert, Button, Heading, Input, Text, toast } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
 import { RouteFocusModal, useRouteModal } from "../../../../../components/modals"
@@ -7,6 +7,13 @@ import { MintPartnerQuoteResponse } from "../../../../../hooks/api/partner-quote
 
 type QuoteMintedPanelProps = {
   result: MintPartnerQuoteResponse
+  /**
+   * #2856 — set when the quote answers a producer's buying request. The
+   * producer reads and accepts it in their own app, so there is no link to
+   * copy and no email to chase: the "NOT emailed, copy the link" warning would
+   * send the supplier hunting for a step that does not exist.
+   */
+  enquiry?: { id: string; producerName: string } | null
 }
 
 /**
@@ -25,9 +32,55 @@ type QuoteMintedPanelProps = {
  * has to refuse an UNVERIFIED custom domain, and neither copy did. The server
  * composes it once now and both panels read `buyer_url`.
  */
-export const QuoteMintedPanel = ({ result }: QuoteMintedPanelProps) => {
+export const QuoteMintedPanel = ({ result, enquiry }: QuoteMintedPanelProps) => {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
+
+  if (enquiry) {
+    return (
+      <div className="flex h-full flex-col">
+        <RouteFocusModal.Header>
+          <div className="flex items-center gap-x-2">
+            <CheckCircleSolid className="text-ui-fg-interactive" />
+            <Heading level="h2">
+              {t("quotes.minted.enquiryHeader", "Quote sent")}
+            </Heading>
+          </div>
+        </RouteFocusModal.Header>
+        <RouteFocusModal.Body className="flex-1 overflow-y-auto p-16">
+          <div className="mx-auto flex w-full max-w-[720px] flex-col gap-y-6">
+            <Alert variant="success">
+              {t(
+                "quotes.minted.enquirySent",
+                "{{producer}} can see your quote in their app under Buying requests, and can accept it there. You do not need to send them anything.",
+                { producer: enquiry.producerName }
+              )}
+            </Alert>
+            <div className="text-ui-fg-subtle flex items-start gap-x-2">
+              <ExclamationCircle className="mt-0.5 shrink-0" />
+              <Text size="small">
+                {t(
+                  "quotes.minted.pricingNote",
+                  "These prices are live for this buyer only, until the quote expires. Their cart will charge exactly what the quote says."
+                )}
+              </Text>
+            </div>
+          </div>
+        </RouteFocusModal.Body>
+        <RouteFocusModal.Footer>
+          <div className="flex items-center justify-end gap-x-2">
+            <Button
+              variant="primary"
+              size="small"
+              onClick={() => handleSuccess(`/orders/enquiries/${enquiry.id}`)}
+            >
+              {t("quotes.minted.doneSent", "Done")}
+            </Button>
+          </div>
+        </RouteFocusModal.Footer>
+      </div>
+    )
+  }
 
   const link = result.buyer_url
   // 🔴 `sent: false` is not a warning, it is a task: the buyer has no other
