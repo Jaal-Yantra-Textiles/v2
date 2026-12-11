@@ -4,7 +4,7 @@
  * is missing block content that lives on prod.
  *
  * The script is idempotent: it upserts the website by domain, pages by
- * (slug, website_id), and blocks by (page_id, type). To wipe and re-seed,
+ * (slug, website_id), and blocks by (page_id, type, name). To wipe and re-seed,
  * pass --reset.
  *
  * Run:
@@ -251,9 +251,13 @@ export default async function seedWebsiteFromProd({ container }: ExecArgs) {
         { page_id: page.id },
         { take: 1000 }
       )
-      const existingByType = new Map<string, any>()
+      // Key by type AND name: a page can hold many blocks of one type (the
+      // jaalyantra.com home has 13 "Feature" blocks told apart by name), and
+      // keying by type alone squashed them into one.
+      const keyOf = (type: string, name: string | null | undefined) => `${type}::${name ?? ""}`
+      const existingByKey = new Map<string, any>()
       for (const b of existingBlocks || []) {
-        existingByType.set(b.type, b)
+        existingByKey.set(keyOf(b.type, b.name), b)
       }
 
       for (const remoteBlock of detail.blocks || []) {
@@ -268,7 +272,8 @@ export default async function seedWebsiteFromProd({ container }: ExecArgs) {
           page_id: page.id,
         }
 
-        const existing = existingByType.get(blockFields.type)
+        const key = keyOf(blockFields.type, blockFields.name)
+        const existing = existingByKey.get(key)
         if (existing) {
           await (websiteService as any).updateBlocks({
             id: existing.id,
@@ -276,7 +281,8 @@ export default async function seedWebsiteFromProd({ container }: ExecArgs) {
           })
           blocksUpdated++
         } else {
-          await (websiteService as any).createBlocks(blockFields)
+          const created = await (websiteService as any).createBlocks(blockFields)
+          existingByKey.set(key, created)
           blocksCreated++
         }
       }
