@@ -1,5 +1,6 @@
 import {
   planCartCollection,
+  round2,
   type CollectionPlan,
   type CollectionSchedule,
 } from "../../../../../lib/payments/deposit-collection"
@@ -169,10 +170,12 @@ export function deriveQuoteCartTerms(
   }
 
   const depositDue = num(plan.amount)
+  // `round2`, not a bare Math.round: on a half-paisa total (284.025 =
+  // 270.50 + 5% GST) 284.025 - 28.40 is 255.62499… in floating point, which
+  // Math.round took to 255.62 while the schedule (`splitDeposit`, same round2)
+  // recorded and will charge 255.63.
   const balance =
-    depositDue !== null && total !== null
-      ? Math.round((total - depositDue) * 100) / 100
-      : null
+    depositDue !== null && total !== null ? round2(total - depositDue) : null
 
   /**
    * 🔴 A `deposit` basis whose amount IS the whole total is `deposit_pct: 100`

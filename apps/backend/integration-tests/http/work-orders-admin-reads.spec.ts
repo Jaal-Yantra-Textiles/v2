@@ -237,6 +237,8 @@ setupSharedTestSuite(() => {
               design_type: "Original",
               status: "Approved",
               priority: "Medium",
+              // #2500 — produce refuses a garment design that states no sizes.
+              size_sets: [{ size_label: "M", measurements: { chest: 40 } }],
             })
           ).data.design.id
         )

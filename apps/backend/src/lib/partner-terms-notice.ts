@@ -93,10 +93,16 @@ export const TERMS_NOTICE_TEMPLATE = {
  * status "success" with a placeholder external id (email-suppression-policy,
  * bot-recipients), which the first run on 2026-12-09 counted as mailed.
  */
-export function isRealSend(row: { status?: string | null; external_id?: string | null } | null | undefined): boolean {
+export function isRealSend(
+  row: { status?: string | null; external_id?: string | null; provider_id?: string | null } | null | undefined
+): boolean {
   if (!row || row.status !== "success") return false
   const ext = String(row.external_id || "")
-  return Boolean(ext) && ext !== EMAIL_SUPPRESSED_SEND_ID && ext !== BOT_SUPPRESSED_SEND_ID
+  // Medusa's `local` provider returns no id at all. It carries "email" only in
+  // test/dev (prod gives it "feed" alone; email goes to Resend, which always
+  // returns an id), so without this every test send read as "suppressed".
+  if (!ext) return row.provider_id === "local"
+  return ext !== EMAIL_SUPPRESSED_SEND_ID && ext !== BOT_SUPPRESSED_SEND_ID
 }
 
 export type TermsNoticeRow = {
