@@ -11,6 +11,7 @@ import {
 } from "../helpers/create-customer"
 import { setupCheckoutInfrastructure } from "../helpers/setup-checkout-infrastructure"
 import { DESIGN_MODULE } from "../../src/modules/designs"
+import { round2 } from "../../src/lib/payments/deposit-collection"
 
 jest.setTimeout(120 * 1000)
 
@@ -276,7 +277,8 @@ setupSharedTestSuite(() => {
        * would be 258.3441 — the half-cent this assertion used to fail on.
        * Deposit + balance must give back the total; two percentages do not.
        */
-      const round2 = (n: number) => Math.round(n * 100) / 100
+      // Same rounding the schedule and the checkout use (a bare Math.round
+      // lands 1 paisa off on a half-paisa total like 284.025).
       const expectedDeposit = round2(after * 0.1)
       const terms = (await api.get(`/store/carts/${c.cartId}/quote-terms`, customerHeaders)).data
         .quote_terms
