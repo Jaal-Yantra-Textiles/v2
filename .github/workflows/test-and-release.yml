@@ -19,6 +19,10 @@ on:
         description: 'Spec files per jest invocation (blank = runner default)'
         required: false
         default: ''
+      spec_filter:
+        description: 'Comma-separated spec paths (or path fragments) to run ONLY these. Pair with shard_total = number of specs and shard_list = [1..N] to give each spec its own runner and database.'
+        required: false
+        default: ''
   push:
     branches: [ main ]
     paths:
@@ -319,6 +323,7 @@ jobs:
         SHARD_INDEX: ${{ matrix.shard }}
         SHARD_TOTAL: ${{ github.event.inputs.shard_total || env.SUITE_SHARDS }}
         BATCH_SIZE: ${{ github.event.inputs.batch_size || '' }}
+        TEST_FILTER: ${{ github.event.inputs.spec_filter || '' }}
 
   release:
     needs: test
