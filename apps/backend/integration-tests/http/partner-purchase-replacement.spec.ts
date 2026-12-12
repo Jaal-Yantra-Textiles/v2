@@ -255,6 +255,14 @@ setupSharedTestSuite(() => {
       expect(refunded.data.bill).toMatchObject({ refunded: 600, refund_due: 0, status: "paid" })
     })
 
+    // #2732 — what the producer was told, in their app.
+    const producerFeed = async (producerId: string, trigger: string) =>
+      (
+        await getContainer()
+          .resolve(Modules.NOTIFICATION)
+          .listNotifications({ channel: "feed", receiver_id: producerId }, { take: 100 })
+      ).filter((n: any) => n.trigger_type === trigger)
+
     it("after two failed replacements the whole purchase comes back to the producer, and there is no third", async () => {
       const { producer, id } = await boughtPaidReceived(10, 500) // 5,000 paid
       const billId = await billIdOf(id)
@@ -283,6 +291,15 @@ setupSharedTestSuite(() => {
       const third = await replace(r2, { supplier_partner_id: w4.id, order_lines: [{ inventory_item_id: w4.item, quantity: 10, price: 500 }] })
       expect(third.status).toBe(400)
       expect(JSON.stringify(third.data)).toMatch(/money goes back/)
+
+      // Told about each replacement (named supplier, try n of 2), linked to the new purchase,
+      const replaced = await producerFeed(producer.id, "producer_purchase_replacement")
+      expect(replaced.map((n: any) => n.resource_id).sort()).toEqual([r1, r2].sort())
+      expect(replaced.map((n: any) => n.data?.description).join(" | ")).toMatch(/try 2 of 2/)
+      // and that the money comes back after the third failure: once, the full amount.
+      const back = await producerFeed(producer.id, "producer_purchase_money_back")
+      expect(back).toHaveLength(1)
+      expect(back[0].data?.title).toMatch(/5,000 is coming back to you/)
     })
 
     it("partial credit is due back; a later pass cancels it", async () => {
@@ -296,7 +313,7 @@ setupSharedTestSuite(() => {
     })
 
     it("return to producer: gives up without a replacement; then no replacement is allowed", async () => {
-      const { id } = await boughtPaidReceived(10, 500)
+      const { producer, id } = await boughtPaidReceived(10, 500)
       const billId = await billIdOf(id)
       await failReplace(id)
       const back = await post(`/admin/inventory-orders/${id}/return-to-producer`, { notes: "No other weaver has this yarn" }, adminHeaders)
@@ -306,6 +323,11 @@ setupSharedTestSuite(() => {
       const late = await replace(id, { supplier_partner_id: w2.id, order_lines: [{ inventory_item_id: w2.item, quantity: 10, price: 500 }] })
       expect(late.status).toBe(400)
       expect(JSON.stringify(late.data)).toMatch(/already returned/)
+
+      const told = await producerFeed(producer.id, "producer_purchase_money_back")
+      expect(told).toHaveLength(1)
+      expect(told[0].resource_id).toBe(id)
+      expect(told[0].data?.description).toMatch(/No other weaver has this yarn.*5,000 will be returned/)
     })
 
     // Found by the local end-to-end run of the admin screen on 2026-12-03.
