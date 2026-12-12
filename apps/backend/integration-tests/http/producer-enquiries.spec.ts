@@ -1,5 +1,6 @@
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_QUOTE_MODULE } from "../../src/modules/partner-quote"
 import {
   setupQuoteFixture,
@@ -309,7 +310,7 @@ setupSharedTestSuite(() => {
       )
     })
 
-    it("accept: wrong buyer gets 404; the producer gets a cart and a checkout URL", async () => {
+    it("accept: wrong buyer gets 404; a supplier with no shop sends the producer to a JYT payment link", async () => {
       const { api, getContainer } = getSharedTestEnv()
       expect(
         await statusOf(
@@ -317,15 +318,37 @@ setupSharedTestSuite(() => {
         )
       ).toBe(404)
 
+      // The fixture supplier has a Medusa store but no storefront_domain: no shop
+      // the producer could check out on, so no checkout link (#2857).
       const res = await loud("accept", () =>
         api.post(`/partners/enquiries/${enquiryId}/quotes/${quoteId}/accept`, {}, { headers: producer.headers })
       )
       expect(res.status).toBe(201)
       expect(res.data.acceptance?.cart_id).toBeTruthy()
       expect(res.data.acceptance?.already_accepted).toBe(false)
-      expect(res.data.checkout_url).toEqual(
-        expect.stringContaining(`/checkout/cart/${res.data.acceptance.cart_id}`)
+      expect(res.data.checkout_url).toBeNull()
+      expect(res.data.payment_via).toBe("jyt_link")
+
+      const service: any = getContainer().resolve(PARTNER_QUOTE_MODULE)
+      const row = await service.retrievePartnerQuote(quoteId)
+      expect(row.accepted_cart_id).toBe(res.data.acceptance.cart_id)
+    })
+
+    it("accept: a supplier with its own shop gives the producer a cart and a checkout URL on that shop", async () => {
+      const { api, getContainer } = getSharedTestEnv()
+      const domain = `quote-supplier-${Date.now()}.example.com`
+      await getContainer()
+        .resolve(PARTNER_MODULE)
+        .updatePartners({ id: supplierA.partnerId, storefront_domain: domain })
+
+      const res = await loud("accept-shop", () =>
+        api.post(`/partners/enquiries/${enquiryId}/quotes/${quoteId}/accept`, {}, { headers: producer.headers })
       )
+      expect(res.status).toBe(201)
+      expect(res.data.acceptance?.cart_id).toBeTruthy()
+      expect(res.data.acceptance?.already_accepted).toBe(false)
+      expect(res.data.payment_via).toBe("storefront")
+      expect(res.data.checkout_url).toBe(`https://${domain}/in/checkout/cart/${res.data.acceptance.cart_id}`)
 
       const service: any = getContainer().resolve(PARTNER_QUOTE_MODULE)
       const row = await service.retrievePartnerQuote(quoteId)

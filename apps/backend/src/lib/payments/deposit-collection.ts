@@ -44,7 +44,7 @@ export type CollectionSchedule = {
   deposit_pct?: number | string | null
 }
 
-const round2 = (n: number): number => {
+export const round2 = (n: number): number => {
   const scaled = n * 100
   return Math.round(scaled + Math.sign(scaled) * Number.EPSILON * Math.abs(scaled)) / 100
 }

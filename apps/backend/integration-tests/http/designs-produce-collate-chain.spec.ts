@@ -51,6 +51,8 @@ setupSharedTestSuite(() => {
           status: "Approved",
           priority: "Medium",
           estimated_cost: 500,
+          // #2500 — produce refuses a garment design that states no sizes.
+          size_sets: [{ size_label: "M", measurements: { chest: 40 } }],
         },
         adminHeaders
       )

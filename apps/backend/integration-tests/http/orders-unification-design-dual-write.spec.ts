@@ -99,7 +99,9 @@ setupSharedTestSuite(() => {
       return name
     }
 
-    const createDesign = async () => {
+    // #2500 — `/admin/designs/produce` refuses a garment design that states no
+    // sizes, so a design sent through produce states one.
+    const createDesign = async (opts: { sized?: boolean } = {}) => {
       const res = await post(
         "/admin/designs",
         {
@@ -108,6 +110,9 @@ setupSharedTestSuite(() => {
           design_type: "Original",
           status: "Approved",
           priority: "Medium",
+          ...(opts.sized
+            ? { size_sets: [{ size_label: "M", measurements: { chest: 40 } }] }
+            : {}),
         },
         adminHeaders
       )
@@ -671,7 +676,7 @@ setupSharedTestSuite(() => {
       expect(mirror.metadata.collated_design_order ?? false).toBe(false)
 
       // Asked to join, through the door the drawer actually uses.
-      const secondDesign = await createDesign()
+      const secondDesign = await createDesign({ sized: true })
       const joinedRes = await post(
         "/admin/designs/produce",
         {
@@ -703,7 +708,7 @@ setupSharedTestSuite(() => {
       )
 
       // The default, with that order still open: a NEW order, the open one untouched.
-      const thirdDesign = await createDesign()
+      const thirdDesign = await createDesign({ sized: true })
       const fresh = await post(
         "/admin/designs/produce",
         {

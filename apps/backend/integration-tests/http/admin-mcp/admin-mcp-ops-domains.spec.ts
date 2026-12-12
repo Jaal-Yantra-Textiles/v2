@@ -209,6 +209,14 @@ setupSharedTestSuite(() => {
 
     it("runs the design -> production pipeline: create_design, produce_designs, read it back", async () => {
       const designId = await createDesign(`Pipeline Design ${Date.now()}`)
+      // #2500 — produce refuses a garment design that states no sizes, and
+      // create_design cannot set them, so state one through update_design.
+      const sized = await callTool("update_design", {
+        id: designId,
+        size_sets: [{ size_label: "M", measurements: { chest: 40 } }],
+        confirm: true,
+      })
+      expect(parse(sized).ok).toBe(true)
 
       // Nothing in production yet for this design.
       const before = await callTool("list_production_runs", { design_id: designId })

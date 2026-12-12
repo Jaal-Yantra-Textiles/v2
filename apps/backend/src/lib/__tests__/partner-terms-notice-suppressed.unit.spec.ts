@@ -12,6 +12,10 @@ describe("terms email: a suppressed address is not mailed (#2732)", () => {
     expect(isRealSend({ status: "success", external_id: "suppressed-bot-recipient" })).toBe(false)
     expect(isRealSend({ status: "failure", external_id: null })).toBe(false)
     expect(isRealSend(null)).toBe(false)
+    // No id: only the test/dev `local` provider counts as delivered.
+    expect(isRealSend({ status: "success", external_id: null, provider_id: "local" })).toBe(true)
+    expect(isRealSend({ status: "success", external_id: null, provider_id: "resend" })).toBe(false)
+    expect(isRealSend({ status: "success", external_id: "email-suppressed-no-send", provider_id: "local" })).toBe(false)
   })
 
   const run = async (externalIds: Record<string, string>) => {

@@ -110,17 +110,18 @@ setupSharedTestSuite(() => {
       const maker = await makePartner("s")
 
       const before = (await api.get("/partners/capabilities/settings", maker.headers)).data.settings
-      expect(before).toEqual({ accepts_partner_work: null, effective: false, rate_count: 0 })
+      // dropship_listed (#2801) is a separate switch: listed by default (founder 2026-12-07).
+      expect(before).toEqual({ accepts_partner_work: null, effective: false, rate_count: 0, dropship_listed: true })
 
       await api.post("/partners/capabilities/rates", { technique: "hand_embroidery", price_low: 1000 }, maker.headers)
       const withRate = (await api.get("/partners/capabilities/settings", maker.headers)).data.settings
-      expect(withRate).toEqual({ accepts_partner_work: null, effective: true, rate_count: 1 })
+      expect(withRate).toEqual({ accepts_partner_work: null, effective: true, rate_count: 1, dropship_listed: true })
 
       const off = (await api.post("/partners/capabilities/settings", { accepts_partner_work: false }, maker.headers)).data.settings
       expect(off.effective).toBe(false)
 
       const auto = (await api.post("/partners/capabilities/settings", { accepts_partner_work: null }, maker.headers)).data.settings
-      expect(auto).toEqual({ accepts_partner_work: null, effective: true, rate_count: 1 })
+      expect(auto).toEqual({ accepts_partner_work: null, effective: true, rate_count: 1, dropship_listed: true })
     })
   })
 })
