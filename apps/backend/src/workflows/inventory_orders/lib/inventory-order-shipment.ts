@@ -137,6 +137,13 @@ export type InventoryOrderForShipment = {
 export type BuildInventoryShipmentOpts = {
   /** Registered carrier pickup nickname (exact match). "" → client default. */
   pickupLocationName?: string
+  /**
+   * How many shipments this order already has (cancelled ones included). A
+   * rebooking must send the carrier a NEW reference: Delhivery keeps every
+   * waybill ever made under an order id and refused a third booking of
+   * inv_order_01M92XPR… with "An internal Error has occurred" (2026-12-12).
+   */
+  priorShipmentCount?: number
   weightGrams?: number
   dimensionsCm?: Dimensions
   preferredCourierId?: string | number
@@ -349,7 +356,7 @@ export function buildInventoryOrderShipmentInput(
     [addr.first_name, addr.last_name].filter(Boolean).join(" ") || "Warehouse"
 
   return {
-    reference_id: order.id,
+    reference_id: inventoryShipmentReference(order.id, opts.priorShipmentCount),
     payment_mode: paymentMode,
     cod_amount:
       paymentMode === "cod" ? Number(order.total_price) || subTotal : undefined,
@@ -387,6 +394,17 @@ const round2 = (n: number): number => Math.round(n * 100) / 100
  * Re-price items so Σ unit_price × quantity ≈ `value`, keeping each line's share.
  * Lines with no price share the value per unit. Pure & exported for tests.
  */
+/**
+ * The reference sent to the carrier: the order id for the first shipment, then
+ * `<id>-R2`, `-R3`… for each rebooking, so a carrier that remembers cancelled
+ * waybills never sees the same reference twice. Nothing matches tracking back
+ * by this reference (tracking goes by AWB).
+ */
+export function inventoryShipmentReference(orderId: string, priorShipmentCount?: number): string {
+  const prior = Math.max(0, Math.floor(Number(priorShipmentCount) || 0))
+  return prior > 0 ? `${orderId}-R${prior + 1}` : orderId
+}
+
 export function scaleItemsToValue(items: ShipmentItem[], value: number): ShipmentItem[] {
   const sum = items.reduce((s, i) => s + (Number(i.unit_price) || 0) * i.quantity, 0)
   if (sum > 0) {

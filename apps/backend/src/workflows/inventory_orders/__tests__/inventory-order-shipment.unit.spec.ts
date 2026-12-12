@@ -2,6 +2,7 @@ import {
   assertEwayBillForShipment,
   scaleItemsToValue,
   buildInventoryOrderShipmentInput,
+  inventoryShipmentReference,
   DEFAULT_INVENTORY_SHIPMENT_WEIGHT_GRAMS,
   DEFAULT_SAMPLE_DECLARED_VALUE,
   missingDestinationAddressFields,
@@ -389,5 +390,25 @@ describe("declared value override + e-way bill gate", () => {
       400
     )
     expect(out.map((i) => i.unit_price)).toEqual([100, 100])
+  })
+})
+
+describe("inventoryShipmentReference (a rebooking needs a fresh carrier reference)", () => {
+  const id = "inv_order_01M92XPR191SQF7QPD1VP38YX7"
+
+  it("sends the bare order id for the first shipment", () => {
+    expect(inventoryShipmentReference(id, 0)).toBe(id)
+    expect(inventoryShipmentReference(id, undefined)).toBe(id)
+  })
+
+  it("suffixes every rebooking, counting cancelled shipments", () => {
+    expect(inventoryShipmentReference(id, 1)).toBe(`${id}-R2`)
+    expect(inventoryShipmentReference(id, 3)).toBe(`${id}-R4`)
+  })
+
+  it("reaches the carrier input via priorShipmentCount", () => {
+    const input = buildInventoryOrderShipmentInput(baseOrder, { priorShipmentCount: 3 })
+    expect(input.reference_id).toBe(`${baseOrder.id}-R4`)
+    expect(buildInventoryOrderShipmentInput(baseOrder, {}).reference_id).toBe(baseOrder.id)
   })
 })
