@@ -91,7 +91,7 @@ Usage: node run-batched-tests.js [OPTIONS]
 
 Options:
   --batch-size=N    Spec files per jest invocation (default: 10, heap-capped)
-  --filter=PATTERN  Only run spec files whose path contains PATTERN
+  --filter=PATTERN  Only run spec files whose path contains PATTERN (comma = any of several)
   --shard=I/N       Run shard I of N (1-based); see SHARD_INDEX/SHARD_TOTAL
   --parallel        Run batches in parallel
   --watch           Watch mode (re-run on changes)
@@ -138,8 +138,11 @@ let testFiles = findSpecFiles(TEST_ROOT).sort();
 const discoveredCount = testFiles.length;
 
 // Apply filter if provided
+// A comma-separated filter keeps files matching ANY of the parts, so a manual
+// CI run can name several specs at once (the `spec_filter` dispatch input).
 if (config.filter) {
-  testFiles = testFiles.filter(file => file.includes(config.filter));
+  const parts = config.filter.split(',').map(s => s.trim()).filter(Boolean);
+  testFiles = testFiles.filter(file => parts.some(p => file.includes(p)));
 }
 
 // Shard by stride, not by contiguous slice. The list is sorted by path, so
