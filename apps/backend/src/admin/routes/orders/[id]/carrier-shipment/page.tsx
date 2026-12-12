@@ -27,9 +27,11 @@ export default function CarrierShipmentModalPage() {
       <RouteFocusModal.Header>
         <Heading>Book a carrier shipment</Heading>
       </RouteFocusModal.Header>
-      {/* `RouteFocusModal.Body` already scrolls; a hand-rolled wrapper here
-          would give the long form a second scroll container inside the first. */}
-      <RouteFocusModal.Body>
+      {/* Medusa's FocusModal.Body is only `flex-1`: it does NOT scroll, so the
+          long form used to push the whole modal (header included) off screen.
+          The body is clipped here and the form scrolls its own middle, keeping
+          its step bar and Back / Continue in view (#2858). */}
+      <RouteFocusModal.Body className="flex min-h-0 flex-col overflow-hidden">
         <CarrierShipmentForm orderId={id} />
       </RouteFocusModal.Body>
     </RouteFocusModal>

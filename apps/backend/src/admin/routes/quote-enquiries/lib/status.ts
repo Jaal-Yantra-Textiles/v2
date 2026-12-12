@@ -23,7 +23,12 @@ export const QUOTE_STATUS: Record<string, { label: string; color: Color }> = {
   revoked: { label: "Revoked", color: "red" },
 }
 
-export const money = (amount?: number | null, currency?: string | null) =>
-  amount === null || amount === undefined
-    ? "—"
-    : new Intl.NumberFormat("en-US", { style: "currency", currency: (currency || "usd").toUpperCase() }).format(amount)
+/**
+ * Rupees group the Indian way (₹3,15,000.00), as the partner app shows them
+ * (#2858); other currencies keep en-US grouping.
+ */
+export const money = (amount?: number | null, currency?: string | null) => {
+  if (amount === null || amount === undefined) return "—"
+  const code = (currency || "usd").toUpperCase()
+  return new Intl.NumberFormat(code === "INR" ? "en-IN" : "en-US", { style: "currency", currency: code }).format(amount)
+}

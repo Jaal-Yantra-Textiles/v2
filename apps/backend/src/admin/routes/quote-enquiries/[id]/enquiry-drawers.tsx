@@ -218,6 +218,7 @@ export const EditSuppliersDrawer = ({
               onChange={setPicked}
               exclude={[e.buyer_partner_id, ...locked.map((s) => s.supplier_partner_id)]}
               placeholder="Search suppliers"
+              showPicked
             />
             <Text size="small" className="text-ui-fg-muted">
               The producer ({e.buyer_partner?.name ?? e.buyer_partner_id}) can't be a supplier on its own enquiry.
