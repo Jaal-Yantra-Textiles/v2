@@ -100,12 +100,19 @@ export const usePartner = (
 }
 
 export const useUpdatePartner = () => {
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Partial<AdminPartner> }) => {
       return sdk.client.fetch<{ partner: AdminPartner }>(`/admin/partners/${id}`, {
         method: "PUT",
         body: data,
       })
+    },
+    // The partner page kept showing the old values (badges, status) until a
+    // reload: nothing told it to refetch after a save.
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.lists() })
     },
   })
 }

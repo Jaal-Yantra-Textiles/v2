@@ -20,6 +20,8 @@ export type AdminPartner = {
   accepts_partner_work?: boolean | null
   /** Maker: listed in the sellers' drop-ship maker directory (default true). */
   dropship_listed?: boolean
+  /** JYT brought this partner onto the platform (default true, #2732). A record only. */
+  onboarded_by_jyt?: boolean
   workspace_type?: "seller" | "manufacturer" | "individual" | "designer"
   whatsapp_number?: string | null
   whatsapp_verified?: boolean
@@ -38,6 +40,7 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
   const [isPublic, setIsPublic] = useState<boolean>(!!partner.is_public)
   const [acceptsWork, setAcceptsWork] = useState<boolean>(partner.accepts_partner_work === true)
   const [dropshipListed, setDropshipListed] = useState<boolean>(partner.dropship_listed !== false)
+  const [onboardedByJyt, setOnboardedByJyt] = useState<boolean>(partner.onboarded_by_jyt !== false)
   const [workspaceType, setWorkspaceType] = useState<"seller" | "manufacturer" | "individual" | "designer">(
     partner.workspace_type || "manufacturer"
   )
@@ -97,8 +100,9 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
     setIsPublic(!!partner.is_public)
     setAcceptsWork(partner.accepts_partner_work === true)
     setDropshipListed(partner.dropship_listed !== false)
+    setOnboardedByJyt(partner.onboarded_by_jyt !== false)
     setWorkspaceType(partner.workspace_type || "manufacturer")
-  }, [partner.id, partner.name, partner.handle, partner.logo, partner.status, partner.is_verified, partner.is_public, partner.accepts_partner_work, partner.dropship_listed, partner.workspace_type])
+  }, [partner.id, partner.name, partner.handle, partner.logo, partner.status, partner.is_verified, partner.is_public, partner.accepts_partner_work, partner.dropship_listed, partner.onboarded_by_jyt, partner.workspace_type])
 
   const isDirty = useMemo(() => {
     const norm = (v: string | null | undefined) => (v || "").trim()
@@ -111,9 +115,10 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
       Boolean(isPublic) !== Boolean(partner.is_public) ||
       acceptsWork !== (partner.accepts_partner_work === true) ||
       dropshipListed !== (partner.dropship_listed !== false) ||
+      onboardedByJyt !== (partner.onboarded_by_jyt !== false) ||
       workspaceType !== (partner.workspace_type || "manufacturer")
     )
-  }, [name, handle, logo, status, isVerified, isPublic, acceptsWork, dropshipListed, workspaceType, partner.accepts_partner_work, partner.dropship_listed, partner.name, partner.handle, partner.logo, partner.status, partner.is_verified, partner.is_public, partner.workspace_type])
+  }, [name, handle, logo, status, isVerified, isPublic, acceptsWork, dropshipListed, onboardedByJyt, workspaceType, partner.accepts_partner_work, partner.dropship_listed, partner.onboarded_by_jyt, partner.name, partner.handle, partner.logo, partner.status, partner.is_verified, partner.is_public, partner.workspace_type])
 
   const resetFields = () => {
     setName(partner.name)
@@ -124,6 +129,7 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
     setIsPublic(!!partner.is_public)
     setAcceptsWork(partner.accepts_partner_work === true)
     setDropshipListed(partner.dropship_listed !== false)
+    setOnboardedByJyt(partner.onboarded_by_jyt !== false)
     setWorkspaceType(partner.workspace_type || "manufacturer")
   }
 
@@ -153,6 +159,9 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
             : {}),
           ...(dropshipListed !== (partner.dropship_listed !== false)
             ? { dropship_listed: dropshipListed }
+            : {}),
+          ...(onboardedByJyt !== (partner.onboarded_by_jyt !== false)
+            ? { onboarded_by_jyt: onboardedByJyt }
             : {}),
         },
       })
@@ -202,6 +211,7 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
           {partner.is_verified ? <Badge color="green">Verified</Badge> : <Badge>Verified</Badge>}
           {partner.is_public && <Badge color="blue">Public page</Badge>}
           {partner.accepts_partner_work === true && <Badge color="purple">Maker</Badge>}
+          {partner.onboarded_by_jyt === false && <Badge color="grey">Joined on their own</Badge>}
           <ActionMenu
             groups={[
               {
@@ -333,6 +343,15 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
                 <Label size="small">Maker: listed for drop-ship</Label>
                 <Text size="xsmall" className="text-ui-fg-subtle">
                   Sellers can find them to ship orders straight to buyers. Producer tools come with the plan (Subscription).
+                </Text>
+              </div>
+            </div>
+            <div className="flex items-start gap-2">
+              <Switch checked={onboardedByJyt} onCheckedChange={setOnboardedByJyt} />
+              <div>
+                <Label size="small">Onboarded by JYT</Label>
+                <Text size="xsmall" className="text-ui-fg-subtle">
+                  We brought this partner onto the platform. Turn off only for a partner who joined on their own. A record for the seller terms; it changes no fee by itself.
                 </Text>
               </div>
             </div>
