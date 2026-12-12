@@ -364,6 +364,7 @@ setupSharedTestSuite(() => {
       //    store fee JYT accrued on the order (founder 2026-12-07).
       const billing: any = container().resolve("partner_billing")
       let fees: any[] = await billing.listPartnerFees({ order_id: orderId })
+      const accruedByOrderPlaced = fees.length > 0
       if (!fees.length) {
         await billing.createPartnerFees({
           partner_id: seller.partnerId,
@@ -382,15 +383,23 @@ setupSharedTestSuite(() => {
         })
         fees = await billing.listPartnerFees({ order_id: orderId })
       }
-      // The accrued row charges 2% + 15% of the WHOLE order. On this drop-ship
-      // line the 15% is charged on the seller's cut only (founder 2026-12-07).
+      // Accrual charges 2% + 15% of the WHOLE order. On this drop-ship line the
+      // 15% is charged on the seller's cut only (founder 2026-12-07); since #2830
+      // the ledger row itself is corrected to that figure (order.placed / accept /
+      // label all re-sync it) and keeps the original in metadata.accrued_fee_amount.
       const feeRow = fees[0]
       expect(feeRow.fee_type).toBe("retail_split")
       const lineGross = Number(item.unit_price) * Number(item.quantity) * (item.is_tax_inclusive ? 1 : 1 + taxRate / 100)
       const base = Number(feeRow.order_total) - lineGross + (goods - owed)
       const fee = Math.round((Number(feeRow.payment_gateway_amount) + (base * Number(feeRow.commission_bps)) / 10000) * 100) / 100
       expect(fee).toBeGreaterThan(0)
-      expect(fee).toBeLessThan(Number(feeRow.fee_amount))
+      const accruedFee = Number(feeRow.metadata?.accrued_fee_amount ?? feeRow.fee_amount)
+      expect(fee).toBeLessThan(accruedFee)
+      if (accruedByOrderPlaced) {
+        // The ledger already says the corrected fee: what the payout deducts.
+        expect(Number(feeRow.fee_amount)).toBeCloseTo(fee, 2)
+        expect(feeRow.metadata?.commission_on_seller_cut).toBe(true)
+      }
       const sellerShare = Math.round((Math.round(goods * 100) / 100 - owed - fee) * 100) / 100
       expect(sellerShare).toBeGreaterThan(100)
       const settle = (extra = "") =>

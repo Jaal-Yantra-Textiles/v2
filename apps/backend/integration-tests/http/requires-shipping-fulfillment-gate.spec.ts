@@ -1,3 +1,5 @@
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import {
@@ -39,6 +41,14 @@ const loud = async <T>(label: string, fn: () => Promise<T>): Promise<T> => {
  * `manage_inventory: false` (no inventory items to vote "true") yields a
  * fulfillment that the UI refuses to offer a shipment for — even though the
  * user guide says the only restriction is that the option isn't a pickup one.
+ *
+ * Since #1982 (#2492, 2026-11-01) the `productsCreated` hook in
+ * src/workflows/hooks/default-product-shipping-profile.ts links a profile to
+ * every product created without one, so `POST /admin/products` can no longer
+ * produce the profile-less state on its own. Prod still holds profile-less
+ * products from before that hook (and the link can be removed later), so the
+ * "no profile" cases recreate it by dismissing the hook's link — see
+ * `createProduct`.
  */
 setupSharedTestSuite(() => {
   describe("requires_shipping → 'Mark as shipped' gate", () => {
@@ -123,6 +133,24 @@ setupSharedTestSuite(() => {
       )
       expect(res.status).toBe(200)
       const productId = res.data.product.id
+      if (!opts.withProfile) {
+        // #1982's hook linked a default profile at create — undo it to
+        // recreate the pre-#1982 (prod legacy) profile-less product.
+        const linked = await api.get(
+          `/admin/products/${productId}?fields=id,shipping_profile.id`,
+          adminHeaders
+        )
+        const linkedProfileId = linked.data.product.shipping_profile?.id
+        if (linkedProfileId) {
+          const link: any = getSharedTestEnv()
+            .getContainer()
+            .resolve(ContainerRegistrationKeys.LINK)
+          await link.dismiss({
+            [Modules.PRODUCT]: { product_id: productId },
+            [Modules.FULFILLMENT]: { shipping_profile_id: linkedProfileId },
+          })
+        }
+      }
       // The create response omits the profile link — re-read it explicitly.
       const detail = await api.get(
         `/admin/products/${productId}?fields=id,shipping_profile.id`,
@@ -366,8 +394,14 @@ setupSharedTestSuite(() => {
      * going through it would test our repair rather than the upstream defect.
      * If a Medusa upgrade fixes the derivation this test fails loudly — that
      * failure is GOOD NEWS, not a regression.
+     *
+     * UPDATE 2026-12-12: it went red on Medusa 2.23.1 (upgraded from 2.17.2 via
+     * 2.21/2.22) — the workflow now yields `true` for a profiled variant, i.e.
+     * upstream fixed the derivation. Flipped to pin the fixed behaviour; the
+     * order.placed repair below stays as belt-and-braces. If this ever reads
+     * `false` again the upstream defect is back.
      */
-    it("KNOWN DEFECT: createOrderWorkflow ignores the shipping profile", async () => {
+    it("createOrderWorkflow derives requires_shipping from the shipping profile (upstream defect fixed in Medusa <=2.23.1)", async () => {
       const { api, getContainer } = getSharedTestEnv()
       const { createOrderWorkflow } = await import("@medusajs/medusa/core-flows")
       const { variantId, shippingProfile } = await createProduct(api, {
@@ -386,13 +420,14 @@ setupSharedTestSuite(() => {
             first_name: "Known", last_name: "Defect", address_1: "1 Test Rd",
             city: "Dallas", province: "TX", postal_code: "75201", country_code: "us",
           },
-          // No explicit flag — the derivation decides, and gets it wrong.
+          // No explicit flag — the derivation decides.
           items: [{ variant_id: variantId, quantity: 1, unit_price: 1500 }],
         } as any,
       })
 
-      // Same product that yields `true` through the cart yields `false` here.
-      expect((result as any).items[0].requires_shipping).toBe(false)
+      // Same product that yields `true` through the cart now yields `true` here
+      // too (it was `false` on 2.17.2 — the KNOWN DEFECT this test pinned).
+      expect((result as any).items[0].requires_shipping).toBe(true)
     })
 
     /**
