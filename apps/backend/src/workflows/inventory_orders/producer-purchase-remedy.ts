@@ -17,6 +17,7 @@ import {
 } from "../../modules/inventory_orders/lib/purchase-bill"
 import { latestQualityCheck } from "../../modules/inventory_orders/lib/quality-check"
 import { createInventoryOrderWorkflow } from "./create-inventory-orders"
+import { notifyProducerOfMoneyBackStep, notifyProducerOfReplacementStep } from "./notify-producer-purchase"
 import { assertPurchaseAllowed, type PartnerPurchaseLine } from "./create-partner-purchase"
 
 /**
@@ -531,6 +532,14 @@ export const replaceProducerPurchaseWorkflow = createWorkflow(
     const attached = attachReplacementStep(attachInput)
     const sendInput = transform({ v, newOrderId }, ({ v, newOrderId }) => ({ bill_id: v.bill_id, new_order_id: newOrderId }))
     const sent = sendReplacementStep(sendInput)
+    // #2732 — the producer hears that a replacement is on order (app + WhatsApp).
+    const replacementNotice = transform({ v, newOrderId }, ({ v, newOrderId }) => ({
+      failed_order_id: v.failed_order_id,
+      replacement_id: newOrderId,
+      supplier_partner_id: v.supplier_partner_id ?? null,
+      try_number: v.try_number,
+    }))
+    notifyProducerOfReplacementStep(replacementNotice)
 
     const result = transform({ v, newOrderId, attached, sent }, ({ v, newOrderId, attached, sent }) => ({
       replacement_id: newOrderId,
@@ -597,7 +606,16 @@ export const returnPurchaseMoneyStep = createStep(
 export const returnPurchaseMoneyWorkflow = createWorkflow(
   "return-producer-purchase-money-workflow",
   function (input: ReturnPurchaseMoneyInput) {
-    return new WorkflowResponse(returnPurchaseMoneyStep(input))
+    const returned = returnPurchaseMoneyStep(input)
+    // #2732 — the producer hears the money is coming back (app + WhatsApp).
+    const moneyNotice = transform({ input, returned }, ({ input, returned }) => ({
+      inventory_order_id: input.inventory_order_id,
+      credit_id: returned.credit_id,
+      amount: returned.amount,
+      notes: input.notes ?? null,
+    }))
+    notifyProducerOfMoneyBackStep(moneyNotice)
+    return new WorkflowResponse(returned)
   }
 )
 

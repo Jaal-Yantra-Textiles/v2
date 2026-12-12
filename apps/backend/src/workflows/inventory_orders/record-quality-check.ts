@@ -3,6 +3,7 @@ import {
   createStep,
   createWorkflow,
   StepResponse,
+  transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 
@@ -17,6 +18,7 @@ import {
   takeBackOutAgain,
   takeFailedGoodsOut,
 } from "./lib/failed-goods-stock"
+import { notifyProducerOfQualityCheckStep } from "./notify-producer-purchase"
 
 /**
  * #2732 S1c — we record our quality check on goods a producer bought.
@@ -229,6 +231,18 @@ export const recordQualityCheckWorkflow = createWorkflow(
   "record-quality-check-workflow",
   function (input: RecordQualityCheckInput) {
     const res = recordQualityCheckStep(input)
+    // #2732 — the producer hears the outcome (app + WhatsApp). Best-effort:
+    // a failed send never undoes the check.
+    const noticeInput = transform({ input, res }, ({ input, res }) => ({
+      inventory_order_id: input.inventory_order_id,
+      check_id: res.check_id,
+      credit_id: res.credit_id ?? null,
+      result: input.result,
+      outcome: input.outcome ?? null,
+      notes: input.notes ?? null,
+      credit_amount: input.credit_amount ?? null,
+    }))
+    notifyProducerOfQualityCheckStep(noticeInput)
     return new WorkflowResponse(res)
   }
 )

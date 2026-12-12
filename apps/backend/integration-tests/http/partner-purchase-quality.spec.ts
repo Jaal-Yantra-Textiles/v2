@@ -200,7 +200,7 @@ setupSharedTestSuite(() => {
     })
 
     it("a partial credit lowers what the supplier may bill; replace allows nothing", async () => {
-      const { weaver, id } = await boughtPaidReceived(10, 500) // 5,000
+      const { producer, weaver, id } = await boughtPaidReceived(10, 500) // 5,000
       const credit = await check(id, { result: "failed", outcome: "partial_credit", credit_amount: 600, notes: "Two metres off-shade" })
       expect(credit.status).toBe(201)
       expect(await offered(weaver, id)).toBe(4400)
@@ -211,6 +211,16 @@ setupSharedTestSuite(() => {
       expect(back.status).toBe(201)
       expect(await offered(weaver, id)).toBe(0)
       expect((await submit(weaver, id, 1)).status).toBe(400)
+
+      // #2732 — the producer is told each decision, in their app, linked to the purchase.
+      const feed = await getContainer()
+        .resolve(Modules.NOTIFICATION)
+        .listNotifications({ channel: "feed", receiver_id: producer.id }, { take: 50 })
+      const forOrder = feed.filter((n: any) => n.resource_id === id && n.trigger_type === "producer_purchase_qc")
+      expect(forOrder).toHaveLength(2)
+      expect(forOrder.map((n: any) => n.data?.title).join(" | ")).toMatch(/600 off your bill/)
+      expect(forOrder.map((n: any) => n.data?.description).join(" | ")).toMatch(/Whole roll has holes.*pay nothing more/)
+      expect(forOrder.every((n: any) => n.data?.url === `/orders/purchases/${id}`)).toBe(true)
     })
 
     it("refuses checks that make no sense, and checks on our own orders", async () => {
