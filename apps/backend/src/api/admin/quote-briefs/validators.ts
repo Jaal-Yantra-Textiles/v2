@@ -18,6 +18,12 @@ const StepSchema = z.object({
   note: z.string().optional().nullable(),
   /** Days for this step on the order, when the rate doesn't say. */
   lead_days: z.number().int().positive().max(365).optional().nullable(),
+  /** An extra the buyer may add; counted in the estimate only when she does. */
+  optional: z.boolean().optional(),
+  /** A raw material (pashmina yarn) inside this step's price, with its tracked ₹/kg. */
+  fibre_material_id: z.string().min(1).optional().nullable(),
+  /** Grams of that fibre in one piece. */
+  fibre_grams: z.number().positive().max(100_000).optional().nullable(),
   /** Empty = "we're exploring partners for this". */
   choices: z.array(ChoiceSchema).default([]),
 })
@@ -93,6 +99,31 @@ export const AdminUpdateQuoteBriefChoiceReq = z
   })
 export type AdminUpdateQuoteBriefChoiceReqType = z.infer<typeof AdminUpdateQuoteBriefChoiceReq>
 
+/** Add a step to one option of an existing brief. Same link, same answers. */
+export const AdminAddQuoteBriefStepReq = StepSchema.extend({
+  /** 0-based slot among the option's steps; omit = last. */
+  position: z.number().int().min(0).optional(),
+})
+export type AdminAddQuoteBriefStepReqType = z.infer<typeof AdminAddQuoteBriefStepReq>
+
+/**
+ * Change one step of an existing brief: its wording, days, or the fibre inside
+ * its price. Same link, same answers. Omitted fields are left as they are.
+ */
+export const AdminUpdateQuoteBriefStepReq = z
+  .object({
+    label: z.string().min(1).optional(),
+    note: z.string().nullable().optional(),
+    lead_days: z.number().int().positive().max(365).nullable().optional(),
+    qty_per_piece: z.number().positive().nullable().optional(),
+    fibre_material_id: z.string().min(1).nullable().optional(),
+    fibre_grams: z.number().positive().max(100_000).nullable().optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), {
+    message: "Send at least one of label, note, lead_days, qty_per_piece, fibre_material_id, fibre_grams",
+  })
+export type AdminUpdateQuoteBriefStepReqType = z.infer<typeof AdminUpdateQuoteBriefStepReq>
+
 /** Add a partner to one step of an existing brief. Same link, same answers. */
 export const AdminAddQuoteBriefChoiceReq = ChoiceSchema
 export type AdminAddQuoteBriefChoiceReqType = z.infer<typeof AdminAddQuoteBriefChoiceReq>
@@ -126,6 +157,8 @@ export const StoreSubmitQuoteBriefReq = z.object({
   selected_option_ids: z.array(z.string()).optional(),
   /** step id → choice id (her pick of partner for that step). */
   step_choices: z.record(z.string(), z.string().nullable()).optional(),
+  /** optional step id → whether she wants that extra. */
+  step_included: z.record(z.string(), z.boolean()).optional(),
   /** true = "Send my brief"; false/omitted = save progress. */
   submit: z.boolean().optional(),
 })

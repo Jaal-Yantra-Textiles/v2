@@ -37,6 +37,24 @@ const PartnerQuoteBriefStep = model.define("partner_quote_brief_step", {
   /** The buyer's pick when more than one partner can do the step. */
   selected_choice_id: model.text().nullable(),
 
+  /**
+   * An extra the buyer may add (her own colour, a certificate). An optional
+   * step counts in the estimate and timeline ONLY when `buyer_included`;
+   * a required step always counts.
+   */
+  optional: model.boolean().default(false),
+  /** The buyer turned this optional step on. Ignored for required steps. */
+  buyer_included: model.boolean().default(false),
+
+  /**
+   * The fibre inside this step's price (pashmina yarn in a stole): a
+   * raw_materials row whose `unit_cost` is the market rate we track, and the
+   * grams one piece uses. Shown to the buyer as "what's in the price"; it
+   * never adds to the estimate, because the step's rate already includes it.
+   */
+  fibre_material_id: model.text().nullable(),
+  fibre_grams: model.float().nullable(),
+
   choices: model.hasMany(() => PartnerQuoteBriefChoice, { mappedBy: "step" }),
 })
 

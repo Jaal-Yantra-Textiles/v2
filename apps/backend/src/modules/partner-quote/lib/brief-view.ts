@@ -14,6 +14,7 @@ import { getTechnique } from "../../partner_capability/lib/techniques"
 import { attachCapabilityMedia } from "../../../workflows/partner/capability-media"
 import { fetchExchangeRate } from "../../../lib/fx/exchange-rate"
 import { loadPartnerProfile } from "../../../api/store/custom/partners/profile-lib/load-profile"
+import { fibreView, loadFibreMaterials } from "./brief-fibre"
 import { timelineOption } from "./brief-timeline"
 import { houseStorefrontOrigin } from "./quote-link"
 import { producerStorefrontUrl } from "./quote-producer"
@@ -165,6 +166,13 @@ export const estimateOption = (
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /**
+ * The steps that count toward an option's estimate, timeline and story: every
+ * required step, plus the optional extras the buyer turned on.
+ */
+export const countedSteps = <T extends { optional?: boolean; included?: boolean }>(steps: T[]): T[] =>
+  steps.filter((s) => !s.optional || s.included)
+
+/**
  * What a buyer can truthfully tell HER customers about each craft. Plain facts
  * about the technique, never claims about a particular workshop (no "fair
  * trade", no "100 years old") that nobody has checked.
@@ -206,6 +214,9 @@ export const convertBriefMoney = (view: any, rate: number, to: string) => {
       for (const ch of s.choices ?? []) {
         if (!ch.estimate) continue
         ch.estimate = { ...ch.estimate, low: c(ch.estimate.low), high: c(ch.estimate.high), setup_fee: c(ch.estimate.setup_fee), currency_code: to }
+      }
+      if (s.fibre && s.fibre.cost != null) {
+        s.fibre = { ...s.fibre, per_kg: c(s.fibre.per_kg), cost: c(s.fibre.cost), currency_code: to }
       }
     }
     const e = o.estimate
@@ -278,7 +289,7 @@ export const buildBriefView = async (
       ? query
           .graph({
             entity: "partners",
-            fields: ["id", "name", "handle", "is_public", "status", "storefront_domain", "custom_domain", "custom_domain_verified"],
+            fields: ["id", "name", "handle", "is_public", "status", "storefront_domain", "custom_domain", "custom_domain_verified", "stock_locations.address.city", "stock_locations.address.province"],
             filters: { id: partnerIds },
           })
           .then((r: any) => r.data as any[])
@@ -317,7 +328,16 @@ export const buildBriefView = async (
           if (p.is_public && p.handle) {
             profile = await loadPartnerProfile(container, p.handle, []).catch(() => null)
           }
+          // Where they work: the city of their warehouse(s) (#2053 link). Shown
+          // for every workshop, public profile or not: a town is not private.
+          const place =
+            [...new Set<string>(
+              (p.stock_locations ?? [])
+                .map((l: any) => [l?.address?.city, l?.address?.province].filter(Boolean).join(", "))
+                .filter(Boolean)
+            )][0] ?? null
           profileById.set(p.id, {
+            place,
             store_url,
             profile_url: profile && houseOrigin && country ? `${houseOrigin}/${country}/partners/${encodeURIComponent(p.handle)}` : null,
             tagline: profile?.tagline ?? null,
@@ -336,6 +356,12 @@ export const buildBriefView = async (
   const rateById = new Map<string, any>((rates as any[]).map((r) => [r.id, r]))
   const sampleById = new Map<string, any>((samples as any[]).map((s) => [s.id, s]))
 
+  const fibreById = await loadFibreMaterials(
+    container,
+    options.flatMap((o: any) => (o.steps ?? []).map((s: any) => s.fibre_material_id))
+  )
+  const briefCurrency = String(brief.currency_code ?? "").toLowerCase()
+
   const questions = [...(brief.questions ?? [])].sort(byPosition)
   const quantity = quantityAnswer(questions)
   const deadlineRaw = questions.find((q: any) => q.key === "deadline")?.answer
@@ -353,7 +379,7 @@ export const buildBriefView = async (
             id: c.partner_id,
             name: partner?.name?.trim() || "Partner workshop",
             handle: partner?.handle ?? null,
-            ...(profileById.get(c.partner_id) ?? { store_url: null, profile_url: null, photos: [], roles: [] }),
+            ...(profileById.get(c.partner_id) ?? { place: null, store_url: null, profile_url: null, photos: [], roles: [] }),
           },
           note: c.note ?? null,
           estimate: estimateChoice(rate, s.qty_per_piece, now),
@@ -379,6 +405,19 @@ export const buildBriefView = async (
         lead_days: s.lead_days ?? null,
         note: s.note ?? null,
         selected_choice_id: s.selected_choice_id ?? null,
+        /** An extra she may add; counts only when `included`. */
+        optional: !!s.optional,
+        included: !!s.optional && !!s.buyer_included,
+        /**
+         * The fibre inside this step's price, for "what's in the price". A
+         * share of the step's figure, never added to it. Its money is only
+         * shown when it is in the brief's currency.
+         */
+        fibre: (() => {
+          const f = fibreView(fibreById.get(s.fibre_material_id), s.fibre_grams)
+          if (f && f.currency_code && f.currency_code !== briefCurrency) return { ...f, per_kg: null, cost: null }
+          return f
+        })(),
         /** none = "we're exploring partners"; ask = partners but no figure yet. */
         state: !stepChoices.length
           ? ("exploring" as const)
@@ -388,17 +427,18 @@ export const buildBriefView = async (
         choices: stepChoices,
       }
     })
+    const counted = countedSteps(steps)
     return {
       id: o.id,
       title: o.title,
       description: o.description ?? null,
       buyer_selected: !!o.buyer_selected,
       steps,
-      estimate: estimateOption(steps, brief.currency_code, quantity),
-      timeline: timelineOption(steps as any, brief.sample_days ?? null, deadlineAnswer, now),
+      estimate: estimateOption(counted, brief.currency_code, quantity),
+      timeline: timelineOption(counted as any, brief.sample_days ?? null, deadlineAnswer, now),
       story: {
         headline: o.story ?? null,
-        points: steps
+        points: counted
           .filter((s: any) => s.technique && TECHNIQUE_STORY[s.technique])
           .map((s: any) => {
             const picked = s.choices.find((c: any) => c.id === s.selected_choice_id)
