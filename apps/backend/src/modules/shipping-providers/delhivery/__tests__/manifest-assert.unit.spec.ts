@@ -114,3 +114,18 @@ describe("delhiveryWarehouseNameForLocation", () => {
     expect(delhiveryWarehouseNameForLocation("")).toBeUndefined()
   })
 })
+
+describe("assertDelhiveryManifestSucceeded: the parcel's own reason", () => {
+  it("keeps the package remark when the top-level rmk is Delhivery's generic line (order #189)", () => {
+    const { assertDelhiveryManifestSucceeded } = require("../client")
+    expect(() =>
+      assertDelhiveryManifestSucceeded({
+        success: false,
+        rmk: "An internal Error has occurred, Please get in touch with client.support@delhivery.com",
+        packages: [{ status: "Fail", remarks: ["Phone number is mandatory"] }],
+      })
+    ).toThrow(
+      "Delhivery refused the shipment: Phone number is mandatory | An internal Error has occurred, Please get in touch with client.support@delhivery.com"
+    )
+  })
+})

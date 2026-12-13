@@ -333,11 +333,16 @@ export function assertDelhiveryManifestSucceeded(
     return
   }
 
-  const remark = String(
-    body?.rmk ??
-      (Array.isArray(failed?.remarks) ? failed.remarks.join("; ") : failed?.remarks) ??
-      ""
+  // Both, package first: the top-level `rmk` is often Delhivery's generic
+  // "An internal Error has occurred", and the parcel's own remark carries the
+  // reason (order #189 showed only the generic line).
+  const packageRemark = String(
+    (Array.isArray(failed?.remarks) ? failed.remarks.join("; ") : failed?.remarks) ?? ""
   ).trim()
+  const topRemark = String(body?.rmk ?? "").trim()
+  const remark = [packageRemark, topRemark]
+    .filter((r, i, a) => r && a.indexOf(r) === i)
+    .join(" | ")
 
   // The overwhelmingly common cause, and the one with a specific remedy: the
   // pickup name must match a registered warehouse EXACTLY and case-sensitively

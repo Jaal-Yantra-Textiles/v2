@@ -42,6 +42,7 @@ import { labelBase64, storeLabelPdf } from "../inventory_orders/lib/store-label-
 import { pickDtdcService } from "../inventory_orders/lib/dtdc-service"
 import { resolveExternalTrackingUrl } from "./external-awb"
 import { PARTNER_BILLING_MODULE } from "../../modules/partner_billing"
+import { assertShipmentBookable } from "../../lib/shipment-preflight"
 import {
   nonEmptyCode,
   resolveVariantHsCode,
@@ -662,6 +663,20 @@ export async function createShiprocketShipmentForFulfillment(
   // bank details missing, pickup not international-enabled). Turn those opaque
   // ShiprocketApiError messages into an actionable admin error before they
   // reach the UI toast; anything unrecognised rethrows untouched.
+  // Plain-language refusal before any courier call: a missing buyer phone or
+  // a bad PIN otherwise comes back as the carrier's own opaque error.
+  assertShipmentBookable({
+    carrier: input.carrier || "shiprocket",
+    to: {
+      phone: shipmentInput.to.phone,
+      address_1: shipmentInput.to.address_1,
+      city: shipmentInput.to.city,
+      postal_code: shipmentInput.to.pincode,
+      country_code: shipmentInput.to.country,
+    },
+    weight_grams: shipmentInput.weight_grams,
+  })
+
   let result
   try {
     result = await provider.createShipment(shipmentInput)

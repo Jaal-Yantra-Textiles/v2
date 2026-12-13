@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { z as zod } from "@medusajs/framework/zod"
 
@@ -28,6 +28,7 @@ import { useComboboxData } from "../../../../../hooks/use-combobox-data"
 import { usePartnerStores } from "../../../../../hooks/api/partner-stores"
 import { Combobox } from "../../../../../components/inputs/combobox"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
+import { isReturnOption, shippingOptionCarrier } from "../../../../../lib/shipping-option-label"
 
 type OrderCreateFulfillmentFormProps = {
   order: AdminOrder
@@ -69,7 +70,7 @@ export function OrderCreateFulfillmentForm({
     (order.items || []).filter(
       (item) =>
         item.requires_shipping === requiresShipping &&
-        getFulfillableQuantity(item) > 0
+        getFulfillableQuantity(item as any) > 0
     )
   )
 
@@ -77,12 +78,12 @@ export function OrderCreateFulfillmentForm({
     defaultValues: {
       quantity: fulfillableItems.reduce(
         (acc, item) => {
-          acc[item.id] = getFulfillableQuantity(item)
+          acc[item.id] = getFulfillableQuantity(item as any)
           return acc
         },
         {} as Record<string, number>
       ),
-      send_notification: !order.no_notification,
+      send_notification: !(order as any).no_notification,
     },
     resolver: zodResolver(CreateFulfillmentSchema),
   })
@@ -162,7 +163,7 @@ export function OrderCreateFulfillmentForm({
       toast.success(t("orders.fulfillment.toast.created"))
       handleSuccess(`/orders/${order.id}`)
     } catch (e) {
-      toast.error(e.message)
+      toast.error((e as Error).message)
     }
   })
 
@@ -201,7 +202,7 @@ export function OrderCreateFulfillmentForm({
       order?.items?.filter(
         (item) =>
           item.requires_shipping === requiresShipping &&
-          getFulfillableQuantity(item) > 0
+          getFulfillableQuantity(item as any) > 0
       ) || []
 
     setFulfillableItems(itemsToFulfill)
@@ -314,11 +315,22 @@ export function OrderCreateFulfillmentForm({
                                     )}
                                   </Select.Trigger>
                                   <Select.Content>
-                                    {shipping_options.map((o) => (
-                                      <Select.Item key={o.id} value={o.id}>
-                                        {o.name}
-                                      </Select.Item>
-                                    ))}
+                                    {shipping_options
+                                      .filter((o) => !isReturnOption(o as any))
+                                      .map((o) => (
+                                        <Select.Item key={o.id} value={o.id}>
+                                          {shippingOptionCarrier(o as any)}
+                                          <span className="text-ui-fg-muted">
+                                            {" "}
+                                            · {o.name}
+                                            {order.shipping_methods?.some(
+                                              (m) => m.shipping_option_id === o.id
+                                            )
+                                              ? " (buyer's choice)"
+                                              : ""}
+                                          </span>
+                                        </Select.Item>
+                                      ))}
                                   </Select.Content>
                                 </Select>
                               </Form.Control>
@@ -367,7 +379,9 @@ export function OrderCreateFulfillmentForm({
                             disabled={
                               requiresShipping && !isShippingProfileMatching
                             }
-                            reservations={reservations}
+                            reservations={reservations as any}
+                            currencyCode={order.currency_code}
+                            onItemRemove={() => undefined}
                           />
                         )
                       })}
@@ -378,7 +392,6 @@ export function OrderCreateFulfillmentForm({
                       variant="error"
                       dismissible={false}
                       className="flex items-center"
-                      classNameInner="flex justify-between flex-1 items-center"
                     >
                       {form.formState.errors.root.message}
                     </Alert>
