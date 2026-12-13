@@ -1,0 +1,182 @@
+import { test, expect, type Page } from "@playwright/test"
+import * as fs from "fs"
+import * as path from "path"
+
+/**
+ * Partner "Create fulfillment" with a courier we book (GOF order #189,
+ * 2026-12-13). Rahul's Delhivery booking failed twice with Delhivery's generic
+ * "An internal Error has occurred": the buyer had no phone. The parcel went
+ * out at an estimated 300 g with no box size, and nothing charged the
+ * freight to GOF.
+ *
+ * What this proves, in the browser:
+ *   1. The shipping-method list says who ships ("Delhivery, booked for you",
+ *      "Self-ship") and hides the return option.
+ *   2. A courier option with a weightless product asks for the parcel weight,
+ *      and will not submit without it. Self-ship does not ask.
+ *   3. A buyer with no phone is refused BEFORE Delhivery, in words.
+ *   4. With a phone, the booking goes through at the weight the partner typed,
+ *      and the freight lands on the partner's fee row.
+ *
+ * @partnerui. Needs the partner UI on :5173 and the backend on :9000 started
+ * with DELHIVERY_STUB=1 (Delhivery has no sandbox; a live create is billable):
+ *   pnpm --filter @jyt/backend exec medusa exec ../../e2e/helpers/e2e-seed-courier-parcel.ts
+ *   DELHIVERY_STUB=1 DELHIVERY_API_TOKEN=stub pnpm --filter @jyt/backend dev
+ *   (cd apps/partner-ui && pnpm dev)
+ *   E2E_ADMIN_EMAIL=... E2E_ADMIN_PASSWORD=... pnpm --filter @jyt/backend e2e:test -- partner-fulfillment-courier-parcel
+ */
+
+const SEED_FILE = path.resolve(__dirname, "../../apps/backend/.e2e-courier-seed.json")
+const PARTNER_UI = process.env.PARTNER_UI_URL || "http://localhost:5173"
+const BACKEND = process.env.E2E_BACKEND_URL || "http://localhost:9000"
+const SHOTS = path.resolve(__dirname, "../screenshots/courier-parcel")
+
+const hasSeed = fs.existsSync(SEED_FILE)
+const seed = hasSeed ? JSON.parse(fs.readFileSync(SEED_FILE, "utf-8")) : ({} as any)
+
+const shot = (page: Page, name: string) =>
+  page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage: false })
+
+async function adminToken(): Promise<string> {
+  const res = await fetch(`${BACKEND}/auth/user/emailpass`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      email: process.env.E2E_ADMIN_EMAIL || "e2e-courier-admin@jyt.test",
+      password: process.env.E2E_ADMIN_PASSWORD || "supersecret",
+    }),
+  })
+  const body: any = await res.json()
+  if (!body.token) throw new Error(`admin login failed: ${JSON.stringify(body)}`)
+  return body.token
+}
+
+async function admin(token: string, method: string, url: string, body?: any) {
+  const res = await fetch(`${BACKEND}${url}`, {
+    method,
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  const json: any = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(`${method} ${url} → ${res.status} ${JSON.stringify(json)}`)
+  return json
+}
+
+test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @partnerui", () => {
+  test.skip(!hasSeed, "run e2e-seed-courier-parcel.ts first")
+  test.describe.configure({ mode: "serial" })
+
+  let token = ""
+
+  test.beforeAll(async () => {
+    fs.mkdirSync(SHOTS, { recursive: true })
+    token = await adminToken()
+    // Register the partner's warehouse with (stub) Delhivery IN the server
+    // process, as onboarding does; the stub refuses an unregistered pickup.
+    await admin(token, "POST", `/admin/stock-locations/${seed.locationId}/carrier-pickups`, { carrier: "delhivery" })
+  })
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto(`${PARTNER_UI}/login`, { waitUntil: "networkidle" })
+    await page.locator('input[name="email"]').fill(seed.partnerEmail)
+    await page.locator('input[name="password"]').fill(seed.partnerPassword)
+    await page.locator('button[type="submit"]').click()
+    await page.waitForFunction(() => !!localStorage.getItem("partner_ui_auth_token"), { timeout: 15_000 })
+  })
+
+  const openForm = async (page: Page) => {
+    await page.goto(`${PARTNER_UI}/orders/${seed.orderId}/fulfillment?requires_shipping=true`)
+    const method = page.getByRole("combobox").filter({ hasText: /booked for you|self-ship/i }).first()
+    await expect(method).toBeVisible({ timeout: 30_000 })
+    return method
+  }
+
+  test("the method list names who ships and hides returns", async ({ page }) => {
+    const method = await openForm(page)
+    await method.click()
+    const list = page.getByRole("listbox")
+    await expect(list.getByRole("option", { name: /Delhivery, booked for you · Standard Shipping \(buyer's choice\)/ })).toBeVisible()
+    await expect(list.getByRole("option", { name: /Self-ship: you book the courier · Domestic Shipping/ })).toBeVisible()
+    await expect(list.getByRole("option", { name: /Return Shipping/ })).toHaveCount(0)
+    await shot(page, "01-method-list-carrier-names")
+    await page.keyboard.press("Escape")
+  })
+
+  test("a courier method asks for the weight; self-ship does not", async ({ page }) => {
+    const method = await openForm(page)
+    const parcel = page.getByTestId("fulfillment-parcel")
+    await expect(parcel).toBeVisible()
+    await expect(parcel).toContainText("weight needed")
+    await expect(parcel).toContainText("has no weight of its own")
+    await parcel.scrollIntoViewIfNeeded()
+    await shot(page, "02-parcel-weight-needed")
+
+    await page.getByRole("button", { name: /create fulfillment/i }).click()
+    await expect(page.getByText("Enter the packed parcel's weight in grams.")).toBeVisible()
+    await shot(page, "03-weight-required-error")
+
+    await method.click()
+    await page.getByRole("option", { name: /Self-ship/ }).click()
+    await expect(parcel).toHaveCount(0)
+    await shot(page, "04-self-ship-no-parcel-step")
+  })
+
+  test("a buyer with no phone is refused before Delhivery, in words", async ({ page }) => {
+    await openForm(page)
+    await page.getByTestId("parcel-weight").fill("420")
+    await page.getByLabel("Length in cm").fill("25")
+    await page.getByLabel("Width in cm").fill("20")
+    await page.getByLabel("Height in cm").fill("4")
+    await page.getByRole("button", { name: /create fulfillment/i }).click()
+    await expect(page.getByText(/Can't book Delhivery yet: the buyer's phone number is missing/)).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(500) // let the toast finish sliding in
+    await shot(page, "05-no-phone-refused-in-words")
+
+    const { order } = await admin(token, "GET", `/admin/orders/${seed.orderId}?fields=id,*fulfillments`)
+    expect(order.fulfillments ?? []).toHaveLength(0)
+  })
+
+  test("with the phone set, it books at the partner's weight and charges the freight", async ({ page }) => {
+    await admin(token, "POST", `/admin/orders/${seed.orderId}`, { shipping_address: { phone: "+91 98336 66473" } })
+
+    await openForm(page)
+    await page.getByTestId("parcel-weight").fill("420")
+    await page.getByLabel("Length in cm").fill("25")
+    await page.getByLabel("Width in cm").fill("20")
+    await page.getByLabel("Height in cm").fill("4")
+    await shot(page, "06-parcel-filled")
+    await page.getByRole("button", { name: /create fulfillment/i }).click()
+    await expect(page).toHaveURL(new RegExp(`/orders/${seed.orderId}$`), { timeout: 30_000 })
+    await expect(page.getByText(/STUBWBN123|Awaiting shipping|Fulfillment #1/i).first()).toBeVisible({ timeout: 20_000 })
+    await shot(page, "07-booked-order-page")
+
+    const { order } = await admin(token, "GET", `/admin/orders/${seed.orderId}?fields=id,*fulfillments`)
+    const f = order.fulfillments[0]
+    expect(f.provider_id).toBe("delhivery_delhivery")
+    expect(f.data.waybill).toBe("STUBWBN123")
+    expect(f.data.weight_grams).toBe(420)
+    expect(f.metadata.parcel).toEqual({ weight_grams: 420, length_cm: 25, width_cm: 20, height_cm: 4 })
+
+    // The subscriber is async: wait for the freight on the partner's fee row.
+    await expect
+      .poll(
+        async () => {
+          const { fees } = await admin(token, "GET", `/admin/partners/${seed.partnerId}/fees?order_id=${seed.orderId}`)
+          const fee = (fees || []).find((x: any) => x.order_id === seed.orderId)
+          return fee?.metadata?.shipping_charges?.[0] ?? null
+        },
+        { timeout: 20_000 }
+      )
+      .toMatchObject({ fulfillment_id: f.id, amount: 85, carrier: "delhivery", awb: "STUBWBN123", weight_kg: 0.42 })
+
+    // The partner sees the freight come off their payout.
+    await page.reload()
+    const payout = page.getByText("Your payout").locator("xpath=..")
+    await expect(payout).toBeVisible({ timeout: 20_000 })
+    // ₹568.94 order − ₹96.72 fee − ₹85 Delhivery freight.
+    await expect(page.getByText(/₹\s*387\.22/).first()).toBeVisible()
+    await payout.scrollIntoViewIfNeeded()
+    await shot(page, "08-payout-after-freight")
+  })
+})

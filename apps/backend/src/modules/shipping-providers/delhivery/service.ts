@@ -11,6 +11,7 @@ import {
 import { DelhiveryClient, DelhiveryOptions } from "./client"
 import { delhiveryWarehouseNameForLocation } from "./warehouse-name"
 import { declaredValueForShipment } from "./declared-value"
+import { assertShipmentBookable, indianMobile, parcelFromMetadata } from "../../../lib/shipment-preflight"
 import {
   codCollectable,
   isCodOrder,
@@ -189,6 +190,21 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     const shippingAddress = (order as any)?.shipping_address || {}
     const fromLocation = (data as any).from_location || {}
 
+    // Refuse here, in words, what Delhivery would refuse as "An internal Error
+    // has occurred" (order #189: no buyer phone). Before the try, so the plain
+    // message is not logged as a carrier failure.
+    assertShipmentBookable({
+      carrier: "delhivery",
+      to: {
+        name: `${shippingAddress.first_name || ""} ${shippingAddress.last_name || ""}`.trim(),
+        phone: shippingAddress.phone,
+        address_1: shippingAddress.address_1,
+        city: shippingAddress.city,
+        postal_code: shippingAddress.postal_code,
+        country_code: shippingAddress.country_code,
+      },
+    })
+
     try {
       const productDesc = items.map((i: any) => i.title || "Item").join(", ")
       const totalQuantity = items.reduce(
@@ -259,10 +275,18 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
         )
       }
 
+      // The partner weighed and measured the packed box in the fulfilment form
+      // (metadata.parcel): that beats the products' weights and any estimate.
+      const parcel = parcelFromMetadata((fulfillment as any)?.metadata)
+      if (parcel.weight_grams) totalWeight = parcel.weight_grams
+      if (parcel.length_cm) maxLength = parcel.length_cm
+      if (parcel.width_cm) maxWidth = parcel.width_cm
+      if (parcel.height_cm) maxHeight = parcel.height_cm
+
       this.logger.info(
         `Delhivery shipment: ${totalWeight}g, ${totalQuantity} items, ` +
         `dims: ${maxLength}x${maxWidth}x${maxHeight}cm, ` +
-        `weight source: ${hasActualWeight ? "variant" : "bracket estimate"}`
+        `weight source: ${parcel.weight_grams ? "partner (parcel)" : hasActualWeight ? "variant" : "bracket estimate"}`
       )
 
       // Which registered Delhivery warehouse this ships FROM.
@@ -319,7 +343,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       const result = await this.client.createShipment({
         waybill: "",
         name: `${shippingAddress.first_name || ""} ${shippingAddress.last_name || ""}`.trim() || "Customer",
-        phone: shippingAddress.phone || "",
+        phone: indianMobile(shippingAddress.phone) || shippingAddress.phone || "",
         address: [shippingAddress.address_1, shippingAddress.address_2].filter(Boolean).join(", "),
         city: shippingAddress.city || "",
         pin: shippingAddress.postal_code || "",
@@ -359,6 +383,9 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
           tracking_number: autoWaybill,
           carrier: "delhivery",
           pickup_location_name: pickupLocationName,
+          // What was declared to Delhivery, so the freight can be priced and
+          // charged to the partner afterwards (order-courier-cost subscriber).
+          weight_grams: totalWeight || 500,
           ...result,
         },
         labels: autoWaybill

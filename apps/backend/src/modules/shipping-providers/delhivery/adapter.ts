@@ -207,6 +207,24 @@ export class DelhiveryProviderAdapter implements ShippingProviderClient {
     const awb =
       result?.packages?.[0]?.waybill || result?.upload_wbn || result?.waybill || ""
 
+    // Delhivery's booking reply carries no price. Ask its rate card for this
+    // lane and weight so the label path can charge the freight to the partner
+    // (it records `courier_rate`; without it nothing was ever deducted).
+    // Best-effort: a booked AWB must never fail on a price lookup.
+    let courierRate: number | undefined
+    if (awb && input.from?.pincode && input.to?.pincode) {
+      try {
+        const [quote] = await this.getRates({
+          origin_pincode: input.from.pincode,
+          destination_pincode: input.to.pincode,
+          weight_grams: input.weight_grams,
+        })
+        if (quote && Number.isFinite(quote.amount) && quote.amount > 0) courierRate = quote.amount
+      } catch {
+        courierRate = undefined
+      }
+    }
+
     return {
       carrier: this.carrier,
       awb,
@@ -214,7 +232,10 @@ export class DelhiveryProviderAdapter implements ShippingProviderClient {
       tracking_url: awb
         ? `https://www.delhivery.com/track/package/${awb}`
         : undefined,
-      provider_refs: { waybill: awb },
+      provider_refs: {
+        waybill: awb,
+        ...(courierRate != null ? { courier_rate: courierRate, courier_rate_currency: "INR" } : {}),
+      },
       raw: result,
     }
   }

@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { z as zod } from "@medusajs/framework/zod"
 
@@ -28,6 +28,8 @@ import { useComboboxData } from "../../../../../hooks/use-combobox-data"
 import { usePartnerStores } from "../../../../../hooks/api/partner-stores"
 import { Combobox } from "../../../../../components/inputs/combobox"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
+import { isReturnOption, shippingOptionCarrier } from "../../../../../lib/shipping-option-label"
+import { ParcelSection, productWeights } from "./parcel-section"
 
 type OrderCreateFulfillmentFormProps = {
   order: AdminOrder
@@ -69,7 +71,7 @@ export function OrderCreateFulfillmentForm({
     (order.items || []).filter(
       (item) =>
         item.requires_shipping === requiresShipping &&
-        getFulfillableQuantity(item) > 0
+        getFulfillableQuantity(item as any) > 0
     )
   )
 
@@ -77,12 +79,12 @@ export function OrderCreateFulfillmentForm({
     defaultValues: {
       quantity: fulfillableItems.reduce(
         (acc, item) => {
-          acc[item.id] = getFulfillableQuantity(item)
+          acc[item.id] = getFulfillableQuantity(item as any)
           return acc
         },
         {} as Record<string, number>
       ),
-      send_notification: !order.no_notification,
+      send_notification: !(order as any).no_notification,
     },
     resolver: zodResolver(CreateFulfillmentSchema),
   })
@@ -104,10 +106,37 @@ export function OrderCreateFulfillmentForm({
     control: form.control,
   })
 
+  // A method that books a courier for the partner (not self-ship) needs the
+  // parcel's real weight: the courier prices and accepts the box on it.
+  const chosenOption = shipping_options.find((o) => o.id === shippingOptionId)
+  const booksCourier =
+    !!chosenOption && !String((chosenOption as any).provider_id ?? "").startsWith("manual")
+  const quantities = (useWatch({ name: "quantity", control: form.control }) ?? {}) as Record<string, number>
+  const weights = productWeights(
+    fulfillableItems as any,
+    quantities,
+    fulfillableItems.map((i) => i.id)
+  )
+
+  useEffect(() => {
+    if (booksCourier && weights.knownWeightGrams && !form.getValues("parcel.weight_grams")) {
+      form.setValue("parcel.weight_grams", weights.knownWeightGrams)
+    }
+  }, [booksCourier, weights.knownWeightGrams])
+
   const handleSubmit = form.handleSubmit(async (data) => {
     const selectedShippingOption = shipping_options.find(
       (o) => o.id === shippingOptionId
     )
+
+    const parcel = data.parcel ?? {}
+    if (booksCourier && weights.weightMissingFor.length && !(Number(parcel.weight_grams) > 0)) {
+      form.setError("parcel.weight_grams", {
+        type: "manual",
+        message: "Enter the packed parcel's weight in grams.",
+      })
+      return
+    }
 
     if (!selectedShippingOption) {
       form.setError("shipping_option_id", {
@@ -149,11 +178,17 @@ export function OrderCreateFulfillmentForm({
       )
     }
 
+    const parcelGiven = Object.fromEntries(
+      Object.entries(parcel).filter(([, v]) => typeof v === "number" && v > 0)
+    )
     const payload: HttpTypes.AdminCreateOrderFulfillment = {
       location_id: selectedLocationId,
       shipping_option_id: shippingOptionId,
       no_notification: !data.send_notification,
       items,
+      ...(booksCourier && Object.keys(parcelGiven).length
+        ? { metadata: { parcel: parcelGiven } }
+        : {}),
     }
 
     try {
@@ -162,7 +197,7 @@ export function OrderCreateFulfillmentForm({
       toast.success(t("orders.fulfillment.toast.created"))
       handleSuccess(`/orders/${order.id}`)
     } catch (e) {
-      toast.error(e.message)
+      toast.error((e as Error).message)
     }
   })
 
@@ -201,7 +236,7 @@ export function OrderCreateFulfillmentForm({
       order?.items?.filter(
         (item) =>
           item.requires_shipping === requiresShipping &&
-          getFulfillableQuantity(item) > 0
+          getFulfillableQuantity(item as any) > 0
       ) || []
 
     setFulfillableItems(itemsToFulfill)
@@ -314,11 +349,22 @@ export function OrderCreateFulfillmentForm({
                                     )}
                                   </Select.Trigger>
                                   <Select.Content>
-                                    {shipping_options.map((o) => (
-                                      <Select.Item key={o.id} value={o.id}>
-                                        {o.name}
-                                      </Select.Item>
-                                    ))}
+                                    {shipping_options
+                                      .filter((o) => !isReturnOption(o as any))
+                                      .map((o) => (
+                                        <Select.Item key={o.id} value={o.id}>
+                                          {shippingOptionCarrier(o as any)}
+                                          <span className="text-ui-fg-muted">
+                                            {" "}
+                                            · {o.name}
+                                            {order.shipping_methods?.some(
+                                              (m) => m.shipping_option_id === o.id
+                                            )
+                                              ? " (buyer's choice)"
+                                              : ""}
+                                          </span>
+                                        </Select.Item>
+                                      ))}
                                   </Select.Content>
                                 </Select>
                               </Form.Control>
@@ -329,6 +375,14 @@ export function OrderCreateFulfillmentForm({
                       )
                     }}
                   />
+
+                  {booksCourier && (
+                    <ParcelSection
+                      form={form}
+                      knownWeightGrams={weights.knownWeightGrams}
+                      weightMissingFor={weights.weightMissingFor}
+                    />
+                  )}
 
                   {differentOptionSelected && (
                     <Alert className="mt-4 p-4" variant="warning">
@@ -367,7 +421,9 @@ export function OrderCreateFulfillmentForm({
                             disabled={
                               requiresShipping && !isShippingProfileMatching
                             }
-                            reservations={reservations}
+                            reservations={reservations as any}
+                            currencyCode={order.currency_code}
+                            onItemRemove={() => undefined}
                           />
                         )
                       })}
@@ -378,7 +434,6 @@ export function OrderCreateFulfillmentForm({
                       variant="error"
                       dismissible={false}
                       className="flex items-center"
-                      classNameInner="flex justify-between flex-1 items-center"
                     >
                       {form.formState.errors.root.message}
                     </Alert>

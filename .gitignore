@@ -106,6 +106,7 @@ node_modules 2/
 **/.env.*.local
 .e2e-seed.json
 .e2e-seed.*.json
+.e2e-courier-seed.json
 test-results/
 test-results-storefront/
 apps/backend/test-results/
