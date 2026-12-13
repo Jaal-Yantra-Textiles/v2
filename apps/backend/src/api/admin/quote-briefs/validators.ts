@@ -20,6 +20,8 @@ const StepSchema = z.object({
   lead_days: z.number().int().positive().max(365).optional().nullable(),
   /** An extra the buyer may add; counted in the estimate only when she does. */
   optional: z.boolean().optional(),
+  /** Charged once for the order (₹500 per colour = one dye lot), not per piece. */
+  per_order: z.boolean().optional(),
   /** A raw material (pashmina yarn) inside this step's price, with its tracked ₹/kg. */
   fibre_material_id: z.string().min(1).optional().nullable(),
   /** Grams of that fibre in one piece. */
@@ -116,11 +118,12 @@ export const AdminUpdateQuoteBriefStepReq = z
     note: z.string().nullable().optional(),
     lead_days: z.number().int().positive().max(365).nullable().optional(),
     qty_per_piece: z.number().positive().nullable().optional(),
+    per_order: z.boolean().optional(),
     fibre_material_id: z.string().min(1).nullable().optional(),
     fibre_grams: z.number().positive().max(100_000).nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
-    message: "Send at least one of label, note, lead_days, qty_per_piece, fibre_material_id, fibre_grams",
+    message: "Send at least one of label, note, lead_days, qty_per_piece, per_order, fibre_material_id, fibre_grams",
   })
 export type AdminUpdateQuoteBriefStepReqType = z.infer<typeof AdminUpdateQuoteBriefStepReq>
 
