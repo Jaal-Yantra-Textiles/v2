@@ -180,3 +180,25 @@ describe("timelineOption (#2608)", () => {
     expect(timelineOption([step("F", 10, [null])], 14, "2026-12-22", now).verdict).toBe("tight")
   })
 })
+
+import { countedSteps } from "../brief-view"
+
+describe("countedSteps (brief extras)", () => {
+  const step = (label: string, low: number, extra: { optional?: boolean; included?: boolean } = {}) => ({
+    label,
+    selected_choice_id: null,
+    choices: [{ id: `c-${label}`, estimate: { low, high: low, currency_code: "inr", unit: "piece", qty_per_piece: 1, setup_fee: null, lead_days: null, rate_confirmed: true, stale: false } }],
+    ...extra,
+  })
+
+  it("counts required steps and only the extras she turned on", () => {
+    const steps = [step("Stole", 5000), step("Colour", 500, { optional: true, included: false }), step("GI", 500, { optional: true, included: true })]
+    expect(countedSteps(steps).map((s) => s.label)).toEqual(["Stole", "GI"])
+    expect(estimateOption(countedSteps(steps), "inr", 5)).toMatchObject({ per_piece_low: 5500, total_low: 27500, complete: true })
+  })
+
+  it("never lists an extra she left off as a step still to price", () => {
+    const unpriced = { label: "Colour", selected_choice_id: null, choices: [], optional: true, included: false }
+    expect(estimateOption(countedSteps([step("Stole", 5000), unpriced]), "inr", null).pending_steps).toEqual([])
+  })
+})

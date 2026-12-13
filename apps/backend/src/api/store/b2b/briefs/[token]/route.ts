@@ -110,6 +110,25 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     }
   }
 
+  if (body.step_included && Object.keys(body.step_included).length) {
+    const stepIds = Object.keys(body.step_included)
+    const steps = await service.listPartnerQuoteBriefSteps({ id: stepIds })
+    const stepById = new Map<string, any>(steps.map((s: any) => [s.id, s]))
+    for (const [stepId, included] of Object.entries(body.step_included)) {
+      const step = stepById.get(stepId)
+      if (!step || !optionIds.has(step.option_id)) {
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, `Unknown step ${stepId}`)
+      }
+      // A required step always counts; she cannot switch it off.
+      if (!step.optional) {
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, `"${step.label}" is part of this style and can't be removed`)
+      }
+      const existing = stepUpdates.find((u) => u.id === stepId)
+      if (existing) existing.buyer_included = !!included
+      else stepUpdates.push({ id: stepId, buyer_included: !!included })
+    }
+  }
+
   if (body.submit) {
     const missing = missingRequired(questions)
     if (missing.length) {

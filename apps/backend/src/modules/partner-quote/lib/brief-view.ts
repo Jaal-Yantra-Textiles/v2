@@ -165,6 +165,13 @@ export const estimateOption = (
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /**
+ * The steps that count toward an option's estimate, timeline and story: every
+ * required step, plus the optional extras the buyer turned on.
+ */
+export const countedSteps = <T extends { optional?: boolean; included?: boolean }>(steps: T[]): T[] =>
+  steps.filter((s) => !s.optional || s.included)
+
+/**
  * What a buyer can truthfully tell HER customers about each craft. Plain facts
  * about the technique, never claims about a particular workshop (no "fair
  * trade", no "100 years old") that nobody has checked.
@@ -379,6 +386,9 @@ export const buildBriefView = async (
         lead_days: s.lead_days ?? null,
         note: s.note ?? null,
         selected_choice_id: s.selected_choice_id ?? null,
+        /** An extra she may add; counts only when `included`. */
+        optional: !!s.optional,
+        included: !!s.optional && !!s.buyer_included,
         /** none = "we're exploring partners"; ask = partners but no figure yet. */
         state: !stepChoices.length
           ? ("exploring" as const)
@@ -388,17 +398,18 @@ export const buildBriefView = async (
         choices: stepChoices,
       }
     })
+    const counted = countedSteps(steps)
     return {
       id: o.id,
       title: o.title,
       description: o.description ?? null,
       buyer_selected: !!o.buyer_selected,
       steps,
-      estimate: estimateOption(steps, brief.currency_code, quantity),
-      timeline: timelineOption(steps as any, brief.sample_days ?? null, deadlineAnswer, now),
+      estimate: estimateOption(counted, brief.currency_code, quantity),
+      timeline: timelineOption(counted as any, brief.sample_days ?? null, deadlineAnswer, now),
       story: {
         headline: o.story ?? null,
-        points: steps
+        points: counted
           .filter((s: any) => s.technique && TECHNIQUE_STORY[s.technique])
           .map((s: any) => {
             const picked = s.choices.find((c: any) => c.id === s.selected_choice_id)

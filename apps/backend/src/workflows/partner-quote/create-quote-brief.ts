@@ -89,6 +89,7 @@ const createQuoteBriefStep = createStep(
             qty_per_piece: s.qty_per_piece ?? null,
             note: s.note ?? null,
             lead_days: s.lead_days ?? null,
+            optional: !!s.optional,
           })
           if (s.choices.length) {
             await service.createPartnerQuoteBriefChoices(

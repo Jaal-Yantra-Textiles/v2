@@ -37,6 +37,15 @@ const PartnerQuoteBriefStep = model.define("partner_quote_brief_step", {
   /** The buyer's pick when more than one partner can do the step. */
   selected_choice_id: model.text().nullable(),
 
+  /**
+   * An extra the buyer may add (her own colour, a certificate). An optional
+   * step counts in the estimate and timeline ONLY when `buyer_included`;
+   * a required step always counts.
+   */
+  optional: model.boolean().default(false),
+  /** The buyer turned this optional step on. Ignored for required steps. */
+  buyer_included: model.boolean().default(false),
+
   choices: model.hasMany(() => PartnerQuoteBriefChoice, { mappedBy: "step" }),
 })
 

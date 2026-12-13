@@ -9517,7 +9517,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     path: "/admin/quote-briefs/:id",
     pathParams: ["id"],
     inputSchema: obj({ id: STR("Brief id.") }, ["id"]),
-    nextSteps: ["add_quote_brief_partner", "update_quote_brief_choice", "update_quote_brief"],
+    nextSteps: ["add_quote_brief_partner", "add_quote_brief_step", "update_quote_brief_choice", "update_quote_brief"],
   },
   {
     name: "create_quote_brief",
@@ -9564,6 +9564,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
                     qty_per_piece: NUM("How much of the rate's unit one piece uses (0.8 m of fabric per bag). Omit = 1."),
                     note: STR("Note on the step."),
                     lead_days: INT("Days for this step when the rate has none."),
+                    optional: BOOL("An extra the buyer may add (her own colour, a certificate). Counted in the estimate only when she turns it on. Default false."),
                     choices: {
                       type: "array",
                       description: "Partners who could do this step. Empty = 'we're still finding a workshop'.",
@@ -9732,6 +9733,47 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ["id", "stepId", "partner_id"]
     ),
     sideEffects: "The buyer sees the new workshop on her next view; the estimate includes its rate. Sends nothing.",
+    nextSteps: ["get_quote_brief"],
+  },
+  {
+    name: "add_quote_brief_step",
+    description:
+      "Add a STEP (with its partners) to one OPTION of an existing brief: e.g. an optional 'Your colour' or 'GI certificate' extra, or a process that was missing. optional:true makes it an extra the buyer switches on; it counts in the estimate only then. Same link; her answers and picks stay. Refused once the brief is quoted/closed. Get option ids from get_quote_brief. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/options/:optionId/steps",
+    pathParams: ["id", "optionId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["label", "kind", "technique", "qty_per_piece", "note", "lead_days", "optional", "position", "choices"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        optionId: STR("Option id (qbopt_...) from get_quote_brief."),
+        label: STR("e.g. 'Your colour', 'GI tag and certificate'."),
+        kind: { type: "string", enum: ["fabric", "process"], description: "fabric = bought by length; process = work done to it (default)." },
+        technique: STR("A technique slug from list_capability_techniques, when there is one."),
+        qty_per_piece: NUM("How much of the rate's unit one piece uses. Omit = 1."),
+        note: STR("Note on the step, shown to the buyer."),
+        lead_days: INT("Days for this step when the rate has none."),
+        optional: BOOL("An extra the buyer may add; counted only when she turns it on. Default false."),
+        position: INT("0-based slot among the option's steps (the order the work happens in). Omit = last."),
+        choices: {
+          type: "array",
+          description: "Partners who could do this step. Empty = 'we're still finding a workshop'.",
+          items: obj(
+            {
+              partner_id: STR("Partner shown BY NAME to the buyer."),
+              rate_id: STR("A partner_capability_rate of THAT partner. Omit for 'we'll confirm'."),
+              sample_ids: { type: "array", items: { type: "string" }, description: "That partner's capability sample ids to show as photos." },
+              note: STR("Note on the choice."),
+            },
+            ["partner_id"]
+          ),
+        },
+      },
+      ["id", "optionId", "label"]
+    ),
+    sideEffects: "The buyer sees the new step on her next view; a required step changes her estimate at once, an optional one only when she turns it on. Sends nothing.",
     nextSteps: ["get_quote_brief"],
   },
   {

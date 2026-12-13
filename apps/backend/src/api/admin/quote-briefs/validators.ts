@@ -18,6 +18,8 @@ const StepSchema = z.object({
   note: z.string().optional().nullable(),
   /** Days for this step on the order, when the rate doesn't say. */
   lead_days: z.number().int().positive().max(365).optional().nullable(),
+  /** An extra the buyer may add; counted in the estimate only when she does. */
+  optional: z.boolean().optional(),
   /** Empty = "we're exploring partners for this". */
   choices: z.array(ChoiceSchema).default([]),
 })
@@ -93,6 +95,13 @@ export const AdminUpdateQuoteBriefChoiceReq = z
   })
 export type AdminUpdateQuoteBriefChoiceReqType = z.infer<typeof AdminUpdateQuoteBriefChoiceReq>
 
+/** Add a step to one option of an existing brief. Same link, same answers. */
+export const AdminAddQuoteBriefStepReq = StepSchema.extend({
+  /** 0-based slot among the option's steps; omit = last. */
+  position: z.number().int().min(0).optional(),
+})
+export type AdminAddQuoteBriefStepReqType = z.infer<typeof AdminAddQuoteBriefStepReq>
+
 /** Add a partner to one step of an existing brief. Same link, same answers. */
 export const AdminAddQuoteBriefChoiceReq = ChoiceSchema
 export type AdminAddQuoteBriefChoiceReqType = z.infer<typeof AdminAddQuoteBriefChoiceReq>
@@ -126,6 +135,8 @@ export const StoreSubmitQuoteBriefReq = z.object({
   selected_option_ids: z.array(z.string()).optional(),
   /** step id → choice id (her pick of partner for that step). */
   step_choices: z.record(z.string(), z.string().nullable()).optional(),
+  /** optional step id → whether she wants that extra. */
+  step_included: z.record(z.string(), z.boolean()).optional(),
   /** true = "Send my brief"; false/omitted = save progress. */
   submit: z.boolean().optional(),
 })
