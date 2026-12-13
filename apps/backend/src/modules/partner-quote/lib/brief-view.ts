@@ -285,7 +285,7 @@ export const buildBriefView = async (
       ? query
           .graph({
             entity: "partners",
-            fields: ["id", "name", "handle", "is_public", "status", "storefront_domain", "custom_domain", "custom_domain_verified"],
+            fields: ["id", "name", "handle", "is_public", "status", "storefront_domain", "custom_domain", "custom_domain_verified", "stock_locations.address.city", "stock_locations.address.province"],
             filters: { id: partnerIds },
           })
           .then((r: any) => r.data as any[])
@@ -324,7 +324,16 @@ export const buildBriefView = async (
           if (p.is_public && p.handle) {
             profile = await loadPartnerProfile(container, p.handle, []).catch(() => null)
           }
+          // Where they work: the city of their warehouse(s) (#2053 link). Shown
+          // for every workshop, public profile or not: a town is not private.
+          const place =
+            [...new Set<string>(
+              (p.stock_locations ?? [])
+                .map((l: any) => [l?.address?.city, l?.address?.province].filter(Boolean).join(", "))
+                .filter(Boolean)
+            )][0] ?? null
           profileById.set(p.id, {
+            place,
             store_url,
             profile_url: profile && houseOrigin && country ? `${houseOrigin}/${country}/partners/${encodeURIComponent(p.handle)}` : null,
             tagline: profile?.tagline ?? null,
@@ -360,7 +369,7 @@ export const buildBriefView = async (
             id: c.partner_id,
             name: partner?.name?.trim() || "Partner workshop",
             handle: partner?.handle ?? null,
-            ...(profileById.get(c.partner_id) ?? { store_url: null, profile_url: null, photos: [], roles: [] }),
+            ...(profileById.get(c.partner_id) ?? { place: null, store_url: null, profile_url: null, photos: [], roles: [] }),
           },
           note: c.note ?? null,
           estimate: estimateChoice(rate, s.qty_per_piece, now),
