@@ -10,6 +10,7 @@ import type { AdminCreateQuoteBriefReqType } from "../../api/admin/quote-briefs/
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { DEFAULT_BRIEF_QUESTIONS } from "../../modules/partner-quote/lib/brief-answers"
 import { assertBriefChoiceOwnership } from "../../modules/partner-quote/lib/brief-choice-ownership"
+import { assertFibreMaterials } from "../../modules/partner-quote/lib/brief-fibre"
 
 export type CreateQuoteBriefInput = AdminCreateQuoteBriefReqType & { created_by?: string | null }
 
@@ -51,6 +52,7 @@ const createQuoteBriefStep = createStep(
       if (missing.length) throw new MedusaError(MedusaError.Types.NOT_FOUND, `Unknown partner(s): ${missing.join(", ")}`)
     }
     await assertBriefChoiceOwnership(container, choices)
+    await assertFibreMaterials(container, input.options.flatMap((o) => o.steps.map((s) => s.fibre_material_id)))
 
     const brief = await service.createPartnerQuoteBriefs({
       partner_id: input.partner_id,
@@ -90,6 +92,8 @@ const createQuoteBriefStep = createStep(
             note: s.note ?? null,
             lead_days: s.lead_days ?? null,
             optional: !!s.optional,
+            fibre_material_id: s.fibre_material_id ?? null,
+            fibre_grams: s.fibre_grams ?? null,
           })
           if (s.choices.length) {
             await service.createPartnerQuoteBriefChoices(

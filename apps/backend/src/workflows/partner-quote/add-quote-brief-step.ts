@@ -7,6 +7,7 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 
 import type { AdminAddQuoteBriefStepReqType } from "../../api/admin/quote-briefs/validators"
+import { assertFibreMaterials } from "../../modules/partner-quote/lib/brief-fibre"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { assertBriefChoiceOwnership } from "../../modules/partner-quote/lib/brief-choice-ownership"
 import { BRIEF_CHOICE_LOCKED_STATUSES } from "./update-quote-brief-choice"
@@ -61,6 +62,8 @@ const addQuoteBriefStepStep = createStep(
       )
     }
 
+    await assertFibreMaterials(container, [input.fibre_material_id])
+
     const existing = [...((option.steps ?? []) as any[])].sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
     const slot = input.position != null ? Math.min(input.position, existing.length) : existing.length
     // Renumber the whole option first so the new slot is unambiguous even
@@ -78,6 +81,8 @@ const addQuoteBriefStepStep = createStep(
       note: input.note ?? null,
       lead_days: input.lead_days ?? null,
       optional: !!input.optional,
+      fibre_material_id: input.fibre_material_id ?? null,
+      fibre_grams: input.fibre_grams ?? null,
     })
     if (choices.length) {
       await service.createPartnerQuoteBriefChoices(

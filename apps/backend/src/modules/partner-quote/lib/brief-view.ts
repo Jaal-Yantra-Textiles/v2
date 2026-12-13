@@ -14,6 +14,7 @@ import { getTechnique } from "../../partner_capability/lib/techniques"
 import { attachCapabilityMedia } from "../../../workflows/partner/capability-media"
 import { fetchExchangeRate } from "../../../lib/fx/exchange-rate"
 import { loadPartnerProfile } from "../../../api/store/custom/partners/profile-lib/load-profile"
+import { fibreView, loadFibreMaterials } from "./brief-fibre"
 import { timelineOption } from "./brief-timeline"
 import { houseStorefrontOrigin } from "./quote-link"
 import { producerStorefrontUrl } from "./quote-producer"
@@ -214,6 +215,9 @@ export const convertBriefMoney = (view: any, rate: number, to: string) => {
         if (!ch.estimate) continue
         ch.estimate = { ...ch.estimate, low: c(ch.estimate.low), high: c(ch.estimate.high), setup_fee: c(ch.estimate.setup_fee), currency_code: to }
       }
+      if (s.fibre && s.fibre.cost != null) {
+        s.fibre = { ...s.fibre, per_kg: c(s.fibre.per_kg), cost: c(s.fibre.cost), currency_code: to }
+      }
     }
     const e = o.estimate
     o.estimate = {
@@ -352,6 +356,12 @@ export const buildBriefView = async (
   const rateById = new Map<string, any>((rates as any[]).map((r) => [r.id, r]))
   const sampleById = new Map<string, any>((samples as any[]).map((s) => [s.id, s]))
 
+  const fibreById = await loadFibreMaterials(
+    container,
+    options.flatMap((o: any) => (o.steps ?? []).map((s: any) => s.fibre_material_id))
+  )
+  const briefCurrency = String(brief.currency_code ?? "").toLowerCase()
+
   const questions = [...(brief.questions ?? [])].sort(byPosition)
   const quantity = quantityAnswer(questions)
   const deadlineRaw = questions.find((q: any) => q.key === "deadline")?.answer
@@ -398,6 +408,16 @@ export const buildBriefView = async (
         /** An extra she may add; counts only when `included`. */
         optional: !!s.optional,
         included: !!s.optional && !!s.buyer_included,
+        /**
+         * The fibre inside this step's price, for "what's in the price". A
+         * share of the step's figure, never added to it. Its money is only
+         * shown when it is in the brief's currency.
+         */
+        fibre: (() => {
+          const f = fibreView(fibreById.get(s.fibre_material_id), s.fibre_grams)
+          if (f && f.currency_code && f.currency_code !== briefCurrency) return { ...f, per_kg: null, cost: null }
+          return f
+        })(),
         /** none = "we're exploring partners"; ask = partners but no figure yet. */
         state: !stepChoices.length
           ? ("exploring" as const)

@@ -3477,6 +3477,8 @@
       "choices",
       "created_at",
       "deleted_at",
+      "fibre_grams",
+      "fibre_material_id",
       "id",
       "kind",
       "label",
