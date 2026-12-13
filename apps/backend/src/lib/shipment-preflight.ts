@@ -90,3 +90,26 @@ export function assertShipmentBookable(input: PreflightInput): void {
     `Can't book ${carrierLabel(input.carrier)} yet: ${list}. Fix it on the order's shipping address, then try again.`
   )
 }
+
+export type ParcelDetails = {
+  weight_grams?: number
+  length_cm?: number
+  width_cm?: number
+  height_cm?: number
+}
+
+/**
+ * The packed box as the partner entered it in the fulfilment form
+ * (`fulfillment.metadata.parcel`). Only positive, finite numbers survive, so a
+ * stray "" or 0 never overrides the products' own weight.
+ */
+export function parcelFromMetadata(metadata: Record<string, any> | null | undefined): ParcelDetails {
+  const raw = metadata?.parcel
+  const out: ParcelDetails = {}
+  if (!raw || typeof raw !== "object") return out
+  for (const k of ["weight_grams", "length_cm", "width_cm", "height_cm"] as const) {
+    const n = Number(raw[k])
+    if (Number.isFinite(n) && n > 0) out[k] = Math.round(n * 10) / 10
+  }
+  return out
+}

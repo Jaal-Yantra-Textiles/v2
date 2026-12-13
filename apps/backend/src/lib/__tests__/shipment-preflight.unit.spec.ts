@@ -42,3 +42,12 @@ describe("shipment preflight", () => {
     ).toEqual([])
   })
 })
+
+describe("parcelFromMetadata", () => {
+  it("keeps only positive numbers the partner entered", () => {
+    const { parcelFromMetadata } = require("../shipment-preflight")
+    expect(parcelFromMetadata({ parcel: { weight_grams: 420, length_cm: "30", width_cm: 0, height_cm: "" } })).toEqual({ weight_grams: 420, length_cm: 30 })
+    expect(parcelFromMetadata(null)).toEqual({})
+    expect(parcelFromMetadata({ parcel: "heavy" })).toEqual({})
+  })
+})

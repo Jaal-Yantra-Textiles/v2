@@ -11,7 +11,7 @@ import {
 import { DelhiveryClient, DelhiveryOptions } from "./client"
 import { delhiveryWarehouseNameForLocation } from "./warehouse-name"
 import { declaredValueForShipment } from "./declared-value"
-import { assertShipmentBookable, indianMobile } from "../../../lib/shipment-preflight"
+import { assertShipmentBookable, indianMobile, parcelFromMetadata } from "../../../lib/shipment-preflight"
 import {
   codCollectable,
   isCodOrder,
@@ -275,10 +275,18 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
         )
       }
 
+      // The partner weighed and measured the packed box in the fulfilment form
+      // (metadata.parcel): that beats the products' weights and any estimate.
+      const parcel = parcelFromMetadata((fulfillment as any)?.metadata)
+      if (parcel.weight_grams) totalWeight = parcel.weight_grams
+      if (parcel.length_cm) maxLength = parcel.length_cm
+      if (parcel.width_cm) maxWidth = parcel.width_cm
+      if (parcel.height_cm) maxHeight = parcel.height_cm
+
       this.logger.info(
         `Delhivery shipment: ${totalWeight}g, ${totalQuantity} items, ` +
         `dims: ${maxLength}x${maxWidth}x${maxHeight}cm, ` +
-        `weight source: ${hasActualWeight ? "variant" : "bracket estimate"}`
+        `weight source: ${parcel.weight_grams ? "partner (parcel)" : hasActualWeight ? "variant" : "bracket estimate"}`
       )
 
       // Which registered Delhivery warehouse this ships FROM.
