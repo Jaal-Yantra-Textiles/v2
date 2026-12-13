@@ -60,6 +60,18 @@ describe("estimateOption (#2608)", () => {
     expect(e.total_high).toBe(1620 * 4 + 1000)
     expect(e.complete).toBe(true)
   })
+  it("charges a per-order step once for the order, not once per piece", () => {
+    const stole = { label: "Stole", selected_choice_id: null, choices: [{ id: "m", estimate: estimateChoice(rate({ price_low: 5000 }), null) }] }
+    const colour = { label: "Your colour", per_order: true, selected_choice_id: null, choices: [{ id: "m", estimate: estimateChoice(rate({ unit: "colour", price_low: 500 }), 1) }] }
+    const e = estimateOption([stole, colour], "inr", 5)
+    expect(e.per_piece_low).toBe(5000)
+    expect(e.once_low).toBe(500)
+    expect(e.once_steps).toEqual(["Your colour"])
+    expect(e.total_low).toBe(5000 * 5 + 500)
+    // Two colours = two dye lots, still not per stole.
+    const two = estimateOption([stole, { ...colour, choices: [{ id: "m", estimate: estimateChoice(rate({ unit: "colour", price_low: 500 }), 2) }] }], "inr", 5)
+    expect(two.total_low).toBe(5000 * 5 + 1000)
+  })
   it("leaves a rate in another currency out instead of converting it", () => {
     const usd = { label: "Print", selected_choice_id: null, choices: [{ id: "x", estimate: estimateChoice(rate({ currency_code: "usd" }), 1) }] }
     const e = estimateOption([usd], "inr", null)

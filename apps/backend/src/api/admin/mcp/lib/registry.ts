@@ -9565,6 +9565,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
                     note: STR("Note on the step."),
                     lead_days: INT("Days for this step when the rate has none."),
                     optional: BOOL("An extra the buyer may add (her own colour, a certificate). Counted in the estimate only when she turns it on. Default false."),
+                    per_order: BOOL("Charged ONCE for the whole order, not per piece (₹500 per colour = one dye lot for all pieces; qty_per_piece then = number of colours). Default false."),
                     fibre_material_id: STR("A raw material (e.g. pashmina yarn, priced per kg) inside this step's price. Shown to the buyer as 'what's in the price'; never added to the estimate."),
                     fibre_grams: NUM("Grams of that fibre in one piece."),
                     choices: {
@@ -9746,7 +9747,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "stepId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "note", "lead_days", "qty_per_piece", "fibre_material_id", "fibre_grams"],
+    bodyParams: ["label", "note", "lead_days", "qty_per_piece", "per_order", "fibre_material_id", "fibre_grams"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -9755,6 +9756,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         note: STR("Note shown to the buyer; null clears."),
         lead_days: INT("Days for this step when the rate has none; null clears."),
         qty_per_piece: NUM("How much of the rate's unit one piece uses; null = 1."),
+        per_order: BOOL("Charged ONCE for the whole order, not per piece (₹500 per colour = one dye lot)."),
         fibre_material_id: STR("Raw material id inside this step's price (priced per kg); null clears."),
         fibre_grams: NUM("Grams of that fibre in one piece; null clears."),
       },
@@ -9771,7 +9773,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "optionId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "kind", "technique", "qty_per_piece", "note", "lead_days", "optional", "fibre_material_id", "fibre_grams", "position", "choices"],
+    bodyParams: ["label", "kind", "technique", "qty_per_piece", "note", "lead_days", "optional", "per_order", "fibre_material_id", "fibre_grams", "position", "choices"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -9783,6 +9785,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         note: STR("Note on the step, shown to the buyer."),
         lead_days: INT("Days for this step when the rate has none."),
         optional: BOOL("An extra the buyer may add; counted only when she turns it on. Default false."),
+        per_order: BOOL("Charged ONCE for the whole order, not per piece (₹500 per colour = one dye lot). Default false."),
         fibre_material_id: STR("A raw material (e.g. pashmina yarn, priced per kg) inside this step's price, for 'what's in the price'."),
         fibre_grams: NUM("Grams of that fibre in one piece."),
         position: INT("0-based slot among the option's steps (the order the work happens in). Omit = last."),

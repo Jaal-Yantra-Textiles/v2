@@ -3486,6 +3486,7 @@
       "note",
       "option",
       "optional",
+      "per_order",
       "position",
       "qty_per_piece",
       "selected_choice_id",

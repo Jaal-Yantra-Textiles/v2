@@ -79,6 +79,8 @@ export const estimateChoice = (
 
 export type StepForEstimate = {
   label: string
+  /** Charged once for the order (a dye lot per colour), not once per piece. */
+  per_order?: boolean
   selected_choice_id: string | null
   choices: { id: string; estimate: ChoiceEstimate | null }[]
 }
@@ -89,6 +91,13 @@ export type OptionEstimate = {
   per_piece_high: number
   /** One-time setup fees across the steps counted. */
   setup_total: number
+  /**
+   * Steps charged once for the whole order, not per piece (her own colour:
+   * one dye lot per colour). Already inside total_low / total_high.
+   */
+  once_low: number
+  once_high: number
+  once_steps: string[]
   /** For the buyer's quantity, when she has given one. */
   total_low: number | null
   total_high: number | null
@@ -119,6 +128,9 @@ export const estimateOption = (
   let low = 0
   let high = 0
   let setup = 0
+  let onceLow = 0
+  let onceHigh = 0
+  const onceSteps: string[] = []
   let hasUnconfirmed = false
   const pending: string[] = []
   const skipped = new Set<string>()
@@ -141,8 +153,14 @@ export const estimateOption = (
       pending.push(step.label)
       continue
     }
-    low += Math.min(...usable.map((e) => e.low))
-    high += Math.max(...usable.map((e) => e.high))
+    if (step.per_order) {
+      onceLow += Math.min(...usable.map((e) => e.low))
+      onceHigh += Math.max(...usable.map((e) => e.high))
+      onceSteps.push(step.label)
+    } else {
+      low += Math.min(...usable.map((e) => e.low))
+      high += Math.max(...usable.map((e) => e.high))
+    }
     setup += Math.max(0, ...usable.map((e) => e.setup_fee ?? 0))
     if (usable.some((e) => !e.rate_confirmed)) hasUnconfirmed = true
   }
@@ -153,8 +171,11 @@ export const estimateOption = (
     per_piece_low: round2(low),
     per_piece_high: round2(high),
     setup_total: round2(setup),
-    total_low: qty ? round2(low * qty + setup) : null,
-    total_high: qty ? round2(high * qty + setup) : null,
+    once_low: round2(onceLow),
+    once_high: round2(onceHigh),
+    once_steps: onceSteps,
+    total_low: qty ? round2(low * qty + setup + onceLow) : null,
+    total_high: qty ? round2(high * qty + setup + onceHigh) : null,
     quantity: qty,
     pending_steps: pending,
     complete: pending.length === 0,
@@ -226,6 +247,8 @@ export const convertBriefMoney = (view: any, rate: number, to: string) => {
       per_piece_low: c(e.per_piece_low),
       per_piece_high: c(e.per_piece_high),
       setup_total: c(e.setup_total),
+      once_low: c(e.once_low),
+      once_high: c(e.once_high),
       total_low: c(e.total_low),
       total_high: c(e.total_high),
     }
@@ -408,6 +431,8 @@ export const buildBriefView = async (
         /** An extra she may add; counts only when `included`. */
         optional: !!s.optional,
         included: !!s.optional && !!s.buyer_included,
+        /** Charged once for the order, not per piece (one dye lot per colour). */
+        per_order: !!s.per_order,
         /**
          * The fibre inside this step's price, for "what's in the price". A
          * share of the step's figure, never added to it. Its money is only

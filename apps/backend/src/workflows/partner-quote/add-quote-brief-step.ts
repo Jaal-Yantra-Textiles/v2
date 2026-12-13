@@ -81,6 +81,7 @@ const addQuoteBriefStepStep = createStep(
       note: input.note ?? null,
       lead_days: input.lead_days ?? null,
       optional: !!input.optional,
+      per_order: !!input.per_order,
       fibre_material_id: input.fibre_material_id ?? null,
       fibre_grams: input.fibre_grams ?? null,
     })

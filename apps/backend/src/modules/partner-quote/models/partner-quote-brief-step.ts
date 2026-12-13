@@ -45,6 +45,12 @@ const PartnerQuoteBriefStep = model.define("partner_quote_brief_step", {
   optional: model.boolean().default(false),
   /** The buyer turned this optional step on. Ignored for required steps. */
   buyer_included: model.boolean().default(false),
+  /**
+   * The step's figure is charged ONCE for the order, not per piece: ₹500 "per
+   * colour" is one dye lot for all her stoles. `qty_per_piece` then counts
+   * the units for the order (colours). Default per piece.
+   */
+  per_order: model.boolean().default(false),
 
   /**
    * The fibre inside this step's price (pashmina yarn in a stole): a

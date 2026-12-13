@@ -32,6 +32,10 @@ const loadBrief = async (req: MedusaRequest) => {
   return { service, brief }
 }
 
+/** Two styles offer "the same extra" when technique and label match. */
+const extraKey = (s: { technique?: string | null; label: string }) =>
+  `${s.technique ?? ""}|${s.label.trim().toLowerCase()}`
+
 /** The page's /<country>/ segment decides the estimate currency. */
 const countryOf = (req: MedusaRequest) =>
   typeof req.query.country === "string" ? req.query.country : null
@@ -126,6 +130,24 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       const existing = stepUpdates.find((u) => u.id === stepId)
       if (existing) existing.buyer_included = !!included
       else stepUpdates.push({ id: stepId, buyer_included: !!included })
+    }
+
+    // An extra is her wish, not one style's: "my own colour" ticked on one
+    // style is ticked on every style that offers the same extra, so moving
+    // between styles never drops it. A step she named herself wins.
+    const sent = new Set(stepIds)
+    const wanted = new Map<string, boolean>()
+    for (const [stepId, included] of Object.entries(body.step_included)) {
+      wanted.set(extraKey(stepById.get(stepId)), !!included)
+    }
+    const siblings = await service.listPartnerQuoteBriefSteps({ option_id: [...optionIds], optional: true })
+    for (const s of siblings) {
+      if (sent.has(s.id)) continue
+      const included = wanted.get(extraKey(s))
+      if (included === undefined || !!s.buyer_included === included) continue
+      const existing = stepUpdates.find((u) => u.id === s.id)
+      if (existing) existing.buyer_included = included
+      else stepUpdates.push({ id: s.id, buyer_included: included })
     }
   }
 

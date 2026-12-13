@@ -16,7 +16,7 @@ export type UpdateQuoteBriefStepInput = AdminUpdateQuoteBriefStepReqType & {
   step_id: string
 }
 
-const FIELDS = ["label", "note", "lead_days", "qty_per_piece", "fibre_material_id", "fibre_grams"] as const
+const FIELDS = ["label", "note", "lead_days", "qty_per_piece", "per_order", "fibre_material_id", "fibre_grams"] as const
 
 /**
  * Change one step of a live brief: its wording, its days, or the fibre inside
