@@ -18,6 +18,8 @@ import * as path from "path"
  *   3. A buyer with no phone is refused BEFORE Delhivery, in words.
  *   4. With a phone, the booking goes through at the weight the partner typed,
  *      and the freight lands on the partner's fee row.
+ *   3b. A weight typed in kg (0.035) or sides in metres (0.5) turn red with a
+ *       one-tap fix, Save refuses, and the server refuses the raw values too.
  *   5. Self-ship: create the fulfillment, then "Mark as shipped" takes the
  *      courier's tracking number, which lands on the fulfillment.
  *
@@ -153,6 +155,73 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
 
     const { order } = await admin(token, "GET", `/admin/orders/${seed.orderId}?fields=id,*fulfillments`)
     expect(order.fulfillments ?? []).toHaveLength(0)
+  })
+
+  test("a weight typed in kg or sides in metres turn red, offer the fix, and are refused by the server", async ({ page }) => {
+    // 2026-12-15: a partner typed 0.035 (meant 35 g) and 0.5 (meant 50 cm).
+    await admin(token, "POST", `/admin/orders/${seed.orderId}`, { shipping_address: { phone: "+91 98336 66473" } })
+    await openForm(page)
+    const parcel = page.getByTestId("fulfillment-parcel")
+    await page.getByTestId("parcel-weight").fill("0.035")
+    await page.getByLabel("Length in cm").fill("0.5")
+    await page.getByLabel("Width in cm").fill("30")
+    await page.getByLabel("Height in cm").fill("0.5")
+
+    await expect(page.getByTestId("parcel-unit-error-weight_grams")).toContainText(
+      "Weight is in grams. 0.035 g is too light for a parcel: for 0.035 kg enter 35."
+    )
+    await expect(page.getByTestId("parcel-unit-error-length_cm")).toContainText("for 0.5 m enter 50")
+    await expect(page.getByTestId("parcel-unit-error-height_cm")).toContainText("for 0.5 m enter 50")
+    await expect(page.getByTestId("parcel-unit-error-width_cm")).toHaveCount(0)
+    await expect(page.getByTestId("parcel-weight")).toHaveAttribute("aria-invalid", "true")
+    // Red, not just text: the message uses the error colour.
+    const colour = await page.getByTestId("parcel-unit-error-weight_grams").locator("p,span").first()
+      .evaluate((el) => getComputedStyle(el).color)
+    expect(colour).not.toBe("rgb(0, 0, 0)")
+    await parcel.scrollIntoViewIfNeeded()
+    await shot(page, "05b-parcel-wrong-units-red")
+
+    // Save refuses, and nothing is booked.
+    await page.getByRole("button", { name: /create fulfillment/i }).click()
+    await page.waitForTimeout(2000)
+    await expect(page).toHaveURL(/\/fulfillment/)
+    {
+      const { order } = await admin(token, "GET", `/admin/orders/${seed.orderId}?fields=id,*fulfillments`)
+      expect(order.fulfillments ?? []).toHaveLength(0)
+    }
+
+    // One tap converts each value.
+    await page.getByRole("button", { name: "Use 35 g" }).click()
+    await expect(page.getByTestId("parcel-weight")).toHaveValue("35")
+    await page.getByTestId("parcel-unit-error-length_cm").getByRole("button", { name: "Use 50 cm" }).click()
+    await page.getByTestId("parcel-unit-error-height_cm").getByRole("button", { name: "Use 50 cm" }).click()
+    await expect(page.getByLabel("Length in cm")).toHaveValue("50")
+    await expect(page.getByLabel("Height in cm")).toHaveValue("50")
+    await expect(page.locator('[data-testid^="parcel-unit-error-"]')).toHaveCount(0)
+    await shot(page, "05c-parcel-units-converted")
+
+    // An older app that skips the form check: the server refuses in words.
+    const partnerToken = await page.evaluate(() => localStorage.getItem("partner_ui_auth_token"))
+    const { order: o } = await admin(token, "GET", `/admin/orders/${seed.orderId}?fields=id,items.id,items.quantity`)
+    const res = await fetch(`${BACKEND}/partners/orders/${seed.orderId}/fulfillments`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${partnerToken}` },
+      body: JSON.stringify({
+        location_id: seed.locationId,
+        shipping_option_id: seed.standardOptionId,
+        no_notification: true,
+        items: o.items.map((i: any) => ({ id: i.id, quantity: i.quantity })),
+        metadata: { parcel: { weight_grams: 0.035, length_cm: 0.5, width_cm: 30, height_cm: 0.5 } },
+      }),
+    })
+    const body: any = await res.json().catch(() => ({}))
+    expect(res.ok).toBe(false)
+    expect(body.message).toContain('the parcel weight "0.035 g" is too small: weight is in grams (for 0.035 kg enter 35)')
+    expect(body.message).toContain("Fix it in the Parcel section")
+    {
+      const { order } = await admin(token, "GET", `/admin/orders/${seed.orderId}?fields=id,*fulfillments`)
+      expect(order.fulfillments ?? []).toHaveLength(0)
+    }
   })
 
   test("with the phone set, it books at the partner's weight and charges the freight", async ({ page }) => {
