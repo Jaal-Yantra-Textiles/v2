@@ -13,24 +13,55 @@ type OptionLike = {
 }
 
 const CARRIERS: Record<string, string> = {
-  delhivery: "Delhivery, booked for you",
-  shiprocket: "Shiprocket, cheapest courier booked for you",
-  bluedart: "Blue Dart, booked for you",
-  dtdc: "DTDC, booked for you",
-  "dhl-express": "DHL Express, booked for you",
-  dhl: "DHL, booked for you",
-  ups: "UPS, booked for you",
-  fedex: "FedEx, booked for you",
-  auspost: "Australia Post, booked for you",
-  shipglobal: "ShipGlobal, booked for you",
-  manual: "Self-ship: you book the courier",
+  delhivery: "Delhivery",
+  shiprocket: "Shiprocket",
+  bluedart: "Blue Dart",
+  dtdc: "DTDC",
+  "dhl-express": "DHL Express",
+  dhl: "DHL",
+  ups: "UPS",
+  fedex: "FedEx",
+  auspost: "Australia Post",
+  shipglobal: "ShipGlobal",
+  manual: "Self-ship",
 }
+
+const carrierKey = (o: OptionLike) =>
+  String(o.provider_id ?? "").split("_")[0].toLowerCase()
 
 export const isReturnOption = (o: OptionLike) =>
   (o.rules ?? []).some((r) => r?.attribute === "is_return" && String(r?.value) === "true")
 
-/** "Delhivery, booked for you", from the option's provider id. */
-export const shippingOptionCarrier = (o: OptionLike): string => {
-  const id = String(o.provider_id ?? "").split("_")[0].toLowerCase()
-  return CARRIERS[id] ?? (o.name || "Shipping")
+export const isSelfShipOption = (o: OptionLike) => carrierKey(o) === "manual"
+
+/** Short name for the dropdown: "Delhivery", "Self-ship". */
+export const shippingOptionCarrier = (o: OptionLike): string =>
+  CARRIERS[carrierKey(o)] ?? (o.name || "Shipping")
+
+/** The longer explanation, shown in the tooltip beside the dropdown. */
+export const shippingOptionDetail = (o: OptionLike): string => {
+  const key = carrierKey(o)
+  const store = o.name ? ` Store option: "${o.name}".` : ""
+  if (key === "manual") {
+    return (
+      "You book any courier yourself. After you create the fulfillment, open it on the order " +
+      "and choose Mark as shipped to add the courier's tracking number." +
+      store
+    )
+  }
+  if (key === "shiprocket") {
+    return (
+      "We book the cheapest Shiprocket courier for you and print the label. " +
+      "The courier charge comes off your payout." +
+      store
+    )
+  }
+  if (CARRIERS[key]) {
+    return (
+      `We book ${CARRIERS[key]} for you, print the label and add the tracking number. ` +
+      "The courier charge comes off your payout." +
+      store
+    )
+  }
+  return o.name ? `Store option: "${o.name}".` : ""
 }

@@ -10,13 +10,16 @@ import * as path from "path"
  * freight to GOF.
  *
  * What this proves, in the browser:
- *   1. The shipping-method list says who ships ("Delhivery, booked for you",
- *      "Self-ship") and hides the return option.
+ *   1. The shipping-method list names the carrier in one short line
+ *      ("Delhivery", "Self-ship") and hides the return option; who books it
+ *      and who pays sits in an info tooltip beside the dropdown.
  *   2. A courier option with a weightless product asks for the parcel weight,
  *      and will not submit without it. Self-ship does not ask.
  *   3. A buyer with no phone is refused BEFORE Delhivery, in words.
  *   4. With a phone, the booking goes through at the weight the partner typed,
  *      and the freight lands on the partner's fee row.
+ *   5. Self-ship: create the fulfillment, then "Mark as shipped" takes the
+ *      courier's tracking number, which lands on the fulfillment.
  *
  * @partnerui. Needs the partner UI on :5173 and the backend on :9000 started
  * with DELHIVERY_STUB=1 (Delhivery has no sandbox; a live create is billable):
@@ -87,7 +90,7 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
 
   const openForm = async (page: Page) => {
     await page.goto(`${PARTNER_UI}/orders/${seed.orderId}/fulfillment?requires_shipping=true`)
-    const method = page.getByRole("combobox").filter({ hasText: /booked for you|self-ship/i }).first()
+    const method = page.getByRole("combobox").filter({ hasText: /delhivery|self-ship/i }).first()
     await expect(method).toBeVisible({ timeout: 30_000 })
     return method
   }
@@ -96,11 +99,24 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
     const method = await openForm(page)
     await method.click()
     const list = page.getByRole("listbox")
-    await expect(list.getByRole("option", { name: /Delhivery, booked for you · Standard Shipping \(buyer's choice\)/ })).toBeVisible()
-    await expect(list.getByRole("option", { name: /Self-ship: you book the courier · Domestic Shipping/ })).toBeVisible()
-    await expect(list.getByRole("option", { name: /Return Shipping/ })).toHaveCount(0)
+    await expect(list.getByRole("option", { name: /^Delhivery \(buyer's choice\)$/ })).toBeVisible()
+    await expect(list.getByRole("option", { name: /^Self-ship$/ })).toBeVisible()
+    await expect(list.getByRole("option", { name: /Return/ })).toHaveCount(0)
     await shot(page, "01-method-list-carrier-names")
     await page.keyboard.press("Escape")
+
+    // One line: the trigger is no taller than the location picker above it.
+    const [m, loc] = await Promise.all([
+      method.boundingBox(),
+      page.getByRole("combobox").first().boundingBox(),
+    ])
+    expect(Math.round(m!.height)).toBeLessThanOrEqual(Math.round(loc!.height) + 1)
+
+    await page.getByTestId("shipping-method-info").hover()
+    await expect(page.getByRole("tooltip")).toContainText("We book Delhivery for you")
+    await expect(page.getByRole("tooltip")).toContainText("comes off your payout")
+    await expect(page.getByRole("tooltip")).toContainText('Store option: "Standard Shipping"')
+    await shot(page, "01b-method-tooltip")
   })
 
   test("a courier method asks for the weight; self-ship does not", async ({ page }) => {
@@ -120,6 +136,8 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
     await page.getByRole("option", { name: /Self-ship/ }).click()
     await expect(parcel).toHaveCount(0)
     await shot(page, "04-self-ship-no-parcel-step")
+    await page.getByTestId("shipping-method-info").hover()
+    await expect(page.getByRole("tooltip")).toContainText("Mark as shipped")
   })
 
   test("a buyer with no phone is refused before Delhivery, in words", async ({ page }) => {
@@ -178,5 +196,53 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
     await expect(page.getByText(/₹\s*387\.22/).first()).toBeVisible()
     await payout.scrollIntoViewIfNeeded()
     await shot(page, "08-payout-after-freight")
+  })
+  test("self-ship: create the fulfillment, then add the tracking number", async ({ page }) => {
+    test.skip(!seed.selfShipOrderId, "re-run the seed for the self-ship order")
+    await page.goto(`${PARTNER_UI}/orders/${seed.selfShipOrderId}/fulfillment?requires_shipping=true`)
+    const method = page.getByRole("combobox").filter({ hasText: /self-ship/i }).first()
+    await expect(method).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId("fulfillment-parcel")).toHaveCount(0)
+    await page.getByTestId("shipping-method-info").hover()
+    await expect(page.getByRole("tooltip")).toContainText("Mark as shipped")
+    await shot(page, "09-self-ship-form")
+    await page.getByRole("button", { name: /create fulfillment/i }).click()
+
+    await expect(page).toHaveURL(new RegExp(`/orders/${seed.selfShipOrderId}$`), { timeout: 30_000 })
+    const markShipped = page.getByRole("button", { name: /mark as shipped/i })
+    await expect(markShipped).toBeVisible({ timeout: 20_000 })
+    await markShipped.scrollIntoViewIfNeeded()
+    await shot(page, "10-self-ship-awaiting-shipment")
+    await markShipped.click()
+
+    // Step 1 is for our carriers; self-ship skips it.
+    await expect(page.getByRole("button", { name: /continue/i })).toBeVisible({ timeout: 20_000 })
+    await shot(page, "11-mark-shipped-carrier-step")
+    await page.getByRole("button", { name: /continue/i }).click()
+
+    // "Continue" must only move to the Shipment step. It used to submit the
+    // form too, marking the parcel shipped with no tracking number.
+    await expect(page.getByRole("tab", { name: "Shipment" })).toHaveAttribute("aria-selected", "true")
+    await page.waitForTimeout(2000) // a stray submit's request would land by now
+    {
+      const { order } = await admin(token, "GET", `/admin/orders/${seed.selfShipOrderId}?fields=id,*fulfillments`)
+      expect(order.fulfillments[0].shipped_at).toBeNull()
+    }
+    await page.getByRole("button", { name: /add tracking number/i }).click()
+    await page.getByPlaceholder("123-456-789").first().fill("DTDC-E2E-55501")
+    await page.getByPlaceholder("https://example.com/tracking/123").first().fill("https://www.dtdc.in/tracking?awb=DTDC-E2E-55501")
+    await shot(page, "12-tracking-number-entered")
+    await page.getByRole("button", { name: /mark as shipped/i }).last().click()
+
+    await expect(page).toHaveURL(new RegExp(`/orders/${seed.selfShipOrderId}$`), { timeout: 30_000 })
+    await expect(page.getByText("DTDC-E2E-55501").first()).toBeVisible({ timeout: 20_000 })
+    await page.getByText("DTDC-E2E-55501").first().scrollIntoViewIfNeeded()
+    await shot(page, "13-self-ship-shipped-with-tracking")
+
+    const { order } = await admin(token, "GET", `/admin/orders/${seed.selfShipOrderId}?fields=id,*fulfillments,*fulfillments.labels`)
+    const f = order.fulfillments[0]
+    expect(f.provider_id).toMatch(/^manual/)
+    expect(f.shipped_at).toBeTruthy()
+    expect(f.labels.map((l: any) => l.tracking_number)).toContain("DTDC-E2E-55501")
   })
 })

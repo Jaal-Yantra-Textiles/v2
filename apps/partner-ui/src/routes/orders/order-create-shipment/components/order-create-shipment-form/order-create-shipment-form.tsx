@@ -67,7 +67,7 @@ export function OrderCreateShipmentForm({
     defaultValues: {
       carrier: (fulfillment as any)?.data?.carrier || "shiprocket",
       labels: [],
-      send_notification: !order.no_notification,
+      send_notification: !(order as any).no_notification,
     },
     resolver: zodResolver(CreateShipmentSchema),
   })
@@ -125,7 +125,7 @@ export function OrderCreateShipmentForm({
     await createShipment(
       {
         items: fulfillment?.items?.map((i) => ({
-          id: i.line_item_id,
+          id: i.line_item_id as string,
           quantity: i.quantity,
         })),
         labels: merged,
@@ -206,7 +206,12 @@ export function OrderCreateShipmentForm({
             {tab === Tab.CARRIER ? (
               // Always skippable — a partner shipping on their own account
               // never touches our carrier at all.
+              // Separate `key`s: without them React reuses ONE <button> and
+              // flips it to type="submit" inside this click, so the browser
+              // then submits the form. "Continue" marked the parcel shipped
+              // with no tracking number (found 2026-12-14).
               <Button
+                key="continue"
                 size="small"
                 type="button"
                 variant="primary"
@@ -215,7 +220,12 @@ export function OrderCreateShipmentForm({
                 {t("actions.continue")}
               </Button>
             ) : (
-              <Button size="small" type="submit" isLoading={isMutating}>
+              <Button
+                key="submit"
+                size="small"
+                type="submit"
+                isLoading={isMutating}
+              >
                 {t("orders.fulfillment.markAsShipped")}
               </Button>
             )}

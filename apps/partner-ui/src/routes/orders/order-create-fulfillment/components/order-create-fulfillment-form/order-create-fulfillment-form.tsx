@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next"
 import { z as zod } from "@medusajs/framework/zod"
 
 import { AdminOrder, HttpTypes } from "@medusajs/types"
-import { Alert, Button, Select, Switch, toast } from "@medusajs/ui"
+import { InformationCircleSolid } from "@medusajs/icons"
+import { Alert, Button, Select, Switch, Tooltip, toast } from "@medusajs/ui"
 import { useForm, useWatch } from "react-hook-form"
 
 import { OrderLineItemDTO } from "@medusajs/types"
@@ -28,7 +29,11 @@ import { useComboboxData } from "../../../../../hooks/use-combobox-data"
 import { usePartnerStores } from "../../../../../hooks/api/partner-stores"
 import { Combobox } from "../../../../../components/inputs/combobox"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
-import { isReturnOption, shippingOptionCarrier } from "../../../../../lib/shipping-option-label"
+import {
+  isReturnOption,
+  shippingOptionCarrier,
+  shippingOptionDetail,
+} from "../../../../../lib/shipping-option-label"
 import { ParcelSection, productWeights } from "./parcel-section"
 
 type OrderCreateFulfillmentFormProps = {
@@ -111,6 +116,11 @@ export function OrderCreateFulfillmentForm({
   const chosenOption = shipping_options.find((o) => o.id === shippingOptionId)
   const booksCourier =
     !!chosenOption && !String((chosenOption as any).provider_id ?? "").startsWith("manual")
+  // The long "who books it, who pays" text lives in a tooltip so the
+  // dropdown stays one line wide.
+  const selectedOptionDetail = chosenOption
+    ? shippingOptionDetail(chosenOption as any)
+    : ""
   const quantities = (useWatch({ name: "quantity", control: form.control }) ?? {}) as Record<string, number>
   const weights = productWeights(
     fulfillableItems as any,
@@ -328,7 +338,8 @@ export function OrderCreateFulfillmentForm({
                                 {t("orders.fulfillment.methodDescription")}
                               </Form.Hint>
                             </div>
-                            <div className="flex-1">
+                            <div className="flex flex-1 items-center gap-x-2">
+                              <div className="min-w-0 flex-1">
                               <Form.Control>
                                 <Select
                                   dir={direction}
@@ -352,22 +363,41 @@ export function OrderCreateFulfillmentForm({
                                     {shipping_options
                                       .filter((o) => !isReturnOption(o as any))
                                       .map((o) => (
-                                        <Select.Item key={o.id} value={o.id}>
+                                        <Select.Item
+                                          key={o.id}
+                                          value={o.id}
+                                          title={shippingOptionDetail(o as any)}
+                                        >
                                           {shippingOptionCarrier(o as any)}
-                                          <span className="text-ui-fg-muted">
-                                            {" "}
-                                            · {o.name}
-                                            {order.shipping_methods?.some(
-                                              (m) => m.shipping_option_id === o.id
-                                            )
-                                              ? " (buyer's choice)"
-                                              : ""}
-                                          </span>
+                                          {order.shipping_methods?.some(
+                                            (m) => m.shipping_option_id === o.id
+                                          ) && (
+                                            <span className="text-ui-fg-muted">
+                                              {" "}
+                                              (buyer's choice)
+                                            </span>
+                                          )}
                                         </Select.Item>
                                       ))}
                                   </Select.Content>
                                 </Select>
                               </Form.Control>
+                              </div>
+                              {selectedOptionDetail && (
+                                <Tooltip
+                                  content={selectedOptionDetail}
+                                  className="max-w-[280px]"
+                                >
+                                  <button
+                                    type="button"
+                                    aria-label="About this shipping method"
+                                    data-testid="shipping-method-info"
+                                    className="text-ui-fg-muted hover:text-ui-fg-subtle shrink-0"
+                                  >
+                                    <InformationCircleSolid />
+                                  </button>
+                                </Tooltip>
+                              )}
                             </div>
                           </div>
                           <Form.ErrorMessage />
