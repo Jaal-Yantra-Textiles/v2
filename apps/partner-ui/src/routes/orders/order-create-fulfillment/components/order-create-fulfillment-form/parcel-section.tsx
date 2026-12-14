@@ -1,5 +1,7 @@
-import { Input, Label, Text } from "@medusajs/ui"
-import { UseFormReturn } from "react-hook-form"
+import { Button, Input, Label, Text } from "@medusajs/ui"
+import { UseFormReturn, useWatch } from "react-hook-form"
+
+import { ParcelField, parcelUnitIssue } from "../../../../../lib/parcel-units"
 
 /**
  * The parcel's weight and box size, asked when the chosen shipping method
@@ -22,6 +24,12 @@ type Props = {
 export function ParcelSection({ form, knownWeightGrams, weightMissingFor }: Props) {
   const err = form.formState.errors as any
   const required = weightMissingFor.length > 0
+  const values = useWatch({ control: form.control, name: "parcel" }) ?? {}
+  const issues: Partial<Record<ParcelField, NonNullable<ReturnType<typeof parcelUnitIssue>>>> = {}
+  for (const f of ["weight_grams", "length_cm", "width_cm", "height_cm"] as ParcelField[]) {
+    const issue = parcelUnitIssue(f, values?.[f])
+    if (issue) issues[f] = issue
+  }
   return (
     <div className="flex flex-col gap-y-2 pt-8" data-testid="fulfillment-parcel">
       <Label size="small" weight="plus">
@@ -39,26 +47,59 @@ export function ParcelSection({ form, knownWeightGrams, weightMissingFor }: Prop
       <div className="grid max-w-xs grid-cols-2 gap-2">
         <Input
           type="number"
-          min={1}
+          step="any"
           placeholder="Weight (g)"
           aria-label="Parcel weight in grams"
+          aria-invalid={!!issues.weight_grams || !!err?.parcel?.weight_grams}
           data-testid="parcel-weight"
           {...form.register("parcel.weight_grams", { valueAsNumber: true })}
         />
       </div>
-      {err?.parcel?.weight_grams?.message && (
+      {err?.parcel?.weight_grams?.message && !issues.weight_grams && (
         <Text size="small" className="text-ui-fg-error">
           {String(err.parcel.weight_grams.message)}
         </Text>
       )}
       <div className="grid max-w-xs grid-cols-3 gap-2">
-        <Input type="number" min={1} placeholder="L (cm)" aria-label="Length in cm" {...form.register("parcel.length_cm", { valueAsNumber: true })} />
-        <Input type="number" min={1} placeholder="W (cm)" aria-label="Width in cm" {...form.register("parcel.width_cm", { valueAsNumber: true })} />
-        <Input type="number" min={1} placeholder="H (cm)" aria-label="Height in cm" {...form.register("parcel.height_cm", { valueAsNumber: true })} />
+        {SIDES.map(([field, placeholder, label]) => (
+          <Input
+            key={field}
+            type="number"
+            step="any"
+            placeholder={placeholder}
+            aria-label={label}
+            aria-invalid={!!issues[field]}
+            data-testid={`parcel-${field}`}
+            {...form.register(`parcel.${field}`, { valueAsNumber: true })}
+          />
+        ))}
       </div>
+      {(Object.entries(issues) as [ParcelField, NonNullable<ReturnType<typeof parcelUnitIssue>>][]).map(([field, issue]) => (
+        <div key={field} className="flex flex-wrap items-center gap-2" data-testid={`parcel-unit-error-${field}`}>
+          <Text size="small" className="text-ui-fg-error">
+            {issue.message}
+          </Text>
+          <Button
+            type="button"
+            size="small"
+            variant="secondary"
+            onClick={() =>
+              form.setValue(`parcel.${field}`, issue.suggestion, { shouldDirty: true, shouldValidate: true })
+            }
+          >
+            {issue.suggestionLabel}
+          </Button>
+        </div>
+      ))}
     </div>
   )
 }
+
+const SIDES: [Exclude<ParcelField, "weight_grams">, string, string][] = [
+  ["length_cm", "L (cm)", "Length in cm"],
+  ["width_cm", "W (cm)", "Width in cm"],
+  ["height_cm", "H (cm)", "Height in cm"],
+]
 
 /** What the products say about the box's weight. */
 export function productWeights(

@@ -34,6 +34,7 @@ import {
   shippingOptionCarrier,
   shippingOptionDetail,
 } from "../../../../../lib/shipping-option-label"
+import { PARCEL_FIELDS, parcelUnitIssue } from "../../../../../lib/parcel-units"
 import { ParcelSection, productWeights } from "./parcel-section"
 
 type OrderCreateFulfillmentFormProps = {
@@ -140,6 +141,18 @@ export function OrderCreateFulfillmentForm({
     )
 
     const parcel = data.parcel ?? {}
+    // A weight under 1 g or a side under 1 cm is the wrong unit (kg / m):
+    // the section shows why in red with a one-tap fix. Don't book on it.
+    if (booksCourier) {
+      const wrong = PARCEL_FIELDS.find((f) => parcelUnitIssue(f, (parcel as any)[f]))
+      if (wrong) {
+        form.setError(`parcel.${wrong}`, {
+          type: "manual",
+          message: parcelUnitIssue(wrong, (parcel as any)[wrong])!.message,
+        })
+        return
+      }
+    }
     if (booksCourier && weights.weightMissingFor.length && !(Number(parcel.weight_grams) > 0)) {
       form.setError("parcel.weight_grams", {
         type: "manual",
