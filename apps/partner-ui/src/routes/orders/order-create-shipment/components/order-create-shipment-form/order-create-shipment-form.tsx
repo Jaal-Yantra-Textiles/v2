@@ -67,7 +67,7 @@ export function OrderCreateShipmentForm({
     defaultValues: {
       carrier: (fulfillment as any)?.data?.carrier || "shiprocket",
       labels: [],
-      send_notification: !order.no_notification,
+      send_notification: !(order as any).no_notification,
     },
     resolver: zodResolver(CreateShipmentSchema),
   })
@@ -125,7 +125,7 @@ export function OrderCreateShipmentForm({
     await createShipment(
       {
         items: fulfillment?.items?.map((i) => ({
-          id: i.line_item_id,
+          id: i.line_item_id as string,
           quantity: i.quantity,
         })),
         labels: merged,
