@@ -170,6 +170,31 @@ export default async function seedCourierParcel({ container }: ExecArgs) {
   })
   await link.create({ partner: { partner_id: partner.id }, order: { order_id: order.id } })
 
+  // A second order the buyer chose to self-ship: the partner books any courier
+  // and types the tracking number in the next step ("Mark as shipped").
+  const selfShipOrder = await orderModule.createOrders({
+    status: "pending",
+    region_id: region.id,
+    currency_code: "inr",
+    sales_channel_id: channel.id,
+    email: "e2e-buyer-selfship@jyt.test",
+    shipping_address: {
+      first_name: "Asha",
+      last_name: "E2E",
+      address_1: "12 Park Street",
+      city: "Kolkata",
+      postal_code: "700016",
+      country_code: "in",
+      phone: "+91 98300 00000",
+    },
+    items: [
+      { title: `E2E Swatch Set ${stamp}`, quantity: 1, unit_price: 500, variant_id: variantId, product_id: product.id, requires_shipping: true },
+    ],
+    shipping_methods: [{ name: selfShip.name, amount: 0, shipping_option_id: selfShip.id }],
+    metadata: { source: "e2e-courier-parcel" },
+  })
+  await link.create({ partner: { partner_id: partner.id }, order: { order_id: selfShipOrder.id } })
+
   // The partner's fee row the courier cost is charged against ("JYT takes the payment").
   const billing: any = container.resolve("partner_billing")
   await billing.createPartnerFees([
@@ -192,6 +217,7 @@ export default async function seedCourierParcel({ container }: ExecArgs) {
     partnerPassword: PASSWORD,
     partnerId: partner.id,
     orderId: order.id,
+    selfShipOrderId: selfShipOrder.id,
     locationId: location.id,
     standardOptionId: standard.id,
     selfShipOptionId: selfShip.id,
