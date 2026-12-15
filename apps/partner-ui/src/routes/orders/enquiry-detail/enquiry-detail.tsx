@@ -135,7 +135,7 @@ const BuyerQuotes = ({ enquiry }: { enquiry: PartnerEnquiry }) => {
         </Heading>
         <Text size="small" className="text-ui-fg-subtle">
           {quotes.length
-            ? "Prices are delivered to you, freight included. Accept one to pay for it."
+            ? "Prices are delivered to you, freight included. Each quote shows its GST and the total you pay. Accept one to pay for it."
             : invited
               ? `We have asked ${invited === 1 ? "1 supplier" : `${invited} suppliers`}. Their quotes will show here.`
               : "Quotes from suppliers will show here."}

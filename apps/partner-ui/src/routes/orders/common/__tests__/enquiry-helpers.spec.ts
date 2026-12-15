@@ -101,3 +101,28 @@ describe("enquirySummaryLine / quoteCreatePathForEnquiry", () => {
     expect(quoteCreatePathForEnquiry("qenq_1")).toBe("/orders/quotes/create?enquiry_id=qenq_1")
   })
 })
+
+// #2858: show GST on the quote.
+import { quoteGstLine } from "../enquiry-helpers"
+
+describe("quoteGstLine", () => {
+  const money = (n: number | null | undefined) => (n == null ? "—" : `₹${n}`)
+  it("adds GST on top when prices exclude it", () => {
+    expect(
+      quoteGstLine({ tax: { status: "calculated", total: 7890, inclusive: false }, gross_total: 165690 }, money)
+    ).toEqual({ label: "GST", value: "+ ₹7890", total: "₹165690" })
+  })
+  it("shows included GST without adding it again", () => {
+    expect(
+      quoteGstLine({ tax: { status: "calculated", total: 3338.1, inclusive: true }, gross_total: 70100 }, money)
+    ).toEqual({ label: "GST (included)", value: "₹3338.1", total: "₹70100" })
+  })
+  it("never invents a total when the quote has no GST figure", () => {
+    expect(quoteGstLine({ tax: null, gross_total: null }, money)).toEqual({
+      label: "GST",
+      value: "Added when you pay",
+      total: null,
+    })
+    expect(quoteGstLine({}, money).total).toBeNull()
+  })
+})

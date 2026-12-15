@@ -12,7 +12,7 @@ import {
   useEnquiryPaymentLink,
   useQuoteEnquiry,
 } from "../../../hooks/api/quote-enquiries"
-import { ENQUIRY_STATUS, QUOTE_STATUS, SUPPLIER_STATUS, money } from "../lib/status"
+import { ENQUIRY_STATUS, QUOTE_STATUS, SUPPLIER_STATUS, money, quoteGstLine } from "../lib/status"
 import { EditEnquiryDrawer, EditSuppliersDrawer } from "./enquiry-drawers"
 
 /**
@@ -206,6 +206,7 @@ const PaymentLinkPanel = ({ enquiryId, quote: q }: { enquiryId: string; quote: E
 const QuoteCard = ({ enquiryId, quote: q }: { enquiryId: string; quote: EnquiryQuoteSummary }) => {
   // The backend keeps an accepted quote "active" and sets accepted_cart_id.
   const qs = QUOTE_STATUS[q.accepted_cart_id ? "accepted" : q.status]
+  const gst = quoteGstLine(q)
   return (
     <div className="flex flex-col gap-y-3 px-6 py-4">
       <div className="flex items-center justify-between gap-x-2">
@@ -248,13 +249,30 @@ const QuoteCard = ({ enquiryId, quote: q }: { enquiryId: string; quote: EnquiryQ
           <Text size="small">{money(q.quoted_freight, q.currency_code)}</Text>
         </div>
         <div className="flex justify-between">
-          <Text size="small" weight="plus">
+          <Text size="small" className="text-ui-fg-subtle">
             Landed total
           </Text>
+          <Text size="small">{money(q.quoted_landed_total, q.currency_code)}</Text>
+        </div>
+        <div className="flex justify-between">
+          <Text size="small" className="text-ui-fg-subtle">
+            {gst.label}
+          </Text>
+          <Text size="small">{gst.value}</Text>
+        </div>
+        <div className="flex justify-between">
           <Text size="small" weight="plus">
-            {money(q.quoted_landed_total, q.currency_code)}
+            Total to pay
+          </Text>
+          <Text size="small" weight="plus">
+            {gst.total}
           </Text>
         </div>
+        {gst.note ? (
+          <Text size="xsmall" className="text-ui-fg-muted">
+            {gst.note}
+          </Text>
+        ) : null}
         <Text size="xsmall" className="text-ui-fg-muted">
           {q.accepted_cart_id
             ? "Accepted by the producer"

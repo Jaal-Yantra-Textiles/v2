@@ -57,11 +57,54 @@ export type QuoteSummary = {
   quoted_subtotal: number | null
   quoted_freight: number | null
   quoted_landed_total: number | null
+  /**
+   * GST frozen on the quote when it was made (#2858: show GST on the quote).
+   * null = the quote never worked tax out (older quotes): say "at payment".
+   */
+  tax: QuoteSummaryTax | null
+  /**
+   * What the producer will actually pay: landed + GST, or landed alone when
+   * the prices already include GST. null when the tax was never worked out.
+   */
+  gross_total: number | null
   expires_at: string | null
   accepted_cart_id: string | null
   /** How an ACCEPTED quote gets paid; null until it is accepted. */
   payment: QuotePayment | null
   lines: QuoteSummaryLine[]
+}
+
+export type QuoteSummaryTax = {
+  /** calculated | zero_rated_export | not_applicable | unknown */
+  status: string
+  total: number | null
+  /** true = the prices ALREADY include this tax; it is not added again. */
+  inclusive: boolean
+}
+
+/**
+ * PURE: the tax + gross total of a quote, from its frozen columns.
+ *
+ * 🔴 Inclusive prices already contain the tax: adding it again overcharges by
+ * the tax (same rule as `build-quote-view`'s gross_total). An export is zero
+ * by law. An unknown status gives NO gross: we never guess a rate.
+ */
+export function quoteTaxAndGross(quote: {
+  quoted_landed_total?: unknown
+  quoted_tax_total?: unknown
+  quoted_tax_inclusive?: unknown
+  quoted_tax_status?: unknown
+}): { tax: QuoteSummaryTax | null; gross_total: number | null } {
+  const status = typeof quote.quoted_tax_status === "string" ? quote.quoted_tax_status : null
+  if (!status) return { tax: null, gross_total: null }
+  const landed = num(quote.quoted_landed_total)
+  const inclusive = quote.quoted_tax_inclusive === true
+  const total = status === "zero_rated_export" ? 0 : num(quote.quoted_tax_total)
+  const tax: QuoteSummaryTax = { status, total, inclusive }
+  if (landed === null) return { tax, gross_total: null }
+  if (status === "zero_rated_export" || status === "not_applicable") return { tax, gross_total: landed }
+  if (status !== "calculated" || total === null) return { tax, gross_total: null }
+  return { tax, gross_total: inclusive ? landed : Math.round((landed + total) * 100) / 100 }
 }
 
 /**
@@ -266,6 +309,7 @@ export function shapeQuoteSummary(
     quoted_subtotal: num(quote.quoted_subtotal),
     quoted_freight: num(quote.quoted_freight),
     quoted_landed_total: num(quote.quoted_landed_total),
+    ...quoteTaxAndGross(quote),
     expires_at: iso(quote.expires_at),
     accepted_cart_id: quote.accepted_cart_id ?? null,
     payment: opts.payment ?? null,

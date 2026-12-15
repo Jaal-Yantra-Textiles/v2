@@ -68,6 +68,10 @@ export type EnquiryQuote = {
   quoted_subtotal: number | null
   quoted_freight: number | null
   quoted_landed_total: number | null
+  /** GST frozen on the quote (#2858). Absent/null = never worked out: "at payment". */
+  tax?: { status: string; total: number | null; inclusive: boolean } | null
+  /** What the producer pays: landed + GST, or landed when prices already include it. */
+  gross_total?: number | null
   expires_at: string | null
   accepted_cart_id: string | null
   /**
