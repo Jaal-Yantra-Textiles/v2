@@ -64,7 +64,10 @@ env:
 
 jobs:
   release:
-    runs-on: macos-26
+    # Apple: from April 2027 uploads must be built with the iOS 27 SDK
+    # (Xcode 27+). The macos-26 image stops at Xcode 26.6 / iOS 26.5 SDK;
+    # GitHub's xcode-27 image defaults to Xcode 27.1 / iOS 27.1 SDK.
+    runs-on: xcode-27
     timeout-minutes: 45
     defaults:
       run:
@@ -109,7 +112,14 @@ jobs:
         working-directory: .
         run: |
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iOS SDK $sdk"
+          # App Store Connect refuses builds from an older SDK after April
+          # 2027; fail here rather than after a 10-minute archive.
+          if [ "${sdk%%.*}" -lt 27 ]; then
+            echo "::error title=iOS SDK too old::Built with iOS $sdk SDK; App Store Connect needs iOS 27 SDK or later (Xcode 27+)."
+            exit 1
+          fi
 
       - name: Write App Store Connect API key
         if: steps.secrets.outputs.ready == 'true'
