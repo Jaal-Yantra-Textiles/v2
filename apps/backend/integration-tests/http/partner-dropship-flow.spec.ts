@@ -363,26 +363,10 @@ setupSharedTestSuite(() => {
       //    pays the seller the price before tax less the maker's pay, less the
       //    store fee JYT accrued on the order (founder 2026-12-07).
       const billing: any = container().resolve("partner_billing")
-      let fees: any[] = await billing.listPartnerFees({ order_id: orderId })
-      const accruedByOrderPlaced = fees.length > 0
-      if (!fees.length) {
-        await billing.createPartnerFees({
-          partner_id: seller.partnerId,
-          order_id: orderId,
-          order_total: 1000,
-          currency_code: "inr",
-          fee_basis: "percentage",
-          fee_type: "retail_split",
-          fee_rate: 1700,
-          fee_amount: 170,
-          payment_gateway_bps: 200,
-          payment_gateway_amount: 20,
-          commission_bps: 1500,
-          commission_amount: 150,
-          status: "accrued",
-        })
-        fees = await billing.listPartnerFees({ order_id: orderId })
-      }
+      // The order.placed subscriber MUST have written the fee row. A hand-made
+      // fallback here used to let the #2830 check below silently skip.
+      const fees: any[] = await billing.listPartnerFees({ order_id: orderId })
+      expect(fees.length).toBe(1)
       // Accrual charges 2% + 15% of the WHOLE order. On this drop-ship line the
       // 15% is charged on the seller's cut only (founder 2026-12-07); since #2830
       // the ledger row itself is corrected to that figure (order.placed / accept /
@@ -395,11 +379,9 @@ setupSharedTestSuite(() => {
       expect(fee).toBeGreaterThan(0)
       const accruedFee = Number(feeRow.metadata?.accrued_fee_amount ?? feeRow.fee_amount)
       expect(fee).toBeLessThan(accruedFee)
-      if (accruedByOrderPlaced) {
-        // The ledger already says the corrected fee: what the payout deducts.
-        expect(Number(feeRow.fee_amount)).toBeCloseTo(fee, 2)
-        expect(feeRow.metadata?.commission_on_seller_cut).toBe(true)
-      }
+      // The ledger already says the corrected fee: what the payout deducts.
+      expect(Number(feeRow.fee_amount)).toBeCloseTo(fee, 2)
+      expect(feeRow.metadata?.commission_on_seller_cut).toBe(true)
       const sellerShare = Math.round((Math.round(goods * 100) / 100 - owed - fee) * 100) / 100
       expect(sellerShare).toBeGreaterThan(100)
       const settle = (extra = "") =>
