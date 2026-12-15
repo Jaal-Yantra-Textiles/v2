@@ -8,6 +8,7 @@ no backend, no network. Two personas, three display sizes:
 | `appstore-6.9` | iPhone 6.9" | 1320 × 2868 | iPhone 16 Pro Max |
 | `appstore-6.3` | iPhone 6.3" | 1206 × 2622 | iPhone 16 Pro |
 | `appstore-6.1` | iPhone 6.1" | 1179 × 2556 | iPhone 16 |
+| `appstore-ipad-13` | iPad 13" | 2064 × 2752 | iPad Pro 13-inch (M5) |
 
 Each folder holds the same two sets:
 
@@ -42,6 +43,13 @@ selects the output root (defaults to `appstore-6.9`). The status bar is
 overridden to 9:41 / full battery so the shots are consistent. If a flow
 step fails, whatever was captured up to that point is still kept and the run
 reports the count.
+
+On iPad, run the `-ipad` flows (the keyboard lifts the login form, so the tap points differ):
+
+```bash
+DEVICE=<ipad-udid> ./build-demo.sh
+DEVICE=<ipad-udid> OUT="$PWD/appstore-ipad-13" FLOWS=-ipad ./capture.sh all
+```
 
 Check the output matches the expected pixels:
 

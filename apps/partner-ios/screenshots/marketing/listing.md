@@ -46,6 +46,7 @@ A new home screen for your shop, a bottom bar with a + button, and Add a product
 | `search-result-3840x2560.png` | Search results image (3:2) | 3840 × 2560, text inside the 2168 × 1030 safe area |
 | `product-header-3840x1646.png` | Product page header image (21:9) | 3840 × 1646, text inside the 1646 × 661 safe area |
 | `header-1920x1080.png` | In-App Event card (16:9), website, social | 1920 × 1080 |
-| `appstore-6.9/`, `appstore-6.3/`, `appstore-6.1/` | Screenshots, upload 01 to 05 in order | 1320 × 2868, 1206 × 2622, 1179 × 2556 |
+| `appstore-6.9/`, `appstore-6.3/`, `appstore-6.1/` | iPhone screenshots, upload 01 to 05 in order | 1320 × 2868, 1206 × 2622, 1179 × 2556 |
+| `appstore-ipad-13/` | iPad 13" / 12.9" screenshots, upload 01 to 05 in order | 2064 × 2752 |
 
-Sources: `src/wide.html`, `src/header.html`, `src/shot.html` (rendered with headless Chrome). App previews (886 × 1920 video, 15 to 30 s of real app footage) are optional and not made yet.
+Sources: `src/wide.html`, `src/header.html`, `src/shot.html`, `src/shot-ipad.html` (rendered with headless Chrome). Raw (uncaptioned) iPad captures are in `../appstore-ipad-13/`. App previews (886 × 1920 iPhone, 1200 × 1600 iPad video, 15 to 30 s of real app footage) are optional and not made yet.
