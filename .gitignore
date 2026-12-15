@@ -107,6 +107,7 @@ node_modules 2/
 .e2e-seed.json
 .e2e-seed.*.json
 .e2e-courier-seed.json
+.e2e-buying-request-seed.json
 test-results/
 test-results-storefront/
 apps/backend/test-results/
