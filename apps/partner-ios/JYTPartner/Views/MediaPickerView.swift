@@ -42,8 +42,11 @@ struct MediaFilePick {
 /// file data — same as the web's file input accepts.
 enum MediaLoader {
   static func load(_ item: PhotosPickerItem) async -> MediaFilePick? {
-    guard let data = try? await item.loadTransferable(type: Data.self),
-          let identifier = item.itemIdentifier else { return nil }
+    guard let data = try? await item.loadTransferable(type: Data.self) else { return nil }
+    // itemIdentifier is nil unless the picker was given a photo library, and
+    // none of ours is: requiring it dropped EVERY gallery pick without a
+    // word (found on the simulator, #2717). It only names the file.
+    let identifier = item.itemIdentifier ?? UUID().uuidString
     let type = item.supportedContentTypes.first ?? .jpeg
     let ext = type.preferredFilenameExtension ?? "jpg"
     let mimeType = type == .mpeg4Movie

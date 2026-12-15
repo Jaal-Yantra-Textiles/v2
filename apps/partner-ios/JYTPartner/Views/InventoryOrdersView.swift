@@ -15,8 +15,18 @@ struct InventoryOrdersView: View {
 
   private let pageSize = 20
 
+  /// Pushed from Home (#2717) inside Home's own NavigationStack: a second
+  /// stack nested in a push breaks navigation, so it brings none.
+  private let embedded: Bool
+
+  init(embedded: Bool = false) { self.embedded = embedded }
+
   var body: some View {
-    NavigationStack {
+    if embedded { content } else { NavigationStack { content } }
+  }
+
+  private var content: some View {
+    Group {
       List {
         if let errorText, orders.isEmpty {
           ErrorView(message: errorText) {

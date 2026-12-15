@@ -1,5 +1,6 @@
 appId: com.jyt.partner
-# App Store capture — individual persona (Tasks / Folders / Payments).
+# App Store capture — individual persona: Home · Tasks · (+) · Folders ·
+# Profile (#2717).
 # Run through capture.sh, which handles the simulator and copies the PNGs
 # into ../appstore-6.9/individual.
 ---
@@ -25,8 +26,16 @@ appId: com.jyt.partner
 - tapOn:
     text: "^Don.t Allow$"
     optional: true
+# The app opens on Home; its two counts make a thin shot, so the set
+# starts on the Tasks tab.
 - extendedWaitUntil:
-    visible: "Tasks"
+    visible: "Studio Arjun"
+    timeout: 15000
+- tapOn:
+    text: "Tasks"
+    index: 1
+- extendedWaitUntil:
+    visible: "Photograph the indigo kurta.*"
     timeout: 15000
 - takeScreenshot: 01-tasks
 

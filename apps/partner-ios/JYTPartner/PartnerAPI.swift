@@ -374,6 +374,37 @@ actor PartnerAPI {
     }
   }
 
+  // MARK: - Store + products (#2717)
+
+  func partnerDetails() async throws -> PartnerDetailsResponse.Partner {
+    let r: PartnerDetailsResponse = try await get(path: "partners/details")
+    return r.partner
+  }
+
+  func partnerStores() async throws -> [PartnerStoresResponse.Store] {
+    let r: PartnerStoresResponse = try await get(path: "partners/stores")
+    return r.stores ?? []
+  }
+
+  func storeProducts(storeID: String) async throws -> StoreProductListResponse {
+    try await get(path: "partners/stores/\(storeID)/products")
+  }
+
+  /// One price and a stock count: the quick route prices it in the store's
+  /// currency, publishes it and seeds the stock at the store's warehouse.
+  func createQuickProduct(storeID: String, body: QuickProductBody) async throws -> StoreProduct {
+    let r: CreateProductResponse = try await post(
+      path: "partners/stores/\(storeID)/products/quick", json: try JSONEncoder().encode(body))
+    return r.product
+  }
+
+  /// Sizes/colours, or made to order: one variant per combination.
+  func createProductWithOptions(storeID: String, body: OptionsProductBody) async throws -> StoreProduct {
+    let r: CreateProductResponse = try await post(
+      path: "partners/stores/\(storeID)/products", json: try JSONEncoder().encode(body))
+    return r.product
+  }
+
   /// Upload ONE file straight to storage through presigned URLs — the
   /// initiate → presigned parts → PUT → complete flow the shared folders use
   /// on Android and the web. Returns the file's public URL. Only small JSON
