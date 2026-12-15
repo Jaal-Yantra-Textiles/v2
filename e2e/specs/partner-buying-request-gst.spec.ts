@@ -46,7 +46,8 @@ test.describe("Buying request: the quote shows GST and the total to pay @partner
   })
 
   test.beforeEach(async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 900 })
+    // The size of the guide's other buying-request screenshots.
+    await page.setViewportSize({ width: 1512, height: 739 })
     await page.goto(`${PARTNER_UI}/login`, { waitUntil: "networkidle" })
     await page.locator('input[name="email"]').fill(seed.producerEmail)
     await page.locator('input[name="password"]').fill(seed.producerPassword)
