@@ -100,3 +100,28 @@ export const enquirySummaryLine = (
   ]
     .filter(Boolean)
     .join(" · ")
+
+/**
+ * #2858 (founder, 2026-12-15): a quote shows its GST and the total the producer
+ * actually pays. Inclusive prices already contain the GST, so it reads "incl."
+ * and is never added again. No figure is invented when the quote never worked
+ * tax out: it says the payment adds it.
+ */
+export const quoteGstLine = (
+  quote: {
+    tax?: { status: string; total: number | null; inclusive: boolean } | null
+    gross_total?: number | null
+  },
+  money: (n: number | null | undefined) => string
+): { label: string; value: string; total: string | null } => {
+  const t = quote.tax
+  const gross = quote.gross_total ?? null
+  if (t?.status === "zero_rated_export") return { label: "GST", value: "None (export)", total: money(gross) }
+  if (t?.status === "not_applicable") return { label: "GST", value: "Not applicable", total: money(gross) }
+  if (t?.status === "calculated" && t.total !== null && gross !== null) {
+    return t.inclusive
+      ? { label: "GST (included)", value: money(t.total), total: money(gross) }
+      : { label: "GST", value: `+ ${money(t.total)}`, total: money(gross) }
+  }
+  return { label: "GST", value: "Added when you pay", total: null }
+}

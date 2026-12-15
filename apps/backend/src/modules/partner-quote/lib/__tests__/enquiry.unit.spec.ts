@@ -50,6 +50,8 @@ const summary = (id: string, partner_id: string): QuoteSummary => ({
   quoted_subtotal: 100,
   quoted_freight: 10,
   quoted_landed_total: 110,
+  tax: null,
+  gross_total: null,
   expires_at: null,
   accepted_cart_id: null,
   payment: null,
@@ -183,6 +185,8 @@ describe("shapeQuoteSummary", () => {
         quoted_subtotal: "1200",
         quoted_freight: null,
         quoted_landed_total: 1350.5,
+        tax: null,
+        gross_total: null,
         expires_at: "2026-12-25T00:00:00.000Z",
         accepted_cart_id: null,
         lines: [
@@ -230,5 +234,43 @@ describe("pickPartnerContact", () => {
     expect(pickPartnerContact({ admins: [{ email: "", role: "owner" }, { email: "a@x.com", role: "admin" }] }).email).toBe("a@x.com")
     expect(pickPartnerContact({ admins: [] })).toEqual({ email: null, name: null })
     expect(pickPartnerContact(null)).toEqual({ email: null, name: null })
+  })
+})
+
+// #2858 founder decision (2026-12-15): show GST on the quote.
+import { quoteTaxAndGross } from "../enquiry"
+
+describe("quoteTaxAndGross", () => {
+  it("adds GST on top when prices exclude it (₹1,57,800 + ₹7,890 = ₹1,65,690)", () => {
+    const r = quoteTaxAndGross({
+      quoted_landed_total: 157800,
+      quoted_tax_total: 7890,
+      quoted_tax_inclusive: false,
+      quoted_tax_status: "calculated",
+    })
+    expect(r.gross_total).toBe(165690)
+    expect(r.tax).toEqual({ status: "calculated", total: 7890, inclusive: false })
+  })
+
+  it("never adds GST twice when prices already include it (prod: ₹70,100 incl ₹3,338.10)", () => {
+    const r = quoteTaxAndGross({
+      quoted_landed_total: 70100,
+      quoted_tax_total: 3338.1,
+      quoted_tax_inclusive: true,
+      quoted_tax_status: "calculated",
+    })
+    expect(r.gross_total).toBe(70100)
+    expect(r.tax?.inclusive).toBe(true)
+  })
+
+  it("an export is zero GST, total = landed", () => {
+    const r = quoteTaxAndGross({ quoted_landed_total: 314.77, quoted_tax_total: null, quoted_tax_status: "zero_rated_export" })
+    expect(r.gross_total).toBe(314.77)
+    expect(r.tax?.total).toBe(0)
+  })
+
+  it("unknown or never-worked-out tax gives NO total: we never guess a rate", () => {
+    expect(quoteTaxAndGross({ quoted_landed_total: 1000, quoted_tax_status: "unknown" }).gross_total).toBeNull()
+    expect(quoteTaxAndGross({ quoted_landed_total: 1000 })).toEqual({ tax: null, gross_total: null })
   })
 })

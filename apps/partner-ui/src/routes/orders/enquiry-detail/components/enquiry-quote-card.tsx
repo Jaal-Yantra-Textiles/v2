@@ -11,6 +11,7 @@ import { QuoteStatusBadge } from "../../common/enquiry-badges"
 import {
   canAcceptQuote,
   quoteEffectiveStatus,
+  quoteGstLine,
 } from "../../common/enquiry-helpers"
 import { formatMoney } from "../../common/purchase-format"
 
@@ -49,6 +50,10 @@ export const EnquiryQuoteCard = ({
   const acceptable = canAcceptQuote(quote)
   const money = (n: number | null | undefined) =>
     n === null || n === undefined ? "—" : formatMoney(n, quote.currency_code)
+  const gst = quoteGstLine(quote, money)
+  // What the producer agrees to pay. Without a GST figure, say GST comes on top.
+  const payTotal =
+    gst.total ?? `${money(quote.quoted_landed_total)} + GST`
 
   const handleAccept = async () => {
     const confirmed = await prompt({
@@ -58,7 +63,7 @@ export const EnquiryQuoteCard = ({
         "You are accepting {{supplier}}'s quote for {{total}}, delivered. Next you pay: either the payment page opens, or JYT emails you a payment link.",
         {
           supplier: quote.supplier_name ?? "this supplier",
-          total: money(quote.quoted_landed_total),
+          total: payTotal,
         }
       ),
       confirmText: t("enquiries.accept.confirm", "Accept & pay"),
@@ -147,11 +152,23 @@ export const EnquiryQuoteCard = ({
           <Text size="small">{money(quote.quoted_freight)}</Text>
         </div>
         <div className="flex justify-between gap-x-4">
-          <Text size="small" weight="plus">
+          <Text size="small" className="text-ui-fg-subtle">
             Landed total
           </Text>
+          <Text size="small">{money(quote.quoted_landed_total)}</Text>
+        </div>
+        <div className="flex justify-between gap-x-4">
+          <Text size="small" className="text-ui-fg-subtle">
+            {gst.label}
+          </Text>
+          <Text size="small">{gst.value}</Text>
+        </div>
+        <div className="flex justify-between gap-x-4">
           <Text size="small" weight="plus">
-            {money(quote.quoted_landed_total)}
+            Total to pay
+          </Text>
+          <Text size="small" weight="plus">
+            {payTotal}
           </Text>
         </div>
       </div>

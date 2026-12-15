@@ -10,6 +10,8 @@ const quote = (over: Partial<QuoteSummary> = {}): QuoteSummary => ({
   quoted_subtotal: 157500,
   quoted_freight: 300,
   quoted_landed_total: 157800,
+  tax: null,
+  gross_total: null,
   expires_at: null,
   accepted_cart_id: "cart_1",
   payment: { via: "jyt_link", order_id: null, link_sent_at: null },

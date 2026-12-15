@@ -170,9 +170,14 @@ const BuyerRow = ({ enquiry: e }: { enquiry: PartnerEnquiry }) => {
                 Accepted
               </Text>
               <Text size="small" weight="plus">
-                {accepted.quoted_landed_total === null
+                {/* What the producer pays (#2858): incl. GST when the quote has a figure. */}
+                {(accepted.gross_total ?? accepted.quoted_landed_total) === null
                   ? "—"
-                  : formatMoney(accepted.quoted_landed_total, accepted.currency_code)}
+                  : formatMoney(
+                      (accepted.gross_total ?? accepted.quoted_landed_total) as number,
+                      accepted.currency_code
+                    )}
+                {accepted.gross_total == null && accepted.quoted_landed_total !== null ? " + GST" : ""}
               </Text>
             </>
           ) : best.kind === "best" ? (
