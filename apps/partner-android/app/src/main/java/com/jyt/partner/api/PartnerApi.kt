@@ -5,6 +5,11 @@ import android.util.Log
 import com.jyt.partner.BuildConfig
 import com.jyt.partner.TokenStore
 import com.jyt.partner.models.AddDesignMaterialResponse
+import com.jyt.partner.models.CreateProductResponse
+import com.jyt.partner.models.OptionsProductBody
+import com.jyt.partner.models.QuickProductBody
+import com.jyt.partner.models.StoreProduct
+import com.jyt.partner.models.StoreProductListResponse
 import com.jyt.partner.models.AddMaterialBody
 import com.jyt.partner.models.AddRunMaterialResponse
 import com.jyt.partner.models.AttachMediaBody
@@ -364,6 +369,26 @@ class PartnerApi private constructor(
     suspend fun createStore(body: CreateStoreBody) {
         post("partners/stores", json.encodeToString(CreateStoreBody.serializer(), body))
     }
+
+    // ── #2717 Products in the seller's own store ─────────────────────────
+
+    suspend fun storeProducts(storeId: String): StoreProductListResponse =
+        get("partners/stores/$storeId/products")
+
+    /** No sizes/colours: the quick route prices it in the store's currency,
+     *  publishes it and seeds the stock at the store's warehouse. */
+    suspend fun createQuickProduct(storeId: String, body: QuickProductBody): StoreProduct =
+        postDecoding<CreateProductResponse>(
+            "partners/stores/$storeId/products/quick",
+            json.encodeToString(QuickProductBody.serializer(), body),
+        ).product
+
+    /** With sizes/colours: one variant per combination. */
+    suspend fun createProductWithOptions(storeId: String, body: OptionsProductBody): StoreProduct =
+        postDecoding<CreateProductResponse>(
+            "partners/stores/$storeId/products",
+            json.encodeToString(OptionsProductBody.serializer(), body),
+        ).product
 
     /** POST with an explicit token (or none) instead of the stored session —
      *  sign-up's interim token must never become the session, and a 401

@@ -1,6 +1,23 @@
 package com.jyt.partner.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.jyt.partner.api.PartnerApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -78,6 +95,13 @@ object Routes {
     const val TASK = "task/{taskId}"
     const val FOLDER = "folder/{folderId}"
     const val PLAN = "plan"
+    // #2717 — reached from Home and the (+) action sheet.
+    const val DESIGNS = "designs"
+    const val INVENTORY_ORDERS = "inventory-orders"
+    const val PRODUCTS = "products"
+    const val ADD_PRODUCT = "products/add"
+    const val CREATE_STORE = "store/create"
+    const val ASSISTANT = "assistant"
 
     fun order(id: String) = "order/$id"
     fun run(id: String) = "run/$id"
@@ -177,6 +201,42 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                             orderId = orderId,
                             onBack = { navController.popBackStack() },
                         )
+                    }
+                    composable(Routes.DESIGNS) {
+                        ListWithBack("Designs", onBack = { navController.popBackStack() }) {
+                            DesignsScreen(onOpenDesign = { id -> navController.navigate(Routes.design(id)) })
+                        }
+                    }
+                    composable(Routes.INVENTORY_ORDERS) {
+                        ListWithBack("Inventory orders", onBack = { navController.popBackStack() }) {
+                            InventoryOrdersScreen(onOpenOrder = { id -> navController.navigate(Routes.inventoryOrder(id)) })
+                        }
+                    }
+                    composable(Routes.PRODUCTS) {
+                        ProductsScreen(
+                            onBack = { navController.popBackStack() },
+                            onAddProduct = { navController.navigate(Routes.ADD_PRODUCT) },
+                            onCreateStore = { navController.navigate(Routes.CREATE_STORE) },
+                        )
+                    }
+                    composable(Routes.ADD_PRODUCT) {
+                        AddProductScreen(
+                            onBack = { navController.popBackStack() },
+                            // Land on the list, the new product at the top of it.
+                            onCreated = {
+                                navController.navigate(Routes.PRODUCTS) {
+                                    popUpTo(Routes.MAIN)
+                                }
+                            },
+                        )
+                    }
+                    composable(Routes.CREATE_STORE) {
+                        CreateStoreStep(initialName = "", onDone = { navController.popBackStack() })
+                    }
+                    composable(Routes.ASSISTANT) {
+                        ListWithBack("Assistant", onBack = { navController.popBackStack() }) {
+                            AssistantScreen()
+                        }
                     }
                     composable(Routes.PLAN) {
                         PlanBillingScreen(onBack = { navController.popBackStack() })
@@ -304,47 +364,109 @@ private val LunaSilver = androidx.compose.ui.graphics.Color(0xFFFFFFFF)
 private val LunaMuted = androidx.compose.ui.graphics.Color(0xFF9E9E9E)
 
 private enum class Tab(val label: String, val filled: androidx.compose.ui.graphics.vector.ImageVector, val outlined: androidx.compose.ui.graphics.vector.ImageVector) {
+    HOME("Home", Icons.Filled.Home, Icons.Outlined.Home),
     ORDERS("Orders", Icons.Filled.Checkroom, Icons.Outlined.Checkroom),
-    DESIGNS("Designs", Icons.Filled.Palette, Icons.Outlined.Palette),
-    INVENTORY("Inventory", Icons.Filled.Inventory2, Icons.Outlined.Inventory2),
     TASKS("Tasks", Icons.Filled.Timeline, Icons.Outlined.Timeline),
     FOLDERS("Folders", Icons.Filled.FolderOpen, Icons.Outlined.FolderOpen),
     ASSISTANT("Assistant", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
     SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
 }
 
+/** A list screen pushed from Home, with a back arrow (it used to be a tab). */
+@Composable
+private fun ListWithBack(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+        JytTopBar(
+            title = { Text(title) },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+            },
+        )
+        content()
+    }
+}
+
+/** One thing the (+) sheet offers. */
+private data class QuickAction(
+    val title: String,
+    val subtitle: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val onClick: () -> Unit,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation.NavHostController) {
+    val context = LocalContext.current
     val state by auth.state.collectAsState()
     val me = (state as? AuthViewModel.State.SignedIn)?.me
+    val individual = me?.workspaceType == "individual"
 
-    // The persona picks the surface, the same field the partner-ui's
-    // buildCoreRoutes routes on: an "individual" (model, freelancer…) gets
-    // their assigned tasks and media folders instead of the commerce tabs.
-    val tabs = if (me?.workspaceType == "individual") {
-        listOf(Tab.TASKS, Tab.FOLDERS, Tab.ASSISTANT, Tab.SETTINGS)
+    // #2717 — partner web's home in a phone's shape: Home first, the rest of
+    // the old tabs reached from it, and a (+) in the middle of the bar for the
+    // things a partner starts. An "individual" (model, freelancer…) keeps
+    // their tasks and folders; the persona field is the one partner-ui's
+    // buildCoreRoutes routes on.
+    val leftTabs = if (individual) listOf(Tab.HOME, Tab.TASKS) else listOf(Tab.HOME, Tab.ORDERS)
+    val rightTabs = if (individual) listOf(Tab.FOLDERS, Tab.SETTINGS) else listOf(Tab.ASSISTANT, Tab.SETTINGS)
+    val tabs = leftTabs + rightTabs
+
+    var selectedTab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    if (selectedTab !in tabs) selectedTab = Tab.HOME
+    var showActions by remember { mutableStateOf(false) }
+
+    // Whether "Add a product" or "Set up your store" leads the (+) sheet.
+    // Reloaded each time the sheet opens, so a store made a minute ago counts.
+    var hasStore by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(showActions) {
+        if (showActions && !individual) {
+            hasStore = runCatching { PartnerApi.get(context).partnerStores().isNotEmpty() }.getOrNull()
+        }
+    }
+
+    val actions: List<QuickAction> = if (individual) {
+        listOf(
+            QuickAction("Ask the assistant", "Questions about your tasks and folders", Icons.Filled.AutoAwesome) {
+                navController.navigate(Routes.ASSISTANT)
+            },
+            QuickAction("Open your folders", "Upload photos and files", Icons.Filled.FolderOpen) {
+                selectedTab = Tab.FOLDERS
+            },
+        )
     } else {
-        listOf(Tab.ORDERS, Tab.DESIGNS, Tab.INVENTORY, Tab.ASSISTANT, Tab.SETTINGS)
+        listOfNotNull(
+            if (hasStore == false) {
+                QuickAction("Set up your store", "Needed before you can add products", Icons.Filled.Storefront) {
+                    navController.navigate(Routes.CREATE_STORE)
+                }
+            } else {
+                QuickAction("Add a product", "Name, price and photos. Goes live in your store", Icons.Filled.AddBox) {
+                    navController.navigate(Routes.ADD_PRODUCT)
+                }
+            },
+            QuickAction("Your products", "See everything in your store", Icons.Filled.Inventory2) {
+                navController.navigate(Routes.PRODUCTS)
+            },
+            QuickAction("Ask the assistant", "Orders, designs, payments", Icons.Filled.AutoAwesome) {
+                selectedTab = Tab.ASSISTANT
+            },
+        )
     }
-
-    var selectedTab by rememberSaveable {
-        mutableStateOf(if (me?.workspaceType == "individual") Tab.TASKS else Tab.ORDERS)
-    }
-    // A persona switch (sign out → sign in as someone else) recreates this
-    // scaffold, but stay defensive: the selection must be one of the tabs.
-    if (selectedTab !in tabs) selectedTab = tabs.first()
 
     Scaffold(
         bottomBar = {
             // Partner web's sidebar in a phone's shape: white bar, a top
             // hairline, the selected tab in fg-base on a neutral tag fill.
-            androidx.compose.foundation.layout.Column {
+            Column {
                 JytDivider()
                 NavigationBar(
                     containerColor = JytTheme.colors.bgBase,
                     tonalElevation = 0.dp,
                 ) {
-                    tabs.forEach { tab ->
+                    @Composable
+                    fun TabItem(tab: Tab) {
                         NavigationBarItem(
                             selected = tab == selectedTab,
                             onClick = { selectedTab = tab },
@@ -364,24 +486,44 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                             ),
                         )
                     }
+                    leftTabs.forEach { TabItem(it) }
+                    // The (+): a filled round button, not a tab — it opens a sheet.
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Surface(
+                            onClick = { showActions = true },
+                            shape = CircleShape,
+                            color = JytTheme.colors.fgBase,
+                            modifier = Modifier.size(48.dp).semantics { contentDescription = "New: add something" },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Add, contentDescription = null, tint = JytTheme.colors.bgBase)
+                            }
+                        }
+                    }
+                    rightTabs.forEach { TabItem(it) }
                 }
             }
         },
     ) { padding ->
         // consumeWindowInsets: the bottom bar's height is already padded here,
         // so a screen's imePadding (the assistant composer) only adds the rest.
-        androidx.compose.foundation.layout.Column(
+        Column(
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
-            // Partner web titles every page; these tabs had no heading of
-            // their own (Tasks, Folders and Settings draw theirs).
+            if (selectedTab == Tab.ORDERS) JytPageHeading("Design orders")
             when (selectedTab) {
-                Tab.ORDERS -> JytPageHeading("Design orders")
-                Tab.DESIGNS -> JytPageHeading("Designs")
-                Tab.INVENTORY -> JytPageHeading("Inventory orders")
-                else -> Unit
-            }
-            when (selectedTab) {
+                Tab.HOME -> HomeScreen(
+                    workspaceType = me?.workspaceType,
+                    refreshKey = 0,
+                    onOpenDesignOrders = { selectedTab = Tab.ORDERS },
+                    onOpenDesigns = { navController.navigate(Routes.DESIGNS) },
+                    onOpenInventory = { navController.navigate(Routes.INVENTORY_ORDERS) },
+                    onOpenProducts = { navController.navigate(Routes.PRODUCTS) },
+                    onOpenTasks = { selectedTab = Tab.TASKS },
+                    onOpenFolders = { selectedTab = Tab.FOLDERS },
+                    onCreateStore = { navController.navigate(Routes.CREATE_STORE) },
+                    onAddProduct = { navController.navigate(Routes.ADD_PRODUCT) },
+                )
                 Tab.TASKS -> TasksScreen(
                     onOpenTask = { id -> navController.navigate(Routes.task(id)) },
                 )
@@ -391,12 +533,6 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                 Tab.ORDERS -> OrdersScreen(
                     onOpenOrder = { id -> navController.navigate(Routes.order(id)) },
                 )
-                Tab.DESIGNS -> DesignsScreen(
-                    onOpenDesign = { id -> navController.navigate(Routes.design(id)) },
-                )
-                Tab.INVENTORY -> InventoryOrdersScreen(
-                    onOpenOrder = { id -> navController.navigate(Routes.inventoryOrder(id)) },
-                )
                 Tab.ASSISTANT -> AssistantScreen()
                 Tab.SETTINGS -> SettingsScreen(
                     auth = auth,
@@ -404,6 +540,33 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                     onOpenPayments = { navController.navigate(Routes.payments()) },
                     onOpenPlan = { navController.navigate(Routes.PLAN) },
                 )
+            }
+        }
+    }
+
+    if (showActions) {
+        ModalBottomSheet(
+            onDismissRequest = { showActions = false },
+            containerColor = JytTheme.colors.bgBase,
+        ) {
+            Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
+                Text(
+                    "What do you want to do?",
+                    style = JytText.h2,
+                    color = JytTheme.colors.fgBase,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                actions.forEach { action ->
+                    JytListRow(
+                        title = action.title,
+                        subtitle = action.subtitle,
+                        leading = { Icon(action.icon, contentDescription = null, tint = JytTheme.colors.fgSubtle) },
+                        onClick = {
+                            showActions = false
+                            action.onClick()
+                        },
+                    )
+                }
             }
         }
     }

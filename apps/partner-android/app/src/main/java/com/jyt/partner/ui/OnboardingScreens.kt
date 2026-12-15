@@ -480,7 +480,7 @@ private fun EssentialsStep(initialBusiness: String, onSaved: (WorkspaceChoice, S
 }
 
 @Composable
-private fun CreateStoreStep(initialName: String, onDone: () -> Unit) {
+internal fun CreateStoreStep(initialName: String, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var name by rememberSaveable { mutableStateOf(initialName) }

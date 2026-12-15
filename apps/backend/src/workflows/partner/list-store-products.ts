@@ -69,6 +69,9 @@ const listStoreProductsStep = createStep(
         // tell "no weight recorded" from "weight not fetched", and would report
         // a fully-weighted catalogue as unquotable.
         "products_link.product.variants.weight",
+        // #2717 — the partner apps show each product's price in the list.
+        "products_link.product.variants.prices.amount",
+        "products_link.product.variants.prices.currency_code",
         "products_link.product.images.*",
         "products_link.product_id",
       ],
