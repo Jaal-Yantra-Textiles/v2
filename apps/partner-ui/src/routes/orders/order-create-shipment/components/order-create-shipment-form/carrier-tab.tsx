@@ -21,6 +21,7 @@ import {
 } from "../../../../../hooks/api/shiprocket"
 import {
   CreateShipmentSchema,
+  DTDC_SERVICES,
   SHIPMENT_CARRIERS,
   carriersForDestination,
   isInternationalDestination,
@@ -97,6 +98,8 @@ export const CarrierTab = ({
   // quoting against the parcel weight entered above. A chosen courier threads
   // into generate as `preferred_courier_id`; none → the carrier auto-selects.
   const isShiprocket = carrier === "shiprocket"
+  const isDtdc = carrier === "dtdc"
+  const [dtdcService, setDtdcService] = useState<string>(DTDC_SERVICES[0].value)
   const [ratesRequested, setRatesRequested] = useState(false)
   const [rateWeight, setRateWeight] = useState<number | undefined>(undefined)
   const [rateDims, setRateDims] = useState<{
@@ -165,7 +168,11 @@ export const CarrierTab = ({
         weight_grams,
         dimensions_cm,
         // Only meaningful for Shiprocket; ignored by carriers that auto-assign.
-        preferred_courier_id: isShiprocket ? selectedCourierId : undefined,
+        preferred_courier_id: isShiprocket
+          ? selectedCourierId
+          : isDtdc
+            ? dtdcService
+            : undefined,
       })
       const label = res?.shiprocket_label
       const awb = label?.awb || label?.tracking_number
@@ -301,6 +308,32 @@ export const CarrierTab = ({
                   {...form.register("height_cm")}
                 />
               </div>
+            </div>
+          ) : null}
+
+          {/* DTDC: speed choice, and the pickup rule. DTDC files the
+              collection the moment the label is booked (no "schedule pickup"
+              later), so book only once the parcel is packed. */}
+          {!existingAwb && isDtdc ? (
+            <div className="flex flex-col gap-y-2 border-t pt-4">
+              <Label size="xsmall">DTDC service</Label>
+              <Select value={dtdcService} onValueChange={setDtdcService}>
+                <Select.Trigger className="w-full max-w-xs">
+                  <Select.Value />
+                </Select.Trigger>
+                <Select.Content>
+                  {DTDC_SERVICES.map((s) => (
+                    <Select.Item key={s.value} value={s.value}>
+                      {s.label}
+                    </Select.Item>
+                  ))}
+                </Select.Content>
+              </Select>
+              <Text size="small" className="text-ui-fg-subtle">
+                {DTDC_SERVICES.find((s) => s.value === dtdcService)?.hint}{" "}
+                DTDC comes to collect as soon as you book, and tries up to 3
+                times. Book only when the parcel is packed.
+              </Text>
             </div>
           ) : null}
 

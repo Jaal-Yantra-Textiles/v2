@@ -24,6 +24,17 @@ export const SHIPMENT_CARRIERS = [
   { value: "dtdc", label: "DTDC", domesticOnly: true },
 ] as const
 
+/**
+ * DTDC speeds a partner can pick. DTDC has no rate API on our account, so this
+ * is a plain choice, sent as `preferred_courier_id`. Leaving it on Standard is
+ * the backend's own default (its cheapest B2C service). Air was asked for on
+ * GOF's swatch envelope #189 (2026-12-15).
+ */
+export const DTDC_SERVICES = [
+  { value: "B2C SMART EXPRESS", label: "Standard", hint: "Cheapest DTDC service." },
+  { value: "B2C PRIORITY", label: "Air (faster)", hint: "DTDC Priority, flown between cities. Costs more." },
+] as const
+
 /** True when a destination country is outside India (mirrors the backend). */
 export const isInternationalDestination = (country?: string | null): boolean => {
   const raw = (country || "").trim()
