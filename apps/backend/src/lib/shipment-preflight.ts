@@ -87,18 +87,20 @@ export function shipmentPreflightProblems(input: PreflightInput): string[] {
   return problems
 }
 
-/** Smallest values a real parcel can have: 1 g, and 1 cm a side. */
+/** Lightest a real parcel can be. */
 export const MIN_PARCEL_WEIGHT_GRAMS = 1
-export const MIN_PARCEL_SIDE_CM = 1
 
 const SIDE_LABEL = { length_cm: "length", width_cm: "width", height_cm: "height" } as const
 
 /**
- * What is impossible about the box the partner entered. Weight is in GRAMS and
- * sides in CENTIMETRES; a value under 1 is almost always the wrong unit (0.035
- * meant 0.035 kg = 35 g, 0.5 meant 0.5 m = 50 cm), so the message says what
- * to type instead. Blank/0/non-numbers are "not given" and pass: the products'
- * own weight is used then.
+ * What is impossible about the box the partner entered. Weight is in GRAMS
+ * and sides in CENTIMETRES.
+ *   - A weight under 1 g is the wrong unit: 0.035 meant 0.035 kg = 35 g.
+ *   - ONE thin side is real: a swatch envelope is 31 x 15 x 0.5 cm
+ *     (2026-12-15). Sides are the wrong unit only when EVERY side given is
+ *     under 1 cm: that is metres (0.31 x 0.15 x 0.005).
+ * Blank/0/non-numbers are "not given" and pass: the products' own weight is
+ * used then. Mirrors apps/partner-ui/src/lib/parcel-units.ts.
  */
 export function parcelProblems(parcel: unknown): string[] {
   if (!parcel || typeof parcel !== "object") return []
@@ -108,9 +110,11 @@ export function parcelProblems(parcel: unknown): string[] {
   if (Number.isFinite(w) && w > 0 && w < MIN_PARCEL_WEIGHT_GRAMS) {
     out.push(`the parcel weight "${w} g" is too small: weight is in grams (for ${w} kg enter ${trimNumber(w * 1000)})`)
   }
-  for (const k of ["length_cm", "width_cm", "height_cm"] as const) {
-    const n = Number(raw[k])
-    if (Number.isFinite(n) && n > 0 && n < MIN_PARCEL_SIDE_CM) {
+  const sides = (["length_cm", "width_cm", "height_cm"] as const)
+    .map((k) => [k, Number(raw[k])] as const)
+    .filter(([, n]) => Number.isFinite(n) && n > 0)
+  if (sides.length && sides.every(([, n]) => n < 1)) {
+    for (const [k, n] of sides) {
       out.push(`the box ${SIDE_LABEL[k]} "${n} cm" is too small: sides are in centimetres (for ${n} m enter ${trimNumber(n * 100)})`)
     }
   }

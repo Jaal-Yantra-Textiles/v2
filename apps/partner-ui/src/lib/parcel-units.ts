@@ -1,14 +1,19 @@
 /**
  * The parcel box in the Create fulfillment form is in GRAMS and CENTIMETRES.
- * A value under 1 is almost always the wrong unit: a partner typed 0.035 for
- * a 35 g parcel (kilograms) and 0.5 for 50 cm sides (metres), 2026-12-15.
- * The courier would have been booked on nonsense, so the form says so in red
- * and offers the converted number. The backend refuses the same values
- * (`parcelProblems` in apps/backend/src/lib/shipment-preflight.ts).
+ *
+ * A partner typed weight 0.035 (meant 35 g, typed in kg) on a swatch envelope
+ * of 31 x 15 x 0.5 cm (2026-12-15). So:
+ *   - a weight under 1 g is always the wrong unit: no parcel weighs that;
+ *   - ONE thin side is real (an envelope is 0.5 cm deep). Sides are the wrong
+ *     unit only when EVERY side given is under 1 cm: that is metres
+ *     (0.31 x 0.15 x 0.005), not a box.
+ * The form shows the problem in red with the converted number as a one-tap
+ * fix. The backend refuses the same values (`parcelProblems` in
+ * apps/backend/src/lib/shipment-preflight.ts).
  */
 export type ParcelField = "weight_grams" | "length_cm" | "width_cm" | "height_cm"
 
-export const PARCEL_FIELDS: ParcelField[] = ["weight_grams", "length_cm", "width_cm", "height_cm"]
+const SIDES: ParcelField[] = ["length_cm", "width_cm", "height_cm"]
 
 export type ParcelUnitIssue = {
   message: string
@@ -18,23 +23,40 @@ export type ParcelUnitIssue = {
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10
+const given = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : Number(v)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
 
-/** What is wrong with one parcel value, or null when it is fine or blank. */
-export function parcelUnitIssue(field: ParcelField, value: unknown): ParcelUnitIssue | null {
-  const n = typeof value === "number" ? value : Number(value)
-  if (!Number.isFinite(n) || n <= 0 || n >= 1) return null
-  if (field === "weight_grams") {
-    const g = round1(n * 1000)
-    return {
-      message: `Weight is in grams. ${n} g is too light for a parcel: for ${n} kg enter ${g}.`,
+const SIDE_NAME: Record<string, string> = { length_cm: "Length", width_cm: "Width", height_cm: "Height" }
+
+/** Every value in the parcel that is in the wrong unit, keyed by field. */
+export function parcelUnitIssues(
+  parcel: Partial<Record<ParcelField, unknown>> | null | undefined
+): Partial<Record<ParcelField, ParcelUnitIssue>> {
+  const out: Partial<Record<ParcelField, ParcelUnitIssue>> = {}
+  const p = parcel ?? {}
+
+  const w = given(p.weight_grams)
+  if (w !== null && w < 1) {
+    const g = round1(w * 1000)
+    out.weight_grams = {
+      message: `Weight is in grams. ${w} g is too light for a parcel: for ${w} kg enter ${g}.`,
       suggestion: g,
       suggestionLabel: `Use ${g} g`,
     }
   }
-  const cm = round1(n * 100)
-  return {
-    message: `Sides are in centimetres. ${n} cm is too small: for ${n} m enter ${cm}.`,
-    suggestion: cm,
-    suggestionLabel: `Use ${cm} cm`,
+
+  const sides = SIDES.map((f) => [f, given(p[f])] as const).filter(([, n]) => n !== null) as [ParcelField, number][]
+  if (sides.length && sides.every(([, n]) => n < 1)) {
+    for (const [f, n] of sides) {
+      const cm = round1(n * 100)
+      out[f] = {
+        message: `${SIDE_NAME[f]} is in centimetres. ${n} cm is too small: for ${n} m enter ${cm}.`,
+        suggestion: cm,
+        suggestionLabel: `Use ${cm} cm`,
+      }
+    }
   }
+  return out
 }

@@ -54,10 +54,15 @@ describe("parcelFromMetadata", () => {
 
 describe("parcel units", () => {
   const { parcelProblems } = require("../shipment-preflight")
-  it("refuses a weight typed in kilograms and sides typed in metres, and says what to enter", () => {
-    expect(parcelProblems({ weight_grams: 0.035, length_cm: 0.5, width_cm: 30, height_cm: 0.5 })).toEqual([
+  it("the swatch envelope (2026-12-15): refuses the kg weight, keeps the real 0.5 cm depth", () => {
+    expect(parcelProblems({ weight_grams: 0.035, length_cm: 31, width_cm: 15, height_cm: 0.5 })).toEqual([
       'the parcel weight "0.035 g" is too small: weight is in grams (for 0.035 kg enter 35)',
-      'the box length "0.5 cm" is too small: sides are in centimetres (for 0.5 m enter 50)',
+    ])
+  })
+  it("refuses sides only when every side looks like metres", () => {
+    expect(parcelProblems({ weight_grams: 35, length_cm: 0.31, width_cm: 0.15, height_cm: 0.5 })).toEqual([
+      'the box length "0.31 cm" is too small: sides are in centimetres (for 0.31 m enter 31)',
+      'the box width "0.15 cm" is too small: sides are in centimetres (for 0.15 m enter 15)',
       'the box height "0.5 cm" is too small: sides are in centimetres (for 0.5 m enter 50)',
     ])
   })
