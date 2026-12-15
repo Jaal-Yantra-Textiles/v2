@@ -60,3 +60,21 @@ export function parcelUnitIssues(
   }
   return out
 }
+
+/**
+ * A light, flat parcel (a swatch envelope: 35 g, 31 x 15 x 0.5 cm). Booking
+ * a courier for it usually costs more than the partner posting it at the
+ * post office, so the form suggests Self-ship (2026-12-15). India Post
+ * booking through us waits on the contract; until then the partner posts it.
+ */
+export const SMALL_PARCEL_MAX_GRAMS = 500
+export const SMALL_PARCEL_MAX_THIN_SIDE_CM = 2
+
+export function isSmallFlatParcel(parcel: Partial<Record<ParcelField, unknown>> | null | undefined): boolean {
+  const p = parcel ?? {}
+  if (Object.keys(parcelUnitIssues(p)).length) return false
+  const w = given(p.weight_grams)
+  if (w === null || w > SMALL_PARCEL_MAX_GRAMS) return false
+  const sides = SIDES.map((f) => given(p[f])).filter((n): n is number => n !== null)
+  return sides.length > 0 && Math.min(...sides) <= SMALL_PARCEL_MAX_THIN_SIDE_CM
+}

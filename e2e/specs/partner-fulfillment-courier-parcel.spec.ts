@@ -20,7 +20,8 @@ import * as path from "path"
  *      and the freight lands on the partner's fee row.
  *   3b. A weight typed in kg (0.035) turns red with a one-tap fix, while a
  *       swatch envelope's real 0.5 cm depth passes; sides in metres (all
- *       under 1 cm) turn red; Save refuses; the server refuses too.
+ *       under 1 cm) turn red; Save refuses; the server refuses too. A small
+ *       flat envelope suggests Self-ship, one tap switches to it.
  *   5. Self-ship: create the fulfillment, then "Mark as shipped" takes the
  *      courier's tracking number, which lands on the fulfillment.
  *
@@ -201,8 +202,11 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
     // One tap converts it; the envelope then passes.
     await page.getByRole("button", { name: "Use 35 g" }).click()
     await expect(page.getByTestId("parcel-weight")).toHaveValue("35")
+    await expect(page.getByTestId("parcel-weight")).toHaveAttribute("aria-invalid", "false")
     await expect(page.locator('[data-testid^="parcel-unit-error-"]')).toHaveCount(0)
-    await shot(page, "05c-envelope-converted")
+    // 35 g, 0.5 cm deep: a small envelope. Suggest posting it themselves.
+    await expect(page.getByTestId("parcel-small-self-ship-hint")).toContainText("Small envelope? Post it yourself.")
+    await shot(page, "05c-envelope-converted-self-ship-hint")
 
     // Every side under 1 cm is metres, not a box: each side is named and fixable.
     await page.getByLabel("Length in cm").fill("0.31")
@@ -215,6 +219,12 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
     await expect(page.getByLabel("Length in cm")).toHaveValue("31")
     // One real side makes it a box again: the thin sides now pass.
     await expect(page.locator('[data-testid^="parcel-unit-error-"]')).toHaveCount(0)
+
+    // One tap moves a small envelope to Self-ship: no parcel step, no courier.
+    await page.getByRole("button", { name: "Switch to Self-ship" }).click()
+    await expect(page.getByRole("combobox").filter({ hasText: /self-ship/i }).first()).toBeVisible()
+    await expect(page.getByTestId("fulfillment-parcel")).toHaveCount(0)
+    await shot(page, "05e-switched-to-self-ship")
 
     // An older app that skips the form check: the server refuses in words.
     const partnerToken = await page.evaluate(() => localStorage.getItem("partner_ui_auth_token"))
@@ -248,6 +258,8 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
     await page.getByLabel("Length in cm").fill("25")
     await page.getByLabel("Width in cm").fill("20")
     await page.getByLabel("Height in cm").fill("4")
+    // A real 420 g box: no "post it yourself" suggestion.
+    await expect(page.getByTestId("parcel-small-self-ship-hint")).toHaveCount(0)
     await shot(page, "06-parcel-filled")
     await page.getByRole("button", { name: /create fulfillment/i }).click()
     await expect(page).toHaveURL(new RegExp(`/orders/${seed.orderId}$`), { timeout: 30_000 })

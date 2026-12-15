@@ -1,7 +1,7 @@
 import { Button, Input, Label, Text } from "@medusajs/ui"
 import { UseFormReturn, useWatch } from "react-hook-form"
 
-import { ParcelField, ParcelUnitIssue, parcelUnitIssues } from "../../../../../lib/parcel-units"
+import { ParcelField, ParcelUnitIssue, isSmallFlatParcel, parcelUnitIssues } from "../../../../../lib/parcel-units"
 
 /**
  * The parcel's weight and box size, asked when the chosen shipping method
@@ -19,9 +19,11 @@ type Props = {
   knownWeightGrams: number | null
   /** Products in the box with no weight or only an estimate. */
   weightMissingFor: string[]
+  /** Switches the form to the partner's own (self-ship) method, when there is one. */
+  onSwitchToSelfShip?: () => void
 }
 
-export function ParcelSection({ form, knownWeightGrams, weightMissingFor }: Props) {
+export function ParcelSection({ form, knownWeightGrams, weightMissingFor, onSwitchToSelfShip }: Props) {
   const err = form.formState.errors as any
   const required = weightMissingFor.length > 0
   const values = useWatch({ control: form.control, name: "parcel" }) ?? {}
@@ -79,14 +81,36 @@ export function ParcelSection({ form, knownWeightGrams, weightMissingFor }: Prop
             type="button"
             size="small"
             variant="secondary"
-            onClick={() =>
-              form.setValue(`parcel.${field}`, issue.suggestion, { shouldDirty: true, shouldValidate: true })
-            }
+            onClick={() => {
+              form.setValue(`parcel.${field}`, issue.suggestion, { shouldDirty: true })
+              // The refused Save left a manual error on this box: the fix clears it.
+              form.clearErrors(`parcel.${field}`)
+            }}
           >
             {issue.suggestionLabel}
           </Button>
         </div>
       ))}
+      {onSwitchToSelfShip && isSmallFlatParcel(values) && (
+        <div
+          className="bg-ui-bg-subtle shadow-borders-base flex flex-col gap-2 rounded-lg p-3"
+          data-testid="parcel-small-self-ship-hint"
+        >
+          <Text size="small" weight="plus">
+            Small envelope? Post it yourself.
+          </Text>
+          <Text size="small" className="text-ui-fg-subtle">
+            A light, flat parcel like this usually costs less at the post office (India Post Speed Post)
+            than a courier pickup. Switch to Self-ship, post it, then add the tracking number with
+            "Mark as shipped".
+          </Text>
+          <div>
+            <Button type="button" size="small" variant="secondary" onClick={onSwitchToSelfShip}>
+              Switch to Self-ship
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

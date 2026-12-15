@@ -117,6 +117,11 @@ export function OrderCreateFulfillmentForm({
   const chosenOption = shipping_options.find((o) => o.id === shippingOptionId)
   const booksCourier =
     !!chosenOption && !String((chosenOption as any).provider_id ?? "").startsWith("manual")
+  // The partner's own method: offered instead of a courier for a small
+  // envelope, which costs less to post than to book (2026-12-15).
+  const selfShipOption = shipping_options.find(
+    (o) => String((o as any).provider_id ?? "").startsWith("manual") && !isReturnOption(o as any)
+  )
   // The long "who books it, who pays" text lives in a tooltip so the
   // dropdown stays one line wide.
   const selectedOptionDetail = chosenOption
@@ -422,6 +427,11 @@ export function OrderCreateFulfillmentForm({
                       form={form}
                       knownWeightGrams={weights.knownWeightGrams}
                       weightMissingFor={weights.weightMissingFor}
+                      onSwitchToSelfShip={
+                        selfShipOption
+                          ? () => form.setValue("shipping_option_id", selfShipOption.id, { shouldDirty: true })
+                          : undefined
+                      }
                     />
                   )}
 

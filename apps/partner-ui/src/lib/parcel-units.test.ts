@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { parcelUnitIssues } from "./parcel-units"
+import { isSmallFlatParcel, parcelUnitIssues } from "./parcel-units"
 
 describe("parcelUnitIssues", () => {
   it("the swatch envelope (2026-12-15): flags the kg weight, keeps the real 0.5 cm depth", () => {
@@ -24,5 +24,17 @@ describe("parcelUnitIssues", () => {
     expect(parcelUnitIssues({ weight_grams: 350, length_cm: 30, width_cm: 25, height_cm: 1 })).toEqual({})
     expect(parcelUnitIssues({ weight_grams: NaN, length_cm: undefined, width_cm: "" as any, height_cm: 0 })).toEqual({})
     expect(parcelUnitIssues(undefined)).toEqual({})
+  })
+})
+
+describe("isSmallFlatParcel", () => {
+  it("the swatch envelope is small and flat", () => {
+    expect(isSmallFlatParcel({ weight_grams: 35, length_cm: 31, width_cm: 15, height_cm: 0.5 })).toBe(true)
+  })
+  it("not while the weight is still in kg, nor for a real box, nor without sides", () => {
+    expect(isSmallFlatParcel({ weight_grams: 0.035, length_cm: 31, width_cm: 15, height_cm: 0.5 })).toBe(false)
+    expect(isSmallFlatParcel({ weight_grams: 420, length_cm: 25, width_cm: 20, height_cm: 4 })).toBe(false)
+    expect(isSmallFlatParcel({ weight_grams: 900, length_cm: 31, width_cm: 15, height_cm: 0.5 })).toBe(false)
+    expect(isSmallFlatParcel({ weight_grams: 35 })).toBe(false)
   })
 })
