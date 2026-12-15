@@ -1,0 +1,29 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;overflow:hidden}
+body{font-family:-apple-system,"SF Pro Display",system-ui,sans-serif;color:#fff;position:relative;
+ background:radial-gradient(60% 70% at 50% 45%,#2c3150 0%,#191c2a 55%,#0f1118 100%)}
+.safe{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.safe.guide{outline:6px dashed #ff3b6b}
+h1{margin:0;font-weight:700;letter-spacing:-.02em;line-height:1.04}
+p{margin:0;color:#b7bccd;font-weight:400}
+.phone{position:absolute;background:#05060a;box-shadow:0 60px 160px rgba(0,0,0,.6),0 0 0 4px #3a3f55}
+.phone img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.ring{position:absolute;border-radius:50%;border:4px solid rgba(154,160,184,.14)}
+</style></head><body>
+<div id="root"></div>
+<script>
+const q=new URLSearchParams(location.search);
+const W=+q.get('w'),H=+q.get('h'),sx=+q.get('sx'),sy=+q.get('sy'),sw=+q.get('sw'),sh=+q.get('sh');
+document.body.style.width=W+'px';document.body.style.height=H+'px';
+const R=document.getElementById('root');
+function ring(cx,cy,d){const e=document.createElement('div');e.className='ring';Object.assign(e.style,{left:cx-d/2+'px',top:cy-d/2+'px',width:d+'px',height:d+'px'});R.appendChild(e)}
+ring(W/2,H/2,sw*1.25);ring(W/2,H/2,sw*1.7);
+// phones: [img, x, y, width, rotate]
+JSON.parse(q.get('phones')).forEach(([img,x,y,w,r])=>{const h=w*2.1727,pad=w*.026,e=document.createElement('div');e.className='phone';
+ Object.assign(e.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',borderRadius:w*.14+'px',padding:pad+'px',transform:`rotate(${r}deg)`});
+ e.innerHTML=`<img src="../../appstore-6.9/commerce/${img}.png" style="border-radius:${w*.12}px">`;R.appendChild(e)});
+const s=document.createElement('div');s.className='safe'+(q.get('guide')?' guide':'');
+Object.assign(s.style,{left:sx+'px',top:sy+'px',width:sw+'px',height:sh+'px'});
+s.innerHTML=`<h1 style="font-size:${q.get('fs')}px">${q.get('t')}</h1>`+(q.get('s')?`<p style="font-size:${q.get('fs')*.36}px;margin-top:${q.get('fs')*.32}px">${q.get('s')}</p>`:'');
+R.appendChild(s);
+</script></body></html>
