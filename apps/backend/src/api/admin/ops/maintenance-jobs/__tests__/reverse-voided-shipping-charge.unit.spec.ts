@@ -57,6 +57,29 @@ describe("reverse-voided-shipping-charge", () => {
     expect(u.metadata.shipping_reversals[0]).toMatchObject({ awb: "41712510000195", amount: 68.94, reason: "voided at Delhivery" })
   })
 
+  it("reverses Delhivery AND records the real DTDC cost in one write (#189)", async () => {
+    const c = container(feeRow())
+    const r = await reverseVoidedShippingChargeJob.run(c as any, {
+      dry_run: false,
+      params: { ...params, record_carrier: "dtdc", record_awb: "7X118428140", record_amount: 101.47 },
+    } as any)
+    expect(r.applied).toBe(true)
+    expect(c.updates).toHaveLength(1)
+    const u = c.updates[0]
+    expect(u.metadata.shipping_charges).toEqual([
+      expect.objectContaining({ carrier: "dtdc", awb: "7X118428140", amount: 101.47, fulfillment_id: "ful_189" }),
+    ])
+    expect(Number(u.shipping_amount)).toBe(101.47)
+    expect(u.metadata.shipping_reversals[0]).toMatchObject({ carrier: "delhivery", awb: "41712510000195", amount: 68.94 })
+  })
+
+  it("refuses a partial record_* set", async () => {
+    const c = container(feeRow())
+    await expect(
+      reverseVoidedShippingChargeJob.run(c as any, { dry_run: true, params: { ...params, record_amount: 101.47 } } as any)
+    ).rejects.toThrow(/go together/)
+  })
+
   it("refuses a different AWB (never another box's freight)", async () => {
     const c = container(feeRow())
     const r = await reverseVoidedShippingChargeJob.run(c as any, { dry_run: false, params: { ...params, awb: "7X118428140" } } as any)

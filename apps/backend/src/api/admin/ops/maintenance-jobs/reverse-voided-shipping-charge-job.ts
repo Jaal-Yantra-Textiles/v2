@@ -2,7 +2,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
 import { PARTNER_BILLING_MODULE } from "../../../../modules/partner_billing"
-import { planShippingReversal, readShippingCharges } from "../../../../modules/partner_billing/shipping-ledger"
+import { planShippingChargeUpsert, planShippingReversal, readShippingCharges } from "../../../../modules/partner_billing/shipping-ledger"
 import type { MaintenanceJob, MaintenanceJobResult } from "./registry"
 
 /**
@@ -19,12 +19,21 @@ import type { MaintenanceJob, MaintenanceJobResult } from "./registry"
  * off a different box's freight. Uses the same ledger planner as the cancel
  * route (keeps an audit line in `shipping_reversals`). Idempotent: a second run
  * finds no matching line and changes nothing.
+ *
+ * Optionally records the courier that REALLY carries the box on the same
+ * fulfilment (`record_carrier` + `record_awb` + `record_amount`). The ledger
+ * keeps one line per fulfilment, so recording first would silently overwrite
+ * the voided line with no reversal trail; doing both here keeps both. #189:
+ * DTDC B2C PRIORITY 7X118428140 at ₹101.47 (founder, from the DTDC portal).
  */
 const paramsSchema = z.object({
   order_id: z.string().min(1),
   fulfillment_id: z.string().min(1),
   awb: z.string().min(1),
   reason: z.string().min(1),
+  record_carrier: z.string().min(1).optional(),
+  record_awb: z.string().min(1).optional(),
+  record_amount: z.coerce.number().nonnegative().optional(),
 })
 
 export const reverseVoidedShippingChargeJob: MaintenanceJob = {
@@ -37,9 +46,17 @@ export const reverseVoidedShippingChargeJob: MaintenanceJob = {
     { name: "fulfillment_id", type: "string", required: true, description: "Fulfillment the charge was booked on (ful_…)" },
     { name: "awb", type: "string", required: true, description: "The voided waybill; must equal the charge's AWB" },
     { name: "reason", type: "string", required: true, description: "Why, in plain words (kept on the audit line)" },
+    { name: "record_carrier", type: "string", required: false, description: "Optional: the carrier that really carries the box (e.g. dtdc). All three record_* together." },
+    { name: "record_awb", type: "string", required: false, description: "Optional: that carrier's AWB" },
+    { name: "record_amount", type: "number", required: false, description: "Optional: that carrier's cost, in the fee's currency (INR)" },
   ],
   run: async (container, { dry_run, params }): Promise<MaintenanceJobResult> => {
-    const { order_id, fulfillment_id, awb, reason } = paramsSchema.parse(params)
+    const { order_id, fulfillment_id, awb, reason, record_carrier, record_awb, record_amount } = paramsSchema.parse(params)
+    const recordAny = record_carrier !== undefined || record_awb !== undefined || record_amount !== undefined
+    const recordAll = record_carrier !== undefined && record_awb !== undefined && record_amount !== undefined
+    if (recordAny && !recordAll) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "record_carrier, record_awb and record_amount go together")
+    }
     const billing: any = container.resolve(PARTNER_BILLING_MODULE)
 
     const fee = await billing.findFeeForOrder(order_id)
@@ -70,22 +87,41 @@ export const reverseVoidedShippingChargeJob: MaintenanceJob = {
       throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "Ledger planner found nothing to reverse")
     }
 
+    let update: Record<string, any> = planned.update
+    let recordedNote = ""
+    if (recordAll) {
+      const afterReversal = { ...fee, ...planned.update }
+      const upsert = planShippingChargeUpsert(afterReversal as any, {
+        fulfillment_id,
+        amount: record_amount!,
+        currency_code: String(fee.currency_code || "INR").toUpperCase(),
+        carrier: record_carrier!,
+        awb: record_awb!,
+        recorded_at: new Date().toISOString(),
+      })
+      if (!upsert) {
+        throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "Ledger planner refused the replacement charge")
+      }
+      update = upsert
+      recordedNote = `; recorded ${record_carrier} ${record_amount} on AWB ${record_awb}`
+    }
+
     const change = {
       entity: "partner_fee",
       id: fee.id,
       field: "shipping_amount",
       before: Number(fee.shipping_amount ?? 0),
-      after: Number(planned.update.shipping_amount ?? 0),
-      note: `${line.carrier} ${line.amount} ${line.currency_code} on AWB ${awb} (order ${order_id}): ${reason}`,
+      after: Number(update.shipping_amount ?? 0),
+      note: `reversed ${line.carrier} ${line.amount} ${line.currency_code} on AWB ${awb} (order ${order_id}): ${reason}${recordedNote}`,
     }
     if (!dry_run) {
-      await billing.updatePartnerFees([planned.update])
+      await billing.updatePartnerFees([update])
     }
     return {
       job_id: reverseVoidedShippingChargeJob.id,
       dry_run,
       applied: !dry_run,
-      summary: `${dry_run ? "Would reverse" : "Reversed"} ${line.carrier} ${line.amount} ${line.currency_code} (AWB ${awb}) on fee ${fee.id}`,
+      summary: `${dry_run ? "Would reverse" : "Reversed"} ${line.carrier} ${line.amount} ${line.currency_code} (AWB ${awb}) on fee ${fee.id}${recordedNote}`,
       changes: [change],
     }
   },
