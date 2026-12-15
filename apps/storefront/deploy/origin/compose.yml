@@ -1,0 +1,20 @@
+# cicilabel.com origin. Lives at /opt/shop on the Frankfurt AWS t4g.small
+# (i-001907f977605efec), beside the shared storefront in /opt/sf. Its own
+# containers and its own tunnel; no inbound ports.
+services:
+  shop:
+    image: ${SHOP_IMAGE:-ghcr.io/jaal-yantra-textiles/v2-storefront:latest-arm64}
+    restart: unless-stopped
+    env_file: .env
+    # Loopback only; cloudflared is the way in.
+    ports: ["127.0.0.1:8001:8001"]
+    mem_limit: 700m
+
+  cloudflared:
+    image: cloudflare/cloudflared:2025.11.1
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./cloudflared.yml:/etc/cloudflared/config.yml:ro
+      - ./tunnel-credentials.json:/etc/cloudflared/credentials.json:ro
+    depends_on: [shop]

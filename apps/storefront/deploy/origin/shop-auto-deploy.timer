@@ -1,0 +1,9 @@
+[Unit]
+Description=Every 2 minutes: deploy a new cicilabel.com image if there is one
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+
+[Install]
+WantedBy=timers.target

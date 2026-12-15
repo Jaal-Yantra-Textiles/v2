@@ -1,0 +1,17 @@
+# Tunnel jyt-shop-main (locally managed). Credentials come from SSM
+# /jyt/sf-origin/SHOP_TUNNEL_CREDENTIALS via render-env.sh, never from git.
+tunnel: dcfd7eb5-50ba-46a7-9489-438f8e72a8d6
+credentials-file: /etc/cloudflared/credentials.json
+no-autoupdate: true
+ingress:
+  - hostname: cicilabel.com
+    service: http://shop:8001
+  - hostname: www.cicilabel.com
+    service: http://shop:8001
+  - hostname: shop.cicilabel.com
+    service: http://shop:8001
+  - hostname: track.cicilabel.com
+    service: http://shop:8001
+  - hostname: shop-origin.jaalyantra.com
+    service: http://shop:8001
+  - service: http_status:404
