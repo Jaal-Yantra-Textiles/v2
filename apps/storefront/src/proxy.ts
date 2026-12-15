@@ -199,9 +199,12 @@ async function getCountryCode(
   try {
     let countryCode
 
-    const vercelCountryCode = request.headers
-      .get("x-vercel-ip-country")
-      ?.toLowerCase()
+    // Vercel sets x-vercel-ip-country. Self-hosted behind a Cloudflare tunnel,
+    // Cloudflare sets cf-ipcountry instead ("XX"/"T1" mean unknown/Tor).
+    const cfCountry = request.headers.get("cf-ipcountry")?.toLowerCase()
+    const vercelCountryCode =
+      request.headers.get("x-vercel-ip-country")?.toLowerCase() ||
+      (cfCountry && cfCountry !== "xx" && cfCountry !== "t1" ? cfCountry : undefined)
 
     const urlCountryCode = request.nextUrl.pathname.split("/")[1]?.toLowerCase()
 

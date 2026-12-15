@@ -46,6 +46,9 @@ const buildCanonicalRedirects = () => {
  */
 const nextConfig = {
   reactStrictMode: true,
+  // Self-hosted (apps/storefront/Dockerfile) sets NEXT_OUTPUT=standalone.
+  // Vercel builds leave it unset and are unchanged.
+  ...(process.env.NEXT_OUTPUT === "standalone" ? { output: "standalone" } : {}),
   async redirects() {
     return buildCanonicalRedirects()
   },

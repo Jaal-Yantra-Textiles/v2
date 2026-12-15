@@ -1,0 +1,11 @@
+# Allow-list: only what the main-store image needs (context = repo root).
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!.npmrc
+!apps/storefront
+apps/storefront/node_modules
+apps/storefront/.next
+apps/storefront/.env*
+apps/storefront/.vercel
