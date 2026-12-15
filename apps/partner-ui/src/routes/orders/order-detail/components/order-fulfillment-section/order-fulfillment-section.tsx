@@ -98,7 +98,7 @@ const UnfulfilledItem = ({
             </div>
           )}
           <Text size="small">
-            {item.variant?.options.map((o) => o.value).join(" · ")}
+            {item.variant?.options?.map((o) => o.value).join(" · ")}
           </Text>
         </div>
       </div>
@@ -118,7 +118,7 @@ const UnfulfilledItem = ({
         </div>
         <div className="flex items-center justify-end">
           <Text size="small">
-            {getLocaleAmount(item.subtotal || 0, currencyCode)}
+            {getLocaleAmount(Number(item.subtotal || 0), currencyCode)}
           </Text>
         </div>
       </div>
@@ -207,7 +207,7 @@ const UnfulfilledItemDisplay = ({
         {unfulfilledItems.map((item: AdminOrderLineItem) => (
           <UnfulfilledItem
             key={item.id}
-            item={item}
+            item={item as any}
             currencyCode={order.currency_code}
           />
         ))}
@@ -237,7 +237,7 @@ const Fulfillment = ({
   const showLocation = !!fulfillment.location_id
 
   const isPickUpFulfillment =
-    fulfillment.shipping_option?.service_zone.fulfillment_set.type ===
+    (fulfillment as any).shipping_option?.service_zone.fulfillment_set.type ===
     FulfillmentSetType.Pickup
 
   const { stock_location, isError, error, isLoading } = useStockLocation(
@@ -315,6 +315,17 @@ const Fulfillment = ({
       }
     : null
   const hasWaybill = !!(fulfillment as any).data?.waybill
+
+  // DTDC files the collection itself the moment the waybill is booked: there is
+  // no separate pickup to schedule. They try up to 3 times, then give up ("not
+  // picked: customer could not hand over", #182 on 2026-12-08..10). Say so,
+  // instead of a "Schedule Pickup" button that the carrier would refuse.
+  const autoPickupByCarrier =
+    (fulfillment as any).data?.carrier === "dtdc" &&
+    hasWaybill &&
+    !fulfillment.canceled_at &&
+    !fulfillment.shipped_at &&
+    !fulfillment.delivered_at
 
   // #1195: `requires_shipping` is NOT a reliable gate. It is derived from
   // `hasShippingProfile || someInventoryRequiresShipping`
@@ -472,6 +483,13 @@ const Fulfillment = ({
           })}
         </Heading>
         <div className="flex items-center gap-x-4">
+          {autoPickupByCarrier && !bookedPickup && (
+            <Tooltip content="DTDC was asked to collect when the label was booked. Keep the parcel packed with the label on; they try up to 3 times.">
+              <StatusBadge color="blue" className="text-nowrap">
+                DTDC is coming to collect
+              </StatusBadge>
+            </Tooltip>
+          )}
           {bookedPickup && (
             <StatusBadge color="blue" className="text-nowrap">
               Pickup Scheduled
@@ -528,7 +546,7 @@ const Fulfillment = ({
           {t("orders.fulfillment.itemsLabel")}
         </Text>
         <ul>
-          {fulfillment.items.map((f_item) => (
+          {(fulfillment as any).items.map((f_item: any) => (
             <li key={f_item.line_item_id}>
               <Text size="small" leading="compact">
                 {f_item.quantity}x {f_item.title}
@@ -619,9 +637,9 @@ const Fulfillment = ({
           {t("orders.fulfillment.trackingLabel")}
         </Text>
         <div>
-          {fulfillment.labels && fulfillment.labels.length > 0 ? (
+          {(fulfillment as any).labels && (fulfillment as any).labels.length > 0 ? (
             <ul>
-              {fulfillment.labels.map((tlink) => {
+              {(fulfillment as any).labels.map((tlink: any) => {
                 const hasTrackingUrl = isValidUrl(tlink.tracking_url)
                 const hasLabelUrl = isValidUrl(tlink.label_url)
 

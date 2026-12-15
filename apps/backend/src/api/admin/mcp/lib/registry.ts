@@ -5934,7 +5934,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     previewPath: "/admin/orders/:id",
     write: true,
     sensitive: true,
-    bodyParams: ["items", "location_id", "shipping_option_id", "no_notification", "metadata"],
+    bodyParams: ["items", "location_id", "shipping_option_id", "no_notification", "metadata", "additional_data"],
     inputSchema: obj(
       {
         id: STR("Order id, e.g. 'order_...'."),
@@ -5954,10 +5954,15 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         shipping_option_id: STR("Shipping option to use."),
         no_notification: { type: "boolean", description: "Suppress the customer notification." },
         metadata: { type: "object", description: "Optional key/value metadata." },
+        additional_data: {
+          type: "object",
+          description:
+            "Set { allow_carrier_booking: true } ONLY to book the option's carrier on purpose. A shipping option whose provider is a carrier (delhivery_*, dtdc_*, …) books a real waybill the moment the fulfilment exists; on a partner's order that is refused without this flag. To book a different courier, fulfil on a manual (Self-ship) option, then create_order_shipping_label.",
+        },
       },
       ["id", "items"]
     ),
-    sideEffects: "Reserves/deducts inventory at the location and notifies the customer unless no_notification is set.",
+    sideEffects: "Reserves/deducts inventory at the location and notifies the customer unless no_notification is set. 🔴 If the shipping option's provider is a carrier (e.g. delhivery_delhivery), core BOOKS A WAYBILL immediately — check list_shipping_options provider_id first.",
     nextSteps: ["create_order_shipment", "create_order_shipping_label"],
   },
   {

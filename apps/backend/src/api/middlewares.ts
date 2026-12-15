@@ -544,6 +544,7 @@ import {
 } from "./admin/crm/activities/validators";
 import { VerifyWeaverSchema } from "./web/census/verify/validators";
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
+import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 
 /**
  * In-process per-IP rate limiter for public token-resolution routes.
@@ -5208,6 +5209,13 @@ export default defineMiddlewares({
       matcher: "/admin/inventory-orders/:id/invoice",
       method: "GET",
       middlewares: [],
+    },
+    // #2403 a partner order's fulfilment must not book a carrier by surprise
+    // (GOF #189: the store option booked Delhivery under an admin DTDC booking).
+    {
+      matcher: "/admin/orders/:id/fulfillments",
+      method: "POST",
+      middlewares: [adminFulfilCarrierGuard()],
     },
     // #2532 GST tax invoices for orders.
     {

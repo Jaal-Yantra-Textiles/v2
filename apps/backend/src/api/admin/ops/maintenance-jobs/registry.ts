@@ -136,6 +136,7 @@ import { listArtisanOnMainStoreJob } from "./list-artisan-on-main-store-job"
 import { generatePartnerBillsJob } from "./generate-partner-bills-job"
 import { notifyPartnersTermsJob } from "./notify-partners-terms-job"
 import { reverseWorkOrderFeesJob } from "./reverse-work-order-fees-job"
+import { reverseVoidedShippingChargeJob } from "./reverse-voided-shipping-charge-job"
 import {
   backfillWorkOrdersJob,
   reconcileWorkOrderPartnerLinksJob,
@@ -6608,6 +6609,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   backfillConsumptionLogProductionRunIdJob,
   repairInventoryRawMaterialLinksJob,
   reverseWorkOrderFeesJob,
+  reverseVoidedShippingChargeJob,
   backfillWorkOrdersJob,
   workOrderParityJob,
   reconcileWorkOrderPartnerLinksJob,
