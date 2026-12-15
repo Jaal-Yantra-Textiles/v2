@@ -77,7 +77,7 @@ fun ProductsScreen(onBack: () -> Unit, onAddProduct: () -> Unit, onCreateStore: 
             val s = api.partnerStores().firstOrNull()
             store = s
             noStore = s == null
-            products = s?.let { api.storeProducts(it.id).products } ?: emptyList()
+            products = s?.let { api.storeProducts(it.id).newestFirst } ?: emptyList()
             error = null
         } catch (e: CancellationException) {
             throw e

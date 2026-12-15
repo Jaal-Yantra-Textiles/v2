@@ -107,6 +107,18 @@ class AddProductFormTest {
     }
 
     @Test
+    fun `the newest product comes first`() {
+        val list = StoreProductListResponse(
+            products = listOf(
+                StoreProduct("old", createdAt = "2026-12-01T10:00:00.000Z"),
+                StoreProduct("new", createdAt = "2026-12-15T09:00:00.000Z"),
+                StoreProduct("mid", createdAt = "2026-12-10T10:00:00.000Z"),
+            ),
+        )
+        assertEquals(listOf("new", "mid", "old"), list.newestFirst.map { it.id })
+    }
+
+    @Test
     fun `store currency prefers the default one`() {
         val store = PartnerStoresResponse.StoreSummary(
             id = "store_1",

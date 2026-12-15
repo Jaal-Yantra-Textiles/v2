@@ -14,7 +14,12 @@ import java.util.Locale
 data class StoreProductListResponse(
     val products: List<StoreProduct> = emptyList(),
     val count: Int = 0,
-)
+) {
+    /** The route returns products oldest first; a seller looks for the one
+     *  they just added. ISO timestamps sort as text. */
+    val newestFirst: List<StoreProduct>
+        get() = products.sortedByDescending { it.createdAt.orEmpty() }
+}
 
 @Serializable
 data class StoreProduct(
@@ -24,6 +29,7 @@ data class StoreProduct(
     val status: String? = null,
     val thumbnail: String? = null,
     val variants: List<Variant> = emptyList(),
+    @SerialName("created_at") val createdAt: String? = null,
 ) {
     @Serializable
     data class Variant(

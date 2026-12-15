@@ -76,7 +76,7 @@ suspend fun loadHome(api: PartnerApi, workspaceType: String?): HomeData = corout
         workspaceType = d?.workspaceType ?: workspaceType,
         isVerified = d?.isVerified ?: false,
         store = store,
-        products = products?.products.orEmpty(),
+        products = products?.newestFirst.orEmpty(),
         productCount = products?.let { maxOf(it.count, it.products.size) } ?: if (store == null) 0 else null,
         designOrderCount = designOrders.await(),
         inventoryOrderCount = inventory.await(),
