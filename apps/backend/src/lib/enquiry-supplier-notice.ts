@@ -43,10 +43,15 @@ export const ENQUIRY_INVITE_TEMPLATE = {
 }
 
 /** PURE — the provider really sent it (a suppressed send is "success" with a placeholder id). */
-export function isRealSend(row: { status?: string | null; external_id?: string | null } | null | undefined): boolean {
+export function isRealSend(
+  row: { status?: string | null; external_id?: string | null; provider_id?: string | null } | null | undefined
+): boolean {
   if (!row || row.status !== "success") return false
   const ext = String(row.external_id || "")
-  return Boolean(ext) && ext !== EMAIL_SUPPRESSED_SEND_ID && ext !== BOT_SUPPRESSED_SEND_ID
+  // Medusa's `local` provider returns no id; it carries "email" only in
+  // test/dev (prod email goes to Resend, which always returns an id).
+  if (!ext) return row.provider_id === "local"
+  return ext !== EMAIL_SUPPRESSED_SEND_ID && ext !== BOT_SUPPRESSED_SEND_ID
 }
 
 /** PURE — active admins' emails, owner first, de-duplicated and lower-cased. */

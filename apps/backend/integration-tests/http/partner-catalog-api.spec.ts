@@ -1,6 +1,12 @@
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
-import { ProductStatus } from "@medusajs/framework/utils"
+import {
+  ContainerRegistrationKeys,
+  Modules,
+  ProductStatus,
+} from "@medusajs/framework/utils"
+
+import { PARTNER_MODULE } from "../../src/modules/partner"
 
 const TEST_PARTNER_PASSWORD = "supersecret"
 
@@ -307,13 +313,42 @@ setupSharedTestSuite(() => {
         )
         expect(removeRes.status).toBe(200)
 
-        // Add it back
+        // Add it back. Since the ownership audit (#2853) `add` only accepts a
+        // product already in this channel or linked to the partner through the
+        // partner ↔ product ownership link. A plain partner product's only tie
+        // to the partner IS channel membership, so once removed it is no longer
+        // provably theirs and the add is refused (404, naming nothing).
+        const batchUrl = `/partners/stores/${partner.storeId}/sales-channels/${partner.salesChannelId}/products/batch`
+        const refused = await api.post(
+          batchUrl,
+          { add: [partner.productId] },
+          { headers: partner.headers, validateStatus: () => true }
+        )
+        expect(refused.status).toBe(404)
+
+        // With the ownership link (what an artisan proposal writes), the same
+        // add goes through and the product is back in the channel.
+        const link: any = getContainer().resolve(ContainerRegistrationKeys.LINK)
+        await link.create({
+          [PARTNER_MODULE]: { partner_id: partner.partnerId },
+          [Modules.PRODUCT]: { product_id: partner.productId },
+        })
         const addRes = await api.post(
-          `/partners/stores/${partner.storeId}/sales-channels/${partner.salesChannelId}/products/batch`,
+          batchUrl,
           { add: [partner.productId] },
           { headers: partner.headers }
         )
         expect(addRes.status).toBe(200)
+
+        const query: any = getContainer().resolve(ContainerRegistrationKeys.QUERY)
+        const { data } = await query.graph({
+          entity: "product",
+          fields: ["id", "sales_channels.id"],
+          filters: { id: partner.productId },
+        })
+        expect((data[0]?.sales_channels || []).map((c: any) => c.id)).toContain(
+          partner.salesChannelId
+        )
       })
     })
 

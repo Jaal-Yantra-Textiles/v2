@@ -1,3 +1,4 @@
+import { splitDeposit } from "../../../../modules/payment_schedule/lib/split"
 import { deriveQuoteCartTerms } from "../[id]/quote-terms/lib"
 
 /**
@@ -147,6 +148,32 @@ describe("deriveQuoteCartTerms", () => {
     expect(terms.deposit_due_now).toBe(840)
     expect(terms.balance_due_later).toBe(7560)
     expect(terms.unavailable_reason).toBeNull()
+  })
+
+  /**
+   * A half-paisa cart total (270.50 + 5% GST = 284.025): the balance shown must
+   * be the one the schedule records and later charges (`splitDeposit`), not a
+   * paisa less from floating point. design-order-deposit.spec caught 255.62.
+   */
+  it("shows the same balance the schedule records on a half-paisa total", () => {
+    const terms = deriveQuoteCartTerms(
+      { id: "cart_half", currency_code: "usd", total: 284.025, metadata: null },
+      {
+        id: "sched_half",
+        currency_code: "usd",
+        total_due: 284.025,
+        deposit_pct: 10,
+        deposit_amount: 28.4,
+        deposit_status: "pending",
+        balance_status: "not_due",
+        rail: "stripe",
+        source_type: "manual",
+      }
+    )
+    const recorded = splitDeposit(284.025, 10)
+    expect(terms.deposit_due_now).toBe(recorded.deposit_amount)
+    expect(terms.balance_due_later).toBe(recorded.balance_amount)
+    expect(terms.balance_due_later).toBe(255.63)
   })
 
   it("still says nothing about a non-quote cart whose schedule is a quote's", () => {
