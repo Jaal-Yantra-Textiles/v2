@@ -18,6 +18,10 @@ import * as path from "path"
  *   3. A buyer with no phone is refused BEFORE Delhivery, in words.
  *   4. With a phone, the booking goes through at the weight the partner typed,
  *      and the freight lands on the partner's fee row.
+ *   3b. A weight typed in kg (0.035) turns red with a one-tap fix, while a
+ *       swatch envelope's real 0.5 cm depth passes; sides in metres (all
+ *       under 1 cm) turn red; Save refuses; the server refuses too. A small
+ *       flat envelope suggests Self-ship, one tap switches to it.
  *   5. Self-ship: create the fulfillment, then "Mark as shipped" takes the
  *      courier's tracking number, which lands on the fulfillment.
  *
@@ -155,6 +159,98 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
     expect(order.fulfillments ?? []).toHaveLength(0)
   })
 
+  test("a weight typed in kg or sides in metres turn red, offer the fix, and are refused by the server", async ({ page }) => {
+    // 2026-12-15: a partner sent a swatch envelope as 0.035 (meant 35 g) and
+    // 31 x 15 x 0.5 cm. The 0.5 cm depth is REAL; only the weight is wrong.
+    await admin(token, "POST", `/admin/orders/${seed.orderId}`, { shipping_address: { phone: "+91 98336 66473" } })
+    await openForm(page)
+    const parcel = page.getByTestId("fulfillment-parcel")
+
+    // The units stay visible next to each box, not only as a placeholder.
+    await expect(page.getByTestId("parcel-weight-unit")).toHaveText("g")
+    for (const f of ["length_cm", "width_cm", "height_cm"]) await expect(page.getByTestId(`parcel-${f}-unit`)).toHaveText("cm")
+    await expect(parcel).toContainText("Weight (grams)")
+    await expect(parcel).toContainText("Length (cm)")
+
+    await page.getByTestId("parcel-weight").fill("0.035")
+    await page.getByLabel("Length in cm").fill("31")
+    await page.getByLabel("Width in cm").fill("15")
+    await page.getByLabel("Height in cm").fill("0.5")
+
+    await expect(page.getByTestId("parcel-unit-error-weight_grams")).toContainText(
+      "Weight is in grams. 0.035 g is too light for a parcel: for 0.035 kg enter 35."
+    )
+    await expect(page.getByTestId("parcel-weight")).toHaveAttribute("aria-invalid", "true")
+    // The envelope's 0.5 cm depth is fine.
+    await expect(page.locator('[data-testid^="parcel-unit-error-"]')).toHaveCount(1)
+    await expect(page.getByLabel("Height in cm")).toHaveAttribute("aria-invalid", "false")
+    const colour = await page.getByTestId("parcel-unit-error-weight_grams").locator("p,span").first()
+      .evaluate((el) => getComputedStyle(el).color)
+    expect(colour).not.toBe("rgb(0, 0, 0)")
+    await parcel.scrollIntoViewIfNeeded()
+    await shot(page, "05b-envelope-weight-in-kg-red")
+
+    // Save refuses, and nothing is booked.
+    await page.getByRole("button", { name: /create fulfillment/i }).click()
+    await page.waitForTimeout(2000)
+    await expect(page).toHaveURL(/\/fulfillment/)
+    {
+      const { order } = await admin(token, "GET", `/admin/orders/${seed.orderId}?fields=id,*fulfillments`)
+      expect(order.fulfillments ?? []).toHaveLength(0)
+    }
+
+    // One tap converts it; the envelope then passes.
+    await page.getByRole("button", { name: "Use 35 g" }).click()
+    await expect(page.getByTestId("parcel-weight")).toHaveValue("35")
+    await expect(page.getByTestId("parcel-weight")).toHaveAttribute("aria-invalid", "false")
+    await expect(page.locator('[data-testid^="parcel-unit-error-"]')).toHaveCount(0)
+    // 35 g, 0.5 cm deep: a small envelope. Suggest posting it themselves.
+    await expect(page.getByTestId("parcel-small-self-ship-hint")).toContainText("Small envelope? Post it yourself.")
+    await expect(page.getByTestId("parcel-small-self-ship-hint")).toContainText("you keep the buyer's shipping fee")
+    await shot(page, "05c-envelope-converted-self-ship-hint")
+
+    // Every side under 1 cm is metres, not a box: each side is named and fixable.
+    await page.getByLabel("Length in cm").fill("0.31")
+    await page.getByLabel("Width in cm").fill("0.15")
+    await page.getByLabel("Height in cm").fill("0.005")
+    await expect(page.getByTestId("parcel-unit-error-length_cm")).toContainText("Length is in centimetres")
+    await expect(page.getByTestId("parcel-unit-error-height_cm")).toContainText("for 0.005 m enter 0.5")
+    await shot(page, "05d-sides-in-metres-red")
+    await page.getByTestId("parcel-unit-error-length_cm").getByRole("button", { name: "Use 31 cm" }).click()
+    await expect(page.getByLabel("Length in cm")).toHaveValue("31")
+    // One real side makes it a box again: the thin sides now pass.
+    await expect(page.locator('[data-testid^="parcel-unit-error-"]')).toHaveCount(0)
+
+    // One tap moves a small envelope to Self-ship: no parcel step, no courier.
+    await page.getByRole("button", { name: "Switch to Self-ship" }).click()
+    await expect(page.getByRole("combobox").filter({ hasText: /self-ship/i }).first()).toBeVisible()
+    await expect(page.getByTestId("fulfillment-parcel")).toHaveCount(0)
+    await shot(page, "05e-switched-to-self-ship")
+
+    // An older app that skips the form check: the server refuses in words.
+    const partnerToken = await page.evaluate(() => localStorage.getItem("partner_ui_auth_token"))
+    const { order: o } = await admin(token, "GET", `/admin/orders/${seed.orderId}?fields=id,items.id,items.quantity`)
+    const res = await fetch(`${BACKEND}/partners/orders/${seed.orderId}/fulfillments`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${partnerToken}` },
+      body: JSON.stringify({
+        location_id: seed.locationId,
+        shipping_option_id: seed.standardOptionId,
+        no_notification: true,
+        items: o.items.map((i: any) => ({ id: i.id, quantity: i.quantity })),
+        metadata: { parcel: { weight_grams: 0.035, length_cm: 31, width_cm: 15, height_cm: 0.5 } },
+      }),
+    })
+    const body: any = await res.json().catch(() => ({}))
+    expect(res.ok).toBe(false)
+    expect(body.message).toContain('the parcel weight "0.035 g" is too small: weight is in grams (for 0.035 kg enter 35)')
+    expect(body.message).toContain("Fix it in the Parcel section")
+    {
+      const { order } = await admin(token, "GET", `/admin/orders/${seed.orderId}?fields=id,*fulfillments`)
+      expect(order.fulfillments ?? []).toHaveLength(0)
+    }
+  })
+
   test("with the phone set, it books at the partner's weight and charges the freight", async ({ page }) => {
     await admin(token, "POST", `/admin/orders/${seed.orderId}`, { shipping_address: { phone: "+91 98336 66473" } })
 
@@ -163,6 +259,8 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
     await page.getByLabel("Length in cm").fill("25")
     await page.getByLabel("Width in cm").fill("20")
     await page.getByLabel("Height in cm").fill("4")
+    // A real 420 g box: no "post it yourself" suggestion.
+    await expect(page.getByTestId("parcel-small-self-ship-hint")).toHaveCount(0)
     await shot(page, "06-parcel-filled")
     await page.getByRole("button", { name: /create fulfillment/i }).click()
     await expect(page).toHaveURL(new RegExp(`/orders/${seed.orderId}$`), { timeout: 30_000 })

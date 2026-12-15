@@ -51,3 +51,29 @@ describe("parcelFromMetadata", () => {
     expect(parcelFromMetadata({ parcel: "heavy" })).toEqual({})
   })
 })
+
+describe("parcel units", () => {
+  const { parcelProblems } = require("../shipment-preflight")
+  it("the swatch envelope (2026-12-15): refuses the kg weight, keeps the real 0.5 cm depth", () => {
+    expect(parcelProblems({ weight_grams: 0.035, length_cm: 31, width_cm: 15, height_cm: 0.5 })).toEqual([
+      'the parcel weight "0.035 g" is too small: weight is in grams (for 0.035 kg enter 35)',
+    ])
+  })
+  it("refuses sides only when every side looks like metres", () => {
+    expect(parcelProblems({ weight_grams: 35, length_cm: 0.31, width_cm: 0.15, height_cm: 0.5 })).toEqual([
+      'the box length "0.31 cm" is too small: sides are in centimetres (for 0.31 m enter 31)',
+      'the box width "0.15 cm" is too small: sides are in centimetres (for 0.15 m enter 15)',
+      'the box height "0.5 cm" is too small: sides are in centimetres (for 0.5 m enter 50)',
+    ])
+  })
+  it("lets real values and blanks through", () => {
+    expect(parcelProblems({ weight_grams: 350, length_cm: 30, width_cm: 25, height_cm: 1 })).toEqual([])
+    expect(parcelProblems({ weight_grams: "", length_cm: 0 })).toEqual([])
+    expect(parcelProblems(undefined)).toEqual([])
+  })
+  it("points a parcel-only problem at the Parcel section, not the address", () => {
+    expect(() => assertShipmentBookable({ carrier: "delhivery", to: richa, parcel: { weight_grams: 0.035 } })).toThrow(
+      'Can\'t book Delhivery yet: the parcel weight "0.035 g" is too small: weight is in grams (for 0.035 kg enter 35). Fix it in the Parcel section, then try again.'
+    )
+  })
+})

@@ -203,6 +203,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
         postal_code: shippingAddress.postal_code,
         country_code: shippingAddress.country_code,
       },
+      parcel: (fulfillment as any)?.metadata?.parcel,
     })
 
     try {

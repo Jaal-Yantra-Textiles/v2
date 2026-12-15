@@ -34,6 +34,7 @@ import {
   shippingOptionCarrier,
   shippingOptionDetail,
 } from "../../../../../lib/shipping-option-label"
+import { ParcelField, parcelUnitIssues } from "../../../../../lib/parcel-units"
 import { ParcelSection, productWeights } from "./parcel-section"
 
 type OrderCreateFulfillmentFormProps = {
@@ -116,6 +117,11 @@ export function OrderCreateFulfillmentForm({
   const chosenOption = shipping_options.find((o) => o.id === shippingOptionId)
   const booksCourier =
     !!chosenOption && !String((chosenOption as any).provider_id ?? "").startsWith("manual")
+  // The partner's own method: offered instead of a courier for a small
+  // envelope, which costs less to post than to book (2026-12-15).
+  const selfShipOption = shipping_options.find(
+    (o) => String((o as any).provider_id ?? "").startsWith("manual") && !isReturnOption(o as any)
+  )
   // The long "who books it, who pays" text lives in a tooltip so the
   // dropdown stays one line wide.
   const selectedOptionDetail = chosenOption
@@ -146,6 +152,16 @@ export function OrderCreateFulfillmentForm({
         message: "Enter the packed parcel's weight in grams.",
       })
       return
+    }
+
+    // A weight in kg (under 1 g) or sides in metres (every side under 1 cm):
+    // the section shows why in red with a one-tap fix. Don't book on it.
+    if (booksCourier) {
+      const wrong = Object.entries(parcelUnitIssues(parcel))[0]
+      if (wrong) {
+        form.setError(`parcel.${wrong[0] as ParcelField}`, { type: "manual", message: wrong[1]!.message })
+        return
+      }
     }
 
     if (!selectedShippingOption) {
@@ -411,6 +427,11 @@ export function OrderCreateFulfillmentForm({
                       form={form}
                       knownWeightGrams={weights.knownWeightGrams}
                       weightMissingFor={weights.weightMissingFor}
+                      onSwitchToSelfShip={
+                        selfShipOption
+                          ? () => form.setValue("shipping_option_id", selfShipOption.id, { shouldDirty: true })
+                          : undefined
+                      }
                     />
                   )}
 

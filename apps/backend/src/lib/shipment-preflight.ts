@@ -25,6 +25,12 @@ export type PreflightInput = {
   carrier: string
   to: PreflightAddress
   weight_grams?: number | null
+  /**
+   * The packed box as the partner typed it (`fulfillment.metadata.parcel`),
+   * unparsed, so an impossible value is refused in words instead of quietly
+   * rounded away (a partner entered 0.035 g and 0.5 cm sides, 2026-12-15).
+   */
+  parcel?: unknown
 }
 
 const CARRIER_LABEL: Record<string, string> = {
@@ -77,7 +83,46 @@ export function shipmentPreflightProblems(input: PreflightInput): string[] {
   else if (domestic && !/^[1-9]\d{5}$/.test(pin)) problems.push(`the PIN code "${pin}" is not 6 digits`)
 
   if (input.weight_grams != null && !(Number(input.weight_grams) > 0)) problems.push("the parcel weight is missing")
+  problems.push(...parcelProblems(input.parcel))
   return problems
+}
+
+/** Lightest a real parcel can be. */
+export const MIN_PARCEL_WEIGHT_GRAMS = 1
+
+const SIDE_LABEL = { length_cm: "length", width_cm: "width", height_cm: "height" } as const
+
+/**
+ * What is impossible about the box the partner entered. Weight is in GRAMS
+ * and sides in CENTIMETRES.
+ *   - A weight under 1 g is the wrong unit: 0.035 meant 0.035 kg = 35 g.
+ *   - ONE thin side is real: a swatch envelope is 31 x 15 x 0.5 cm
+ *     (2026-12-15). Sides are the wrong unit only when EVERY side given is
+ *     under 1 cm: that is metres (0.31 x 0.15 x 0.005).
+ * Blank/0/non-numbers are "not given" and pass: the products' own weight is
+ * used then. Mirrors apps/partner-ui/src/lib/parcel-units.ts.
+ */
+export function parcelProblems(parcel: unknown): string[] {
+  if (!parcel || typeof parcel !== "object") return []
+  const raw = parcel as Record<string, unknown>
+  const out: string[] = []
+  const w = Number(raw.weight_grams)
+  if (Number.isFinite(w) && w > 0 && w < MIN_PARCEL_WEIGHT_GRAMS) {
+    out.push(`the parcel weight "${w} g" is too small: weight is in grams (for ${w} kg enter ${trimNumber(w * 1000)})`)
+  }
+  const sides = (["length_cm", "width_cm", "height_cm"] as const)
+    .map((k) => [k, Number(raw[k])] as const)
+    .filter(([, n]) => Number.isFinite(n) && n > 0)
+  if (sides.length && sides.every(([, n]) => n < 1)) {
+    for (const [k, n] of sides) {
+      out.push(`the box ${SIDE_LABEL[k]} "${n} cm" is too small: sides are in centimetres (for ${n} m enter ${trimNumber(n * 100)})`)
+    }
+  }
+  return out
+}
+
+function trimNumber(n: number): string {
+  return String(Math.round(n * 10) / 10)
 }
 
 /** Throw a plain-language error when the parcel can't be booked yet. */
@@ -85,9 +130,11 @@ export function assertShipmentBookable(input: PreflightInput): void {
   const problems = shipmentPreflightProblems(input)
   if (!problems.length) return
   const list = problems.length === 1 ? problems[0] : `${problems.slice(0, -1).join(", ")} and ${problems[problems.length - 1]}`
+  const parcelOnly = problems.every((p) => p.startsWith("the parcel") || p.startsWith("the box"))
+  const where = parcelOnly ? "in the Parcel section" : "on the order's shipping address"
   throw new MedusaError(
     MedusaError.Types.INVALID_DATA,
-    `Can't book ${carrierLabel(input.carrier)} yet: ${list}. Fix it on the order's shipping address, then try again.`
+    `Can't book ${carrierLabel(input.carrier)} yet: ${list}. Fix it ${where}, then try again.`
   )
 }
 
