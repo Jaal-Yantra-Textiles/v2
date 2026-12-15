@@ -101,8 +101,8 @@ export function ParcelSection({ form, knownWeightGrams, weightMissingFor, onSwit
           </Text>
           <Text size="small" className="text-ui-fg-subtle">
             A light, flat parcel like this usually costs less at the post office (India Post Speed Post)
-            than a courier pickup. Switch to Self-ship, post it, then add the tracking number with
-            "Mark as shipped".
+            than a courier pickup, and you keep the buyer's shipping fee. Switch to Self-ship, post it,
+            then add the tracking number with "Mark as shipped".
           </Text>
           <div>
             <Button type="button" size="small" variant="secondary" onClick={onSwitchToSelfShip}>

@@ -206,6 +206,7 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
     await expect(page.locator('[data-testid^="parcel-unit-error-"]')).toHaveCount(0)
     // 35 g, 0.5 cm deep: a small envelope. Suggest posting it themselves.
     await expect(page.getByTestId("parcel-small-self-ship-hint")).toContainText("Small envelope? Post it yourself.")
+    await expect(page.getByTestId("parcel-small-self-ship-hint")).toContainText("you keep the buyer's shipping fee")
     await shot(page, "05c-envelope-converted-self-ship-hint")
 
     // Every side under 1 cm is metres, not a box: each side is named and fixable.
