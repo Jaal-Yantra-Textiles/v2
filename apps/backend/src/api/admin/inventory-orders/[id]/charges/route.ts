@@ -7,6 +7,7 @@ import {
   foldOrderCharges,
   orderPayableCeiling,
 } from "../../../../../modules/inventory_orders/lib/order-charges"
+import { assertCeilingCoversClaims } from "../../charge-claims-guard"
 
 /**
  * GET  /admin/inventory-orders/:id/charges
@@ -118,6 +119,19 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       MedusaError.Types.INVALID_DATA,
       `A ${type} reduces what this partner is owed, so it must say why — send a 'note'. An unexplained reduction is indistinguishable from an underpayment.`
     )
+  }
+
+  /**
+   * 🔴 A discount or adjustment LOWERS the ceiling, the same as cutting a tax
+   * through the correct route. Hold it to the same rule: it may not leave live
+   * payouts claiming more than the order is now worth. Raising types cannot
+   * sink the ceiling, so they skip the read.
+   */
+  if (LOWERING.has(type)) {
+    const existing = (await service.listOrderCharges({
+      inventory_orders_id: req.params.id,
+    })) as any[]
+    await assertCeilingCoversClaims(req, order, [...existing, { type, amount }])
   }
 
   const created = await service.createOrderCharges({

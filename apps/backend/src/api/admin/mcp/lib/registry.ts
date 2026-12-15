@@ -10031,8 +10031,39 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: [
       "get_inventory_order",
       "list_payable_inventory_orders",
+      "add_inventory_order_charge",
       "update_inventory_order_charge",
     ],
+  },
+  {
+    name: "add_inventory_order_charge",
+    description:
+      "Add ONE non-goods amount to an inventory order: tax, shipping, a discount or an adjustment (#1737). E.g. the supplier's invoice has ₹155 of shipping on top of the goods: add type 'shipping', amount 155. Sensitive: requires confirm:true. ALWAYS dry_run first. " +
+      "🔑 `amount` is always POSITIVE; the type sets the direction (tax/shipping RAISE what the partner is owed, discount/adjustment LOWER it). " +
+      "⚠️ It does NOT change `total_price` (the goods); it moves the payable ceiling. Check get_inventory_order_charges first so you do not add a charge that is already there. To change an existing charge use update_inventory_order_charge instead of adding an offsetting one. " +
+      "🔴 Refused on a cancelled order. A discount/adjustment must carry a note, and is refused if it would drop the payable ceiling below what live payouts already claim.",
+    method: "POST",
+    path: "/admin/inventory-orders/:id/charges",
+    pathParams: ["id"],
+    previewPath: "/admin/inventory-orders/:id/charges",
+    write: true,
+    sensitive: true,
+    bodyParams: ["type", "amount", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Inventory order id, e.g. 'inv_order_...'."),
+        type: {
+          type: "string",
+          enum: ["tax", "shipping", "discount", "adjustment"],
+          description:
+            "tax/shipping raise what the partner is owed; discount/adjustment lower it.",
+        },
+        amount: NUM("Amount, always positive. The type carries the direction."),
+        note: STR("Why, e.g. 'Shipping on invoice JH28392'. Required for a discount/adjustment."),
+      },
+      ["id", "type", "amount"]
+    ),
+    nextSteps: ["get_inventory_order_charges", "update_inventory_order_charge"],
   },
   {
     name: "update_inventory_order_charge",

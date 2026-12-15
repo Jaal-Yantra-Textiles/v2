@@ -125,3 +125,42 @@ describe("the inventory-order tools are distinct from the core order tools", () 
     expect(update?.path).not.toBe(core?.path)
   })
 })
+
+/**
+ * Adding a charge had no tool: the update tool needs an existing charge id,
+ * so a shipping line on a new order (Jhonea JH28392, 2026-12-15) had to go
+ * through the admin API by hand.
+ */
+describe("add_inventory_order_charge", () => {
+  const add = ADMIN_MCP_TOOLS.find((t) => t.name === "add_inventory_order_charge")
+
+  it("POSTs to the charges collection of ONE inventory order", () => {
+    expect(add?.method).toBe("POST")
+    expect(add?.path).toBe("/admin/inventory-orders/:id/charges")
+    expect(add?.pathParams).toEqual(["id"])
+  })
+
+  it("is a sensitive write", () => {
+    expect(add?.write).toBe(true)
+    expect(isSensitive(add as any)).toBe(true)
+  })
+
+  it("offers exactly the four types the route accepts", () => {
+    const type = (add?.inputSchema as any)?.properties?.type
+    expect(type?.enum).toEqual(["tax", "shipping", "discount", "adjustment"])
+  })
+
+  it("requires the order, the type and the amount", () => {
+    expect((add?.inputSchema as any)?.required).toEqual(["id", "type", "amount"])
+  })
+
+  it("is offered from the charges read", () => {
+    const read = ADMIN_MCP_TOOLS.find((t) => t.name === "get_inventory_order_charges")
+    expect(read?.nextSteps).toContain("add_inventory_order_charge")
+  })
+})
+
+contract(
+  ADMIN_MCP_TOOLS.find((t) => t.name === "add_inventory_order_charge"),
+  "add_inventory_order_charge"
+)
