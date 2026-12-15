@@ -33,6 +33,24 @@ enum DemoBackend {
     return (stored?.isEmpty == false) ? stored! : "manufacturer"
   }
 
+  /// The Add a product form, filled in for its screenshot: every simulator
+  /// has a different photo library, and typing differs per screen size.
+  static func addProductPrefill() async -> (draft: ProductDraft, photos: [MediaFilePick]) {
+    var draft = ProductDraft()
+    draft.title = "Hand-block Printed Kurta"
+    draft.price = "2450"
+    draft.description = "Cotton mulmul, printed by hand with natural indigo in Bagru."
+    draft.sizes = "S, M, L, XL"
+    draft.colours = "Indigo, Madder red"
+    var photos: [MediaFilePick] = []
+    for (i, url) in F.addProductPhotos.enumerated() {
+      if let u = URL(string: url), let (data, _) = try? await URLSession.shared.data(from: u) {
+        photos.append(MediaFilePick(filename: "demo-\(i).jpg", mimeType: "image/jpeg", data: data))
+      }
+    }
+    return (draft, photos)
+  }
+
   /// Called once before the first request. `-DemoSignedOut YES` throws away
   /// any token left in the simulator keychain so the login screen is what
   /// the run starts on.
@@ -61,7 +79,13 @@ enum DemoBackend {
     case "/partners/shared-folders": return encode(F.folderList)
     case "/partners/payment-submissions": return encode(F.submissionList)
     case "/partners/payment-submissions/payable-runs": return encode(F.payableRuns)
+    case "/partners/details": return encode(["partner": F.partnerDetails])
+    case "/partners/stores": return encode(["stores": [F.store]])
     default: break
+    }
+
+    if path.hasPrefix("/partners/stores/") && path.hasSuffix("/products") {
+      return encode(["products": F.storeProducts, "count": F.storeProducts.count])
     }
 
     if path.hasPrefix("/partners/designs/") {
@@ -164,6 +188,55 @@ private enum F {
       "workspace_type": DemoBackend.workspaceType,
     ]
   }
+
+  // MARK: Store + products (#2717)
+
+  static var partnerDetails: [String: Any] {
+    if DemoBackend.workspaceType == "individual" {
+      return [
+        "id": "ptr_arjun", "name": "Arjun Mehta", "is_verified": true,
+        "workspace_type": "individual",
+        "metadata": ["business_name": "Studio Arjun"],
+      ]
+    }
+    return [
+      "id": "ptr_meraki", "name": "Meraki Weaves", "is_verified": true,
+      "workspace_type": DemoBackend.workspaceType,
+      "metadata": ["business_name": "Meraki Weaves"],
+    ]
+  }
+
+  static let store: [String: Any] = [
+    "id": "store_meraki", "name": "Meraki Weaves",
+    "supported_currencies": [["currency_code": "inr", "is_default": true]],
+  ]
+
+  private static func product(
+    _ id: String, _ title: String, _ thumb: String, _ status: String, _ prices: [Double],
+    _ created: String
+  ) -> [String: Any] {
+    [
+      "id": id, "title": title, "status": status, "thumbnail": thumb, "created_at": created,
+      "variants": prices.enumerated().map { i, amount in
+        [
+          "id": "\(id)_v\(i)",
+          // A rupee store's variant also carries converted prices: the list
+          // must show the rupee one, never the lowest number.
+          "prices": [["amount": amount, "currency_code": "inr"],
+                     ["amount": (amount / 85).rounded(), "currency_code": "usd"]],
+        ] as [String: Any]
+      },
+    ]
+  }
+
+  static let addProductPhotos = [img("photo-1770359993283-a2c2f386584e", 400), img("photo-1742800770651-d029716cc0e1", 400), img("photo-1732092625594-f1148f25d68a", 400)]
+
+  static let storeProducts: [[String: Any]] = [
+    product("prod_kurta", "Indigo Block Print Kurta", kurta, "published", [2450, 2450, 2650], d("2026-12-14")),
+    product("prod_saree", "Chanderi Silk Saree", saree, "published", [8900], d("2026-12-11")),
+    product("prod_scarf", "Hand-dyed Cotton Stole", scarves, "published", [1350, 1350], d("2026-12-08")),
+    product("prod_dupatta", "Bandhani Dupatta", dupatta, "proposed", [1800], d("2026-12-15")),
+  ]
 
   // MARK: Orders
 

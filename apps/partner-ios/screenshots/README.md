@@ -13,8 +13,12 @@ Each folder holds the same two sets:
 
 | Folder | Persona | Tabs |
 | --- | --- | --- |
-| `commerce/` | manufacturer / weaver | Orders · Designs · Inventory · Profile |
-| `individual/` | individual partner | Tasks · Folders · Profile |
+| `commerce/` | manufacturer / weaver | Home · Orders · (+) · Designs · Profile (10 shots) |
+| `individual/` | individual partner | Home · Tasks · (+) · Folders · Profile (7 shots) |
+
+App Store Connect takes at most 10 screenshots per display size. The demo
+build opens Add a product already filled in (`DemoFixtures.addProductPrefill`),
+since every simulator has a different photo library.
 
 Every PNG keeps its native simulator resolution, so it lands inside one of
 the sizes App Store Connect accepts for that display class (the 6.1"/6.3"
@@ -50,7 +54,7 @@ Check the output matches the expected pixels:
 `JYTPartner/DemoFixtures.swift` is compiled only with
 `SWIFT_ACTIVE_COMPILATION_CONDITIONS="DEBUG DEMO_SCREENSHOTS"`, so release
 builds contain no fixtures. When present it answers the endpoints the app
-calls (`partners/me`, orders, designs, production runs, inventory orders,
+calls (`partners/me`, `partners/details`, the store and its products, orders, designs, production runs, inventory orders,
 incoming deliveries, tasks, folders, payment submissions) with realistic
 textile-business JSON, and short-circuits login/refresh.
 

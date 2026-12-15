@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		5A1000000000000000000031 /* Config.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000011 /* Config.swift */; };
 		5A1000000000000000000032 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000012 /* Models.swift */; };
+		5A2717000000000000001001 /* ProductModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000000001 /* ProductModels.swift */; };
 		5A1000000000000000000033 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000013 /* Keychain.swift */; };
 		5A1000000000000000000034 /* PartnerAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000014 /* PartnerAPI.swift */; };
 		5A1000000000000000000035 /* AuthStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000015 /* AuthStore.swift */; };
@@ -19,6 +20,8 @@
 		5A100000000000000000003A /* DesignOrdersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000001A /* DesignOrdersView.swift */; };
 		5A100000000000000000003B /* OrderDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000001B /* OrderDetailView.swift */; };
 		5A100000000000000000003C /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000001C /* ProfileView.swift */; };
+		5A2717000000000000001003 /* ProductViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000000003 /* ProductViews.swift */; };
+		5A2717000000000000001002 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000000002 /* HomeView.swift */; };
 		5A100000000000000000003D /* DesignModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000001E /* DesignModels.swift */; };
 		5A100000000000000000003E /* StatusBadges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000001F /* StatusBadges.swift */; };
 		5A1000000000000000000040 /* DesignDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000021 /* DesignDetailView.swift */; };
@@ -60,6 +63,7 @@
 		5A100000000000000000000A /* JYTPartner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JYTPartner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A1000000000000000000011 /* Config.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Config.swift; sourceTree = "<group>"; };
 		5A1000000000000000000012 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		5A2717000000000000000001 /* ProductModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductModels.swift; sourceTree = "<group>"; };
 		5A1000000000000000000013 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		5A1000000000000000000014 /* PartnerAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerAPI.swift; sourceTree = "<group>"; };
 		5A1000000000000000000015 /* AuthStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthStore.swift; sourceTree = "<group>"; };
@@ -70,6 +74,8 @@
 		5A100000000000000000001A /* DesignOrdersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignOrdersView.swift; sourceTree = "<group>"; };
 		5A100000000000000000001B /* OrderDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrderDetailView.swift; sourceTree = "<group>"; };
 		5A100000000000000000001C /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		5A2717000000000000000003 /* ProductViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductViews.swift; sourceTree = "<group>"; };
+		5A2717000000000000000002 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		5A100000000000000000001D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		5A100000000000000000001E /* DesignModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignModels.swift; sourceTree = "<group>"; };
 		5A100000000000000000001F /* StatusBadges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBadges.swift; sourceTree = "<group>"; };
@@ -144,6 +150,7 @@
 				5A1000000000000000000015 /* AuthStore.swift */,
 				5A1000000000000000000014 /* PartnerAPI.swift */,
 				5A1000000000000000000012 /* Models.swift */,
+				5A2717000000000000000001 /* ProductModels.swift */,
 				5A100000000000000000001E /* DesignModels.swift */,
 				5A1000000000000000000025 /* InventoryOrderModels.swift */,
 				5A100000000000000000002A /* ProfitShareModels.swift */,
@@ -176,6 +183,8 @@
 				5A100000000000000000001A /* DesignOrdersView.swift */,
 				5A100000000000000000001B /* OrderDetailView.swift */,
 				5A100000000000000000001C /* ProfileView.swift */,
+				5A2717000000000000000003 /* ProductViews.swift */,
+				5A2717000000000000000002 /* HomeView.swift */,
 				5A100000000000000000001F /* StatusBadges.swift */,
 				5A1000000000000000000021 /* DesignDetailView.swift */,
 				5A1000000000000000000022 /* RunDetailView.swift */,
@@ -277,6 +286,7 @@
 			files = (
 				5A1000000000000000000031 /* Config.swift in Sources */,
 				5A1000000000000000000032 /* Models.swift in Sources */,
+				5A2717000000000000001001 /* ProductModels.swift in Sources */,
 				5A1000000000000000000033 /* Keychain.swift in Sources */,
 				5A1000000000000000000034 /* PartnerAPI.swift in Sources */,
 				5A1000000000000000000035 /* AuthStore.swift in Sources */,
@@ -287,6 +297,8 @@
 				5A100000000000000000003A /* DesignOrdersView.swift in Sources */,
 				5A100000000000000000003B /* OrderDetailView.swift in Sources */,
 				5A100000000000000000003C /* ProfileView.swift in Sources */,
+				5A2717000000000000001003 /* ProductViews.swift in Sources */,
+				5A2717000000000000001002 /* HomeView.swift in Sources */,
 				5A100000000000000000003D /* DesignModels.swift in Sources */,
 				5A100000000000000000003E /* StatusBadges.swift in Sources */,
 				5A1000000000000000000040 /* DesignDetailView.swift in Sources */,

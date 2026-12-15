@@ -1,5 +1,6 @@
 appId: com.jyt.partner
-# App Store capture — commerce persona (Orders / Designs / Inventory).
+# App Store capture — commerce persona: Home · Orders · (+) · Designs ·
+# Profile (#2717). Ten shots, App Store Connect's limit per display size.
 # Run through capture.sh, which handles the simulator and copies the PNGs
 # into ../appstore-6.9/commerce.
 ---
@@ -13,7 +14,6 @@ appId: com.jyt.partner
     text: "^Don.t Allow$"
     optional: true
 - waitForAnimationToEnd
-- takeScreenshot: 01-login
 
 - tapOn: "you@example.com"
 - inputText: "priya@merakiweaves.in"
@@ -28,54 +28,73 @@ appId: com.jyt.partner
     text: "^Don.t Allow$"
     optional: true
 - extendedWaitUntil:
-    visible: "Orders"
+    visible: "Your products"
     timeout: 15000
-- takeScreenshot: 02-orders
+- extendedWaitUntil:
+    visible: "Bandhani Dupatta"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 01-home
+
+# The (+) in the middle of the bar.
+- tapOn: "New"
+- extendedWaitUntil:
+    visible: "Add a product"
+    timeout: 8000
+- waitForAnimationToEnd
+- takeScreenshot: 02-new
+
+# The demo build fills the form in (DemoFixtures.addProductPrefill).
+- tapOn: "Add a product"
+- extendedWaitUntil:
+    visible: "Hand-block Printed Kurta"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 03-add-product
+- tapOn: "Cancel"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "See all"
+    timeout: 8000
+- waitForAnimationToEnd
+
+- tapOn: "See all"
+- extendedWaitUntil:
+    visible: "Edit prices, stock and photos on the web portal."
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 04-products
+
+- tapOn: "Orders"
+- extendedWaitUntil:
+    visible: "Indigo Block Print.*"
+    timeout: 15000
+- takeScreenshot: 05-orders
 
 - tapOn: "Indigo Block Print.*"
 - waitForAnimationToEnd
-- takeScreenshot: 03-order-detail
+- takeScreenshot: 06-order-detail
 - tapOn: "Orders"
 
 - tapOn: "Designs"
 - extendedWaitUntil:
     visible: "Indigo Block Print Kurta"
     timeout: 15000
-- takeScreenshot: 04-designs
+- takeScreenshot: 07-designs
 
 - tapOn: "Indigo Block Print.*"
 - waitForAnimationToEnd
-- takeScreenshot: 05-design-detail
-- scrollUntilVisible:
-    element:
-      text: "Moodboard"
-    direction: DOWN
-    visibilityPercentage: 60
-    centerElement: true
-- takeScreenshot: 06-design-media
+- takeScreenshot: 08-design-detail
 - scrollUntilVisible:
     element:
       text: "Production run"
     direction: DOWN
 - tapOn: "Production run"
 - waitForAnimationToEnd
-- takeScreenshot: 07-run-detail
+- takeScreenshot: 09-run-detail
 - tapOn: "Designs"
 
-- tapOn: "Inventory"
-- extendedWaitUntil:
-    visible: "Processing"
-    timeout: 15000
-- takeScreenshot: 08-inventory
-
-- tapOn: "Processing"
-- waitForAnimationToEnd
-- takeScreenshot: 09-inventory-detail
-- tapOn: "Inventory"
-
 - tapOn: "Profile"
-- takeScreenshot: 10-profile
-
 - tapOn: "Incoming deliveries"
 - waitForAnimationToEnd
-- takeScreenshot: 11-incoming-deliveries
+- takeScreenshot: 10-incoming-deliveries
