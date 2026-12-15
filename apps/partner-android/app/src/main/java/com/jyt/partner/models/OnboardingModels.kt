@@ -84,7 +84,21 @@ data class EssentialsBody(
 @Serializable
 data class PartnerStoresResponse(val stores: List<StoreSummary> = emptyList()) {
     @Serializable
-    data class StoreSummary(val id: String, val name: String? = null)
+    data class StoreSummary(
+        val id: String,
+        val name: String? = null,
+        @SerialName("supported_currencies") val supportedCurrencies: List<SupportedCurrency> = emptyList(),
+    ) {
+        /** The store's own currency (#2717 Add product prices in it). */
+        val defaultCurrency: String?
+            get() = (supportedCurrencies.firstOrNull { it.isDefault } ?: supportedCurrencies.firstOrNull())?.currencyCode
+    }
+
+    @Serializable
+    data class SupportedCurrency(
+        @SerialName("currency_code") val currencyCode: String,
+        @SerialName("is_default") val isDefault: Boolean = false,
+    )
 }
 
 /** POST /partners/stores — store + sales channel + region + warehouse in
