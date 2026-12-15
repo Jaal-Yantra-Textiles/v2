@@ -1,0 +1,66 @@
+import { reverseVoidedShippingChargeJob } from "../reverse-voided-shipping-charge-job"
+
+// GOF #189's real fee row (2026-12-15), trimmed.
+const feeRow = () => ({
+  id: "01M9FECG1M71HS89YZT8STRAVV",
+  order_id: "order_189",
+  currency_code: "inr",
+  shipping_amount: 68.94,
+  shipping_currency_code: "INR",
+  shipping_carrier: "delhivery",
+  metadata: {
+    kind: "retail",
+    shipping_charges: [
+      {
+        fx: null,
+        awb: "41712510000195",
+        amount: 68.94,
+        carrier: "delhivery",
+        weight_kg: 0.035,
+        recorded_at: "2026-12-15T04:46:52.534Z",
+        currency_code: "INR",
+        fulfillment_id: "ful_189",
+      },
+    ],
+  },
+})
+
+const container = (fee: any) => {
+  const updates: any[] = []
+  return {
+    updates,
+    resolve: () => ({
+      findFeeForOrder: async () => fee,
+      updatePartnerFees: async (u: any[]) => updates.push(...u),
+    }),
+  }
+}
+
+const params = { order_id: "order_189", fulfillment_id: "ful_189", awb: "41712510000195", reason: "voided at Delhivery" }
+
+describe("reverse-voided-shipping-charge", () => {
+  it("preview writes nothing and names the line", async () => {
+    const c = container(feeRow())
+    const r = await reverseVoidedShippingChargeJob.run(c as any, { dry_run: true, params } as any)
+    expect(r.applied).toBe(false)
+    expect(c.updates).toHaveLength(0)
+    expect(r.changes[0]).toMatchObject({ before: 68.94, after: 0 })
+  })
+
+  it("apply removes the charge and keeps an audit line", async () => {
+    const c = container(feeRow())
+    const r = await reverseVoidedShippingChargeJob.run(c as any, { dry_run: false, params } as any)
+    expect(r.applied).toBe(true)
+    const u = c.updates[0]
+    expect(u.metadata.shipping_charges).toEqual([])
+    expect(Number(u.shipping_amount ?? 0)).toBe(0)
+    expect(u.metadata.shipping_reversals[0]).toMatchObject({ awb: "41712510000195", amount: 68.94, reason: "voided at Delhivery" })
+  })
+
+  it("refuses a different AWB (never another box's freight)", async () => {
+    const c = container(feeRow())
+    const r = await reverseVoidedShippingChargeJob.run(c as any, { dry_run: false, params: { ...params, awb: "7X118428140" } } as any)
+    expect(r.applied).toBe(false)
+    expect(c.updates).toHaveLength(0)
+  })
+})
