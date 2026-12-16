@@ -1,3 +1,10 @@
+# [13.188.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.187.0...v13.188.0) (2026-12-16)
+
+
+### Features
+
+* **storefront:** apex-allowed endpoint so a new bare domain needs no SSH ([#2636](https://github.com/Jaal-Yantra-Textiles/v2/issues/2636)) ([#2883](https://github.com/Jaal-Yantra-Textiles/v2/issues/2883)) ([0e64b2b](https://github.com/Jaal-Yantra-Textiles/v2/commit/0e64b2b956835290b06b8e8f2b5a733d49e011f2))
+
 # [13.187.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.186.0...v13.187.0) (2026-12-16)
 
 
