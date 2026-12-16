@@ -339,6 +339,106 @@ export class CloudflareWorkersProvider implements HostingProvider {
     }
   }
 
+  /**
+   * Router mode (a SaaS fallback origin is configured): an IN-ZONE host such as
+   * `<shop>.cicilabel.com` is served by the shared router Worker through a
+   * proxied CNAME to the fallback origin plus a scoped `<host>/*` Worker Route.
+   * Needs only zone permissions (DNS + Workers Routes), unlike Workers Custom
+   * Domains, which need account-level Workers access. Throws on failure: here
+   * the route IS the routing, so a missing one must not report success.
+   */
+  private async attachInZoneViaRoute(
+    hostname: string,
+    script: string
+  ): Promise<void> {
+    const target = this.saasFallbackOrigin!
+    const records = await this.cf<
+      Array<{ id: string; type: string; content: string; proxied?: boolean }>
+    >(
+      `${this.zoneBase()}/dns_records?name=${encodeURIComponent(hostname)}`,
+      { method: "GET", headers: this.jsonHeaders() },
+      "listDnsRecords"
+    )
+    const web = (records || []).filter((r) =>
+      ["A", "AAAA", "CNAME"].includes(r.type)
+    )
+    const ours = web.find(
+      (r) => r.type === "CNAME" && r.content === target && r.proxied
+    )
+    if (!ours) {
+      if (web.length) {
+        // Never overwrite a record we did not make: it may serve something else.
+        throw new Error(
+          `${hostname} already has a ${web[0].type} record (${web[0].content}); remove it first`
+        )
+      }
+      await this.cf(
+        `${this.zoneBase()}/dns_records`,
+        {
+          method: "POST",
+          headers: this.jsonHeaders(),
+          body: JSON.stringify({
+            type: "CNAME",
+            name: hostname,
+            content: target,
+            proxied: true,
+            comment: `partner storefront -> ${script}`,
+          }),
+        },
+        "createDnsRecord"
+      )
+    }
+    if (!(await this.hasWorkerRoute(hostname, true))) {
+      await this.cf(
+        `${this.zoneBase()}/workers/routes`,
+        {
+          method: "POST",
+          headers: this.jsonHeaders(),
+          body: JSON.stringify({ pattern: `${hostname}/*`, script }),
+        },
+        "createWorkerRoute"
+      )
+    }
+  }
+
+  /** Whether `<hostname>/*` has a Worker Route. `strict` rethrows read errors. */
+  private async hasWorkerRoute(hostname: string, strict = false): Promise<boolean> {
+    try {
+      const routes = await this.cf<Array<{ id: string; pattern: string }>>(
+        `${this.zoneBase()}/workers/routes`,
+        { method: "GET", headers: this.jsonHeaders() },
+        "listWorkerRoutes"
+      )
+      return (routes || []).some((r) => r.pattern === `${hostname}/*`)
+    } catch (e) {
+      if (strict) throw e
+      return false
+    }
+  }
+
+  /** Delete the proxied CNAME to the fallback origin, only if it is ours. */
+  private async removeRouterCname(hostname: string): Promise<void> {
+    if (!this.saasFallbackOrigin) return
+    const records = await this.cf<
+      Array<{ id: string; type: string; content: string }>
+    >(
+      `${this.zoneBase()}/dns_records?name=${encodeURIComponent(hostname)}`,
+      { method: "GET", headers: this.jsonHeaders() },
+      "listDnsRecords"
+    )
+    for (const r of records || []) {
+      if (r.type === "CNAME" && r.content === this.saasFallbackOrigin) {
+        const res = await fetch(`${this.zoneBase()}/dns_records/${r.id}`, {
+          method: "DELETE",
+          headers: this.jsonHeaders(),
+        })
+        if (!res.ok && res.status !== 404) {
+          throw new Error(`dns record (${res.status})`)
+        }
+      }
+    }
+  }
+
   /** Delete the scoped `<hostname>/*` Worker Route (best-effort). */
   private async removeWorkerRoute(hostname: string): Promise<void> {
     const pattern = `${hostname}/*`
@@ -514,6 +614,16 @@ export class CloudflareWorkersProvider implements HostingProvider {
       }
     }
 
+    // Router mode: in-zone host -> proxied CNAME + scoped route to the router.
+    if (this.saasFallbackOrigin) {
+      try {
+        await this.attachInZoneViaRoute(domain, projectName)
+        return { name: domain, verified: true, verification: [] }
+      } catch (e: any) {
+        return { name: domain, verified: false, verification: [], error: e.message }
+      }
+    }
+
     try {
       // Cloudflare's Workers Custom Domains API attaches via PUT (idempotent
       // upsert), NOT POST — POST returns 405 "Method not allowed for this
@@ -558,9 +668,15 @@ export class CloudflareWorkersProvider implements HostingProvider {
     // lingering in Cloudflare and still resolving.
     const errors: string[] = []
 
-    // 1. SaaS Custom Hostname + its scoped `<host>/*` Worker Route.
+    // 1. SaaS Custom Hostname + its scoped `<host>/*` Worker Route, and (router
+    // mode, in-zone hosts) the proxied CNAME to the fallback origin.
     if (this.zoneId) {
       await this.removeWorkerRoute(domain)
+      try {
+        await this.removeRouterCname(domain)
+      } catch (e: any) {
+        errors.push(`router cname: ${e?.message || e}`)
+      }
       try {
         const ch = await this.findCustomHostname(domain)
         if (ch) {
@@ -634,6 +750,9 @@ export class CloudflareWorkersProvider implements HostingProvider {
         verification: this.customHostnameVerification(ch),
       }
     }
+    if (this.saasFallbackOrigin && this.zoneId) {
+      return { name: domain, verified: await this.hasWorkerRoute(domain), verification: [] }
+    }
     const domains = await this.listServiceDomains(projectName)
     const match = domains.find((d) => d.hostname === domain)
     const active = match?.status === "active"
@@ -655,6 +774,17 @@ export class CloudflareWorkersProvider implements HostingProvider {
         configuredBy: active ? "CNAME" : null,
         verification: this.customHostnameVerification(ch),
         dnsRecords: this.customHostnameDns(domain),
+      }
+    }
+
+    if (this.saasFallbackOrigin && this.zoneId) {
+      const routed = await this.hasWorkerRoute(domain)
+      return {
+        name: domain,
+        verified: routed,
+        misconfigured: !routed,
+        configuredBy: routed ? "CNAME" : null,
+        dnsRecords: [cnameInstruction(domain, this.saasFallbackOrigin)],
       }
     }
 
