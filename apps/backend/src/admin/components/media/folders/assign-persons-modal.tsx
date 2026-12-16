@@ -85,8 +85,10 @@ export const AssignPersonsModal = ({
 
         <FocusModal.Body className="flex flex-col gap-y-4 p-6 overflow-y-auto">
           <Text size="small" className="text-ui-fg-subtle">
-            Select people to grant upload and comment access through the partner
-            portal. They must be linked to a partner to sign in.
+            Pick the person to share this folder with. The partner they are
+            linked to sees it under Shared Folders in its partner portal, and
+            can upload files and comment there. People do not sign in
+            themselves; the partner's login does.
           </Text>
 
           <Input
