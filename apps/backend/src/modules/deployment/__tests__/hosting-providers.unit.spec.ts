@@ -284,3 +284,135 @@ describe("deleteProject (teardown)", () => {
     }
   })
 })
+
+// Router mode (jyt#2636): with a SaaS fallback origin configured, an IN-ZONE
+// host (<shop>.cicilabel.com) is attached as a proxied CNAME to the fallback
+// origin + a scoped Worker Route to the shared router — zone permissions only,
+// never the account-level Workers Custom Domains API.
+describe("CloudflareWorkersProvider — router mode", () => {
+  const realFetch = global.fetch
+  type Rec = { id: string; type: string; name: string; content: string; proxied?: boolean }
+  let dns: Rec[]
+  let routes: Array<{ id: string; pattern: string; script: string }>
+  let customHostnames: Array<{ id: string; hostname: string; status: string }>
+  let calls: Array<{ method: string; url: string }>
+  let n = 0
+
+  const ok = (result: any) =>
+    Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ success: true, result }), text: () => Promise.resolve("") } as any)
+
+  beforeEach(() => {
+    dns = []
+    routes = []
+    customHostnames = []
+    calls = []
+    global.fetch = ((url: any, init: any = {}) => {
+      const u = new URL(String(url))
+      const method = (init.method || "GET").toUpperCase()
+      const body = init.body ? JSON.parse(init.body) : null
+      calls.push({ method, url: u.pathname })
+      const p = u.pathname.replace("/client/v4/zones/zone_1", "")
+      if (p === "/dns_records" && method === "GET")
+        return ok(dns.filter((r) => r.name === u.searchParams.get("name")))
+      if (p === "/dns_records" && method === "POST") {
+        const r = { id: `dns_${++n}`, ...body }
+        dns.push(r)
+        return ok(r)
+      }
+      if (p.startsWith("/dns_records/") && method === "DELETE") {
+        dns = dns.filter((r) => r.id !== p.split("/").pop())
+        return ok({})
+      }
+      if (p === "/workers/routes" && method === "GET") return ok(routes)
+      if (p === "/workers/routes" && method === "POST") {
+        const r = { id: `rt_${++n}`, ...body }
+        routes.push(r)
+        return ok(r)
+      }
+      if (p.startsWith("/workers/routes/") && method === "DELETE") {
+        routes = routes.filter((r) => r.id !== p.split("/").pop())
+        return ok({})
+      }
+      if (p === "/custom_hostnames" && method === "GET")
+        return ok(customHostnames.filter((c) => c.hostname === u.searchParams.get("hostname")))
+      if (p === "/custom_hostnames" && method === "POST") {
+        const c = { id: `ch_${++n}`, hostname: body.hostname, status: "pending" }
+        customHostnames.push(c)
+        return ok(c)
+      }
+      // Anything account-level (workers/domains, subdomain) is forbidden to a
+      // zone-scoped token: answer like Cloudflare does.
+      return Promise.resolve({ ok: false, status: 403, json: () => Promise.resolve({ success: false, errors: [{ code: 10000, message: "Authentication error" }] }), text: () => Promise.resolve("") } as any)
+    }) as any
+  })
+  afterEach(() => {
+    global.fetch = realFetch
+  })
+
+  const provider = (fallback: string | null = "mt.cicilabel.com") =>
+    new CloudflareWorkersProvider({
+      token: "t",
+      accountId: "acct_1",
+      extra: { zone_id: "zone_1", zone_name: "cicilabel.com", ...(fallback ? { saas_fallback_origin: fallback } : {}) },
+    })
+
+  it("attaches an in-zone host as a proxied CNAME + route to the router", async () => {
+    const d = await provider().addDomain("jyt-sf-router", "newshop.cicilabel.com")
+    expect(d).toMatchObject({ name: "newshop.cicilabel.com", verified: true })
+    expect(d.error).toBeUndefined()
+    expect(dns).toEqual([
+      expect.objectContaining({ type: "CNAME", name: "newshop.cicilabel.com", content: "mt.cicilabel.com", proxied: true }),
+    ])
+    expect(routes).toEqual([expect.objectContaining({ pattern: "newshop.cicilabel.com/*", script: "jyt-sf-router" })])
+    expect(calls.some((c) => c.url.includes("/workers/domains"))).toBe(false)
+  })
+
+  it("is idempotent: a second attach adds nothing", async () => {
+    const p = provider()
+    await p.addDomain("jyt-sf-router", "newshop.cicilabel.com")
+    await p.addDomain("jyt-sf-router", "newshop.cicilabel.com")
+    expect(dns).toHaveLength(1)
+    expect(routes).toHaveLength(1)
+  })
+
+  it("refuses to take over a host that already has someone else's record", async () => {
+    dns.push({ id: "dns_x", type: "CNAME", name: "taken.cicilabel.com", content: "cname.vercel-dns.com", proxied: false })
+    const d = await provider().addDomain("jyt-sf-router", "taken.cicilabel.com")
+    expect(d.verified).toBe(false)
+    expect(d.error).toMatch(/already has a CNAME record \(cname\.vercel-dns\.com\)/)
+    expect(dns).toHaveLength(1)
+    expect(dns[0].content).toBe("cname.vercel-dns.com")
+    expect(routes).toHaveLength(0)
+  })
+
+  it("still attaches a partner-owned domain as a SaaS custom hostname", async () => {
+    const d = await provider().addDomain("jyt-sf-router", "partnershop.in")
+    expect(customHostnames.map((c) => c.hostname)).toEqual(["partnershop.in"])
+    expect(routes).toEqual([expect.objectContaining({ pattern: "partnershop.in/*", script: "jyt-sf-router" })])
+    expect(dns).toHaveLength(0)
+    expect(d.verified).toBe(false) // pending until the partner's CNAME validates
+  })
+
+  it("verifies an in-zone host by its route, not the Workers Domains API", async () => {
+    const p = provider()
+    expect((await p.verifyDomain("jyt-sf-router", "newshop.cicilabel.com")).verified).toBe(false)
+    await p.addDomain("jyt-sf-router", "newshop.cicilabel.com")
+    expect((await p.verifyDomain("jyt-sf-router", "newshop.cicilabel.com")).verified).toBe(true)
+  })
+
+  it("removes only our CNAME and the route", async () => {
+    const p = provider()
+    await p.addDomain("jyt-sf-router", "newshop.cicilabel.com")
+    dns.push({ id: "dns_txt", type: "TXT", name: "newshop.cicilabel.com", content: "keep-me" })
+    await p.removeDomain("jyt-sf-router", "newshop.cicilabel.com")
+    expect(routes).toHaveLength(0)
+    expect(dns.map((r) => r.id)).toEqual(["dns_txt"])
+  })
+
+  it("without a fallback origin keeps the Workers Custom Domains path", async () => {
+    const d = await provider(null).addDomain("some-worker", "newshop.cicilabel.com")
+    expect(calls.some((c) => c.method === "PUT" && c.url.includes("/workers/domains"))).toBe(true)
+    expect(d.verified).toBe(false)
+    expect(dns).toHaveLength(0)
+  })
+})
