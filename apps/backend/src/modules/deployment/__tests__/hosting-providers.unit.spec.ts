@@ -393,6 +393,17 @@ describe("CloudflareWorkersProvider — router mode", () => {
     expect(d.verified).toBe(false) // pending until the partner's CNAME validates
   })
 
+  it("reads the router worker from the zone's routes when the token cannot list account Workers", async () => {
+    const p = provider()
+    await expect(p.getProject("jyt-sf-router")).rejects.toThrow(/\(404\)/)
+    await p.addDomain("jyt-sf-router", "newshop.cicilabel.com")
+    await expect(p.getProject("jyt-sf-router")).resolves.toMatchObject({ id: "jyt-sf-router", name: "jyt-sf-router" })
+  })
+
+  it("still surfaces a 403 when no fallback origin is configured", async () => {
+    await expect(provider(null).getProject("jyt-sf-router")).rejects.toThrow(/\(403\)/)
+  })
+
   it("verifies an in-zone host by its route, not the Workers Domains API", async () => {
     const p = provider()
     expect((await p.verifyDomain("jyt-sf-router", "newshop.cicilabel.com")).verified).toBe(false)

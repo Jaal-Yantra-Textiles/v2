@@ -872,11 +872,26 @@ export class CloudflareWorkersProvider implements HostingProvider {
     // `success:false` on a 200, and throws the misleading
     // "getProject failed (200): HTTP 200" that surfaces in the partner UI.
     // Use the JSON list endpoint and match by name to confirm existence.
-    const scripts = await this.cf<CfWorkerMeta[]>(
-      this.scriptsBase(),
-      { method: "GET", headers: this.jsonHeaders() },
-      "getProject"
-    )
+    let scripts: CfWorkerMeta[]
+    try {
+      scripts = await this.cf<CfWorkerMeta[]>(
+        this.scriptsBase(),
+        { method: "GET", headers: this.jsonHeaders() },
+        "getProject"
+      )
+    } catch (e) {
+      // Router mode runs on a ZONE-scoped token, which may not list the
+      // account's Workers (403). Every host there is served by a Worker Route,
+      // so the zone's routes answer "does this worker serve anything".
+      if (
+        this.saasFallbackOrigin &&
+        this.zoneId &&
+        /\(403\)/.test(e instanceof Error ? e.message : String(e))
+      ) {
+        return this.getRoutedWorker(projectName)
+      }
+      throw e
+    }
     const script = (scripts || []).find(
       (s) => (s.id ?? s.name) === projectName
     )
@@ -895,6 +910,21 @@ export class CloudflareWorkersProvider implements HostingProvider {
       name,
       originHost: `${name}.${subdomain}.workers.dev`,
     }
+  }
+
+  /** A Worker known only by the zone's routes that invoke it (router mode). */
+  private async getRoutedWorker(projectName: string): Promise<HostingProject> {
+    const routes = await this.cf<Array<{ id: string; pattern: string; script?: string }>>(
+      `${this.zoneBase()}/workers/routes`,
+      { method: "GET", headers: this.jsonHeaders() },
+      "listWorkerRoutes"
+    )
+    if (!(routes || []).some((r) => r.script === projectName)) {
+      throw new Error(
+        `Cloudflare Workers getProject failed (404): worker "${projectName}" has no route in this zone`
+      )
+    }
+    return { id: projectName, name: projectName }
   }
 
   /** Delete the Worker script (teardown). A 404 means it's already gone. */
