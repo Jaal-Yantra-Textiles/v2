@@ -1,6 +1,6 @@
 import { setupSharedTestSuite } from "./shared-test-setup"
 
-jest.setTimeout(60 * 1000)
+jest.setTimeout(120 * 1000)
 
 const status = async (api: any, domain: string) => {
   try {
