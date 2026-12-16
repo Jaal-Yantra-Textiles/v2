@@ -10777,7 +10777,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         home_sections: {
           type: "object",
           description:
-            "{ sections_order: [...], trust_banner: { items: [{ text, icon }] }, text_with_image: { title, description, image_url, cta_text, cta_link, layout }, testimonials: { items: [{ quote, author, role }] }, banner, newsletter }. sections_order values: hero | trust_banner | collections | text_with_image | categories | testimonials | banner | newsletter; the default is [hero, collections, categories]. The /about page falls back to text_with_image.",
+            "{ sections_order: [...], trust_banner: { items: [{ text, icon }] }, text_with_image: { title, description, image_url, cta_text, cta_link, layout }, testimonials: { items: [{ quote, author, role }] }, banner, newsletter }. process_steps: { heading, subheading, items: [{ title, description, image_url }] } (max 6), makers: { heading, subheading, items: [{ name, place, craft, bio, image_url, link }] } (max 12), faq: { heading, items: [{ question, answer }] } (max 20), lookbook: { heading, subheading, items: [{ image_url, caption, link }] } (max 12). sections_order values: hero | trust_banner | collections | text_with_image | categories | testimonials | banner | newsletter | process_steps | makers | faq | lookbook; the default is [hero, collections, categories]. The /about page falls back to text_with_image.",
         },
         product_page: { type: "object", description: "Product page display options." },
         cart: { type: "object", description: "Cart display options." },

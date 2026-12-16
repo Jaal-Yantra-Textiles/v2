@@ -278,5 +278,44 @@ setupSharedTestSuite(() => {
       expect(bad.status).toBe(400)
       expect((await readTheme()).layout.header).toBe("inline")
     })
+
+    it("the four new home sections save, read back, and keep their limits", async () => {
+      const put = (body: any) =>
+        api
+          .put("/partners/storefront/website/theme", body, { headers: partnerHeaders })
+          .catch((e) => e.response)
+
+      const sections = {
+        sections_order: ["hero", "process_steps", "makers", "lookbook", "faq"],
+        process_steps: {
+          heading: "How it's made",
+          items: [{ title: "Designed" }, { title: "Woven", description: "By hand", image_url: "https://x.test/a.jpg" }, {}],
+        },
+        makers: {
+          heading: "Meet the makers",
+          items: [{ name: "Rehana Begum", place: "Murshidabad", craft: "Kantha", link: "/store" }],
+        },
+        faq: { heading: "Questions", items: [{ question: "How long?", answer: "Three weeks." }, {}] },
+        lookbook: { items: [{ image_url: "https://x.test/b.jpg", caption: "Worn", link: "/store" }] },
+      }
+      const ok = await put({ home_sections: sections })
+      expect(ok.status).toBe(200)
+      const hs = (await readTheme()).home_sections
+      expect(hs.sections_order).toEqual(sections.sections_order)
+      expect(hs.process_steps).toEqual(sections.process_steps)
+      expect(hs.makers).toEqual(sections.makers)
+      expect(hs.faq).toEqual(sections.faq)
+      expect(hs.lookbook).toEqual(sections.lookbook)
+
+      // An empty card (fresh from "+ Add") must not block the save: the {} above passed.
+      // Over the limits is a 400 and changes nothing.
+      const tooMany = await put({
+        home_sections: { process_steps: { items: Array.from({ length: 7 }, () => ({ title: "x" })) } },
+      })
+      expect(tooMany.status).toBe(400)
+      const badOrder = await put({ home_sections: { sections_order: ["hero", "gallery"] } })
+      expect(badOrder.status).toBe(400)
+      expect((await readTheme()).home_sections.process_steps.items).toHaveLength(3)
+    })
   })
 })

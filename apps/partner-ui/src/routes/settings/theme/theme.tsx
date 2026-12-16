@@ -2029,6 +2029,18 @@ function HomeSectionsPanel({
         <CollapsibleEditor title="Newsletter">
           <NewsletterEditor hs={hs} updateForm={updateForm} />
         </CollapsibleEditor>
+        <CollapsibleEditor title="How it's made">
+          <ListSectionEditor hs={hs} writeSection={writeSection} spec={PROCESS_STEPS_SPEC} />
+        </CollapsibleEditor>
+        <CollapsibleEditor title="Meet the makers">
+          <ListSectionEditor hs={hs} writeSection={writeSection} spec={MAKERS_SPEC} />
+        </CollapsibleEditor>
+        <CollapsibleEditor title="FAQ">
+          <ListSectionEditor hs={hs} writeSection={writeSection} spec={FAQ_SPEC} />
+        </CollapsibleEditor>
+        <CollapsibleEditor title="Lookbook">
+          <ListSectionEditor hs={hs} writeSection={writeSection} spec={LOOKBOOK_SPEC} />
+        </CollapsibleEditor>
 
         <div className="pt-3 border-t border-ui-border-base" />
 
@@ -2047,6 +2059,10 @@ const SECTION_KEYS = [
   "testimonials",
   "banner",
   "newsletter",
+  "process_steps",
+  "makers",
+  "faq",
+  "lookbook",
 ] as const
 
 type SectionKey = (typeof SECTION_KEYS)[number]
@@ -2060,6 +2076,10 @@ const SECTION_LABELS: Record<SectionKey, string> = {
   testimonials: "Testimonials",
   banner: "Banner",
   newsletter: "Newsletter",
+  process_steps: "How it's made",
+  makers: "Meet the makers",
+  faq: "FAQ",
+  lookbook: "Lookbook",
 }
 
 const DEFAULT_SECTIONS_ORDER: SectionKey[] = [
@@ -2359,6 +2379,199 @@ function TestimonialsEditor({ hs, writeSection }: SubEditorWithWriteProps) {
               writeItems(next)
             }}
           />
+        </div>
+      ))}
+    </>
+  )
+}
+
+// ---- List sections: how it's made, makers, FAQ, lookbook ------------------
+//
+// One editor for the four "heading + list of cards" sections. Each spec says
+// which section key it writes, its fields, and the server's item limit (the
+// theme validator refuses more, which would block the whole save).
+
+type ListFieldKind = "text" | "textarea" | "image"
+type ListSectionKey = "process_steps" | "makers" | "faq" | "lookbook"
+type ListSectionSpec = {
+  key: ListSectionKey
+  hasSubheading: boolean
+  headingPlaceholder: string
+  itemNoun: string
+  max: number
+  fields: Array<{ key: string; label: string; kind: ListFieldKind }>
+}
+
+const PROCESS_STEPS_SPEC: ListSectionSpec = {
+  key: "process_steps",
+  hasSubheading: true,
+  headingPlaceholder: "How it's made",
+  itemNoun: "step",
+  max: 6,
+  fields: [
+    { key: "title", label: "Step title", kind: "text" },
+    { key: "description", label: "What happens", kind: "textarea" },
+    { key: "image_url", label: "Photo (optional)", kind: "image" },
+  ],
+}
+
+const MAKERS_SPEC: ListSectionSpec = {
+  key: "makers",
+  hasSubheading: true,
+  headingPlaceholder: "Meet the makers",
+  itemNoun: "maker",
+  max: 12,
+  fields: [
+    { key: "name", label: "Name", kind: "text" },
+    { key: "craft", label: "Craft (e.g. Kantha stitching)", kind: "text" },
+    { key: "place", label: "Place", kind: "text" },
+    { key: "bio", label: "A line or two about them", kind: "textarea" },
+    { key: "image_url", label: "Photo (optional)", kind: "image" },
+    { key: "link", label: "Link to their pieces (optional, e.g. /store)", kind: "text" },
+  ],
+}
+
+const FAQ_SPEC: ListSectionSpec = {
+  key: "faq",
+  hasSubheading: false,
+  headingPlaceholder: "Questions",
+  itemNoun: "question",
+  max: 20,
+  fields: [
+    { key: "question", label: "Question", kind: "text" },
+    { key: "answer", label: "Answer", kind: "textarea" },
+  ],
+}
+
+const LOOKBOOK_SPEC: ListSectionSpec = {
+  key: "lookbook",
+  hasSubheading: true,
+  headingPlaceholder: "Lookbook",
+  itemNoun: "photo",
+  max: 12,
+  fields: [
+    { key: "image_url", label: "Photo", kind: "image" },
+    { key: "caption", label: "Caption (optional)", kind: "text" },
+    { key: "link", label: "Link (optional, e.g. /products/...)", kind: "text" },
+  ],
+}
+
+function ListSectionEditor({
+  hs,
+  writeSection,
+  spec,
+}: SubEditorWithWriteProps & { spec: ListSectionSpec }) {
+  const section = ((hs as any)[spec.key] || {}) as {
+    heading?: string
+    subheading?: string
+    items?: Array<Record<string, string | undefined>>
+  }
+  const items = section.items || []
+
+  const write = (patch: Partial<typeof section>) =>
+    writeSection("home_sections", { ...hs, [spec.key]: { ...section, ...patch } })
+  const writeItems = (next: typeof items) => write({ items: next })
+  const setField = (i: number, key: string, value: string) => {
+    const next = [...items]
+    next[i] = { ...next[i], [key]: value }
+    writeItems(next)
+  }
+  const move = (i: number, by: -1 | 1) => {
+    const j = i + by
+    if (j < 0 || j >= items.length) return
+    const next = [...items]
+    ;[next[i], next[j]] = [next[j], next[i]]
+    writeItems(next)
+  }
+
+  return (
+    <>
+      <FieldInput
+        label="Heading"
+        value={section.heading || ""}
+        onChange={(v) => write({ heading: v })}
+        placeholder={spec.headingPlaceholder}
+      />
+      {spec.hasSubheading && (
+        <FieldInput
+          label="Intro (optional)"
+          value={section.subheading || ""}
+          onChange={(v) => write({ subheading: v })}
+          placeholder="One line under the heading"
+        />
+      )}
+      <div className="flex items-center justify-between pt-1">
+        <Label size="xsmall">
+          {items.length} of {spec.max} {spec.itemNoun}s
+        </Label>
+        {items.length < spec.max && (
+          <button
+            className="text-xs text-ui-fg-interactive hover:underline"
+            onClick={() => writeItems([...items, {}])}
+          >
+            + Add {spec.itemNoun}
+          </button>
+        )}
+      </div>
+      {items.map((it, i) => (
+        <div key={i} className="space-y-1 rounded border border-ui-border-base p-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-ui-fg-muted">
+              {spec.itemNoun[0].toUpperCase() + spec.itemNoun.slice(1)} {i + 1}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                className="text-xs text-ui-fg-muted hover:text-ui-fg-base disabled:opacity-30"
+                disabled={i === 0}
+                onClick={() => move(i, -1)}
+                aria-label={`Move ${spec.itemNoun} up`}
+              >
+                ↑
+              </button>
+              <button
+                className="text-xs text-ui-fg-muted hover:text-ui-fg-base disabled:opacity-30"
+                disabled={i === items.length - 1}
+                onClick={() => move(i, 1)}
+                aria-label={`Move ${spec.itemNoun} down`}
+              >
+                ↓
+              </button>
+              <button
+                className="text-ui-fg-muted hover:text-ui-fg-error"
+                onClick={() => writeItems(items.filter((_, idx) => idx !== i))}
+                aria-label={`Remove ${spec.itemNoun}`}
+              >
+                <Trash className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+          {spec.fields.map((f) =>
+            f.kind === "image" ? (
+              <ImageUploadField
+                key={f.key}
+                label={f.label}
+                value={it[f.key] || ""}
+                onChange={(v) => setField(i, f.key, v)}
+                compact
+              />
+            ) : f.kind === "textarea" ? (
+              <Textarea
+                key={f.key}
+                placeholder={f.label}
+                value={it[f.key] || ""}
+                rows={3}
+                onChange={(e) => setField(i, f.key, e.target.value)}
+              />
+            ) : (
+              <Input
+                key={f.key}
+                size="small"
+                placeholder={f.label}
+                value={it[f.key] || ""}
+                onChange={(e) => setField(i, f.key, e.target.value)}
+              />
+            )
+          )}
         </div>
       ))}
     </>

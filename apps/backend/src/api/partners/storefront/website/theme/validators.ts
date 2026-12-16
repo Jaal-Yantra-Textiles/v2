@@ -41,6 +41,36 @@ const testimonialItemSchema = z.object({
   avatar_url: z.string().optional(),
 }).passthrough()
 
+// More home sections (2026-12-17): how it's made, meet the makers, FAQ,
+// lookbook. Every field is optional on purpose: the editor's "+ Add" makes an
+// empty card, and a required field there would 400 the WHOLE theme save until
+// it was filled. The storefront skips items with nothing to show.
+const processStepItemSchema = z.object({
+  title: z.string().max(120).optional(),
+  description: z.string().max(600).optional(),
+  image_url: z.string().optional(),
+}).passthrough()
+
+const makerItemSchema = z.object({
+  name: z.string().max(120).optional(),
+  place: z.string().max(120).optional(),
+  craft: z.string().max(120).optional(),
+  bio: z.string().max(600).optional(),
+  image_url: z.string().optional(),
+  link: z.string().optional(),
+}).passthrough()
+
+const faqItemSchema = z.object({
+  question: z.string().max(300).optional(),
+  answer: z.string().max(2000).optional(),
+}).passthrough()
+
+const lookbookItemSchema = z.object({
+  image_url: z.string().optional(),
+  caption: z.string().max(200).optional(),
+  link: z.string().optional(),
+}).passthrough()
+
 const animationTypeEnum = z.enum([
   "none",
   "fade-up",
@@ -171,6 +201,10 @@ export const websiteThemeSchema = z.object({
             "testimonials",
             "banner",
             "newsletter",
+            "process_steps",
+            "makers",
+            "faq",
+            "lookbook",
           ])
         )
         .optional(),
@@ -223,6 +257,37 @@ export const websiteThemeSchema = z.object({
           description: z.string().optional(),
           placeholder: z.string().optional(),
           button_text: z.string().optional(),
+        })
+        .passthrough()
+        .optional(),
+      process_steps: z
+        .object({
+          heading: z.string().optional(),
+          subheading: z.string().optional(),
+          items: z.array(processStepItemSchema).max(6).optional(),
+        })
+        .passthrough()
+        .optional(),
+      makers: z
+        .object({
+          heading: z.string().optional(),
+          subheading: z.string().optional(),
+          items: z.array(makerItemSchema).max(12).optional(),
+        })
+        .passthrough()
+        .optional(),
+      faq: z
+        .object({
+          heading: z.string().optional(),
+          items: z.array(faqItemSchema).max(20).optional(),
+        })
+        .passthrough()
+        .optional(),
+      lookbook: z
+        .object({
+          heading: z.string().optional(),
+          subheading: z.string().optional(),
+          items: z.array(lookbookItemSchema).max(12).optional(),
         })
         .passthrough()
         .optional(),
