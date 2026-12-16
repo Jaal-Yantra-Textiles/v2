@@ -24,7 +24,7 @@ export const FolderAssignedPersonsSection = ({
   const handleUnassign = async (person: AssignedPerson) => {
     const confirmed = await prompt({
       title: "Remove Person",
-      description: `Remove ${person.first_name} ${person.last_name} from this folder? They will lose upload access.`,
+      description: `Remove ${person.first_name} ${person.last_name} from this folder? Their partner will no longer see it.`,
       confirmText: "Remove",
       cancelText: "Cancel",
     })
@@ -86,8 +86,8 @@ export const FolderAssignedPersonsSection = ({
               No people assigned
             </Text>
             <Text size="small" className="text-ui-fg-muted">
-              Assign people to let them upload files and leave comments via the
-              partner portal.
+              Assign a person who is linked to a partner. That partner can then
+              upload files and comment from its partner portal.
             </Text>
           </div>
         ) : (
