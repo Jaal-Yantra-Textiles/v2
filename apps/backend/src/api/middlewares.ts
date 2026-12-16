@@ -230,7 +230,7 @@ import { SendBlogSubscriptionSchema } from "./admin/websites/[id]/pages/[pageId]
 import { subscriptionSchema } from "./web/website/[domain]/validators";
 import { websiteThemeSchema } from "./partners/storefront/website/theme/validators";
 // `null` in a theme PUT = remove that key (RFC 7386); stripped for validation, restored in the route.
-import { stripNulls } from "./partners/storefront/website/theme/merge-theme";
+import { stripThemeNulls } from "./partners/storefront/website/theme/merge-theme";
 import { ThemeChatSchema } from "./partners/storefront/website/theme/chat/validators";
 import { PartnerAssistantChatSchema } from "./partners/assistant/chat/validators";
 import { PartnerAssistantSummarizeSchema } from "./partners/assistant/summarize/validators";
@@ -3023,7 +3023,8 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
-        validateAndTransformBody(z.preprocess(stripNulls, websiteThemeSchema) as any),
+        stripThemeNulls,
+        validateAndTransformBody(websiteThemeSchema),
       ],
     },
     // Partner Storefront style kits (jyt#2636)
@@ -5544,7 +5545,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/partners/:id/storefront/website/theme",
       method: "PUT",
-      middlewares: [validateAndTransformBody(z.preprocess(stripNulls, websiteThemeSchema) as any)],
+      middlewares: [stripThemeNulls, validateAndTransformBody(websiteThemeSchema)],
     },
     {
       matcher: "/admin/partners",

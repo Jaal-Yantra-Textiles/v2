@@ -62,3 +62,18 @@ export function stripNulls(value: unknown): unknown {
   }
   return out
 }
+
+/**
+ * Middleware, placed before the theme validator: keeps the body as sent (with
+ * its nulls, which mean "remove this key") for the route, and hands the
+ * validator a copy without them. Kept as its own step so the validator stays
+ * a plain schema that tooling can read.
+ */
+export const stripThemeNulls = (req: any, _res: any, next: () => void) => {
+  req.rawThemeBody = req.body
+  req.body = stripNulls(req.body)
+  next()
+}
+
+/** The theme body exactly as the caller sent it, nulls included. */
+export const rawThemeBody = (req: any) => req.rawThemeBody ?? req.body
