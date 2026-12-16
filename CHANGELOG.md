@@ -1,3 +1,15 @@
+# [13.187.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.186.0...v13.187.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deployment:** storefront status reads the router worker from zone routes ([#2636](https://github.com/Jaal-Yantra-Textiles/v2/issues/2636)) ([#2882](https://github.com/Jaal-Yantra-Textiles/v2/issues/2882)) ([f4d9e98](https://github.com/Jaal-Yantra-Textiles/v2/commit/f4d9e98af709198d8f5f1327e490e98ff0b87eb2))
+
+
+### Features
+
+* **mcp:** add_inventory_order_charge tool; adding a discount checks live payouts ([#2879](https://github.com/Jaal-Yantra-Textiles/v2/issues/2879)) ([c1ba2d1](https://github.com/Jaal-Yantra-Textiles/v2/commit/c1ba2d149f21db4de4cedff4e8a2ee45630fed5c))
+
 # [13.186.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.185.1...v13.186.0) (2026-12-16)
 
 
