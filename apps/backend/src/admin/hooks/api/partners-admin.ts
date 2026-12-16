@@ -2,6 +2,7 @@ import { FetchError } from "@medusajs/js-sdk"
 import { useQuery, UseQueryOptions, QueryKey, useMutation, UseMutationOptions, useQueryClient } from "@tanstack/react-query"
 import { sdk } from "../../lib/config"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { graphQueryKeys } from "./graph"
 
 export type AdminPartnerAdmin = {
   id: string
@@ -110,9 +111,10 @@ export const useUpdatePartner = () => {
     },
     // The partner page kept showing the old values (badges, status) until a
     // reload: nothing told it to refetch after a save.
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
       queryClient.invalidateQueries({ queryKey: partnersQueryKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", variables.id) })
     },
   })
 }
@@ -130,7 +132,7 @@ export const useDeletePartner = (
     ...options,
     onSuccess: (data, variables, _mutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: partnersQueryKeys.lists() })
-      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.detail(id) })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
       options?.onSuccess?.(data, variables, _mutateResult, context)
     },
   })
@@ -223,6 +225,7 @@ export const useAddPartnerAdmin = (partnerId: string) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
       queryClient.invalidateQueries({ queryKey: partnersQueryKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     },
   })
 }
@@ -257,6 +260,7 @@ export const useUpdatePartnerAdmin = (partnerId: string) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
       queryClient.invalidateQueries({ queryKey: partnersQueryKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     },
   })
 }
@@ -334,6 +338,7 @@ export const useAdminAssignSubscription = (partnerId: string) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["partner-subscriptions", partnerId] })
       queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     },
   })
 }
@@ -348,6 +353,7 @@ export const useAdminCancelSubscription = (partnerId: string) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["partner-subscriptions", partnerId] })
       queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     },
   })
 }

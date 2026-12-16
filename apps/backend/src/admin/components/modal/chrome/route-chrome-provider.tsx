@@ -86,3 +86,42 @@ export const StackedChromeProvider = ({
     <ModalChromeContext.Provider value={value}>{children}</ModalChromeContext.Provider>
   )
 }
+
+/**
+ * Publishes a PLAIN drawer's chrome — one a section opens with its own button
+ * rather than by navigating.
+ *
+ * 🔴 This is what lets a section and the graph share ONE form. Without it the
+ * only reusable shells were the route ones, so a form living inside a
+ * section's `<Drawer>` had to be duplicated to appear anywhere else. `onDone`
+ * closes that drawer; there is nothing to navigate to and nothing to unwind.
+ *
+ * Uses the same `onCloseRef` pattern as `StackedChromeProvider` above: callers
+ * pass a fresh inline arrow on every render (`() => setOpen(false)`), and
+ * keying the context value on that identity would re-provide it on every
+ * parent render.
+ */
+export const DrawerChromeProvider = ({
+  parts,
+  onClose,
+  children,
+}: PropsWithChildren<{ parts: Parts; onClose: () => void }>) => {
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  const value = useMemo<ModalChromeValue>(
+    () => ({
+      variant: "drawer",
+      ...parts,
+      onDone: () => onCloseRef.current(),
+    }),
+    // `parts` is a fresh object each render but its members are module-level
+    // constants — the same reasoning `RouteChromeProvider` above documents.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  )
+
+  return (
+    <ModalChromeContext.Provider value={value}>{children}</ModalChromeContext.Provider>
+  )
+}

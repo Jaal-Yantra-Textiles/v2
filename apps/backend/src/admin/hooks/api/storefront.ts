@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient, UseQueryOptions, QueryKey } from
 import { sdk } from "../../lib/config"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import { partnersQueryKeys } from "./partners-admin"
+import { graphQueryKeys } from "./graph"
 
 const STOREFRONT_QUERY_KEY = "admin_partner_storefront" as const
 export const storefrontQueryKeys = queryKeysFactory(STOREFRONT_QUERY_KEY)
@@ -69,7 +70,8 @@ export const useProvisionStorefront = (partnerId: string) => {
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: storefrontQueryKeys.detail(partnerId) })
-      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.detail(partnerId) })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     },
   })
 }
@@ -157,7 +159,8 @@ export const useAddStorefrontDomain = (partnerId: string) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: domainQueryKeys.detail(partnerId) })
       queryClient.invalidateQueries({ queryKey: storefrontQueryKeys.detail(partnerId) })
-      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.detail(partnerId) })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     },
   })
 }
@@ -173,6 +176,8 @@ export const useVerifyStorefrontDomain = (partnerId: string) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: domainQueryKeys.detail(partnerId) })
       queryClient.invalidateQueries({ queryKey: storefrontQueryKeys.detail(partnerId) })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     },
   })
 }
@@ -188,7 +193,8 @@ export const useRemoveStorefrontDomain = (partnerId: string) => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: domainQueryKeys.detail(partnerId) })
       queryClient.invalidateQueries({ queryKey: storefrontQueryKeys.detail(partnerId) })
-      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.detail(partnerId) })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     },
   })
 }
@@ -262,7 +268,8 @@ export const useSetPartnerStoreEnabled = (partnerId: string) => {
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: storeStateQueryKeys.detail(partnerId) })
-      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.detail(partnerId) })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     },
   })
 }

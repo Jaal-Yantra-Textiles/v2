@@ -20,6 +20,7 @@ import { PartnerEmailVerificationSection } from "../../../components/partners/pa
 import { PartnerTransactionFeesSection } from "../../../components/partners/partner-transaction-fees-section"
 import type { AdminPartner } from "../../../hooks/api/partners-admin"
 import { EntityGraph } from "../../../components/graph/entity-graph"
+import { PARTNER_DETAIL_FIELDS } from "./constants"
 import { partnerLoader } from "./loader"
 
 const PartnerDetailPage = () => {
@@ -27,18 +28,18 @@ const PartnerDetailPage = () => {
   const initialData = useLoaderData() as Awaited<{ partner: AdminPartner }>
   const { partner, isPending: isLoading, isError, error } = usePartner(
     id!,
-    ["*", "admins.*", "internal_payments.*", "internal_payments.paid_to.*"],
+    PARTNER_DETAIL_FIELDS,
     { initialData },
   ) as any
+
+  if (isError) {
+    throw error
+  }
 
   if (isLoading || !partner) {
     return (
       <TwoColumnPageSkeleton mainSections={2} sidebarSections={1} showJSON showMetadata />
     )
-  }
-
-  if (isError) {
-    throw error
   }
 
   return (

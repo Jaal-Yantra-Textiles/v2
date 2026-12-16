@@ -2,6 +2,8 @@ import { Badge, Button, Container, Heading, Input, Text, toast } from "@medusajs
 import { useState } from "react"
 import { sdk } from "../../lib/config"
 import { useQueryClient } from "@tanstack/react-query"
+import { partnersQueryKeys } from "../../hooks/api/partners-admin"
+import { graphQueryKeys } from "../../hooks/api/graph"
 
 interface PartnerWhatsAppSectionProps {
   partnerId: string
@@ -12,7 +14,6 @@ interface PartnerWhatsAppSectionProps {
 
 export const PartnerWhatsAppSection = ({
   partnerId,
-  partnerName,
   whatsappNumber,
   whatsappVerified,
 }: PartnerWhatsAppSectionProps) => {
@@ -46,7 +47,8 @@ export const PartnerWhatsAppSection = ({
         toast.warning("Number saved but template could not be sent. Check WhatsApp config.")
       }
 
-      queryClient.invalidateQueries({ queryKey: ["partner", partnerId] })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     } catch (e: any) {
       toast.error(e.message || "Failed to connect")
     } finally {
@@ -63,7 +65,8 @@ export const PartnerWhatsAppSection = ({
       )
       toast.success("WhatsApp disconnected")
       setPhone("")
-      queryClient.invalidateQueries({ queryKey: ["partner", partnerId] })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
     } catch (e: any) {
       toast.error(e.message || "Failed to disconnect")
     } finally {

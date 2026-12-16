@@ -2,6 +2,7 @@ import { Badge, Button, Container, Heading, Text, toast } from "@medusajs/ui"
 import { useState } from "react"
 import { sdk } from "../../lib/config"
 import { useQueryClient } from "@tanstack/react-query"
+import { partnersQueryKeys } from "../../hooks/api/partners-admin"
 
 interface PartnerEmailVerificationSectionProps {
   partnerId: string
@@ -34,7 +35,7 @@ export const PartnerEmailVerificationSection = ({
         const done = (resp.members ?? []).filter((m: any) => !m.already_verified).map((m: any) => m.email)
         toast.success(`Email verification bypassed for ${done.length ? done.join(", ") : resp.email}`)
       }
-      queryClient.invalidateQueries({ queryKey: ["partner", partnerId] })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
     } catch (e: any) {
       toast.error(e.message || "Failed to bypass email verification")
     } finally {
@@ -42,20 +43,18 @@ export const PartnerEmailVerificationSection = ({
     }
   }
 
-  const isVerified = result?.verified
-
   return (
     <Container className="p-0">
       <div className="flex items-center justify-between px-6 py-4">
         <div>
           <Heading level="h2">Email Verification</Heading>
           <Text size="small" className="text-ui-fg-subtle">
-            {isVerified
+            {result?.verified
               ? "Email is verified — partner can log in without verification"
-              : "Not verified — partner login may require email verification"}
+              : "Not checked — run the bypass to verify every team member's login"}
           </Text>
         </div>
-        {isVerified && (
+        {result?.verified && (
           <Badge color="green" size="small">Verified</Badge>
         )}
       </div>
@@ -81,7 +80,7 @@ export const PartnerEmailVerificationSection = ({
             onClick={handleBypass}
             isLoading={bypassing}
           >
-            {result?.already_verified ? "Re-verify" : "Bypass Email Verification"}
+            {result?.already_verified ? "Check again" : "Bypass Email Verification"}
           </Button>
         </div>
       </div>
