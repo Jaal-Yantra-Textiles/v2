@@ -94,6 +94,32 @@ export const THEME_KITS: ThemeKit[] = [
       hero: { layout: "split" },
     },
   },
+  {
+    id: "soft-linen",
+    name: "Soft Linen",
+    description:
+      "Gentle and calm: warm linen, dusty clay and sage, a soft serif. Centred name with the menu underneath. Suits shawls, quilts and slow, handmade pieces.",
+    theme: {
+      layout: { header: "stacked" },
+      colors: {
+        primary: "#8A5C4B",
+        secondary: "#647259",
+        background: "#F8F4EE",
+        text: "#3A332D",
+        accent: "#C7A585",
+        muted: "#EFE8DE",
+        border: "#E5DCCF",
+      },
+      typography: {
+        heading_font_family: "Cormorant Garamond",
+        font_family: "Nunito Sans",
+        heading_weight: "500",
+      },
+      buttons: { border_radius: "6px", primary_style: "filled" },
+      navigation: { style: "transparent" },
+      hero: { layout: "center" },
+    },
+  },
 ]
 
 export function findThemeKit(id: string): ThemeKit | undefined {

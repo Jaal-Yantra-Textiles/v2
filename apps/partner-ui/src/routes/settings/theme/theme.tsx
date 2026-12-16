@@ -1031,7 +1031,7 @@ const FONT_OPTIONS = [
   "Montserrat", "Playfair Display", "Merriweather", "DM Sans",
   "Space Grotesk", "Outfit", "Plus Jakarta Sans",
   // Used by style kits (backend lib/storefront/theme-kits.ts)
-  "Cormorant Garamond", "Instrument Serif",
+  "Cormorant Garamond", "Instrument Serif", "Nunito Sans",
 ]
 
 /** The list plus the shop's current font, so a font set elsewhere (a kit,
