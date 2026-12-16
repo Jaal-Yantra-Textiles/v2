@@ -10,6 +10,11 @@ const PartnerAdmin = model.define("partner_admin", {
     email: model.text().unique().searchable(),
     phone: model.text().nullable(),
 
+    // The person this login belongs to (#2886 S1). A plain id, not a link:
+    // person lives in another module, and S2 replaces this with a membership
+    // row. Null until the create flow or the backfill job sets it.
+    person_id: model.text().nullable(),
+
     // UI preferences
     preferred_language: model.text().nullable(),
 

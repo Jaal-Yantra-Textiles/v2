@@ -8,6 +8,7 @@ import { randomBytes } from "crypto"
 import Scrypt from "scrypt-kdf"
 import { normalizePhoneE164 } from "../../lib/phone/normalize-phone"
 import { syncPartnerAdminPhoneIdentityStep } from "./steps/sync-partner-admin-phone-identity"
+import { ensurePartnerAdminPersonStep } from "./steps/ensure-partner-admin-person"
 
 export type AddPartnerAdminInput = {
   partner_id: string
@@ -159,6 +160,11 @@ export const addPartnerAdminWorkflow = createWorkflow(
     )
 
     emitAdminAddedEventStep(emitData)
+
+    // #2886 S1: the person behind the admin. Last, and best-effort.
+    ensurePartnerAdminPersonStep(
+      transform({ result }, ({ result }) => ({ admin_id: (result as any).admin.id }))
+    )
 
     return new WorkflowResponse({
       admin: result.admin,
