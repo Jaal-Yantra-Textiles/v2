@@ -8,7 +8,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { resolvePartnerWebsiteWorkflow } from "../../../../../../../workflows/partners/resolve-partner-website"
 import { updateWebsiteWorkflow } from "../../../../../../../workflows/website/update-website"
 import { triggerStorefrontRevalidate } from "../../../../../../partners/storefront/helpers"
-import { deepMergeTheme } from "../../../../../../partners/storefront/website/theme/merge-theme"
+import { deepMergeTheme, rawThemeBody, withNullRemovals } from "../../../../../../partners/storefront/website/theme/merge-theme"
 import { WebsiteTheme } from "../../../../../../partners/storefront/website/theme/validators"
 import { getPartnerInspectionRecord } from "../../../lib/partner-inspection"
 
@@ -44,7 +44,7 @@ export const PUT = async (
   const website = resolution.website
   const incoming = req.validatedBody as WebsiteTheme
   const existing = website.theme || website.metadata?.theme || {}
-  const merged = deepMergeTheme(existing, incoming)
+  const merged = deepMergeTheme(existing, withNullRemovals(incoming, rawThemeBody(req)))
 
   const { errors } = await updateWebsiteWorkflow(req.scope).run({
     input: {

@@ -10735,7 +10735,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "update_partner_storefront_theme",
     description:
-      "Set a partner storefront's logo, store name, hero and home-page sections — what the partner's own theme editor writes. 🔑 The storefront nav reads branding.logo_url here, NOT the partner's `logo` (update_partner). Each top-level key you send is merged ONE level deep: `hero: {title}` keeps the other hero fields, but an array (sections_order, items, features) replaces the stored one wholesale. Flushes the storefront cache; `revalidation.ok` says whether the change is visible yet. Sensitive: requires confirm:true.",
+      "Set a partner storefront's logo, store name, hero and home-page sections — what the partner's own theme editor writes. 🔑 The storefront nav reads branding.logo_url here, NOT the partner's `logo` (update_partner). What you send is deep-merged into the stored theme: `hero: {title}` keeps the other hero fields; an array (links, sections_order, items, features) replaces the stored one wholesale; a key sent as null is REMOVED (`home_sections: {banner: null}` drops the banner). Flushes the storefront cache; `revalidation.ok` says whether the change is visible yet. Sensitive: requires confirm:true.",
     method: "PUT",
     path: "/admin/partners/:id/storefront/website/theme",
     pathParams: ["id"],
@@ -10754,6 +10754,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "home_sections",
       "product_page",
       "cart",
+      "layout",
     ],
     inputSchema: obj(
       {
@@ -10771,7 +10772,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           description:
             "{ title, subtitle, description, badge_text, background_image_url, overlay_opacity, cta_text, cta_link, secondary_cta_text, secondary_cta_link, layout, min_height, features: [{ title, description, icon }] }.",
         },
-        navigation: { type: "object", description: "Header links: { links: [{ label, href }] }." },
+        navigation: { type: "object", description: "Header links: { links: [{ label, href, children?: [{ label, href }] }] } — children show as a dropdown under the link." },
         footer: { type: "object", description: "Footer text, links and social_links ([{ platform, url }])." },
         home_sections: {
           type: "object",
@@ -10780,6 +10781,10 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         },
         product_page: { type: "object", description: "Product page display options." },
         cart: { type: "object", description: "Cart display options." },
+        layout: {
+          type: "object",
+          description: "{ header: 'classic' | 'inline' | 'stacked' | 'minimal' } — the storefront header arrangement.",
+        },
       },
       ["id"]
     ),

@@ -36,15 +36,18 @@ export const updateWebsiteStep = createStep(
     // Get the current state for compensation
     const originalWebsite = await websiteService.retrieveWebsite(input.id);
     
-    // Update the Website entity
-    const updatedWebsite = await websiteService.updateWebsites({
-        selector:{
-        id: input.id,
-      },
-      data: {
-        ...input,
-      }
-  })  as unknown as Website;
+    // Update the Website entity. `theme` is written verbatim afterwards: the
+    // generated update deep-merges JSON into the stored value, so a key the
+    // caller removed would survive (jyt#2636).
+    const { theme, ...rest } = input
+    let updatedWebsite = (await websiteService.updateWebsites({
+      selector: { id: input.id },
+      data: { ...rest },
+    })) as unknown as Website;
+    if (theme !== undefined) {
+      await websiteService.replaceWebsiteTheme(input.id, theme)
+      updatedWebsite = (await websiteService.retrieveWebsite(input.id)) as unknown as Website
+    }
 
     // Keep the primary alias row in sync when the canonical domain changes
     if (input.domain && input.domain !== originalWebsite.domain) {
@@ -61,16 +64,13 @@ export const updateWebsiteStep = createStep(
     const websiteService: WebsiteService = container.resolve(WEBSITE_MODULE);
 
     // Restore the original state to compensate
-    await websiteService.updateWebsites(
-    {
-      selector: {
-        id: compensationData.id
-      },
-      data: {
-        ...compensationData.originalData
-      }
-    }
-    )
+    const { theme, ...rest } = compensationData.originalData || {}
+    await websiteService.updateWebsites({
+      selector: { id: compensationData.id },
+      data: { ...rest },
+    })
+    // Put the old theme back exactly (a merge would keep keys the step added).
+    await websiteService.replaceWebsiteTheme(compensationData.id, theme ?? null)
   },
 );
 

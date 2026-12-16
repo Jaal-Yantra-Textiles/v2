@@ -434,6 +434,9 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
  *     come back, not a claim that the omission is correct.
  */
 const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
+  "admin:update_partner_storefront_theme": {
+    kit: "a record of which style kit was last applied; the kit apply endpoint stamps it together with the kit's colours and fonts, so writing it by hand would claim a kit that isn't there",
+  },
   "partner:mint_quote": {
     enquiry_id: "quoting FROM a producer enquiry (#2856) happens in the partner app's enquiry screen, where the enquiry is in hand; the agent mints ordinary quotes",
   },
