@@ -1,7 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getPartnerWebsite, triggerStorefrontRevalidate } from "../../helpers"
 import { updateWebsiteWorkflow } from "../../../../../workflows/website/update-website"
-import { deepMergeTheme } from "./merge-theme"
+import { deepMergeTheme, withNullRemovals } from "./merge-theme"
 import { WebsiteTheme } from "./validators"
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
@@ -27,7 +27,7 @@ export const PUT = async (
   const existing = website.theme || website.metadata?.theme || {}
 
   // Deep merge: preserves sections not sent by the frontend
-  const merged = deepMergeTheme(existing, incoming)
+  const merged = deepMergeTheme(existing, withNullRemovals(incoming, req.body))
 
   const { result, errors } = await updateWebsiteWorkflow(req.scope).run({
     input: {

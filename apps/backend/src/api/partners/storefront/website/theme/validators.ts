@@ -12,9 +12,16 @@ const heroFeatureSchema = z.object({
   description: z.string().optional(),
 }).passthrough()
 
+const navigationChildLinkSchema = z.object({
+  label: z.string().min(1),
+  href: z.string().min(1),
+}).passthrough()
+
+// A menu link; `children` render as a one-level drop-down (jyt#2636).
 const navigationLinkSchema = z.object({
   label: z.string().min(1),
   href: z.string().min(1),
+  children: z.array(navigationChildLinkSchema).max(20).optional(),
 }).passthrough()
 
 const socialLinkSchema = z.object({
@@ -46,6 +53,15 @@ const animationTypeEnum = z.enum([
 ])
 
 export const websiteThemeSchema = z.object({
+  // Named style kit last applied (lib/storefront/theme-kits.ts). Informational.
+  kit: z.string().max(64).optional(),
+  // Structural layout choices (jyt#2636). Unset = the classic layout.
+  layout: z
+    .object({
+      header: z.enum(["classic", "inline", "stacked", "minimal"]).optional(),
+    })
+    .passthrough()
+    .optional(),
   branding: z
     .object({
       logo_url: z.string().optional(),

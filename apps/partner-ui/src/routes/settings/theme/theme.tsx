@@ -12,7 +12,7 @@ import {
   Badge,
   Textarea,
 } from "@medusajs/ui"
-import { ArrowPath, Plus, Trash, Sparkles } from "@medusajs/icons"
+import { ArrowPath, Trash, Sparkles } from "@medusajs/icons"
 
 import {
   RouteFocusModal,
@@ -20,6 +20,8 @@ import {
 import {
   useWebsiteTheme,
   useUpdateWebsiteTheme,
+  useThemeKits,
+  useApplyThemeKit,
   WebsiteTheme,
 } from "../../../hooks/api/content"
 import { Skeleton } from "../../../components/common/skeleton"
@@ -39,6 +41,7 @@ const SOCIAL_PLATFORMS = [
 ]
 
 type ThemeSection =
+  | "style"
   | "colors"
   | "branding"
   | "hero"
@@ -187,6 +190,7 @@ function formatSamplePrice(amount: number, currency: string): string {
 
 // Sections that live on the homepage — scroll to them via postMessage
 const HOMEPAGE_SECTIONS = new Set<ThemeSection>([
+  "style",
   "branding",
   "colors",
   "hero",
@@ -257,7 +261,7 @@ const ThemeEditorInner = () => {
     if (!HOMEPAGE_SECTIONS.has(activeSection)) return
 
     const scrollTarget =
-      activeSection === "branding" || activeSection === "colors"
+      activeSection === "branding" || activeSection === "colors" || activeSection === "style"
         ? "nav"
         : activeSection === "home_sections"
           ? "collections"
@@ -419,6 +423,65 @@ const ThemeEditorInner = () => {
     if (iframeRef.current) iframeRef.current.src = iframeRef.current.src
   }
 
+  // Style kit + header layout change the page's structure, so they save
+  // straight away (no debounce) and then reload the preview (jyt#2636).
+  const { mutateAsync: applyKitMutation } = useApplyThemeKit()
+  const [styleBusy, setStyleBusy] = useState(false)
+
+  const flushPendingSave = async () => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current)
+      debounceRef.current = undefined
+      try {
+        await updateThemeRef.current(formRef.current)
+      } catch {
+        // A half-typed row (blank link) fails validation; the kit applies
+        // to the last saved theme either way, like the debounced save.
+      }
+    }
+  }
+
+  const applyKit = async (kitId: string) => {
+    setStyleBusy(true)
+    try {
+      await flushPendingSave()
+      const res = await applyKitMutation(kitId)
+      setFormSynced(res.theme || {})
+      handleRefresh()
+      toast.success("Style applied", {
+        description: "Your words, photos and links are unchanged.",
+      })
+    } catch (e: any) {
+      toast.error("Could not apply the style", {
+        description: e?.message || "Something went wrong",
+      })
+    } finally {
+      setStyleBusy(false)
+    }
+  }
+
+  const setHeaderLayout = async (
+    header: NonNullable<WebsiteTheme["layout"]>["header"]
+  ) => {
+    setStyleBusy(true)
+    try {
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+      const newForm = {
+        ...formRef.current,
+        layout: { ...(formRef.current.layout || {}), header },
+      }
+      setFormSynced(newForm)
+      await updateThemeRef.current(newForm)
+      handleRefresh()
+    } catch (e: any) {
+      toast.error("Could not change the header", {
+        description: e?.message || "Something went wrong",
+      })
+    } finally {
+      setStyleBusy(false)
+    }
+  }
+
   const baseUrl = domain
     ? `https://${domain}`
     : `http://localhost:8000`
@@ -467,7 +530,7 @@ const ThemeEditorInner = () => {
           iframeReadyRef.current = false
         } else if (iframeReadyRef.current) {
           const scrollTarget =
-            section === "branding" || section === "colors"
+            section === "branding" || section === "colors" || section === "style"
               ? "nav"
               : section === "home_sections"
                 ? "collections"
@@ -558,6 +621,10 @@ const ThemeEditorInner = () => {
         <div className="w-[180px] border-r border-ui-border-base bg-ui-bg-subtle overflow-y-auto shrink-0">
           {([
             {
+              group: "Look",
+              items: [["style", "Style kit"]] as const,
+            },
+            {
               group: "Design",
               items: [
                 ["branding", "Branding"],
@@ -636,6 +703,14 @@ const ThemeEditorInner = () => {
         {!chatOpen && (
         <div className="w-[300px] border-l border-ui-border-base overflow-y-auto bg-ui-bg-base shrink-0">
           <div className="p-4 pb-16">
+            {activeSection === "style" && (
+              <StylePanel
+                form={form}
+                onApplyKit={applyKit}
+                onHeaderLayout={setHeaderLayout}
+                busy={styleBusy}
+              />
+            )}
             {activeSection === "branding" && (
               <BrandingPanel form={form} updateForm={updateForm} />
             )}
@@ -707,6 +782,130 @@ function SectionHeading({ title, desc }: { title: string; desc: string }) {
         {desc}
       </Text>
     </div>
+  )
+}
+
+const HEADER_LAYOUTS: Array<{
+  id: NonNullable<NonNullable<WebsiteTheme["layout"]>["header"]>
+  name: string
+  desc: string
+}> = [
+  { id: "classic", name: "Classic", desc: "Menu button left, name centred" },
+  { id: "inline", name: "Inline", desc: "Name left, links in the bar" },
+  { id: "stacked", name: "Stacked", desc: "Big centred name, links below" },
+  { id: "minimal", name: "Minimal", desc: "Small name, menu behind a button" },
+]
+
+function StylePanel({
+  form,
+  onApplyKit,
+  onHeaderLayout,
+  busy,
+}: {
+  form: WebsiteTheme
+  onApplyKit: (kitId: string) => void
+  onHeaderLayout: (
+    header: NonNullable<WebsiteTheme["layout"]>["header"]
+  ) => void
+  busy: boolean
+}) {
+  const { kits, isLoading, isError } = useThemeKits()
+  const header = form.layout?.header || "classic"
+
+  return (
+    <>
+      <SectionHeading
+        title="Style kit"
+        desc="A ready-made look: colours, fonts, buttons and header. Your words, photos and links stay as they are."
+      />
+      <div className="space-y-2">
+        {isLoading && <Skeleton className="h-24 w-full" />}
+        {isError && (
+          <Text size="xsmall" className="text-ui-fg-error">
+            Could not load the style kits.
+          </Text>
+        )}
+        {kits.map((kit) => {
+          const active = form.kit === kit.id
+          const c = kit.colors || {}
+          return (
+            <div
+              key={kit.id}
+              className={`rounded-lg border p-3 space-y-2 ${
+                active
+                  ? "border-ui-fg-interactive"
+                  : "border-ui-border-base"
+              }`}
+            >
+              <div
+                className="rounded p-2 space-y-1"
+                style={{ backgroundColor: c.background, color: c.text }}
+              >
+                <div
+                  className="text-sm"
+                  style={{ fontFamily: kit.fonts?.heading }}
+                >
+                  {kit.name}
+                </div>
+                <div className="flex gap-1">
+                  {["primary", "secondary", "accent", "muted"].map((k) =>
+                    c[k] ? (
+                      <span
+                        key={k}
+                        className="h-3 w-3 rounded-full border border-black/10"
+                        style={{ backgroundColor: c[k] }}
+                      />
+                    ) : null
+                  )}
+                </div>
+              </div>
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {kit.description}
+              </Text>
+              <Text size="xsmall" className="text-ui-fg-muted">
+                {[kit.fonts?.heading, kit.fonts?.body]
+                  .filter(Boolean)
+                  .join(" + ")}
+              </Text>
+              <Button
+                size="small"
+                variant={active ? "secondary" : "primary"}
+                className="w-full"
+                disabled={busy}
+                onClick={() => onApplyKit(kit.id)}
+              >
+                {active ? "Apply again" : "Use this style"}
+              </Button>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="mt-6 space-y-2">
+        <Label size="xsmall">Header layout</Label>
+        <div className="grid grid-cols-2 gap-1">
+          {HEADER_LAYOUTS.map((h) => (
+            <button
+              key={h.id}
+              disabled={busy}
+              title={h.desc}
+              className={`px-2 py-1.5 text-left rounded border ${
+                header === h.id
+                  ? "border-ui-fg-interactive bg-ui-bg-interactive text-ui-fg-on-color"
+                  : "border-ui-border-base text-ui-fg-subtle"
+              }`}
+              onClick={() => onHeaderLayout(h.id)}
+            >
+              <div className="text-xs font-medium">{h.name}</div>
+              <div className="text-[10px] opacity-80">{h.desc}</div>
+            </button>
+          ))}
+        </div>
+        <Text size="xsmall" className="text-ui-fg-muted">
+          Changing the header or the style reloads the preview.
+        </Text>
+      </div>
+    </>
   )
 }
 
@@ -831,7 +1030,14 @@ const FONT_OPTIONS = [
   "Inter", "System UI", "Roboto", "Open Sans", "Lato", "Poppins",
   "Montserrat", "Playfair Display", "Merriweather", "DM Sans",
   "Space Grotesk", "Outfit", "Plus Jakarta Sans",
+  // Used by style kits (backend lib/storefront/theme-kits.ts)
+  "Cormorant Garamond", "Instrument Serif",
 ]
+
+/** The list plus the shop's current font, so a font set elsewhere (a kit,
+ *  the AI chat) shows as itself instead of silently reading as "Inter". */
+const fontOptionsWith = (current?: string) =>
+  current && !FONT_OPTIONS.includes(current) ? [...FONT_OPTIONS, current] : FONT_OPTIONS
 
 function TypographyPanel({ form, updateForm }: PanelProps) {
   const typo = form.typography || {}
@@ -849,7 +1055,7 @@ function TypographyPanel({ form, updateForm }: PanelProps) {
               updateForm("typography", { ...typo, font_family: e.target.value })
             }
           >
-            {FONT_OPTIONS.map((f) => (
+            {fontOptionsWith(typo.font_family).map((f) => (
               <option key={f} value={f}>{f}</option>
             ))}
           </select>
@@ -864,7 +1070,7 @@ function TypographyPanel({ form, updateForm }: PanelProps) {
               updateForm("typography", { ...typo, heading_font_family: e.target.value })
             }
           >
-            {FONT_OPTIONS.map((f) => (
+            {fontOptionsWith(typo.heading_font_family).map((f) => (
               <option key={f} value={f}>{f}</option>
             ))}
           </select>
@@ -1345,6 +1551,28 @@ function NavigationPanel({
 }) {
   const nav = form.navigation || {}
 
+  type NavLink = NonNullable<NonNullable<WebsiteTheme["navigation"]>["links"]>[number]
+  const setLinks = (links: NavLink[]) => {
+    const newForm = { ...form, navigation: { ...form.navigation, links } }
+    setForm(newForm)
+    debouncedSave(newForm)
+  }
+  const setLink = (i: number, link: NavLink) => {
+    const links = [...(form.navigation?.links || [])]
+    links[i] = link
+    setLinks(links)
+  }
+  const setChild = (
+    i: number,
+    j: number,
+    child: { label: string; href: string }
+  ) => {
+    const link = (form.navigation?.links || [])[i]
+    const children = [...(link.children || [])]
+    children[j] = child
+    setLink(i, { ...link, children })
+  }
+
   return (
     <>
       <SectionHeading title="Navigation" desc="Header bar and menu links" />
@@ -1458,55 +1686,98 @@ function NavigationPanel({
             </button>
           </div>
           {(form.navigation?.links || []).map((link, i) => (
-            <div key={i} className="flex items-center gap-1">
-              <Input
-                size="small"
-                placeholder="Label"
-                value={link.label}
-                onChange={(e) => {
-                  const links = [...(form.navigation?.links || [])]
-                  links[i] = { ...links[i], label: e.target.value }
-                  const newForm = {
-                    ...form,
-                    navigation: { ...form.navigation, links },
+            <div key={i} className="space-y-1">
+              <div className="flex items-center gap-1">
+                <Input
+                  size="small"
+                  placeholder="Label"
+                  value={link.label}
+                  onChange={(e) =>
+                    setLink(i, { ...link, label: e.target.value })
                   }
-                  setForm(newForm)
-                  debouncedSave(newForm)
-                }}
-              />
-              <Input
-                size="small"
-                placeholder="/path"
-                value={link.href}
-                onChange={(e) => {
-                  const links = [...(form.navigation?.links || [])]
-                  links[i] = { ...links[i], href: e.target.value }
-                  const newForm = {
-                    ...form,
-                    navigation: { ...form.navigation, links },
+                />
+                <Input
+                  size="small"
+                  placeholder="/path"
+                  value={link.href}
+                  onChange={(e) =>
+                    setLink(i, { ...link, href: e.target.value })
                   }
-                  setForm(newForm)
-                  debouncedSave(newForm)
-                }}
-              />
-              <button
-                className="text-ui-fg-muted hover:text-ui-fg-error shrink-0"
-                onClick={() => {
-                  const links = (form.navigation?.links || []).filter(
-                    (_, idx) => idx !== i
-                  )
-                  const newForm = {
-                    ...form,
-                    navigation: { ...form.navigation, links },
+                />
+                <button
+                  className="text-ui-fg-muted hover:text-ui-fg-error shrink-0"
+                  aria-label="Remove link"
+                  onClick={() =>
+                    setLinks(
+                      (form.navigation?.links || []).filter(
+                        (_, idx) => idx !== i
+                      )
+                    )
                   }
-                  setForm(newForm)
-                  debouncedSave(newForm)
-                }}
-              >
-                <Trash className="w-3.5 h-3.5" />
-              </button>
+                >
+                  <Trash className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {/* Drop-down items under this link (one level). */}
+              {(link.children || []).map((child, j) => (
+                <div key={j} className="flex items-center gap-1 pl-4">
+                  <Input
+                    size="small"
+                    placeholder="Sub-link label"
+                    value={child.label}
+                    onChange={(e) =>
+                      setChild(i, j, { ...child, label: e.target.value })
+                    }
+                  />
+                  <Input
+                    size="small"
+                    placeholder="/path"
+                    value={child.href}
+                    onChange={(e) =>
+                      setChild(i, j, { ...child, href: e.target.value })
+                    }
+                  />
+                  <button
+                    className="text-ui-fg-muted hover:text-ui-fg-error shrink-0"
+                    aria-label="Remove sub-link"
+                    onClick={() => {
+                      const children = (link.children || []).filter(
+                        (_, idx) => idx !== j
+                      )
+                      setLink(i, {
+                        ...link,
+                        children: children.length ? children : undefined,
+                      })
+                    }}
+                  >
+                    <Trash className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+              {(link.children || []).length < 20 && (
+                <button
+                  className="pl-4 text-xs text-ui-fg-interactive hover:underline"
+                  onClick={() =>
+                    setLink(i, {
+                      ...link,
+                      children: [
+                        ...(link.children || []),
+                        { label: "", href: "" },
+                      ],
+                    })
+                  }
+                >
+                  + Sub-link
+                </button>
+              )}
             </div>
           ))}
+          {(form.navigation?.links || []).some((l) => l.children?.length) && (
+            <Text size="xsmall" className="text-ui-fg-muted">
+              Sub-links open as a drop-down under their link.
+            </Text>
+          )}
         </div>
       </div>
     </>
@@ -1517,8 +1788,6 @@ function FooterPanel({
   form,
   updateForm,
   writeSection,
-  setForm,
-  debouncedSave,
 }: PanelProps & {
   writeSection: (section: keyof WebsiteTheme, value: any) => void
   setForm: (f: WebsiteTheme) => void
@@ -1648,8 +1917,6 @@ function HomeSectionsPanel({
   form,
   updateForm,
   writeSection,
-  setForm,
-  debouncedSave,
 }: PanelProps & {
   writeSection: (section: keyof WebsiteTheme, value: any) => void
   setForm: (f: WebsiteTheme) => void

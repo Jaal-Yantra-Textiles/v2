@@ -229,6 +229,8 @@ import { pinDesignGroupSchema, updateDesignGroupSchema } from "./admin/designs/[
 import { SendBlogSubscriptionSchema } from "./admin/websites/[id]/pages/[pageId]/subs/route";
 import { subscriptionSchema } from "./web/website/[domain]/validators";
 import { websiteThemeSchema } from "./partners/storefront/website/theme/validators";
+// `null` in a theme PUT = remove that key (RFC 7386); stripped for validation, restored in the route.
+import { stripNulls } from "./partners/storefront/website/theme/merge-theme";
 import { ThemeChatSchema } from "./partners/storefront/website/theme/chat/validators";
 import { PartnerAssistantChatSchema } from "./partners/assistant/chat/validators";
 import { PartnerAssistantSummarizeSchema } from "./partners/assistant/summarize/validators";
@@ -3021,7 +3023,24 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
-        validateAndTransformBody(wrapSchema(websiteThemeSchema)),
+        validateAndTransformBody(z.preprocess(stripNulls, websiteThemeSchema) as any),
+      ],
+    },
+    // Partner Storefront style kits (jyt#2636)
+    {
+      matcher: "/partners/storefront/website/theme/kits",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/website/theme/kits/:kit",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
       ],
     },
     // Partner Storefront Website Theme Chat (#339)
@@ -5525,7 +5544,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/partners/:id/storefront/website/theme",
       method: "PUT",
-      middlewares: [validateAndTransformBody(wrapSchema(websiteThemeSchema))],
+      middlewares: [validateAndTransformBody(z.preprocess(stripNulls, websiteThemeSchema) as any)],
     },
     {
       matcher: "/admin/partners",

@@ -2,7 +2,6 @@ import { FetchError } from "@medusajs/js-sdk"
 import {
   QueryKey,
   UseQueryOptions,
-  UseMutationOptions,
   useMutation,
   useQuery,
 } from "@tanstack/react-query"
@@ -347,8 +346,18 @@ export type WebsiteTheme = {
     features?: Array<{ icon?: string; title: string; description?: string }>
     min_height?: string
   }
+  /** Style kit last applied (backend lib/storefront/theme-kits.ts). */
+  kit?: string
+  layout?: {
+    header?: "classic" | "inline" | "stacked" | "minimal"
+  }
   navigation?: {
-    links?: Array<{ label: string; href: string }>
+    /** `children` render as a one-level drop-down on the storefront. */
+    links?: Array<{
+      label: string
+      href: string
+      children?: Array<{ label: string; href: string }>
+    }>
     show_account_link?: boolean
     show_cart_icon?: boolean
     show_search?: boolean
@@ -384,6 +393,7 @@ export type WebsiteTheme = {
     trust_banner?: {
       items?: Array<{ icon?: string; text: string }>
       background?: string
+      text_color?: string
     }
     text_with_image?: {
       title?: string
@@ -402,6 +412,7 @@ export type WebsiteTheme = {
       description?: string
       background_image_url?: string
       background_color?: string
+      text_color?: string
       cta_text?: string
       cta_link?: string
     }
@@ -460,13 +471,6 @@ export type WebsiteTheme = {
     show_free_shipping_bar?: boolean
     free_shipping_threshold?: string
   }
-  animations?: {
-    enabled?: boolean
-    global_duration?: "fast" | "normal" | "slow"
-    hero_entrance?: string
-    section_entrance?: "none" | "fade-up" | "stagger"
-    stagger_delay?: number
-  }
 }
 
 export const useWebsiteTheme = (
@@ -506,6 +510,45 @@ export const useUpdateWebsiteTheme = () => {
       sdk.client.fetch<{ theme: WebsiteTheme; revalidation?: ThemeRevalidation }>(
         "/partners/storefront/website/theme",
         { method: "PUT", body: payload }
+      ),
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: contentQueryKeys.detail("theme"),
+      })
+    },
+  })
+}
+
+// -- Style kits (jyt#2636) --
+
+export type ThemeKitSummary = {
+  id: string
+  name: string
+  description: string
+  header_layout?: string
+  colors?: Record<string, string>
+  fonts?: { heading?: string; body?: string }
+}
+
+export const useThemeKits = () => {
+  const { data, ...rest } = useQuery({
+    queryFn: () =>
+      sdk.client.fetch<{ kits: ThemeKitSummary[] }>(
+        "/partners/storefront/website/theme/kits",
+        { method: "GET" }
+      ),
+    queryKey: contentQueryKeys.detail("theme-kits"),
+    staleTime: Infinity,
+  })
+  return { kits: data?.kits || [], ...rest }
+}
+
+export const useApplyThemeKit = () => {
+  return useMutation({
+    mutationFn: (kitId: string) =>
+      sdk.client.fetch<{ kit: string; theme: WebsiteTheme; revalidation?: ThemeRevalidation }>(
+        `/partners/storefront/website/theme/kits/${encodeURIComponent(kitId)}`,
+        { method: "POST" }
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({
