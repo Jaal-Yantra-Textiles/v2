@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily at 09:30 UTC, after Vercel's Los Angeles day closes: Vercel Hobby usage
+
+[Timer]
+OnCalendar=*-*-* 09:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
