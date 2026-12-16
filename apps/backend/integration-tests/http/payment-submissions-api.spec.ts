@@ -5738,6 +5738,40 @@ setupSharedTestSuite(() => {
           expect(Number(read.data.charges[0].amount)).toBe(50)
         })
 
+        it("refuses ADDING a discount that would sink the ceiling below a live payout", async () => {
+          const stamp = Date.now() + 655
+          const owner = await createPartnerWithAuth(stamp)
+          const orderId = await seedOrderForPartner(owner.partnerId, `chgadd-${stamp}`, {
+            advancePercent: 100,
+          })
+          expect((await bill(owner.partnerHeaders, orderId, 1000)).status).toBe(201)
+
+          const discounted = await api
+            .post(
+              `/admin/inventory-orders/${orderId}/charges`,
+              { type: "discount", amount: 100, note: "short delivery" },
+              adminHeaders
+            )
+            .catch((e: any) => e.response)
+          expect(discounted.status).toBe(400)
+          expect(discounted.data.message).toContain("already claim")
+
+          // A raising charge on the same claimed order still goes in.
+          const shipping = await api
+            .post(
+              `/admin/inventory-orders/${orderId}/charges`,
+              { type: "shipping", amount: 155 },
+              adminHeaders
+            )
+            .catch((e: any) => e.response)
+          expect(shipping.status).toBe(201)
+
+          const read = await api.get(`/admin/inventory-orders/${orderId}/charges`, adminHeaders)
+          expect(read.data.charges).toHaveLength(1)
+          expect(read.data.charges[0].type).toBe("shipping")
+          expect(read.data.payable_ceiling).toBe(1155)
+        })
+
         it("removes a charge nobody has claimed against", async () => {
           const stamp = Date.now() + 660
           const owner = await createPartnerWithAuth(stamp)
