@@ -1,3 +1,11 @@
+# [13.190.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.189.0...v13.190.0) (2026-12-17)
+
+
+### Features
+
+* **partners:** every partner login and individual partner has its person ([#2886](https://github.com/Jaal-Yantra-Textiles/v2/issues/2886) S1) ([#2888](https://github.com/Jaal-Yantra-Textiles/v2/issues/2888)) ([b5828d6](https://github.com/Jaal-Yantra-Textiles/v2/commit/b5828d66ffe6849b35c3dcc1d52e519eb99581f2))
+* **admin:** partner page tidy-up; the partner graph can add admins, payment methods and people ([#1856](https://github.com/Jaal-Yantra-Textiles/v2/issues/1856)) ([#2891](https://github.com/Jaal-Yantra-Textiles/v2/issues/2891)) ([f1cdc21](https://github.com/Jaal-Yantra-Textiles/v2/commit/f1cdc21e72b971b695b1f27dc40ee7ece213ca83)), closes [#1867](https://github.com/Jaal-Yantra-Textiles/v2/issues/1867)
+
 # [13.189.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.188.0...v13.189.0) (2026-12-17)
 
 
