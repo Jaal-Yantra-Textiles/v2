@@ -56,7 +56,9 @@ export const LinkPartnerPeopleForm = ({
     if (!selectedIds.length) {
       return
     }
-    await linkMutation.mutateAsync(
+    // `mutate`, not `mutateAsync`: onError already reports the failure, and an
+    // awaited rejection escaped as an uncaught page error on top of the toast.
+    linkMutation.mutate(
       { person_ids: selectedIds },
       {
         onSuccess: () => {
@@ -68,7 +70,14 @@ export const LinkPartnerPeopleForm = ({
           setSelected({})
         },
         onError: (error) => {
-          toast.error(error.message || "The people could not be linked")
+          // A person belongs to at most one partner; the server's own words
+          // for that ("Cannot create multiple links between 'partner' and
+          // 'person'") tell an admin nothing they can act on.
+          toast.error(
+            /multiple links/i.test(error.message || "")
+              ? "Someone you picked already belongs to another partner. A person can belong to only one partner: unlink them there first."
+              : error.message || "The people could not be linked"
+          )
         },
       }
     )
