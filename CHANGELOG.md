@@ -1,3 +1,11 @@
+# [13.189.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.188.0...v13.189.0) (2026-12-17)
+
+
+### Features
+
+* **storefront:** how it's made, makers, FAQ, lookbook home sections ([#2636](https://github.com/Jaal-Yantra-Textiles/v2/issues/2636)) ([#2889](https://github.com/Jaal-Yantra-Textiles/v2/issues/2889)) ([2bd044c](https://github.com/Jaal-Yantra-Textiles/v2/commit/2bd044c4436d85240baf026d3dcb6f1ec85e1ad7)), closes [Jaal-Yantra-Textiles/nextjs-starter-medusa#77](https://github.com/Jaal-Yantra-Textiles/nextjs-starter-medusa/issues/77)
+* **storefront:** style kits, header layouts, sub-links; theme saves store exactly what was sent ([#2636](https://github.com/Jaal-Yantra-Textiles/v2/issues/2636)) ([#2885](https://github.com/Jaal-Yantra-Textiles/v2/issues/2885)) ([6bfae46](https://github.com/Jaal-Yantra-Textiles/v2/commit/6bfae46ef905580777312b04cbf8baea3cce0da8)), closes [#76](https://github.com/Jaal-Yantra-Textiles/v2/issues/76)
+
 # [13.188.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.187.0...v13.188.0) (2026-12-16)
 
 
