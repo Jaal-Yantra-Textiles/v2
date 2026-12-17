@@ -3034,6 +3034,7 @@
       "partner",
       "password_hash",
       "permissions",
+      "person_id",
       "phone",
       "preferred_language",
       "role",
