@@ -211,7 +211,10 @@ export type AddPartnerAdminPayload = {
 
 export type AddPartnerAdminResponse = {
   admin: AdminPartnerAdmin
-  temp_password: string
+  /** What really happened to the welcome email (#1856). */
+  welcome_email: { status: "sent" | "not_sent" | "failed"; error?: string }
+  /** Only when the system made the password up AND the email did not go out. */
+  temp_password: string | null
 }
 
 export const useAddPartnerAdmin = (partnerId: string) => {

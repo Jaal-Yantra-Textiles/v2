@@ -1,4 +1,4 @@
-import { createStep, createWorkflow, StepResponse, WorkflowResponse, transform } from "@medusajs/framework/workflows-sdk"
+import { createStep, createWorkflow, StepResponse, WorkflowResponse, transform, when } from "@medusajs/framework/workflows-sdk"
 import { setAuthAppMetadataStep } from "@medusajs/medusa/core-flows"
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import type { IAuthModuleService, RemoteQueryFunction } from "@medusajs/types"
@@ -21,6 +21,13 @@ export type AddPartnerAdminInput = {
     metadata?: Record<string, any>
   }
   password?: string
+  /**
+   * The caller sends the welcome email itself (and reports how it went), so
+   * the background `partner.admin.added` email must not go out as well. The
+   * admin route does this: a background send can't tell the person who
+   * pressed "Add admin" whether it worked (#1856).
+   */
+  skip_welcome_email?: boolean
 }
 
 // Step 1: Create the admin record
@@ -159,7 +166,9 @@ export const addPartnerAdminWorkflow = createWorkflow(
       })
     )
 
-    emitAdminAddedEventStep(emitData)
+    when({ input }, ({ input }) => !input.skip_welcome_email).then(() => {
+      emitAdminAddedEventStep(emitData)
+    })
 
     // #2886 S1: the person behind the admin. Last, and best-effort.
     ensurePartnerAdminPersonStep(

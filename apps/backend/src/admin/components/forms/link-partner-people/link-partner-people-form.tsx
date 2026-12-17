@@ -21,6 +21,11 @@ import { usePersons } from "../../../hooks/api/persons"
  * graph passing `[]`, and every already-linked person would have rendered as
  * selectable, offering a link that silently duplicates a row.
  *
+ * 🔴 A person belongs to at most one partner. Someone already on ANOTHER
+ * partner is greyed out with that partner's name, instead of being offered and
+ * then refused on submit (#1856). On a person the link reads as `partner`
+ * (singular); `partners` returns nothing at all, silently.
+ *
  * 🔴 It stays OPEN after a successful link, the same as the design's partner
  * form. Linking people is a repeated gesture, and the count behind it updates
  * on close.
@@ -37,6 +42,7 @@ export const LinkPartnerPeopleForm = ({
   const { people } = usePartnerPeople(partnerId)
   const { persons = [], isLoading } = usePersons({
     limit: 50,
+    fields: "id,first_name,last_name,email,partner.id,partner.name",
     ...(search ? { q: search } : {}),
   })
 
@@ -121,14 +127,25 @@ export const LinkPartnerPeopleForm = ({
           <div className="border-ui-border-base flex flex-col divide-y rounded-lg border">
             {persons.map((person: any) => {
               const isExisting = existingSet.has(person.id)
+              const otherPartner =
+                !isExisting &&
+                person.partner?.id &&
+                person.partner.id !== partnerId
+                  ? person.partner
+                  : null
+              const unavailable = isExisting || !!otherPartner
               return (
                 <label
                   key={person.id}
-                  className="hover:bg-ui-bg-base-hover flex cursor-pointer items-center gap-x-3 px-4 py-3"
+                  className={
+                    unavailable
+                      ? "flex cursor-not-allowed items-center gap-x-3 px-4 py-3 opacity-60"
+                      : "hover:bg-ui-bg-base-hover flex cursor-pointer items-center gap-x-3 px-4 py-3"
+                  }
                 >
                   <Checkbox
                     checked={!!selected[person.id]}
-                    disabled={isExisting}
+                    disabled={unavailable}
                     onCheckedChange={() =>
                       setSelected((prev) => ({
                         ...prev,
@@ -142,6 +159,11 @@ export const LinkPartnerPeopleForm = ({
                       {isExisting && (
                         <span className="text-ui-fg-muted ml-2">
                           (already linked)
+                        </span>
+                      )}
+                      {otherPartner && (
+                        <span className="text-ui-fg-muted ml-2">
+                          (on {otherPartner.name || "another partner"})
                         </span>
                       )}
                     </Text>
