@@ -10,6 +10,7 @@ import {
   NodeInspectorBody,
   NodeInspectorHeader,
 } from "./node-inspector"
+import { actionRail } from "./node-forms"
 
 /**
  * An entity and its neighbours, as a card on a page (#1847).
@@ -189,7 +190,22 @@ export const EntityGraph = ({ spine, id, title = "Graph", expandHref }: Props) =
             <>
               <NodeInspectorHeader node={active} />
               <NodeInspectorBody node={active} edge={activeEdge} />
-              <NodeInspectorActions node={active} />
+              <NodeInspectorActions
+                node={active}
+                selfHref={graph.spine.href ?? undefined}
+                workspaceHref={expandHref}
+                /*
+                 * The card has no create/edit forms, so the affordance is
+                 * empty. Running the same rail gives absent nodes their action
+                 * while suppressing "Open" links that point back at this very
+                 * page (several spines use the spine href as a placeholder).
+                 */
+                mode={actionRail(
+                  { create: false, edit: false, action: false },
+                  active,
+                  graph.spine.href
+                )}
+              />
             </>
           )}
         </div>

@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query"
 import { sdk } from "../../lib/config"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { graphQueryKeys } from "./graph"
 import { partnersQueryKeys } from "./partners-admin"
 
 export interface PartnerPerson {
@@ -93,7 +94,8 @@ export const useLinkPeopleToPartner = (
     ...options,
     onSuccess: (data, variables, _mutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: partnerPeopleQueryKeys.detail(partnerId) })
-      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.detail(partnerId) })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
       options?.onSuccess?.(data, variables, _mutateResult, context)
     },
   })
@@ -122,7 +124,8 @@ export const useUnlinkPeopleFromPartner = (
     ...options,
     onSuccess: (data, variables, _mutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: partnerPeopleQueryKeys.detail(partnerId) })
-      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.detail(partnerId) })
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() })
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) })
       options?.onSuccess?.(data, variables, _mutateResult, context)
     },
   })

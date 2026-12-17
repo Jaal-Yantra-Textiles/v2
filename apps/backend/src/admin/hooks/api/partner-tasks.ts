@@ -9,6 +9,8 @@ import {
 } from "@tanstack/react-query";
 import { sdk } from "../../lib/config";
 import { queryKeysFactory } from "../../lib/query-key-factory";
+import { partnersQueryKeys } from "./partners-admin";
+import { graphQueryKeys } from "./graph";
 
 export type AdminPartnerTask = {
   id: string;
@@ -112,7 +114,8 @@ export const useCreatePartnerTask = (
     ...options,
     onSuccess: (data, variables, _mutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: partnerTasksQueryKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: ["partners", partnerId] });
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() });
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) });
       options?.onSuccess?.(data, variables, _mutateResult, context);
     },
   });
@@ -138,7 +141,8 @@ export const useAssignPartnerTask = (
     ...options,
     onSuccess: (data, variables, _mutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: partnerTasksQueryKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: ["partners", partnerId] });
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() });
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) });
       options?.onSuccess?.(data, variables, _mutateResult, context);
     },
   });
@@ -166,7 +170,8 @@ export const useUpdatePartnerTask = (
     ...options,
     onSuccess: (data, variables, _mutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: partnerTasksQueryKeys.lists() });
-      queryClient.invalidateQueries({ queryKey: ["partners", partnerId] });
+      queryClient.invalidateQueries({ queryKey: partnersQueryKeys.details() });
+      queryClient.invalidateQueries({ queryKey: graphQueryKeys.detail("partner", partnerId) });
       options?.onSuccess?.(data, variables, _mutateResult, context);
     },
   });
