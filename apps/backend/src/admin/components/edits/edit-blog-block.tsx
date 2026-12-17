@@ -304,7 +304,7 @@ const EditBlogBlockInner = ({ websiteId, pageId, blockId, block, onSuccess }: Ed
           </div>
           <div className={activeTab === "website" ? "flex items-center gap-2" : "hidden"}>
             <Text size="small">Autosave</Text>
-            <Switch
+            <Switch className="shrink-0"
               checked={autoSaveEnabled}
               onCheckedChange={setAutoSaveEnabled}
             />

@@ -204,7 +204,7 @@ export const EditProductionRunForm = ({ run }: EditProductionRunFormProps) => {
             render={({ field: { value, onChange } }) => (
               <Form.Item>
                 <div className="flex items-center gap-x-2">
-                  <Switch
+                  <Switch className="shrink-0"
                     id="production-run-open-ended"
                     checked={!!value}
                     onCheckedChange={(checked) => onChange(!!checked)}

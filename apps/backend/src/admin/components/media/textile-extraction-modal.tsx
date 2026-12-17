@@ -318,7 +318,7 @@ export const TextileExtractionModal = ({
                       Start extraction immediately after initiation without a second confirmation step
                     </Text>
                   </div>
-                  <Switch
+                  <Switch className="shrink-0"
                     id="auto-confirm"
                     checked={autoConfirm}
                     onCheckedChange={setAutoConfirm}
@@ -335,7 +335,7 @@ export const TextileExtractionModal = ({
                       Keep each photo's analysis so it shows in the gallery. Off runs the AI and keeps nothing.
                     </Text>
                   </div>
-                  <Switch
+                  <Switch className="shrink-0"
                     id="persist"
                     checked={persist}
                     onCheckedChange={setPersist}

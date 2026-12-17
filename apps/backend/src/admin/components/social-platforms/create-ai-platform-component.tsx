@@ -377,7 +377,7 @@ export const CreateAiPlatformComponent = () => {
                           </Text>
                         </div>
                         <Form.Control>
-                          <Switch
+                          <Switch className="shrink-0"
                             checked={field.value === true}
                             onCheckedChange={(v: boolean) => field.onChange(v)}
                           />
@@ -563,7 +563,7 @@ export const CreateAiPlatformComponent = () => {
                       </Text>
                     </div>
                     <Form.Control>
-                      <Switch
+                      <Switch className="shrink-0"
                         checked={field.value === true}
                         onCheckedChange={(v: boolean) => field.onChange(v)}
                       />

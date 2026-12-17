@@ -246,7 +246,7 @@ export const ColorPaletteEditor = ({ design }: { design: AdminDesign }) => {
                 each colour is its own version. Applies to production runs created from now on.
               </Text>
             </div>
-            <Switch id="colors-are-parts" checked={colorsAreParts} onCheckedChange={setColorsAreParts} />
+            <Switch className="shrink-0" id="colors-are-parts" checked={colorsAreParts} onCheckedChange={setColorsAreParts} />
           </Container>
 
           {/* Add / edit a colour */}

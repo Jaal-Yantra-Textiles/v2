@@ -233,7 +233,7 @@ export const HangTagBrandProfiles = ({ onDesign }: { onDesign?: (brand: HangTagB
                     <Text size="small" weight="plus">{t.label}</Text>
                     <Text size="xsmall" className="text-ui-fg-subtle">{t.hint}</Text>
                   </div>
-                  <Switch checked={!!form[t.key]} onCheckedChange={(v) => set(t.key, v as any)} />
+                  <Switch className="shrink-0" checked={!!form[t.key]} onCheckedChange={(v) => set(t.key, v as any)} />
                 </div>
               ))}
             </div>

@@ -62,7 +62,7 @@ export const SocialPostBasicStep = ({
                     Schedule multiple products to be posted automatically
                   </Text>
                 </div>
-                <Switch 
+                <Switch className="shrink-0" 
                   checked={!!value} 
                   onCheckedChange={(checked) => {
                     onChange(checked)

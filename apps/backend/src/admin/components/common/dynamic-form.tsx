@@ -247,7 +247,7 @@ export const DynamicForm = <T extends FieldValues>({
                   <Form.Label>{field.label}</Form.Label>
                   {field.hint && <Form.Hint>{field.hint}</Form.Hint>}
                 </div>
-                <Switch checked={value} onCheckedChange={onChange} />
+                <Switch className="shrink-0" checked={value} onCheckedChange={onChange} />
               </div>
             )}
           />

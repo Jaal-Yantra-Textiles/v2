@@ -129,7 +129,7 @@ const JobRunner = ({ job }: { job: MaintenanceJobSummary }) => {
               </Label>
               {p.type === "boolean" ? (
                 <div className="flex items-center gap-x-2">
-                  <Switch
+                  <Switch className="shrink-0"
                     checked={values[p.name] === "true"}
                     onCheckedChange={(checked) =>
                       setValues((v) => ({

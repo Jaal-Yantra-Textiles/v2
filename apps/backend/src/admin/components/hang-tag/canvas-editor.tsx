@@ -442,7 +442,7 @@ function TemplatePropertiesPanel({
         if (keyStr.startsWith("show_")) {
           return (
             <PropRow key={keyStr} label={label}>
-              <Switch
+              <Switch className="shrink-0"
                 checked={!!(cfg[key] as boolean)}
                 onCheckedChange={(v) => onCfgChange({ [key]: v })}
               />

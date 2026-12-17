@@ -52,7 +52,7 @@ export const PersonNewsletterSection = ({ personId, email }: { personId: string;
         <Heading level="h2">Newsletter</Heading>
         <Text size="small" className="text-ui-fg-subtle">{isLoading ? "Loading…" : note}</Text>
       </div>
-      <Switch
+      <Switch className="shrink-0"
         aria-label="Newsletter"
         checked={subscribed}
         disabled={isLoading || save.isPending || !email || data?.blocked_by === "unsubscribed"}

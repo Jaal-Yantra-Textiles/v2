@@ -202,7 +202,7 @@ export const AddMaterialGroupControl = ({
                     : "Summed into one line per color"}
                 </Text>
               </div>
-              <Switch
+              <Switch className="shrink-0"
                 id="mg-separate"
                 checked={keepSeparate}
                 onCheckedChange={setKeepSeparate}

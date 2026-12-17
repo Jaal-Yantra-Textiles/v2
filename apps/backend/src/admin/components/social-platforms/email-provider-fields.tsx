@@ -151,7 +151,7 @@ export const EmailProviderFields = ({
             name="tls"
             render={({ field }) => (
               <div className="flex items-center gap-x-2">
-                <Switch
+                <Switch className="shrink-0"
                   checked={field.value}
                   onCheckedChange={field.onChange}
                 />

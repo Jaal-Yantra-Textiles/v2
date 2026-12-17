@@ -262,7 +262,7 @@ export const GoogleAdsDefaultsForm = ({
               record the conversion. Useful while wiring up a new CID.
             </Text>
           </div>
-          <Switch checked={validateOnly} onCheckedChange={setValidateOnly} />
+          <Switch className="shrink-0" checked={validateOnly} onCheckedChange={setValidateOnly} />
         </div>
       </RouteDrawer.Body>
       <RouteDrawer.Footer>

@@ -26,7 +26,7 @@ export const ReelOptionsFields = ({ control }: { control: Control<any> }) => (
         <Form.Item>
           <Form.Control>
             <div className="flex items-center gap-x-2">
-              <Switch checked={value !== false} onCheckedChange={onChange} />
+              <Switch className="shrink-0" checked={value !== false} onCheckedChange={onChange} />
               <Text size="small" leading="compact">
                 Also show on the profile grid
               </Text>

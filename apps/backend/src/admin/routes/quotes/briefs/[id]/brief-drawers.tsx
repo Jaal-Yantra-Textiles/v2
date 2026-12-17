@@ -381,7 +381,7 @@ export const IssueLinkDrawer = ({
             </Text>
           )}
           <div className="flex items-start gap-x-3">
-            <Switch id="email-buyer" checked={emailBuyer} disabled={!brief.buyer_email} onCheckedChange={setEmailBuyer} />
+            <Switch className="shrink-0" id="email-buyer" checked={emailBuyer} disabled={!brief.buyer_email} onCheckedChange={setEmailBuyer} />
             <div className="flex flex-col">
               <Label htmlFor="email-buyer" size="small" weight="plus">
                 Email the link

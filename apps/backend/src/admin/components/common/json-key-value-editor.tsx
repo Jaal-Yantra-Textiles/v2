@@ -727,7 +727,7 @@ export const JsonKeyValueEditor = ({
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
             <Label htmlFor={`raw-json-${label}`} className="text-sm">Raw JSON</Label>
-            <Switch
+            <Switch className="shrink-0"
               id={`raw-json-${label}`}
               checked={showRawJson}
               onCheckedChange={setShowRawJson}

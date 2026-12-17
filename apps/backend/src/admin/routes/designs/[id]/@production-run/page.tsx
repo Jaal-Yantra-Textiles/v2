@@ -343,7 +343,7 @@ const AssignmentsModal = ({
                         * open-ended, and payouts against it are not capped at
                         * an agreed amount. A switch rather than an empty box:
                         * an empty box is somebody who has not typed yet. */}
-                      <Switch
+                      <Switch className="shrink-0"
                         id={`assignment-open-ended-${idx}`}
                         checked={assignment.quantity === null}
                         onCheckedChange={(checked) =>
@@ -793,7 +793,7 @@ const CreateProductionRunDrawerForm = () => {
                       <Form.Label>Send immediately</Form.Label>
                       <Form.Control>
                         <div className="flex items-center gap-2">
-                          <Switch
+                          <Switch className="shrink-0"
                             checked={!!field.value}
                             onCheckedChange={field.onChange}
                           />

@@ -351,7 +351,7 @@ const SizesJsonEditor = ({ value, onChange }: any) => {
           <Label htmlFor="sizes-json" size="small" className="text-ui-fg-subtle">
             Edit as JSON
           </Label>
-          <Switch id="sizes-json" checked={showJsonEditor} onCheckedChange={setShowJsonEditor} />
+          <Switch className="shrink-0" id="sizes-json" checked={showJsonEditor} onCheckedChange={setShowJsonEditor} />
         </div>
       </div>
 

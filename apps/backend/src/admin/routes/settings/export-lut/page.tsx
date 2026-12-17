@@ -186,7 +186,7 @@ const LutFields = ({
               keeping it readable for shipments already declared under it.
             </Text>
           </div>
-          <Switch
+          <Switch className="shrink-0"
             checked={value.is_active}
             onCheckedChange={(is_active) => set({ is_active })}
           />

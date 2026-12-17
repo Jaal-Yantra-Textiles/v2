@@ -409,15 +409,15 @@ export const OverviewTab = () => {
 
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
-              <Switch checked={includeAudience} onCheckedChange={setIncludeAudience} />
+              <Switch className="shrink-0" checked={includeAudience} onCheckedChange={setIncludeAudience} />
               <Text size="small">Audience</Text>
             </div>
             <div className="flex items-center gap-2">
-              <Switch checked={includeContent} onCheckedChange={setIncludeContent} />
+              <Switch className="shrink-0" checked={includeContent} onCheckedChange={setIncludeContent} />
               <Text size="small">Placements</Text>
             </div>
             <div className="flex items-center gap-2">
-              <Switch checked={persist} onCheckedChange={setPersist} />
+              <Switch className="shrink-0" checked={persist} onCheckedChange={setPersist} />
               <Text size="small">Persist</Text>
             </div>
           </div>

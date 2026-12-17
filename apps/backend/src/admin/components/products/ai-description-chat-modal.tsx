@@ -152,7 +152,7 @@ const AIDescriptionChatModal = ({
                       </Text>
                     </div>
                   </div>
-                  <Switch
+                  <Switch className="shrink-0"
                     checked={includeDesignInfo}
                     onCheckedChange={setIncludeDesignInfo}
                   />
