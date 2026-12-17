@@ -15,6 +15,10 @@ import { randomBytes } from "crypto"
 import type { IAuthModuleService } from "@medusajs/types"
 import { normalizePhoneE164 } from "../../lib/phone/normalize-phone"
 import { syncPartnerAdminPhoneIdentityStep } from "../partners/steps/sync-partner-admin-phone-identity"
+import {
+    ensureIndividualPartnerPersonStep,
+    ensurePartnerAdminPersonStep,
+} from "../partners/steps/ensure-partner-admin-person"
 
 export type CreatePartnerAdminWorkflowInput = {
     partner: {
@@ -344,6 +348,13 @@ const createPartnerAdminWorkflow = createWorkflow(
             phone: input.admin.phone,
         })
 
+        // #2886 S1: the person behind the admin. Last, and best-effort.
+        ensurePartnerAdminPersonStep(
+            transform({ partnerWithAdmin }, ({ partnerWithAdmin }) => ({
+                admin_id: (partnerWithAdmin as any).partnerAdmin.id,
+            }))
+        )
+
         return new WorkflowResponse(
             partnerWithAdmin
         )
@@ -429,6 +440,13 @@ export const createPartnerAdminWithRegistrationWorkflow = createWorkflow(
             phone: input.admin.phone,
         })
 
+        // #2886 S1: the person behind the admin. Last, and best-effort.
+        ensurePartnerAdminPersonStep(
+            transform({ partnerWithAdmin }, ({ partnerWithAdmin }) => ({
+                admin_id: (partnerWithAdmin as any).partnerAdmin.id,
+            }))
+        )
+
         return new WorkflowResponse({
             partnerWithAdmin,
             registered
@@ -477,6 +495,13 @@ export const createPartnerWithoutLoginWorkflow = createWorkflow(
 
         // Announced like every other partner, so regions propagate. #2062
         emitPartnerCreatedStep(
+            transform({ createdPartner }, ({ createdPartner }) => ({
+                partner_id: (createdPartner as any).id,
+            }))
+        )
+
+        // #2886: an individual partner is one human, so it gets its person.
+        ensureIndividualPartnerPersonStep(
             transform({ createdPartner }, ({ createdPartner }) => ({
                 partner_id: (createdPartner as any).id,
             }))

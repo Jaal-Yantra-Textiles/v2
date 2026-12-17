@@ -92,13 +92,20 @@ setupSharedTestSuite(() => {
 
                 expect(response.status).toBe(200)
                 expect(response.data.partner).toBeDefined()
-                expect(response.data.partner.people).toHaveLength(2)
+                // The partner's own admin is in People too, since #2886 S1
+                // (every login has its person). So 3: the admin + the 2 added.
+                expect(response.data.partner.people).toHaveLength(3)
                 // Order is not part of the contract — nothing sorts this list,
                 // so indexing into it is a coin flip. It passes locally and
                 // failed in CI on exactly that.
-                expect(
-                    response.data.partner.people.map((p: any) => p.email).sort()
-                ).toEqual(["jane@example.com", "john@example.com"])
+                const emails = response.data.partner.people.map((p: any) => p.email).sort()
+                expect(emails).toEqual(
+                    expect.arrayContaining(["jane@example.com", "john@example.com"])
+                )
+                const admin = response.data.partner.people.find(
+                    (p: any) => p.metadata?.source === "partner_admin"
+                )
+                expect(admin).toBeDefined()
             })
 
             test("should get partner people successfully", async () => {
