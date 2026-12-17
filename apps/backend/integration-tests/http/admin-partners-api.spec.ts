@@ -1,5 +1,6 @@
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { Modules } from "@medusajs/framework/utils"
 
 jest.setTimeout(90 * 1000)
 
@@ -116,6 +117,50 @@ setupSharedTestSuite(({ api, getContainer }) => {
         adminHeaders
       )
       expect(emptySurname.status).toBe(201)
+    })
+
+    test("POST /admin/partners/:id/admins says what really happened to the welcome email (#1856)", async () => {
+      const unique = Date.now()
+      const res = await api.post(
+        "/admin/partners",
+        {
+          partner: { name: `Welcome Mail ${unique}`, handle: `welcome-mail-${unique}` },
+          admin: { email: `welcome-owner-${unique}@jyt.test`, first_name: "Owner", last_name: "One" },
+        },
+        adminHeaders
+      )
+      const partnerId = res.data.partner.id
+
+      // The suite seeds the template and the test provider is `local`, so the
+      // email really goes out: the response says "sent", and the made-up
+      // password stays out of the response (it is in the new admin's inbox).
+      const email = `welcome-gen-${unique}@jyt.test`
+      const generated = await api.post(
+        `/admin/partners/${partnerId}/admins`,
+        { email, first_name: "Gen", last_name: "" },
+        adminHeaders
+      )
+      expect(generated.status).toBe(201)
+      expect(generated.data.admin.email).toBe(email)
+      expect(generated.data.welcome_email).toEqual({ status: "sent" })
+      expect(generated.data.temp_password).toBeNull()
+
+      // Exactly ONE welcome email: the route sent it, so the background
+      // `partner.admin.added` copy must not go out as well. Give that
+      // subscriber time to run before counting.
+      await new Promise((r) => setTimeout(r, 3000))
+      const notifications = getSharedTestEnv().getContainer().resolve(Modules.NOTIFICATION) as any
+      const sent = await notifications.listNotifications({ to: email })
+      expect(sent).toHaveLength(1)
+
+      // A password the admin typed is never echoed back.
+      const typed = await api.post(
+        `/admin/partners/${partnerId}/admins`,
+        { email: `welcome-typed-${unique}@jyt.test`, first_name: "Typed", last_name: "", password: "Typed-Secret-123" },
+        adminHeaders
+      )
+      expect(typed.status).toBe(201)
+      expect(typed.data.temp_password).toBeNull()
     })
 
     test("POST /admin/partners without a handle derives partner_<name-slug>", async () => {
