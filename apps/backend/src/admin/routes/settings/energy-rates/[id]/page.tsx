@@ -243,7 +243,7 @@ const EnergyRateDetailPage = () => {
                 </div>
 
                 <div className="flex items-center gap-x-3 pt-6">
-                  <Switch
+                  <Switch className="shrink-0"
                     checked={editValues.isActive}
                     onCheckedChange={(checked) => updateField("isActive", checked)}
                   />

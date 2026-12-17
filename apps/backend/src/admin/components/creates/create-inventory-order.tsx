@@ -392,7 +392,7 @@ export const CreateInventoryOrderComponent = () => {
                     render={({ field: { value, onChange, ref } }) => (
                       <Form.Item>
                         <div className="flex items-center gap-x-2">
-                          <Switch
+                          <Switch className="shrink-0"
                             id="is-sample-switch"
                             checked={value}
                             onCheckedChange={onChange}
@@ -413,7 +413,7 @@ export const CreateInventoryOrderComponent = () => {
                     render={({ field: { value, onChange, ref } }) => (
                       <Form.Item>
                         <div className="flex items-center gap-x-2">
-                          <Switch
+                          <Switch className="shrink-0"
                             id="pay-in-advance-switch"
                             checked={!!value}
                             onCheckedChange={onChange}

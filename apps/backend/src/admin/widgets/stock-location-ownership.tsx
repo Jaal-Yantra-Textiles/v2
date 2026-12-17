@@ -142,7 +142,7 @@ const LocationOwnershipWidget = ({
         {isLoading ? (
           <Skeleton className="h-6 w-10" />
         ) : (
-          <Switch
+          <Switch className="shrink-0"
             checked={isCore}
             disabled={isPending || !locationId}
             onCheckedChange={(next) => mutate(next)}
@@ -189,7 +189,7 @@ const LocationOwnershipWidget = ({
         {isLoading ? (
           <Skeleton className="h-6 w-10" />
         ) : (
-          <Switch
+          <Switch className="shrink-0"
             checked={isExportOrigin}
             disabled={exportMutation.isPending || !locationId}
             onCheckedChange={(next) => exportMutation.mutate(next)}

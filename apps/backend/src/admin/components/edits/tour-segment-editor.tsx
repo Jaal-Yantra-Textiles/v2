@@ -156,7 +156,7 @@ export const TourSegmentEditor = ({ index, onRemove }: Props) => {
           render={({ field: { value, onChange } }) => (
             <Form.Item className="flex items-center gap-3 pt-6 md:col-span-2">
               <Form.Control>
-                <Switch checked={!!value} onCheckedChange={onChange} />
+                <Switch className="shrink-0" checked={!!value} onCheckedChange={onChange} />
               </Form.Control>
               <Form.Label className="mt-0!">
                 Required (always included, can&apos;t toggle off)

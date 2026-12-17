@@ -443,7 +443,7 @@ function ToggleRow({
           {description}
         </Text>
       </div>
-      <Switch checked={checked} onCheckedChange={onChange} />
+      <Switch className="shrink-0" checked={checked} onCheckedChange={onChange} />
     </div>
   )
 }

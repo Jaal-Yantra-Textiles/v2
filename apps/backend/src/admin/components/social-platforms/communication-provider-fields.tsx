@@ -231,7 +231,7 @@ export const CommunicationProviderFields = ({
               <Form.Item>
                 <div className="bg-ui-bg-component shadow-elevation-card-rest flex items-start gap-x-3 rounded-lg p-3">
                   <Form.Control>
-                    <Switch
+                    <Switch className="shrink-0"
                       {...field}
                       checked={value}
                       onCheckedChange={(checked) => onChange(checked)}

@@ -255,7 +255,7 @@ export const CampaignSettingsStep = ({
                         Show product price in the caption
                       </Text>
                     </div>
-                    <Switch checked={!!value} onCheckedChange={onChange} />
+                    <Switch className="shrink-0" checked={!!value} onCheckedChange={onChange} />
                   </div>
                 </Form.Item>
               )}
@@ -273,7 +273,7 @@ export const CampaignSettingsStep = ({
                         Show linked design name in the caption
                       </Text>
                     </div>
-                    <Switch checked={value !== false} onCheckedChange={onChange} />
+                    <Switch className="shrink-0" checked={value !== false} onCheckedChange={onChange} />
                   </div>
                 </Form.Item>
               )}

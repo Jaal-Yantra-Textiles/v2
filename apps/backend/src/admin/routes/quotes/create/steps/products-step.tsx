@@ -507,7 +507,7 @@ export const ProductsStep = ({ form }: Props) => {
       <DataTable instance={table}>
         <DataTable.Toolbar className="flex items-center justify-between gap-x-4 px-6 py-4">
           <div className="flex items-center gap-x-2">
-            <Switch
+            <Switch className="shrink-0"
               id="quote-browse-designs"
               checked={showDesigns}
               onCheckedChange={(checked) => {

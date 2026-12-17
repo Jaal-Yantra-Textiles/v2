@@ -555,14 +555,14 @@ export const MessageRunActionModal = ({
 
                 <div className="flex items-center gap-6 mb-4">
                   <label className="flex items-center gap-2 cursor-pointer">
-                    <Switch
+                    <Switch className="shrink-0"
                       checked={allowShortfall}
                       onCheckedChange={setAllowShortfall}
                     />
                     <Text size="small">Allow shortfall</Text>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
-                    <Switch
+                    <Switch className="shrink-0"
                       checked={sendSummary}
                       onCheckedChange={setSendSummary}
                     />

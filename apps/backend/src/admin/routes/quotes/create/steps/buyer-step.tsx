@@ -735,7 +735,7 @@ export const BuyerStep = ({ form, only = "all" }: Props) => {
                 </Form.Hint>
               </div>
               <Form.Control>
-                <Switch
+                <Switch className="shrink-0"
                   checked={Boolean(value)}
                   onCheckedChange={(checked) => {
                     onChange(checked)

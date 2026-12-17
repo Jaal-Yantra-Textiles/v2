@@ -373,7 +373,7 @@ export function CreatePageComponent({ websiteId, website }: CreatePageComponentP
                         {/* AI Metadata Switch */}
                         <div className="flex items-center gap-2 mb-2">
                           <Label htmlFor={`pages.${index}.genMetaDataLLM`}>Generate Meta with AI</Label>
-                          <Switch
+                          <Switch className="shrink-0"
                             id={`pages.${index}.genMetaDataLLM`}
                             checked={form.watch(`pages.${index}.genMetaDataLLM`)}
                             onCheckedChange={(val: boolean) => form.setValue(`pages.${index}.genMetaDataLLM`, val)}

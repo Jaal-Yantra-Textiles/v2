@@ -299,7 +299,7 @@ export function PanelEditorDrawer({ dashboardId, panel, open, onOpenChange }: Pa
                   else 404s.
                 </Text>
               </div>
-              <Switch
+              <Switch className="shrink-0"
                 checked={isPublic}
                 onCheckedChange={(v) => setIsPublic(!!v)}
               />

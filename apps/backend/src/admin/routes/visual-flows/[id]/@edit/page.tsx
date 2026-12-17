@@ -174,7 +174,7 @@ const EditVisualFlowDrawerContent = ({
                         </Text>
                       </div>
                       <Form.Control>
-                        <Switch
+                        <Switch className="shrink-0"
                           checked={field.value}
                           onCheckedChange={field.onChange}
                         />

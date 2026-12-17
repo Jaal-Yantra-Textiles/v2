@@ -166,7 +166,7 @@ export const ImportInventoryFromImage: React.FC = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <Text className="font-medium">Verify result</Text>
-              <div className="mt-2"><Switch checked={verify} onCheckedChange={setVerify} /></div>
+              <div className="mt-2"><Switch className="shrink-0" checked={verify} onCheckedChange={setVerify} /></div>
             </div>
           </div>
 

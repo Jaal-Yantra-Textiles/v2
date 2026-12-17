@@ -568,7 +568,7 @@ export const ProductSpecForm = ({
                     {/* Off rather than deleted: a choice your embroiderer is
                       *  booked out of comes back, and every order that already
                       *  named it must keep resolving. */}
-                    <Switch
+                    <Switch className="shrink-0"
                       id={`spec-option-value-available-${i}-${vi}`}
                       checked={v.available !== false}
                       onCheckedChange={(checked) =>
@@ -710,7 +710,7 @@ export const ProductSpecForm = ({
           </div>
 
           <div className="flex items-center gap-x-3">
-            <Switch
+            <Switch className="shrink-0"
               id="accepting-custom-orders"
               checked={!!value.accepting_custom_orders}
               onCheckedChange={(v) => patch({ accepting_custom_orders: v })}

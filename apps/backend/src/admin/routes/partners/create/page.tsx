@@ -238,7 +238,7 @@ const CreatePartnerComponent = () => {
                     <Form.Label optional>{"Verified"}</Form.Label>
                     <Form.Control>
                       <div className="flex items-center gap-2">
-                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                        <Switch className="shrink-0" checked={field.value} onCheckedChange={field.onChange} />
                         <Text size="small" className="text-ui-fg-subtle">{"Mark as verified"}</Text>
                       </div>
                     </Form.Control>
@@ -355,7 +355,7 @@ const CreatePartnerComponent = () => {
                           <Form.Label>{"First month free"}</Form.Label>
                           <div className="flex items-center gap-x-2">
                             <Form.Control>
-                              <Switch checked={!!field.value} onCheckedChange={field.onChange} />
+                              <Switch className="shrink-0" checked={!!field.value} onCheckedChange={field.onChange} />
                             </Form.Control>
                             <Text size="small" className="text-ui-fg-subtle">
                               {"Records the first month as paid by us"}

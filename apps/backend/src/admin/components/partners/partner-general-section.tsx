@@ -312,7 +312,7 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
                 </Select>
               </div>
               <div className="flex items-end gap-2">
-                <Switch checked={isVerified} onCheckedChange={setIsVerified} />
+                <Switch className="shrink-0" checked={isVerified} onCheckedChange={setIsVerified} />
                 <Label size="small">Verified</Label>
               </div>
             </div>
@@ -321,7 +321,7 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
               <Input value={logo} onChange={(e) => setLogo(e.target.value)} placeholder="https://..." />
             </div>
             <div className="flex items-start gap-2">
-              <Switch checked={isPublic} onCheckedChange={setIsPublic} />
+              <Switch className="shrink-0" checked={isPublic} onCheckedChange={setIsPublic} />
               <div>
                 <Label size="small">Public page on the shop</Label>
                 <Text size="xsmall" className="text-ui-fg-subtle">
@@ -330,7 +330,7 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
               </div>
             </div>
             <div className="flex items-start gap-2">
-              <Switch checked={acceptsWork} onCheckedChange={setAcceptsWork} />
+              <Switch className="shrink-0" checked={acceptsWork} onCheckedChange={setAcceptsWork} />
               <div>
                 <Label size="small">Maker: takes work from producers</Label>
                 <Text size="xsmall" className="text-ui-fg-subtle">
@@ -339,7 +339,7 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
               </div>
             </div>
             <div className="flex items-start gap-2">
-              <Switch checked={dropshipListed} onCheckedChange={setDropshipListed} />
+              <Switch className="shrink-0" checked={dropshipListed} onCheckedChange={setDropshipListed} />
               <div>
                 <Label size="small">Maker: listed for drop-ship</Label>
                 <Text size="xsmall" className="text-ui-fg-subtle">
@@ -348,7 +348,7 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
               </div>
             </div>
             <div className="flex items-start gap-2">
-              <Switch checked={onboardedByJyt} onCheckedChange={setOnboardedByJyt} />
+              <Switch className="shrink-0" checked={onboardedByJyt} onCheckedChange={setOnboardedByJyt} />
               <div>
                 <Label size="small">Onboarded by JYT</Label>
                 <Text size="xsmall" className="text-ui-fg-subtle">

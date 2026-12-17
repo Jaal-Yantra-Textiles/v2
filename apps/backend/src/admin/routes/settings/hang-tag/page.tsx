@@ -477,7 +477,7 @@ function ToggleRow({ label, description, checked, onChange }: {
         <Text size="small" weight="plus">{label}</Text>
         {description && <Text size="xsmall" className="text-ui-fg-subtle">{description}</Text>}
       </div>
-      <Switch checked={checked} onCheckedChange={onChange} />
+      <Switch className="shrink-0" checked={checked} onCheckedChange={onChange} />
     </div>
   )
 }

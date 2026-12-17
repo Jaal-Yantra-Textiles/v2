@@ -113,7 +113,7 @@ export const SocialPostDesignerStep = ({
                     <Form.Label>Auto Publish</Form.Label>
                     <Form.Control>
                       <div className="flex items-center gap-x-2">
-                        <Switch checked={!!value} onCheckedChange={onChange} />
+                        <Switch className="shrink-0" checked={!!value} onCheckedChange={onChange} />
                         <Text size="small" className="text-ui-fg-subtle">
                           Publish immediately after creation
                         </Text>
@@ -411,7 +411,7 @@ export const SocialPostDesignerStep = ({
                     <Form.Label>Auto Publish</Form.Label>
                     <Form.Control>
                       <div className="flex items-center gap-x-2">
-                        <Switch checked={!!value} onCheckedChange={onChange} />
+                        <Switch className="shrink-0" checked={!!value} onCheckedChange={onChange} />
                         <Text size="small" className="text-ui-fg-subtle">
                           {publishTarget === "both"
                             ? "Publish to both platforms immediately after creation"
@@ -641,7 +641,7 @@ export const SocialPostDesignerStep = ({
                     <Form.Label>Auto Publish</Form.Label>
                     <Form.Control>
                       <div className="flex items-center gap-x-2">
-                        <Switch checked={!!value} onCheckedChange={onChange} />
+                        <Switch className="shrink-0" checked={!!value} onCheckedChange={onChange} />
                         <Text size="small" className="text-ui-fg-subtle">
                           Post immediately after creation
                         </Text>

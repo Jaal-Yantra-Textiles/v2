@@ -457,7 +457,7 @@ export const CreatePartnerTaskComponent = () => {
                               </Text>
                             </div>
                             <Form.Control>
-                              <Switch
+                              <Switch className="shrink-0"
                                 checked={value}
                                 onCheckedChange={onChange}
                                 {...rest}

@@ -196,7 +196,7 @@ const CreateEnergyRateForm = () => {
               </div>
 
               <div className="flex items-center gap-x-3 pt-6">
-                <Switch
+                <Switch className="shrink-0"
                   id="isActive"
                   checked={watch("isActive")}
                   onCheckedChange={(checked) => setValue("isActive", checked)}

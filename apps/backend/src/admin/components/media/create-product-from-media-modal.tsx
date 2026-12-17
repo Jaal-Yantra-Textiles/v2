@@ -258,7 +258,7 @@ export const CreateProductFromMediaModal = ({
                     Track stock levels per size. Requires a stock location to be configured.
                   </Text>
                 </div>
-                <Switch
+                <Switch className="shrink-0"
                   checked={manageInventory}
                   onCheckedChange={setManageInventory}
                 />

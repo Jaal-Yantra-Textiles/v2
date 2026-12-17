@@ -227,7 +227,7 @@ export const CreateEmailTemplate = () => {
                 <Form.Item>
                   <div className="flex items-center space-x-2">
                     <Form.Control>
-                      <Switch
+                      <Switch className="shrink-0"
                         checked={formField.value}
                         onCheckedChange={formField.onChange}
                       />

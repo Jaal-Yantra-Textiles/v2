@@ -225,7 +225,7 @@ const ProvisionStakeForm = ({ companyId }: { companyId: string }) => {
             <Label size="small" weight="plus">Total invested {ccy ? `(${ccy})` : ""}</Label>
             <div className="flex items-center gap-x-2">
               <Text size="xsmall" className="text-ui-fg-subtle">Auto (shares × price)</Text>
-              <Switch checked={autoInvested} onCheckedChange={setAutoInvested} />
+              <Switch className="shrink-0" checked={autoInvested} onCheckedChange={setAutoInvested} />
             </div>
           </div>
           <Input
