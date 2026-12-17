@@ -116,7 +116,9 @@ export const THEME_KITS: ThemeKit[] = [
         heading_weight: "500",
       },
       buttons: { border_radius: "6px", primary_style: "filled" },
-      navigation: { style: "transparent" },
+      // A transparent bar lost the stacked menu against the linen
+      // background; a thin border keeps it readable (jyt#2636).
+      navigation: { style: "bordered" },
       hero: { layout: "center" },
     },
   },
