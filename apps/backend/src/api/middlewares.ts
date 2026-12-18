@@ -278,7 +278,7 @@ import { LinkDesignValidator, UnlinkDesignValidator } from "./admin/products/[id
 import { sendToPartnerSchema } from "./admin/inventory-orders/[id]/send-to-partner/validators";
 import { receiveInventoryOrderSchema } from "./admin/inventory-orders/[id]/receive/validators";
 import { resolveShortfallSchema } from "./admin/inventory-orders/[id]/shortfalls/[shortfallId]/resolve/validators";
-import { cancelMaterialTransferSchema, createMaterialTransferSchema, receiveMaterialTransferSchema } from "./admin/inventory-transfers/validators";
+import { bookMaterialTransferCourierSchema, cancelMaterialTransferSchema, createMaterialTransferSchema, receiveMaterialTransferSchema } from "./admin/inventory-transfers/validators";
 import { EmailTemplateQueryParams, EmailTemplateSchema, UpdateEmailTemplateSchema } from "./admin/email-templates/validators";
 import { CreateAgreementSchema, UpdateAgreementSchema } from "./admin/agreements/validators";
 import { AdminImageExtractionReq } from "./admin/ai/image-extraction/validators";
@@ -5411,6 +5411,11 @@ export default defineMiddlewares({
       matcher: "/admin/inventory-transfers/:id/cancel",
       method: 'POST',
       middlewares: [validateAndTransformBody(wrapSchema(cancelMaterialTransferSchema))],
+    },
+    {
+      matcher: "/admin/inventory-transfers/:id/book-courier",
+      method: 'POST',
+      middlewares: [validateAndTransformBody(wrapSchema(bookMaterialTransferCourierSchema))],
     },
     {
       matcher: "/admin/inventory-orders/:id/send-to-partner",

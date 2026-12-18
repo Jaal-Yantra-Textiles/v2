@@ -2927,6 +2927,32 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["list_material_transfers", "list_inventory_levels"],
   },
   {
+    name: "book_material_transfer_courier",
+    description:
+      "Book a courier (Delhivery or Shiprocket) for a material transfer that is ALREADY recorded with create_material_transfer. Sensitive: requires confirm:true. " +
+      "🔴 Orders a real, billable pickup at the transfer's origin, to the destination location's own address. A transfer that already has a booking is refused: a second waybill is a second pickup. " +
+      "🔑 auto_receive_on_delivery (default true) makes the carrier's Delivered scan count the transfer in and move the stock. Use it for hops between our own units; pass false when someone must count it at the far end. Read the AWB back with list_material_transfers.",
+    method: "POST",
+    path: "/admin/inventory-transfers/:id/book-courier",
+    pathParams: ["id"],
+    bodyParams: ["carrier", "weight_grams", "dimensions_cm", "declared_unit_value", "auto_receive_on_delivery"],
+    previewPath: "/admin/inventory-transfers",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Material transfer id, e.g. 'gtrf_...'. Must be in transit, not received or cancelled, with no courier yet."),
+        carrier: STR("'delhivery' or 'shiprocket'."),
+        weight_grams: INT("Parcel weight in grams. Defaults to 500."),
+        dimensions_cm: { type: "object", description: "Box size in cm: { length, width (or breadth), height }." },
+        declared_unit_value: NUM("Declared value per unit for the manifest, in INR. Not a sale."),
+        auto_receive_on_delivery: BOOL("Count it in when the carrier marks it delivered. Default true."),
+      },
+      ["id", "carrier"]
+    ),
+    nextSteps: ["list_material_transfers", "receive_material_transfer"],
+  },
+  {
     name: "receive_material_transfer",
     description:
       "Record that material sent on a transfer was COUNTED at the destination, and move the stock. Sensitive: requires confirm:true. " +

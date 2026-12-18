@@ -41,5 +41,27 @@ export const cancelMaterialTransferSchema = z.object({
   reason: z.string().trim().min(1, "Say why it is cancelled"),
 })
 
+/**
+ * Book a courier for a recorded material transfer. DTDC is left out on
+ * purpose: its pickup registration is not wired (`ensureCarrierPickup` would
+ * register a Shiprocket pickup for it).
+ */
+export const bookMaterialTransferCourierSchema = z.object({
+  carrier: z.enum(["delhivery", "shiprocket"]),
+  weight_grams: z.number().int().positive().optional(),
+  dimensions_cm: z
+    .object({
+      length: z.number().positive().optional(),
+      width: z.number().positive().optional(),
+      breadth: z.number().positive().optional(),
+      height: z.number().positive().optional(),
+    })
+    .optional(),
+  /** Declared value per unit for the manifest (not a sale). */
+  declared_unit_value: z.number().nonnegative().optional(),
+  /** Count it in when the carrier marks it delivered. Default true. */
+  auto_receive_on_delivery: z.boolean().optional(),
+})
+
 export type CreateMaterialTransferReq = z.infer<typeof createMaterialTransferSchema>
 export type ReceiveMaterialTransferReq = z.infer<typeof receiveMaterialTransferSchema>
