@@ -113,6 +113,36 @@ function cronMatchesNow(cron: string, date: Date): boolean {
   )
 }
 
+/**
+ * One-time schedule (#2900): `trigger_config.run_at` is an absolute ISO time.
+ * The flow fires on the first tick at or after it, ONCE, and then turns itself
+ * `inactive`. Used by "book the courier on <date/time>" flows. A flow with a
+ * valid `run_at` is one-shot even if it also carries a `cron`.
+ *
+ * Absolute time, not a cron: the cron path matches the server's LOCAL clock
+ * (`getHours`), so a cron for "19 Dec 10:00 IST" is wrong on a UTC box. An ISO
+ * instant with an offset is the same moment everywhere.
+ */
+export function parseRunAt(value: unknown): Date | null {
+  if (typeof value !== "string" || !value.trim()) {
+    return null
+  }
+  const d = new Date(value)
+  return Number.isFinite(d.getTime()) ? d : null
+}
+
+/** Due when the time has come and it has not fired yet. */
+export function isOneShotDue(
+  runAt: Date,
+  metadata: Record<string, any> | null | undefined,
+  now: Date
+): boolean {
+  if (metadata?.schedule?.fired_at) {
+    return false
+  }
+  return now.getTime() >= runAt.getTime()
+}
+
 function minuteKey(date: Date): string {
   const y = date.getFullYear()
   const m = String(date.getMonth() + 1).padStart(2, "0")
@@ -132,12 +162,15 @@ function minuteKey(date: Date): string {
 async function patchScheduleMeta(
   service: VisualFlowService,
   flowId: string,
-  patch: Record<string, any>
+  patch: Record<string, any>,
+  /** Top-level flow fields written in the same update (one-shot → status). */
+  extra?: Record<string, any>
 ): Promise<void> {
   const current: any = await service.retrieveVisualFlow(flowId)
   const metadata = (current?.metadata || {}) as any
   await service.updateVisualFlows({
     id: flowId,
+    ...(extra || {}),
     metadata: {
       ...metadata,
       schedule: {
@@ -162,21 +195,30 @@ export default async function runScheduledVisualFlows(container: MedusaContainer
   } as any)
 
   for (const flow of flows as any[]) {
+    const runAt = parseRunAt(flow?.trigger_config?.run_at)
     const cron = flow?.trigger_config?.cron
-    if (!cron || typeof cron !== "string") {
-      continue
-    }
 
-    if (!cronMatchesNow(cron, now)) {
-      continue
-    }
+    if (runAt) {
+      // One-shot: no cron match, no minute key — `fired_at` is the dedupe.
+      if (!isOneShotDue(runAt, flow?.metadata, now)) {
+        continue
+      }
+    } else {
+      if (!cron || typeof cron !== "string") {
+        continue
+      }
 
-    // Cheap pre-filter: skip if the minute marker is already set. This avoids
-    // a lock acquire for flows that were claimed by a prior tick or a faster
-    // scanner. The authoritative guard is the lock below.
-    const lastRunKey = flow?.metadata?.schedule?.last_run_minute_key
-    if (lastRunKey === nowKey) {
-      continue
+      if (!cronMatchesNow(cron, now)) {
+        continue
+      }
+
+      // Cheap pre-filter: skip if the minute marker is already set. This avoids
+      // a lock acquire for flows that were claimed by a prior tick or a faster
+      // scanner. The authoritative guard is the lock below.
+      const lastRunKey = flow?.metadata?.schedule?.last_run_minute_key
+      if (lastRunKey === nowKey) {
+        continue
+      }
     }
 
     // ── Distributed lock per flow + minute (#1334) ──────────────────────────
@@ -200,7 +242,9 @@ export default async function runScheduledVisualFlows(container: MedusaContainer
     // doing three DB round-trips — so under load the key expired while the
     // first scanner was still inside it — and made the second scanner retry for
     // that whole second rather than skip. Both scanners could then fire.
-    const lockKey = `scheduled-flow:${flow.id}:${nowKey}`
+    const lockKey = runAt
+      ? `scheduled-flow:${flow.id}:once`
+      : `scheduled-flow:${flow.id}:${nowKey}`
 
     try {
       // TTL is a crash-safety net only: the claim is released in `finally`
@@ -220,7 +264,12 @@ export default async function runScheduledVisualFlows(container: MedusaContainer
           // Re-check inside the lock — another scanner may have claimed this
           // minute while we were acquiring.
           const fresh = await service.retrieveVisualFlow(flow.id)
-          if ((fresh as any)?.metadata?.schedule?.last_run_minute_key === nowKey) {
+          if (runAt) {
+            // One-shot: already fired, or switched off (cancelled) meanwhile.
+            if ((fresh as any)?.metadata?.schedule?.fired_at || (fresh as any)?.status !== "active") {
+              return
+            }
+          } else if ((fresh as any)?.metadata?.schedule?.last_run_minute_key === nowKey) {
             return
           }
 
@@ -229,13 +278,20 @@ export default async function runScheduledVisualFlows(container: MedusaContainer
           // (durable waits) or a slow tick overlaps the next one. Dedup is keyed on
           // this `last_run_minute_key`, so it must land synchronously.
           try {
-            await patchScheduleMeta(service, flow.id, {
-              last_run_minute_key: nowKey,
-              last_run_at: now.toISOString(),
-              last_enqueued_at: now.toISOString(),
-              last_status: "enqueued",
-              last_error: null,
-            })
+            await patchScheduleMeta(
+              service,
+              flow.id,
+              {
+                last_run_minute_key: nowKey,
+                last_run_at: now.toISOString(),
+                last_enqueued_at: now.toISOString(),
+                last_status: "enqueued",
+                last_error: null,
+                // `fired_at` is the one-shot's dedupe: written BEFORE the run,
+                // so no later tick fires it again even while it is running.
+                ...(runAt ? { fired_at: now.toISOString() } : {}),
+              }
+            )
           } catch (e: any) {
             logger.error(
               `[run-scheduled-visual-flows] flow=${flow.id} failed to mark enqueue: ${e?.message}`
@@ -247,6 +303,11 @@ export default async function runScheduledVisualFlows(container: MedusaContainer
           // do NOT await it — one slow or long-running flow must not block the
           // scanner or the other due flows in this tick (mirrors the webhook async
           // path). Final status is recorded from the resolved/rejected callbacks.
+          // A one-shot flow switches itself off once its run ends (not before:
+          // the executor refuses an inactive flow), so it reads as done in the
+          // list and a stray re-activation can't be mistaken for "pending".
+          const doneFields = runAt ? { status: "inactive" } : undefined
+
           void executeVisualFlowWorkflow(container)
             .run({
               input: {
@@ -256,6 +317,7 @@ export default async function runScheduledVisualFlows(container: MedusaContainer
                     cron,
                     run_at: now.toISOString(),
                     minute_key: nowKey,
+                    ...(runAt ? { once: true, scheduled_for: runAt.toISOString() } : {}),
                   },
                 },
                 triggeredBy: "schedule",
@@ -264,6 +326,7 @@ export default async function runScheduledVisualFlows(container: MedusaContainer
                     cron,
                     run_at: now.toISOString(),
                     minute_key: nowKey,
+                    ...(runAt ? { once: true, scheduled_for: runAt.toISOString() } : {}),
                   },
                 },
               },
@@ -273,19 +336,19 @@ export default async function runScheduledVisualFlows(container: MedusaContainer
                 return patchScheduleMeta(service, flow.id, {
                   last_status: "failed",
                   last_error: "Workflow execution returned errors",
-                })
+                }, doneFields)
               }
               return patchScheduleMeta(service, flow.id, {
                 last_execution_id: result?.executionId,
                 last_status: "completed",
-              })
+              }, doneFields)
             })
             .catch((e: any) => {
               logger.error(`[run-scheduled-visual-flows] flow=${flow.id} error=${e?.message}`)
               return patchScheduleMeta(service, flow.id, {
                 last_status: "failed",
                 last_error: e?.message,
-              }).catch(() => {
+              }, doneFields).catch(() => {
                 /* best-effort status write */
               })
             })

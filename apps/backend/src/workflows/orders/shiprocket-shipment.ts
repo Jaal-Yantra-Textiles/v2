@@ -44,6 +44,11 @@ import { resolveExternalTrackingUrl } from "./external-awb"
 import { PARTNER_BILLING_MODULE } from "../../modules/partner_billing"
 import { assertShipmentBookable } from "../../lib/shipment-preflight"
 import {
+  barcodeSpecFor,
+  brandedLabelInputFromShipment,
+  renderBrandedLabelPdf,
+} from "../../lib/shipping-labels/branded-label"
+import {
   nonEmptyCode,
   resolveVariantHsCode,
 } from "../../modules/shipping-providers/hs-code-resolution"
@@ -349,55 +354,62 @@ export type CreateShiprocketShipmentInput = {
   audience?: "admin" | "partner"
 }
 
+/**
+ * What the shipment builder reads off an order. Shared by the booking and by our
+ * own label's reprint route, so a reprint shows exactly what the courier got.
+ */
+export const ORDER_SHIPMENT_FIELDS = [
+  "id",
+  "display_id",
+  "email",
+  "total",
+  "subtotal",
+  // Goods-only totals — `subtotal` includes shipping and must not be used as
+  // the declared customs value.
+  "item_total",
+  "item_subtotal",
+  "currency_code",
+  "metadata",
+  "shipping_address.*",
+  // Fallback source for phone / postal code the shipping address may lack.
+  "billing_address.*",
+  "customer.phone",
+  "customer.email",
+  // Last-resort recipient name when neither address carries one.
+  "customer.first_name",
+  "customer.last_name",
+  // Line id — the join key for `fulfillment.items[].line_item_id`.
+  "items.id",
+  "items.title",
+  "items.quantity",
+  "items.unit_price",
+  "items.metadata",
+  // All three levels `resolveLineHsn` walks. Dotted paths, never `*variant`
+  // — a star on a relation silently drops it from the result.
+  "items.variant.hs_code",
+  "items.variant.product.hs_code",
+  "items.variant.inventory_items.inventory.hs_code",
+  "fulfillments.id",
+  "fulfillments.location_id",
+  "fulfillments.data",
+  // What is actually in the box. Must be named explicitly — the default order
+  // payload returns `fulfillments.items` EMPTY, so the shipment silently
+  // declared every line of the order instead.
+  "fulfillments.items.line_item_id",
+  "fulfillments.items.quantity",
+]
+
 export async function createShiprocketShipmentForFulfillment(
   container: MedusaContainer,
   input: CreateShiprocketShipmentInput
-): Promise<ShipmentResult & { fulfillment_id: string }> {
+): Promise<ShipmentResult & { fulfillment_id: string; branded_label_url?: string | null }> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const fulfillmentModule: any = container.resolve(Modules.FULFILLMENT)
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
 
   const { data: orders } = await query.graph({
     entity: "order",
-    fields: [
-      "id",
-      "email",
-      "total",
-      "subtotal",
-      // Goods-only totals — `subtotal` includes shipping and must not be used as
-      // the declared customs value.
-      "item_total",
-      "item_subtotal",
-      "currency_code",
-      "metadata",
-      "shipping_address.*",
-      // Fallback source for phone / postal code the shipping address may lack.
-      "billing_address.*",
-      "customer.phone",
-      "customer.email",
-      // Last-resort recipient name when neither address carries one.
-      "customer.first_name",
-      "customer.last_name",
-      // Line id — the join key for `fulfillment.items[].line_item_id`.
-      "items.id",
-      "items.title",
-      "items.quantity",
-      "items.unit_price",
-      "items.metadata",
-      // All three levels `resolveLineHsn` walks. Dotted paths, never `*variant`
-      // — a star on a relation silently drops it from the result.
-      "items.variant.hs_code",
-      "items.variant.product.hs_code",
-      "items.variant.inventory_items.inventory.hs_code",
-      "fulfillments.id",
-      "fulfillments.location_id",
-      "fulfillments.data",
-      // What is actually in the box. Must be named explicitly — the default order
-      // payload returns `fulfillments.items` EMPTY, so the shipment silently
-      // declared every line of the order instead.
-      "fulfillments.items.line_item_id",
-      "fulfillments.items.quantity",
-    ],
+    fields: ORDER_SHIPMENT_FIELDS,
     filters: { id: input.orderId },
   })
   const order = orders?.[0]
@@ -724,6 +736,38 @@ export async function createShiprocketShipmentForFulfillment(
       resolveExternalTrackingUrl(carrier, String(result.awb)) || result.tracking_url || undefined
   }
 
+  // Our own label (our name, the courier's AWB barcode), ALONGSIDE the
+  // courier's. Domestic + mapped couriers only — international express needs
+  // its own customs/routing label. Best-effort: the courier has already
+  // accepted the waybill, so a drawing/upload failure must not fail the booking.
+  let brandedLabelUrl: string | null = null
+  if (
+    result?.awb &&
+    barcodeSpecFor(carrier) &&
+    !isInternationalDestination(shipmentInput.to.country)
+  ) {
+    try {
+      const bytes = await renderBrandedLabelPdf(
+        brandedLabelInputFromShipment({
+          carrier,
+          orderRef: order.display_id ? `#${order.display_id}` : String(order.id),
+          shipment: shipmentInput as any,
+          result,
+        })
+      )
+      const safe = String(result.awb).replace(/[^A-Za-z0-9_-]/g, "")
+      brandedLabelUrl = await storeLabelPdf(container, {
+        awb: String(result.awb),
+        base64: Buffer.from(bytes).toString("base64"),
+        filename: `label-jyt-${safe}.pdf`,
+      })
+    } catch (e: any) {
+      logger?.warn?.(
+        `[shiprocket-shipment] our label for ${carrier} AWB ${result.awb} (order ${input.orderId}) not generated: ${e?.message}`
+      )
+    }
+  }
+
   // Persist the carrier refs onto fulfillment.data (what label/tracking read),
   // AND stamp the AWB as a fulfillment_label tracking number — the queryable
   // key the tracking webhook matches core-order pushes on (data.waybill is
@@ -736,6 +780,8 @@ export async function createShiprocketShipmentForFulfillment(
       tracking_number: result.tracking_number,
       tracking_url: result.tracking_url,
       label_url: result.label_url,
+      // Always written: a rebook after a void must not keep the old AWB's label.
+      branded_label_url: brandedLabelUrl,
       shipment_id: result.provider_refs?.shipment_id,
       sr_order_id: result.provider_refs?.sr_order_id,
       provider_refs: result.provider_refs,
@@ -762,7 +808,7 @@ export async function createShiprocketShipmentForFulfillment(
     shipmentInput.weight_grams
   )
 
-  return { ...result, fulfillment_id: input.fulfillmentId }
+  return { ...result, fulfillment_id: input.fulfillmentId, branded_label_url: brandedLabelUrl }
 }
 
 /**

@@ -421,6 +421,8 @@ export type GenerateShiprocketLabelResponse = {
     awb?: string;
     tracking_number?: string;
     label_url?: string;
+    /** Our own label (Jaal Yantra style, the courier's AWB barcode). */
+    branded_label_url?: string | null;
     tracking_url?: string;
     fulfillment_id: string;
   };

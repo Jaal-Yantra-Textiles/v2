@@ -6267,6 +6267,113 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ),
     sideEffects: "Does NOT book a new shipment — it only links an already-booked AWB and syncs its status.",
   },
+  /**
+   * #2900 — book the courier LATER, at a set date and time. Booking a label
+   * (DTDC especially) also files the pickup, so booking before the maker has
+   * packed gets "Not Picked" scans (order #182's AWB failed 3× and was voided).
+   * Each booking is a one-shot VISUAL FLOW that calls the
+   * `book-order-shipping-label` workflow at `book_at`; it skips an order that
+   * already has a live waybill.
+   */
+  {
+    name: "schedule_order_label_booking",
+    description:
+      "Schedule the courier booking (shipment + label + pickup) for a whole order at a set date and time, instead of booking now. Creates a one-time visual flow that, at book_at, books with the given carrier and parcel. Sensitive: requires confirm:true. " +
+      "book_at MUST carry a time zone, e.g. '2026-12-19T10:00:00+05:30' for 10 am India time; it must be in the future and within 60 days. weight_grams is required (DTDC has no rate quotes). " +
+      "Refused if the order already has a live waybill, is cancelled, or already has a booking scheduled (cancel that first). At run time it books nothing if a live waybill exists by then. The admin feed gets a 'Courier booked' (with AWB) or 'FAILED' note.",
+    method: "POST",
+    path: "/admin/orders/:id/scheduled-label-bookings",
+    pathParams: ["id"],
+    bodyParams: ["book_at", "carrier", "weight_grams", "dimensions_cm", "preferred_courier_id", "note"],
+    previewPath: "/admin/orders/:id/scheduled-label-bookings",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        book_at: STR("When to book, ISO date-time WITH offset, e.g. '2026-12-19T10:00:00+05:30'."),
+        carrier: {
+          type: "string",
+          enum: ["dtdc", "delhivery", "shiprocket", "bluedart"],
+          description: "Carrier to book with.",
+        },
+        weight_grams: { type: "number", description: "Real parcel weight in grams (required)." },
+        dimensions_cm: {
+          type: "object",
+          description: "Parcel box in CENTIMETRES { length, width, height } — all three or none.",
+          properties: {
+            length: { type: "number", description: "Length in cm." },
+            width: { type: "number", description: "Width in cm." },
+            height: { type: "number", description: "Height in cm." },
+          },
+        },
+        preferred_courier_id: STR("Shiprocket courier id from list_order_shipping_rates (Shiprocket only)."),
+        note: STR("Why / context, shown on the flow (optional)."),
+      },
+      ["id", "book_at", "carrier", "weight_grams"]
+    ),
+    sideEffects:
+      "Now: creates one active one-time visual flow; nothing is booked and nobody is messaged. At book_at: books a REAL carrier shipment + label and files the pickup — costs wallet money, not undone by cancelling the fulfillment (void with cancel_order_shipment). Skips if a live waybill exists by then.",
+    nextSteps: ["list_order_label_bookings", "cancel_order_label_booking"],
+  },
+  /**
+   * Our own label for an already-booked shipment: Jaal Yantra name and look,
+   * the courier's AWB as a Code 128 barcode their scanner reads. New bookings
+   * get one automatically; this reprints or backfills.
+   */
+  {
+    name: "create_order_branded_label",
+    description:
+      "Make OUR OWN shipping label (Jaal Yantra Textiles style) for an already-booked shipment: our name on top, the courier's AWB as the barcode the courier scans (Code 128), ship-to, PIN, order number and contents. Printed ALONGSIDE the courier's label, never instead. Stores the PDF and records it as the fulfillment's branded_label_url; returns the link. No carrier call, no message. Sensitive: requires confirm:true. " +
+      "Domestic DTDC, Delhivery, Blue Dart, India Post and Shiprocket couriers only; international parcels must use the courier's label. New bookings already get one (create_order_shipping_label returns branded_label_url).",
+    method: "POST",
+    path: "/admin/orders/:id/fulfillments/:fulfillmentId/branded-label",
+    pathParams: ["id", "fulfillmentId"],
+    previewPath: "/admin/orders/:id",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        fulfillmentId: STR("Fulfillment id carrying the live waybill ('ful_...')."),
+      },
+      ["id", "fulfillmentId"]
+    ),
+    sideEffects: "Uploads a PDF and sets fulfillment.data.branded_label_url. Does not touch the courier's label, the waybill or the order.",
+    nextSteps: ["get_order"],
+  },
+  {
+    name: "list_order_label_bookings",
+    description:
+      "List an order's scheduled courier bookings (from schedule_order_label_booking) with their state — scheduled, running, done, failed or cancelled — and the order's live waybill if it has one. Read.",
+    method: "GET",
+    path: "/admin/orders/:id/scheduled-label-bookings",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Order id, e.g. 'order_...'.") }, ["id"]),
+    nextSteps: ["schedule_order_label_booking", "cancel_order_label_booking"],
+  },
+  {
+    name: "cancel_order_label_booking",
+    description:
+      "Call off a scheduled courier booking that has NOT run yet. Switches its flow off; books nothing, voids nothing. Sensitive: requires confirm:true. A booking that already ran cannot be cancelled here — void its waybill with cancel_order_shipment.",
+    method: "POST",
+    path: "/admin/orders/:id/scheduled-label-bookings/:bookingId/cancel",
+    pathParams: ["id", "bookingId"],
+    bodyParams: ["reason"],
+    previewPath: "/admin/orders/:id/scheduled-label-bookings",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        bookingId: STR("Booking id from list_order_label_bookings (a 'vflow_...' id)."),
+        reason: STR("Why it was called off (optional)."),
+      },
+      ["id", "bookingId"]
+    ),
+    sideEffects: "Switches the one-time booking flow off and marks it cancelled. No carrier call, no message.",
+    nextSteps: ["list_order_label_bookings"],
+  },
 
   // ---- Order edits (line-item changes on a placed order) ------------------
   // A staged workflow: create an edit -> add/update items -> request ->

@@ -22,6 +22,10 @@ import { personSchema, listPersonsQuerySchema, UpdatePersonSchema, ReadPersonQue
 import { listEmailEditorProductsQuerySchema } from "./admin/email-editor/products/validators";
 import { issueOrderTaxInvoiceSchema } from "./admin/orders/[id]/tax-invoices/validators";
 import { sendOrderRefundEmailSchema } from "./admin/orders/[id]/refund-email/validators";
+import {
+  scheduleLabelBookingSchema,
+  cancelScheduledLabelBookingSchema,
+} from "./admin/orders/[id]/scheduled-label-bookings/validators";
 import { applyOrderCreditSchema } from "./admin/orders/[id]/apply-credit/validators";
 import { sendTaxInvoiceSchema } from "./admin/tax-invoices/[id]/send/validators";
 import { OpsMaintenanceRunSchema, OpsMaintenanceRunsQuerySchema, OpsMaintenanceBatchSchema, OpsMaintenanceBatchesQuerySchema } from "./admin/ops/maintenance-jobs/validators";
@@ -5247,6 +5251,23 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/tax-invoices",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(issueOrderTaxInvoiceSchema))],
+    },
+    // Our own shipping label (courier's AWB barcode): POST stores it, takes no body.
+    {
+      matcher: "/admin/orders/:id/fulfillments/:fulfillmentId/branded-label",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(z.object({}).passthrough()))],
+    },
+    // #2900 book the courier at a set date/time (one-shot visual flow).
+    {
+      matcher: "/admin/orders/:id/scheduled-label-bookings",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(scheduleLabelBookingSchema))],
+    },
+    {
+      matcher: "/admin/orders/:id/scheduled-label-bookings/:bookingId/cancel",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(cancelScheduledLabelBookingSchema))],
     },
     // #2645 refund email: amount defaults to the latest refund; dry_run/preview render only.
     {

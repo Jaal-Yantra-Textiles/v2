@@ -2274,10 +2274,21 @@ return {
             {/* Show schedule for scheduled triggers */}
             {node.data.triggerType === "schedule" && (
               <div>
-                <Text weight="plus" className="text-sm mb-1">Schedule (Cron)</Text>
-                <Text className="text-ui-fg-subtle font-mono text-sm">
-                  {(node.data.triggerConfig as any)?.cron || "Not configured"}
-                </Text>
+                {(node.data.triggerConfig as any)?.run_at ? (
+                  <>
+                    <Text weight="plus" className="text-sm mb-1">Runs once at</Text>
+                    <Text className="text-ui-fg-subtle text-sm">
+                      {new Date((node.data.triggerConfig as any).run_at).toLocaleString()}
+                    </Text>
+                  </>
+                ) : (
+                  <>
+                    <Text weight="plus" className="text-sm mb-1">Schedule (Cron)</Text>
+                    <Text className="text-ui-fg-subtle font-mono text-sm">
+                      {(node.data.triggerConfig as any)?.cron || "Not configured"}
+                    </Text>
+                  </>
+                )}
               </div>
             )}
             

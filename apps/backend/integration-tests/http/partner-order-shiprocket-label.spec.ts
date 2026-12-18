@@ -1,3 +1,4 @@
+import { Modules } from "@medusajs/framework/utils"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { shiprocketStubState } from "../../src/modules/shipping-providers/shiprocket/stub-fetch"
@@ -237,6 +238,13 @@ setupSharedTestSuite(() => {
       )
       expect(res.status).toBe(200)
       expect(res.data.shiprocket_label.awb).toBe("STUBAWB123")
+
+      // Our own label (courier's AWB barcode) is made alongside the courier's,
+      // and recorded on the fulfillment.
+      expect(res.data.shiprocket_label.branded_label_url).toMatch(/label-jyt-STUBAWB123/)
+      const fulfillmentModule: any = getContainer().resolve(Modules.FULFILLMENT)
+      const ful = await fulfillmentModule.retrieveFulfillment(res.data.shiprocket_label.fulfillment_id)
+      expect(ful.data.branded_label_url).toBe(res.data.shiprocket_label.branded_label_url)
 
       // The partner's location was registered as the pickup…
       const nickname = `warehouse-${locationId.slice(-8)}`
