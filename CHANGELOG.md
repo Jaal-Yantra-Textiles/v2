@@ -1,3 +1,17 @@
+# [13.191.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.190.0...v13.191.0) (2026-12-18)
+
+
+### Bug Fixes
+
+* **partners:** add-admin says whether the welcome email went out; picker greys out people on other partners ([#1856](https://github.com/Jaal-Yantra-Textiles/v2/issues/1856)) ([#2893](https://github.com/Jaal-Yantra-Textiles/v2/issues/2893)) ([37c3134](https://github.com/Jaal-Yantra-Textiles/v2/commit/37c313430ad21c35915e648760a8f515617985a1))
+* **theme-kits:** Soft Linen defaults the menu bar to bordered ([#2636](https://github.com/Jaal-Yantra-Textiles/v2/issues/2636)) ([#2895](https://github.com/Jaal-Yantra-Textiles/v2/issues/2895)) ([b2ec8f1](https://github.com/Jaal-Yantra-Textiles/v2/commit/b2ec8f17eac16cbcf3c2de9f18e659bd8df58d3a))
+* **admin:** switches no longer squash into a circle next to long text ([#2894](https://github.com/Jaal-Yantra-Textiles/v2/issues/2894)) ([110b041](https://github.com/Jaal-Yantra-Textiles/v2/commit/110b041295612b87d60cdbefa8cd6fb5aa36e7e5))
+
+
+### Features
+
+* **transfers:** book a courier for a material transfer; Delivered counts it in (opt-in) ([#2902](https://github.com/Jaal-Yantra-Textiles/v2/issues/2902)) ([c6323ee](https://github.com/Jaal-Yantra-Textiles/v2/commit/c6323ee90203e8a81d61a47470fb781224530225))
+
 # [13.190.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.189.0...v13.190.0) (2026-12-17)
 
 
