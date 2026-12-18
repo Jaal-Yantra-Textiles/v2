@@ -176,7 +176,13 @@ const MobileActions: React.FC<MobileActionsProps> = ({
                       <X />
                     </button>
                   </div>
-                  <div className="bg-white px-6 py-12">
+                  {/* Scrolls on its own: a product with many colours used to
+                      run off the bottom of the screen with no way to reach the
+                      rest. data-lenis-prevent stops smooth scroll eating it. */}
+                  <div
+                    className="bg-white px-6 pt-6 pb-10 max-h-[80vh] overflow-y-auto overscroll-contain"
+                    data-lenis-prevent
+                  >
                     {(product.variants?.length ?? 0) > 1 && (
                       <div className="flex flex-col gap-y-6">
                         {(product.options || []).map((option) => {
@@ -187,6 +193,8 @@ const MobileActions: React.FC<MobileActionsProps> = ({
                                 current={options[option.id]}
                                 updateOption={updateOptions}
                                 title={option.title ?? ""}
+                                variants={product.variants ?? []}
+                                showAll
                                 disabled={optionsDisabled}
                               />
                             </div>
