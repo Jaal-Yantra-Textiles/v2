@@ -3262,6 +3262,49 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "Removes the payment↔payout link and any share named for it, and lowers `paid` on the partner ledger by what that payout had taken of the payment.",
     nextSteps: ["get_partner_ledger"],
   },
+  /**
+   * Attach the paper behind a payout — the supplier's bill photo, a bank
+   * receipt — to an EXISTING payout. Before this, `documents` could only be
+   * set at create time from MCP, so bills that arrived later (HR Handloom
+   * 573/577/578, forwarded on WhatsApp 2026-12-18) had nowhere to go but chat.
+   * The route appends at any status and cannot touch amounts or status.
+   */
+  {
+    name: "attach_payout_documents",
+    description:
+      "Attach supporting documents (supplier bill / invoice photos, bank transfer receipts) to an EXISTING payout (payment submission), at ANY status — Paid and Approved included. APPENDS to what is already attached, never replaces; a document whose `id` is already attached is skipped. Sensitive (every admin write is): requires confirm:true. Changes no amount, line, status or claim, and messages nobody. Use a stable URL (e.g. a WhatsApp media_url from list_messages, or an uploaded file URL).",
+    method: "POST",
+    path: "/admin/payment-submissions/:id/documents",
+    pathParams: ["id"],
+    bodyParams: ["documents"],
+    previewPath: "/admin/payment-submissions/:id/documents",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Payout (payment submission) id."),
+        documents: {
+          type: "array",
+          description:
+            "Documents to append. Each { id?, url, filename?, mimeType? }. Give `id` (e.g. the source message id) so re-sending the same file is a no-op.",
+          items: {
+            type: "object",
+            properties: {
+              id: STR("Stable id for de-duplication (optional)."),
+              url: STR("Document URL (required)."),
+              filename: STR("Optional filename, e.g. 'HR Handloom bill 573.jpg'."),
+              mimeType: STR("Optional MIME type, e.g. 'image/jpeg'."),
+            },
+            required: ["url"],
+          },
+        },
+      },
+      ["id", "documents"]
+    ),
+    sideEffects:
+      "Appends to the payout's `documents` list only. No money, status or line changes; no events, no partner message.",
+    nextSteps: ["get_payment_submission", "get_partner_ledger"],
+  },
 
   // ===== Marketing & analytics ============================================
   {
