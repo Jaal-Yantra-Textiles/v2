@@ -1,20 +1,21 @@
 import { NextRequest, NextResponse } from "next/server"
 import { sdk } from "@lib/config"
 import { cookies as nextCookies } from "next/headers"
+import { publicUrl } from "@lib/util/public-url"
 
 function failedRedirect(
   countryCode: string,
   error: string,
   cartId: string | null,
-  requestUrl: string
+  h: Headers
 ) {
   const params = new URLSearchParams()
   params.set("error", error)
   if (cartId) params.set("cart_id", cartId)
   return NextResponse.redirect(
-    new URL(
+    publicUrl(
       `/${countryCode}/checkout/payment-failed?${params.toString()}`,
-      requestUrl
+      h
     )
   )
 }
@@ -33,11 +34,11 @@ export async function POST(request: NextRequest) {
   const countryCode = cookies.get("_medusa_country_code")?.value || "us"
 
   if (!cartId) {
-    return failedRedirect(countryCode, "Missing cart reference", null, request.url)
+    return failedRedirect(countryCode, "Missing cart reference", null, request.headers)
   }
 
   if (status !== "success") {
-    return failedRedirect(countryCode, "Payment was not successful", cartId, request.url)
+    return failedRedirect(countryCode, "Payment was not successful", cartId, request.headers)
   }
 
   try {
@@ -60,7 +61,7 @@ export async function POST(request: NextRequest) {
     if (result.type === "order" && result.order_id) {
       cookies.set("_medusa_cart_id", "", { maxAge: -1 })
       return NextResponse.redirect(
-        new URL(`/${countryCode}/order/${result.order_id}/confirmed`, request.url)
+        publicUrl(`/${countryCode}/order/${result.order_id}/confirmed`, request.headers)
       )
     }
 
@@ -68,7 +69,7 @@ export async function POST(request: NextRequest) {
       countryCode,
       result.error || "Payment could not be authorized",
       cartId,
-      request.url
+      request.headers
     )
   } catch (error: any) {
     console.error("[PayU Success] Error:", error?.message || error)
@@ -76,7 +77,7 @@ export async function POST(request: NextRequest) {
       countryCode,
       "Something went wrong completing your order",
       cartId,
-      request.url
+      request.headers
     )
   }
 }
