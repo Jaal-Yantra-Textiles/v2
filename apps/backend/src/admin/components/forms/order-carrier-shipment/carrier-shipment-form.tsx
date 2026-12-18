@@ -334,6 +334,7 @@ export const CarrierShipmentForm = ({ orderId }: { orderId: string }) => {
   )
 
   const [labelUrl, setLabelUrl] = useState<string | null>(null)
+  const [ourLabelUrl, setOurLabelUrl] = useState<string | null>(null)
   const [awbInput, setAwbInput] = useState("")
   const [method, setMethod] = useState<ShipMethod>("book")
   const [step, setStep] = useState(0)
@@ -374,6 +375,7 @@ export const CarrierShipmentForm = ({ orderId }: { orderId: string }) => {
           setCancelOpen(false)
           setCancelReason("")
           setLabelUrl(null)
+          setOurLabelUrl(null)
           // The pickup is NOT cancelled by cancelling the waybill — they are
           // separate bookings at the carrier, exactly as creating them is. A
           // voided AWB with a live collection means a courier arrives for a
@@ -408,6 +410,7 @@ export const CarrierShipmentForm = ({ orderId }: { orderId: string }) => {
       {
         onSuccess: (res) => {
           setLabelUrl(res.shiprocket_label?.label_url || null)
+          setOurLabelUrl(res.shiprocket_label?.branded_label_url || null)
           toast.success(
             res.shiprocket_label?.awb
               ? `Label generated (AWB ${res.shiprocket_label.awb})`
@@ -820,6 +823,14 @@ export const CarrierShipmentForm = ({ orderId }: { orderId: string }) => {
                   <a href={labelUrl} target="_blank" rel="noreferrer">
                     <ArrowUpRightOnBox className="mr-1 h-4 w-4" />
                     Open label
+                  </a>
+                </Button>
+              ) : null}
+              {ourLabelUrl ? (
+                <Button variant="secondary" size="small" asChild>
+                  <a href={ourLabelUrl} target="_blank" rel="noreferrer">
+                    <ArrowUpRightOnBox className="mr-1 h-4 w-4" />
+                    Open our label
                   </a>
                 </Button>
               ) : null}

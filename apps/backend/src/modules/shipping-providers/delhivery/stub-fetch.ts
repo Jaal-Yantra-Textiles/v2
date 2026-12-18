@@ -120,6 +120,7 @@ export function createDelhiveryStubFetch() {
           {
             status: "Success",
             waybill,
+            sort_code: "PAT/SUN",
             refnum: payload?.shipments?.[0]?.order || "",
             remarks: [],
           },

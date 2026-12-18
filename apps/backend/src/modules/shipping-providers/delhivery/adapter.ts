@@ -206,6 +206,9 @@ export class DelhiveryProviderAdapter implements ShippingProviderClient {
 
     const awb =
       result?.packages?.[0]?.waybill || result?.upload_wbn || result?.waybill || ""
+    // Delhivery's hub sort code (e.g. "PAT/SUN"), printed beside the AWB on
+    // their label. Kept so our own label can print it too.
+    const sortCode = String(result?.packages?.[0]?.sort_code ?? "").trim()
 
     // Delhivery's booking reply carries no price. Ask its rate card for this
     // lane and weight so the label path can charge the freight to the partner
@@ -234,6 +237,7 @@ export class DelhiveryProviderAdapter implements ShippingProviderClient {
         : undefined,
       provider_refs: {
         waybill: awb,
+        ...(sortCode ? { sort_code: sortCode } : {}),
         ...(courierRate != null ? { courier_rate: courierRate, courier_rate_currency: "INR" } : {}),
       },
       raw: result,

@@ -91,6 +91,8 @@ const CARRIER_DATA_KEYS = [
   "tracking_number",
   "tracking_url",
   "label_url",
+  // Our own label (Jaal Yantra style) carries the same dead AWB.
+  "branded_label_url",
   "shipment_id",
   "sr_order_id",
   "provider_refs",

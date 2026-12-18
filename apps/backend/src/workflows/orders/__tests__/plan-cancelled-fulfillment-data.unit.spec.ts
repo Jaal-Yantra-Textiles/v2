@@ -102,6 +102,7 @@ describe("planCancelledFulfillmentData", () => {
       tracking_number: null,
       tracking_url: null,
       label_url: null,
+      branded_label_url: null,
       shipment_id: null,
       sr_order_id: null,
       provider_refs: null,
