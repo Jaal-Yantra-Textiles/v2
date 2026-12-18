@@ -17,6 +17,8 @@ import {
   shouldAdvanceShipmentStatus,
   type InventoryShipmentStatus,
 } from "./lib/shipment-tracking"
+import { shouldAutoReceiveTransfer } from "../inventory-transfers/lib/material-transfer-courier"
+import { receiveMaterialTransfer } from "../inventory-transfers/material-transfer"
 
 /**
  * Shipment-level counterpart of the order status-changed event (#888). Fired
@@ -45,6 +47,8 @@ export type SyncInventoryShipmentTrackingResult = {
   previous_order_status?: string
   order_status?: string
   order_status_changed?: boolean
+  /** A material transfer counted in by this Delivered scan (opt-in at booking). */
+  auto_received_transfer_id?: string
 }
 
 /**
@@ -164,6 +168,28 @@ export async function syncInventoryShipmentTracking(
     previous_order_status: order?.status,
     order_status: order?.status,
     order_status_changed: false,
+  }
+
+  /**
+   * A material transfer booked with `auto_receive_on_delivery` is counted in by
+   * the carrier's Delivered scan (founder decision 2026-12-18, hops between our
+   * own units). Everything else keeps the rule: Delivered moves no stock.
+   * Best-effort: an already-received transfer is refused by the receive guard,
+   * and a failure here must not lose the tracking update above.
+   */
+  const autoReceiveId = shouldAutoReceiveTransfer(shipment.metadata, advance, nextStatus)
+  if (autoReceiveId) {
+    try {
+      await receiveMaterialTransfer(container, {
+        transferId: autoReceiveId,
+        notes: `${shipment.carrier || "Carrier"} marked AWB ${awb} delivered; counted in automatically.`,
+      })
+      result.auto_received_transfer_id = autoReceiveId
+    } catch (e) {
+      logger.warn(
+        `[Shipping Webhook] AWB ${awb} delivered but transfer ${autoReceiveId} was not counted in: ${(e as Error)?.message}`
+      )
+    }
   }
 
   if (order) {
