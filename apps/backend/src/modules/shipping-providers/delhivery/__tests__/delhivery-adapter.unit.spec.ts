@@ -125,3 +125,20 @@ describe("hsn_code", () => {
     expect(createShipment.mock.calls[0][0].hsn_code).toBeUndefined()
   })
 })
+
+describe("hub sort code", () => {
+  // Delhivery prints its hub sort code ("PAT/SUN") beside the AWB on its own
+  // label; our label prints it too, so the booking must keep it.
+  it("keeps packages[0].sort_code on the booking", async () => {
+    createShipment.mockResolvedValueOnce({
+      packages: [{ waybill: "41712510000162", sort_code: "PAT/SUN" }],
+    })
+    const res = await adapter().createShipment(input())
+    expect(res.provider_refs?.sort_code).toBe("PAT/SUN")
+  })
+
+  it("leaves it out when Delhivery sends none", async () => {
+    const res = await adapter().createShipment(input())
+    expect(res.provider_refs).not.toHaveProperty("sort_code")
+  })
+})
