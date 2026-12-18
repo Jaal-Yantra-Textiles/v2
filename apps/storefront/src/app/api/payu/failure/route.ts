@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { sdk } from "@lib/config"
 import { cookies as nextCookies } from "next/headers"
+import { publicUrl } from "@lib/util/public-url"
 
 export async function POST(request: NextRequest) {
   const formData = await request.formData()
@@ -39,9 +40,9 @@ export async function POST(request: NextRequest) {
   if (cartId) params.set("cart_id", cartId)
 
   return NextResponse.redirect(
-    new URL(
+    publicUrl(
       `/${countryCode}/checkout/payment-failed?${params.toString()}`,
-      request.url
+      request.headers
     )
   )
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { cookies as nextCookies } from "next/headers"
 import { checkBitcoinPayment } from "@lib/data/cart"
+import { publicUrl } from "@lib/util/public-url"
 
 /**
  * BTCPay sends the buyer here after paying. Nothing in this request is
@@ -14,18 +15,18 @@ export async function GET(request: NextRequest) {
   const cc = cookies.get("_medusa_country_code")?.value || "in"
 
   if (!cartId) {
-    return NextResponse.redirect(new URL(`/${cc}/checkout/payment-failed?error=Missing%20cart%20reference`, request.url))
+    return NextResponse.redirect(publicUrl(`/${cc}/checkout/payment-failed?error=Missing%20cart%20reference`, request.headers))
   }
 
   const r = await checkBitcoinPayment(cartId)
   if (r.status === "order") {
-    return NextResponse.redirect(new URL(r.url, request.url))
+    return NextResponse.redirect(publicUrl(r.url, request.headers))
   }
   if (r.status === "failed") {
     const q = new URLSearchParams({ error: r.error, cart_id: cartId })
-    return NextResponse.redirect(new URL(`/${cc}/checkout/payment-failed?${q}`, request.url))
+    return NextResponse.redirect(publicUrl(`/${cc}/checkout/payment-failed?${q}`, request.headers))
   }
   return NextResponse.redirect(
-    new URL(`/${cc}/checkout/bitcoin-pending?cart_id=${encodeURIComponent(cartId)}`, request.url)
+    publicUrl(`/${cc}/checkout/bitcoin-pending?cart_id=${encodeURIComponent(cartId)}`, request.headers)
   )
 }

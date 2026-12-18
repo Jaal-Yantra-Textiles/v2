@@ -2,6 +2,7 @@ import { cookies } from "next/headers"
 import { NextRequest, NextResponse } from "next/server"
 
 import { retrieveCart } from "@lib/data/cart"
+import { publicUrl } from "@lib/util/public-url"
 
 export async function GET(
   request: NextRequest,
@@ -98,6 +99,6 @@ export async function GET(
   console.log(`[Cart Checkout Route] → Redirecting to ${redirectTo}`)
 
   return NextResponse.redirect(
-    new URL(redirectTo, request.url)
+    publicUrl(redirectTo, request.headers)
   )
 }
