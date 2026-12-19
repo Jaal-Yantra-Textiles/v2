@@ -51,6 +51,8 @@
 		5A2000000000000000000206 /* DraftOrderModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000205 /* DraftOrderModels.swift */; };
 		5A2000000000000000000204 /* DraftOrderViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000203 /* DraftOrderViews.swift */; };
 		5A2000000000000000000202 /* OrdersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000201 /* OrdersView.swift */; };
+		5A3000000000000000000302 /* AssistantModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3000000000000000000301 /* AssistantModels.swift */; };
+		5A3000000000000000000304 /* AssistantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3000000000000000000303 /* AssistantView.swift */; };
 		5A1000000000000000000063 /* PaymentModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000053 /* PaymentModels.swift */; };
 		5A1000000000000000000064 /* PartnerBadges.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000054 /* PartnerBadges.swift */; };
 		5A1000000000000000000065 /* FolderUploads.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000055 /* FolderUploads.swift */; };
@@ -112,6 +114,8 @@
 		5A2000000000000000000205 /* DraftOrderModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftOrderModels.swift; sourceTree = "<group>"; };
 		5A2000000000000000000203 /* DraftOrderViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DraftOrderViews.swift; sourceTree = "<group>"; };
 		5A2000000000000000000201 /* OrdersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrdersView.swift; sourceTree = "<group>"; };
+		5A3000000000000000000301 /* AssistantModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantModels.swift; sourceTree = "<group>"; };
+		5A3000000000000000000303 /* AssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantView.swift; sourceTree = "<group>"; };
 		5A1000000000000000000053 /* PaymentModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentModels.swift; sourceTree = "<group>"; };
 		5A1000000000000000000054 /* PartnerBadges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerBadges.swift; sourceTree = "<group>"; };
 		5A1000000000000000000055 /* FolderUploads.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolderUploads.swift; sourceTree = "<group>"; };
@@ -169,6 +173,7 @@
 				5A1000000000000000000052 /* SharedFolderModels.swift */,
 				5A10000000000000000000FD /* AlbumReviewModels.swift */,
 				5A2000000000000000000205 /* DraftOrderModels.swift */,
+				5A3000000000000000000301 /* AssistantModels.swift */,
 				5A1000000000000000000053 /* PaymentModels.swift */,
 				5A10000000000000000000F3 /* MaterialModels.swift */,
 				5A10000000000000000000F7 /* BillingModels.swift */,
@@ -217,6 +222,7 @@
 				5A10000000000000000000FF /* AlbumReviewView.swift */,
 				5A2000000000000000000203 /* DraftOrderViews.swift */,
 				5A2000000000000000000201 /* OrdersView.swift */,
+				5A3000000000000000000303 /* AssistantView.swift */,
 				5A1000000000000000000059 /* SharedFolderDetailView.swift */,
 				5A100000000000000000005A /* PaymentsView.swift */,
 				5A10000000000000000000F4 /* AddMaterialSheet.swift */,
@@ -348,6 +354,8 @@
 				5A1000000000000000000100 /* AlbumReviewView.swift in Sources */,
 				5A2000000000000000000206 /* DraftOrderModels.swift in Sources */,
 				5A2000000000000000000204 /* DraftOrderViews.swift in Sources */,
+				5A3000000000000000000302 /* AssistantModels.swift in Sources */,
+				5A3000000000000000000304 /* AssistantView.swift in Sources */,
 				5A2000000000000000000202 /* OrdersView.swift in Sources */,
 				5A1000000000000000000069 /* SharedFolderDetailView.swift in Sources */,
 				5A100000000000000000006A /* PaymentsView.swift in Sources */,
