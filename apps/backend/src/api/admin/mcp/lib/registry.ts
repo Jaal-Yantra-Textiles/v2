@@ -10724,6 +10724,55 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["create_design_preview_link"],
   },
   {
+    name: "list_album_review_links",
+    description: [
+      "Read what a partner said about a media folder's photos (#2909): every review link sent for that folder with the partner, whether it is still open, how many pieces were answered, and per piece (`cards[]`) the photos, spinning (hand_spun / mill_spun / not_sure) and the partner's wholesale and retail ₹ ranges per piece plus their note. Read.",
+      "",
+      "The link URL itself is never stored and cannot be listed. Use it to summarise answers or before draft_products_from_album_review.",
+    ].join("\n"),
+    method: "GET",
+    path: "/admin/medias/folders/:folderId/review-links",
+    pathParams: ["folderId"],
+    inputSchema: obj({ folderId: STR("Media folder id, e.g. '01M9ZE3A…'.") }, ["folderId"]),
+    nextSteps: ["draft_products_from_album_review"],
+  },
+  {
+    name: "draft_products_from_album_review",
+    description: [
+      "Turn a partner's album answers into DRAFT products (#2909): one per answered piece, its photos as the images, the spinning and the partner's ₹ ranges and note in the description and `metadata.album_review`. Drafts sit on NO sales channel, so no buyer sees them until an admin edits and publishes.",
+      "",
+      "`preview` defaults to TRUE and writes nothing: it returns the plan (titles, photo counts, price). Call with preview:false and confirm:true to create. A piece already drafted is skipped, so a second run makes no duplicates. Unanswered pieces are skipped.",
+      "",
+      "Photo analysis: when the folder's photos were run through the textile analysis (admin folder → Extract Features of All Media; resumable), each piece's best analysis gives the title and opening description, and the partner's facts follow. The preview's `with_analysis` says how many. Without it titles are '<album> · Piece N'.",
+      "",
+      "Price: none by default. `price_from` copies one of the partner's figures as an INR price (retail_min, retail_max, wholesale_min, wholesale_max). It is the partner's number, not our selling price; say which you used.",
+    ].join("\n"),
+    method: "POST",
+    path: "/admin/medias/folders/:folderId/review-links/:linkId/draft-products",
+    pathParams: ["folderId", "linkId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["preview", "price_from", "title_prefix", "card_keys", "use_analysis"],
+    inputSchema: obj(
+      {
+        folderId: STR("Media folder id."),
+        linkId: STR("Review link id 'arev_…' (from list_album_review_links)."),
+        preview: BOOL("Default true: return the plan and create nothing."),
+        price_from: {
+          type: "string",
+          enum: ["none", "retail_min", "retail_max", "wholesale_min", "wholesale_max"],
+          description: "Which partner figure becomes the INR price. Default none.",
+        },
+        title_prefix: STR("Title start; each draft is '<prefix> · Piece N'. Defaults to the link's heading."),
+        card_keys: { type: "array", items: { type: "string" }, description: "Only these pieces (card `key`s). Default: every answered piece." },
+        use_analysis: BOOL("Default true: a piece's textile photo analysis (folder 'Extract features') gives the title and opening description. Pieces without one get '<prefix> · Piece N'."),
+      },
+      ["folderId", "linkId"]
+    ),
+    sideEffects: "Creates draft products (no sales channel) and marks the pieces' answers with the product id. Sends nothing.",
+    nextSteps: ["list_album_review_links", "update_product"],
+  },
+  {
     name: "get_production_run_payments",
     description:
       "Read whether a production run has already been billed and by which payout — the run's billing status, the live claim, what remains billable, and every line naming this run. Read. 🔴 The run does not know it has been billed; this is the one place to learn that before creating a payout for it. Call it BEFORE create_payment_submission so a completed run already paid for is not claimed twice.",

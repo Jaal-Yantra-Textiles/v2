@@ -7,6 +7,7 @@ import {
   AlbumReviewLink,
   useAlbumReviewLinks,
   useCreateAlbumReviewLink,
+  useDraftAlbumProducts,
   useRevokeAlbumReviewLink,
 } from "../../../hooks/api/album-review-links"
 import { usePartners } from "../../../hooks/api/partners-admin"
@@ -200,6 +201,62 @@ const AnswersTable = ({ cards }: { cards: AlbumReviewCard[] }) => {
   )
 }
 
+/**
+ * Answered pieces → draft products. Previews first (how many, already-drafted
+ * skips), then asks. Drafts are on no sales channel; prices stay empty unless
+ * the partner's retail figure is chosen.
+ */
+const DraftProductsButton = ({ link, folderId }: { link: AlbumReviewLink; folderId: string }) => {
+  const draft = useDraftAlbumProducts(folderId)
+  const prompt = usePrompt()
+  const [priceFrom, setPriceFrom] = useState<"none" | "retail_max">("none")
+  if (!link.answered_cards) return null
+  const run = async () => {
+    try {
+      const plan = await draft.mutateAsync({ linkId: link.id, preview: true, price_from: priceFrom })
+      if (!plan.to_create) {
+        toast.info("Every answered piece already has a draft product.")
+        return
+      }
+      const skipped = plan.plan.filter((p) => p.skipped === "already_drafted").length
+      const ok = await prompt({
+        title: `Make ${plan.to_create} draft product${plan.to_create === 1 ? "" : "s"}?`,
+        description:
+          `One per answered piece, with its photos, the spinning and the partner's prices in the description. ` +
+          (priceFrom === "none" ? "No price is set. " : "Price = the partner's top retail figure, in ₹. ") +
+          (plan.with_analysis
+            ? `${plan.with_analysis} of ${plan.to_create} get their title and description from the photo analysis; the rest are named "Piece N". `
+            : `No photo analysis yet, so titles are "Piece N". Run "Extract Features of All Media" on this folder first for real titles. `) +
+          `They stay as drafts on no store until you publish them.` +
+          (skipped ? ` ${skipped} piece${skipped === 1 ? " was" : "s were"} already drafted and will be skipped.` : ""),
+        confirmText: "Make drafts",
+        cancelText: "Cancel",
+      })
+      if (!ok) return
+      const out = await draft.mutateAsync({ linkId: link.id, preview: false, price_from: priceFrom })
+      toast.success(`${out.created.length} draft product${out.created.length === 1 ? "" : "s"} made. Find them under Products, status Draft.`)
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not make the drafts")
+    }
+  }
+  return (
+    <div className="flex items-center gap-x-2 px-6 pb-3">
+      <Select value={priceFrom} onValueChange={(v) => setPriceFrom(v as any)} size="small">
+        <Select.Trigger className="w-[220px]">
+          <Select.Value />
+        </Select.Trigger>
+        <Select.Content>
+          <Select.Item value="none">No price</Select.Item>
+          <Select.Item value="retail_max">Price = partner's top retail ₹</Select.Item>
+        </Select.Content>
+      </Select>
+      <Button size="small" variant="secondary" isLoading={draft.isPending} onClick={run}>
+        Make draft products
+      </Button>
+    </div>
+  )
+}
+
 const LinkBlock = ({ link, folderId }: { link: AlbumReviewLink; folderId: string }) => {
   const revoke = useRevokeAlbumReviewLink(folderId)
   const prompt = usePrompt()
@@ -245,6 +302,7 @@ const LinkBlock = ({ link, folderId }: { link: AlbumReviewLink; folderId: string
           )}
         </div>
       </div>
+      <DraftProductsButton link={link} folderId={folderId} />
       <AnswersTable cards={link.cards} />
     </div>
   )
