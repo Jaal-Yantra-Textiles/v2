@@ -99,13 +99,7 @@ final class AssistantViewModel: ObservableObject {
       guard let self else { return }
       let builder = AssistantMessageBuilder(messageId: AssistantProtocol.newId())
 
-      func publish() {
-        let snap = builder.snapshot()
-        guard gen == self.generation, !snap.parts.isEmpty else { return }
-        self.messages = history + [snap]
-        self.status = .streaming
-        self.revision += 1
-      }
+      let publish = { self.publish(builder, history: history, generation: gen) }
 
       do {
         let body = try AssistantProtocol.chatRequestBody(threadKey: key, messages: history, trigger: trigger)
@@ -140,6 +134,15 @@ final class AssistantViewModel: ObservableObject {
       self.revision += 1
       self.persist()
     }
+  }
+
+  /// Show the reply as far as it has arrived (skipped once New chat moved on).
+  private func publish(_ builder: AssistantMessageBuilder, history: [ChatMessage], generation gen: Int) {
+    let snap = builder.snapshot()
+    guard gen == generation, !snap.parts.isEmpty else { return }
+    messages = history + [snap]
+    status = .streaming
+    revision += 1
   }
 
   /// Save the thread after a finished (or stopped) turn — create with the
