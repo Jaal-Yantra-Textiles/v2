@@ -57,19 +57,70 @@ data class HomeData(
     val inventoryOrderCount: Int?,
     val taskCount: Int?,
     val folderCount: Int?,
-)
+    /** The partner, for remembering the finished checklist. */
+    val partnerId: String? = null,
+    /** The store call answered (with or without a store). */
+    val storeKnown: Boolean = true,
+    /**
+     * Every input the Getting started card reads actually loaded. A failed or
+     * cancelled call is UNKNOWN, not "not done": treating it as "no store /
+     * not verified" made the card flash up and vanish (2026-12-19).
+     */
+    val checklistKnown: Boolean = true,
+) {
+    /** A reload that partly failed keeps what the last good load knew. */
+    fun keepingKnown(old: HomeData?): HomeData {
+        if (old == null) return this
+        var merged = this
+        if (!checklistKnown && old.checklistKnown) {
+            merged = merged.copy(
+                isVerified = old.isVerified,
+                store = old.store,
+                products = old.products,
+                productCount = old.productCount,
+                storeKnown = true,
+                checklistKnown = true,
+                greeting = merged.greeting ?: old.greeting,
+            )
+        }
+        return merged.copy(
+            productCount = merged.productCount ?: old.productCount,
+            designOrderCount = merged.designOrderCount ?: old.designOrderCount,
+            inventoryOrderCount = merged.inventoryOrderCount ?: old.inventoryOrderCount,
+            taskCount = merged.taskCount ?: old.taskCount,
+            folderCount = merged.folderCount ?: old.folderCount,
+            partnerId = merged.partnerId ?: old.partnerId,
+        )
+    }
+}
+
+/**
+ * runCatching that lets cancellation through. Plain runCatching swallows the
+ * CancellationException of a cancelled Home load, so the load "finished" with
+ * every call failed and wrote that as the truth.
+ */
+private suspend fun <T> attempt(block: suspend () -> T): T? =
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
 
 /** Load everything Home needs, side by side. */
 suspend fun loadHome(api: PartnerApi, workspaceType: String?): HomeData = coroutineScope {
     val individual = workspaceType == "individual"
-    val details = async { runCatching { api.partnerDetails() }.getOrNull() }
-    val stores = async { if (individual) emptyList() else runCatching { api.partnerStores() }.getOrDefault(emptyList()) }
-    val designOrders = async { if (individual) null else runCatching { api.orders(kind = "design", limit = 1).count }.getOrNull() }
-    val inventory = async { if (individual) null else runCatching { api.inventoryOrders(limit = 1).count }.getOrNull() }
-    val tasks = async { if (!individual) null else runCatching { api.assignedTasks().count }.getOrNull() }
-    val folders = async { if (!individual) null else runCatching { api.sharedFolders().sharedFolders.size }.getOrNull() }
-    val store = stores.await().firstOrNull()
-    val products = store?.let { s -> runCatching { api.storeProducts(s.id) }.getOrNull() }
+    val details = async { attempt { api.partnerDetails() } }
+    // null = the call failed; empty = it answered "no store".
+    val stores = async { if (individual) emptyList() else attempt { api.partnerStores() } }
+    val designOrders = async { if (individual) null else attempt { api.orders(kind = "design", limit = 1).count } }
+    val inventory = async { if (individual) null else attempt { api.inventoryOrders(limit = 1).count } }
+    val tasks = async { if (!individual) null else attempt { api.assignedTasks().count } }
+    val folders = async { if (!individual) null else attempt { api.sharedFolders().sharedFolders.size } }
+    val storeList = stores.await()
+    val store = storeList?.firstOrNull()
+    val products = store?.let { s -> attempt { api.storeProducts(s.id) } }
     val d = details.await()
     HomeData(
         greeting = HomeRules.greetingName(store?.name, d?.businessName, d?.name),
@@ -77,11 +128,14 @@ suspend fun loadHome(api: PartnerApi, workspaceType: String?): HomeData = corout
         isVerified = d?.isVerified ?: false,
         store = store,
         products = products?.newestFirst.orEmpty(),
-        productCount = products?.let { maxOf(it.count, it.products.size) } ?: if (store == null) 0 else null,
+        productCount = products?.let { maxOf(it.count, it.products.size) } ?: if (storeList?.isEmpty() == true) 0 else null,
         designOrderCount = designOrders.await(),
         inventoryOrderCount = inventory.await(),
         taskCount = tasks.await(),
         folderCount = folders.await(),
+        partnerId = d?.id,
+        storeKnown = storeList != null,
+        checklistKnown = d != null && storeList != null && (store == null || products != null),
     )
 }
 
@@ -112,8 +166,15 @@ fun HomeScreen(
 
     suspend fun load() {
         try {
-            data = loadHome(PartnerApi.get(context), workspaceType)
+            val next = loadHome(PartnerApi.get(context), workspaceType).keepingKnown(data)
+            data = next
             error = null
+            // Once every step is done the card is gone for good on this phone,
+            // even if a later load can't confirm it.
+            if (next.checklistKnown) {
+                val steps = HomeRules.startSteps(next.workspaceType, next.isVerified, next.store != null, next.productCount ?: 0)
+                if (!HomeRules.showChecklist(steps)) HomeRules.dismissChecklist(context, next.partnerId)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -150,7 +211,9 @@ fun HomeScreen(
                 AlbumReviewsHomeCard(refreshKey = refreshKey + reloads, onOpen = onOpenAlbumReview)
 
                 val steps = HomeRules.startSteps(d.workspaceType, d.isVerified, d.store != null, d.productCount ?: 0)
-                if (HomeRules.showChecklist(steps)) {
+                if (d.checklistKnown && HomeRules.showChecklist(steps) &&
+                    !HomeRules.checklistDismissed(context, d.partnerId)
+                ) {
                     GettingStartedCard(steps) { key ->
                         when (key) {
                             StartStep.Key.STORE -> onCreateStore()
@@ -179,6 +242,14 @@ fun HomeScreen(
                         { JytTextButton(onClick = onOpenProducts) { Text("See all") } }
                     } else null)
                     when {
+                        d.store == null && !d.storeKnown -> JytCard(Modifier.fillMaxWidth()) {
+                            EmptyCardBody(
+                                title = "Couldn't load your store",
+                                subtitle = "Pull down to try again.",
+                                action = null,
+                                onAction = {},
+                            )
+                        }
                         d.store == null -> JytCard(Modifier.fillMaxWidth()) {
                             EmptyCardBody(
                                 title = "No store yet",
@@ -250,7 +321,7 @@ private fun CountTile(label: String, count: Int?, modifier: Modifier, onClick: (
 }
 
 @Composable
-private fun EmptyCardBody(title: String, subtitle: String, action: String, onAction: () -> Unit) {
+private fun EmptyCardBody(title: String, subtitle: String, action: String?, onAction: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(JytSpacing.cardPadding),
         verticalArrangement = Arrangement.spacedBy(JytSpacing.sm),
@@ -258,7 +329,7 @@ private fun EmptyCardBody(title: String, subtitle: String, action: String, onAct
         Icon(Icons.Filled.Storefront, contentDescription = null, tint = JytTheme.colors.fgMuted)
         Text(title, style = JytText.compactMediumPlus, color = JytTheme.colors.fgBase)
         Text(subtitle, style = JytText.small, color = JytTheme.colors.fgSubtle)
-        JytSecondaryButton(onClick = onAction) { Text(action) }
+        if (action != null) JytSecondaryButton(onClick = onAction) { Text(action) }
     }
 }
 

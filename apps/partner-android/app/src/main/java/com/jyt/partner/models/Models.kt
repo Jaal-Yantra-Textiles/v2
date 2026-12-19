@@ -69,7 +69,30 @@ data class PartnerOrder(
     @SerialName("unified_order_kind") val unifiedOrderKind: UnifiedOrderKind? = null,
     /** Kept raw — read only for the pre-sidecar `collated_design_order` flag. */
     val metadata: JsonObject? = null,
+    /** "retail" | "design" | "inventory" — tagged by the server on kind=all lists. */
+    @SerialName("order_kind") val orderKind: String? = null,
+    /** Inventory rows: the inventory order this row stands for. */
+    @SerialName("inventory_orders") val inventoryOrders: List<OrderRef>? = null,
+    val customer: OrderCustomer? = null,
+    @SerialName("shipping_address") val shippingAddress: OrderAddress? = null,
+    val subtotal: Double? = null,
+    @SerialName("tax_total") val taxTotal: Double? = null,
+    @SerialName("shipping_total") val shippingTotal: Double? = null,
+    @SerialName("discount_total") val discountTotal: Double? = null,
 ) {
+    /** Which kind of order this row is; untagged rows are judged by shape. */
+    val kind: OrderKind
+        get() = when (orderKind) {
+            "retail" -> OrderKind.RETAIL
+            "inventory" -> OrderKind.INVENTORY
+            "design" -> OrderKind.DESIGN
+            else -> when {
+                !inventoryOrders.isNullOrEmpty() -> OrderKind.INVENTORY
+                designs != null || unifiedOrderStatus != null -> OrderKind.DESIGN
+                else -> OrderKind.RETAIL
+            }
+        }
+
     val workStatus: WorkStatus?
         get() = WorkStatus.from(unifiedOrderStatus?.partnerStatus)
 
@@ -115,6 +138,53 @@ fun PartnerOrder.resolveDesignId(runs: List<com.jyt.partner.models.ProductionRun
     items.orEmpty().firstNotNullOfOrNull { it.designId }
         ?: runs.firstNotNullOfOrNull { it.designId }
         ?: designs?.firstOrNull()?.id
+
+@Serializable
+data class OrderRef(val id: String)
+
+@Serializable
+data class OrderCustomer(
+    @SerialName("first_name") val firstName: String? = null,
+    @SerialName("last_name") val lastName: String? = null,
+    val email: String? = null,
+    val phone: String? = null,
+    @SerialName("company_name") val companyName: String? = null,
+) {
+    val displayName: String?
+        get() = listOfNotNull(firstName, lastName).joinToString(" ").trim().ifBlank { null }
+            ?: companyName?.takeIf { it.isNotBlank() } ?: email
+}
+
+@Serializable
+data class OrderAddress(
+    @SerialName("first_name") val firstName: String? = null,
+    @SerialName("last_name") val lastName: String? = null,
+    val company: String? = null,
+    @SerialName("address_1") val address1: String? = null,
+    @SerialName("address_2") val address2: String? = null,
+    val city: String? = null,
+    val province: String? = null,
+    @SerialName("postal_code") val postalCode: String? = null,
+    @SerialName("country_code") val countryCode: String? = null,
+    val phone: String? = null,
+) {
+    val name: String? get() = listOfNotNull(firstName, lastName).joinToString(" ").trim().ifBlank { null }
+    /** "Ahmedabad, GJ" for a list row. */
+    val place: String? get() = listOfNotNull(city, province).filter { it.isNotBlank() }.joinToString(", ").ifBlank { null }
+    val lines: List<String>
+        get() = listOfNotNull(
+            company, address1, address2,
+            listOfNotNull(city, province, postalCode).filter { it.isNotBlank() }.joinToString(" ").ifBlank { null },
+            countryCode?.uppercase(),
+        ).filter { it.isNotBlank() }
+}
+
+/** The three kinds of order a partner sees under one Orders tab. */
+enum class OrderKind(val label: String, val filterLabel: String, val query: String) {
+    RETAIL("Sale", "Sales", "retail"),
+    DESIGN("Design", "Design", "design"),
+    INVENTORY("Inventory", "Inventory", "inventory"),
+}
 
 @Serializable
 data class PartnerOrderListResponse(
