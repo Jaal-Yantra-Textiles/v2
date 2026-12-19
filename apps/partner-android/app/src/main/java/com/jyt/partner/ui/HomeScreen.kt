@@ -1,6 +1,23 @@
 package com.jyt.partner.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AddBox
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -155,6 +172,8 @@ fun HomeScreen(
     onOpenAlbumReview: (String) -> Unit = {},
     onCreateStore: () -> Unit,
     onAddProduct: () -> Unit,
+    /** The ask bar: open the Assistant with this question (empty = just open it). */
+    onAsk: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -202,10 +221,17 @@ fun HomeScreen(
                     .padding(horizontal = JytSpacing.gutter, vertical = JytSpacing.md),
                 verticalArrangement = Arrangement.spacedBy(JytSpacing.lg),
             ) {
+                // One heading, then the Assistant as a search bar, then the rest
+                // (same as partner web's Home, 2026-12-19).
                 Column {
-                    Text("Welcome", style = JytText.small, color = JytTheme.colors.fgSubtle)
-                    Text(d.greeting ?: "Your workspace", style = JytText.h1, color = JytTheme.colors.fgBase)
+                    Text("Dashboard", style = JytText.h1, color = JytTheme.colors.fgBase)
+                    Text(
+                        d.greeting?.let { "Welcome, $it" } ?: "Welcome",
+                        style = JytText.small,
+                        color = JytTheme.colors.fgSubtle,
+                    )
                 }
+                AskBar(onAsk)
 
                 // Photos JYT asked about come first: they are waiting on this partner.
                 AlbumReviewsHomeCard(refreshKey = refreshKey + reloads, onOpen = onOpenAlbumReview)
@@ -214,7 +240,7 @@ fun HomeScreen(
                 if (d.checklistKnown && HomeRules.showChecklist(steps) &&
                     !HomeRules.checklistDismissed(context, d.partnerId)
                 ) {
-                    GettingStartedCard(steps) { key ->
+                    GettingStartedCards(steps) { key ->
                         when (key) {
                             StartStep.Key.STORE -> onCreateStore()
                             StartStep.Key.FIRST_PRODUCT -> if (d.store != null) onAddProduct() else onCreateStore()
@@ -280,34 +306,91 @@ fun HomeScreen(
     }
 }
 
+/** Home's search bar: it is the Assistant. Enter (or the arrow) asks. */
 @Composable
-private fun GettingStartedCard(steps: List<StartStep>, onStep: (StartStep.Key) -> Unit) {
+private fun AskBar(onAsk: (String) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    fun submit() {
+        onAsk(text.trim())
+        text = ""
+    }
+    JytTextField(
+        value = text,
+        onValueChange = { text = it },
+        placeholder = { Text("Ask anything: an order, a payment, a design…") },
+        leadingIcon = { Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = JytTheme.colors.fgSubtle) },
+        trailingIcon = {
+            IconButton(onClick = { submit() }) {
+                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Ask the assistant", tint = JytTheme.colors.fgBase)
+            }
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { submit() }),
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Ask the assistant" },
+    )
+}
+
+/**
+ * Getting started as one card per step, side by side (swipe for more):
+ * partner web's step cards in a phone's shape. A done step shows Done; a
+ * step with something to do is tappable.
+ */
+@Composable
+private fun GettingStartedCards(steps: List<StartStep>, onStep: (StartStep.Key) -> Unit) {
     val done = steps.count { it.done }
-    JytCard(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = JytSpacing.cardPadding, end = JytSpacing.cardPadding, top = JytSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Column(verticalArrangement = Arrangement.spacedBy(JytSpacing.sm)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Getting started", style = JytText.h3, color = JytTheme.colors.fgBase, modifier = Modifier.weight(1f))
             JytBadge("$done/${steps.size}")
         }
-        steps.forEach { step ->
-            val tappable = !step.done && (step.key == StartStep.Key.STORE || step.key == StartStep.Key.FIRST_PRODUCT)
-            JytListRow(
-                title = step.title,
-                subtitle = if (!step.done && step.key == StartStep.Key.VERIFY) "JYT checks your details. Nothing to do here." else null,
-                leading = {
-                    Icon(
-                        if (step.done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                        contentDescription = if (step.done) "Done" else "To do",
-                        tint = if (step.done) JytTheme.colors.tagGreen.icon else JytTheme.colors.fgMuted,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-                onClick = if (tappable) ({ onStep(step.key) }) else null,
-            )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(JytSpacing.sm)) {
+            itemsIndexed(steps, key = { _, s -> s.key.name }) { i, step ->
+                val tappable = !step.done && (step.key == StartStep.Key.STORE || step.key == StartStep.Key.FIRST_PRODUCT)
+                JytCard(
+                    modifier = Modifier.width(200.dp),
+                    onClick = if (tappable) ({ onStep(step.key) }) else null,
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().height(72.dp).background(JytTheme.colors.bgSubtle),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            stepIcon(step.key),
+                            contentDescription = null,
+                            tint = if (step.done) JytTheme.colors.tagGreen.icon else JytTheme.colors.fgMuted,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                    Column(Modifier.padding(JytSpacing.md), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Step ${i + 1}", style = JytText.compactXsmall, color = JytTheme.colors.fgSubtle, modifier = Modifier.weight(1f))
+                            if (step.done) JytBadge("Done", JytBadgeColor.GREEN)
+                        }
+                        Text(step.title, style = JytText.compactMediumPlus, color = JytTheme.colors.fgBase, maxLines = 2)
+                        Text(
+                            when {
+                                step.done -> "All set."
+                                step.key == StartStep.Key.VERIFY -> "JYT checks your details. Nothing to do here."
+                                tappable -> "Tap to start."
+                                else -> ""
+                            },
+                            style = JytText.compactXsmall,
+                            color = JytTheme.colors.fgSubtle,
+                            maxLines = 2,
+                        )
+                    }
+                }
+            }
         }
     }
+}
+
+private fun stepIcon(key: StartStep.Key) = when (key) {
+    StartStep.Key.ACCOUNT -> Icons.Filled.Person
+    StartStep.Key.STORE -> Icons.Filled.Storefront
+    StartStep.Key.VERIFY -> Icons.Filled.VerifiedUser
+    StartStep.Key.FIRST_PRODUCT -> Icons.Filled.AddBox
 }
 
 @Composable

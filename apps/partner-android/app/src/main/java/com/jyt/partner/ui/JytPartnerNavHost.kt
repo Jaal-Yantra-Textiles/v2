@@ -554,6 +554,11 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                     onOpenAlbumReview = { id -> navController.navigate("album-review/$id") },
                     onCreateStore = { navController.navigate(Routes.CREATE_STORE) },
                     onAddProduct = { navController.navigate(Routes.ADD_PRODUCT) },
+                    onAsk = { q ->
+                        if (q.isNotBlank()) com.jyt.partner.assistant.AssistantHandoff.pending = q
+                        // Individuals have no Assistant tab; it is a pushed screen for them.
+                        if (Tab.ASSISTANT in tabs) selectedTab = Tab.ASSISTANT else navController.navigate(Routes.ASSISTANT)
+                    },
                 )
                 Tab.TASKS -> TasksScreen(
                     onOpenTask = { id -> navController.navigate(Routes.task(id)) },
