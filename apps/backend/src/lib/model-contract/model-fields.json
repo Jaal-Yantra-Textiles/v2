@@ -1140,6 +1140,7 @@
   "DesignInquiry (modules/design_inquiry/models/design-inquiry.ts)": {
     "file": "modules/design_inquiry/models/design-inquiry.ts",
     "fields": [
+      "after_inquiry_id",
       "brief_note",
       "closed_at",
       "created_at",

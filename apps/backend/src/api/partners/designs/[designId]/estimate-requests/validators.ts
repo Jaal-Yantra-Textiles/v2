@@ -23,6 +23,8 @@ export const PartnerCreateEstimateRequestReq = z.object({
   note: z.string().max(2000).optional().nullable(),
   /** Photos of THIS design to show the makers (validated server-side). */
   reference_media_ids: z.array(z.string().min(1)).max(10).optional().nullable(),
+  /** #2935 — an earlier estimate request on this design this stage comes after. */
+  after_request_id: z.string().min(1).optional().nullable(),
 })
 export type PartnerCreateEstimateRequestReq = z.infer<typeof PartnerCreateEstimateRequestReq>
 

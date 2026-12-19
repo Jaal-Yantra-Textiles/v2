@@ -21,6 +21,7 @@ import { resolveUnifiedOrderIdByLink } from "../inventory_orders/dual-write-unif
 import { createProductionRunWorkflow } from "../production-runs/create-production-run"
 import { projectRunToUnifiedOrder } from "../production-runs/dual-write-unified-run-order"
 import { sendPartnerText } from "../whatsapp/send-partner-text"
+import { findEarlierStage } from "./earlier-stage"
 import { ESTIMATE_RUN_ROLE, ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
 
 /**
@@ -69,6 +70,11 @@ type JobContext = {
   currency_code: string
   lead_time_days: number | null
   firm_until: string | null
+  /**
+   * #2935 — the earlier stage's maker run this job waits on (stitching before
+   * embroidery). NULL for a job that stands alone and starts at once.
+   */
+  after_run_id: string | null
 }
 
 const claimBilledJobStep = createStep(
@@ -116,6 +122,21 @@ const loadBilledJobStep = createStep(
       /* a job without its design's name still goes out */
     }
 
+    // #2935 — a later stage waits on the earlier maker's run. Accept refuses a
+    // later stage until the earlier one is a job, so a missing run here means
+    // the earlier job was withdrawn since: start this one standalone and say so.
+    let afterRunId: string | null = null
+    const earlier = await findEarlierStage(container, job.design_inquiry_id).catch(() => null)
+    if (earlier) {
+      afterRunId = earlier.maker_run_id
+      if (!afterRunId) {
+        const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+        logger?.warn?.(
+          `[estimate-job] ${job.id} is a later stage of ${earlier.inquiry_id}, which has no job any more; starting it standalone`
+        )
+      }
+    }
+
     const ctx: JobContext = {
       job_id: job.id,
       bill_id: job.bill_id ?? job.bill?.id,
@@ -138,6 +159,7 @@ const loadBilledJobStep = createStep(
       currency_code: String(job.bill?.currency_code || "inr").toLowerCase(),
       lead_time_days: response.lead_time_days ?? null,
       firm_until: response.firm_until ? new Date(response.firm_until).toISOString() : null,
+      after_run_id: afterRunId,
     }
     return new StepResponse(ctx)
   }
@@ -158,7 +180,10 @@ const createMakerRunStep = createStep(
       snapshot: parent.snapshot,
       captured_at: parent.captured_at,
       run_type: parent.run_type ?? "production",
-      status: "sent_to_partner",
+      // #2935 — a later stage waits for the earlier maker's pieces; the
+      // estimate-stage release starts it (see lib/estimate-stage.ts).
+      status: a.after_run_id ? "approved" : "sent_to_partner",
+      ...(a.after_run_id ? { depends_on_run_ids: [a.after_run_id] } : {}),
       partner_cost_estimate: a.maker_total,
       cost_type: "total",
       cost_currency: a.currency_code,
@@ -179,6 +204,7 @@ const createMakerRunStep = createStep(
           lead_time_days: a.lead_time_days,
           firm_until: a.firm_until,
         },
+        ...(a.after_run_id ? { stage: { after_run_id: a.after_run_id } } : {}),
       },
     } as any)
     return new StepResponse(child, child.id)
@@ -265,7 +291,9 @@ const notifyMakerOfJobStep = createStep(
       await createPartnerNotification(container as any, {
         partner_id: a.maker_id,
         title: "Your estimate was accepted",
-        description: `${a.design_name}: ${what} for ${money}. Accept the job to start.`,
+        description: a.after_run_id
+          ? `${a.design_name}: ${what} for ${money}. It starts when the pieces from the earlier stage reach you; we will tell you.`
+          : `${a.design_name}: ${what} for ${money}. Accept the job to start.`,
         url,
         resource_type: "production_run",
         resource_id: input.run_id,
@@ -282,8 +310,12 @@ const notifyMakerOfJobStep = createStep(
         context_type: "estimate_accepted",
         context_id: a.response_id,
         compose: ({ greet_name }) =>
-          `Namaste ${greet_name}, your estimate for "${a.design_name}" was accepted: ` +
-          `${what} for ${money}. Please accept the job to start: ${base}${url}`,
+          a.after_run_id
+            ? `Namaste ${greet_name}, your estimate for "${a.design_name}" was accepted: ` +
+              `${what} for ${money}. The pieces come to you from the earlier stage first; ` +
+              `we will message you when they arrive. Details: ${base}${url}`
+            : `Namaste ${greet_name}, your estimate for "${a.design_name}" was accepted: ` +
+              `${what} for ${money}. Please accept the job to start: ${base}${url}`,
       })
       sent.whatsapp = Boolean(out.sent)
     } catch {

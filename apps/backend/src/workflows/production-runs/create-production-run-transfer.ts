@@ -81,6 +81,8 @@ export type CreateProductionRunTransferInput = {
   replacesTransferId?: string
   /** Who reads the error — carrier-account failures are not a partner's doing. */
   audience?: "admin" | "partner"
+  /** Extra facts stamped on the transfer row (e.g. #2935 `handover_to_run_id`). */
+  metadata?: Record<string, unknown>
 }
 
 export type ProductionRunTransferResult = {
@@ -343,7 +345,10 @@ export async function createProductionRunTransfer(
     reason: input.reason || "stock",
     status: "draft",
     notes: input.notes ?? null,
-    metadata: replaced ? { replaces_transfer_id: replaced.id } : null,
+    metadata:
+      replaced || input.metadata
+        ? { ...(input.metadata ?? {}), ...(replaced ? { replaces_transfer_id: replaced.id } : {}) }
+        : null,
   })
 
   /**

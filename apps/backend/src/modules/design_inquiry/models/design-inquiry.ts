@@ -67,6 +67,13 @@ const DesignInquiry = model.define("design_inquiry", {
    */
   facets: model.json().nullable(),
 
+  /**
+   * #2935 — the estimate request this one comes AFTER, on the same design
+   * (stitching, then embroidery). The later stage's maker run waits for the
+   * earlier maker's pieces to reach them. NULL for a request that stands alone.
+   */
+  after_inquiry_id: model.text().nullable(),
+
   created_by: model.text().nullable(),
   closed_at: model.dateTime().nullable(),
 

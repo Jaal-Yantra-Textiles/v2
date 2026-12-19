@@ -2,9 +2,12 @@ import { Badge, Button, Container, Heading, Text, Textarea, toast, usePrompt } f
 import { useState } from "react"
 import { Link } from "react-router-dom"
 
+import { RunStagePanel } from "../../../../components/work-orders/run-stage-panel"
+import { usePartnerDesignInventory } from "../../../../hooks/api/partner-design-inventory"
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import {
   EstimateBill,
+  EstimateRequest,
   EstimateState,
   MakerEstimate,
   useAcceptEstimate,
@@ -13,6 +16,31 @@ import {
   useWithdrawEstimate,
 } from "../../../../hooks/api/partner-estimate-requests"
 import { usePayPurchaseBill } from "../../../../hooks/api/partner-purchases"
+
+/**
+ * #2935 — the requests in STAGE order: a request with no earlier stage (or
+ * whose earlier stage is gone) starts a chain; each later stage follows the
+ * one it comes after. Oldest chain first.
+ */
+export const orderStages = (requests: EstimateRequest[]) => {
+  const byCreated = [...requests].sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const ids = new Set(byCreated.map((r) => r.id))
+  const out: { request: EstimateRequest; stage: number; after: number | null }[] = []
+  const stageOf = new Map<string, number>()
+  const visit = (r: EstimateRequest, after: number | null) => {
+    if (stageOf.has(r.id)) return
+    const stage = out.length + 1
+    stageOf.set(r.id, stage)
+    out.push({ request: r, stage, after })
+    for (const next of byCreated.filter((x) => x.after_request_id === r.id)) visit(next, stage)
+  }
+  for (const r of byCreated) {
+    if (!r.after_request_id || !ids.has(r.after_request_id)) visit(r, null)
+  }
+  // Anything left (a loop that should not exist) still shows.
+  for (const r of byCreated) visit(r, null)
+  return out
+}
 
 /**
  * #2753 S2c — the producer's estimate requests for this design, each maker's
@@ -142,6 +170,7 @@ const STATE: Record<EstimateState, { label: string; color: "grey" | "green" | "r
 }
 
 const JOB_STATUS: Record<string, string> = {
+  approved: "Paid · starts when the earlier stage's pieces arrive",
   in_progress: "Maker is working on it",
   completed: "Maker finished",
   cancelled: "Cancelled",
@@ -166,6 +195,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
   const { estimate_requests, isPending } = useDesignEstimateRequests(design.id, !!design.is_owner)
   const { mutateAsync: accept, isPending: accepting } = useAcceptEstimate(design.id)
   const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawEstimate(design.id)
+  const { inventory_items: materials } = usePartnerDesignInventory(design.id, { enabled: !!design.is_owner })
   const prompt = usePrompt()
   if (!design.is_owner) return null
 
@@ -211,20 +241,26 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
     <Container className="divide-y p-0">
       <div className="flex items-center justify-between px-6 py-4">
         <div>
-          <Heading level="h2">Maker estimates</Heading>
-          <Text size="small" className="text-ui-fg-subtle">Ask makers to price this design; prices hold 14 days.</Text>
+          <Heading level="h2">Production plan</Heading>
+          <Text size="small" className="text-ui-fg-subtle">
+            Each stage is a maker's job, priced by their estimate (holds 14 days). A later stage starts when the
+            earlier stage's pieces reach that maker.
+          </Text>
         </div>
         <Button size="small" variant="secondary" asChild>
-          <Link to="estimate-request">Ask makers</Link>
+          <Link to="estimate-request">{estimate_requests.length ? "Add a stage" : "Ask makers"}</Link>
         </Button>
       </div>
 
       {isPending && <Text size="small" className="text-ui-fg-subtle px-6 py-4">Loading…</Text>}
       {!isPending && estimate_requests.length === 0 && (
-        <Text size="small" className="text-ui-fg-subtle px-6 py-4">No estimates asked for yet.</Text>
+        <Text size="small" className="text-ui-fg-subtle px-6 py-4">
+          No stages yet. Ask makers to price the first step (for example stitching), then add the next (for example
+          embroidery).
+        </Text>
       )}
 
-      {estimate_requests.map((r) => {
+      {orderStages(estimate_requests).map(({ request: r, stage, after }) => {
         const f = r.facets
         const ask = [
           `${f.quantity} × ${f.technique.replace(/_/g, " ")}`,
@@ -238,11 +274,20 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
         const cheapest = firm.length ? Math.min(...firm.map((e) => Number(e.total))) : null
         return (
           <div key={r.id} className="flex flex-col gap-y-3 px-6 py-4">
-            <div>
-              <Text size="small" weight="plus">{ask}</Text>
-              <Text size="xsmall" className="text-ui-fg-subtle">
-                Asked {day(r.created_at)}{f.style_text ? ` · “${f.style_text}”` : ""}
-              </Text>
+            <div className="flex items-start justify-between gap-x-3">
+              <div>
+                <div className="flex items-center gap-x-2">
+                  <Badge size="2xsmall" color="blue">Stage {stage}</Badge>
+                  {after != null && <Text size="xsmall" className="text-ui-fg-subtle">after stage {after}</Text>}
+                </div>
+                <Text size="small" weight="plus">{ask}</Text>
+                <Text size="xsmall" className="text-ui-fg-subtle">
+                  Asked {day(r.created_at)}{f.style_text ? ` · “${f.style_text}”` : ""}
+                </Text>
+              </div>
+              <Button size="small" variant="transparent" asChild>
+                <Link to={`estimate-request?after=${r.id}`}>Add next stage</Link>
+              </Button>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left">
@@ -331,6 +376,16 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
                 </tbody>
               </table>
             </div>
+            {r.estimates
+              .filter((e) => e.state === "accepted" && e.job)
+              .map((e) => (
+                <RunStagePanel
+                  key={e.response_id}
+                  runId={e.job!.maker_run_id}
+                  designId={design.id}
+                  materials={materials}
+                />
+              ))}
           </div>
         )
       })}
