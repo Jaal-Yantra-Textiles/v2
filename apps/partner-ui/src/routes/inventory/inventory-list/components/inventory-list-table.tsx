@@ -12,6 +12,7 @@ import { INVENTORY_ITEM_IDS_KEY } from "../../common/constants"
 import { useInventoryTableColumns } from "./use-inventory-table-columns"
 import { useInventoryTableFilters } from "./use-inventory-table-filters"
 import { useInventoryTableQuery } from "./use-inventory-table-query"
+import { InventoryKindToggle, useShowFinishedProducts } from "./inventory-kind-toggle"
 
 const PAGE_SIZE = 20
 
@@ -22,6 +23,7 @@ export const InventoryListTable = () => {
   const hasStore = stores?.length > 0
 
   const [selection, setSelection] = useState<RowSelectionState>({})
+  const showProducts = useShowFinishedProducts()
 
   const { searchParams, raw } = useInventoryTableQuery({
     pageSize: PAGE_SIZE,
@@ -35,7 +37,8 @@ export const InventoryListTable = () => {
     error,
   } = useInventoryItems({
     ...searchParams,
-  })
+    ...(showProducts ? { include_products: true } : {}),
+  } as any)
 
   const filters = useInventoryTableFilters()
   const columns = useInventoryTableColumns()
@@ -77,6 +80,7 @@ export const InventoryListTable = () => {
           </Button>
         )}
       </div>
+      <InventoryKindToggle />
       <_DataTable
         table={table}
         columns={columns}

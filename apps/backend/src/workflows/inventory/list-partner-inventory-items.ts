@@ -5,7 +5,10 @@ import {
   transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
-import { Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+
+import RawMaterialInventoryLink from "../../links/raw-material-data-inventory"
+import { classifyInventoryItem, InventoryItemKind, ProductFacts } from "./lib/inventory-item-kind"
 
 // #843 — the partner inventory listing, lifted out of
 // `GET /partners/inventory-items` into a workflow so the admin inspection
@@ -19,6 +22,66 @@ export type ListPartnerInventoryItemsWorkflowInput = {
   q?: string
   offset: number
   limit: number
+  /**
+   * #2935 — include finished products (not fabric). Off by default: the page
+   * is for what a partner makes things FROM.
+   */
+  include_products?: boolean
+}
+
+/**
+ * Which rows are raw materials, and which products sit behind each row. Never
+ * throws: a row whose facts cannot be read is treated as material, so a read
+ * failure shows too much rather than hiding someone's stock.
+ */
+async function loadItemKinds(container: any, itemIds: string[]): Promise<Map<string, InventoryItemKind>> {
+  const kinds = new Map<string, InventoryItemKind>()
+  if (!itemIds.length) return kinds
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  try {
+    const [{ data: rmLinks }, { data: variantLinks }] = await Promise.all([
+      query.graph({
+        entity: RawMaterialInventoryLink.entryPoint,
+        fields: ["inventory_item_id"],
+        filters: { inventory_item_id: itemIds },
+      }),
+      query.graph({
+        entity: "product_variant_inventory_item",
+        fields: ["inventory_item_id", "variant_id"],
+        filters: { inventory_item_id: itemIds },
+      }),
+    ])
+    const withRaw = new Set((rmLinks ?? []).map((l: any) => l.inventory_item_id))
+    const variantIds = Array.from(new Set((variantLinks ?? []).map((l: any) => l.variant_id).filter(Boolean)))
+    const productByVariant = new Map<string, ProductFacts>()
+    if (variantIds.length) {
+      const { data: variants } = await query.graph({
+        entity: "product_variant",
+        fields: ["id", "product.hs_code", "product.metadata", "product.type.value", "product.categories.name"],
+        filters: { id: variantIds },
+      })
+      for (const v of (variants ?? []) as any[]) {
+        const p = v.product
+        if (!p) continue
+        productByVariant.set(v.id, {
+          hs_code: p.hs_code ?? null,
+          metadata: p.metadata ?? null,
+          type_value: p.type?.value ?? null,
+          category_names: (p.categories ?? []).map((c: any) => c?.name).filter(Boolean),
+        })
+      }
+    }
+    for (const id of itemIds) {
+      const products = (variantLinks ?? [])
+        .filter((l: any) => l.inventory_item_id === id)
+        .map((l: any) => productByVariant.get(l.variant_id))
+        .filter(Boolean) as ProductFacts[]
+      kinds.set(id, classifyInventoryItem({ has_raw_material: withRaw.has(id), products }))
+    }
+  } catch {
+    for (const id of itemIds) kinds.set(id, "material")
+  }
+  return kinds
 }
 
 /**
@@ -56,6 +119,8 @@ export const resolvePartnerInventoryItemsStep = createStep(
       { take: itemIds.length, relations: ["location_levels"] }
     )
 
+    const kinds = await loadItemKinds(container, itemIds)
+
     const scoped = (items || []).map((item: any) => {
       const itemLevels = (item.location_levels || []).filter(
         (ll: any) => ll.location_id === input.locationId
@@ -70,6 +135,7 @@ export const resolvePartnerInventoryItemsStep = createStep(
 
       return {
         ...item,
+        kind: kinds.get(item.id) ?? "material",
         location_levels: itemLevels,
         stocked_quantity: sum("stocked_quantity"),
         reserved_quantity: sum("reserved_quantity"),
@@ -94,13 +160,17 @@ export const listPartnerInventoryItemsWorkflow = createWorkflow(
       // raw-materials route). Without it the partner UI search box silently
       // returns the full list (#484).
       const needle = input.q?.trim().toLowerCase()
+      const shown = input.include_products
+        ? (items as any[])
+        : (items as any[]).filter((item: any) => item?.kind !== "product")
+      const hidden_products = (items as any[]).length - shown.length
       const matched = needle
-        ? (items as any[]).filter((item: any) =>
+        ? shown.filter((item: any) =>
             [item?.sku, item?.title].some(
               (c) => typeof c === "string" && c.toLowerCase().includes(needle)
             )
           )
-        : (items as any[])
+        : shown
 
       // Paginate AFTER filtering, so `count` is the total matched and the UI
       // pager is correct (#484).
@@ -112,6 +182,8 @@ export const listPartnerInventoryItemsWorkflow = createWorkflow(
         count: matched.length,
         offset: safeOffset,
         limit: safeLimit,
+        /** #2935 — finished products left out (ask with include_products=true). */
+        hidden_products,
       }
     })
 

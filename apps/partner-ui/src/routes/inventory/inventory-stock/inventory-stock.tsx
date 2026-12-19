@@ -11,9 +11,11 @@ export const InventoryStock = () => {
   const inventoryItemIds =
     searchParams.get(INVENTORY_ITEM_IDS_KEY)?.split(",") || undefined
 
+  // #2935 — the stock editor works on whatever was selected, products included.
   const { inventory_items, isPending, isError, error } = useInventoryItems({
     id: inventoryItemIds,
-  })
+    include_products: true,
+  } as any)
 
   const {
     stock_locations,

@@ -43,6 +43,57 @@ export const orderStages = (requests: EstimateRequest[]) => {
 }
 
 /**
+ * #2935 — the producer's whole path on one line, so the journey reads flat:
+ * what is done, and the one next step. Each step links to where it happens.
+ */
+const ProducerPath = ({
+  designId,
+  materials,
+  requests,
+}: {
+  designId: string
+  materials: number
+  requests: EstimateRequest[]
+}) => {
+  const estimates = requests.flatMap((r) => r.estimates)
+  const jobs = estimates.filter((e) => e.job)
+  const steps = [
+    { label: "Add materials", done: materials > 0, to: `/designs/${designId}/add-inventory` },
+    { label: "Ask makers", done: requests.length > 0, to: `/designs/${designId}/estimate-request` },
+    { label: "Accept & pay", done: jobs.length > 0, to: null },
+    {
+      label: "Make & hand over",
+      done: jobs.length > 0 && jobs.every((e) => e.job!.maker_run_status === "completed"),
+      to: null,
+    },
+    {
+      label: "Check the work",
+      done: jobs.length > 0 && jobs.every((e) => !!e.bill?.quality_checked_at),
+      to: null,
+    },
+  ]
+  const next = steps.findIndex((s) => !s.done)
+  return (
+    <ol className="flex flex-wrap items-center gap-2 px-6 py-3">
+      {steps.map((s, i) => {
+        const color = s.done ? "green" : i === next ? "blue" : "grey"
+        const badge = (
+          <Badge size="2xsmall" color={color}>
+            {s.done ? "✓" : i + 1} {s.label}
+          </Badge>
+        )
+        return (
+          <li key={s.label} className="flex items-center gap-x-2">
+            {i === next && s.to ? <Link to={s.to}>{badge}</Link> : badge}
+            {i < steps.length - 1 && <span className="text-ui-fg-muted">→</span>}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/**
  * #2753 S2c — the producer's estimate requests for this design, each maker's
  * answer side by side. Owner only. S2d/S2e: accepting a firm estimate bills
  * it (50% deposit now, balance later); once the deposit is confirmed the maker
@@ -251,6 +302,8 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
           <Link to="estimate-request">{estimate_requests.length ? "Add a stage" : "Ask makers"}</Link>
         </Button>
       </div>
+
+      <ProducerPath designId={design.id} materials={materials.length} requests={estimate_requests} />
 
       {isPending && <Text size="small" className="text-ui-fg-subtle px-6 py-4">Loading…</Text>}
       {!isPending && estimate_requests.length === 0 && (

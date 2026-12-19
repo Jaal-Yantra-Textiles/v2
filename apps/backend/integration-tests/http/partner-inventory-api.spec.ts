@@ -80,6 +80,65 @@ setupSharedTestSuite(() => {
       })
     })
 
+    // #2935 — Inventory shows what a partner makes things FROM. A finished
+    // product's stock row (a bed sheet) is hidden unless asked for; fabric sold
+    // by the metre and the partner's own stock rows always show.
+    describe("GET /partners/inventory-items — materials by default", () => {
+      it("hides finished products, keeps fabric and own stock, shows all with include_products", async () => {
+        const unique = Date.now().toString(36)
+        const own = await api.post(
+          "/partners/inventory-items",
+          { title: `Own yarn ${unique}`, sku: `OWN-${unique}` },
+          { headers: partner.headers }
+        )
+        const ownId = own.data.inventory_item.id
+
+        const productWithStock = async (title: string, hs_code: string) => {
+          const created = await api.post(
+            "/admin/products",
+            {
+              title,
+              hs_code,
+              options: [{ title: "Size", values: ["One"] }],
+              variants: [
+                { title: "One", sku: `${title}-${unique}`.replace(/\s+/g, "-"), manage_inventory: true, options: { Size: "One" }, prices: [] },
+              ],
+            },
+            adminHeaders
+          )
+          const variantId = created.data.product.variants[0].id
+          const { data: links } = await (getContainer().resolve("query") as any).graph({
+            entity: "product_variant_inventory_item",
+            fields: ["inventory_item_id"],
+            filters: { variant_id: variantId },
+          })
+          const itemId = links[0].inventory_item_id as string
+          await api.post(
+            `/admin/inventory-items/${itemId}/location-levels`,
+            { location_id: partner.locationId, stocked_quantity: 5 },
+            adminHeaders
+          )
+          return itemId
+        }
+        const sheet = await productWithStock(`Bed sheet ${unique}`, "630231")
+        const fabric = await productWithStock(`Cotton yardage ${unique}`, "5208")
+
+        const ids = (res: any) => res.data.inventory_items.map((i: any) => i.id)
+
+        const byDefault = await api.get("/partners/inventory-items?limit=100", { headers: partner.headers })
+        expect(ids(byDefault)).toEqual(expect.arrayContaining([ownId, fabric]))
+        expect(ids(byDefault)).not.toContain(sheet)
+        expect(byDefault.data.hidden_products).toBe(1)
+        const kinds = Object.fromEntries(byDefault.data.inventory_items.map((i: any) => [i.id, i.kind]))
+        expect(kinds[ownId]).toBe("material")
+        expect(kinds[fabric]).toBe("fabric_product")
+
+        const all = await api.get("/partners/inventory-items?limit=100&include_products=true", { headers: partner.headers })
+        expect(ids(all)).toEqual(expect.arrayContaining([ownId, fabric, sheet]))
+        expect(all.data.hidden_products).toBe(0)
+      })
+    })
+
     describe("POST /partners/inventory-items", () => {
       it("should create an inventory item", async () => {
         const unique = Date.now()
