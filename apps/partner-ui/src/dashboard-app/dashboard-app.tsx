@@ -16,6 +16,7 @@ import {
   createBrowserRouter,
   RouterProvider,
 } from "react-router-dom"
+import { BootScreen } from "../components/common/boot-screen"
 import * as Sentry from "@sentry/react"
 import { INavItem } from "../components/layout/nav-item"
 import { Providers } from "../providers"
@@ -556,7 +557,10 @@ export class DashboardApp {
 
     return (
       <Providers api={this.api}>
-        <RouterProvider router={router} />
+        {/* Until the first page's code arrives, keep the boot screen up:
+            without it the screen goes blank white between index.html's
+            boot screen and the page (#2922). */}
+        <RouterProvider router={router} fallbackElement={<BootScreen />} />
       </Providers>
     )
   }
