@@ -1,4 +1,4 @@
-import { OrderCreditLineDTO } from "@medusajs/types"
+import { OrderCreditLineDTO } from "@medusajs/framework/types"
 import { ArrowDownRightMini, DocumentText, XCircle } from "@medusajs/icons"
 import { AdminOrder, AdminPayment, HttpTypes } from "@medusajs/types"
 import {
@@ -16,10 +16,7 @@ import { format } from "date-fns"
 import { Trans, useTranslation } from "react-i18next"
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import DisplayId from "../../../../../components/common/display-id/display-id"
-import {
-  useCapturePayment,
-  useAuthorizePaymentSession,
-} from "../../../../../hooks/api"
+import { useCapturePayment } from "../../../../../hooks/api"
 import { formatCurrency } from "../../../../../lib/format-currency"
 import {
   getLocaleAmount,
@@ -29,10 +26,9 @@ import { getOrderPaymentStatus } from "../../../../../lib/order-helpers"
 import { getPaymentsFromOrder } from "../../../../../lib/orders"
 import { getTotalCaptured, getTotalPending } from "../../../../../lib/payment"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
-import { ExtendedOrder, ExtendedRefund } from "../../constants"
 
 type OrderPaymentSectionProps = {
-  order: ExtendedOrder
+  order: HttpTypes.AdminOrder
   plugins: HttpTypes.AdminPlugin[]
 }
 
@@ -45,7 +41,7 @@ export const OrderPaymentSection = ({
   const refunds = payments
     .map((payment) => payment?.refunds)
     .flat(1)
-    .filter(Boolean) as ExtendedRefund[]
+    .filter(Boolean) as HttpTypes.AdminRefund[]
 
   return (
     <Container className="divide-y divide-dashed p-0">
@@ -64,7 +60,7 @@ export const OrderPaymentSection = ({
   )
 }
 
-const Header = ({ order }: { order: ExtendedOrder }) => {
+const Header = ({ order }: { order: HttpTypes.AdminOrder }) => {
   const { t } = useTranslation()
   const { label, color } = getOrderPaymentStatus(t, order.payment_status)
 
@@ -134,7 +130,7 @@ const Payment = ({
   refunds,
   currencyCode,
 }: {
-  order: ExtendedOrder
+  order: HttpTypes.AdminOrder
   payment: HttpTypes.AdminPayment
   refunds: HttpTypes.AdminRefund[]
   currencyCode: string
@@ -187,13 +183,13 @@ const Payment = ({
 
   const [status, color] = getPaymentStatusAttributes(payment) as [
     string,
-    "green" | "orange" | "red"
+    "green" | "orange" | "red",
   ]
 
   const showCapture =
     payment.captured_at === null && payment.canceled_at === null
 
-  const totalRefunded = (payment.refunds ?? []).reduce(
+  const totalRefunded = payment.refunds.reduce(
     (acc, next) => next.amount + acc,
     0
   )
@@ -257,7 +253,7 @@ const Payment = ({
             <Text size="small" leading="compact">
               <Trans
                 i18nKey="orders.payment.isReadyToBeCaptured"
-                components={[<DisplayId key={payment.id} id={payment.id} />]}
+                components={[<DisplayId id={payment.id} />]}
               />
             </Text>
           </div>
@@ -329,7 +325,7 @@ const CreditLine = ({
           </Text>
           <Text size="small" leading="compact">
             {format(
-              new Date(creditLine.created_at as unknown as string),
+              new Date(creditLine.created_at as string),
               "dd MMM, yyyy, HH:mm:ss"
             )}
           </Text>
@@ -349,56 +345,6 @@ const CreditLine = ({
   )
 }
 
-const PendingAuthorizationBanner = ({
-  order,
-  sessionId,
-}: {
-  order: HttpTypes.AdminOrder
-  sessionId: string
-}) => {
-  const { t } = useTranslation()
-  const { mutateAsync, isPending } = useAuthorizePaymentSession(
-    order.id,
-    sessionId
-  )
-
-  const handleCheckStatus = async () => {
-    await mutateAsync(undefined, {
-      onSuccess: ({ is_authorized }) => {
-        if (is_authorized) {
-          toast.success(t("orders.payment.checkStatusSuccess"))
-        } else {
-          toast.info(t("orders.payment.stillPending"))
-        }
-      },
-      onError: (error) => {
-        toast.error(error.message)
-      },
-    })
-  }
-
-  return (
-    <div className="bg-ui-bg-subtle flex items-center justify-between px-6 py-4">
-      <div className="flex items-center gap-x-2">
-        <ArrowDownRightMini className="text-ui-fg-muted shrink-0" />
-        <Text size="small" leading="compact">
-          {t("orders.payment.pendingAuthorization")}
-        </Text>
-      </div>
-
-      <Button
-        className="shrink-0"
-        size="small"
-        variant="secondary"
-        onClick={handleCheckStatus}
-        disabled={isPending}
-      >
-        {t("orders.payment.checkStatus")}
-      </Button>
-    </div>
-  )
-}
-
 const PaymentBreakdown = ({
   order,
   payments,
@@ -406,18 +352,12 @@ const PaymentBreakdown = ({
   currencyCode,
   plugins,
 }: {
-  order: ExtendedOrder
+  order: HttpTypes.AdminOrder
   payments: HttpTypes.AdminPayment[]
-  refunds: ExtendedRefund[]
+  refunds: HttpTypes.AdminRefund[]
   currencyCode: string
   plugins: HttpTypes.AdminPlugin[]
 }) => {
-  const pendingAuthSessions = (order.payment_collections ?? []).flatMap((pc) =>
-    ((pc as any).payment_sessions ?? [])
-      .filter((s: any) => s.status === "pending_authorization")
-      .map((s: any) => ({ session_id: s.id }))
-  )
-
   /**
    * Refunds that are not associated with a payment.
    */
@@ -453,13 +393,6 @@ const PaymentBreakdown = ({
 
   return (
     <div className="flex flex-col divide-y divide-dashed">
-      {pendingAuthSessions.map(({ session_id }) => (
-        <PendingAuthorizationBanner
-          key={session_id}
-          order={order}
-          sessionId={session_id}
-        />
-      ))}
       {entries.map(({ type, event }) => {
         switch (type) {
           case "payment":
