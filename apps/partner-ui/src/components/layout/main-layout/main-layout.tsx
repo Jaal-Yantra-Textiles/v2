@@ -546,8 +546,13 @@ const CoreRouteSection = () => {
   return (
     <nav className="flex flex-col gap-y-1 py-3">
       <Searchbar />
+      {/* 2.18 moved the side padding off NavItem onto its container. */}
       {visibleRoutes.map((route) => {
-        return <NavItem key={route.to} {...route} />
+        return (
+          <div key={route.to} className="px-3">
+            <NavItem {...route} />
+          </div>
+        )
       })}
       {workspaceType === "designer" && (
         <button
@@ -588,7 +593,7 @@ const UtilitySection = () => {
   const { t } = useTranslation()
   return (
     <div className="pb-3">
-      <nav className="flex flex-col gap-y-1 py-3">
+      <nav className="flex flex-col gap-y-1 px-3 py-3">
         <NavItem
           icon={<CogSixTooth />}
           label={t("app.nav.settings.header")}

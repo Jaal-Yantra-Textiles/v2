@@ -31,7 +31,7 @@ export const TermsGateShell = ({
   onButton: () => void
 }) => (
   <div
-    className="bg-ui-bg-overlay fixed inset-0 z-[100] flex items-end justify-center sm:items-center sm:p-4"
+    className="bg-ui-bg-overlay fixed inset-0 z-[100] backdrop-blur-sm flex items-end justify-center sm:items-center sm:p-4"
     role="dialog"
     aria-modal="true"
     aria-labelledby={`${testId}-title`}

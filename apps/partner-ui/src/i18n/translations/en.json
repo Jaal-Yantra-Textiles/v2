@@ -3605,7 +3605,10 @@
         "create": "Create",
         "taskSummary_one": "{{total}} task · {{pending}} pending",
         "taskSummary_other": "{{total}} tasks · {{pending}} pending",
-        "viewTasks": "View tasks"
+        "viewTasks": "View tasks",
+        "done": "Done",
+        "stepN": "Step {{n}}",
+        "workspacePick": "Pick what best describes you."
       },
       "quickSettings": {
         "heading": "Quick Settings",
@@ -3617,7 +3620,10 @@
         "taxRegions": "Tax Regions",
         "taxRegionsDescription": "Configure tax rates by region.",
         "storeSettings": "Store Settings",
-        "storeSettingsDescription": "Store details and storefront."
+        "storeSettingsDescription": "Store details and storefront.",
+        "open": "Open",
+        "needsStore": "Needs a store",
+        "eyebrow": "Settings"
       },
       "discover": {
         "title": "Discover Products",
