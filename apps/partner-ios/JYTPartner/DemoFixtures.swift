@@ -63,6 +63,11 @@ enum DemoBackend {
   static func data(for request: URLRequest) -> Data? {
     guard let url = request.url else { return nil }
     let method = (request.httpMethod ?? "GET").uppercased()
+    // The assistant saves its thread after each turn; hand back an id so
+    // the next save is the PATCH, as against the real server.
+    if normalized(url.path).hasPrefix("/partners/assistant/conversations"), method != "GET" {
+      return encode(["conversation": ["id": "conv_demo_01"]])
+    }
     // Mutations are never part of a capture; answer them so a stray tap
     // cannot reach the network and stall the run.
     guard method == "GET" else { return Data(#"{"ok":true}"#.utf8) }
@@ -139,6 +144,63 @@ enum DemoBackend {
       return encode(F.payments)
     }
     return nil
+  }
+
+  /// POST /partners/assistant/chat, answered offline: a canned turn in the
+  /// real wire format (SSE `data:` lines of AI SDK UI-message chunks) —
+  /// reasoning, one tool call, then a markdown reply streamed in pieces —
+  /// so the chat screen can be captured with its streaming states.
+  static func assistantStream(body: Data) -> AsyncThrowingStream<String, Error> {
+    let chunks: [[String: Any]] = [
+      ["type": "start", "messageId": "msg_demo_\(Int(Date().timeIntervalSince1970))"],
+      ["type": "start-step"],
+      ["type": "reasoning-start", "id": "r1"],
+      ["type": "reasoning-delta", "id": "r1", "delta": "The partner wants this week's orders. I'll list them and check which still need shipping."],
+      ["type": "reasoning-end", "id": "r1"],
+      ["type": "tool-input-start", "toolCallId": "call_demo_1", "toolName": "list_orders"],
+      ["type": "tool-input-available", "toolCallId": "call_demo_1", "toolName": "list_orders",
+       "input": ["created_after": "this_week"]],
+      ["type": "tool-output-available", "toolCallId": "call_demo_1",
+       "output": ["ok": true, "tool": "list_orders", "data": ["count": 4]]],
+      ["type": "finish-step"],
+      ["type": "start-step"],
+      ["type": "text-start", "id": "t1"],
+    ]
+    let reply = [
+      "You have **4 orders** this week. ",
+      "Two still need to be shipped:\n\n",
+      "- **#1042** Hand-block Printed Kurta × 2, paid, ship by *Monday*\n",
+      "- **#1045** Indigo Mulmul Dupatta × 1, paid, ship by *Tuesday*\n\n",
+      "The other two are already with the courier. ",
+      "Want me to book a pickup for `#1042`? ",
+      "You can also see them at https://partner.jaalyantra.com/orders.",
+    ]
+    var lines: [String] = []
+    func event(_ obj: [String: Any]) {
+      let data = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data()
+      lines.append("data: " + String(decoding: data, as: UTF8.self))
+      lines.append("")
+    }
+    chunks.forEach(event)
+    for piece in reply { event(["type": "text-delta", "id": "t1", "delta": piece]) }
+    event(["type": "text-end", "id": "t1"])
+    event(["type": "finish-step"])
+    event(["type": "finish", "finishReason": "stop"])
+    lines.append(": keep-alive")
+    lines.append("data: [DONE]")
+    lines.append("")
+
+    return AsyncThrowingStream { continuation in
+      let task = Task {
+        for line in lines {
+          try? await Task.sleep(nanoseconds: line.contains("text-delta") ? 180_000_000 : 60_000_000)
+          if Task.isCancelled { break }
+          continuation.yield(line)
+        }
+        continuation.finish()
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
   }
 
   private static func normalized(_ path: String) -> String {
