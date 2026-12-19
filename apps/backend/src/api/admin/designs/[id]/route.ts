@@ -119,6 +119,7 @@ import { UpdateDesign } from "../validators";
 import updateDesignWorkflow from "../../../../workflows/designs/update-design";
 import deleteDesignWorkflow from "../../../../workflows/designs/delete-design";
 import { DesignAllowedFields, refetchDesign } from "../helpers";
+import { assertPartnerExists, linkOwnerPartner } from "../owner-partner"
 
 
 export const GET = async (
@@ -162,6 +163,10 @@ export const PUT = async (
   const logger: any = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
   // Scoped run — an unscoped workflow.run() uses a bare container that
   // can't resolve request-scoped registrations like "query".
+  // #2932 — hand the design to a partner (or back to us with null).
+  const ownerPartnerId = req.validatedBody?.owner_partner_id
+  if (ownerPartnerId) await assertPartnerExists(req.scope, ownerPartnerId)
+
   const { result, errors } = await updateDesignWorkflow(req.scope).run({
     input: {
       id: req.params.id,
@@ -173,6 +178,8 @@ export const PUT = async (
     logger.warn(`Error reported at ${JSON.stringify(errors)}`);
     throw errors;
   }
+
+  if (ownerPartnerId) await linkOwnerPartner(req.scope, req.params.id, ownerPartnerId)
 
   const design = await refetchDesign(
     req.params.id,

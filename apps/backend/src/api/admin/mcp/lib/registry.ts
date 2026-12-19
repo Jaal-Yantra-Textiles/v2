@@ -8063,9 +8063,13 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "inspiration_sources",
       "thumbnail_url",
       "metadata",
+      "owner_partner_id",
     ],
     inputSchema: obj(
       {
+        owner_partner_id: STR(
+          "Make this a PARTNER-OWNED design (as if the partner created it in their app): the partner owns it and is linked to it, so it shows as theirs. Partner id. Omit for one of ours."
+        ),
         name: STR("Design name (required)."),
         // Was required here as a workaround: omitting it used to 500 on the
         // model's NOT NULL column. #1172 defaults it at the route, so a
@@ -8154,9 +8158,15 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "inspiration_sources",
       "thumbnail_url",
       "metadata",
+      "owner_partner_id",
     ],
     inputSchema: obj(
       {
+        owner_partner_id: {
+          type: ["string", "null"],
+          description:
+            "Hand the design to a partner as THEIR own design (sets the owner and links them), or null to hand it back to us (the partner stays linked as a maker).",
+        },
         id: STR("Design id, e.g. 'design_...'."),
         name: STR("New name."),
         description: STR("New description."),

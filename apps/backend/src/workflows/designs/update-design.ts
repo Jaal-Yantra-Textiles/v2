@@ -54,6 +54,8 @@ type UpdateDesignStepInput = {
    * to clear the type and hand it back to inference.
    */
   product_type?: string | null;
+  /** #2932 — the partner who owns this design; null hands it back to us. */
+  owner_partner_id?: string | null;
 };
 
 export const updateDesignStep = createStep(
