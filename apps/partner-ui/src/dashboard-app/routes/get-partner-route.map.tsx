@@ -1209,6 +1209,25 @@ export function getPartnerRouteMap(): RouteObject[] {
                   path: "capabilities",
                   lazy: () => import("../../routes/settings/capabilities"),
                   handle: { breadcrumb: () => "Capabilities & Rates" },
+                  // Add / edit a rate or sample: right drawers (#2925).
+                  children: [
+                    {
+                      path: "rates/create",
+                      lazy: () => import("../../routes/settings/capabilities/rate-drawer"),
+                    },
+                    {
+                      path: "rates/:rate_id/edit",
+                      lazy: () => import("../../routes/settings/capabilities/rate-drawer"),
+                    },
+                    {
+                      path: "samples/create",
+                      lazy: () => import("../../routes/settings/capabilities/sample-drawer"),
+                    },
+                    {
+                      path: "samples/:sample_id/edit",
+                      lazy: () => import("../../routes/settings/capabilities/sample-drawer"),
+                    },
+                  ],
                 },
                 {
                   path: "onboarding",
