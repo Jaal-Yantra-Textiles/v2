@@ -1,6 +1,9 @@
 import { decideApproval } from "../lib/decide"
+import { approvalUnusableReason } from "../lib/decide"
 import {
   linesApprovedByFulfilment,
+  linesNeedingApproval,
+  unfinishedLines,
   photosFromDesign,
   pieceTitle,
   piecesApproval,
@@ -155,5 +158,94 @@ describe("linesApprovedByFulfilment — shipping a piece closes its approval", (
 
   it("nothing when the whole order is already approved", () => {
     expect(linesApprovedByFulfilment(lines, [{ status: "approved", order_line_item_id: null }])).toEqual([])
+  })
+})
+
+describe("linesApprovedByFulfilment — only a line shipped in full", () => {
+  it("1 of 3 shirts shipped does not approve the line", () => {
+    expect(
+      linesApprovedByFulfilment(
+        [{ id: "ordli_shirts", design_linked: true, quantity: 3, shipped_quantity: 1 }],
+        []
+      )
+    ).toEqual([])
+  })
+  it("the last parcel of a split shipment approves it", () => {
+    expect(
+      linesApprovedByFulfilment(
+        [{ id: "ordli_shirts", design_linked: true, quantity: 3, shipped_quantity: 3 }],
+        []
+      )
+    ).toEqual(["ordli_shirts"])
+  })
+  it("a removed line (quantity 0) is never approved by shipping", () => {
+    expect(
+      linesApprovedByFulfilment(
+        [{ id: "ordli_gone", design_linked: true, quantity: 0, shipped_quantity: 0 }],
+        []
+      )
+    ).toEqual([])
+  })
+})
+
+describe("linesNeedingApproval — only made-to-order lines still on the order", () => {
+  const lines = [
+    { id: "ordli_trouser", quantity: 1, metadata: { design_id: "d1" } },
+    { id: "ordli_scarf", quantity: 1, metadata: null },
+    { id: "ordli_removed", quantity: 0, metadata: { design_id: "d2" } },
+    { id: "ordli_run_only", quantity: 1, metadata: null },
+    { id: "ordli_asked", quantity: 2, metadata: null },
+  ]
+  it("keeps design, run and asked lines; drops ready-made and removed", () => {
+    expect(
+      linesNeedingApproval(
+        lines,
+        [{ order_line_item_id: "ordli_run_only", status: "completed" }],
+        [{ order_line_item_id: "ordli_asked" }]
+      ).sort()
+    ).toEqual(["ordli_asked", "ordli_run_only", "ordli_trouser"])
+  })
+})
+
+describe("unfinishedLines — a line is finished when a run completed and none is open", () => {
+  it("1 of 3 shirt runs done: unfinished", () => {
+    expect(
+      unfinishedLines(
+        ["ordli_shirts"],
+        [
+          { order_line_item_id: "ordli_shirts", status: "completed" },
+          { order_line_item_id: "ordli_shirts", status: "in_progress" },
+          { order_line_item_id: "ordli_shirts", status: "sent_to_partner" },
+        ]
+      )
+    ).toEqual([{ id: "ordli_shirts", open: 2, completed: 1 }])
+  })
+  it("no run at all: unfinished", () => {
+    expect(unfinishedLines(["ordli_blazer"], [])).toEqual([{ id: "ordli_blazer", open: 0, completed: 0 }])
+  })
+  it("cancelled runs are ignored", () => {
+    expect(
+      unfinishedLines(
+        ["ordli_trouser"],
+        [
+          { order_line_item_id: "ordli_trouser", status: "completed" },
+          { order_line_item_id: "ordli_trouser", status: "cancelled" },
+        ]
+      )
+    ).toEqual([])
+  })
+})
+
+describe("a link closed by a shipment says so", () => {
+  it("superseded by fulfilment: 'already been sent'", () => {
+    const r = approvalUnusableReason(
+      { status: "superseded", metadata: { superseded_by: "fulfillment" } },
+      new Date()
+    )
+    expect(r?.message).toContain("already been sent")
+  })
+  it("superseded by a newer request: the old wording", () => {
+    const r = approvalUnusableReason({ status: "superseded", metadata: null }, new Date())
+    expect(r?.message).toContain("newer approval request")
   })
 })

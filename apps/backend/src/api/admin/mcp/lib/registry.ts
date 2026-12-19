@@ -10624,6 +10624,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "",
       "🔑 ONE PIECE vs WHOLE ORDER: pass `production_run_id` (or `order_line_item_id`) to ask about ONE piece — its photos, its line only. Prefer this when other pieces of the order are not finished. Without either, the request is for the whole order.",
       "",
+      "🛑 Refused (409) when what you ask about is not finished: a piece whose line has a run still open (e.g. 1 of 3 shirts done) or no finished run; a whole order with any made-to-order line unfinished. `allow_unfinished: true` overrides — only on the admin's word.",
+      "",
       "Photos default to the image media attached to the runs (the piece's runs, or all the order's runs); for a piece with none, the design's photos. Pass `photo_urls` to choose others. Refused when there are no photos at all.",
       "",
       "A new request SUPERSEDES any still-open one for the same piece (a whole-order request: every open one) — its link stops working. On the customer's answer we get an admin feed alert (and an email to b2borders@jaalyantra.com). A rejection sends nothing to the partner. 💰 An approval on an order with a PAID deposit raises the balance and emails the customer the pay link — for a piece, only once EVERY line of the order is approved.",
@@ -10635,7 +10637,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    bodyParams: ["production_run_id", "order_line_item_id", "photo_urls", "note"],
+    bodyParams: ["production_run_id", "order_line_item_id", "allow_unfinished", "photo_urls", "note"],
     inputSchema: obj(
       {
         id: STR("Order id, e.g. 'order_...'."),
@@ -10645,6 +10647,11 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         order_line_item_id: STR(
           "Ask about ONE piece: this order line ('ordli_...'). Ignored when production_run_id is given."
         ),
+        allow_unfinished: {
+          type: "boolean",
+          description:
+            "Send although work is not finished. REFUSED by default (409) when the piece's line has a run still open or none finished, or — for a whole-order request — when any made-to-order line is unfinished. Only set it when the admin says so: an approval of unfinished work can raise the balance for pieces nobody has seen.",
+        },
         photo_urls: {
           type: "array",
           items: { type: "string" },

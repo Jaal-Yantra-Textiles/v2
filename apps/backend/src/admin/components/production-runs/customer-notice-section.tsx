@@ -98,6 +98,8 @@ export const CustomerNoticeSection = ({
 const APPROVAL_BADGE: Record<string, { label: string; color: "grey" | "orange" | "green" | "blue" | "red" }> = {
   pending: { label: "Waiting for them", color: "blue" },
   approved: { label: "Approved", color: "green" },
+  // Not a stored status: approved by a shipment after they asked for changes.
+  shipped_after_changes: { label: "Shipped after changes", color: "orange" },
   rejected: { label: "Asked for changes", color: "red" },
   cancel_requested: { label: "Asked to cancel the rest", color: "orange" },
   // Not a stored status: a pending request past its expiry date.
@@ -141,7 +143,11 @@ const ApprovalRequestBlock = ({
   const expired =
     newest?.status === "pending" && !!newest.expires_at && new Date(newest.expires_at).getTime() < Date.now()
   const latest = newest && expired ? { ...newest, status: "expired" } : newest
-  const badge = latest ? APPROVAL_BADGE[latest.status] : { label: "Not sent", color: "orange" as const }
+  const badge = latest
+    ? APPROVAL_BADGE[
+        latest.status === "approved" && latest.metadata?.after_rejection ? "shipped_after_changes" : latest.status
+      ]
+    : { label: "Not sent", color: "orange" as const }
   const decided = !!latest && ["approved", "rejected", "cancel_requested"].includes(latest.status)
 
   const send = async () => {
@@ -154,14 +160,31 @@ const ApprovalRequestBlock = ({
       cancelText: "Cancel",
     })
     if (!ok) return
-    request
-      .mutateAsync({ production_run_id: runId })
-      .then((r) =>
-        r.order_approval.emailed
-          ? toast.success(`Sent to ${r.order_approval.sent_to} with ${r.order_approval.photos.length} photo(s).`)
-          : toast.warning("The approval link was made, but the email did not go. Check the email log.")
-      )
-      .catch((e) => toast.error((e as any)?.message ?? "Could not send the approval request"))
+    const done = (r: any) =>
+      r.order_approval.emailed
+        ? toast.success(`Sent to ${r.order_approval.sent_to} with ${r.order_approval.photos.length} photo(s).`)
+        : toast.warning("The approval link was made, but the email did not go. Check the email log.")
+    try {
+      done(await request.mutateAsync({ production_run_id: runId }))
+    } catch (e: any) {
+      // 409 = the piece is not finished (another run on its line is open).
+      // Say why and let the admin send anyway on purpose.
+      if (e?.status !== 409) {
+        toast.error(e?.message ?? "Could not send the approval request")
+        return
+      }
+      const anyway = await prompt({
+        title: "This piece is not finished",
+        description: `${e.message}`,
+        confirmText: "Send anyway",
+        cancelText: "Don't send",
+      })
+      if (!anyway) return
+      request
+        .mutateAsync({ production_run_id: runId, allow_unfinished: true })
+        .then(done)
+        .catch((err: any) => toast.error(err?.message ?? "Could not send the approval request"))
+    }
   }
 
   return (
@@ -177,7 +200,9 @@ const ApprovalRequestBlock = ({
             ? `Sent to ${latest.sent_to ?? who}${latest.expires_at ? `, link open until ${new Date(latest.expires_at).toLocaleDateString("en-GB")}` : ""}.`
             : latest.status === "approved"
               ? latest.metadata?.decided_via === "fulfillment"
-                ? "Marked approved when it was shipped (they were not asked)."
+                ? latest.metadata?.after_rejection
+                  ? "Shipped after they asked for changes. Their note is on the order; check it was fixed."
+                  : "Marked approved when it was shipped (they were not asked)."
                 : "They approved the piece."
               : latest.status === "rejected"
                 ? "They asked for changes. See the order for their note."

@@ -170,13 +170,16 @@ setupSharedTestSuite(() => {
 
       expect((await view("not-a-real-token")).status).toBe(404)
 
-      // ── An order with no photos anywhere is refused, not sent empty ───────
+      // ── A whole order with nothing finished is refused (409) ─────────────
       const one = await placeOrder()
-      const empty = await request(one.orderId, {})
+      expect((await request(one.orderId, {})).status).toBe(409)
+      // ── Forced through, but no photos anywhere: refused, not sent empty ───
+      const empty = await request(one.orderId, { allow_unfinished: true })
       expect(empty.status).toBe(400)
 
       // ── Send, then the customer page ──────────────────────────────────────
       const first = await request(one.orderId, {
+        allow_unfinished: true,
         photo_urls: ["https://cdn.test/a.jpg", "https://cdn.test/b.jpg"],
         note: "Your 10 aprons are done.",
       })
@@ -196,7 +199,10 @@ setupSharedTestSuite(() => {
       expect(page).not.toHaveProperty("token_hash")
 
       // ── A newer request supersedes the old link ───────────────────────────
-      const second = await request(one.orderId, { photo_urls: ["https://cdn.test/c.jpg"] })
+      const second = await request(one.orderId, {
+        allow_unfinished: true,
+        photo_urls: ["https://cdn.test/c.jpg"],
+      })
       expect(second.data.order_approval.superseded).toEqual([first.data.order_approval.id])
       const token = tokenOf(second.data.order_approval.approval_url)
       const stale = (await view(oldToken)).data.order_approval
@@ -260,7 +266,10 @@ setupSharedTestSuite(() => {
       await schedules.attachOrder(schedule.id, two.orderId)
       await schedules.markDepositPaid(schedule.id, "test")
 
-      const req2 = await request(two.orderId, { photo_urls: ["https://cdn.test/d.jpg"] })
+      const req2 = await request(two.orderId, {
+        allow_unfinished: true,
+        photo_urls: ["https://cdn.test/d.jpg"],
+      })
       const approved = await decide(tokenOf(req2.data.order_approval.approval_url), {
         decision: "approved",
       })
@@ -287,6 +296,9 @@ setupSharedTestSuite(() => {
         items: [
           { title: "Test Buyer – Trouser, beige twill", quantity: 1, unit_price: 3000 },
           { title: "Test Buyer – Cream blazer", quantity: 1, unit_price: 6000 },
+          // Ready-made, no design, no run: never asked about, must not hold
+          // the balance back.
+          { title: "Stock scarf", quantity: 1, unit_price: 1500 },
         ],
       } as any)
       const three = await orderModule.retrieveOrder(created.id, { relations: ["items"] })
@@ -347,6 +359,25 @@ setupSharedTestSuite(() => {
         (await request(one.orderId, { production_run_id: trouserRun.id })).status
       ).toBe(400)
 
+      // A stage of the trouser still open (e.g. embroidery after stitching):
+      // the piece is not finished → 409.
+      const extraRun = await runs.createProductionRuns({
+        parent_run_id: trouserRun.id,
+        role: "embroidery",
+        design_id: trouserDesign.id,
+        order_id: three.id,
+        order_line_item_id: trouserLine,
+        status: "in_progress",
+        run_type: "production",
+        quantity: 1,
+        snapshot: {},
+        captured_at: new Date(),
+      })
+      const notDone = await request(three.id, { production_run_id: trouserRun.id })
+      expect(notDone.status).toBe(409)
+      expect(notDone.data.message).toContain("1 of 2 runs not finished")
+      await runs.updateProductionRuns({ id: extraRun.id, status: "cancelled" })
+
       // The trouser: photos fall back to the design's; the page shows one piece.
       const trouserReq = await request(three.id, { production_run_id: trouserRun.id })
       expect(trouserReq.status).toBe(200)
@@ -402,7 +433,7 @@ setupSharedTestSuite(() => {
         email: getTestCustomerCredentials().email,
         items: [
           { title: "Test Buyer – Shirt", quantity: 1, unit_price: 4000, metadata: { design_id: designId } },
-          { title: "Test Buyer – Rajai", quantity: 1, unit_price: 4480, metadata: { design_id: designId } },
+          { title: "Test Buyer – Rajai", quantity: 2, unit_price: 4480, metadata: { design_id: designId } },
         ],
       } as any)
       const fourItems = (await orderModule.retrieveOrder(four.id, { relations: ["items"] })).items
@@ -411,6 +442,7 @@ setupSharedTestSuite(() => {
       // The shirt's photos went out; the customer has not answered.
       const shirtReq = await request(four.id, {
         order_line_item_id: shirtLine,
+        allow_unfinished: true, // no run in this fixture
         photo_urls: ["https://cdn.test/shirt.jpg"],
       })
       expect(shirtReq.status).toBe(200)
@@ -439,14 +471,19 @@ setupSharedTestSuite(() => {
         order_id: four.id,
         fulfillment_id: shipment.id,
       })
-      expect(recorded.recorded.sort()).toEqual([shirtLine, rajaiLine].sort())
+      // 1 of 2 rajais shipped: only the shirt is approved by this shipment.
+      expect(recorded.recorded).toEqual([shirtLine])
       const afterShip = (await api.get(`/admin/orders/${four.id}/approval-requests`, adminHeaders)).data
         .order_approvals
       const shipped = afterShip.filter((a: any) => a.metadata?.decided_via === "fulfillment")
-      expect(shipped.map((a: any) => a.status)).toEqual(["approved", "approved"])
-      expect(shipped.find((a: any) => a.order_line_item_id === shirtLine).item_title).toBe("Shirt")
-      // The shirt's open link is retired: the piece has shipped.
+      expect(shipped.map((a: any) => a.status)).toEqual(["approved"])
+      expect(shipped[0].item_title).toBe("Shirt")
+      // The shirt's open link is retired, and says why.
+      const shirtToken = tokenOf(shirtReq.data.order_approval.approval_url)
       expect(afterShip.find((a: any) => a.id === shirtReq.data.order_approval.id).status).toBe("superseded")
+      const deadPage = (await view(shirtToken)).data.order_approval
+      expect(deadPage.answerable).toBe(false)
+      expect(deadPage.unavailable_reason).toContain("already been sent")
       // Idempotent: a second run (event redelivered) records nothing new.
       expect((await recordApprovalsOnFulfilment(container, { order_id: four.id, fulfillment_id: shipment.id })).recorded).toEqual([])
 
@@ -454,10 +491,13 @@ setupSharedTestSuite(() => {
         order_id: four.id,
         fulfillment_id: shipment.id,
       })
-      expect(withdrawn.withdrawn).toHaveLength(2)
+      expect(withdrawn.withdrawn).toHaveLength(1)
+      expect(withdrawn.reopened).toEqual([shirtReq.data.order_approval.id])
       const afterCancel = (await api.get(`/admin/orders/${four.id}/approval-requests`, adminHeaders)).data
         .order_approvals
       expect(afterCancel.filter((a: any) => a.status === "approved")).toEqual([])
+      // Their link works again: the shirt never left.
+      expect((await view(shirtToken)).data.order_approval.answerable).toBe(true)
     })
   })
 })

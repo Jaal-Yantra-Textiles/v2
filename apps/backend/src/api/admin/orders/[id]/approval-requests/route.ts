@@ -18,6 +18,8 @@ import { ORDER_APPROVAL_MODULE } from "../../../../../modules/order-approval"
 const bodySchema = z.object({
   production_run_id: z.string().min(1).optional(),
   order_line_item_id: z.string().min(1).optional(),
+  // Send although the piece / order is not finished (refused by default, 409).
+  allow_unfinished: z.boolean().optional(),
   photo_urls: z.array(z.string().url()).optional(),
   note: z.string().max(2000).optional(),
 })
@@ -35,6 +37,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       order_id: req.params.id,
       production_run_id: parsed.data.production_run_id,
       order_line_item_id: parsed.data.order_line_item_id,
+      allow_unfinished: parsed.data.allow_unfinished,
       photo_urls: parsed.data.photo_urls,
       note: parsed.data.note,
       sent_by: (req as any).auth_context?.actor_id ?? null,

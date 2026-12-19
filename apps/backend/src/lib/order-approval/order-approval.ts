@@ -102,6 +102,54 @@ export function piecesApproval(
   return { approved, total: lines.length, all: lines.length > 0 && approved === lines.length }
 }
 
+type LineFacts = { id: string; quantity?: number | null; metadata?: Record<string, any> | null }
+type RunFacts = { order_line_item_id?: string | null; status?: string | null }
+
+/**
+ * PURE: the lines that need the customer's approval — made-to-order and still
+ * on the order. A line counts when it is tied to a design, has a run, or was
+ * already asked about. A ready-made line (a stock scarf) never will be, and a
+ * line an order edit removed stays on the order with quantity 0; counting
+ * either would keep "every piece approved" from ever completing.
+ */
+export function linesNeedingApproval(
+  lines: LineFacts[],
+  runs: RunFacts[],
+  approvals: Array<{ order_line_item_id?: string | null }>
+): string[] {
+  const withRun = new Set(runs.map((r) => r.order_line_item_id).filter(Boolean))
+  const asked = new Set(approvals.map((a) => a.order_line_item_id).filter(Boolean))
+  return Array.from(
+    new Set(
+      lines
+        .filter((l) => l?.id && Number(l.quantity ?? 0) > 0)
+        .filter((l) => !!l.metadata?.design_id || withRun.has(l.id) || asked.has(l.id))
+        .map((l) => l.id)
+    )
+  )
+}
+
+/**
+ * PURE: which of these lines are not finished. A line is finished when it has
+ * at least one completed run and no run still open (cancelled runs ignored).
+ * A line has ONE top-level run (unique index) with its stages under it, all
+ * carrying the line — so "stitching done, embroidery still on the frame" is
+ * NOT finished, and approving it would approve work nobody has seen.
+ */
+export function unfinishedLines(
+  lineIds: string[],
+  runs: RunFacts[]
+): Array<{ id: string; open: number; completed: number }> {
+  const out: Array<{ id: string; open: number; completed: number }> = []
+  for (const id of lineIds) {
+    const mine = runs.filter((r) => r.order_line_item_id === id && r.status !== "cancelled")
+    const completed = mine.filter((r) => r.status === "completed").length
+    const open = mine.length - completed
+    if (!completed || open) out.push({ id, open, completed })
+  }
+  return out
+}
+
 const customerName = (order: any): string => {
   const first = order?.customer?.first_name || order?.shipping_address?.first_name
   return (typeof first === "string" && first.trim()) || "there"
@@ -135,6 +183,7 @@ async function loadOrder(container: any, orderId: string) {
       "items.title",
       "items.quantity",
       "items.thumbnail",
+      "items.metadata",
     ],
     filters: { id: orderId },
   })
@@ -178,6 +227,12 @@ export type RequestOrderApprovalInput = {
   photo_urls?: string[] | null
   note?: string | null
   sent_by?: string | null
+  /**
+   * Send even though the piece (or, for a whole-order request, the order) is
+   * not finished. Off by default: approving unfinished work can raise the
+   * balance for pieces nobody has seen.
+   */
+  allow_unfinished?: boolean | null
   now?: Date
 }
 
@@ -198,20 +253,50 @@ export async function requestOrderApproval(container: any, input: RequestOrderAp
 
   const piece = await resolvePiece(container, order, input)
 
+  const orderRuns: any[] =
+    (await container
+      .resolve(PRODUCTION_RUNS_MODULE)
+      .listProductionRuns(
+        { order_id: [order.id] },
+        { select: ["id", "status", "order_line_item_id", "metadata"], take: 500 }
+      )) ?? []
+  const existing: any[] = await approvals.listForOrder(order.id)
+
+  // Is what we are asking about finished? A piece: every run on its line. The
+  // whole order: every line that needs approval.
+  if (!input.allow_unfinished) {
+    const scope = piece
+      ? [piece.order_line_item_id]
+      : linesNeedingApproval(order.items ?? [], orderRuns, existing)
+    const unfinished = unfinishedLines(scope, orderRuns)
+    if (unfinished.length) {
+      const titles = new Map((order.items ?? []).map((i: any) => [i.id, pieceTitle(i.title)]))
+      const what = unfinished
+        .map((u) => {
+          const name = titles.get(u.id) || u.id
+          return u.completed
+            ? `${name} (${u.open} of ${u.open + u.completed} runs not finished)`
+            : `${name} (no finished run)`
+        })
+        .join("; ")
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        piece
+          ? `"${piece.item_title}" is not finished yet: ${what}. Approving it would approve work the customer has not seen. Send anyway only if that is what you mean.`
+          : `Order #${order.display_id} is not finished: ${what}. An approval of the whole order raises the balance for all of it. Send one piece instead, or send anyway only if that is what you mean.`
+      )
+    }
+  }
+
   const given = (input.photo_urls ?? []).filter((u) => typeof u === "string" && u.trim())
   let photos: Photo[]
   if (given.length) {
     photos = given.map((url) => ({ url: url.trim() }))
   } else {
-    const runs = await container
-      .resolve(PRODUCTION_RUNS_MODULE)
-      .listProductionRuns(
-        piece
-          ? { order_id: [order.id], order_line_item_id: [piece.order_line_item_id] }
-          : { order_id: [order.id] },
-        { select: ["id", "metadata"] }
-      )
-    photos = photosFromRuns(runs ?? [])
+    const runs = piece
+      ? orderRuns.filter((r) => r.order_line_item_id === piece.order_line_item_id)
+      : orderRuns
+    photos = photosFromRuns(runs)
     // A piece with no photos on its runs falls back to its design's photos —
     // where the founder attaches them from the design page.
     if (!photos.length && piece?.design_id) {
@@ -244,7 +329,7 @@ export async function requestOrderApproval(container: any, input: RequestOrderAp
   // One open request per order (or per piece): a newer one replaces the older
   // link, so the customer can't answer a request we no longer stand behind.
   // A piece's request replaces only that piece's; a whole-order one replaces all.
-  const open = (await approvals.listForOrder(order.id)).filter(
+  const open = existing.filter(
     (a: any) =>
       a.status === "pending" &&
       (!piece || a.order_line_item_id === piece.order_line_item_id)
@@ -456,8 +541,15 @@ export async function decideOrderApproval(
   let piecesWait: string | null = null
   if (decision.decision === "approved" && approval.order_line_item_id) {
     const all = await approvals.listForOrder(approval.order_id)
+    const runs =
+      (await container
+        .resolve(PRODUCTION_RUNS_MODULE)
+        .listProductionRuns(
+          { order_id: [approval.order_id] },
+          { select: ["id", "order_line_item_id"], take: 500 }
+        )) ?? []
     const progress = piecesApproval(
-      (order?.items ?? []).map((i: any) => i.id),
+      linesNeedingApproval(order?.items ?? [], runs, all),
       // The row we just updated may read back stale; count it as approved.
       all.map((a: any) => (a.id === approval.id ? { ...a, status: "approved" } : a))
     )
@@ -615,20 +707,26 @@ export async function decideOrderApproval(
  *
  * Only made-to-order pieces: a line tied to a design, or any line of an order
  * that already has approval requests. A plain retail line has no chain to keep.
- * A line already approved is left alone.
+ * A line already approved is left alone. Only a line shipped IN FULL counts:
+ * 1 of 3 shirts in the box does not approve the other two. `shipped_quantity`
+ * is across every non-cancelled fulfilment of the order, so the last parcel
+ * of a split shipment closes it.
  */
 export function linesApprovedByFulfilment(
-  lines: Array<{ id: string; design_linked: boolean }>,
+  lines: Array<{ id: string; design_linked: boolean; quantity?: number; shipped_quantity?: number }>,
   approvals: Array<{ status: string; order_line_item_id?: string | null }>
 ): string[] {
   const orderHasChain = approvals.length > 0
   const done = approvals.filter((a) => a.status === "approved")
   if (done.some((a) => !a.order_line_item_id)) return [] // whole order approved
   const approved = new Set(done.map((a) => a.order_line_item_id))
+  const shippedInFull = (l: { quantity?: number; shipped_quantity?: number }) =>
+    l.quantity === undefined || (Number(l.quantity) > 0 && Number(l.shipped_quantity ?? 0) >= Number(l.quantity))
   return Array.from(
     new Set(
       lines
         .filter((l) => l.id && (l.design_linked || orderHasChain) && !approved.has(l.id))
+        .filter(shippedInFull)
         .map((l) => l.id)
     )
   )
@@ -661,23 +759,62 @@ export async function recordApprovalsOnFulfilment(
 
     const { data: orders } = await query.graph({
       entity: "order",
-      fields: ["id", "items.id", "items.title", "items.metadata"],
+      fields: [
+        "id",
+        "items.id",
+        "items.title",
+        "items.metadata",
+        "items.quantity",
+        "fulfillments.id",
+        "fulfillments.canceled_at",
+        "fulfillments.items.line_item_id",
+        "fulfillments.items.quantity",
+      ],
       filters: { id: input.order_id },
     })
-    const items = ((orders || [])[0]?.items || []).filter((i: any) => shipped.has(i.id))
+    const order = (orders || [])[0]
+    // Shipped so far per line, across every live fulfilment of the order.
+    const shippedQty = new Map<string, number>()
+    for (const f of order?.fulfillments ?? []) {
+      if (!f || f.canceled_at) continue
+      for (const fi of f.items ?? []) {
+        if (!fi?.line_item_id) continue
+        shippedQty.set(fi.line_item_id, (shippedQty.get(fi.line_item_id) ?? 0) + Number(fi.quantity ?? 0))
+      }
+    }
+    const items = (order?.items || []).filter((i: any) => shipped.has(i.id))
     const existing = await approvals.listForOrder(input.order_id)
     const lineIds = linesApprovedByFulfilment(
-      items.map((i: any) => ({ id: i.id, design_linked: !!i.metadata?.design_id })),
+      items.map((i: any) => ({
+        id: i.id,
+        design_linked: !!i.metadata?.design_id,
+        quantity: Number(i.quantity ?? 0),
+        shipped_quantity: shippedQty.get(i.id) ?? 0,
+      })),
       existing
     )
     if (!lineIds.length) return { recorded: [] }
 
+    // Their open link for a shipped piece dies — and says why, not "a newer
+    // request was sent" (there is none).
     const open = existing.filter(
       (a: any) => a.status === "pending" && a.order_line_item_id && lineIds.includes(a.order_line_item_id)
     )
     if (open.length) {
-      await approvals.updateOrderApprovals(open.map((a: any) => ({ id: a.id, status: "superseded" })))
+      await approvals.updateOrderApprovals(
+        open.map((a: any) => ({
+          id: a.id,
+          status: "superseded",
+          metadata: { ...(a.metadata ?? {}), superseded_by: "fulfillment", fulfillment_id: input.fulfillment_id },
+        }))
+      )
     }
+    // Shipped although they asked for changes: keep that visible.
+    const rejected = new Set(
+      existing
+        .filter((a: any) => a.status === "rejected" && a.order_line_item_id)
+        .map((a: any) => a.order_line_item_id)
+    )
 
     const byId = new Map(items.map((i: any) => [i.id, i]))
     await approvals.createOrderApprovals(
@@ -697,13 +834,20 @@ export async function recordApprovalsOnFulfilment(
           sent_by: "fulfillment",
           decided_at: now,
           decision_reason: null,
-          metadata: { decided_via: "fulfillment", fulfillment_id: input.fulfillment_id },
+          metadata: {
+            decided_via: "fulfillment",
+            fulfillment_id: input.fulfillment_id,
+            ...(rejected.has(lineId) ? { after_rejection: true } : {}),
+          },
         }
       })
     )
     logger?.info?.(
       `[order-approval] fulfilment ${input.fulfillment_id} on ${input.order_id}: ` +
         `${lineIds.length} piece(s) marked approved (shipped)` +
+        (lineIds.some((id) => rejected.has(id))
+          ? ` — ⚠️ ${lineIds.filter((id) => rejected.has(id)).length} after the customer asked for changes`
+          : "") +
         (open.length ? `, ${open.length} open link(s) superseded` : "")
     )
     return { recorded: lineIds }
@@ -716,30 +860,77 @@ export async function recordApprovalsOnFulfilment(
 }
 
 /**
- * A cancelled fulfilment never shipped, so the approvals it recorded are
- * withdrawn (superseded). Customer answers are never touched. Never throws.
+ * A cancelled fulfilment never shipped, so the approvals recorded for its lines
+ * are withdrawn (superseded) — by line, because with a split shipment the
+ * approval was recorded by whichever parcel completed the line. The customer
+ * links that shipment closed are re-opened (same link, same expiry). Customer
+ * answers are never touched. Never throws.
  */
 export async function withdrawFulfilmentApprovals(
   container: any,
   input: { order_id: string; fulfillment_id: string }
-): Promise<{ withdrawn: string[] }> {
+): Promise<{ withdrawn: string[]; reopened: string[] }> {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   try {
     const approvals: any = container.resolve(ORDER_APPROVAL_MODULE)
-    const rows = (await approvals.listForOrder(input.order_id)).filter(
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: fulfillments } = await query.graph({
+      entity: "fulfillment",
+      fields: ["id", "items.line_item_id"],
+      filters: { id: input.fulfillment_id },
+    })
+    const lines = new Set<string>(
+      ((fulfillments || [])[0]?.items || []).map((fi: any) => fi?.line_item_id).filter(Boolean)
+    )
+    const all = await approvals.listForOrder(input.order_id)
+    const rows = all.filter(
       (a: any) =>
         a.status === "approved" &&
         a.metadata?.decided_via === "fulfillment" &&
-        a.metadata?.fulfillment_id === input.fulfillment_id
+        (a.metadata?.fulfillment_id === input.fulfillment_id ||
+          (a.order_line_item_id && lines.has(a.order_line_item_id)))
     )
     if (rows.length) {
       await approvals.updateOrderApprovals(rows.map((a: any) => ({ id: a.id, status: "superseded" })))
     }
-    return { withdrawn: rows.map((a: any) => a.id) }
+    // Re-open the links this shipment closed, unless the piece has another
+    // live request or approval by now.
+    const withdrawnLines = new Set(rows.map((a: any) => a.order_line_item_id))
+    const closed = all.filter(
+      (a: any) =>
+        a.status === "superseded" &&
+        a.metadata?.superseded_by === "fulfillment" &&
+        a.metadata?.fulfillment_id === input.fulfillment_id
+    )
+    const reopen = closed.filter(
+      (a: any) =>
+        withdrawnLines.has(a.order_line_item_id) &&
+        !all.some(
+          (b: any) =>
+            b.id !== a.id &&
+            b.order_line_item_id === a.order_line_item_id &&
+            (b.status === "pending" || (b.status === "approved" && b.metadata?.decided_via !== "fulfillment")) &&
+            new Date(b.created_at).getTime() > new Date(a.created_at).getTime()
+        )
+    )
+    if (reopen.length) {
+      await approvals.updateOrderApprovals(
+        reopen.map((a: any) => {
+          // Keys set to null, not dropped: a json update may merge, and a
+          // dropped key would survive it.
+          return {
+            id: a.id,
+            status: "pending",
+            metadata: { ...(a.metadata ?? {}), superseded_by: null, fulfillment_id: null },
+          }
+        })
+      )
+    }
+    return { withdrawn: rows.map((a: any) => a.id), reopened: reopen.map((a: any) => a.id) }
   } catch (e: any) {
     logger?.warn?.(
       `[order-approval] withdrawing approvals for fulfilment ${input.fulfillment_id} failed: ${e?.message ?? e}`
     )
-    return { withdrawn: [] }
+    return { withdrawn: [], reopened: [] }
   }
 }
