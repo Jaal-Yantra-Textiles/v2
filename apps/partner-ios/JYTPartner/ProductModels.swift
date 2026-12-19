@@ -320,6 +320,20 @@ enum HomeRules {
   /// Hide the card once every step is done: it is a start, not a fixture.
   static func showChecklist(_ steps: [StartStep]) -> Bool { steps.contains { !$0.done } }
 
+  /// Remembered per partner once the checklist was seen complete, so a
+  /// later load that can't reach the server never brings it back.
+  private static func dismissedKey(_ partnerID: String) -> String { "home.checklistDone.\(partnerID)" }
+
+  static func checklistDismissed(partnerID: String?, defaults: UserDefaults = .standard) -> Bool {
+    guard let partnerID else { return false }
+    return defaults.bool(forKey: dismissedKey(partnerID))
+  }
+
+  static func dismissChecklist(partnerID: String?, defaults: UserDefaults = .standard) {
+    guard let partnerID else { return }
+    defaults.set(true, forKey: dismissedKey(partnerID))
+  }
+
   /// The store's name first, as partner web greets.
   static func greetingName(_ candidates: String?...) -> String? {
     candidates

@@ -5,7 +5,7 @@ jest.mock("../../../lib/work-orders/read-work-orders", () => ({
   workOrderReadsEnabled: jest.fn(),
 }))
 
-import { mergeByOrder } from "../list-partner-orders-dispatch"
+import { mergeByOrder, tagOrderKinds } from "../list-partner-orders-dispatch"
 
 /** #2264 — kind=all merges retail (core) and work orders (work_order). */
 describe("mergeByOrder", () => {
@@ -37,5 +37,33 @@ describe("mergeByOrder", () => {
       { display_id: "DESC" }
     )
     expect(out.map((r) => r.id)).toEqual(["a", "b", "z"])
+  })
+})
+
+/** The apps' one Orders list (kind=all) labels and filters rows by order_kind. */
+describe("tagOrderKinds", () => {
+  const ids = { design: ["wo_d"], inventory: ["wo_i"] }
+  const rows = [{ id: "order_sale" }, { id: "wo_d" }, { id: "wo_i" }]
+
+  it("on kind=all, names each row from the partner's work-order ids", () => {
+    expect(tagOrderKinds(rows, "all", ids).map((r) => r.order_kind)).toEqual([
+      "retail",
+      "design",
+      "inventory",
+    ])
+  })
+
+  it("on a single kind, every row is that kind", () => {
+    expect(
+      tagOrderKinds(rows, "design", { design: [], inventory: [] }).map((r) => r.order_kind)
+    ).toEqual(["design", "design", "design"])
+  })
+
+  it("keeps every other field", () => {
+    expect(tagOrderKinds([{ id: "x", total: 5 }], "retail", ids)[0]).toEqual({
+      id: "x",
+      total: 5,
+      order_kind: "retail",
+    })
   })
 })

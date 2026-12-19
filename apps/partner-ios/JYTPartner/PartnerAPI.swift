@@ -186,9 +186,11 @@ actor PartnerAPI {
     kind: String = "design",
     limit: Int = 20,
     offset: Int = 0,
-    query: String? = nil
+    query: String? = nil,
+    status: String? = nil
   ) async throws -> PartnerOrderListResponse {
     var path = "partners/orders?kind=\(kind)&limit=\(limit)&offset=\(offset)"
+    if let status, !status.isEmpty { path += "&status=\(status)" }
     if let query, !query.isEmpty {
       let encoded = query.addingPercentEncoding(
         withAllowedCharacters: .urlQueryAllowed) ?? query

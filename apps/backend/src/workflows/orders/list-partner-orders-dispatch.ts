@@ -31,6 +31,49 @@ export async function listPartnerOrders(
   container: any,
   input: ListPartnerOrdersWorkflowInput
 ): Promise<Page> {
+  const page = await listPartnerOrdersUntagged(container, input)
+  const ids =
+    input.kind === "all" && input.partnerId
+      ? await listPartnerWorkOrderIds(container, input.partnerId)
+      : { design: [], inventory: [] }
+  return { ...page, orders: tagOrderKinds(page.orders, input.kind, ids) }
+}
+
+export type PartnerOrderRowKind = "retail" | "design" | "inventory"
+
+/**
+ * PURE: stamp each row with `order_kind`, so a client showing every kind in
+ * one list (the partner apps' Orders tab, `kind=all`) can label and filter a
+ * row without guessing from which fields happen to be empty. A single-kind
+ * page is that kind; on `all`, a row is a work order when the partner's
+ * work-order ids name it, else a sale from the partner's channel.
+ */
+export function tagOrderKinds(
+  orders: any[],
+  kind: ListPartnerOrdersWorkflowInput["kind"],
+  ids: { design: string[]; inventory: string[] }
+): any[] {
+  const design = new Set(ids.design)
+  const inventory = new Set(ids.inventory)
+  return (orders ?? []).map((order) => {
+    let orderKind: PartnerOrderRowKind
+    if (kind === "retail" || kind === "design" || kind === "inventory") {
+      orderKind = kind
+    } else if (inventory.has(order?.id)) {
+      orderKind = "inventory"
+    } else if (design.has(order?.id)) {
+      orderKind = "design"
+    } else {
+      orderKind = "retail"
+    }
+    return { ...order, order_kind: orderKind }
+  })
+}
+
+async function listPartnerOrdersUntagged(
+  container: any,
+  input: ListPartnerOrdersWorkflowInput
+): Promise<Page> {
   if (!workOrderReadsEnabled() || input.kind === "retail" || !input.partnerId) {
     const { result } = await listPartnerOrdersWorkflow(container).run({ input })
     return result as Page

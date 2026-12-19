@@ -13,9 +13,16 @@ struct DesignsView: View {
   @State private var nextPageOffset: Int?
 
   private let pageSize = 20
+  /// Inside the Orders tab, which owns the NavigationStack.
+  private let embedded: Bool
+
+  init(embedded: Bool = false) { self.embedded = embedded }
 
   var body: some View {
-    NavigationStack {
+    if embedded { content } else { NavigationStack { content } }
+  }
+
+  private var content: some View {
       List {
         if let errorText, designs.isEmpty {
           ContentErrorView(message: errorText) {
@@ -60,7 +67,6 @@ struct DesignsView: View {
         // A run mutation changes the partner status shown on each row.
         Task { await load(reset: true) }
       }
-    }
   }
 
   @MainActor

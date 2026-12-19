@@ -16,17 +16,27 @@ struct HomeData {
   var taskCount: Int?
   var folderCount: Int?
 
+  /// Whether every input the Getting started card reads actually loaded.
+  /// A failed or cancelled call is UNKNOWN, not "not done": treating it as
+  /// "no store / not verified" is what made the card flash up and vanish on
+  /// the next load (seen on iOS, 2026-12-19).
+  var checklistKnown = false
+  /// The store call answered (with or without a store).
+  var storeKnown = false
+
   /// Load everything Home needs, side by side.
   static func load(individual: Bool, partnerName: String?) async -> HomeData {
     let api = PartnerAPI.shared
     async let details = try? api.partnerDetails()
-    async let stores = individual ? [] : ((try? await api.partnerStores()) ?? [])
+    // nil = the call failed; [] = it answered "no store".
+    async let stores: [PartnerStoresResponse.Store]? = individual ? [] : (try? await api.partnerStores())
     async let designOrders: Int? = individual ? nil : (try? await api.orders(kind: "design", limit: 1))?.count
     async let inventory: Int? = individual ? nil : (try? await api.inventoryOrders(limit: 1))?.count
     async let tasks: Int? = !individual ? nil : (try? await api.assignedTasks()).map { $0.count ?? $0.tasks?.count ?? 0 }
     async let folders: Int? = !individual ? nil : (try? await api.sharedFolders()).map { $0.shared_folders?.count ?? 0 }
 
-    let store = await stores.first
+    let storeList = await stores
+    let store = storeList?.first
     var products: StoreProductListResponse?
     if let store { products = try? await api.storeProducts(storeID: store.id) }
     let d = await details
@@ -38,14 +48,38 @@ struct HomeData {
     data.products = products?.newestFirst ?? []
     if let products {
       data.productCount = max(products.count ?? 0, data.products.count)
-    } else if store == nil {
+    } else if storeList?.isEmpty == true {
       data.productCount = 0
     }
+    data.storeKnown = storeList != nil
+    data.checklistKnown = d != nil && storeList != nil && (store == nil || products != nil)
     data.designOrderCount = await designOrders
     data.inventoryOrderCount = await inventory
     data.taskCount = await tasks
     data.folderCount = await folders
     return data
+  }
+
+  /// A reload that partly failed keeps what the last good load knew, so a
+  /// slow call never blanks a count or brings the checklist back.
+  func keepingKnown(from old: HomeData?) -> HomeData {
+    guard let old else { return self }
+    var merged = self
+    if !checklistKnown && old.checklistKnown {
+      merged.isVerified = old.isVerified
+      merged.store = old.store
+      merged.products = old.products
+      merged.productCount = old.productCount
+      merged.checklistKnown = true
+      merged.storeKnown = true
+      if merged.greeting == nil { merged.greeting = old.greeting }
+    }
+    merged.productCount = merged.productCount ?? old.productCount
+    merged.designOrderCount = merged.designOrderCount ?? old.designOrderCount
+    merged.inventoryOrderCount = merged.inventoryOrderCount ?? old.inventoryOrderCount
+    merged.taskCount = merged.taskCount ?? old.taskCount
+    merged.folderCount = merged.folderCount ?? old.folderCount
+    return merged
   }
 }
 
@@ -106,7 +140,8 @@ struct HomeView: View {
     // Photos JYT asked about come first: they are waiting on this partner.
     AlbumReviewsSection(reviews: albums) { path.append(HomeRoute.albumReview($0)) }
 
-    if HomeRules.showChecklist(steps) {
+    if d.checklistKnown && HomeRules.showChecklist(steps)
+        && !HomeRules.checklistDismissed(partnerID: auth.partnerMe?.partner_id) {
       Section {
         ForEach(steps) { step in
           Button { tap(step) } label: { StepRow(step: step) }
@@ -146,7 +181,11 @@ struct HomeView: View {
 
     if !individual {
       Section {
-        if d.store == nil {
+        if !d.storeKnown && d.store == nil {
+          Text("Couldn't load your store. Pull down to try again.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        } else if d.store == nil {
           Button(action: actions.setUpStore) {
             Label("Set up your store to start selling", systemImage: "storefront")
           }
@@ -184,8 +223,26 @@ struct HomeView: View {
   @MainActor
   private func load() async {
     async let open = try? PartnerAPI.shared.albumReviews().album_reviews?.filter(\.isOpen)
-    data = await HomeData.load(individual: individual, partnerName: auth.partnerMe?.displayName)
-    albums = (await open) ?? []
+    let fresh = await HomeData.load(individual: individual, partnerName: auth.partnerMe?.displayName)
+    let openAlbums = await open
+    // A load cut short (tab switch, the terms screen covering Home) answers
+    // every call with an error. Writing that would show "not done" steps.
+    guard !Task.isCancelled else { return }
+    let next = fresh.keepingKnown(from: data)
+    data = next
+    if let openAlbums { albums = openAlbums }
+    // Once every step is done the card is gone for good on this device,
+    // even if a later load can't confirm it.
+    if next.checklistKnown {
+      let steps = HomeRules.startSteps(
+        workspaceType: individual ? "individual" : auth.partnerMe?.workspace_type,
+        isVerified: next.isVerified,
+        hasStore: next.store != nil,
+        productCount: next.productCount ?? 0)
+      if !HomeRules.showChecklist(steps) {
+        HomeRules.dismissChecklist(partnerID: auth.partnerMe?.partner_id)
+      }
+    }
   }
 }
 
