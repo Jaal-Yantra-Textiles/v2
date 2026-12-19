@@ -31,7 +31,8 @@ export const ProductDetail = () => {
     id!,
     { fields: PRODUCT_DETAIL_FIELDS },
     {
-      initialData: initialData,
+      // The loader returns null when the partner has no store yet.
+      initialData: initialData ?? undefined,
     }
   )
 
