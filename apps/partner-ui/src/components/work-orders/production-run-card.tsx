@@ -17,6 +17,7 @@ import { extractErrorMessage } from "../../lib/extract-error-message"
 import { getReassignmentNotice } from "../../lib/reassignment-notice"
 import { formatPlannedOutput } from "../../lib/planned-sizes"
 import { GoodsTransferSection } from "./goods-transfer-section"
+import { RunStagePanel } from "./run-stage-panel"
 import { RunNextAction } from "./run-next-action"
 import { EstimateJobTracking } from "./estimate-job-tracking"
 import type { RunActionKey } from "../../lib/run-phase"
@@ -408,6 +409,13 @@ export const ProductionRunCard = ({
           isSample={isSample}
           existingConsumptionCount={consumptionCount}
         />
+      )}
+
+      {/* #2935 — a stage of a producer's job: pieces coming in from the earlier
+          maker, sent on to the next, and material lent by the producer. The
+          maker's own run, or (on the producer's run) the maker's run it follows. */}
+      {((run as any)?.metadata?.source === "partner.estimate_accepted" || estimateJob?.maker_run?.id) && (
+        <RunStagePanel runId={estimateJob?.maker_run?.id ?? runId} />
       )}
 
       {/* Where the output goes next (#891). Completed runs only — before that

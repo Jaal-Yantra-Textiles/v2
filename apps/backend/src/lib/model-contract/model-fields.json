@@ -1140,6 +1140,7 @@
   "DesignInquiry (modules/design_inquiry/models/design-inquiry.ts)": {
     "file": "modules/design_inquiry/models/design-inquiry.ts",
     "fields": [
+      "after_inquiry_id",
       "brief_note",
       "closed_at",
       "created_at",
@@ -3638,6 +3639,18 @@
       "payments",
       "plan",
       "status",
+      "updated_at"
+    ]
+  },
+  "PartnerTradeListing (modules/partner/models/partner-trade-listing.ts)": {
+    "file": "modules/partner/models/partner-trade-listing.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "enabled",
+      "id",
+      "partner_id",
+      "product_id",
       "updated_at"
     ]
   },

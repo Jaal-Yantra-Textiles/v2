@@ -41,6 +41,12 @@ export type CreateEstimateRequestInput = {
   facets: EstimateFacets
   note?: string | null
   reference_media_ids?: string[] | null
+  /**
+   * #2935 — this request is a LATER STAGE of another estimate request on the
+   * same design (embroidery after stitching). The maker's job will wait for
+   * the earlier maker's pieces.
+   */
+  after_inquiry_id?: string | null
 }
 
 /**
@@ -98,6 +104,25 @@ const validateEstimateRequestStep = createStep(
       }
     }
 
+    if (input.after_inquiry_id) {
+      const service: DesignInquiryService = container.resolve(DESIGN_INQUIRY_MODULE)
+      const [earlier]: any[] = await (service as any).listDesignInquiries(
+        {
+          id: input.after_inquiry_id,
+          design_id: input.design_id,
+          kind: "estimate",
+          requested_by_partner_id: input.producer_partner_id,
+        },
+        { take: 1 }
+      )
+      if (!earlier) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          "The earlier stage must be one of your own estimate requests on this design"
+        )
+      }
+    }
+
     return new StepResponse({ maker_ids: makerIds })
   }
 )
@@ -131,6 +156,7 @@ const createEstimateInquiryStep = createStep(
       note?: string | null
       reference_media_ids?: string[] | null
       producer_partner_id: string
+      after_inquiry_id?: string | null
       facets: EstimateFacets
       maker_ids: string[]
       prefills: Record<string, EstimatePrefill | null>
@@ -147,6 +173,7 @@ const createEstimateInquiryStep = createStep(
       kind: "estimate",
       requested_by_partner_id: input.producer_partner_id,
       facets: input.facets,
+      after_inquiry_id: input.after_inquiry_id ?? null,
     } as any)
 
     const created = await service.createDesignInquiryResponses(
@@ -239,6 +266,7 @@ export const createEstimateRequestWorkflow = createWorkflow(
       note: input.note ?? null,
       reference_media_ids: input.reference_media_ids ?? null,
       producer_partner_id: input.producer_partner_id,
+      after_inquiry_id: input.after_inquiry_id ?? null,
       facets: input.facets,
       maker_ids,
       prefills,

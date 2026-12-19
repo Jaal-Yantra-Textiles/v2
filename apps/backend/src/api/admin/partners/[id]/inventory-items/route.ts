@@ -65,7 +65,15 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   const { result } = await listPartnerInventoryItemsWorkflow(req.scope).run({
-    input: { locationId, q, offset, limit },
+    input: {
+      locationId,
+      partnerId: req.params.id,
+      q,
+      offset,
+      limit,
+      // #2935 — same default as the partner page; pass include_products=true for everything.
+      include_products: String((req.query as any)?.include_products ?? "") === "true",
+    },
   })
 
   res.json(result)

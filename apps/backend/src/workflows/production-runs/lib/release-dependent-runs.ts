@@ -14,6 +14,7 @@ import {
   describeUnmet,
   resolveUnmetDependencies,
 } from "./run-dependencies"
+import { isEstimateRun, releaseEstimateStageRun } from "./estimate-stage"
 
 /**
  * Advancing a chain one hop (#1529).
@@ -90,6 +91,15 @@ export const releaseRunIfReady = async (
   run: any
 ): Promise<ReleaseOutcome> => {
   const runId = String(run?.id)
+
+  /*
+   * #2935 — a later stage of a producer's quote job. It has no templates to
+   * dispatch with and waits for the earlier maker's pieces, not just their
+   * completion; the policy fallback below would hand it tasks nobody agreed to.
+   */
+  if (isEstimateRun(run)) {
+    return releaseEstimateStageRun(container, run)
+  }
 
   const unmet = await resolveUnmetDependencies(container, run)
   if (hasUnmet(unmet)) {

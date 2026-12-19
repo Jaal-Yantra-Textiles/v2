@@ -19,6 +19,7 @@ import { productLoader } from "./loader"
 
 import { useExtension } from "../../../providers/extension-provider"
 import { ProductShippingProfileSection } from "./components/product-shipping-profile-section"
+import { ProductOpenToPartnersSection } from "./components/product-open-to-partners-section"
 
 export const ProductDetail = () => {
   const initialData = useLoaderData() as Awaited<
@@ -30,7 +31,8 @@ export const ProductDetail = () => {
     id!,
     { fields: PRODUCT_DETAIL_FIELDS },
     {
-      initialData: initialData,
+      // The loader returns null when the partner has no store yet.
+      initialData: initialData ?? undefined,
     }
   )
 
@@ -81,6 +83,7 @@ export const ProductDetail = () => {
       <TwoColumnPage.Sidebar>
         <ProductSalesChannelSection product={product} />
         <ProductShippingProfileSection product={product} />
+        <ProductOpenToPartnersSection product={product} />
         <ProductOrganizationSection product={product} />
         <ProductAttributeSection product={product} />
       </TwoColumnPage.Sidebar>

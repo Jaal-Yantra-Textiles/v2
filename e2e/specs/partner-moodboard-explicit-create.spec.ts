@@ -83,6 +83,17 @@ test.describe("Partner moodboard: starting a board is explicit @partnerui", () =
       baseURL,
       extraHTTPHeaders: { authorization: `Bearer ${accept.token}` },
     })
+    // A real designer accepts the seller and maker terms before working: the
+    // terms pop-up sits over every page until they do. It used to let clicks
+    // fall through to a route modal (the moodboard) — a bug fixed in #2935 —
+    // which is the only reason these tests could click past it.
+    const details = await (await api.get("/partners/details")).json()
+    const version = details?.terms?.current_version
+    if (details?.terms?.needs_acceptance) {
+      const accepted = await api.post("/partners/terms/accept", { data: { version, accepted: true } })
+      expect(accepted.status()).toBe(200)
+    }
+
     await admin.dispose()
     await pub.dispose()
     return { email, api }

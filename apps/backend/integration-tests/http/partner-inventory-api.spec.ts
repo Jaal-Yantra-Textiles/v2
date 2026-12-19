@@ -53,6 +53,7 @@ async function createPartnerWithStore(api: any, adminHeaders: Record<string, any
     partnerId,
     storeId: storeRes.data.store.id,
     locationId: storeRes.data.location.id,
+    salesChannelId: (storeRes.data.sales_channel?.id ?? storeRes.data.store?.default_sales_channel_id) as string,
   }
 }
 
@@ -77,6 +78,94 @@ setupSharedTestSuite(() => {
         })
         expect(res.status).toBe(200)
         expect(Array.isArray(res.data.inventory_items)).toBe(true)
+      })
+    })
+
+    // #2935 — Inventory shows what a partner makes things FROM: raw materials,
+    // their own stock rows, and products they opened to other partners. Any
+    // other product (a bed sheet) is hidden unless asked for.
+    describe("GET /partners/inventory-items — materials by default", () => {
+      it("hides products until the owner opens one to partners; include_products shows all", async () => {
+        const unique = Date.now().toString(36)
+        const own = await api.post(
+          "/partners/inventory-items",
+          { title: `Own yarn ${unique}`, sku: `OWN-${unique}` },
+          { headers: partner.headers }
+        )
+        const ownId = own.data.inventory_item.id
+
+        const productWithStock = async (title: string) => {
+          const created = await api.post(
+            "/admin/products",
+            {
+              title,
+              options: [{ title: "Size", values: ["One"] }],
+              variants: [
+                { title: "One", sku: `${title}-${unique}`.replace(/\s+/g, "-"), manage_inventory: true, options: { Size: "One" }, prices: [] },
+              ],
+            },
+            adminHeaders
+          )
+          const product = created.data.product
+          const { data: links } = await (getContainer().resolve("query") as any).graph({
+            entity: "product_variant_inventory_item",
+            fields: ["inventory_item_id"],
+            filters: { variant_id: product.variants[0].id },
+          })
+          const itemId = links[0].inventory_item_id as string
+          await api.post(
+            `/admin/inventory-items/${itemId}/location-levels`,
+            { location_id: partner.locationId, stocked_quantity: 5 },
+            adminHeaders
+          )
+          // Put it in the partner's store so the partner owns it.
+          await api.post(
+            `/admin/sales-channels/${partner.salesChannelId}/products`,
+            { add: [product.id] },
+            adminHeaders
+          )
+          return { itemId, productId: product.id as string }
+        }
+        const sheet = await productWithStock(`Bed sheet ${unique}`)
+        const fabric = await productWithStock(`Cotton yardage ${unique}`)
+
+        const ids = (res: any) => res.data.inventory_items.map((i: any) => i.id)
+
+        const before = await api.get("/partners/inventory-items?limit=100", { headers: partner.headers })
+        expect(ids(before)).toContain(ownId)
+        expect(ids(before)).not.toContain(sheet.itemId)
+        expect(ids(before)).not.toContain(fabric.itemId)
+        expect(before.data.hidden_products).toBe(2)
+
+        // The owner opens the fabric to other partners.
+        const flip = await api.post(
+          `/partners/products/${fabric.productId}/open-to-partners`,
+          { open_to_partners: true },
+          { headers: partner.headers }
+        )
+        expect(flip.data.open_to_partners).toBe(true)
+        const read = await api.get(`/partners/products/${fabric.productId}/open-to-partners`, { headers: partner.headers })
+        expect(read.data.open_to_partners).toBe(true)
+
+        const after = await api.get("/partners/inventory-items?limit=100", { headers: partner.headers })
+        expect(ids(after)).toEqual(expect.arrayContaining([ownId, fabric.itemId]))
+        expect(ids(after)).not.toContain(sheet.itemId)
+        expect(after.data.hidden_products).toBe(1)
+        const kinds = Object.fromEntries(after.data.inventory_items.map((i: any) => [i.id, i.kind]))
+        expect(kinds[ownId]).toBe("material")
+        expect(kinds[fabric.itemId]).toBe("open_to_partners")
+        // A product's row is named after the product, not just its variant ("One").
+        const titles = Object.fromEntries(after.data.inventory_items.map((i: any) => [i.id, i.title]))
+        expect(titles[fabric.itemId]).toBe(`Cotton yardage ${unique} · One`)
+
+        const all = await api.get("/partners/inventory-items?limit=100&include_products=true", { headers: partner.headers })
+        expect(ids(all)).toEqual(expect.arrayContaining([ownId, fabric.itemId, sheet.itemId]))
+        expect(all.data.hidden_products).toBe(0)
+
+        // Turning it off hides it again.
+        await api.post(`/partners/products/${fabric.productId}/open-to-partners`, { open_to_partners: false }, { headers: partner.headers })
+        const off = await api.get("/partners/inventory-items?limit=100", { headers: partner.headers })
+        expect(ids(off)).not.toContain(fabric.itemId)
       })
     })
 

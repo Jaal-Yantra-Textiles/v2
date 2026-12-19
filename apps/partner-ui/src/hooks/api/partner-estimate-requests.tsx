@@ -72,6 +72,8 @@ export type EstimateRequest = {
   note: string | null
   reference_media_ids: string[]
   created_at: string
+  /** #2935 — the request this stage comes after (its maker's pieces come here). */
+  after_request_id: string | null
   estimates: MakerEstimate[]
 }
 
@@ -80,6 +82,8 @@ export type CreateEstimateRequestPayload = {
   facets: EstimateFacets
   note?: string | null
   reference_media_ids?: string[] | null
+  /** #2935 — make this a later stage of another request on the design. */
+  after_request_id?: string | null
 }
 
 export const useDesignEstimateRequests = (designId: string, enabled = true) => {

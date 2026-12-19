@@ -1,11 +1,11 @@
 import { Badge, Button, Checkbox, Heading, Input, Label, Select, Text, Textarea, clx, toast } from "@medusajs/ui"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { useParams } from "react-router-dom"
+import { useParams, useSearchParams } from "react-router-dom"
 
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
 import { usePartnerCapabilityRates } from "../../../hooks/api/partner-capability-rates"
 import { usePartnerDesignInventory } from "../../../hooks/api/partner-design-inventory"
-import { useCreateEstimateRequest } from "../../../hooks/api/partner-estimate-requests"
+import { useCreateEstimateRequest, useDesignEstimateRequests } from "../../../hooks/api/partner-estimate-requests"
 import { MakerMatch, useSearchMakers } from "../../../hooks/api/partner-makers"
 
 /**
@@ -53,6 +53,12 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
   const [style, setStyle] = useState("")
   const [note, setNote] = useState("")
   const [chosen, setChosen] = useState<string[]>([])
+  // #2935 — "Add next stage" opens this form with ?after=<request id>: the new
+  // maker's job will wait for the earlier maker's pieces.
+  const [searchParams] = useSearchParams()
+  const afterId = searchParams.get("after")
+  const { estimate_requests: earlierRequests } = useDesignEstimateRequests(designId, !!afterId)
+  const earlier = afterId ? earlierRequests.find((r) => r.id === afterId) ?? null : null
 
   // The design's own materials (its BOM) are what the maker will work on:
   // carry them into the ask unless the producer has typed something.
@@ -107,6 +113,7 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
           style_text: style.trim() || null,
         },
         note: note.trim() || null,
+        after_request_id: afterId || null,
       },
       {
         onSuccess: () => {
@@ -124,10 +131,17 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
       <RouteFocusModal.Body className="flex flex-1 flex-col items-center overflow-y-auto">
         <div className="flex w-full max-w-[720px] flex-col gap-y-8 px-2 py-12">
           <div className="flex flex-col gap-y-1">
-            <Heading>Ask makers for an estimate</Heading>
+            <Heading>{afterId ? "Add the next stage" : "Ask makers for an estimate"}</Heading>
             <Text size="small" className="text-ui-fg-subtle">
               Each maker's own rate card fills in their price. They check it and send; it then holds for 14 days.
             </Text>
+            {afterId && (
+              <Text size="small" className="text-ui-fg-subtle">
+                This stage comes after{" "}
+                {earlier ? `${earlier.facets.technique.replace(/_/g, " ")} (${earlier.facets.quantity} pieces)` : "the earlier stage"}.
+                {" "}The maker you pick starts when the pieces from that stage reach them.
+              </Text>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

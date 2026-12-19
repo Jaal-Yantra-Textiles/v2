@@ -10,6 +10,7 @@ import {
 } from "../../../../lib/table/table-adapters"
 import { INVENTORY_ITEM_IDS_KEY } from "../../common/constants"
 import { InventoryActions } from "./inventory-actions"
+import { useShowFinishedProducts } from "./inventory-kind-toggle"
 
 export function createInventoryTableAdapter({
   t,
@@ -46,11 +47,14 @@ export function createInventoryTableAdapter({
       },
     ],
     useData: (fields, params) => {
+      // #2935 — finished products only when the switch is on.
+      const showProducts = useShowFinishedProducts()
       const { inventory_items, count, isError, error, isPending } =
         useInventoryItems({
           fields,
           ...params,
-        })
+          ...(showProducts ? { include_products: true } : {}),
+        } as any)
       return {
         data: inventory_items,
         count,

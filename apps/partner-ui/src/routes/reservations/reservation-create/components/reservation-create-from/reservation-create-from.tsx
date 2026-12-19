@@ -62,9 +62,11 @@ export const ReservationCreateForm = (props: { inventoryItemId?: string }) => {
     resolver: zodResolver(CreateReservationSchema),
   })
 
+  // #2935 — reservations are usually for products: list everything.
   const { inventory_items } = useInventoryItems({
     q: inventorySearch ?? undefined,
-  })
+    include_products: true,
+  } as any)
 
   const inventoryItemId = form.watch("inventory_item_id")
   const selectedInventoryItem = inventory_items?.find(

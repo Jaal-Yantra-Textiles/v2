@@ -7,6 +7,8 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { Modules } from "@medusajs/framework/utils"
 
+import { classifyPartnerStock } from "../../lib/partner-trade"
+
 // #843 — the partner inventory listing, lifted out of
 // `GET /partners/inventory-items` into a workflow so the admin inspection
 // mirror (`GET /admin/partners/:id/inventory-items`) runs the SAME logic
@@ -16,10 +18,18 @@ import { Modules } from "@medusajs/framework/utils"
 export type ListPartnerInventoryItemsWorkflowInput = {
   /** The partner's stock location — the whole scoping rule for this surface. */
   locationId: string
+  /** #2935 — whose warehouse: decides which of their products are open to partners. */
+  partnerId?: string | null
   q?: string
   offset: number
   limit: number
+  /**
+   * #2935 — include products the partner has not opened to other partners.
+   * Off by default: the page is for what a partner makes things FROM.
+   */
+  include_products?: boolean
 }
+
 
 /**
  * Every inventory item that has a level at the partner's location, with its
@@ -32,7 +42,7 @@ export type ListPartnerInventoryItemsWorkflowInput = {
  */
 export const resolvePartnerInventoryItemsStep = createStep(
   "resolve-partner-inventory-items",
-  async (input: { locationId: string }, { container }) => {
+  async (input: { locationId: string; partnerId?: string | null }, { container }) => {
     const inventoryService = container.resolve(Modules.INVENTORY) as any
 
     // Levels at the partner's location give us their item ids.
@@ -56,6 +66,12 @@ export const resolvePartnerInventoryItemsStep = createStep(
       { take: itemIds.length, relations: ["location_levels"] }
     )
 
+    // Shown stock fails OPEN: a read error shows everything rather than hiding stock.
+    const labels = new Map<string, string>()
+    const kinds = input.partnerId
+      ? await classifyPartnerStock(container, input.partnerId, itemIds, { onError: "material", labels })
+      : new Map<string, any>()
+
     const scoped = (items || []).map((item: any) => {
       const itemLevels = (item.location_levels || []).filter(
         (ll: any) => ll.location_id === input.locationId
@@ -70,6 +86,11 @@ export const resolvePartnerInventoryItemsStep = createStep(
 
       return {
         ...item,
+        kind: kinds.get(item.id) ?? "material",
+        // #2935 — a product's row reads "Product · Variant", not just "1 m".
+        // The stored title is kept as `item_title`; only the list shows this.
+        title: labels.get(item.id) ?? item.title,
+        item_title: item.title,
         location_levels: itemLevels,
         stocked_quantity: sum("stocked_quantity"),
         reserved_quantity: sum("reserved_quantity"),
@@ -86,6 +107,7 @@ export const listPartnerInventoryItemsWorkflow = createWorkflow(
   (input: ListPartnerInventoryItemsWorkflowInput) => {
     const items = resolvePartnerInventoryItemsStep({
       locationId: input.locationId,
+      partnerId: input.partnerId,
     })
 
     const output = transform({ items, input }, ({ items, input }) => {
@@ -94,13 +116,17 @@ export const listPartnerInventoryItemsWorkflow = createWorkflow(
       // raw-materials route). Without it the partner UI search box silently
       // returns the full list (#484).
       const needle = input.q?.trim().toLowerCase()
+      const shown = input.include_products
+        ? (items as any[])
+        : (items as any[]).filter((item: any) => item?.kind !== "product")
+      const hidden_products = (items as any[]).length - shown.length
       const matched = needle
-        ? (items as any[]).filter((item: any) =>
-            [item?.sku, item?.title].some(
+        ? shown.filter((item: any) =>
+            [item?.sku, item?.title, item?.item_title].some(
               (c) => typeof c === "string" && c.toLowerCase().includes(needle)
             )
           )
-        : (items as any[])
+        : shown
 
       // Paginate AFTER filtering, so `count` is the total matched and the UI
       // pager is correct (#484).
@@ -112,6 +138,8 @@ export const listPartnerInventoryItemsWorkflow = createWorkflow(
         count: matched.length,
         offset: safeOffset,
         limit: safeLimit,
+        /** #2935 — finished products left out (ask with include_products=true). */
+        hidden_products,
       }
     })
 

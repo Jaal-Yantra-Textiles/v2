@@ -33,6 +33,7 @@ export const POST = async (
       facets: body.facets,
       note: body.note ?? null,
       reference_media_ids: body.reference_media_ids ?? null,
+      after_inquiry_id: body.after_request_id ?? null,
     },
   })
 
@@ -135,6 +136,8 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
     status: i.status,
     facets: i.facets,
     note: i.brief_note ?? null,
+    /** #2935 — the estimate request this stage comes after, if any. */
+    after_request_id: i.after_inquiry_id ?? null,
     reference_media_ids: i.reference_media_ids ?? [],
     created_at: i.created_at,
     estimates: (i.responses ?? []).map((r: any) => ({

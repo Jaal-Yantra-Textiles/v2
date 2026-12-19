@@ -2032,6 +2032,15 @@ export default defineMiddlewares({
       ],
     },
     {
+      // #2935: may other partners buy this product (owner's per-product switch).
+      matcher: "/partners/products/:id/open-to-partners",
+      method: ["GET", "POST"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // #859: private shareable review link for an artisan's unpublished product.
       matcher: "/partners/products/:id/preview-link",
       method: "GET",
@@ -3957,6 +3966,48 @@ export default defineMiddlewares({
     {
       matcher: "/partners/production-runs/:id/transfers",
       method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    // #2935 — stages of a producer's quote job: view, hand the pieces on, receive.
+    {
+      matcher: "/partners/production-runs/:id/stage",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/production-runs/:id/stage/handover",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/production-runs/:id/stage/receive",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/production-runs/:id/stage/receive-material",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    // #2935 S3 — a producer lends design material to a maker's job.
+    {
+      matcher: "/partners/designs/:designId/material-handoffs",
+      method: "POST",
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),

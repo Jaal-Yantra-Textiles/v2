@@ -309,6 +309,8 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
     <TwoColumnPage widgets={{ before: [], after: [], sideBefore: [], sideAfter: [] }} hasOutlet>
       <TwoColumnPage.Main>
         {design && <DesignOwnerActionsSection design={design} />}
+        {/* #2935 — for the owner, the production plan is the journey: first. */}
+        {design && design.is_owner && <DesignEstimatesSection design={design} />}
         {/* The media strip rides inside the owner header card. A design this
             partner was merely ASSIGNED has no header card at all
             (DesignOwnerActionsSection renders null for a non-owner), so the
@@ -448,8 +450,6 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
             for partners merely assigned to the design, whose cost fetch would
             403 anyway (#920). */}
         {design && design.is_owner && <DesignCostSection design={design} />}
-        {/* #2753 S2c — ask makers to price it; compare their firm estimates. */}
-        {design && design.is_owner && <DesignEstimatesSection design={design} />}
 
         {/* Start production now lives in the owner command header above
             (DesignOwnerActionsSection); the run list follows. */}

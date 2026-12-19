@@ -19,6 +19,7 @@ import { latestQualityCheck } from "../../modules/inventory_orders/lib/quality-c
 import { createInventoryOrderWorkflow } from "./create-inventory-orders"
 import { notifyProducerOfMoneyBackStep, notifyProducerOfReplacementStep } from "./notify-producer-purchase"
 import { assertPurchaseAllowed, type PartnerPurchaseLine } from "./create-partner-purchase"
+import { buyableItemIds } from "../../lib/partner-trade"
 
 /**
  * #2732 S1c-b — what happens to the producer's money when a purchase fails our
@@ -406,7 +407,12 @@ export const validateReplacementStep = createStep(
         fields: ["inventory_item_id"],
         filters: { inventory_item_id: itemIds, location_id: supplierLoc.location_id },
       })
-      stocked = new Set((levels ?? []).map((l: any) => l.inventory_item_id))
+      // #2935 — and only what the supplier lets other partners buy (raw
+      // materials, own stock, products they opened): never a finished product
+      // they did not open, even when its id is posted directly.
+      const atSupplier = Array.from(new Set((levels ?? []).map((l: any) => l.inventory_item_id))) as string[]
+      const buyable = await buyableItemIds(container, input.supplier_partner_id, atSupplier)
+      stocked = new Set(atSupplier.filter((id) => buyable.has(id)))
     }
     const where = assertPurchaseAllowed({
       is_producer: true,

@@ -32,12 +32,14 @@ export const GET = async (
   const q = typeof qv.q === "string" ? qv.q.trim() : ""
   const limit = Number.isFinite(Number(qv.limit)) ? Number(qv.limit) : 20
   const offset = Number.isFinite(Number(qv.offset)) ? Number(qv.offset) : 0
+  // #2935 — materials by default; finished products only when asked for.
+  const includeProducts = qv.include_products === true || qv.include_products === "true"
 
   // Auth + "which location is theirs" is all this route contributes — the
   // listing itself belongs to the workflow so the admin inspection mirror runs
   // the same code rather than a second copy of it (#843).
   const { result } = await listPartnerInventoryItemsWorkflow(req.scope).run({
-    input: { locationId, q, offset, limit },
+    input: { locationId, partnerId: partner.id, q, offset, limit, include_products: includeProducts },
   })
 
   res.json(result)

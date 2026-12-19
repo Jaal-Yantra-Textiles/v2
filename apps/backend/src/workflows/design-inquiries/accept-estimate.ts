@@ -12,6 +12,7 @@ import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
 import type DesignInquiryService from "../../modules/design_inquiry/service"
+import { findEarlierStage, whyEarlierStageBlocksAccept } from "./earlier-stage"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { BillMode, DEFAULT_DEPOSIT_PCT } from "../../modules/inventory_orders/lib/purchase-bill"
 import { resolveRetailFeeRates } from "../../modules/partner_billing/resolve-fee-rate"
@@ -83,6 +84,10 @@ const validateAcceptEstimateStep = createStep(
 
     const why = whyNotAcceptable(response, responses, new Date())
     if (why) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, why)
+
+    // #2935 — a later stage is accepted only once the earlier stage is a job.
+    const stageBlock = whyEarlierStageBlocksAccept(await findEarlierStage(container, inquiry.id))
+    if (stageBlock) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, stageBlock)
 
     if (!(await partnerHasPlanFeature(container as any, input.producer_partner_id, PLAN_FEATURE_PRODUCER))) {
       throw new MedusaError(
