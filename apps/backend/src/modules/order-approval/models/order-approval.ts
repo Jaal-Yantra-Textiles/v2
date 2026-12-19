@@ -12,6 +12,14 @@ import { model } from "@medusajs/framework/utils"
 const OrderApproval = model.define("order_approval", {
   id: model.id().primaryKey(),
   order_id: model.text().index(),
+  // Per piece (2026-12-20): one order line — its design and runs. Null = the
+  // whole order (the original #2463 request). Approving one piece never asks
+  // for the balance; that waits until every line of the order is approved.
+  order_line_item_id: model.text().index().nullable(),
+  production_run_id: model.text().nullable(),
+  design_id: model.text().nullable(),
+  // The piece's name as the customer saw it, e.g. "Trouser, beige twill cotton".
+  item_title: model.text().nullable(),
   // sha256(raw token). The raw token only ever exists in the emailed link.
   token_hash: model.text().unique(),
   status: model

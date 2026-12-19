@@ -10,6 +10,7 @@ import {
 } from "../../modules/order-approval/lib/token"
 import { houseStorefrontOrigin } from "../../modules/partner-quote/lib/quote-link"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
+import { DESIGN_MODULE } from "../../modules/designs"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { sendNotificationEmailWorkflow } from "../../workflows/email/workflows/send-notification-email"
 import { requestOrderBalanceWorkflow } from "../../workflows/payments/request-order-balance"
@@ -49,6 +50,56 @@ export function photosFromRuns(runs: Array<{ metadata?: Record<string, any> | nu
     }
   }
   return out
+}
+
+/** PURE: the image files on a design (design.media_files), de-duplicated. */
+export function photosFromDesign(design: { media_files?: any } | null | undefined): Photo[] {
+  const files = Array.isArray(design?.media_files) ? design!.media_files : []
+  const seen = new Set<string>()
+  const out: Photo[] = []
+  for (const f of files) {
+    const url = typeof f?.url === "string" ? f.url : ""
+    if (!url || seen.has(url)) continue
+    const isImage =
+      (typeof f?.mime_type === "string" && f.mime_type.startsWith("image/")) || IMAGE_EXT.test(url)
+    if (!isImage) continue
+    seen.add(url)
+    out.push({ url, filename: null })
+  }
+  return out
+}
+
+/**
+ * PURE: the piece's name as the customer should read it. Design-order lines
+ * are named "<Customer> – <piece>" ("Sreeni Vasan – Trouser, beige twill
+ * cotton"); the customer's own name is dropped. Only an en dash splits, so
+ * "Jacket & Trouser - Design No 4" stays whole.
+ */
+export function pieceTitle(title: string | null | undefined): string {
+  const t = typeof title === "string" ? title.trim() : ""
+  const at = t.indexOf(" – ")
+  const rest = at > 0 ? t.slice(at + 3).trim() : ""
+  return rest || t
+}
+
+/**
+ * PURE: after a piece is approved, is every line of the order now approved?
+ * The balance is asked for only then — approving the trouser must not bill for
+ * the blazer still on the loom (Sreeni, 2026-12-20). A whole-order approval
+ * covers every line.
+ */
+export function piecesApproval(
+  orderItemIds: string[],
+  approvals: Array<{ status: string; order_line_item_id?: string | null }>
+): { approved: number; total: number; all: boolean } {
+  const lines = Array.from(new Set(orderItemIds.filter(Boolean)))
+  const done = approvals.filter((a) => a.status === "approved")
+  if (done.some((a) => !a.order_line_item_id)) {
+    return { approved: lines.length, total: lines.length, all: lines.length > 0 }
+  }
+  const approvedLines = new Set(done.map((a) => a.order_line_item_id as string))
+  const approved = lines.filter((id) => approvedLines.has(id)).length
+  return { approved, total: lines.length, all: lines.length > 0 && approved === lines.length }
 }
 
 const customerName = (order: any): string => {
@@ -120,6 +171,10 @@ async function trySend(
 
 export type RequestOrderApprovalInput = {
   order_id: string
+  /** One piece: this run's order line (its design and runs). */
+  production_run_id?: string | null
+  /** One piece: this order line. Ignored when production_run_id is given. */
+  order_line_item_id?: string | null
   photo_urls?: string[] | null
   note?: string | null
   sent_by?: string | null
@@ -141,6 +196,8 @@ export async function requestOrderApproval(container: any, input: RequestOrderAp
     )
   }
 
+  const piece = await resolvePiece(container, order, input)
+
   const given = (input.photo_urls ?? []).filter((u) => typeof u === "string" && u.trim())
   let photos: Photo[]
   if (given.length) {
@@ -148,14 +205,31 @@ export async function requestOrderApproval(container: any, input: RequestOrderAp
   } else {
     const runs = await container
       .resolve(PRODUCTION_RUNS_MODULE)
-      .listProductionRuns({ order_id: [order.id] }, { select: ["id", "metadata"] })
+      .listProductionRuns(
+        piece
+          ? { order_id: [order.id], order_line_item_id: [piece.order_line_item_id] }
+          : { order_id: [order.id] },
+        { select: ["id", "metadata"] }
+      )
     photos = photosFromRuns(runs ?? [])
+    // A piece with no photos on its runs falls back to its design's photos —
+    // where the founder attaches them from the design page.
+    if (!photos.length && piece?.design_id) {
+      const design = await container
+        .resolve(DESIGN_MODULE)
+        .retrieveDesign(piece.design_id, { select: ["id", "media_files"] })
+        .catch(() => null)
+      photos = photosFromDesign(design)
+    }
   }
   if (!photos.length) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
-      `No photos to show: none are attached to order #${order.display_id}'s production runs. ` +
-        "Attach photos to the run, or pass photo_urls."
+      piece
+        ? `No photos to show for "${piece.item_title}": none are attached to its runs or its design. ` +
+            "Attach photos to the run or the design, or pass photo_urls."
+        : `No photos to show: none are attached to order #${order.display_id}'s production runs. ` +
+            "Attach photos to the run, or pass photo_urls."
     )
   }
 
@@ -167,9 +241,14 @@ export async function requestOrderApproval(container: any, input: RequestOrderAp
     )
   }
 
-  // One open request per order: a newer one replaces the older link, so the
-  // customer can't answer a request we no longer stand behind.
-  const open = (await approvals.listForOrder(order.id)).filter((a: any) => a.status === "pending")
+  // One open request per order (or per piece): a newer one replaces the older
+  // link, so the customer can't answer a request we no longer stand behind.
+  // A piece's request replaces only that piece's; a whole-order one replaces all.
+  const open = (await approvals.listForOrder(order.id)).filter(
+    (a: any) =>
+      a.status === "pending" &&
+      (!piece || a.order_line_item_id === piece.order_line_item_id)
+  )
   if (open.length) {
     await approvals.updateOrderApprovals(
       open.map((a: any) => ({ id: a.id, status: "superseded" }))
@@ -180,6 +259,10 @@ export async function requestOrderApproval(container: any, input: RequestOrderAp
   const note = typeof input.note === "string" && input.note.trim() ? input.note.trim() : null
   const created = await approvals.createOrderApprovals({
     order_id: order.id,
+    order_line_item_id: piece?.order_line_item_id ?? null,
+    production_run_id: piece?.production_run_id ?? null,
+    design_id: piece?.design_id ?? null,
+    item_title: piece?.item_title ?? null,
     token_hash: token.hash,
     status: "pending",
     photos,
@@ -196,6 +279,7 @@ export async function requestOrderApproval(container: any, input: RequestOrderAp
   const emailed = await trySend(container, order.email, "order-approval-request", {
     customer_name: customerName(order),
     order_display_id: order.display_id,
+    item_title: piece?.item_title ?? null,
     approval_url: approvalUrl,
     note,
     ttl_days: APPROVAL_TTL_DAYS,
@@ -205,6 +289,8 @@ export async function requestOrderApproval(container: any, input: RequestOrderAp
   return {
     id: approval.id,
     order_id: order.id,
+    order_line_item_id: piece?.order_line_item_id ?? null,
+    item_title: piece?.item_title ?? null,
     status: approval.status,
     photos,
     sent_to: order.email,
@@ -212,6 +298,86 @@ export async function requestOrderApproval(container: any, input: RequestOrderAp
     superseded: open.map((a: any) => a.id),
     approval_url: approvalUrl,
     emailed,
+  }
+}
+
+type Piece = {
+  order_line_item_id: string
+  production_run_id: string | null
+  design_id: string | null
+  item_title: string
+}
+
+/**
+ * Which piece a request is for, or null for the whole order. A run names its
+ * order line; a line names its runs. Either must belong to this order.
+ */
+async function resolvePiece(
+  container: any,
+  order: any,
+  input: RequestOrderApprovalInput
+): Promise<Piece | null> {
+  const runId = input.production_run_id?.trim() || null
+  let lineId = input.order_line_item_id?.trim() || null
+  if (!runId && !lineId) return null
+
+  const runsService: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  let run: any = null
+  if (runId) {
+    run = await runsService
+      .retrieveProductionRun(runId, {
+        select: ["id", "order_id", "order_line_item_id", "design_id"],
+      })
+      .catch(() => null)
+    if (!run) {
+      throw new MedusaError(MedusaError.Types.NOT_FOUND, `Production run ${runId} not found`)
+    }
+    if (run.order_id !== order.id) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Run ${runId} is not for order #${order.display_id}.`
+      )
+    }
+    if (!run.order_line_item_id) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Run ${runId} is not tied to a line of order #${order.display_id}, so it can't be approved as one piece. Send it for the whole order instead.`
+      )
+    }
+    lineId = run.order_line_item_id
+  }
+
+  const item = (order.items ?? []).find((i: any) => i.id === lineId)
+  if (!item) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `Line ${lineId} is not on order #${order.display_id}.`
+    )
+  }
+
+  if (!run) {
+    const runs = await runsService.listProductionRuns(
+      { order_id: [order.id], order_line_item_id: [lineId] },
+      { select: ["id", "design_id", "parent_run_id"], take: 50 }
+    )
+    // The top run of the line (stages hang under it); any run's design will do.
+    run = (runs ?? []).find((r: any) => !r.parent_run_id) ?? (runs ?? [])[0] ?? null
+  }
+
+  let title = pieceTitle(item.title)
+  if (!title && run?.design_id) {
+    const design = await container
+      .resolve(DESIGN_MODULE)
+      .retrieveDesign(run.design_id, { select: ["id", "name"] })
+      .catch(() => null)
+    title = pieceTitle(design?.name)
+  }
+
+  return {
+    order_line_item_id: lineId as string,
+    production_run_id: run?.id ?? null,
+    design_id: run?.design_id ?? null,
+    item_title: title || "your piece",
   }
 }
 
@@ -229,7 +395,12 @@ export async function getApprovalForToken(container: any, rawToken: string, now 
     unavailable_reason: unusable && unusable.refusal !== "already_decided" ? unusable.message : null,
     order_display_id: order?.display_id ?? null,
     customer_name: customerName(order),
-    items: (order?.items ?? []).map((i: any) => ({
+    // A piece's request shows that piece only.
+    scope: approval.order_line_item_id ? "piece" : "order",
+    item_title: approval.item_title ?? null,
+    items: (order?.items ?? [])
+      .filter((i: any) => !approval.order_line_item_id || i.id === approval.order_line_item_id)
+      .map((i: any) => ({
       title: i.title,
       quantity: Number(i.quantity),
       thumbnail: i.thumbnail ?? null,
@@ -281,7 +452,25 @@ export async function decideOrderApproval(
   let balanceSummary = "no balance on this order"
   let payUrl: string | null = null
 
-  if (decision.decision === "approved") {
+  // A piece's approval asks for the balance only once every piece is approved.
+  let piecesWait: string | null = null
+  if (decision.decision === "approved" && approval.order_line_item_id) {
+    const all = await approvals.listForOrder(approval.order_id)
+    const progress = piecesApproval(
+      (order?.items ?? []).map((i: any) => i.id),
+      // The row we just updated may read back stale; count it as approved.
+      all.map((a: any) => (a.id === approval.id ? { ...a, status: "approved" } : a))
+    )
+    if (!progress.all) {
+      piecesWait =
+        `${progress.approved} of ${progress.total} pieces approved — ` +
+        "the balance waits until every piece is approved (or raise it by hand)"
+    }
+  }
+
+  if (decision.decision === "approved" && piecesWait) {
+    balanceSummary = piecesWait
+  } else if (decision.decision === "approved") {
     try {
       const schedule = await container
         .resolve(PAYMENT_SCHEDULE_MODULE)
@@ -358,7 +547,8 @@ export async function decideOrderApproval(
       ? "asked to cancel the rest of"
       : decision.decision
   const needsAction = decision.decision !== "approved"
-  const title = `${name} ${verb} order #${order?.display_id ?? ""}`
+  const what = approval.item_title ? ` "${approval.item_title}" on` : ""
+  const title = `${name} ${verb}${what} order #${order?.display_id ?? ""}`
   try {
     await container.resolve(Modules.NOTIFICATION).createNotifications({
       to: "",
@@ -373,6 +563,8 @@ export async function decideOrderApproval(
           kind: "order_approval_decided",
           order_id: approval.order_id,
           order_approval_id: approval.id,
+          order_line_item_id: approval.order_line_item_id ?? null,
+          item_title: approval.item_title ?? null,
           decision: decision.decision,
           reason: decision.reason,
           balance_pay_url: payUrl,
@@ -393,7 +585,7 @@ export async function decideOrderApproval(
     await trySend(container, adminTo, "order-approval-decided", {
       customer_name: name,
       order_display_id: order?.display_id ?? "",
-      decision: verb,
+      decision: approval.item_title ? `${verb} "${approval.item_title}" on` : verb,
       reason: decision.reason,
       balance_summary: balanceSummary,
       admin_order_url: backendUrl

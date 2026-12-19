@@ -10622,9 +10622,11 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     description: [
       "Ask the customer to approve or reject the FINISHED GOODS of their order (#2463). Emails them a no-login link (valid 14 days) showing the photos, with Approve / Reject; a reason is required to reject. Sensitive: requires confirm:true.",
       "",
-      "Photos default to the image media attached to the order's production runs; pass `photo_urls` to choose others. Refused when there are no photos at all.",
+      "🔑 ONE PIECE vs WHOLE ORDER: pass `production_run_id` (or `order_line_item_id`) to ask about ONE piece — its photos, its line only. Prefer this when other pieces of the order are not finished. Without either, the request is for the whole order.",
       "",
-      "A new request SUPERSEDES any still-open one for the order — its link stops working. On the customer's answer we get an admin feed alert (and an email to b2borders@jaalyantra.com). A rejection sends nothing to the partner. An approval on an order with a PAID deposit raises the balance and emails the customer the pay link.",
+      "Photos default to the image media attached to the runs (the piece's runs, or all the order's runs); for a piece with none, the design's photos. Pass `photo_urls` to choose others. Refused when there are no photos at all.",
+      "",
+      "A new request SUPERSEDES any still-open one for the same piece (a whole-order request: every open one) — its link stops working. On the customer's answer we get an admin feed alert (and an email to b2borders@jaalyantra.com). A rejection sends nothing to the partner. 💰 An approval on an order with a PAID deposit raises the balance and emails the customer the pay link — for a piece, only once EVERY line of the order is approved.",
       "",
       "Returns `approval_url` too, so it can be shared by hand if the email did not send (`emailed: false`).",
     ].join("\n"),
@@ -10633,21 +10635,27 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    bodyParams: ["photo_urls", "note"],
+    bodyParams: ["production_run_id", "order_line_item_id", "photo_urls", "note"],
     inputSchema: obj(
       {
         id: STR("Order id, e.g. 'order_...'."),
+        production_run_id: STR(
+          "Ask about ONE piece: this run's order line. The run must be for this order. Omit (and omit order_line_item_id) for the whole order."
+        ),
+        order_line_item_id: STR(
+          "Ask about ONE piece: this order line ('ordli_...'). Ignored when production_run_id is given."
+        ),
         photo_urls: {
           type: "array",
           items: { type: "string" },
-          description: "Photo URLs to show. Omit to use the photos attached to the order's production runs.",
+          description: "Photo URLs to show. Omit to use the photos attached to the runs (then, for a piece, its design).",
         },
         note: STR("Optional note shown to the customer above the photos."),
       },
       ["id"]
     ),
     sideEffects:
-      "Creates an approval request, supersedes any open one for the order, and EMAILS the customer the approval link.",
+      "Creates an approval request, supersedes any open one for the same piece (or the order), and EMAILS the customer the approval link.",
     nextSteps: ["list_order_approvals"],
   },
   {

@@ -41,7 +41,11 @@ const ApprovalPanel = ({
   if (approval.status === "approved") {
     return (
       <div className="rounded-lg border border-ui-border-base p-6" data-testid="approval-approved">
-        <Text className="txt-large-plus">Thank you, you've approved your order.</Text>
+        <Text className="txt-large-plus">
+          {approval.scope === "piece" && approval.item_title
+            ? `Thank you, you've approved your ${approval.item_title}.`
+            : "Thank you, you've approved your order."}
+        </Text>
         {approval.balance_pay_url ? (
           <>
             <Text className="txt-medium text-ui-fg-subtle mt-2">
@@ -55,7 +59,9 @@ const ApprovalPanel = ({
           </>
         ) : (
           <Text className="txt-medium text-ui-fg-subtle mt-2">
-            We'll be in touch about delivery.
+            {approval.scope === "piece"
+              ? "We'll send photos of the other pieces as they're finished."
+              : "We'll be in touch about delivery."}
           </Text>
         )}
       </div>
@@ -123,15 +129,18 @@ const ApprovalPanel = ({
           >
             Something isn't right
           </Button>
-          <Button
-            size="large"
-            variant="transparent"
-            disabled={pending}
-            onClick={() => setWriting("cancel_requested")}
-            data-testid="approval-start-cancel-rest"
-          >
-            Keep what's made, cancel the rest
-          </Button>
+          {/* A question about the whole order: not offered for one piece. */}
+          {initial.scope !== "piece" && (
+            <Button
+              size="large"
+              variant="transparent"
+              disabled={pending}
+              onClick={() => setWriting("cancel_requested")}
+              data-testid="approval-start-cancel-rest"
+            >
+              Keep what's made, cancel the rest
+            </Button>
+          )}
         </div>
       ) : (
         <div className="mt-4 flex flex-col gap-3">

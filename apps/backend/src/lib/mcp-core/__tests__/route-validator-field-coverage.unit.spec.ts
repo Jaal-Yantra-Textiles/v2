@@ -160,7 +160,8 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   "admin:set_design_order_deposit",
   /**
    * #2463 — `orders/[id]/approval-requests/route.ts` parses an inline zod
-   * `bodySchema` in the handler (photo_urls: url[], note: string <= 2000).
+   * `bodySchema` in the handler (photo_urls: url[], note: string <= 2000,
+   * production_run_id / order_line_item_id for one piece).
    * No matcher binds it.
    */
   "admin:request_order_approval",

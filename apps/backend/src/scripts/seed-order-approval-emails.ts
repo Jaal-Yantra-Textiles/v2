@@ -22,16 +22,18 @@ export const orderApprovalEmailTemplates = [
     from: "updates@updates.jaalyantra.com",
     is_active: true,
     locale: "en",
-    subject: "Your order #{{order_display_id}} is ready for your approval",
+    subject:
+      "{{#if item_title}}Your {{item_title}} is ready for your approval{{else}}Your order #{{order_display_id}} is ready for your approval{{/if}}",
     variables: {
       customer_name: "Customer's display name",
       order_display_id: "Order number",
+      item_title: "Set when the request is for ONE piece of the order (2026-12-20)",
       approval_url: "The no-login approve/reject page",
       note: "Optional note from us",
       ttl_days: "Days the link stays valid",
       current_year: "Year",
     },
-    html_content: `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#18181b"><h1 style="font-size:18px;margin:0 0 12px">Your order #{{order_display_id}} is ready for your approval</h1><p style="font-size:14px;line-height:1.6;color:#3f3f46">Hi {{customer_name}}, your pieces are finished. Please take a look at the photos and tell us if everything is right before we send them.</p>{{#if note}}<div style="background:#f4f4f5;padding:16px 18px;border-radius:10px;margin:16px 0"><p style="font-size:13px;line-height:1.7;color:#3f3f46;margin:0">{{note}}</p></div>{{/if}}<p style="margin:20px 0"><a href="{{approval_url}}" style="background:#18181b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-size:14px;display:inline-block">Review and approve</a></p><p style="font-size:13px;line-height:1.6;color:#71717a">If something isn't right, you can tell us on the same page and we'll fix it. This link works for {{ttl_days}} days.</p><p style="font-size:12px;color:#a1a1aa;margin-top:24px">Jaal Yantra Textiles · {{current_year}}</p></div>`,
+    html_content: `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#18181b">{{#if item_title}}<h1 style="font-size:18px;margin:0 0 12px">Your {{item_title}} is ready for your approval</h1><p style="font-size:14px;line-height:1.6;color:#3f3f46">Hi {{customer_name}}, your {{item_title}} from order #{{order_display_id}} is finished. Please take a look at the photos and tell us if it is right. The rest of your order is still being made; we'll send photos of each piece as it's finished.</p>{{else}}<h1 style="font-size:18px;margin:0 0 12px">Your order #{{order_display_id}} is ready for your approval</h1><p style="font-size:14px;line-height:1.6;color:#3f3f46">Hi {{customer_name}}, your pieces are finished. Please take a look at the photos and tell us if everything is right before we send them.</p>{{/if}}{{#if note}}<div style="background:#f4f4f5;padding:16px 18px;border-radius:10px;margin:16px 0"><p style="font-size:13px;line-height:1.7;color:#3f3f46;margin:0">{{note}}</p></div>{{/if}}<p style="margin:20px 0"><a href="{{approval_url}}" style="background:#18181b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-size:14px;display:inline-block">Review and approve</a></p><p style="font-size:13px;line-height:1.6;color:#71717a">If something isn't right, you can tell us on the same page and we'll fix it. This link works for {{ttl_days}} days.</p><p style="font-size:12px;color:#a1a1aa;margin-top:24px">Jaal Yantra Textiles · {{current_year}}</p></div>`,
   },
   {
     template_key: "order-approval-balance-due",

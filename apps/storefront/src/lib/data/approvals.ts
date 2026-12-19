@@ -12,6 +12,9 @@ export type OrderApprovalView = {
   unavailable_reason: string | null
   order_display_id: number | null
   customer_name: string
+  // "piece" = the request is for one item of the order (2026-12-20).
+  scope?: "piece" | "order"
+  item_title?: string | null
   items: Array<{ title: string; quantity: number; thumbnail: string | null }>
   photos: Array<{ url: string; filename?: string | null }>
   note: string | null

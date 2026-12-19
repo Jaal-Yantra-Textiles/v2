@@ -10,6 +10,8 @@ export type ApprovalDecisionInput = {
     | {
         status: string
         expires_at?: Date | string | null
+        // Set on a per-piece request: it asks about one line, not the order.
+        order_line_item_id?: string | null
       }
     | null
     | undefined
@@ -89,6 +91,16 @@ export function decideApproval(input: ApprovalDecisionInput): ApprovalDecision {
     }
   }
   const decision = input.decision as ApprovalAnswer
+
+  // "Keep what's made, cancel the rest" is a question about the whole order.
+  // A per-piece request shows one piece, so the page does not offer it.
+  if (decision === "cancel_requested" && input.approval?.order_line_item_id) {
+    return {
+      ok: false,
+      refusal: "bad_decision",
+      message: "This link is for one piece. Please approve it or tell us what isn't right.",
+    }
+  }
 
   const reason = typeof input.reason === "string" ? input.reason.trim() : ""
   if (decision === "rejected" && !reason) {
