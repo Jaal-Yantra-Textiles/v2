@@ -17,11 +17,26 @@ const FRESH_TOKEN_GRACE_MS = 10 * 1000
 const isUnauthorized = (error: unknown): boolean =>
   (error as any)?.status === 401
 
+/**
+ * Pages opened from a link whose token IS the permission (no login). An old,
+ * refused login on the same phone must not bounce the partner to /login there
+ * (#2909: the album link opened on the login screen first, worked on retry).
+ */
+const PUBLIC_TOKEN_PAGES = ["/album-review/", "/design-preview/", "/designer-invite/"]
+
+export const isPublicTokenPage = (pathname: string): boolean =>
+  PUBLIC_TOKEN_PAGES.some((p) => pathname.startsWith(p))
+
 /** Sign out locally and land on the login page with the reason. */
 export const endPartnerSession = () => {
   clearPartnerSession()
+  const path = window.location.pathname
+  if (isPublicTokenPage(path)) {
+    // Drop the dead login but keep the page and its data: it never needed one.
+    return
+  }
   queryClient.clear()
-  if (!window.location.pathname.startsWith("/login")) {
+  if (!path.startsWith("/login")) {
     window.location.assign("/login?session_expired=1")
   }
 }
