@@ -1,7 +1,9 @@
-import { MedusaError, Modules, ProductStatus } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules, ProductStatus } from "@medusajs/framework/utils"
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows"
 
+import MediaTextileAnalysisLink from "../links/media-textile-analysis-link"
 import { MEDIA_MODULE } from "../modules/media"
+import { TEXTILE_ANALYSIS_MODULE } from "../modules/textile-analysis"
 import { loadAlbumReview } from "./album-review"
 import { pickTargetProfileId } from "./shipping-profile-selection"
 
@@ -12,6 +14,11 @@ import { pickTargetProfileId } from "./shipping-profile-selection"
  * sees them until an admin edits and publishes. A piece already drafted is
  * skipped (its answers carry `metadata.product_id`), so a second run makes no
  * duplicates.
+ *
+ * When a piece's photos were run through the textile analysis (folder
+ * "Extract features"), the best analysis of them gives the draft its title and
+ * opening description; the partner's facts follow. Without one the title is
+ * "<album> · Piece N".
  */
 
 export const PRICE_FROM = ["none", "retail_min", "retail_max", "wholesale_min", "wholesale_max"] as const
@@ -27,10 +34,26 @@ const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`
 const range = (lo: number | null | undefined, hi: number | null | undefined) =>
   lo != null && hi != null ? (lo === hi ? inr(lo) : `${inr(lo)}–${inr(hi)}`) : lo != null ? `from ${inr(lo)}` : hi != null ? `up to ${inr(hi)}` : null
 
+/** The parts of a textile analysis a draft uses. */
+export type PieceAnalysis = {
+  id: string
+  title: string | null
+  description: string | null
+  confidence: number | null
+  cloth_type?: string | null
+  primary_color?: string | null
+}
+
+const slug = (s: string) =>
+  s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "piece"
+
 export type DraftPlanItem = {
   card_key: string
   piece: number
   title: string
+  /** Unique per link + piece: two pieces with the same analysed title never clash. */
+  handle: string
+  textile_analysis_id: string | null
   description: string
   images: string[]
   price_inr: number | null
@@ -42,8 +65,24 @@ export type DraftPlanItem = {
 /** PURE: what each answered piece would become. */
 export function planAlbumDrafts(
   label: string,
-  cards: Array<{ key: string; photos: { id: string; url: string }[]; answered: boolean; answer: any; product_id?: string | null }>,
-  opts: { price_from: PriceFrom; title_prefix?: string | null; card_keys?: string[] | null; partner_name?: string | null }
+  cards: Array<{
+    key: string
+    photos: { id: string; url: string }[]
+    answered: boolean
+    answer: any
+    product_id?: string | null
+    analysis?: PieceAnalysis | null
+  }>,
+  opts: {
+    price_from: PriceFrom
+    title_prefix?: string | null
+    card_keys?: string[] | null
+    partner_name?: string | null
+    /** Short, stable id of the link, for unique handles. */
+    link_ref?: string
+    /** Default true: use the photo analysis for title/description when there is one. */
+    use_analysis?: boolean
+  }
 ): DraftPlanItem[] {
   const only = opts.card_keys?.length ? new Set(opts.card_keys) : null
   const prefix = (opts.title_prefix || label || "Piece").trim()
@@ -52,7 +91,9 @@ export function planAlbumDrafts(
     .filter(({ c }) => !only || only.has(c.key))
     .map(({ c, piece }) => {
       const a = c.answer ?? {}
+      const an = opts.use_analysis === false ? null : c.analysis ?? null
       const lines = [
+        an?.description?.trim() || null,
         a.spinning ? `Spinning: ${SPIN_LABEL[a.spinning] ?? a.spinning}.` : null,
         range(a.wholesale_min, a.wholesale_max) ? `Partner's wholesale price: ${range(a.wholesale_min, a.wholesale_max)} per piece.` : null,
         range(a.retail_min, a.retail_max) ? `Partner's retail price: ${range(a.retail_min, a.retail_max)} per piece.` : null,
@@ -60,10 +101,13 @@ export function planAlbumDrafts(
         opts.partner_name ? `Details from ${opts.partner_name}.` : null,
       ].filter(Boolean) as string[]
       const price = opts.price_from === "none" ? null : (a[opts.price_from] ?? null)
+      const title = an?.title?.trim() || `${prefix} · Piece ${piece}`
       const item: DraftPlanItem = {
         card_key: c.key,
         piece,
-        title: `${prefix} · Piece ${piece}`,
+        title,
+        handle: `${slug(title)}-${(opts.link_ref || "album").toLowerCase()}-${piece}`,
+        textile_analysis_id: an?.id ?? null,
         description: lines.join("\n"),
         images: c.photos.map((p) => p.url),
         price_inr: price != null ? Number(price) : null,
@@ -78,6 +122,49 @@ export function planAlbumDrafts(
     })
 }
 
+/** PURE: of a piece's analyses, the one with a title and the highest confidence. */
+export function pickPieceAnalysis(list: PieceAnalysis[]): PieceAnalysis | null {
+  const usable = list.filter((a) => a.title || a.description)
+  if (!usable.length) return null
+  return [...usable].sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))[0]
+}
+
+/** Each photo's best textile analysis, via the media ↔ analysis link. Never throws: no analysis just means a plain draft. */
+async function bestAnalysisByPhoto(scope: any, photoIds: string[]): Promise<Map<string, PieceAnalysis>> {
+  const out = new Map<string, PieceAnalysis>()
+  if (!photoIds.length) return out
+  try {
+    const query: any = scope.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: links } = await query.graph({
+      entity: MediaTextileAnalysisLink.entryPoint,
+      fields: ["media_file_id", "textile_analysis_id"],
+      filters: { media_file_id: photoIds },
+    })
+    const ids = [...new Set((links ?? []).map((l: any) => l.textile_analysis_id).filter(Boolean))]
+    if (!ids.length) return out
+    const svc: any = scope.resolve(TEXTILE_ANALYSIS_MODULE)
+    const rows = await svc.listTextileAnalyses({ id: ids }, { take: ids.length })
+    const byId = new Map<string, any>((rows ?? []).map((r: any) => [r.id, r]))
+    for (const l of links ?? []) {
+      const r = byId.get(l.textile_analysis_id)
+      if (!r) continue
+      const cand: PieceAnalysis = {
+        id: r.id,
+        title: r.title ?? null,
+        description: r.description ?? null,
+        confidence: r.confidence ?? null,
+        cloth_type: r.cloth_type ?? null,
+        primary_color: r.primary_color ?? null,
+      }
+      const prev = out.get(l.media_file_id)
+      out.set(l.media_file_id, prev ? pickPieceAnalysis([prev, cand])! : cand)
+    }
+  } catch (e: any) {
+    scope.resolve(ContainerRegistrationKeys.LOGGER)?.warn?.(`[album-review] textile analysis lookup failed: ${e?.message}`)
+  }
+  return out
+}
+
 /** Cards of a link, each marked with the product it was already drafted into. */
 async function cardsWithProducts(scope: any, link: any) {
   const media: any = scope.resolve(MEDIA_MODULE)
@@ -88,9 +175,14 @@ async function cardsWithProducts(scope: any, link: any) {
     const pid = a?.metadata?.product_id
     if (pid) productByPhoto.set(a.media_file_id, pid)
   }
+  const analysisByPhoto = await bestAnalysisByPhoto(
+    scope,
+    data.cards.flatMap((c: any) => c.photos.map((p: any) => p.id))
+  )
   const cards = data.cards.map((c: any) => ({
     ...c,
     product_id: c.photos.map((p: any) => productByPhoto.get(p.id)).find(Boolean) ?? null,
+    analysis: pickPieceAnalysis(c.photos.map((p: any) => analysisByPhoto.get(p.id)).filter(Boolean) as PieceAnalysis[]),
   }))
   return { data, cards, answers: answers ?? [] }
 }
@@ -98,10 +190,20 @@ async function cardsWithProducts(scope: any, link: any) {
 export async function draftProductsFromAlbumReview(
   scope: any,
   link: any,
-  opts: { price_from: PriceFrom; title_prefix?: string | null; card_keys?: string[] | null; preview: boolean; partner_name?: string | null }
+  opts: {
+    price_from: PriceFrom
+    title_prefix?: string | null
+    card_keys?: string[] | null
+    preview: boolean
+    partner_name?: string | null
+    use_analysis?: boolean
+  }
 ) {
   const { data, cards, answers } = await cardsWithProducts(scope, link)
-  const plan = planAlbumDrafts(link.label ?? data.folder.name ?? "Piece", cards, opts)
+  const plan = planAlbumDrafts(link.label ?? data.folder.name ?? "Piece", cards, {
+    ...opts,
+    link_ref: String(link.id).slice(-6),
+  })
   const todo = plan.filter((p) => !p.skipped)
   if (opts.preview || !todo.length) {
     return { preview: opts.preview, created: [], plan, to_create: todo.length }
@@ -119,6 +221,7 @@ export async function draftProductsFromAlbumReview(
     input: {
       products: todo.map((p) => ({
         title: p.title,
+        handle: p.handle,
         description: p.description || undefined,
         status: ProductStatus.DRAFT,
         thumbnail: p.images[0],
@@ -141,6 +244,7 @@ export async function draftProductsFromAlbumReview(
             card_key: p.card_key,
             piece: p.piece,
             spinning: p.spinning,
+            textile_analysis_id: p.textile_analysis_id,
             answer: cards.find((c: any) => c.key === p.card_key)?.answer ?? null,
           },
         },

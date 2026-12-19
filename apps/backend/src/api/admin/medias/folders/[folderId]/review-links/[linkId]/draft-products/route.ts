@@ -34,10 +34,12 @@ export const POST = async (
     title_prefix: body.title_prefix ?? null,
     card_keys: body.card_keys ?? null,
     partner_name: partner?.name ?? null,
+    use_analysis: body.use_analysis !== false,
   })
   res.json({
     preview: out.preview,
     to_create: out.to_create,
+    with_analysis: out.plan.filter((p) => !p.skipped && p.textile_analysis_id).length,
     created: out.created.map((c) => ({ product_id: c.product_id, title: c.title, piece: c.piece })),
     plan: out.plan,
   })

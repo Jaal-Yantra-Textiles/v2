@@ -11,6 +11,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { MEDIA_MODULE } from "../../src/modules/media"
 import { PARTNER_MODULE } from "../../src/modules/partner"
+import { TEXTILE_ANALYSIS_MODULE } from "../../src/modules/textile-analysis"
 
 jest.setTimeout(90 * 1000)
 
@@ -193,13 +194,27 @@ setupSharedTestSuite(() => {
       media_file_ids: [ids[0], ids[1]], spinning: "hand_spun", wholesale_min: 4000, wholesale_max: 5500, retail_min: 9000, retail_max: 12000,
     })
 
+    // Photo 1 was run through the textile analysis: it titles the draft.
+    const analyses: any = container.resolve(TEXTILE_ANALYSIS_MODULE)
+    const txan = await analyses.createTextileAnalyses({
+      source: "internal_extraction",
+      title: `Rose Pink Pashmina Stole ${u}`,
+      description: "Fine twill weave with a kani border.",
+      confidence: 0.8,
+    })
+    await (container.resolve(ContainerRegistrationKeys.LINK) as any).create({
+      [MEDIA_MODULE]: { media_file_id: ids[0] },
+      [TEXTILE_ANALYSIS_MODULE]: { textile_analysis_id: txan.id },
+    })
+
     const url = `/admin/medias/folders/${folder.id}/review-links/${linkId}/draft-products`
     const preview = await api.post(url, { price_from: "retail_max" }, headers)
     expect(preview.data.preview).toBe(true)
     expect(preview.data.to_create).toBe(1)
+    expect(preview.data.with_analysis).toBe(1)
     expect(preview.data.created).toEqual([])
     const productModule: any = container.resolve(Modules.PRODUCT)
-    const titled = async () => productModule.listProducts({ title: "Kashmir shoot · Piece 1" }, { relations: ["images", "variants"] })
+    const titled = async () => productModule.listProducts({ title: `Rose Pink Pashmina Stole ${u}` }, { relations: ["images", "variants"] })
     expect(await titled()).toHaveLength(0)
 
     const made = await api.post(url, { preview: false, price_from: "retail_max" }, headers)
@@ -208,6 +223,9 @@ setupSharedTestSuite(() => {
     expect(prod.status).toBe("draft")
     expect(prod.images.map((i: any) => i.url).sort()).toEqual([`https://cdn.example.com/D1-${u}.jpg`, `https://cdn.example.com/D2-${u}.jpg`])
     expect(prod.description).toContain("Hand-spun")
+    expect(prod.description.startsWith("Fine twill weave with a kani border.")).toBe(true)
+    expect(prod.handle).toMatch(new RegExp(`-${linkId.slice(-6).toLowerCase()}-1$`))
+    expect(prod.metadata.album_review.textile_analysis_id).toBe(txan.id)
     expect(prod.metadata.album_review.link_id).toBe(linkId)
     // No sales channel: no buyer can see it.
     const query = container.resolve(ContainerRegistrationKeys.QUERY) as any

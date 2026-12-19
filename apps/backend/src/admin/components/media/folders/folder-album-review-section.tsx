@@ -224,6 +224,9 @@ const DraftProductsButton = ({ link, folderId }: { link: AlbumReviewLink; folder
         description:
           `One per answered piece, with its photos, the spinning and the partner's prices in the description. ` +
           (priceFrom === "none" ? "No price is set. " : "Price = the partner's top retail figure, in ₹. ") +
+          (plan.with_analysis
+            ? `${plan.with_analysis} of ${plan.to_create} get their title and description from the photo analysis; the rest are named "Piece N". `
+            : `No photo analysis yet, so titles are "Piece N". Run "Extract Features of All Media" on this folder first for real titles. `) +
           `They stay as drafts on no store until you publish them.` +
           (skipped ? ` ${skipped} piece${skipped === 1 ? " was" : "s were"} already drafted and will be skipped.` : ""),
         confirmText: "Make drafts",

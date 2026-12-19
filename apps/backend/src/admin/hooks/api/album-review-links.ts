@@ -92,6 +92,8 @@ export type DraftAlbumProductsInput = {
 export type DraftAlbumProductsResponse = {
   preview: boolean
   to_create: number
+  /** Of the pieces to make, how many have a textile photo analysis to title them. */
+  with_analysis: number
   created: { product_id: string; title: string; piece: number }[]
   plan: { card_key: string; piece: number; title: string; images: string[]; price_inr: number | null; skipped?: string; product_id?: string }[]
 }

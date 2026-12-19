@@ -10743,6 +10743,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "",
       "`preview` defaults to TRUE and writes nothing: it returns the plan (titles, photo counts, price). Call with preview:false and confirm:true to create. A piece already drafted is skipped, so a second run makes no duplicates. Unanswered pieces are skipped.",
       "",
+      "Photo analysis: when the folder's photos were run through the textile analysis (admin folder → Extract Features of All Media; resumable), each piece's best analysis gives the title and opening description, and the partner's facts follow. The preview's `with_analysis` says how many. Without it titles are '<album> · Piece N'.",
+      "",
       "Price: none by default. `price_from` copies one of the partner's figures as an INR price (retail_min, retail_max, wholesale_min, wholesale_max). It is the partner's number, not our selling price; say which you used.",
     ].join("\n"),
     method: "POST",
@@ -10750,7 +10752,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["folderId", "linkId"],
     write: true,
     sensitive: true,
-    bodyParams: ["preview", "price_from", "title_prefix", "card_keys"],
+    bodyParams: ["preview", "price_from", "title_prefix", "card_keys", "use_analysis"],
     inputSchema: obj(
       {
         folderId: STR("Media folder id."),
@@ -10763,6 +10765,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         },
         title_prefix: STR("Title start; each draft is '<prefix> · Piece N'. Defaults to the link's heading."),
         card_keys: { type: "array", items: { type: "string" }, description: "Only these pieces (card `key`s). Default: every answered piece." },
+        use_analysis: BOOL("Default true: a piece's textile photo analysis (folder 'Extract features') gives the title and opening description. Pieces without one get '<prefix> · Piece N'."),
       },
       ["folderId", "linkId"]
     ),
