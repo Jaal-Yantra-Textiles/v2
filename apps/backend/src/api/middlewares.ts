@@ -484,6 +484,7 @@ import { listTransformPaymentProvidersQueryConfig } from "@medusajs/medusa/api/a
 import * as storeCollectionQueryConfig from "@medusajs/medusa/api/store/collections/query-config";
 import * as storeCategoryQueryConfig from "@medusajs/medusa/api/store/product-categories/query-config";
 import { ProductionRunRemindersSchema } from "./admin/production-runs/[id]/reminders/validators";
+import { ProductionRunNotifyCustomerSchema } from "./admin/production-runs/[id]/notify-customer/validators";
 import { setPersonSubscriptionSchema } from "./admin/persons/[id]/subscription/validators";
 import { PartnerBatchVariantInventoryItemsSchema } from "./partners/stores/[id]/products/[productId]/variants/inventory-items/batch/validators";
 import {
@@ -4810,6 +4811,12 @@ export default defineMiddlewares({
       matcher: "/admin/production-runs/:id/reminders",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(ProductionRunRemindersSchema))],
+    },
+    // Queue the "Production complete" email to the design's customer.
+    {
+      matcher: "/admin/production-runs/:id/notify-customer",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(ProductionRunNotifyCustomerSchema))],
     },
     // The newsletter switch on a person (admin-added people were never mailed).
     {

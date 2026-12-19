@@ -11028,6 +11028,30 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["list_production_run_activities"],
   },
   {
+    name: "notify_production_run_customer",
+    description:
+      "Queue the 'Production complete' email to the customer linked to a COMPLETED run's design. Write; sensitive: requires confirm:true. " +
+      "Every completion (admin, partner Complete button, last task) now queues it by itself; use this for a run completed before that, or with force:true to send it again. " +
+      "Preview (GET) says who would get it, or why it cannot go: no_customer (attach one to the design first), stages_pending (another stage of the same order line is still open), already_sent / already_queued, not_completed. " +
+      "The email goes out within a minute or two, batched with the customer's other designs.",
+    method: "POST",
+    path: "/admin/production-runs/:id/notify-customer",
+    pathParams: ["id"],
+    previewPath: "/admin/production-runs/:id/notify-customer",
+    write: true,
+    sensitive: true,
+    bodyParams: ["force"],
+    inputSchema: obj(
+      {
+        id: STR("Production run id."),
+        force: BOOL("true to send again although this order line's email already went or is queued."),
+      },
+      ["id"]
+    ),
+    sideEffects: "Queues one design_notice row (emailed by the flush job) and writes a customer_notified note on the run's timeline. Emails the CUSTOMER — it cannot be recalled.",
+    nextSteps: ["list_production_run_activities"],
+  },
+  {
     name: "add_production_run_activity_note",
     description:
       "Append a free-form note to a production run's activity timeline — designed for logging what a partner actually said in WhatsApp against the run it concerns. Sensitive: requires confirm:true. `summary` is required; pass `message_id` when the note came from a real WhatsApp message (it is stamped channel=whatsapp so the timeline can tell messages-originated notes from admin-typed ones).",
