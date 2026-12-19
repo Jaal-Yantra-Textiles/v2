@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
 
 import { ActionMenu } from "../../../../../components/common/action-menu"
-import { useDeleteReturnReason } from "../../../../../hooks/api/return-reasons"
+import { useDeleteReturnReasonLazy } from "../../../../../hooks/api/return-reasons"
 
 export const ReturnReasonListTableActions = ({
   returnReason,
@@ -16,7 +16,7 @@ export const ReturnReasonListTableActions = ({
   const navigate = useNavigate()
   const prompt = usePrompt()
 
-  const { mutateAsync } = useDeleteReturnReason()
+  const { mutateAsync } = useDeleteReturnReasonLazy()
 
   const handleDelete = async () => {
     const confirm = await prompt({
