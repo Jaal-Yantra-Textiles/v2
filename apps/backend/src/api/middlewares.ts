@@ -414,6 +414,12 @@ import { CreatePartnerWarehouseReq } from "./partners/warehouses/validators";
 import { PartnerCreateProductReq, PartnerArtisanProductDetailReq, PartnerProductSpecReq, PartnerStoreCreateProductReq, PartnerQuickCreateProductReq } from "./partners/products/validators";
 import { PartnerCreatePriceListReq, PartnerUpdatePriceListReq } from "./partners/price-lists/validators";
 import { AdjustQuoteReq, MintDesignVariantReq, PartnerMintQuoteReq, QuoteReadinessReq } from "./partners/quotes/validators";
+import {
+  PartnerCreateDraftOrderReq,
+  PartnerEditDraftItemsReq,
+  PartnerOrderMoneyActionReq,
+  PartnerUpdateDraftOrderReq,
+} from "./partners/draft-orders/validators";
 import { AdminCreateQuoteEnquiryReq, AdminEnquiryPaymentLinkReq, AdminUpdateQuoteEnquiryReq } from "./admin/quote-enquiries/validators";
 import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partners/enquiries/validators";
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
@@ -7647,6 +7653,63 @@ export default defineMiddlewares({
       matcher: "/partners/shared-folders/:folderId/media/:mediaId/comments",
       method: ["GET", "POST"],
       middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    // Partner draft orders: a seller builds an order for a buyer by hand,
+    // converts it, then takes payment (#2717 follow-up).
+    {
+      matcher: "/partners/draft-orders",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/draft-orders",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCreateDraftOrderReq)),
+      ],
+    },
+    {
+      matcher: "/partners/draft-orders/:id",
+      method: ["GET", "DELETE"],
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/draft-orders/:id",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerUpdateDraftOrderReq)),
+      ],
+    },
+    {
+      matcher: "/partners/draft-orders/:id/items",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerEditDraftItemsReq)),
+      ],
+    },
+    {
+      matcher: "/partners/draft-orders/:id/convert",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/orders/:id/payment-link",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerOrderMoneyActionReq)),
+      ],
+    },
+    {
+      matcher: "/partners/orders/:id/mark-paid",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerOrderMoneyActionReq)),
+      ],
     },
     // Partner customer endpoints
     {

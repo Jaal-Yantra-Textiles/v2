@@ -75,7 +75,15 @@ export type SendOrderPaymentLinkResult = {
 
 export async function sendOrderPaymentLink(
   container: MedusaContainer,
-  input: { order_id: string; preview?: boolean }
+  input: {
+    order_id: string
+    preview?: boolean
+    /**
+     * false: make (or reuse) the link but send no email, so a partner can
+     * share it themselves (WhatsApp, SMS). Default true.
+     */
+    notify?: boolean
+  }
 ): Promise<SendOrderPaymentLinkResult> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
@@ -169,6 +177,7 @@ export async function sendOrderPaymentLink(
     pickup,
   }
   if (input.preview) return { ...base, sent: false, preview: true }
+  if (input.notify === false) return { ...base, sent: false, preview: false }
 
   await sendNotificationEmailWorkflow(container).run({
     input: {
