@@ -1,12 +1,25 @@
 import { Button, Heading, Text } from "@medusajs/ui"
-import type { ReactNode } from "react"
+import type { ReactNode, SyntheticEvent } from "react"
+import { createPortal } from "react-dom"
 
 /**
  * The frame both terms gates share: a fixed header, the terms scrolling in
  * the middle, and a footer that is always on screen with the tick box and the
  * button. Before this the whole card scrolled, so on a laptop the button sat
  * half off the bottom edge and the summary was a boxed card inside the card.
+ *
+ * #2935 — drawn in a portal on <body>, above everything, with clicks switched
+ * back ON. A route modal (e.g. "Buy handwoven material") is a Radix dialog: while
+ * open it sets `pointer-events: none` on <body>, and this gate — outside the
+ * dialog — inherited it, so the tick box could not be clicked and the partner
+ * was stuck (dogfooded 2026-12-19). Pointer-downs are also kept from reaching
+ * the dialog's "clicked outside" listener, which would close it.
  */
+const keepInside = (e: SyntheticEvent) => e.stopPropagation()
+/** Above everything on <body>; inline where there is no page (server render, tests). */
+const onTop = (node: ReactNode) =>
+  typeof document === "undefined" ? node : createPortal(node, document.body)
+
 export const TermsGateShell = ({
   testId,
   title,
@@ -29,9 +42,14 @@ export const TermsGateShell = ({
   disabled: boolean
   loading: boolean
   onButton: () => void
-}) => (
+}) =>
+  onTop(
   <div
-    className="bg-ui-bg-overlay fixed inset-0 z-[100] backdrop-blur-sm flex items-end justify-center sm:items-center sm:p-4"
+    className="bg-ui-bg-overlay pointer-events-auto fixed inset-0 z-[1000] backdrop-blur-sm flex items-end justify-center sm:items-center sm:p-4"
+    style={{ pointerEvents: "auto" }}
+    onPointerDown={keepInside}
+    onMouseDown={keepInside}
+    onTouchStart={keepInside}
     role="dialog"
     aria-modal="true"
     aria-labelledby={`${testId}-title`}
@@ -62,4 +80,4 @@ export const TermsGateShell = ({
       </div>
     </div>
   </div>
-)
+  )
