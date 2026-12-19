@@ -1,0 +1,285 @@
+import { Badge, Button, Checkbox, Container, Drawer, Heading, Input, Label, Select, Table, Text, toast, usePrompt } from "@medusajs/ui"
+import { Link as LinkIcon, PaperPlane, Trash } from "@medusajs/icons"
+import { useState } from "react"
+
+import {
+  AlbumReviewCard,
+  AlbumReviewLink,
+  useAlbumReviewLinks,
+  useCreateAlbumReviewLink,
+  useRevokeAlbumReviewLink,
+} from "../../../hooks/api/album-review-links"
+import { usePartners } from "../../../hooks/api/partners-admin"
+import { ActionMenu } from "../../common/action-menu"
+
+/**
+ * #2909 — "Ask a partner": send this folder's photos on a one-tap link. The
+ * partner swipes through the pieces and says mill-spun or hand-spun and the
+ * wholesale and retail ₹ range per piece; the answers show here.
+ */
+
+const SPIN: Record<string, string> = { hand_spun: "Hand-spun", mill_spun: "Mill-spun", not_sure: "Not sure" }
+
+const rupees = (lo: number | null | undefined, hi: number | null | undefined) => {
+  const f = (n: number) => `₹${n.toLocaleString("en-IN")}`
+  if (lo != null && hi != null) return lo === hi ? f(lo) : `${f(lo)}–${f(hi)}`
+  if (lo != null) return `from ${f(lo)}`
+  if (hi != null) return `up to ${f(hi)}`
+  return "–"
+}
+
+const AskPartnerDrawer = ({
+  folderId,
+  folderName,
+  open,
+  onOpenChange,
+}: {
+  folderId: string
+  folderName: string
+  open: boolean
+  onOpenChange: (o: boolean) => void
+}) => {
+  const [q, setQ] = useState("")
+  const [partnerId, setPartnerId] = useState<string>("")
+  const [label, setLabel] = useState(folderName)
+  const [days, setDays] = useState("30")
+  const [sendWhatsapp, setSendWhatsapp] = useState(true)
+  const [result, setResult] = useState<{ url: string; note: string } | null>(null)
+  const { partners = [] } = usePartners({ q: q || undefined, limit: 20 } as any)
+  const create = useCreateAlbumReviewLink(folderId)
+  const prompt = usePrompt()
+
+  const submit = async () => {
+    if (!partnerId) return
+    const partner = partners.find((p: any) => p.id === partnerId)
+    if (sendWhatsapp) {
+      const ok = await prompt({
+        title: "Send on WhatsApp?",
+        description: `${partner?.name ?? "The partner"} will get a WhatsApp with the link. A message cannot be taken back.`,
+        confirmText: "Send",
+        cancelText: "Cancel",
+      })
+      if (!ok) return
+    }
+    try {
+      const out = await create.mutateAsync({
+        partner_id: partnerId,
+        label: label.trim() || undefined,
+        expires_in_days: Number(days) || 30,
+        send_whatsapp: sendWhatsapp,
+      })
+      const note = !sendWhatsapp
+        ? "Link made. It was not sent: copy it and send it yourself."
+        : out.whatsapp?.sent
+          ? `Sent to ${out.partner.name} on WhatsApp.`
+          : `Link made, but the WhatsApp did not go (${out.whatsapp?.reason ?? "unknown"}). Copy it and send it yourself.`
+      setResult({ url: out.url, note })
+      toast.success(note)
+    } catch (e: any) {
+      toast.error(e?.message ?? "Could not make the link")
+    }
+  }
+
+  return (
+    <Drawer open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) setResult(null) }}>
+      <Drawer.Content>
+        <Drawer.Header>
+          <Drawer.Title>Ask a partner about these photos</Drawer.Title>
+        </Drawer.Header>
+        <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
+          {result ? (
+            <div className="flex flex-col gap-y-3">
+              <Text size="small">{result.note}</Text>
+              <Text size="small" className="text-ui-fg-subtle">
+                This is the only time the link is shown. Copy it now if you need it; a lost link is replaced by making another.
+              </Text>
+              <Input readOnly value={result.url} onFocus={(e) => e.currentTarget.select()} />
+              <Button
+                variant="secondary"
+                onClick={() => navigator.clipboard.writeText(result.url).then(() => toast.success("Link copied"))}
+              >
+                <LinkIcon /> Copy link
+              </Button>
+            </div>
+          ) : (
+            <>
+              <Text size="small" className="text-ui-fg-subtle">
+                The partner opens a one-tap link (no password), swipes through the pieces and, for each, says
+                mill-spun or hand-spun and the wholesale and retail ₹ range per piece. Photos of the same piece can be
+                clubbed and answered once.
+              </Text>
+              <div className="flex flex-col gap-y-2">
+                <Label>Partner</Label>
+                <Input placeholder="Search partners" value={q} onChange={(e) => setQ(e.target.value)} />
+                <Select value={partnerId} onValueChange={setPartnerId}>
+                  <Select.Trigger>
+                    <Select.Value placeholder="Choose a partner" />
+                  </Select.Trigger>
+                  <Select.Content>
+                    {partners.map((p: any) => (
+                      <Select.Item key={p.id} value={p.id}>
+                        {p.name}
+                      </Select.Item>
+                    ))}
+                  </Select.Content>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-y-2">
+                <Label>Heading on their page</Label>
+                <Input value={label} onChange={(e) => setLabel(e.target.value)} />
+              </div>
+              <div className="flex flex-col gap-y-2">
+                <Label>Link works for (days)</Label>
+                <Input inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} />
+              </div>
+              <div className="flex items-center gap-x-2">
+                <Checkbox id="ar-send" checked={sendWhatsapp} onCheckedChange={(v) => setSendWhatsapp(v === true)} />
+                <Label htmlFor="ar-send">Send it to them on WhatsApp</Label>
+              </div>
+            </>
+          )}
+        </Drawer.Body>
+        <Drawer.Footer>
+          <Drawer.Close asChild>
+            <Button variant="secondary">{result ? "Done" : "Cancel"}</Button>
+          </Drawer.Close>
+          {!result && (
+            <Button disabled={!partnerId} isLoading={create.isPending} onClick={submit}>
+              <PaperPlane /> {sendWhatsapp ? "Make link and send" : "Make link"}
+            </Button>
+          )}
+        </Drawer.Footer>
+      </Drawer.Content>
+    </Drawer>
+  )
+}
+
+const AnswersTable = ({ cards }: { cards: AlbumReviewCard[] }) => {
+  const answered = cards.filter((c) => c.answered)
+  if (!answered.length) {
+    return (
+      <Text size="small" className="text-ui-fg-muted px-6 py-4">
+        No answers yet.
+      </Text>
+    )
+  }
+  return (
+    <div className="overflow-x-auto">
+      <Table>
+        <Table.Header>
+          <Table.Row>
+            <Table.HeaderCell>Piece</Table.HeaderCell>
+            <Table.HeaderCell>Spinning</Table.HeaderCell>
+            <Table.HeaderCell>Wholesale</Table.HeaderCell>
+            <Table.HeaderCell>Retail</Table.HeaderCell>
+            <Table.HeaderCell>Note</Table.HeaderCell>
+          </Table.Row>
+        </Table.Header>
+        <Table.Body>
+          {answered.map((c) => (
+            <Table.Row key={c.key}>
+              <Table.Cell>
+                <div className="flex gap-x-1">
+                  {c.photos.slice(0, 4).map((p) => (
+                    <a key={p.id} href={p.url} target="_blank" rel="noreferrer">
+                      <img src={p.url} alt="" className="size-10 rounded object-cover" />
+                    </a>
+                  ))}
+                  {c.photos.length > 4 && <Text size="xsmall">+{c.photos.length - 4}</Text>}
+                </div>
+              </Table.Cell>
+              <Table.Cell>{c.answer?.spinning ? SPIN[c.answer.spinning] : "–"}</Table.Cell>
+              <Table.Cell>{rupees(c.answer?.wholesale_min, c.answer?.wholesale_max)}</Table.Cell>
+              <Table.Cell>{rupees(c.answer?.retail_min, c.answer?.retail_max)}</Table.Cell>
+              <Table.Cell className="max-w-[240px] truncate">{c.answer?.note ?? ""}</Table.Cell>
+            </Table.Row>
+          ))}
+        </Table.Body>
+      </Table>
+    </div>
+  )
+}
+
+const LinkBlock = ({ link, folderId }: { link: AlbumReviewLink; folderId: string }) => {
+  const revoke = useRevokeAlbumReviewLink(folderId)
+  const prompt = usePrompt()
+  const status = link.revoked_at ? "Revoked" : link.usable ? "Open" : "Expired"
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center justify-between px-6 py-3">
+        <div className="flex flex-col">
+          <Text size="small" weight="plus">
+            {link.partner_name ?? link.partner_id ?? "Partner"} · {link.answered_cards} of {link.cards.length} pieces answered
+          </Text>
+          <Text size="xsmall" className="text-ui-fg-muted">
+            {link.sent_at ? `Sent on WhatsApp ${new Date(link.sent_at).toLocaleDateString()}` : "Not sent on WhatsApp"}
+            {link.expires_at ? ` · works until ${new Date(link.expires_at).toLocaleDateString()}` : ""}
+          </Text>
+        </div>
+        <div className="flex items-center gap-x-2">
+          <Badge size="2xsmall" color={status === "Open" ? "green" : "grey"}>
+            {status}
+          </Badge>
+          {status === "Open" && (
+            <ActionMenu
+              groups={[
+                {
+                  actions: [
+                    {
+                      label: "Revoke link",
+                      icon: <Trash />,
+                      onClick: async () => {
+                        const ok = await prompt({
+                          title: "Revoke this link?",
+                          description: "The partner's page will say the link has expired. Answers already given are kept.",
+                          confirmText: "Revoke",
+                          cancelText: "Cancel",
+                        })
+                        if (ok) revoke.mutate(link.id, { onSuccess: () => toast.success("Link revoked") })
+                      },
+                    },
+                  ],
+                },
+              ]}
+            />
+          )}
+        </div>
+      </div>
+      <AnswersTable cards={link.cards} />
+    </div>
+  )
+}
+
+export const FolderAlbumReviewSection = ({ folderId, folderName }: { folderId: string; folderName: string }) => {
+  const [open, setOpen] = useState(false)
+  const { links, isLoading } = useAlbumReviewLinks(folderId)
+  return (
+    <>
+      <Container className="divide-y p-0">
+        <div className="flex items-center justify-between px-6 py-4">
+          <div className="flex flex-col">
+            <Heading level="h2">Partner details</Heading>
+            <Text size="small" className="text-ui-fg-subtle">
+              Spinning and ₹ price ranges per piece, from a partner
+            </Text>
+          </div>
+          <Button variant="secondary" size="small" onClick={() => setOpen(true)}>
+            <PaperPlane /> Ask a partner
+          </Button>
+        </div>
+        {isLoading ? (
+          <Text size="small" className="text-ui-fg-muted px-6 py-4">
+            Loading...
+          </Text>
+        ) : !links.length ? (
+          <Text size="small" className="text-ui-fg-muted px-6 py-4">
+            Not sent to anyone yet.
+          </Text>
+        ) : (
+          links.map((l) => <LinkBlock key={l.id} link={l} folderId={folderId} />)
+        )}
+      </Container>
+      <AskPartnerDrawer folderId={folderId} folderName={folderName} open={open} onOpenChange={setOpen} />
+    </>
+  )
+}
