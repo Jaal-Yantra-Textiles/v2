@@ -17,8 +17,6 @@ import { useForm, useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { z as zod } from "@medusajs/framework/zod"
 
-import { RegionCountryDTO } from "@medusajs/types"
-
 import { Form } from "../../../../../components/common/form"
 import { Combobox } from "../../../../../components/inputs/combobox"
 import {
@@ -31,7 +29,10 @@ import { _DataTable } from "../../../../../components/table/data-table"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useCreateRegion } from "../../../../../hooks/api/regions"
 import { useDataTable } from "../../../../../hooks/use-data-table"
-import { countries as staticCountries } from "../../../../../lib/data/countries"
+import {
+  countries as staticCountries,
+  StaticCountry,
+} from "../../../../../lib/data/countries"
 import { CurrencyInfo } from "../../../../../lib/data/currencies"
 import { formatProvider } from "../../../../../lib/format-provider"
 import { useCountries } from "../../../common/hooks/use-countries"
@@ -372,7 +373,7 @@ export const CreateRegionForm = ({ currencies }: CreateRegionFormProps) => {
                           count={count}
                           pageSize={PAGE_SIZE}
                           orderBy={[
-                            { key: "display_name", label: t("fields.name") },
+                            { key: "name", label: t("fields.name") },
                             { key: "iso_2", label: t("fields.code") },
                           ]}
                           pagination
@@ -455,7 +456,7 @@ export const CreateRegionForm = ({ currencies }: CreateRegionFormProps) => {
   )
 }
 
-const columnHelper = createColumnHelper<RegionCountryDTO>()
+const columnHelper = createColumnHelper<StaticCountry>()
 
 const useColumns = () => {
   const base = useCountryTableColumns()
