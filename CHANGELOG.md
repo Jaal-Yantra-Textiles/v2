@@ -1,3 +1,41 @@
+# [13.192.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.191.0...v13.192.0) (2026-12-19)
+
+
+### Bug Fixes
+
+* **visual-flows:** a flow start goes to the notifications feed, not email ([#2907](https://github.com/Jaal-Yantra-Textiles/v2/issues/2907)) ([c4a4304](https://github.com/Jaal-Yantra-Textiles/v2/commit/c4a4304f9f81ecec4ec4e4361a440258ff9165b2)), closes [#418](https://github.com/Jaal-Yantra-Textiles/v2/issues/418)
+* **runs:** admin run notices name the design and partner, and link the run ([#2908](https://github.com/Jaal-Yantra-Textiles/v2/issues/2908)) ([8a74043](https://github.com/Jaal-Yantra-Textiles/v2/commit/8a7404359c12ebfc7b60e492c3def11609bfdc78))
+* **partner-ui:** album link never bounces to login; photo shimmer; keeps place on refresh ([#2909](https://github.com/Jaal-Yantra-Textiles/v2/issues/2909)) ([#2911](https://github.com/Jaal-Yantra-Textiles/v2/issues/2911)) ([15e9f73](https://github.com/Jaal-Yantra-Textiles/v2/commit/15e9f7380d76612eef0990f2ed85056a5405314d))
+* **partner-apps:** Home ask bar lets go of focus; iOS welcome line no longer clipped ([#2933](https://github.com/Jaal-Yantra-Textiles/v2/issues/2933)) ([a2852a5](https://github.com/Jaal-Yantra-Textiles/v2/commit/a2852a53bbf2aba705476ba4cff05ec39a5085b1))
+* **storefront:** redirects go to the buyer's host, not 0.0.0.0:8001 ([#2636](https://github.com/Jaal-Yantra-Textiles/v2/issues/2636)) ([#2906](https://github.com/Jaal-Yantra-Textiles/v2/issues/2906)) ([e3837fe](https://github.com/Jaal-Yantra-Textiles/v2/commit/e3837feff0d0e1feac0c6aff08774712d984d48a)), closes [#44](https://github.com/Jaal-Yantra-Textiles/v2/issues/44)
+* **partner-ui:** Render build — declare @internationalized/date for @medusajs/ui ([#2929](https://github.com/Jaal-Yantra-Textiles/v2/issues/2929)) ([4c0e282](https://github.com/Jaal-Yantra-Textiles/v2/commit/4c0e282a1a4aa03c921f24486bf8129297de2b9e)), closes [#2921](https://github.com/Jaal-Yantra-Textiles/v2/issues/2921)
+
+
+### Features
+
+* **partner-apps:** answer album photos in the Android and iOS apps ([#2909](https://github.com/Jaal-Yantra-Textiles/v2/issues/2909)) ([#2912](https://github.com/Jaal-Yantra-Textiles/v2/issues/2912)) ([2e76139](https://github.com/Jaal-Yantra-Textiles/v2/commit/2e7613927a306bbb040ee0e91bc381a8560e2a28))
+* **media:** ask a partner about an album's photos on a one-tap link ([#2909](https://github.com/Jaal-Yantra-Textiles/v2/issues/2909)) ([#2910](https://github.com/Jaal-Yantra-Textiles/v2/issues/2910)) ([58d2213](https://github.com/Jaal-Yantra-Textiles/v2/commit/58d2213b9d2f7e75e68f43b8837028decded4132))
+* **mcp:** attach_payout_documents — add bill photos / receipts to an existing payout ([#2897](https://github.com/Jaal-Yantra-Textiles/v2/issues/2897)) ([62ff785](https://github.com/Jaal-Yantra-Textiles/v2/commit/62ff7858ad0f8d1010ba14656552601dae73d1c5))
+* **partner-ui:** Capabilities rates and samples edit in a right drawer, not on the page ([#2925](https://github.com/Jaal-Yantra-Textiles/v2/issues/2925)) ([#2926](https://github.com/Jaal-Yantra-Textiles/v2/issues/2926)) ([e692602](https://github.com/Jaal-Yantra-Textiles/v2/commit/e692602ee4721d9654aafcaf0cda9355489ab975)), closes [#2923](https://github.com/Jaal-Yantra-Textiles/v2/issues/2923) [#2923](https://github.com/Jaal-Yantra-Textiles/v2/issues/2923)
+* **partner-ui:** catch up dashboard core to Medusa 2.18.0 ([#2915](https://github.com/Jaal-Yantra-Textiles/v2/issues/2915) step 1) ([#2921](https://github.com/Jaal-Yantra-Textiles/v2/issues/2921)) ([14df38d](https://github.com/Jaal-Yantra-Textiles/v2/commit/14df38d8b77613f160175de97324f0c34d656de3))
+* **partner-ios:** create an order for a buyer, then take payment and ship ([#2919](https://github.com/Jaal-Yantra-Textiles/v2/issues/2919)) ([5616317](https://github.com/Jaal-Yantra-Textiles/v2/commit/5616317366b7351719ac379828c9a6e9f95dc8bc)), closes [#2918](https://github.com/Jaal-Yantra-Textiles/v2/issues/2918) [#2917](https://github.com/Jaal-Yantra-Textiles/v2/issues/2917)
+* **admin:** create or hand over a design as a partner's OWN design (owner_partner_id) ([#2932](https://github.com/Jaal-Yantra-Textiles/v2/issues/2932)) ([a75122c](https://github.com/Jaal-Yantra-Textiles/v2/commit/a75122cc75119897c637e7425f057144a36ed860))
+* **partners:** draft orders for sellers, then payment link or mark paid ([#2918](https://github.com/Jaal-Yantra-Textiles/v2/issues/2918)) ([d0214ac](https://github.com/Jaal-Yantra-Textiles/v2/commit/d0214acf41122fd8042b3033bed6b7a44dd955be))
+* **production-runs:** every run completion emails the design's customer; admin can send it by hand ([#2934](https://github.com/Jaal-Yantra-Textiles/v2/issues/2934)) ([e7c688f](https://github.com/Jaal-Yantra-Textiles/v2/commit/e7c688fb23b358119b786bd37f6966280e0c5d34))
+* **partner-ui:** loading screen while the app code downloads ([#2909](https://github.com/Jaal-Yantra-Textiles/v2/issues/2909)) ([#2914](https://github.com/Jaal-Yantra-Textiles/v2/issues/2914)) ([ea67cc1](https://github.com/Jaal-Yantra-Textiles/v2/commit/ea67cc19c5e05ec873b40503ba046a3689a2fb25))
+* **partner-ios:** native Assistant chat screen ([#2927](https://github.com/Jaal-Yantra-Textiles/v2/issues/2927)) ([3535115](https://github.com/Jaal-Yantra-Textiles/v2/commit/3535115061ad41be93f160e3be759f5cd5bb9cca))
+* **partner-ios:** one Orders tab for every kind of order; Home checklist stops flashing ([#2917](https://github.com/Jaal-Yantra-Textiles/v2/issues/2917)) ([66c649d](https://github.com/Jaal-Yantra-Textiles/v2/commit/66c649d110c38310d578420b3d4ae5217a2a40b1))
+* **partner-android:** one Orders tab for every kind of order; Home checklist stops flashing ([#2920](https://github.com/Jaal-Yantra-Textiles/v2/issues/2920)) ([2933411](https://github.com/Jaal-Yantra-Textiles/v2/commit/2933411a5f997b81504929a3b281a08b813eb8df)), closes [#2917](https://github.com/Jaal-Yantra-Textiles/v2/issues/2917)
+* **storefront:** round colour swatches on the main store + point shared storefront at merged main ([#2900](https://github.com/Jaal-Yantra-Textiles/v2/issues/2900)) ([#2904](https://github.com/Jaal-Yantra-Textiles/v2/issues/2904)) ([4458850](https://github.com/Jaal-Yantra-Textiles/v2/commit/44588505c9e95d1b825ed8fc580b92895c32247d)), closes [nextjs-starter-medusa#82](https://github.com/nextjs-starter-medusa/issues/82) [#82](https://github.com/Jaal-Yantra-Textiles/v2/issues/82)
+* **orders:** scheduled courier booking + our own branded label ([#2900](https://github.com/Jaal-Yantra-Textiles/v2/issues/2900)) ([#2903](https://github.com/Jaal-Yantra-Textiles/v2/issues/2903)) ([c3fcb6f](https://github.com/Jaal-Yantra-Textiles/v2/commit/c3fcb6ffed3549ffe47201e59f5c6547e9e87bf0))
+* **partner-ui:** sidebar spacing after 2.18; Getting started + Quick settings as cards; blurred terms backdrop ([#2924](https://github.com/Jaal-Yantra-Textiles/v2/issues/2924)) ([a0de97e](https://github.com/Jaal-Yantra-Textiles/v2/commit/a0de97ec015ea9196d56d3f658643cf21d6f771d))
+* **media:** turn a partner's album answers into draft products ([#2909](https://github.com/Jaal-Yantra-Textiles/v2/issues/2909)) ([#2916](https://github.com/Jaal-Yantra-Textiles/v2/issues/2916)) ([da46d74](https://github.com/Jaal-Yantra-Textiles/v2/commit/da46d74f763371af2d8571c243fa1c1c1c2a0df7)), closes [#1983](https://github.com/Jaal-Yantra-Textiles/v2/issues/1983)
+
+
+### Reverts
+
+* **partner-ui:** remove the grey loading screen ([#2914](https://github.com/Jaal-Yantra-Textiles/v2/issues/2914)) ([#2923](https://github.com/Jaal-Yantra-Textiles/v2/issues/2923)) ([5a988d0](https://github.com/Jaal-Yantra-Textiles/v2/commit/5a988d02387adf8220a265184d87f9e2b0b03276)), closes [#2922](https://github.com/Jaal-Yantra-Textiles/v2/issues/2922) [#2922](https://github.com/Jaal-Yantra-Textiles/v2/issues/2922)
+
 # [13.191.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.190.0...v13.191.0) (2026-12-18)
 
 
