@@ -70,6 +70,11 @@ type ChatThreadProps = {
    * context. Null for a fresh chat — one is generated and persisted on save.
    */
   storedThreadKey?: string | null
+  /**
+   * A question to send as soon as the chat is ready: the Home search bar
+   * opens the Assistant with the partner's question already asked. Sent once.
+   */
+  autoSend?: string | null
   /** Fired once, when a fresh chat is first persisted (gets its server id). */
   onCreated: (id: string, title: string) => void
   /** Fired after a context compaction replaces the stored history. */
@@ -201,6 +206,7 @@ export const ChatThread = ({
   initialMessages,
   onCreated,
   onCompacted,
+  autoSend,
 }: ChatThreadProps) => {
   const navigate = useNavigate()
   const [input, setInput] = useState("")
@@ -284,6 +290,15 @@ export const ChatThread = ({
   })
 
   const streaming = status === "submitted" || status === "streaming"
+
+  // The Home search bar's question, asked once the chat is ready.
+  const autoSentRef = useRef(false)
+  useEffect(() => {
+    const text = autoSend?.trim()
+    if (!text || autoSentRef.current || status !== "ready") return
+    autoSentRef.current = true
+    sendMessage({ text })
+  }, [autoSend, status, sendMessage])
   const tokenEstimate = useMemo(() => estimateTokens(messages as any[]), [messages])
 
   useEffect(() => {

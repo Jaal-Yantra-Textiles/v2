@@ -1,4 +1,4 @@
-import { Button, Heading, Text } from "@medusajs/ui"
+import { Button, Heading, Text, clx } from "@medusajs/ui"
 import { ReactNode } from "react"
 import { Link } from "react-router-dom"
 
@@ -9,36 +9,81 @@ import { Link } from "react-router-dom"
  * The previews are plain shapes, not screenshots, so they never go stale when
  * a screen changes and they read the same in light and dark themes.
  */
-type ActionCardProps = {
+export type ActionCardProps = {
   preview: ReactNode
   eyebrow: string
   title: string
   body: string
   meta?: string
-  cta: { label: string; to: string; primary?: boolean }
+  /** The button. Leave out when `footer` gives the actions, or nothing is left to do. */
+  cta?: { label: string; to?: string; onClick?: () => void; primary?: boolean }
+  /** Replaces the meta + button row (e.g. several choice buttons). */
+  footer?: ReactNode
+  /** Shown next to the eyebrow, e.g. a "Done" badge. */
+  badge?: ReactNode
+  /** The smaller card used for checklist steps and settings. */
+  compact?: boolean
+  /** Greyed and not clickable (e.g. a store setting before there is a store). */
+  disabled?: boolean
 }
 
-const ActionCard = ({ preview, eyebrow, title, body, meta, cta }: ActionCardProps) => (
-  <div className="bg-ui-bg-base shadow-elevation-card-rest flex flex-col overflow-hidden rounded-xl">
-    <div className="bg-ui-bg-subtle flex h-[168px] items-center justify-center overflow-hidden border-b px-6">
+export const ActionCard = ({
+  preview,
+  eyebrow,
+  title,
+  body,
+  meta,
+  cta,
+  footer,
+  badge,
+  compact,
+  disabled,
+}: ActionCardProps) => (
+  <div
+    className={clx(
+      "bg-ui-bg-base shadow-elevation-card-rest flex flex-col overflow-hidden rounded-xl",
+      disabled && "pointer-events-none opacity-50"
+    )}
+    aria-disabled={disabled || undefined}
+  >
+    <div
+      className={clx(
+        "bg-ui-bg-subtle flex items-center justify-center overflow-hidden border-b",
+        compact ? "h-[120px] px-4" : "h-[168px] px-6"
+      )}
+    >
       {preview}
     </div>
-    <div className="flex flex-1 flex-col gap-y-2 p-6">
-      <Text size="small" className="text-ui-fg-subtle">
-        {eyebrow}
-      </Text>
-      <Heading level="h2">{title}</Heading>
+    <div className={clx("flex flex-1 flex-col gap-y-2", compact ? "p-4" : "p-6")}>
+      <div className="flex items-center justify-between gap-x-2">
+        <Text size="small" className="text-ui-fg-subtle">
+          {eyebrow}
+        </Text>
+        {badge}
+      </div>
+      <Heading level={compact ? "h3" : "h2"}>{title}</Heading>
       <Text size="small" className="text-ui-fg-subtle">
         {body}
       </Text>
-      <div className="mt-auto flex items-center justify-between gap-x-3 pt-4">
-        <Text size="small" className="text-ui-fg-muted">
-          {meta ?? ""}
-        </Text>
-        <Button size="small" variant={cta.primary ? "primary" : "secondary"} asChild>
-          <Link to={cta.to}>{cta.label}</Link>
-        </Button>
-      </div>
+      {footer ? (
+        <div className="mt-auto pt-3">{footer}</div>
+      ) : (
+        <div className={clx("mt-auto flex items-center justify-between gap-x-3", compact ? "pt-3" : "pt-4")}>
+          <Text size="small" className="text-ui-fg-muted">
+            {meta ?? ""}
+          </Text>
+          {cta &&
+            (cta.to ? (
+              <Button size="small" variant={cta.primary ? "primary" : "secondary"} asChild>
+                <Link to={cta.to}>{cta.label}</Link>
+              </Button>
+            ) : (
+              <Button size="small" variant={cta.primary ? "primary" : "secondary"} onClick={cta.onClick}>
+                {cta.label}
+              </Button>
+            ))}
+        </div>
+      )}
     </div>
   </div>
 )
@@ -117,13 +162,9 @@ const MaterialsPreview = () => (
   </div>
 )
 
-export const HomeActionCards = ({ name, hasStore }: { name?: string | null; hasStore: boolean }) => (
+export const HomeActionCards = ({ hasStore }: { hasStore: boolean }) => (
   <div className="flex flex-col gap-y-6">
-    <div>
-      <Heading level="h1">{name ? `Welcome, ${name}` : "Welcome"}</Heading>
-      <Text className="text-ui-fg-subtle">Sell your work, have it made with other makers, and get paid through JYT.</Text>
-    </div>
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
       <ActionCard
         preview={<StorePreview />}
         eyebrow={hasStore ? "Your store" : "Start selling"}

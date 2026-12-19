@@ -1,36 +1,27 @@
-import { Badge, Button, Checkbox, Container, FocusModal, Heading, Text, clx, toast } from "@medusajs/ui"
+import { Badge, Button, Container, FocusModal, Heading, Text, clx, toast } from "@medusajs/ui"
 import { Outlet, useNavigate } from "react-router-dom"
 import {
   Adjustments,
   ArrowPath,
-  BuildingStorefront,
-  CogSixTooth,
-  CreditCard,
-  CurrencyDollar,
-  PencilSquare,
   Plus,
   ShoppingBag,
   Sparkles,
-  TruckFast,
-  Users,
 } from "@medusajs/icons"
-import { Link } from "react-router-dom"
 import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { usePartnerAssignedTasks } from "../../hooks/api/partner-assigned-tasks"
 import { usePartnerStores } from "../../hooks/api/partner-stores"
 import { useMe } from "../../hooks/api/users"
 import { WhatsNewCarousel } from "./whats-new/whats-new-carousel"
 import { useDiscoverProducts, useCopyProduct, DiscoverProduct } from "../../hooks/api/discover"
-import { sdk } from "../../lib/client"
-import { queryClient } from "../../lib/query-client"
 import { resolveWorkspaceType } from "../../lib/workspace-type"
 import {
   HOME_ZONE,
   usePartnerLayoutConfiguration,
 } from "../../hooks/api/layout-preferences"
 import { LayoutCustomizer } from "../../components/layout/main-layout/layout-customizer"
+import { AskBar } from "./components/home-ask-bar"
 import { HomeActionCards } from "./components/home-action-cards"
+import { GettingStartedCards, QuickSettingsCards } from "./components/home-step-cards"
 import { HomeAssistantPanel, useHomeAssistantOpen } from "./components/home-assistant-panel"
 
 // ─── Main ────────────────────────────────────────────────────────────────────
@@ -122,11 +113,10 @@ export const Home = () => {
       {
         id: "getting-started",
         label: t("partner.home.gettingStarted.heading"),
-        span: 1,
+        span: 2,
         node: (
-          <GettingStartedCard
+          <GettingStartedCards
             partnerId={partnerId}
-            partner={partner}
             verified={verified}
             onboardingDone={onboardingDone}
             hasStore={hasStore}
@@ -139,8 +129,8 @@ export const Home = () => {
       {
         id: "quick-settings",
         label: t("partner.home.quickSettings.heading"),
-        span: 1,
-        node: <QuickSettingsCard hasStore={hasStore} storeId={store?.id} />,
+        span: 2,
+        node: <QuickSettingsCards hasStore={hasStore} />,
       },
       // Discover only has content once the partner has a store.
       ...(hasStore
@@ -182,37 +172,45 @@ export const Home = () => {
 
   return (
     <div className="flex items-start gap-x-4">
-    <div className="flex min-w-0 flex-1 flex-col gap-y-3">
-      {/* The big "what do you want to do" cards, then everything else. */}
-      <div className="pt-4">
-        <HomeActionCards name={store?.name || partner?.name} hasStore={hasStore} />
-      </div>
-
-      {/* Header */}
-      <div className="flex items-center justify-between pt-4">
-        <Heading level="h2">{t("partner.home.dashboard")}</Heading>
-        <div className="flex items-center gap-x-2">
-          {!assistantOpen && (
+    <div className="flex min-w-0 flex-1 flex-col gap-y-6 pt-4">
+      {/* One heading for the page, then the Assistant as a search bar, then
+          everything else (founder's ask, 2026-12-19). */}
+      <div className="flex flex-col gap-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <Heading level="h1">{t("partner.home.dashboard")}</Heading>
+            <Text size="small" className="text-ui-fg-subtle">
+              {store?.name || partner?.name
+                ? t("partner.home.welcomeLine", { name: store?.name || partner?.name })
+                : t("partner.home.welcomeLineNoName")}
+            </Text>
+          </div>
+          <div className="flex items-center gap-x-2">
+            {!assistantOpen && (
+              <Button
+                size="small"
+                variant="secondary"
+                className="hidden xl:inline-flex"
+                onClick={() => setAssistantOpen(true)}
+              >
+                <Sparkles className="mr-1" />
+                Assistant
+              </Button>
+            )}
             <Button
               size="small"
               variant="secondary"
-              className="hidden xl:inline-flex"
-              onClick={() => setAssistantOpen(true)}
+              onClick={() => setEditLayout((v) => !v)}
             >
-              <Sparkles className="mr-1" />
-              Assistant
+              <Adjustments className="mr-1" />
+              {t("partner.home.customizeDashboard")}
             </Button>
-          )}
-          <Button
-            size="small"
-            variant="secondary"
-            onClick={() => setEditLayout((v) => !v)}
-          >
-            <Adjustments className="mr-1" />
-            {t("partner.home.customizeDashboard")}
-          </Button>
+          </div>
         </div>
+        <AskBar />
       </div>
+
+      <HomeActionCards hasStore={hasStore} />
 
       {/* What's new — dashboard changelog carousel (#342) */}
       <WhatsNewCarousel />
@@ -228,7 +226,7 @@ export const Home = () => {
           />
         </Container>
       ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {visibleSections.map((s) => (
             <div key={s.id} className={clx(s.span === 2 && "lg:col-span-2")}>
               {s.node}
@@ -241,294 +239,6 @@ export const Home = () => {
     </div>
     {assistantOpen && <HomeAssistantPanel onClose={() => setAssistantOpen(false)} />}
     </div>
-  )
-}
-
-// ─── Getting Started Card ────────────────────────────────────────────────────
-
-const GettingStartedCard = ({
-  partnerId,
-  partner: _partner,
-  verified,
-  onboardingDone,
-  hasStore,
-  storesPending,
-  currentWorkspaceType,
-  onOpenOnboarding,
-}: {
-  partnerId?: string
-  partner: any
-  verified: boolean
-  onboardingDone: boolean
-  hasStore: boolean
-  storesPending: boolean
-  currentWorkspaceType?: string
-  onOpenOnboarding: () => void
-}) => {
-  const { t } = useTranslation()
-  const [savingWorkspaceType, setSavingWorkspaceType] = useState(false)
-
-  const handleWorkspaceTypeChange = async (workspaceType: string) => {
-    if (workspaceType === currentWorkspaceType) return
-    setSavingWorkspaceType(true)
-    try {
-      await sdk.client.fetch("/partners/update", {
-        method: "PUT",
-        body: { workspace_type: workspaceType },
-      })
-      queryClient.invalidateQueries({ queryKey: ["users", "me"] })
-    } catch (e) {
-      console.error("Failed to update workspace type", e)
-    } finally {
-      setSavingWorkspaceType(false)
-    }
-  }
-
-  const { tasks, count: tasksCount = 0 } = usePartnerAssignedTasks()
-  const tasksPending = useMemo(
-    () => (tasks || []).filter((t) => String(t.status || "") === "pending").length,
-    [tasks]
-  )
-  const tasksTotal = tasksCount || (tasks || []).length
-
-  const completedSteps = [
-    onboardingDone,
-    !!currentWorkspaceType,
-    verified,
-    hasStore,
-  ].filter(Boolean).length
-  const totalSteps = 4
-
-  return (
-    <Container className="divide-y p-0">
-      <div className="px-6 py-4">
-        <div className="flex items-center justify-between">
-          <Heading level="h2">{t("partner.home.gettingStarted.heading")}</Heading>
-          <Badge size="2xsmall" color={completedSteps === totalSteps ? "green" : "grey"}>
-            {completedSteps}/{totalSteps}
-          </Badge>
-        </div>
-        <Text size="small" className="text-ui-fg-subtle">
-          {t("partner.home.gettingStarted.description")}
-        </Text>
-      </div>
-
-      <div className="divide-y">
-        <ChecklistItem
-          done={onboardingDone}
-          label={t("partner.home.gettingStarted.onboardingLabel")}
-          description={t("partner.home.gettingStarted.onboardingDescription")}
-          action={
-            !onboardingDone && partnerId ? (
-              <button
-                type="button"
-                className="text-ui-fg-interactive whitespace-nowrap text-sm"
-                onClick={onOpenOnboarding}
-              >
-                {t("partner.home.gettingStarted.open")}
-              </button>
-            ) : null
-          }
-        />
-
-        <div className="flex items-start gap-3 p-4">
-          <Checkbox checked={!!currentWorkspaceType} disabled className="mt-0.5" />
-          <div className="min-w-0 flex-1">
-            <Text size="small" weight="plus">
-              {t("partner.home.gettingStarted.workspaceLabel")}
-            </Text>
-            {currentWorkspaceType ? (
-              <div className="flex items-center gap-2 mt-0.5">
-                <Text size="xsmall" className="text-ui-fg-subtle">
-                  {currentWorkspaceType === "seller"
-                    ? t("partner.home.gettingStarted.seller")
-                    : currentWorkspaceType === "individual"
-                      ? t("partner.home.gettingStarted.individual")
-                      : currentWorkspaceType === "designer"
-                        ? t("partner.home.gettingStarted.designer")
-                        : t("partner.home.gettingStarted.manufacturer")}
-                </Text>
-                <Link to="/settings/onboarding" className="text-ui-fg-interactive">
-                  <Text size="xsmall">{t("partner.home.gettingStarted.change")}</Text>
-                </Link>
-              </div>
-            ) : (
-              <div className="mt-1.5 flex gap-2">
-                <button
-                  type="button"
-                  disabled={savingWorkspaceType}
-                  onClick={() => handleWorkspaceTypeChange("seller")}
-                  className="flex items-center gap-1.5 rounded-md border border-ui-border-base px-2.5 py-1.5 text-xs hover:shadow-elevation-card-hover outline-none focus-visible:shadow-borders-focus"
-                >
-                  <BuildingStorefront className="h-3.5 w-3.5 text-ui-fg-subtle" />
-                  {t("partner.home.gettingStarted.seller")}
-                </button>
-                <button
-                  type="button"
-                  disabled={savingWorkspaceType}
-                  onClick={() => handleWorkspaceTypeChange("manufacturer")}
-                  className="flex items-center gap-1.5 rounded-md border border-ui-border-base px-2.5 py-1.5 text-xs hover:shadow-elevation-card-hover outline-none focus-visible:shadow-borders-focus"
-                >
-                  <PencilSquare className="h-3.5 w-3.5 text-ui-fg-subtle" />
-                  {t("partner.home.gettingStarted.manufacturer")}
-                </button>
-                <button
-                  type="button"
-                  disabled={savingWorkspaceType}
-                  onClick={() => handleWorkspaceTypeChange("designer")}
-                  className="flex items-center gap-1.5 rounded-md border border-ui-border-base px-2.5 py-1.5 text-xs hover:shadow-elevation-card-hover outline-none focus-visible:shadow-borders-focus"
-                >
-                  <Sparkles className="h-3.5 w-3.5 text-ui-fg-subtle" />
-                  {t("partner.home.gettingStarted.designer")}
-                </button>
-                <button
-                  type="button"
-                  disabled={savingWorkspaceType}
-                  onClick={() => handleWorkspaceTypeChange("individual")}
-                  className="flex items-center gap-1.5 rounded-md border border-ui-border-base px-2.5 py-1.5 text-xs hover:shadow-elevation-card-hover outline-none focus-visible:shadow-borders-focus"
-                >
-                  <Users className="h-3.5 w-3.5 text-ui-fg-subtle" />
-                  {t("partner.home.gettingStarted.individual")}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <ChecklistItem
-          done={verified}
-          label={t("partner.home.gettingStarted.verifyLabel")}
-          description={t("partner.home.gettingStarted.verifyDescription")}
-          action={
-            !verified ? (
-              <Button size="small" variant="secondary" asChild>
-                <Link to="/verification">{t("partner.home.gettingStarted.upload")}</Link>
-              </Button>
-            ) : null
-          }
-        />
-
-        <ChecklistItem
-          done={hasStore}
-          label={t("partner.home.gettingStarted.storeLabel")}
-          description={t("partner.home.gettingStarted.storeDescription")}
-          action={
-            !storesPending && !hasStore ? (
-              <Button size="small" variant="secondary" asChild disabled={!partnerId}>
-                <Link to="/create-store">{t("partner.home.gettingStarted.create")}</Link>
-              </Button>
-            ) : null
-          }
-        />
-      </div>
-
-      {hasStore && tasksTotal > 0 && (
-        <div className="px-6 py-3 flex items-center justify-between">
-          <Text size="xsmall" className="text-ui-fg-subtle">
-            {t("partner.home.gettingStarted.taskSummary", {
-              count: tasksTotal,
-              total: tasksTotal,
-              pending: tasksPending,
-            })}
-          </Text>
-          <Link to="/tasks" className="text-ui-fg-interactive text-xs">
-            {t("partner.home.gettingStarted.viewTasks")}
-          </Link>
-        </div>
-      )}
-    </Container>
-  )
-}
-
-const ChecklistItem = ({
-  done,
-  label,
-  description,
-  action,
-}: {
-  done: boolean
-  label: string
-  description: string
-  action?: React.ReactNode
-}) => (
-  <div className="flex items-start gap-3 p-4">
-    <Checkbox checked={done} disabled className="mt-0.5" />
-    <div className="min-w-0 flex-1">
-      <Text size="small" weight="plus">{label}</Text>
-      <Text size="xsmall" className="text-ui-fg-subtle">{description}</Text>
-    </div>
-    {action}
-  </div>
-)
-
-// ─── Quick Settings Card ─────────────────────────────────────────────────────
-
-const QuickSettingsCard = ({
-  hasStore,
-  storeId: _storeId,
-}: {
-  hasStore: boolean
-  storeId?: string
-}) => {
-  const { t } = useTranslation()
-  const settingsItems = [
-    {
-      icon: <CreditCard className="h-5 w-5" />,
-      label: t("partner.home.quickSettings.paymentProviders"),
-      description: t("partner.home.quickSettings.paymentProvidersDescription"),
-      to: "/settings/payments",
-    },
-    {
-      icon: <TruckFast className="h-5 w-5" />,
-      label: t("partner.home.quickSettings.shippingSetup"),
-      description: t("partner.home.quickSettings.shippingSetupDescription"),
-      to: "/settings/locations",
-    },
-    {
-      icon: <CurrencyDollar className="h-5 w-5" />,
-      label: t("partner.home.quickSettings.taxRegions"),
-      description: t("partner.home.quickSettings.taxRegionsDescription"),
-      to: "/settings/tax-regions",
-    },
-    {
-      icon: <CogSixTooth className="h-5 w-5" />,
-      label: t("partner.home.quickSettings.storeSettings"),
-      description: t("partner.home.quickSettings.storeSettingsDescription"),
-      to: "/settings/store",
-    },
-  ]
-
-  return (
-    <Container className="divide-y p-0">
-      <div className="px-6 py-4">
-        <Heading level="h2">{t("partner.home.quickSettings.heading")}</Heading>
-        <Text size="small" className="text-ui-fg-subtle">
-          {t("partner.home.quickSettings.description")}
-        </Text>
-      </div>
-
-      <div className="grid grid-cols-1 gap-0 divide-y sm:grid-cols-2 sm:divide-y-0 sm:divide-x">
-        {settingsItems.map((item) => (
-          <Link
-            key={item.to}
-            to={item.to}
-            className={clx(
-              "flex items-start gap-3 p-4 transition-colors",
-              "hover:bg-ui-bg-base-hover",
-              !hasStore && "pointer-events-none opacity-50"
-            )}
-          >
-            <div className="text-ui-fg-subtle mt-0.5">{item.icon}</div>
-            <div className="min-w-0">
-              <Text size="small" weight="plus">{item.label}</Text>
-              <Text size="xsmall" className="text-ui-fg-subtle">
-                {item.description}
-              </Text>
-            </div>
-          </Link>
-        ))}
-      </div>
-    </Container>
   )
 }
 

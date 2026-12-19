@@ -203,7 +203,7 @@ const RadixCollapsibleSection = ({
       </div>
       <RadixCollapsible.Content>
         <div className="pt-0.5">
-          <nav className="flex flex-col gap-y-0.5">
+          <nav className="flex flex-col gap-y-0.5 px-3">
             {items.map((setting) => (
               <NavItem key={setting.to} type="setting" {...setting} />
             ))}
