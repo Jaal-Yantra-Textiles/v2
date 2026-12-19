@@ -101,6 +101,11 @@
         "dependencies": {
           "@freesewing/config": "4.10.0"
         }
+      },
+      "@medusajs/ui": {
+        "dependencies": {
+          "@internationalized/date": "^3.12.4"
+        }
       }
     },
     "onlyBuiltDependencies": [
