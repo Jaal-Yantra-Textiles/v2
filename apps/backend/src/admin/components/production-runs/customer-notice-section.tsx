@@ -176,7 +176,9 @@ const ApprovalRequestBlock = ({
           : latest.status === "pending"
             ? `Sent to ${latest.sent_to ?? who}${latest.expires_at ? `, link open until ${new Date(latest.expires_at).toLocaleDateString("en-GB")}` : ""}.`
             : latest.status === "approved"
-              ? "They approved the piece."
+              ? latest.metadata?.decided_via === "fulfillment"
+                ? "Marked approved when it was shipped (they were not asked)."
+                : "They approved the piece."
               : latest.status === "rejected"
                 ? "They asked for changes. See the order for their note."
                 : latest.status === "cancel_requested"

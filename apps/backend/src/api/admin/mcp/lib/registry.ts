@@ -10661,7 +10661,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_order_approvals",
     description:
-      "List an order's finished-goods approval requests (#2463), newest first: status (pending / approved / rejected / superseded), the photos sent, who it went to, the customer's reason, and the balance link an approval raised. Read.",
+      "List an order's finished-goods approval requests (#2463), newest first: status (pending / approved / rejected / superseded), the photos sent, who it went to, the customer's reason, and the balance link an approval raised. A row with `order_line_item_id` / `item_title` is for ONE piece; `metadata.decided_via: \"fulfillment\"` means it was recorded approved when that piece shipped (the customer was not asked). Read.",
     method: "GET",
     path: "/admin/orders/:id/approval-requests",
     pathParams: ["id"],

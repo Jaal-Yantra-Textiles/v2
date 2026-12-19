@@ -15,6 +15,8 @@ export type OrderApproval = {
   order_line_item_id?: string | null
   production_run_id?: string | null
   item_title?: string | null
+  // decided_via "fulfillment": recorded when the piece shipped, not asked.
+  metadata?: { decided_via?: string; fulfillment_id?: string } | null
   status: "pending" | "approved" | "rejected" | "superseded" | "expired" | string
   photos: Array<{ url: string; filename?: string | null }>
   note: string | null

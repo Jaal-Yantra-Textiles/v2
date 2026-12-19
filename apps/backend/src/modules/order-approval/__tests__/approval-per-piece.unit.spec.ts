@@ -1,5 +1,6 @@
 import { decideApproval } from "../lib/decide"
 import {
+  linesApprovedByFulfilment,
   photosFromDesign,
   pieceTitle,
   piecesApproval,
@@ -111,5 +112,48 @@ describe("pieceTitle", () => {
   it("empty in, empty out", () => {
     expect(pieceTitle(null)).toBe("")
     expect(pieceTitle("  ")).toBe("")
+  })
+})
+
+describe("linesApprovedByFulfilment — shipping a piece closes its approval", () => {
+  const lines = [
+    { id: "ordli_trouser", design_linked: true },
+    { id: "ordli_blazer", design_linked: true },
+  ]
+
+  it("marks every shipped made-to-order line not yet approved", () => {
+    expect(linesApprovedByFulfilment(lines, [])).toEqual(["ordli_trouser", "ordli_blazer"])
+  })
+
+  it("leaves a line the customer already approved", () => {
+    expect(
+      linesApprovedByFulfilment(lines, [{ status: "approved", order_line_item_id: "ordli_trouser" }])
+    ).toEqual(["ordli_blazer"])
+  })
+
+  it("a pending or rejected answer does not count as approved", () => {
+    expect(
+      linesApprovedByFulfilment(lines, [
+        { status: "pending", order_line_item_id: "ordli_trouser" },
+        { status: "rejected", order_line_item_id: "ordli_blazer" },
+      ])
+    ).toEqual(["ordli_trouser", "ordli_blazer"])
+  })
+
+  it("a plain retail line on an order with no approval chain is skipped", () => {
+    expect(linesApprovedByFulfilment([{ id: "ordli_scarf", design_linked: false }], [])).toEqual([])
+  })
+
+  it("a retail line on an order that HAS a chain is included", () => {
+    expect(
+      linesApprovedByFulfilment(
+        [{ id: "ordli_scarf", design_linked: false }],
+        [{ status: "pending", order_line_item_id: "ordli_other" }]
+      )
+    ).toEqual(["ordli_scarf"])
+  })
+
+  it("nothing when the whole order is already approved", () => {
+    expect(linesApprovedByFulfilment(lines, [{ status: "approved", order_line_item_id: null }])).toEqual([])
   })
 })

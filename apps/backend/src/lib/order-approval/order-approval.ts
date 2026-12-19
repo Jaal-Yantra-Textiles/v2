@@ -605,3 +605,141 @@ export async function decideOrderApproval(
     balance_pay_url: payUrl,
   }
 }
+
+
+/**
+ * PURE: which lines a fulfilment should mark approved (2026-12-20). Shipping a
+ * piece is our word that it is right; the approval chain must say so, or the
+ * "every piece approved" count never completes for a piece the customer never
+ * answered about.
+ *
+ * Only made-to-order pieces: a line tied to a design, or any line of an order
+ * that already has approval requests. A plain retail line has no chain to keep.
+ * A line already approved is left alone.
+ */
+export function linesApprovedByFulfilment(
+  lines: Array<{ id: string; design_linked: boolean }>,
+  approvals: Array<{ status: string; order_line_item_id?: string | null }>
+): string[] {
+  const orderHasChain = approvals.length > 0
+  const done = approvals.filter((a) => a.status === "approved")
+  if (done.some((a) => !a.order_line_item_id)) return [] // whole order approved
+  const approved = new Set(done.map((a) => a.order_line_item_id))
+  return Array.from(
+    new Set(
+      lines
+        .filter((l) => l.id && (l.design_linked || orderHasChain) && !approved.has(l.id))
+        .map((l) => l.id)
+    )
+  )
+}
+
+/**
+ * A fulfilment records an approval for each made-to-order piece it ships.
+ * Sends nothing and raises no balance (dispatch has its own balance rule). Any
+ * open customer link for that piece is superseded. Never throws.
+ */
+export async function recordApprovalsOnFulfilment(
+  container: any,
+  input: { order_id: string; fulfillment_id: string; now?: Date }
+): Promise<{ recorded: string[] }> {
+  const now = input.now ?? new Date()
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  try {
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const approvals: any = container.resolve(ORDER_APPROVAL_MODULE)
+
+    const { data: fulfillments } = await query.graph({
+      entity: "fulfillment",
+      fields: ["id", "items.line_item_id"],
+      filters: { id: input.fulfillment_id },
+    })
+    const shipped = new Set<string>(
+      ((fulfillments || [])[0]?.items || []).map((fi: any) => fi?.line_item_id).filter(Boolean)
+    )
+    if (!shipped.size) return { recorded: [] }
+
+    const { data: orders } = await query.graph({
+      entity: "order",
+      fields: ["id", "items.id", "items.title", "items.metadata"],
+      filters: { id: input.order_id },
+    })
+    const items = ((orders || [])[0]?.items || []).filter((i: any) => shipped.has(i.id))
+    const existing = await approvals.listForOrder(input.order_id)
+    const lineIds = linesApprovedByFulfilment(
+      items.map((i: any) => ({ id: i.id, design_linked: !!i.metadata?.design_id })),
+      existing
+    )
+    if (!lineIds.length) return { recorded: [] }
+
+    const open = existing.filter(
+      (a: any) => a.status === "pending" && a.order_line_item_id && lineIds.includes(a.order_line_item_id)
+    )
+    if (open.length) {
+      await approvals.updateOrderApprovals(open.map((a: any) => ({ id: a.id, status: "superseded" })))
+    }
+
+    const byId = new Map(items.map((i: any) => [i.id, i]))
+    await approvals.createOrderApprovals(
+      lineIds.map((lineId) => {
+        const item: any = byId.get(lineId)
+        return {
+          order_id: input.order_id,
+          order_line_item_id: lineId,
+          design_id: item?.metadata?.design_id ?? null,
+          item_title: pieceTitle(item?.title) || null,
+          // Never emailed: a random hash so the unique column is satisfied
+          // and no link can ever open this row.
+          token_hash: generateApprovalToken().hash,
+          status: "approved",
+          photos: [],
+          sent_to: null,
+          sent_by: "fulfillment",
+          decided_at: now,
+          decision_reason: null,
+          metadata: { decided_via: "fulfillment", fulfillment_id: input.fulfillment_id },
+        }
+      })
+    )
+    logger?.info?.(
+      `[order-approval] fulfilment ${input.fulfillment_id} on ${input.order_id}: ` +
+        `${lineIds.length} piece(s) marked approved (shipped)` +
+        (open.length ? `, ${open.length} open link(s) superseded` : "")
+    )
+    return { recorded: lineIds }
+  } catch (e: any) {
+    logger?.warn?.(
+      `[order-approval] recording approvals for fulfilment ${input.fulfillment_id} failed: ${e?.message ?? e}`
+    )
+    return { recorded: [] }
+  }
+}
+
+/**
+ * A cancelled fulfilment never shipped, so the approvals it recorded are
+ * withdrawn (superseded). Customer answers are never touched. Never throws.
+ */
+export async function withdrawFulfilmentApprovals(
+  container: any,
+  input: { order_id: string; fulfillment_id: string }
+): Promise<{ withdrawn: string[] }> {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  try {
+    const approvals: any = container.resolve(ORDER_APPROVAL_MODULE)
+    const rows = (await approvals.listForOrder(input.order_id)).filter(
+      (a: any) =>
+        a.status === "approved" &&
+        a.metadata?.decided_via === "fulfillment" &&
+        a.metadata?.fulfillment_id === input.fulfillment_id
+    )
+    if (rows.length) {
+      await approvals.updateOrderApprovals(rows.map((a: any) => ({ id: a.id, status: "superseded" })))
+    }
+    return { withdrawn: rows.map((a: any) => a.id) }
+  } catch (e: any) {
+    logger?.warn?.(
+      `[order-approval] withdrawing approvals for fulfilment ${input.fulfillment_id} failed: ${e?.message ?? e}`
+    )
+    return { withdrawn: [] }
+  }
+}
