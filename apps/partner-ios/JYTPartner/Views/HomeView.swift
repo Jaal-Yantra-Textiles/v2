@@ -65,6 +65,8 @@ struct HomeView: View {
   var refreshKey = 0
 
   @State private var data: HomeData?
+  /// #2909 — open albums JYT asked about; loaded beside the rest, never blocks Home.
+  @State private var albums: [AlbumReviewSummary] = []
   @State private var path = NavigationPath()
 
   private var individual: Bool { auth.partnerMe?.isIndividualPersona == true }
@@ -87,6 +89,7 @@ struct HomeView: View {
         switch route {
         case .products: ProductsView(onAddProduct: actions.addProduct, onSetUpStore: actions.setUpStore)
         case .inventory: InventoryOrdersView(embedded: true)
+        case .albumReview(let id): AlbumReviewView(linkId: id)
         }
       }
     }
@@ -99,6 +102,9 @@ struct HomeView: View {
       isVerified: d.isVerified,
       hasStore: d.store != nil,
       productCount: d.productCount ?? 0)
+
+    // Photos JYT asked about come first: they are waiting on this partner.
+    AlbumReviewsSection(reviews: albums) { path.append(HomeRoute.albumReview($0)) }
 
     if HomeRules.showChecklist(steps) {
       Section {
@@ -177,11 +183,13 @@ struct HomeView: View {
 
   @MainActor
   private func load() async {
+    async let open = try? PartnerAPI.shared.albumReviews().album_reviews?.filter(\.isOpen)
     data = await HomeData.load(individual: individual, partnerName: auth.partnerMe?.displayName)
+    albums = (await open) ?? []
   }
 }
 
-enum HomeRoute: Hashable { case products, inventory }
+enum HomeRoute: Hashable { case products, inventory, albumReview(String) }
 
 private struct StepRow: View {
   let step: StartStep
