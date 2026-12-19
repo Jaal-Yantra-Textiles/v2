@@ -207,6 +207,36 @@ setupSharedTestSuite(() => {
       expect(second.data.created_collection).toBe(false)
     })
 
+    it("ships a converted draft on the store's own shipping option, with tracking", async () => {
+      const draft = (await createDraft()).data.draft_order
+      const orderId = (await api.post(`/partners/draft-orders/${draft.id}/convert`, {}, { headers: seller.headers })).data.order.id
+
+      const options = (await api.get(`/partners/orders/${orderId}/shipping-options`, { headers: seller.headers })).data.shipping_options
+      expect(options.length).toBeGreaterThan(0)
+      const manual = options.find((o: any) => String(o.provider_id).includes("manual")) ?? options[0]
+
+      const order = (await api.get(`/partners/orders/${orderId}`, { headers: seller.headers })).data.order
+      const items = order.items.map((i: any) => ({ id: i.id, quantity: i.quantity }))
+
+      const fulfilled = await api.post(
+        `/partners/orders/${orderId}/fulfillments`,
+        { items, shipping_option_id: manual.id },
+        { headers: seller.headers }
+      )
+      // The route answers { order: <the new FULFILMENT> } (the app relies on this).
+      const fulfillmentId = fulfilled.data.order.id
+      expect(fulfillmentId).toMatch(/^ful_/)
+
+      await api.post(
+        `/partners/orders/${orderId}/fulfillments/${fulfillmentId}/shipment`,
+        { items, labels: [{ tracking_number: "AWB123", tracking_url: "", label_url: "" }] },
+        { headers: seller.headers }
+      )
+
+      const after = (await api.get(`/partners/orders/${orderId}`, { headers: seller.headers })).data.order
+      expect(after.fulfillment_status).toBe("shipped")
+    })
+
     it("deletes a draft", async () => {
       const draft = (await createDraft()).data.draft_order
       const del = await api.delete(`/partners/draft-orders/${draft.id}`, { headers: seller.headers })
