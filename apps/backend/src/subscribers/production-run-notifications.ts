@@ -1,6 +1,8 @@
 import { Modules, ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 
+import { resolveRunNoticeContext, runNoticeData } from "../lib/run-notice-context"
+
 /**
  * Sends admin feed notifications when production run milestones are reached.
  * Listens to events emitted by the production run action endpoints.
@@ -24,37 +26,45 @@ export default async function productionRunNotificationHandler({
   if (!runId) return
 
   const action = data.action || event.name?.split(".").pop() || "unknown"
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
 
-  // Build notification message based on action
-  let title = "Production Run Update"
-  let description = `Production run ${runId}`
+  // Names + link, not a bare run id (2026-12-19): see run-notice-context.ts.
+  const ctx = await resolveRunNoticeContext(container, runId, {
+    design_id: data.design_id,
+    partner_id: data.partner_id,
+  })
+  const who = ctx.partnerName ?? "The partner"
+  const what = `${ctx.designName ?? `run ${runId}`}${
+    ctx.quantity != null ? ` (${ctx.quantity} pcs)` : ""
+  }`
+  const notes = (label: string) =>
+    data.notes?.trim() ? `\n${label}: "${data.notes.trim()}"` : ""
+
+  let title = "Production run update"
+  let description = `${ctx.label}: ${action}.`
 
   switch (action) {
     case "accepted":
-      title = "Production Run Accepted"
-      description = `Partner accepted production run ${runId}. Work can begin.`
+      title = `Run accepted: ${ctx.designName ?? runId}`
+      description = `${who} accepted ${what}. Work can begin.`
       break
     case "started":
-      title = "Production Run Started"
-      description = `Partner started working on production run ${runId}.`
+      title = `Run started: ${ctx.designName ?? runId}`
+      description = `${who} started work on ${what}.`
       break
     case "finished":
-      title = "Production Run Finished — Review Required"
-      description = `Partner marked production run ${runId} as finished.${data.notes ? ` Notes: "${data.notes}"` : ""} Design moved to Revision for review.`
+      title = `Run finished, review it: ${ctx.designName ?? runId}`
+      description = `${who} marked ${what} as finished. The design moved to Revision for your review.${notes("Partner's note")}`
       break
     case "completed":
-      title = "Production Run Completed"
-      description = `Partner completed production run ${runId}.${data.notes ? ` Notes: "${data.notes}"` : ""}`
+      title = `Run completed: ${ctx.designName ?? runId}`
+      description = `${who} completed ${what}.${notes("Note")}`
       break
     case "cancelled":
-      title = "Production Run Cancelled"
-      description = `Production run ${runId} was cancelled.${data.notes ? ` Reason: "${data.notes}"` : ""}`
+      title = `Run cancelled: ${ctx.designName ?? runId}`
+      description = `${what} with ${ctx.partnerName ?? "its partner"} was cancelled.${notes("Reason")}`
       break
-    default:
-      description = `Production run ${runId} — ${action}`
   }
-
-  const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
 
   try {
     const notificationService = container.resolve(Modules.NOTIFICATION) as any
@@ -62,7 +72,7 @@ export default async function productionRunNotificationHandler({
       to: "",
       channel: "feed",
       template: "admin-ui",
-      data: { title, description },
+      data: runNoticeData(ctx, title, description),
     })
   } catch (e: any) {
     logger.error(`[production-run-notifications] Failed to send notification: ${e.message}`)
