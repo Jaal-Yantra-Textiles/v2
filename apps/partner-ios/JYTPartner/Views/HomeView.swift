@@ -116,6 +116,8 @@ struct HomeView: View {
         }
       }
       .listStyle(.insetGrouped)
+      // Scrolling Home puts the ask bar's keyboard away.
+      .scrollDismissesKeyboard(.immediately)
       // One heading, then the Assistant as a search bar, then the rest
       // (same as partner web's Home, 2026-12-19).
       .navigationTitle("Dashboard")
@@ -147,7 +149,10 @@ struct HomeView: View {
           .foregroundStyle(.secondary)
         AskBar { path.append(HomeRoute.assistant($0)) }
       }
-      .listRowInsets(EdgeInsets())
+      // Breathing room under the large title and in from the screen edges,
+      // lined up with the cards below (the welcome line was clipped).
+      .padding(.top, 6)
+      .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
       .listRowBackground(Color.clear)
     }
 
@@ -323,10 +328,14 @@ private struct StepCard: View {
 private struct AskBar: View {
   let onAsk: (String) -> Void
   @State private var text = ""
+  /// The bar lets go of the keyboard when it asks and when Home goes away,
+  /// so coming back to Home never finds it still focused.
+  @FocusState private var focused: Bool
 
   private func submit() {
     let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
     text = ""
+    focused = false
     onAsk(q)
   }
 
@@ -334,6 +343,7 @@ private struct AskBar: View {
     HStack(spacing: 8) {
       Image(systemName: "sparkles").foregroundStyle(.secondary)
       TextField("Ask anything: an order, a payment, a design…", text: $text)
+        .focused($focused)
         .submitLabel(.search)
         .onSubmit(submit)
       Button(action: submit) {
@@ -345,6 +355,7 @@ private struct AskBar: View {
     .padding(.vertical, 10)
     .background(Color(.secondarySystemGroupedBackground))
     .clipShape(RoundedRectangle(cornerRadius: 12))
+    .onDisappear { focused = false }
   }
 }
 
