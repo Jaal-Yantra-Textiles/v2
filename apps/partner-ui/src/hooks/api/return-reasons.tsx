@@ -141,10 +141,10 @@ export const useDeleteReturnReasonLazy = (
   return useMutation({
     mutationFn: (id: string) =>
       sdk.client.fetch(`/partners/return-reasons/${id}`, { method: "DELETE" }),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: returnReasonsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: returnReasonsQueryKeys.details() })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(...args)
     },
     ...options,
   })
