@@ -118,6 +118,7 @@ private struct PartnerTabs: View {
   @State private var showActions = false
   @State private var showAddProduct = false
   @State private var showStoreSetup = false
+  @State private var showCreateOrder = false
   @State private var homeRefresh = 0
   @Environment(\.openURL) private var openURL
 
@@ -192,6 +193,10 @@ private struct PartnerTabs: View {
       StoreSetupSheet()
         .presentationDetents([.medium])
     }
+    .sheet(isPresented: $showCreateOrder) {
+      CreateOrderView()
+        .interactiveDismissDisabled()
+    }
   }
 
   private func openOrders(_ kind: OrderKind?) {
@@ -204,6 +209,7 @@ private struct PartnerTabs: View {
     switch action {
     case .addProduct: showAddProduct = true
     case .setUpStore: showStoreSetup = true
+    case .createOrder: showCreateOrder = true
     case .orders: openOrders(nil)
     case .designs:
       ordersSegment = .designs
@@ -222,7 +228,7 @@ enum PartnerPortal {
 }
 
 enum NewAction: Hashable {
-  case addProduct, setUpStore, orders, designs, tasks, folders
+  case addProduct, setUpStore, createOrder, orders, designs, tasks, folders
   /// Opens partner web at this path (things the app can't do yet).
   case portal(String)
 }
@@ -247,6 +253,9 @@ private struct NewActionsSheet: View {
               row("Set up your store", "Needed before you can add products", "storefront", .setUpStore)
             } else {
               row("Add a product", "Name, price and photos. Goes live in your store", "plus.square.on.square", .addProduct)
+            }
+            if hasStore != false {
+              row("Create an order", "For a buyer: their details, items and price. Then take payment", "cart.badge.plus", .createOrder)
             }
             if hasStore == true {
               row("Edit your store", "Theme, pages and how it looks", "paintbrush", .portal("webstore/theme"))

@@ -97,6 +97,15 @@ enum DemoBackend {
       if path.hasSuffix("/moodboards") { return encode(F.moodboardResponse) }
       return encode(["design": F.designDetail])
     }
+    if path.hasPrefix("/partners/draft-orders/") {
+      return encode(["draft_order": F.draftDetail])
+    }
+    if path.hasPrefix("/partners/orders/") && path.hasSuffix("/shipping-options") {
+      return encode(["shipping_options": [
+        ["id": "so_self", "name": "I'll send it myself", "provider_id": "manual_manual"],
+        ["id": "so_dl", "name": "Delhivery Surface", "provider_id": "delhivery_delhivery"],
+      ]])
+    }
     if path.hasPrefix("/partners/orders/ord_s") {
       return encode(["order": F.saleDetail])
     }
@@ -321,6 +330,21 @@ private enum F {
     }
     return ["orders": rows, "count": rows.count, "offset": 0, "limit": 20]
   }
+
+  static let draftDetail: [String: Any] = [
+    "id": "order_draft_1", "display_id": 1074, "status": "draft", "email": "vikram@example.com",
+    "currency_code": "inr", "created_at": d("2026-11-26"),
+    "subtotal": 13_000.0, "tax_total": 650.0, "total": 13_650.0,
+    "metadata": ["customer_type": "business", "company_name": "Kora Studio", "gstin": "24AAACK0000A1Z5"],
+    "customer": ["first_name": "Vikram", "last_name": "Shah", "email": "vikram@example.com", "company_name": "Kora Studio"],
+    "shipping_address": ["first_name": "Vikram", "last_name": "Shah", "company": "Kora Studio",
+                         "address_1": "14 Law Garden Road", "city": "Ahmedabad", "province": "GJ",
+                         "postal_code": "380006", "country_code": "in"],
+    "items": [
+      ["id": "dli_1", "title": "Pashmina Stole", "thumbnail": scarves, "quantity": 2, "unit_price": 3_500.0, "total": 7_000.0],
+      ["id": "dli_2", "title": "Custom Kurta", "thumbnail": kurta, "quantity": 2, "unit_price": 3_000.0, "total": 6_000.0],
+    ],
+  ]
 
   static let saleDetail: [String: Any] = {
     var row = saleRows[1]

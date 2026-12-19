@@ -39,11 +39,12 @@ struct OrdersHubView: View {
 
 /// Order status filter: Medusa's order status, which every kind carries.
 enum OrderStatusFilter: String, CaseIterable, Identifiable {
-  case any, pending, completed, canceled
+  case any, draft, pending, completed, canceled
   var id: String { rawValue }
   var label: String {
     switch self {
     case .any: return "Any status"
+    case .draft: return "Drafts"
     case .pending: return "Open"
     case .completed: return "Completed"
     case .canceled: return "Cancelled"
@@ -192,7 +193,11 @@ struct AllOrdersView: View {
   private func destination(_ order: PartnerOrder) -> some View {
     switch OrderKind.of(order) {
     case .retail:
-      SalesOrderDetailView(orderID: order.id, listRow: order)
+      if order.status == "draft" {
+        DraftOrderDetailView(draftID: order.id)
+      } else {
+        SalesOrderDetailView(orderID: order.id, listRow: order)
+      }
     case .design:
       OrderDetailView(orderID: order.id, listRow: order)
     case .inventory:
@@ -298,6 +303,8 @@ struct OrderRow: View {
   private var statusBadges: some View {
     if order.status == "canceled" {
       PartnerBadge(label: "Cancelled", tone: .muted)
+    } else if order.status == "draft" {
+      PartnerBadge(label: "Draft", tone: .action)
     } else if kind == .retail {
       let pay = SalesOrderStatus.payment(order.payment_status)
       let ship = SalesOrderStatus.fulfillment(order.fulfillment_status)
@@ -338,9 +345,8 @@ struct OrderRow: View {
   }()
 }
 
-/// One sales order: who, where, what, and the money. Read-only for now;
-/// payment and shipping actions live on partner web until the app's
-/// create-order flow lands (#2717 follow-up).
+/// One sales order: who, where, what, the money, and what to do next
+/// (payment link, mark paid, ship).
 struct SalesOrderDetailView: View {
   let orderID: String
   let listRow: PartnerOrder
@@ -368,6 +374,11 @@ struct SalesOrderDetailView: View {
             .font(.footnote)
             .foregroundStyle(.secondary)
         }
+      }
+
+      // What to do next comes first: take payment, then ship.
+      if let order, order.status != "canceled", order.status != "draft" {
+        SalesOrderActions(order: order) { await load() }
       }
 
       Section("Customer") {

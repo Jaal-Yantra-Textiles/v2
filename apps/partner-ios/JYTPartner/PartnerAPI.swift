@@ -205,6 +205,79 @@ actor PartnerAPI {
     return wrapper.order
   }
 
+  // MARK: - Draft orders (a seller builds an order for a buyer)
+
+  func createDraftOrder(_ body: CreateDraftOrderBody) async throws -> DraftOrder {
+    let r: DraftOrderResponse = try await post(path: "partners/draft-orders", json: try JSONEncoder().encode(body))
+    return r.draft_order
+  }
+
+  func draftOrder(id: String) async throws -> DraftOrder {
+    let r: DraftOrderResponse = try await get(path: "partners/draft-orders/\(id)")
+    return r.draft_order
+  }
+
+  func editDraftItems(id: String, _ body: EditDraftItemsBody) async throws -> DraftOrder {
+    let r: DraftOrderResponse = try await post(path: "partners/draft-orders/\(id)/items", json: try JSONEncoder().encode(body))
+    return r.draft_order
+  }
+
+  func convertDraftOrder(id: String) async throws -> ConvertedOrder {
+    try await post(path: "partners/draft-orders/\(id)/convert")
+  }
+
+  func deleteDraftOrder(id: String) async throws {
+    var request = URLRequest(url: Self.makeURL("partners/draft-orders/\(id)"))
+    request.httpMethod = "DELETE"
+    _ = try await authorizedData(request)
+  }
+
+  /// `preview` reads the amount; otherwise makes (or reuses) the link, and
+  /// emails it only when `sendEmail`.
+  func orderPaymentLink(orderID: String, preview: Bool, sendEmail: Bool = false) async throws -> PaymentLinkResult {
+    struct Body: Encodable { var preview: Bool?; var confirm: Bool?; var send_email: Bool? }
+    let body = preview ? Body(preview: true) : Body(confirm: true, send_email: sendEmail)
+    return try await post(path: "partners/orders/\(orderID)/payment-link", json: try JSONEncoder().encode(body))
+  }
+
+  func markOrderPaid(orderID: String, preview: Bool) async throws -> MarkPaidResult {
+    struct Body: Encodable { var preview: Bool?; var confirm: Bool? }
+    let body = preview ? Body(preview: true) : Body(confirm: true)
+    return try await post(path: "partners/orders/\(orderID)/mark-paid", json: try JSONEncoder().encode(body))
+  }
+
+  func storeCustomers(query: String?) async throws -> [StoreCustomer] {
+    var path = "partners/customers?limit=30"
+    if let query, !query.isEmpty {
+      path += "&q=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query)"
+    }
+    let r: StoreCustomerList = try await get(path: path)
+    return r.customers ?? []
+  }
+
+  func orderShippingOptions(orderID: String) async throws -> [OrderShippingOption] {
+    let r: OrderShippingOptionList = try await get(path: "partners/orders/\(orderID)/shipping-options")
+    return r.shipping_options ?? []
+  }
+
+  /// Pack every line (one fulfilment) on the chosen option, then mark it
+  /// shipped with the tracking number if there is one.
+  func shipWholeOrder(orderID: String, items: [(id: String, quantity: Int)], shippingOptionID: String?, trackingNumber: String?, trackingURL: String?) async throws {
+    struct Item: Encodable { let id: String; let quantity: Int }
+    struct FulfilBody: Encodable { let items: [Item]; var shipping_option_id: String? }
+    let fulfilled: FulfilledOrder = try await post(
+      path: "partners/orders/\(orderID)/fulfillments",
+      json: try JSONEncoder().encode(FulfilBody(items: items.map { Item(id: $0.id, quantity: $0.quantity) }, shipping_option_id: shippingOptionID)))
+    let fulfillment = fulfilled.order
+    struct Label: Encodable { let tracking_number: String; let tracking_url: String; let label_url: String }
+    struct ShipBody: Encodable { let items: [Item]; var labels: [Label]? }
+    let tracking = trackingNumber?.trimmingCharacters(in: .whitespaces) ?? ""
+    let labels = tracking.isEmpty ? nil : [Label(tracking_number: tracking, tracking_url: trackingURL ?? "", label_url: "")]
+    try await post(
+      path: "partners/orders/\(orderID)/fulfillments/\(fulfillment.id)/shipment",
+      json: try JSONEncoder().encode(ShipBody(items: items.map { Item(id: $0.id, quantity: $0.quantity) }, labels: labels)))
+  }
+
   // MARK: - Designs & production runs
 
   func designs(limit: Int = 20, offset: Int = 0, query: String? = nil) async throws -> PartnerDesignListResponse {
