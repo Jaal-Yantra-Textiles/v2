@@ -43,9 +43,7 @@ setupSharedTestSuite(() => {
       })
       photos.push(f.id)
     }
-    const partner = await container
-      .resolve<any>(PARTNER_MODULE)
-      .createPartners({ name: `Unique Pashmina ${u}`, handle: `up-${u}` })
+    const partner = await (container.resolve(PARTNER_MODULE) as any).createPartners({ name: `Unique Pashmina ${u}`, handle: `up-${u}` })
 
     // Mint, not sent.
     const minted = await api.post(
@@ -107,5 +105,61 @@ setupSharedTestSuite(() => {
     expect(refused.status).toBe(400)
     const kept = await media.listAlbumReviewAnswers({ link_id: link.id })
     expect(kept).toHaveLength(2)
+  })
+  it("signed-in partner (apps): lists, opens and saves only their own albums", async () => {
+    const container = getContainer()
+    const media: any = container.resolve(MEDIA_MODULE)
+    const u = uniq()
+    const email = `album-${u}@medusa-test.com`
+    await api.post("/auth/partner/emailpass/register", { email, password: "supersecret" })
+    const l1 = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
+    const created = await api.post(
+      "/partners",
+      { name: `Album Partner ${u}`, handle: `album-${u}`, admin: { email, first_name: "A", last_name: "P" } },
+      { headers: { Authorization: `Bearer ${l1.data.token}` } }
+    )
+    const partnerId = created.data.partner.id
+    const l2 = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
+    const ph = { headers: { Authorization: `Bearer ${l2.data.token}` } }
+
+    const folder = await media.createFolders({ name: `Shoot ${u}`, slug: `shoot-${u}`, path: `/shoot-${u}` })
+    const ids: string[] = []
+    for (const n of [1, 2]) {
+      const f = await media.createMediaFiles({
+        file_name: `P${n}.jpg`, original_name: `P${n}.jpg`, file_path: `https://cdn.example.com/P${n}.jpg`,
+        file_size: 1, file_type: "image", mime_type: "image/jpeg", extension: "jpg", folder_id: folder.id,
+      })
+      ids.push(f.id)
+    }
+    const mine = await api.post(`/admin/medias/folders/${folder.id}/review-links`, { partner_id: partnerId }, headers)
+    const other = await (container.resolve(PARTNER_MODULE) as any).createPartners({ name: `Other ${u}`, handle: `other-${u}` })
+    const theirs = await api.post(`/admin/medias/folders/${folder.id}/review-links`, { partner_id: other.id }, headers)
+
+    const list = await api.get(`/partners/album-review-links`, ph)
+    expect(list.data.album_reviews).toHaveLength(1)
+    const row = list.data.album_reviews[0]
+    expect(row).toMatchObject({ id: mine.data.review_link.id, usable: true, photo_count: 2, piece_count: 2, answered_cards: 0 })
+    expect(row.cover_url).toBe("https://cdn.example.com/P1.jpg")
+    expect(row).not.toHaveProperty("token_hash")
+
+    const open = await api.get(`/partners/album-review-links/${row.id}`, ph)
+    expect(open.data.cards).toHaveLength(2)
+
+    const saved = await api.post(
+      `/partners/album-review-links/${row.id}/cards`,
+      { media_file_ids: ids, spinning: "mill_spun", retail_min: 2500 },
+      ph
+    )
+    expect(saved.data.answered_cards).toBe(1)
+    expect(saved.data.cards[0].photos).toHaveLength(2)
+
+    // Another partner's album is invisible: 404, not 403.
+    const blocked = await api
+      .get(`/partners/album-review-links/${theirs.data.review_link.id}`, ph)
+      .catch((e: any) => e.response)
+    expect(blocked.status).toBe(404)
+    // And no login at all is refused.
+    const anon = await api.get(`/partners/album-review-links`).catch((e: any) => e.response)
+    expect(anon.status).toBe(401)
   })
 })

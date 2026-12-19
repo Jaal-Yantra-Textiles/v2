@@ -94,6 +94,7 @@ object Routes {
     const val REQUEST_PAYMENT = "payments/request?runId={runId}"
     const val TASK = "task/{taskId}"
     const val FOLDER = "folder/{folderId}"
+    const val ALBUM_REVIEW = "album-review/{linkId}"
     const val PLAN = "plan"
     // #2717 — reached from Home and the (+) action sheet.
     const val DESIGNS = "designs"
@@ -288,6 +289,12 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                         val taskId = entry.arguments?.getString("taskId").orEmpty()
                         TaskDetailScreen(
                             taskId = taskId,
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(Routes.ALBUM_REVIEW) { entry ->
+                        AlbumReviewScreen(
+                            linkId = entry.arguments?.getString("linkId").orEmpty(),
                             onBack = { navController.popBackStack() },
                         )
                     }
@@ -521,6 +528,7 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                     onOpenProducts = { navController.navigate(Routes.PRODUCTS) },
                     onOpenTasks = { selectedTab = Tab.TASKS },
                     onOpenFolders = { selectedTab = Tab.FOLDERS },
+                    onOpenAlbumReview = { id -> navController.navigate("album-review/$id") },
                     onCreateStore = { navController.navigate(Routes.CREATE_STORE) },
                     onAddProduct = { navController.navigate(Routes.ADD_PRODUCT) },
                 )

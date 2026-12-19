@@ -642,6 +642,24 @@ actor PartnerAPI {
       path: "partners/assigned-tasks/\(taskId)/subtasks/\(subtaskId)/complete")
   }
 
+  // MARK: - Album reviews (#2909)
+  // Photos JYT asked this partner about: spinning + ₹ ranges per piece.
+
+  func albumReviews() async throws -> AlbumReviewListResponse {
+    try await get(path: "partners/album-review-links")
+  }
+
+  func albumReview(linkId: String) async throws -> AlbumReviewDetail {
+    try await get(path: "partners/album-review-links/\(linkId)")
+  }
+
+  /// Saves one piece (all its photos get the answer) and returns the whole review.
+  func saveAlbumCard(linkId: String, body: SaveAlbumCardBody) async throws -> AlbumReviewDetail {
+    try await postDecoding(
+      path: "partners/album-review-links/\(linkId)/cards",
+      json: try JSONEncoder().encode(body))
+  }
+
   // MARK: - Shared folders (individual persona)
   // Media folders assigned to this partner: list them, browse their files,
   // and add media through the S3 multipart presigned flow below.

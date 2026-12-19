@@ -97,6 +97,8 @@ fun HomeScreen(
     onOpenProducts: () -> Unit,
     onOpenTasks: () -> Unit,
     onOpenFolders: () -> Unit,
+    /** #2909 — an album JYT asked about (spinning + ₹ per piece). */
+    onOpenAlbumReview: (String) -> Unit = {},
     onCreateStore: () -> Unit,
     onAddProduct: () -> Unit,
 ) {
@@ -105,6 +107,8 @@ fun HomeScreen(
     var data by remember { mutableStateOf<HomeData?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    // Pull-to-refresh also reloads the albums card.
+    var reloads by remember { mutableStateOf(0) }
 
     suspend fun load() {
         try {
@@ -127,7 +131,7 @@ fun HomeScreen(
         d == null -> ListSkeleton(rows = 4, thumb = false)
         else -> PullToRefreshBox(
             isRefreshing = refreshing,
-            onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } },
+            onRefresh = { scope.launch { refreshing = true; reloads++; load(); refreshing = false } },
             modifier = Modifier.fillMaxSize(),
         ) {
             Column(
@@ -141,6 +145,9 @@ fun HomeScreen(
                     Text("Welcome", style = JytText.small, color = JytTheme.colors.fgSubtle)
                     Text(d.greeting ?: "Your workspace", style = JytText.h1, color = JytTheme.colors.fgBase)
                 }
+
+                // Photos JYT asked about come first: they are waiting on this partner.
+                AlbumReviewsHomeCard(refreshKey = refreshKey + reloads, onOpen = onOpenAlbumReview)
 
                 val steps = HomeRules.startSteps(d.workspaceType, d.isVerified, d.store != null, d.productCount ?: 0)
                 if (HomeRules.showChecklist(steps)) {

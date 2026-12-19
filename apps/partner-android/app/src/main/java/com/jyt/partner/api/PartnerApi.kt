@@ -83,6 +83,9 @@ import com.jyt.partner.models.ShippingRatesResponse
 import com.jyt.partner.models.SharedFolder
 import com.jyt.partner.models.SharedFolderDetailResponse
 import com.jyt.partner.models.SharedFolderListResponse
+import com.jyt.partner.models.AlbumReviewDetail
+import com.jyt.partner.models.AlbumReviewListResponse
+import com.jyt.partner.models.SaveAlbumCardBody
 import com.jyt.partner.models.SharedFolderMediaFile
 import com.jyt.partner.models.UploadFile
 import com.jyt.partner.models.UploadFilesResponse
@@ -945,6 +948,22 @@ class PartnerApi private constructor(
     suspend fun completeTaskSubtask(taskId: String, subtaskId: String) {
         post("partners/assigned-tasks/$taskId/subtasks/$subtaskId/complete")
     }
+
+    // ── Album reviews (#2909) ────────────────────────────────────────────
+    // Photos JYT asked this partner about: spinning + ₹ ranges per piece.
+
+    suspend fun albumReviews(): AlbumReviewListResponse =
+        get("partners/album-review-links")
+
+    suspend fun albumReview(linkId: String): AlbumReviewDetail =
+        get("partners/album-review-links/$linkId")
+
+    /** Saves one piece (all its photos get the answer) and returns the whole review. */
+    suspend fun saveAlbumCard(linkId: String, body: SaveAlbumCardBody): AlbumReviewDetail =
+        postDecoding(
+            "partners/album-review-links/$linkId/cards",
+            json.encodeToString(SaveAlbumCardBody.serializer(), body),
+        )
 
     // ── Shared folders (individual persona) ──────────────────────────────
     // Media folders assigned to this partner: list them, browse their

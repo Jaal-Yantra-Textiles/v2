@@ -7598,6 +7598,25 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [authenticate("partner", ["session", "bearer"])],
     },
+    // #2909 S2 — album reviews for the signed-in partner (the apps).
+    {
+      matcher: "/partners/album-review-links",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/album-review-links/:linkId",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/album-review-links/:linkId/cards",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerSaveAlbumReviewCardSchema)),
+      ],
+    },
     // Partner shared folders endpoints
     {
       matcher: "/partners/shared-folders",

@@ -249,3 +249,28 @@ export async function saveAlbumReviewCard(scope: any, link: any, input: CardInpu
 
   return loadAlbumReview(scope, link)
 }
+
+/**
+ * The partner apps (#2909 S2) open the same review signed in, without the raw
+ * token: a link is found by id and must belong to the signed-in partner.
+ * Someone else's link answers 404, not 403, so ids can't be probed.
+ */
+export async function findPartnerAlbumReviewLink(scope: any, partnerId: string, linkId: string) {
+  const media: any = scope.resolve(MEDIA_MODULE)
+  const [link] = await media.listAlbumReviewLinks({ id: linkId, partner_id: partnerId }, { take: 1 })
+  if (!link) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Review not found")
+  }
+  return link
+}
+
+/** Same header the token page sends, plus the link id for the apps. */
+export function albumReviewHeader(link: any, folderName: string | null) {
+  return {
+    id: link.id,
+    label: link.label,
+    usable: isAlbumReviewUsable(link, new Date()),
+    expires_at: link.expires_at,
+    folder_name: folderName,
+  }
+}
