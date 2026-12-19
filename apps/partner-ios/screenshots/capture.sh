@@ -12,6 +12,7 @@
 # Environment:
 #   DEVICE  simulator UDID (default: the iPhone 16 Pro Max used for 6.9")
 #   OUT     output root (default: ./appstore-6.9)
+#   FLOWS   flow suffix, e.g. "-ipad" to run flows/<persona>-ipad.yaml
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -19,6 +20,7 @@ DEVICE="${DEVICE:-9D533955-D4EA-45FE-8193-A2DC0A26A870}"
 TARGET="${1:-all}"
 OUT="${OUT:-$PWD/appstore-6.9}"
 TMP="$(mktemp -d)"
+FLOWS="${FLOWS:-}"
 
 status_bar() {
   xcrun simctl status_bar "$DEVICE" override \
@@ -69,10 +71,10 @@ run_flow() {
 
 status_bar
 if [[ "$TARGET" == "commerce" || "$TARGET" == "all" ]]; then
-  run_flow commerce flows/commerce.yaml
+  run_flow commerce "flows/commerce$FLOWS.yaml"
 fi
 if [[ "$TARGET" == "individual" || "$TARGET" == "all" ]]; then
-  run_flow individual flows/individual.yaml
+  run_flow individual "flows/individual$FLOWS.yaml"
 fi
 
 rm -rf "$TMP"

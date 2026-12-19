@@ -1,0 +1,101 @@
+appId: com.jyt.partner
+# iPad 13" copy of commerce.yaml: only the login tap points differ (the keyboard lifts the form).
+# App Store capture — commerce persona: Home · Orders · (+) · Designs ·
+# Profile (#2717). Ten shots, App Store Connect's limit per display size.
+# Run through capture.sh, which handles the simulator and copies the PNGs
+# into ../appstore-6.9/commerce.
+---
+- launchApp:
+    arguments:
+      DemoSignedOut: "YES"
+      DemoPersona: "manufacturer"
+
+# The push prompt can land before or after sign-in.
+- tapOn:
+    text: "^Don.t Allow$"
+    optional: true
+- waitForAnimationToEnd
+
+- tapOn: "you@example.com"
+- inputText: "priya@merakiweaves.in"
+- tapOn:
+    point: "50%,47%"
+- inputText: "demo1234"
+- tapOn:
+    point: "50%,51%"
+
+- waitForAnimationToEnd
+- tapOn:
+    text: "^Don.t Allow$"
+    optional: true
+- extendedWaitUntil:
+    visible: "Your products"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Bandhani Dupatta"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 01-home
+
+# The (+) in the middle of the bar.
+- tapOn: "New"
+- extendedWaitUntil:
+    visible: "Add a product"
+    timeout: 8000
+- waitForAnimationToEnd
+- takeScreenshot: 02-new
+
+# The demo build fills the form in (DemoFixtures.addProductPrefill).
+- tapOn: "Add a product"
+- extendedWaitUntil:
+    visible: "Hand-block Printed Kurta"
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: 03-add-product
+- tapOn: "Cancel"
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: "See all"
+    timeout: 8000
+- waitForAnimationToEnd
+
+- tapOn: "See all"
+- extendedWaitUntil:
+    visible: "Edit prices, stock and photos on the web portal."
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 04-products
+
+- tapOn: "Orders"
+- extendedWaitUntil:
+    visible: "Indigo Block Print.*"
+    timeout: 15000
+- takeScreenshot: 05-orders
+
+- tapOn: "Indigo Block Print.*"
+- waitForAnimationToEnd
+- takeScreenshot: 06-order-detail
+- tapOn: "Orders"
+
+- tapOn: "Designs"
+- extendedWaitUntil:
+    visible: "Indigo Block Print Kurta"
+    timeout: 15000
+- takeScreenshot: 07-designs
+
+- tapOn: "Indigo Block Print.*"
+- waitForAnimationToEnd
+- takeScreenshot: 08-design-detail
+- scrollUntilVisible:
+    element:
+      text: "Production run"
+    direction: DOWN
+- tapOn: "Production run"
+- waitForAnimationToEnd
+- takeScreenshot: 09-run-detail
+- tapOn: "Designs"
+
+- tapOn: "Profile"
+- tapOn: "Incoming deliveries"
+- waitForAnimationToEnd
+- takeScreenshot: 10-incoming-deliveries
