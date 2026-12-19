@@ -3,6 +3,8 @@ import MediaFile from "./models/media_file";
 import AlbumMedia from "./models/album-media";
 import Folder from "./models/folder";
 import MediaComment from "./models/media-comment";
+import AlbumReviewLink from "./models/album-review-link";
+import AlbumReviewAnswer from "./models/album-review-answer";
 import { MedusaService } from "@medusajs/framework/utils";
 
 class MediaService extends MedusaService({
@@ -11,6 +13,8 @@ class MediaService extends MedusaService({
   AlbumMedia,
   Folder,
   MediaComment,
+  AlbumReviewLink,
+  AlbumReviewAnswer,
 }) {
   constructor() {
     super(...arguments)

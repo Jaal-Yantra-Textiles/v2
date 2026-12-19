@@ -403,6 +403,44 @@
       "updated_at"
     ]
   },
+  "AlbumReviewAnswer (modules/media/models/album-review-answer.ts)": {
+    "file": "modules/media/models/album-review-answer.ts",
+    "fields": [
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "group_key",
+      "id",
+      "link_id",
+      "media_file_id",
+      "metadata",
+      "note",
+      "retail_max",
+      "retail_min",
+      "spinning",
+      "updated_at",
+      "wholesale_max",
+      "wholesale_min"
+    ]
+  },
+  "AlbumReviewLink (modules/media/models/album-review-link.ts)": {
+    "file": "modules/media/models/album-review-link.ts",
+    "fields": [
+      "created_at",
+      "created_by",
+      "deleted_at",
+      "expires_at",
+      "folder_id",
+      "id",
+      "label",
+      "metadata",
+      "partner_id",
+      "revoked_at",
+      "sent_at",
+      "token_hash",
+      "updated_at"
+    ]
+  },
   "AnalyticsDailyStats (modules/analytics/models/analytics-daily-stats.ts)": {
     "file": "modules/analytics/models/analytics-daily-stats.ts",
     "fields": [

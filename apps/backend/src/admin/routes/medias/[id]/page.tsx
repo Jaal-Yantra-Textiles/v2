@@ -8,6 +8,7 @@ import { FolderRelationshipsSection } from "../../../components/media/folders/fo
 import { FolderMetadataSection } from "../../../components/media/folders/folder-metadata-section";
 import { FolderMediaSection } from "../../../components/media/folders/folder-media-section";
 import { FolderAssignedPersonsSection } from "../../../components/media/folders/folder-assigned-persons-section";
+import { FolderAlbumReviewSection } from "../../../components/media/folders/folder-album-review-section";
 
 const MediaFolderDetailPage = () => {
   const { id } = useParams();
@@ -47,6 +48,7 @@ const MediaFolderDetailPage = () => {
         <FolderGeneralSection folder={folder} />
         <FolderRelationshipsSection folder={folder} />
         <FolderMediaSection folder={folder} />
+        <FolderAlbumReviewSection folderId={folder.id} folderName={folder.name} />
       </TwoColumnPage.Main>
       <TwoColumnPage.Sidebar>
         <FolderMetadataSection folder={folder} />

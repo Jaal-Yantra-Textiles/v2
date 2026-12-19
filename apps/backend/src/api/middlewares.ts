@@ -394,6 +394,8 @@ import { DesignBriefSchema as PartnerDesignBriefSchema, UpdateDesignBriefSchema 
 import { SavePartnerMoodboardSchema } from "./partners/designs/[designId]/moodboard/validators";
 import { AdminCreateDesignerInviteSchema } from "./admin/designs/[id]/designer-invites/validators";
 import { AdminCreateDesignPreviewLinkSchema } from "./admin/design-preview-links/validators";
+import { AdminCreateAlbumReviewLinkSchema } from "./admin/medias/folders/[folderId]/review-links/validators";
+import { PartnerSaveAlbumReviewCardSchema } from "./partners/album-reviews/[token]/validators";
 import { AcceptDesignerInviteSchema } from "./partners/designer-invites/[token]/accept/validators";
 import { PartnerPostProductionRunConsumptionLogReq } from "./partners/production-runs/[id]/consumption-logs/validators";
 import { listPartnersQuerySchema, PostPartnerSchema } from "./admin/partners/validators";
@@ -5927,6 +5929,20 @@ export default defineMiddlewares({
       matcher: "/admin/design-preview-links",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminCreateDesignPreviewLinkSchema))],
+    },
+
+    // Album review links (#2909): ask a partner, per photo in a media folder,
+    // mill-spun or hand-spun and the ₹ price ranges. The partner's page is the
+    // PUBLIC token route below (no session: opened from WhatsApp).
+    {
+      matcher: "/admin/medias/folders/:folderId/review-links",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminCreateAlbumReviewLinkSchema))],
+    },
+    {
+      matcher: "/partners/album-reviews/:token/cards",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(PartnerSaveAlbumReviewCardSchema))],
     },
 
     // Inventory linkin on designs

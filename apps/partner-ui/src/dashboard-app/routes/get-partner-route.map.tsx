@@ -1783,6 +1783,11 @@ export function getPartnerRouteMap(): RouteObject[] {
           path: "/design-preview/:token",
           lazy: () => import("../../routes/design-preview"),
         },
+        {
+          // #2909 — a partner answers spinning + ₹ price ranges per piece in an album (token = capability).
+          path: "/album-review/:token",
+          lazy: () => import("../../routes/album-review"),
+        },
       ],
     },
     {
