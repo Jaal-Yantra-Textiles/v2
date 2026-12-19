@@ -928,22 +928,116 @@ export const emailTemplatesData = [
   {
     name: "Design Production Started",
     template_key: "design-production-started",
-    from: "designs@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Production has started for your design: {{design_name}}",
     html_content: `
-<div style="margin:0;padding:0;background:#f3efe7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#18181b;">
+<div
+  style="margin:0;padding:0;background:#f3efe7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#18181b;">
+
   <div style="max-width:620px;margin:0 auto;padding:28px 16px 40px;">
-    <div style="height:10px;background:repeating-linear-gradient(90deg,#33348e 0,#33348e 18px,#e8b84a 18px,#e8b84a 36px,#c6533c 36px,#c6533c 54px,#1d6b63 54px,#1d6b63 72px);border-radius:10px 10px 0 0;"></div>
-    <div style="background:#fffdf8;border:1px solid #ded8ca;border-top:0;border-radius:0 0 18px 18px;overflow:hidden;box-shadow:0 10px 30px rgba(35,32,25,0.08);">
-      <div style="padding:34px 32px 28px;background:#33348e;color:#ffffff;">
-        <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700;opacity:.75;margin-bottom:18px;">JAAL YANTRA / PRODUCTION LOG</div>
-        <h1 style="font-size:34px;line-height:1.05;margin:0 0 14px;font-weight:800;letter-spacing:-1.5px;">It's on the loom.<br><span style="color:#f4c95d;">✦ Production started.</span></h1>
-        <p style="font-size:15px;line-height:1.6;margin:0;opacity:.9;">Your design has moved from idea to making.</p>
+
+    <!-- Top woven strip -->
+    <div
+      style="height:10px;margin-bottom:0;background:repeating-linear-gradient(90deg,#33348e 0,#33348e 18px,#e8b84a 18px,#e8b84a 36px,#c6533c 36px,#c6533c 54px,#1d6b63 54px,#1d6b63 72px);border-radius:10px 10px 0 0;">
+    </div>
+
+    <!-- Main card -->
+    <div
+      style="background:#fffdf8;border:1px solid #ded8ca;border-top:0;border-radius:0 0 18px 18px;overflow:hidden;box-shadow:0 10px 30px rgba(35,32,25,0.08);">
+
+      <!-- Header -->
+      <div style="padding:34px 32px 28px;background:#33348e;color:#ffffff;position:relative;">
+
+        <div
+          style="font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700;opacity:.75;margin-bottom:18px;">
+          JAAL YANTRA / PRODUCTION LOG
+        </div>
+
+        <h1 style="font-size:34px;line-height:1.05;margin:0 0 14px;font-weight:800;letter-spacing:-1.5px;">
+          It's on the loom.<br>
+          <span style="color:#f4c95d;">✦ Production started.</span>
+        </h1>
+
+        <p style="font-size:15px;line-height:1.6;margin:0;color:#e9e8ff;">
+          Your design has officially moved from idea to making.
+        </p>
+
       </div>
-      <div style="padding:0 32px;"><div style="border-bottom:2px dashed #c9c2b4;height:18px;"></div></div>
+
+      <!-- Thread divider -->
+      <div style="padding:0 32px;">
+        <div style="border-bottom:2px dashed #c9c2b4;height:18px;"></div>
+      </div>
+
+      <!-- Content -->
       <div style="padding:30px 32px 34px;">
-        <p style="font-size:17px;line-height:1.6;margin:0 0 14px;">Hi <strong>{{customer_name}}</strong>,</p>
-        <p style="font-size:15px;line-height:1.75;color:#55514a;margin:0 0 8px;">Good news: <strong style="color:#18181b;">{{design_name}}</strong> is now in production. Our maker is working on it, turning your design into something you can wear.</p>
+
+        <p style="font-size:17px;line-height:1.6;margin:0 0 14px;">
+          Hi <strong>{{customer_name}}</strong>,
+        </p>
+
+        <p style="font-size:15px;line-height:1.75;color:#55514a;margin:0 0 24px;">
+          Great news — <strong style="color:#18181b;">{{design_name}}</strong>
+          is officially in production.
+          Our production partner is now working through the making process,
+          turning your design into something you can actually wear.
+        </p>
+
+        <!-- Status block -->
+        <div style="background:#f1eee6;border:1px solid #ddd6c8;border-radius:14px;padding:20px;margin:24px 0;">
+
+          <div
+            style="font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#777168;font-weight:700;margin-bottom:10px;">
+            CURRENT THREAD
+          </div>
+
+          <div style="font-size:22px;font-weight:800;color:#33348e;margin-bottom:8px;">
+            ● In Production
+          </div>
+
+          <div style="font-size:13px;line-height:1.5;color:#6a665f;">
+            Your production partner is working on your piece.
+          </div>
+
+        </div>
+
+        <!-- Little process line -->
+        <div style="margin:28px 0 30px;font-size:0;">
+
+          <div style="display:inline-block;width:31%;vertical-align:middle;">
+            <div style="height:4px;background:#33348e;border-radius:4px;"></div>
+            <div
+              style="font-size:10px;margin-top:8px;color:#33348e;font-weight:700;text-transform:uppercase;letter-spacing:.8px;">
+              Design
+            </div>
+          </div>
+
+          <div style="display:inline-block;width:4%;vertical-align:middle;text-align:center;color:#aaa;">
+            →
+          </div>
+
+          <div style="display:inline-block;width:31%;vertical-align:middle;">
+            <div style="height:4px;background:#33348e;border-radius:4px;"></div>
+            <div
+              style="font-size:10px;margin-top:8px;color:#33348e;font-weight:700;text-transform:uppercase;letter-spacing:.8px;">
+              Making
+            </div>
+          </div>
+
+          <div style="display:inline-block;width:4%;vertical-align:middle;text-align:center;color:#aaa;">
+            →
+          </div>
+
+          <div style="display:inline-block;width:27%;vertical-align:middle;">
+            <div style="height:4px;background:#d8d2c6;border-radius:4px;"></div>
+            <div
+              style="font-size:10px;margin-top:8px;color:#99938a;font-weight:700;text-transform:uppercase;letter-spacing:.8px;">
+              Yours
+            </div>
+          </div>
+
+        </div>
+
         <!-- DETAILS -->
         <div style="background:#f1eee6;border:1px solid #ddd6c8;border-radius:14px;padding:18px 20px;margin:24px 0;">
           <div style="font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#777168;font-weight:700;margin-bottom:12px;">YOUR PIECE</div>
@@ -967,16 +1061,46 @@ export const emailTemplatesData = [
         </div>
         {{/if}}
 
-        {{#if design_url}}<p style="margin:26px 0 0;"><a href="{{design_url}}" style="display:inline-block;background:#33348e;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:10px;">View your design</a></p>{{/if}}
-        <p style="font-size:13px;line-height:1.6;color:#8a857c;margin:26px 0 0;">Questions at any point? Just reply to this email.</p>
+        {{#if design_url}}
+        <!-- CTA -->
+        <div style="text-align:center;margin:30px 0 8px;">
+
+          <a href="{{design_url}}"
+            style="display:inline-block;background:#e8b84a;color:#18181b;text-decoration:none;padding:15px 25px;border-radius:999px;font-size:14px;font-weight:800;letter-spacing:.2px;">
+            See your design ↗
+          </a>
+
+        </div>
+        {{/if}}
+
       </div>
+
+      <!-- Footer -->
       <div style="background:#18181b;padding:24px 32px;color:#ffffff;">
-        <div style="font-size:15px;font-weight:800;margin-bottom:7px;">JAAL YANTRA</div>
-        <div style="font-size:12px;line-height:1.6;color:#aaa7a0;">Where design meets artisans, materials &amp; making.</div>
-        <div style="margin-top:18px;font-size:10px;letter-spacing:1.5px;color:#77736c;text-transform:uppercase;">DESIGN → SOURCE → MAKE → WEAR</div>
+
+        <div style="font-size:15px;font-weight:800;margin-bottom:7px;">
+          JAAL YANTRA
+        </div>
+
+        <div style="font-size:12px;line-height:1.6;color:#aaa7a0;">
+          Where design meets artisans, materials & making.
+        </div>
+
+        <div style="margin-top:18px;font-size:10px;letter-spacing:1.5px;color:#77736c;text-transform:uppercase;">
+          DESIGN → SOURCE → MAKE → WEAR
+        </div>
+
       </div>
+
     </div>
+
+    <!-- Outside footer -->
+    <div style="text-align:center;padding:18px 10px 0;font-size:10px;color:#99938a;letter-spacing:.5px;">
+      Made with threads, people & a little bit of magic.
+    </div>
+
   </div>
+
 </div>
     `,
     variables: {
@@ -990,7 +1114,7 @@ export const emailTemplatesData = [
   {
     name: "Design Production Completed",
     template_key: "design-production-completed",
-    from: "designs@jaalyantra.com",
+    from: "updates@updates.jaalyantra.com",
     subject: "Production complete for your design: {{design_name}}",
     html_content: `
 <div style="margin:0;padding:0;background:#f3efe7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#18181b;">
