@@ -1148,6 +1148,122 @@ actor PartnerAPI {
     return try decode(data)
   }
 
+  // MARK: - Assistant (chat)
+
+  /// POST /partners/assistant/chat — opens the AI SDK UI-message stream and
+  /// hands back its lines (SSE framing is left to `SSEDecoder`). Cancelling
+  /// the consuming task ends the stream and cancels the request (Stop).
+  /// A 401 is refreshed and retried once, exactly like `authorizedData`.
+  func assistantChatLines(body: Data) async throws -> AsyncThrowingStream<String, Error> {
+    #if DEBUG && DEMO_SCREENSHOTS
+    return DemoBackend.assistantStream(body: body)
+    #else
+    var request = URLRequest(url: Self.makeURL("partners/assistant/chat"))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+    request.httpBody = body
+    // Idle time between bytes; the server writes a keep-alive every 15 s.
+    request.timeoutInterval = 120
+
+    let token = Keychain.loadToken()
+    var (bytes, response) = try await session.bytes(for: Self.authorize(request, token: token))
+    if Self.statusCode(response) == 401, let token {
+      bytes.task.cancel()
+      let fresh = try await freshTokenAfter401(sent: token)
+      (bytes, response) = try await session.bytes(for: Self.authorize(request, token: fresh))
+      if Self.statusCode(response) == 401 {
+        bytes.task.cancel()
+        Self.signalSessionExpired()
+        throw PartnerError.sessionExpired
+      }
+    }
+    guard let http = response as? HTTPURLResponse else {
+      bytes.task.cancel()
+      throw PartnerError.invalidResponse
+    }
+    guard (200...299).contains(http.statusCode) else {
+      var data = Data()
+      for try await byte in bytes {
+        data.append(byte)
+        if data.count > 64_000 { break }
+      }
+      throw PartnerError.http(status: http.statusCode, message: Self.errorMessage(from: data))
+    }
+    return Self.lines(from: bytes)
+    #endif
+  }
+
+  /// Split a byte stream into lines on "\n" (a trailing "\r" is left for
+  /// the SSE decoder). Unlike `AsyncBytes.lines`, blank lines are kept —
+  /// they are what end an SSE event.
+  private static func lines(from bytes: URLSession.AsyncBytes) -> AsyncThrowingStream<String, Error> {
+    AsyncThrowingStream { continuation in
+      let task = Task {
+        do {
+          var buffer: [UInt8] = []
+          for try await byte in bytes {
+            if byte == 0x0A {
+              continuation.yield(String(decoding: buffer, as: UTF8.self))
+              buffer.removeAll(keepingCapacity: true)
+            } else {
+              buffer.append(byte)
+            }
+          }
+          if !buffer.isEmpty {
+            continuation.yield(String(decoding: buffer, as: UTF8.self))
+          }
+          continuation.finish()
+        } catch {
+          continuation.finish(throwing: error)
+        }
+      }
+      continuation.onTermination = { _ in task.cancel() }
+    }
+  }
+
+  /// The token to retry with after `sent` drew a 401: one another request
+  /// already refreshed, else a shared refresh. A refused refresh signs out.
+  private func freshTokenAfter401(sent token: String) async throws -> String {
+    if let stored = Keychain.loadToken(), stored != token {
+      return stored
+    }
+    do {
+      return try await refreshToken()
+    } catch let error as PartnerError where Self.refreshWasRefused(error) {
+      Self.signalSessionExpired()
+      throw PartnerError.sessionExpired
+    }
+  }
+
+  /// POST /partners/assistant/conversations — create on the first finished
+  /// turn, carrying the thread key (`metadata.thread_key`) so a reopened
+  /// chat still finds the photos shared in it. Returns the new id.
+  func createAssistantConversation(title: String, messages: [[String: Any]], threadKey: String) async throws -> String {
+    let body: [String: Any] = [
+      "title": title,
+      "messages": messages,
+      "metadata": ["thread_key": threadKey],
+    ]
+    let data = try await postData(
+      path: "partners/assistant/conversations",
+      json: try JSONSerialization.data(withJSONObject: body))
+    let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    guard let id = (parsed?["conversation"] as? [String: Any])?["id"] as? String else {
+      throw PartnerError.invalidResponse
+    }
+    return id
+  }
+
+  /// PATCH /partners/assistant/conversations/:id — the whole thread again.
+  func updateAssistantConversation(id: String, messages: [[String: Any]]) async throws {
+    var request = URLRequest(url: Self.makeURL("partners/assistant/conversations/\(id)"))
+    request.httpMethod = "PATCH"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: ["messages": messages])
+    _ = try await authorizedData(request)
+  }
+
   // MARK: - Authenticated transport
 
   /// The ONE place a bearer is added. On a 401: refresh once (shared with
