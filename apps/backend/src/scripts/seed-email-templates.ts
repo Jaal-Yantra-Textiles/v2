@@ -786,6 +786,44 @@ export const emailTemplatesData = [
     template_type: "design_assigned",
     is_active: true
   },
+  {
+    name: "Design Assigned — Returning Customer",
+    template_key: "design-assigned-returning",
+    /*
+     * Founder 2026-12-20: a customer who already got the "how it works"
+     * welcome (design-assigned) gets this short one for later designs.
+     * Chosen in lib/returning-design-customer.ts; if this row is missing the
+     * full welcome is sent instead.
+     */
+    from: "updates@updates.jaalyantra.com",
+    subject: "Welcome back, {{customer_name}}: we have {{design_name}}",
+    html_content: `
+<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#18181b">
+  <h1 style="font-size:18px;margin:0 0 12px">Welcome back, {{customer_name}}</h1>
+  <p style="font-size:14px;line-height:1.6;color:#3f3f46">
+    Thank you for coming back to us. We have <strong>{{design_name}}</strong> with us now.
+  </p>
+  <p style="font-size:14px;line-height:1.6;color:#3f3f46">
+    You know how this works, so we will keep it short: we confirm the design with you, send your order link, make it, show you photos to approve, and then send it once the balance is paid.
+  </p>
+  <p style="font-size:14px;line-height:1.6;color:#3f3f46">
+    We will write to you as each step happens.
+  </p>
+  {{#if design_url}}<p style="margin:20px 0"><a href="{{design_url}}" style="background:#18181b;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:14px;display:inline-block">View your design</a></p>{{/if}}
+  <p style="font-size:12px;color:#a1a1aa;margin-top:24px">
+    If you have a question at any point, just reply to this email.<br/>Jaal Yantra Textiles
+  </p>
+</div>
+
+    `,
+    variables: {
+      customer_name: "Customer's first name",
+      design_name: "Name of the assigned design(s)",
+      design_url: "URL to the design (optional)",
+    },
+    template_type: "design_assigned",
+    is_active: true
+  },
   // ── Design Creation ────────────────────────────────────────────────
   {
     name: "Design Created Notification",

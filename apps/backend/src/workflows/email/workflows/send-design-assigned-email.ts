@@ -18,6 +18,8 @@ export type SendDesignAssignedEmailInput = {
   designName: string
   designUrl?: string
   designStatus?: string
+  /** "design-assigned" (full how-it-works) or "design-assigned-returning" (they know it). */
+  templateKey?: string
 }
 
 export const sendDesignAssignedEmailWorkflow = createWorkflow(
@@ -32,14 +34,16 @@ export const sendDesignAssignedEmailWorkflow = createWorkflow(
       design_status: input.designStatus,
     }
 
+    const templateKey = transform({ input }, (d) => d.input.templateKey || "design-assigned")
+
     const templateData = fetchEmailTemplateStep({
-      templateKey: "design-assigned",
+      templateKey: templateKey as unknown as string,
       data: emailData as unknown as Record<string, any>,
     })
 
-    const emailWithTemplate = transform({ customer, emailData, templateData }, (d) => ({
+    const emailWithTemplate = transform({ customer, emailData, templateData, templateKey }, (d) => ({
       to: d.customer.email,
-      template: "design-assigned",
+      template: d.templateKey,
       data: d.emailData,
       templateData: d.templateData,
     }))
