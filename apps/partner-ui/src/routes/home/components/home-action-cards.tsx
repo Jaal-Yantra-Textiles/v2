@@ -162,13 +162,9 @@ const MaterialsPreview = () => (
   </div>
 )
 
-export const HomeActionCards = ({ name, hasStore }: { name?: string | null; hasStore: boolean }) => (
+export const HomeActionCards = ({ hasStore }: { hasStore: boolean }) => (
   <div className="flex flex-col gap-y-6">
-    <div>
-      <Heading level="h1">{name ? `Welcome, ${name}` : "Welcome"}</Heading>
-      <Text className="text-ui-fg-subtle">Sell your work, have it made with other makers, and get paid through JYT.</Text>
-    </div>
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
       <ActionCard
         preview={<StorePreview />}
         eyebrow={hasStore ? "Your store" : "Start selling"}

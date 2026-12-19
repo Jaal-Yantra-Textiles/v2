@@ -14,7 +14,7 @@
  *     the full viewport width on small screens.
  */
 import { useCallback, useEffect, useState } from "react"
-import { Navigate, useSearchParams } from "react-router-dom"
+import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { Container, Heading, Text, Button, IconButton, toast } from "@medusajs/ui"
 import { Sparkles, Plus, Trash, Spinner, SidebarLeft, BarsThree, XMark } from "@medusajs/icons"
 
@@ -36,6 +36,19 @@ export const Assistant = () => {
    */
   const [searchParams] = useSearchParams()
   const legacyBatchId = searchParams.get("batch")
+
+  // A question typed into the Home search bar arrives as router state (never
+  // in the URL). It is asked once in a fresh chat; the state is cleared so a
+  // reload or Back does not ask it again.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const [ask] = useState<string | null>(() => (location.state as { ask?: string } | null)?.ask?.trim() || null)
+  useEffect(() => {
+    if ((location.state as { ask?: string } | null)?.ask) {
+      navigate(location.pathname + location.search, { replace: true, state: null })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const { conversations, isPending } = usePartnerConversations()
   const [activeId, setActiveId] = useState<string | null>(null)
@@ -224,6 +237,7 @@ export const Assistant = () => {
             storedThreadKey={storedThreadKey}
             onCreated={onCreated}
             onCompacted={onCompacted}
+            autoSend={threadKey === 0 && !activeId ? ask : null}
           />
         </div>
       </div>

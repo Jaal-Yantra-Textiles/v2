@@ -19,6 +19,7 @@ import {
   usePartnerLayoutConfiguration,
 } from "../../hooks/api/layout-preferences"
 import { LayoutCustomizer } from "../../components/layout/main-layout/layout-customizer"
+import { AskBar } from "./components/home-ask-bar"
 import { HomeActionCards } from "./components/home-action-cards"
 import { GettingStartedCards, QuickSettingsCards } from "./components/home-step-cards"
 import { HomeAssistantPanel, useHomeAssistantOpen } from "./components/home-assistant-panel"
@@ -171,37 +172,45 @@ export const Home = () => {
 
   return (
     <div className="flex items-start gap-x-4">
-    <div className="flex min-w-0 flex-1 flex-col gap-y-3">
-      {/* The big "what do you want to do" cards, then everything else. */}
-      <div className="pt-4">
-        <HomeActionCards name={store?.name || partner?.name} hasStore={hasStore} />
-      </div>
-
-      {/* Header */}
-      <div className="flex items-center justify-between pt-4">
-        <Heading level="h2">{t("partner.home.dashboard")}</Heading>
-        <div className="flex items-center gap-x-2">
-          {!assistantOpen && (
+    <div className="flex min-w-0 flex-1 flex-col gap-y-6 pt-4">
+      {/* One heading for the page, then the Assistant as a search bar, then
+          everything else (founder's ask, 2026-12-19). */}
+      <div className="flex flex-col gap-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <Heading level="h1">{t("partner.home.dashboard")}</Heading>
+            <Text size="small" className="text-ui-fg-subtle">
+              {store?.name || partner?.name
+                ? t("partner.home.welcomeLine", { name: store?.name || partner?.name })
+                : t("partner.home.welcomeLineNoName")}
+            </Text>
+          </div>
+          <div className="flex items-center gap-x-2">
+            {!assistantOpen && (
+              <Button
+                size="small"
+                variant="secondary"
+                className="hidden xl:inline-flex"
+                onClick={() => setAssistantOpen(true)}
+              >
+                <Sparkles className="mr-1" />
+                Assistant
+              </Button>
+            )}
             <Button
               size="small"
               variant="secondary"
-              className="hidden xl:inline-flex"
-              onClick={() => setAssistantOpen(true)}
+              onClick={() => setEditLayout((v) => !v)}
             >
-              <Sparkles className="mr-1" />
-              Assistant
+              <Adjustments className="mr-1" />
+              {t("partner.home.customizeDashboard")}
             </Button>
-          )}
-          <Button
-            size="small"
-            variant="secondary"
-            onClick={() => setEditLayout((v) => !v)}
-          >
-            <Adjustments className="mr-1" />
-            {t("partner.home.customizeDashboard")}
-          </Button>
+          </div>
         </div>
+        <AskBar />
       </div>
+
+      <HomeActionCards hasStore={hasStore} />
 
       {/* What's new — dashboard changelog carousel (#342) */}
       <WhatsNewCarousel />
@@ -217,7 +226,7 @@ export const Home = () => {
           />
         </Container>
       ) : (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {visibleSections.map((s) => (
             <div key={s.id} className={clx(s.span === 2 && "lg:col-span-2")}>
               {s.node}

@@ -40,7 +40,7 @@ const Section = ({
   <div className="flex flex-col gap-y-3">
     <div className="flex items-end justify-between gap-x-3">
       <div>
-        <Heading level="h2">{title}</Heading>
+        <Heading level="h3">{title}</Heading>
         <Text size="small" className="text-ui-fg-subtle">
           {description}
         </Text>
