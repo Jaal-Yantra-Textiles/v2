@@ -21,6 +21,7 @@ import {
   sendDesignAssignedEmailWorkflow,
   sendDesignStatusUpdateEmailWorkflow,
 } from "../workflows/email"
+import { chooseWelcomeTemplate } from "./returning-design-customer"
 import { loadProductionNoticeDetails, type ProductionNoticeKind } from "./production-notice-details"
 
 export type DesignNoticeKind = "assigned" | "production_started" | "production_completed"
@@ -155,8 +156,15 @@ export async function flushDesignNotices(
       const list = group.designs.map((d) => ({ name: d.design_name, url: d.design_url ?? null, status: d.design_status ?? null }))
 
       if (kind === "assigned") {
+        // Someone who already had the "how it works" welcome gets the short
+        // "welcome back" instead (founder 2026-12-20).
+        const templateKey = await chooseWelcomeTemplate(container, {
+          customerId: group.customer_id,
+          excludeNoticeIds: ids,
+        })
         await sendDesignAssignedEmailWorkflow(container).run({
           input: {
+            templateKey,
             customerId: group.customer_id,
             designName,
             designUrl,

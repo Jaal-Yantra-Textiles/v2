@@ -1,5 +1,6 @@
 import { Badge, Button, Heading, Text, toast, usePrompt } from "@medusajs/ui"
 
+import { useOrderApprovals, useRequestOrderApproval } from "../../hooks/api/order-approvals"
 import { useNotifyRunCustomer, useRunCustomerNotice } from "../../hooks/api/production-run-customer-notice"
 
 /**
@@ -15,7 +16,7 @@ const BADGE: Record<string, { label: string; color: "grey" | "orange" | "green" 
   stages_pending: { label: "Waiting on a stage", color: "grey" },
 }
 
-export const CustomerNoticeSection = ({ runId }: { runId: string }) => {
+export const CustomerNoticeSection = ({ runId, orderId }: { runId: string; orderId?: string | null }) => {
   const { data, isLoading } = useRunCustomerNotice(runId)
   const notify = useNotifyRunCustomer(runId)
   const prompt = usePrompt()
@@ -70,6 +71,86 @@ export const CustomerNoticeSection = ({ runId }: { runId: string }) => {
             onClick={() => send(canResend)}
           >
             {canSend ? "Email: production complete" : "Send again"}
+          </Button>
+        </div>
+      )}
+      {orderId && <ApprovalRequestBlock orderId={orderId} who={who} />}
+    </div>
+  )
+}
+
+const APPROVAL_BADGE: Record<string, { label: string; color: "grey" | "orange" | "green" | "blue" | "red" }> = {
+  pending: { label: "Waiting for them", color: "blue" },
+  approved: { label: "Approved", color: "green" },
+  rejected: { label: "Asked for changes", color: "red" },
+  cancel_requested: { label: "Asked to cancel the rest", color: "orange" },
+  // Not a stored status: a pending request past its expiry date.
+  expired: { label: "Link expired", color: "grey" },
+}
+
+/**
+ * Next step after "Production complete": photos of the finished piece and a
+ * link to approve it or ask for changes (what the welcome email promises).
+ * Photos come from those attached to the order's production runs.
+ */
+const ApprovalRequestBlock = ({ orderId, who }: { orderId: string; who: string }) => {
+  const { data, isLoading } = useOrderApprovals(orderId)
+  const request = useRequestOrderApproval(orderId)
+  const prompt = usePrompt()
+  if (isLoading) return null
+
+  const newest = (data?.order_approvals ?? [])
+    .filter((a) => a.status !== "superseded")
+    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]
+  const expired =
+    newest?.status === "pending" && !!newest.expires_at && new Date(newest.expires_at).getTime() < Date.now()
+  const latest = newest && expired ? { ...newest, status: "expired" } : newest
+  const badge = latest ? APPROVAL_BADGE[latest.status] : { label: "Not sent", color: "orange" as const }
+  const decided = !!latest && ["approved", "rejected", "cancel_requested"].includes(latest.status)
+
+  const send = async () => {
+    const ok = await prompt({
+      title: latest ? "Send a new approval link?" : "Send photos for approval?",
+      description: `${who} gets the photos attached to this order's runs and a link to approve the piece or ask for changes.${
+        latest?.status === "pending" ? " The link they already have stops working." : ""
+      } An email cannot be recalled.`,
+      confirmText: "Send",
+      cancelText: "Cancel",
+    })
+    if (!ok) return
+    request
+      .mutateAsync({})
+      .then((r) =>
+        r.order_approval.emailed
+          ? toast.success(`Sent to ${r.order_approval.sent_to} with ${r.order_approval.photos.length} photo(s).`)
+          : toast.warning("The approval link was made, but the email did not go. Check the email log.")
+      )
+      .catch((e) => toast.error((e as any)?.message ?? "Could not send the approval request"))
+  }
+
+  return (
+    <div className="mt-2 flex flex-col gap-y-2 border-t pt-3">
+      <div className="flex items-center justify-between">
+        <Text size="small" weight="plus">Photos for approval</Text>
+        {badge && <Badge color={badge.color}>{badge.label}</Badge>}
+      </div>
+      <Text size="small" className="text-ui-fg-subtle">
+        {!latest
+          ? "Next step: send them photos of the finished piece to approve, or to tell us what to change. Attach the photos to the run first."
+          : latest.status === "pending"
+            ? `Sent to ${latest.sent_to ?? who}${latest.expires_at ? `, link open until ${new Date(latest.expires_at).toLocaleDateString("en-GB")}` : ""}.`
+            : latest.status === "approved"
+              ? "They approved the piece."
+              : latest.status === "rejected"
+                ? "They asked for changes. See the order for their note."
+                : latest.status === "cancel_requested"
+                  ? "They keep what is made and asked us to cancel the rest. Confirm it on the order."
+                  : "The link expired before they answered."}
+      </Text>
+      {!decided && (
+        <div>
+          <Button size="small" variant={latest ? "secondary" : "primary"} isLoading={request.isPending} onClick={send}>
+            {latest ? "Send a new link" : "Send photos for approval"}
           </Button>
         </div>
       )}

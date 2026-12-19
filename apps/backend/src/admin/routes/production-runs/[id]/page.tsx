@@ -830,7 +830,7 @@ const ProductionRunDetailPage = () => {
         {/* The "Production complete" email to the design's customer (2026-12-19). */}
         {run?.status === "completed" && run?.design_id && (
           <Container className="divide-y p-0">
-            <CustomerNoticeSection runId={id} />
+            <CustomerNoticeSection runId={id} orderId={run?.order_id ?? null} />
           </Container>
         )}
 
