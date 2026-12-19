@@ -48,10 +48,11 @@ export function presentAlbumReviewLink(link: any) {
 export type CardInput = {
   media_file_ids: string[]
   spinning?: Spinning | null
-  wholesale_min?: number | null
-  wholesale_max?: number | null
-  retail_min?: number | null
-  retail_max?: number | null
+  /** Rupees. The portal sends what was typed, so text is accepted too. */
+  wholesale_min?: number | string | null
+  wholesale_max?: number | string | null
+  retail_min?: number | string | null
+  retail_max?: number | string | null
   note?: string | null
 }
 
