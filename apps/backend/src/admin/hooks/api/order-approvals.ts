@@ -11,6 +11,17 @@ import { sdk } from "../../lib/config"
 export type OrderApproval = {
   id: string
   order_id: string
+  // Set when the request is for one piece (one order line).
+  order_line_item_id?: string | null
+  production_run_id?: string | null
+  item_title?: string | null
+  // decided_via "fulfillment": recorded when the piece shipped, not asked.
+  metadata?: {
+    decided_via?: string
+    fulfillment_id?: string
+    after_rejection?: boolean
+    superseded_by?: string | null
+  } | null
   status: "pending" | "approved" | "rejected" | "superseded" | "expired" | string
   photos: Array<{ url: string; filename?: string | null }>
   note: string | null
@@ -36,7 +47,12 @@ export const useOrderApprovals = (orderId: string | null | undefined) =>
 export const useRequestOrderApproval = (orderId: string) => {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { note?: string }) =>
+    mutationFn: (body: {
+      note?: string
+      production_run_id?: string
+      order_line_item_id?: string
+      allow_unfinished?: boolean
+    }) =>
       sdk.client.fetch<{ order_approval: OrderApproval & { emailed: boolean; photos: unknown[] } }>(
         `/admin/orders/${orderId}/approval-requests`,
         { method: "POST", body }

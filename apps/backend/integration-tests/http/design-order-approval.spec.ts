@@ -12,6 +12,10 @@ import {
 import { setupCheckoutInfrastructure } from "../helpers/setup-checkout-infrastructure"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 import { PAYMENT_SCHEDULE_MODULE } from "../../src/modules/payment_schedule"
+import {
+  recordApprovalsOnFulfilment,
+  withdrawFulfilmentApprovals,
+} from "../../src/lib/order-approval/order-approval"
 
 jest.setTimeout(120 * 1000)
 
@@ -166,13 +170,16 @@ setupSharedTestSuite(() => {
 
       expect((await view("not-a-real-token")).status).toBe(404)
 
-      // ── An order with no photos anywhere is refused, not sent empty ───────
+      // ── A whole order with nothing finished is refused (409) ─────────────
       const one = await placeOrder()
-      const empty = await request(one.orderId, {})
+      expect((await request(one.orderId, {})).status).toBe(409)
+      // ── Forced through, but no photos anywhere: refused, not sent empty ───
+      const empty = await request(one.orderId, { allow_unfinished: true })
       expect(empty.status).toBe(400)
 
       // ── Send, then the customer page ──────────────────────────────────────
       const first = await request(one.orderId, {
+        allow_unfinished: true,
         photo_urls: ["https://cdn.test/a.jpg", "https://cdn.test/b.jpg"],
         note: "Your 10 aprons are done.",
       })
@@ -192,7 +199,10 @@ setupSharedTestSuite(() => {
       expect(page).not.toHaveProperty("token_hash")
 
       // ── A newer request supersedes the old link ───────────────────────────
-      const second = await request(one.orderId, { photo_urls: ["https://cdn.test/c.jpg"] })
+      const second = await request(one.orderId, {
+        allow_unfinished: true,
+        photo_urls: ["https://cdn.test/c.jpg"],
+      })
       expect(second.data.order_approval.superseded).toEqual([first.data.order_approval.id])
       const token = tokenOf(second.data.order_approval.approval_url)
       const stale = (await view(oldToken)).data.order_approval
@@ -256,7 +266,10 @@ setupSharedTestSuite(() => {
       await schedules.attachOrder(schedule.id, two.orderId)
       await schedules.markDepositPaid(schedule.id, "test")
 
-      const req2 = await request(two.orderId, { photo_urls: ["https://cdn.test/d.jpg"] })
+      const req2 = await request(two.orderId, {
+        allow_unfinished: true,
+        photo_urls: ["https://cdn.test/d.jpg"],
+      })
       const approved = await decide(tokenOf(req2.data.order_approval.approval_url), {
         decision: "approved",
       })
@@ -270,6 +283,221 @@ setupSharedTestSuite(() => {
       expect(alert2?.data?.description).toContain("raised")
       expect(approved.data.order_approval.balance_pay_url).toEqual(expect.any(String))
       expect((await schedules.findByOrderId(two.orderId)).balance_status).toBe("due")
+
+      // ── Per piece (2026-12-20): a two-piece order, one piece finished ─────
+      // Approving the first piece must NOT ask for the balance; approving the
+      // last one does. Sreeni's order #169: trouser done, four pieces not.
+      const orderModule: any = container.resolve(Modules.ORDER)
+      const created: any = await orderModule.createOrders({
+        region_id: regionId,
+        currency_code: "usd",
+        email: getTestCustomerCredentials().email,
+        shipping_address: { first_name: "Test", country_code: "us" },
+        items: [
+          { title: "Test Buyer – Trouser, beige twill", quantity: 1, unit_price: 3000 },
+          { title: "Test Buyer – Cream blazer", quantity: 1, unit_price: 6000 },
+          // Ready-made, no design, no run: never asked about, must not hold
+          // the balance back.
+          { title: "Stock scarf", quantity: 1, unit_price: 1500 },
+        ],
+      } as any)
+      const three = await orderModule.retrieveOrder(created.id, { relations: ["items"] })
+      const trouserLine = three.items.find((i: any) => i.title.includes("Trouser")).id
+      const blazerLine = three.items.find((i: any) => i.title.includes("blazer")).id
+
+      const designs: any = container.resolve(DESIGN_MODULE)
+      const trouserDesign = await designs.createDesigns({
+        name: `Trouser ${Date.now()}`,
+        description: "per-piece approval",
+        design_type: "Custom",
+        status: "Approved",
+        priority: "Medium",
+        // The founder attached the photo on the design, not the run.
+        media_files: [{ url: "https://cdn.test/trouser-on-design.jpeg", isThumbnail: false }],
+      })
+      const runs: any = container.resolve("production_runs")
+      const trouserRun = await runs.createProductionRuns({
+        design_id: trouserDesign.id,
+        order_id: three.id,
+        order_line_item_id: trouserLine,
+        status: "completed",
+        run_type: "production",
+        quantity: 1,
+        snapshot: {},
+        captured_at: new Date(),
+      })
+      await runs.createProductionRuns({
+        design_id: designId,
+        order_id: three.id,
+        order_line_item_id: blazerLine,
+        status: "completed",
+        run_type: "production",
+        quantity: 1,
+        snapshot: {},
+        captured_at: new Date(),
+        metadata: { attached_media: [{ url: "https://cdn.test/blazer-on-run.jpg" }] },
+      })
+
+      const owed3 = Number(
+        (await api.get(`/admin/orders/${three.id}?fields=id,summary`, adminHeaders)).data.order
+          .summary.pending_difference
+      )
+      const schedule3 = await schedules.openForCart({
+        cart_id: `cart_piece_${Date.now()}`,
+        currency_code: "usd",
+        total_due: owed3,
+        source_type: "manual",
+        rail: "stripe",
+        quote_deposit_pct: 0,
+        balance_trigger: "manual",
+      })
+      await schedules.attachOrder(schedule3.id, three.id)
+      await schedules.markDepositPaid(schedule3.id, "test")
+
+      // A run of another order is refused.
+      expect(
+        (await request(one.orderId, { production_run_id: trouserRun.id })).status
+      ).toBe(400)
+
+      // A stage of the trouser still open (e.g. embroidery after stitching):
+      // the piece is not finished → 409.
+      const extraRun = await runs.createProductionRuns({
+        parent_run_id: trouserRun.id,
+        role: "embroidery",
+        design_id: trouserDesign.id,
+        order_id: three.id,
+        order_line_item_id: trouserLine,
+        status: "in_progress",
+        run_type: "production",
+        quantity: 1,
+        snapshot: {},
+        captured_at: new Date(),
+      })
+      const notDone = await request(three.id, { production_run_id: trouserRun.id })
+      expect(notDone.status).toBe(409)
+      expect(notDone.data.message).toContain("1 of 2 runs not finished")
+      await runs.updateProductionRuns({ id: extraRun.id, status: "cancelled" })
+
+      // The trouser: photos fall back to the design's; the page shows one piece.
+      const trouserReq = await request(three.id, { production_run_id: trouserRun.id })
+      expect(trouserReq.status).toBe(200)
+      expect(trouserReq.data.order_approval.photos.map((p: any) => p.url)).toEqual([
+        "https://cdn.test/trouser-on-design.jpeg",
+      ])
+      expect(trouserReq.data.order_approval.item_title).toBe("Trouser, beige twill")
+      const trouserToken = tokenOf(trouserReq.data.order_approval.approval_url)
+      const trouserPage = (await view(trouserToken)).data.order_approval
+      expect(trouserPage.scope).toBe("piece")
+      expect(trouserPage.item_title).toBe("Trouser, beige twill")
+      expect(trouserPage.items.map((i: any) => i.title)).toEqual(["Test Buyer – Trouser, beige twill"])
+
+      // The blazer's request does not supersede the trouser's.
+      const blazerReq = await request(three.id, { order_line_item_id: blazerLine })
+      expect(blazerReq.status).toBe(200)
+      expect(blazerReq.data.order_approval.superseded).toEqual([])
+      expect(blazerReq.data.order_approval.photos.map((p: any) => p.url)).toEqual([
+        "https://cdn.test/blazer-on-run.jpg",
+      ])
+      expect((await view(trouserToken)).data.order_approval.answerable).toBe(true)
+
+      // A piece can't "cancel the rest".
+      expect((await decide(trouserToken, { decision: "cancel_requested" })).status).toBe(400)
+
+      // Approve the trouser: recorded, NO balance raised.
+      const trouserOk = await decide(trouserToken, { decision: "approved" })
+      expect(trouserOk.status).toBe(200)
+      expect(trouserOk.data.order_approval.status).toBe("approved")
+      expect(trouserOk.data.order_approval.balance_pay_url).toBeNull()
+      expect((await schedules.findByOrderId(three.id)).balance_status).not.toBe("due")
+      const feed3 = await container
+        .resolve(Modules.NOTIFICATION)
+        .listNotifications({ channel: "feed" }, { take: 300 })
+      const trouserAlert = feed3.find(
+        (n: any) => n.data?.metadata?.order_approval_id === trouserReq.data.order_approval.id
+      )
+      expect(trouserAlert?.data?.description).toContain("1 of 2 pieces approved")
+      expect(trouserAlert?.data?.title).toContain('"Trouser, beige twill"')
+
+      // Approve the blazer, the last piece: NOW the balance is raised.
+      const blazerOk = await decide(tokenOf(blazerReq.data.order_approval.approval_url), {
+        decision: "approved",
+      })
+      expect(blazerOk.status).toBe(200)
+      expect(blazerOk.data.order_approval.balance_pay_url).toEqual(expect.any(String))
+      expect((await schedules.findByOrderId(three.id)).balance_status).toBe("due")
+
+      // ── Shipping a piece records its approval; a cancelled shipment withdraws it ──
+      const four: any = await orderModule.createOrders({
+        region_id: regionId,
+        currency_code: "usd",
+        email: getTestCustomerCredentials().email,
+        items: [
+          { title: "Test Buyer – Shirt", quantity: 1, unit_price: 4000, metadata: { design_id: designId } },
+          { title: "Test Buyer – Rajai", quantity: 2, unit_price: 4480, metadata: { design_id: designId } },
+        ],
+      } as any)
+      const fourItems = (await orderModule.retrieveOrder(four.id, { relations: ["items"] })).items
+      const shirtLine = fourItems.find((i: any) => i.title.includes("Shirt")).id
+      const rajaiLine = fourItems.find((i: any) => i.title.includes("Rajai")).id
+      // The shirt's photos went out; the customer has not answered.
+      const shirtReq = await request(four.id, {
+        order_line_item_id: shirtLine,
+        allow_unfinished: true, // no run in this fixture
+        photo_urls: ["https://cdn.test/shirt.jpg"],
+      })
+      expect(shirtReq.status).toBe(200)
+
+      const fulfilmentModule: any = container.resolve(Modules.FULFILLMENT)
+      const locationId = (
+        await (container.resolve(Modules.STOCK_LOCATION) as any).listStockLocations({}, { take: 1 })
+      )[0]?.id
+      const shipment = await fulfilmentModule.createFulfillment({
+        location_id: locationId,
+        provider_id: "manual_manual",
+        delivery_address: { first_name: "Test", address_1: "1 Main St", city: "New York", country_code: "us" },
+        items: [
+          { title: "Shirt", sku: "", barcode: "", quantity: 1, line_item_id: shirtLine },
+          { title: "Rajai", sku: "", barcode: "", quantity: 1, line_item_id: rajaiLine },
+        ],
+        labels: [],
+        order: {},
+      })
+      await (container.resolve(ContainerRegistrationKeys.LINK) as any).create({
+        [Modules.ORDER]: { order_id: four.id },
+        [Modules.FULFILLMENT]: { fulfillment_id: shipment.id },
+      })
+
+      const recorded = await recordApprovalsOnFulfilment(container, {
+        order_id: four.id,
+        fulfillment_id: shipment.id,
+      })
+      // 1 of 2 rajais shipped: only the shirt is approved by this shipment.
+      expect(recorded.recorded).toEqual([shirtLine])
+      const afterShip = (await api.get(`/admin/orders/${four.id}/approval-requests`, adminHeaders)).data
+        .order_approvals
+      const shipped = afterShip.filter((a: any) => a.metadata?.decided_via === "fulfillment")
+      expect(shipped.map((a: any) => a.status)).toEqual(["approved"])
+      expect(shipped[0].item_title).toBe("Shirt")
+      // The shirt's open link is retired, and says why.
+      const shirtToken = tokenOf(shirtReq.data.order_approval.approval_url)
+      expect(afterShip.find((a: any) => a.id === shirtReq.data.order_approval.id).status).toBe("superseded")
+      const deadPage = (await view(shirtToken)).data.order_approval
+      expect(deadPage.answerable).toBe(false)
+      expect(deadPage.unavailable_reason).toContain("already been sent")
+      // Idempotent: a second run (event redelivered) records nothing new.
+      expect((await recordApprovalsOnFulfilment(container, { order_id: four.id, fulfillment_id: shipment.id })).recorded).toEqual([])
+
+      const withdrawn = await withdrawFulfilmentApprovals(container, {
+        order_id: four.id,
+        fulfillment_id: shipment.id,
+      })
+      expect(withdrawn.withdrawn).toHaveLength(1)
+      expect(withdrawn.reopened).toEqual([shirtReq.data.order_approval.id])
+      const afterCancel = (await api.get(`/admin/orders/${four.id}/approval-requests`, adminHeaders)).data
+        .order_approvals
+      expect(afterCancel.filter((a: any) => a.status === "approved")).toEqual([])
+      // Their link works again: the shirt never left.
+      expect((await view(shirtToken)).data.order_approval.answerable).toBe(true)
     })
   })
 })

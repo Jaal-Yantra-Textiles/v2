@@ -155,7 +155,10 @@ export async function cancelOrderRemaining(
   }
 
   const approvals = await scope.resolve(ORDER_APPROVAL_MODULE).listForOrder(input.order_id)
-  const latest = approvals?.[0] ?? null
+  // The buyer's answer about the WHOLE order. Per-piece requests (and the
+  // approvals a fulfilment records) are about one line and never ask to cancel
+  // the rest, so they must not stand in for it (2026-12-20).
+  const latest = (approvals ?? []).find((a: any) => !a.order_line_item_id) ?? null
 
   const plan = planCancelRemaining({
     schedule,

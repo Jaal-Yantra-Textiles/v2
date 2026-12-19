@@ -10,6 +10,9 @@ export type ApprovalDecisionInput = {
     | {
         status: string
         expires_at?: Date | string | null
+        // Set on a per-piece request: it asks about one line, not the order.
+        order_line_item_id?: string | null
+        metadata?: Record<string, any> | null
       }
     | null
     | undefined
@@ -45,7 +48,10 @@ export type ApprovalDecision =
 
 /** Why a link can't be answered right now, or null when it can. */
 export function approvalUnusableReason(
-  approval: { status: string; expires_at?: Date | string | null } | null | undefined,
+  approval:
+    | { status: string; expires_at?: Date | string | null; metadata?: Record<string, any> | null }
+    | null
+    | undefined,
   now: Date
 ): { refusal: ApprovalRefusal; message: string } | null {
   if (!approval) {
@@ -58,6 +64,13 @@ export function approvalUnusableReason(
         approval.status === "cancel_requested"
           ? "You already asked us to cancel the rest of this order."
           : `This request was already ${approval.status}.`,
+    }
+  }
+  if (approval.status === "superseded" && approval.metadata?.superseded_by === "fulfillment") {
+    return {
+      refusal: "superseded",
+      message:
+        "This piece has already been sent to you, so there is nothing to approve here. If something isn't right when it arrives, reply to our email.",
     }
   }
   if (approval.status === "superseded") {
@@ -89,6 +102,16 @@ export function decideApproval(input: ApprovalDecisionInput): ApprovalDecision {
     }
   }
   const decision = input.decision as ApprovalAnswer
+
+  // "Keep what's made, cancel the rest" is a question about the whole order.
+  // A per-piece request shows one piece, so the page does not offer it.
+  if (decision === "cancel_requested" && input.approval?.order_line_item_id) {
+    return {
+      ok: false,
+      refusal: "bad_decision",
+      message: "This link is for one piece. Please approve it or tell us what isn't right.",
+    }
+  }
 
   const reason = typeof input.reason === "string" ? input.reason.trim() : ""
   if (decision === "rejected" && !reason) {

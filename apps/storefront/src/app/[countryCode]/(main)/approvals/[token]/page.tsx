@@ -30,15 +30,22 @@ export default async function ApprovalPage({ params }: Props) {
     notFound()
   }
 
+  // One piece of the order, not all of it (2026-12-20).
+  const piece = approval.scope === "piece" && !!approval.item_title
+
   return (
     <div className="content-container py-12 max-w-3xl" data-testid="approval-page">
       <Heading level="h1" className="text-2xl-semi">
-        {approval.order_display_id
-          ? `Your order #${approval.order_display_id} is ready`
-          : "Your order is ready"}
+        {piece
+          ? `Your ${approval.item_title} is ready`
+          : approval.order_display_id
+            ? `Your order #${approval.order_display_id} is ready`
+            : "Your order is ready"}
       </Heading>
       <Text className="txt-medium text-ui-fg-subtle mt-2">
-        Hi {approval.customer_name}, here are photos of your finished pieces.
+        {piece
+          ? `Hi ${approval.customer_name}, here are photos of this piece from order #${approval.order_display_id ?? ""}. The rest of your order is still being made.`
+          : `Hi ${approval.customer_name}, here are photos of your finished pieces.`}
       </Text>
 
       {approval.note && (
