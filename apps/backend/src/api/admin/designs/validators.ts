@@ -85,6 +85,10 @@ export const designSchema = z.object({
   origin_source: z.enum(["manual", "ai-mistral", "ai-other"]).optional(),
   // Optional: link the new design to a customer at creation time
   customer_id_for_link: z.string().optional(),
+  // #2932 — make the design a PARTNER-OWNED design (what the partner app's own
+  // "new design" does): owner_partner_id is set and the partner is linked, so
+  // it shows as theirs in their app. Admin could not do this before.
+  owner_partner_id: z.string().min(1).optional(),
 });
 
 /**
@@ -107,6 +111,9 @@ export const designSchema = z.object({
  * into `CreateDesignStepInput` for no gain.
  */
 export const UpdateDesignSchema = designSchema.partial().extend({
+  // #2932 — null hands the design back to us (clears the owner; the partner
+  // stays linked as a maker).
+  owner_partner_id: z.string().min(1).nullable().optional(),
   estimated_cost: z.number().nullable().optional(),
   material_cost: z.number().nullable().optional(),
   production_cost: z.number().nullable().optional(),

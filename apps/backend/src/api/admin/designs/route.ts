@@ -153,6 +153,7 @@ import { DesignAllowedFields, refetchDesign } from "./helpers";
 import { DateComparisonOperator } from "@medusajs/types";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import designCustomerLink from "../../../links/design-customer-link";
+import { assertPartnerExists, linkOwnerPartner } from "./owner-partner"
 
 // Create new design
 export const POST = async (
@@ -164,6 +165,11 @@ export const POST = async (
   res: MedusaResponse,
 ) => {
   const logger: any = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
+
+  // #2932 — a partner-owned design: refuse an unknown partner up front, before
+  // anything is written.
+  const ownerPartnerId = req.validatedBody?.owner_partner_id
+  if (ownerPartnerId) await assertPartnerExists(req.scope, ownerPartnerId)
 
   const { result, errors } = await createDesignWorkflow(req.scope).run({
     input: {
@@ -183,6 +189,10 @@ export const POST = async (
     logger.warn(`Error reported at ${JSON.stringify(errors)}`);
     throw errors;
   }
+
+  // Same as the partner app's own create: the owner is also linked, so the
+  // design appears in their list and detail.
+  if (ownerPartnerId) await linkOwnerPartner(req.scope, result.id, ownerPartnerId)
 
   const design = await refetchDesign(
     result.id,
