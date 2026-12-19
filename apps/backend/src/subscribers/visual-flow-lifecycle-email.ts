@@ -1,9 +1,10 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { sendNotificationEmailWorkflow } from "../workflows/email"
 
 /**
- * Subscriber: visual_flow_execution.{started,failed} → admin email
+ * Subscriber: visual_flow_execution.started → admin notifications feed;
+ *             visual_flow_execution.{failed,cancelled} → admin email
  *
  * Why this exists (roadmap item 26): when a visual-flow execution
  * errored before this PR, it landed as `status=failed` (or `cancelled`
@@ -127,6 +128,58 @@ export default async function visualFlowLifecycleEmailHandler({
   const data = event.data || {}
   const eventName = event.name
 
+  const flowId = data.flow_id || "unknown"
+  const flowName = data.flow_name || flowId
+  const executionId = data.execution_id || "unknown"
+  const executionUrl = buildExecutionUrl(executionId)
+  const now = Date.now()
+
+  if (eventName === "visual_flow_execution.started") {
+    // A start goes to the admin notifications FEED, never email (2026-12-19,
+    // founder): the visual-flows inbox should hold failures only. The per-flow
+    // toggle and the scheduled-flows-off default (#418) still decide whether a
+    // start notice is written at all.
+    if (!shouldSendStartEmail(data)) {
+      logger.debug(
+        `[visual-flow-lifecycle-email] start notice disabled for flow=${flowId} ` +
+          `(send_start_email=${data?.flow_metadata?.send_start_email ?? "unset"}, ` +
+          `trigger_type=${data?.flow_trigger_type ?? "unknown"})`
+      )
+      return
+    }
+    if (shouldThrottle(`started:${flowId}`, now)) {
+      logger.debug(
+        `[visual-flow-lifecycle-email] throttled start notice for ${flowId}`
+      )
+      return
+    }
+    try {
+      await container.resolve(Modules.NOTIFICATION).createNotifications({
+        to: "",
+        channel: "feed",
+        template: "admin-ui",
+        data: {
+          title: `Flow started: ${flowName}`,
+          description: data.triggered_by_event
+            ? `Triggered by ${data.triggered_by_event}`
+            : `Started ${data.started_at ?? new Date().toISOString()}`,
+          metadata: {
+            kind: "visual_flow_started",
+            flow_id: flowId,
+            execution_id: executionId,
+            execution_url: executionUrl ?? null,
+          },
+        },
+      })
+    } catch (err) {
+      const message = err instanceof Error ? err.message : JSON.stringify(err)
+      logger.error(
+        `[visual-flow-lifecycle-email] failed to write start notice: ${message}`
+      )
+    }
+    return
+  }
+
   const resolved = resolveRecipient(data)
   if (!resolved) {
     // WARN, not debug: a no-recipient bail is exactly how the 401 incident
@@ -139,54 +192,6 @@ export default async function visualFlowLifecycleEmailHandler({
     return
   }
   const recipient = resolved.email
-
-  const flowId = data.flow_id || "unknown"
-  const flowName = data.flow_name || flowId
-  const executionId = data.execution_id || "unknown"
-  const executionUrl = buildExecutionUrl(executionId)
-  const now = Date.now()
-
-  if (eventName === "visual_flow_execution.started") {
-    if (!shouldSendStartEmail(data)) {
-      logger.debug(
-        `[visual-flow-lifecycle-email] start email disabled for flow=${flowId} ` +
-          `(send_start_email=${data?.flow_metadata?.send_start_email ?? "unset"}, ` +
-          `trigger_type=${data?.flow_trigger_type ?? "unknown"})`
-      )
-      return
-    }
-    if (shouldThrottle(`started:${flowId}`, now)) {
-      logger.debug(
-        `[visual-flow-lifecycle-email] throttled start email for ${flowId}`
-      )
-      return
-    }
-    try {
-      await sendNotificationEmailWorkflow(container).run({
-        input: {
-          to: recipient,
-          template: "visual-flow-started",
-          data: {
-            flow_name: flowName,
-            execution_id: executionId,
-            triggered_by: data.triggered_by ?? null,
-            triggered_by_event: data.triggered_by_event ?? null,
-            started_at: data.started_at ?? new Date().toISOString(),
-            execution_url: executionUrl ?? null,
-          },
-        },
-      })
-      logger.info(
-        `[visual-flow-lifecycle-email] sent started email for flow=${flowId} execution=${executionId}`
-      )
-    } catch (err) {
-      const message = err instanceof Error ? err.message : JSON.stringify(err)
-      logger.error(
-        `[visual-flow-lifecycle-email] failed to send started email: ${message}`
-      )
-    }
-    return
-  }
 
   // Both terminal-failure shapes alert identically (#32B, user-requested
   // "email on fail AND cancelled"): the workflow rollback ends a run as
