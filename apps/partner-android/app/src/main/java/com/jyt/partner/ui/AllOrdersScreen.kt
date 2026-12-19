@@ -1,0 +1,437 @@
+package com.jyt.partner.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.jyt.partner.api.PartnerApi
+import com.jyt.partner.models.ApiDate
+import com.jyt.partner.models.OrderKind
+import com.jyt.partner.models.PartnerOrder
+import com.jyt.partner.models.formatDate
+import com.jyt.partner.ui.theme.JytSpacing
+import com.jyt.partner.ui.theme.JytText
+import com.jyt.partner.ui.theme.JytTheme
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/** Medusa's payment / fulfilment status in a seller's words. */
+object SalesOrderStatus {
+    fun payment(status: String?): Pair<String, BadgeTone>? = when (status) {
+        null, "" -> null
+        "captured", "completed" -> "Paid" to BadgeTone.DONE
+        "partially_captured", "partially_paid" -> "Part paid" to BadgeTone.ACTIVE
+        "authorized" -> "Authorised" to BadgeTone.ACTIVE
+        "refunded", "partially_refunded" -> "Refunded" to BadgeTone.MUTED
+        "canceled" -> "Cancelled" to BadgeTone.MUTED
+        else -> "Not paid" to BadgeTone.ACTION
+    }
+
+    fun fulfillment(status: String?): Pair<String, BadgeTone>? = when (status) {
+        null, "" -> null
+        "delivered", "partially_delivered" -> "Delivered" to BadgeTone.DONE
+        "shipped", "partially_shipped" -> "Shipped" to BadgeTone.ACTIVE
+        "fulfilled", "partially_fulfilled" -> "Packed" to BadgeTone.ACTIVE
+        "canceled" -> "Cancelled" to BadgeTone.MUTED
+        else -> "To ship" to BadgeTone.ACTION
+    }
+}
+
+enum class OrdersSegment(val label: String) { ORDERS("Orders"), DESIGNS("Designs") }
+
+enum class OrderStatusFilter(val label: String, val query: String?) {
+    ANY("Any status", null),
+    PENDING("Open", "pending"),
+    COMPLETED("Completed", "completed"),
+    CANCELED("Cancelled", "canceled"),
+}
+
+/**
+ * The Orders tab: a switch between every order (sales, design work,
+ * inventory, under one list) and the partner's designs — the iOS
+ * OrdersHubView counterpart.
+ */
+@Composable
+fun OrdersHub(
+    segment: OrdersSegment,
+    onSegment: (OrdersSegment) -> Unit,
+    kind: OrderKind?,
+    onKind: (OrderKind?) -> Unit,
+    onOpenSale: (String) -> Unit,
+    onOpenDesignOrder: (String) -> Unit,
+    onOpenInventoryOrder: (String) -> Unit,
+    onOpenDesign: (String) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = JytSpacing.gutter, vertical = JytSpacing.sm),
+        ) {
+            OrdersSegment.entries.forEachIndexed { i, s ->
+                SegmentedButton(
+                    selected = s == segment,
+                    onClick = { onSegment(s) },
+                    shape = SegmentedButtonDefaults.itemShape(i, OrdersSegment.entries.size),
+                ) { Text(s.label) }
+            }
+        }
+        when (segment) {
+            OrdersSegment.ORDERS -> AllOrdersScreen(kind, onKind, onOpenSale, onOpenDesignOrder, onOpenInventoryOrder)
+            OrdersSegment.DESIGNS -> DesignsScreen(onOpenDesign = onOpenDesign)
+        }
+    }
+}
+
+/**
+ * Every order the partner has, unfiltered by default: sales from their store,
+ * design work orders and inventory orders, newest first. Chips narrow by kind,
+ * the menu by status; both are asked of the server.
+ */
+@Composable
+fun AllOrdersScreen(
+    kind: OrderKind?,
+    onKind: (OrderKind?) -> Unit,
+    onOpenSale: (String) -> Unit,
+    onOpenDesignOrder: (String) -> Unit,
+    onOpenInventoryOrder: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var status by rememberSaveable { mutableStateOf(OrderStatusFilter.ANY) }
+    var orders by remember { mutableStateOf<List<PartnerOrder>>(emptyList()) }
+    var count by remember { mutableStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var appending by remember { mutableStateOf(false) }
+    var refreshing by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var seq by remember { mutableStateOf(0) }
+    var statusMenu by remember { mutableStateOf(false) }
+
+    suspend fun page(offset: Int) = PartnerApi.get(context).orders(
+        kind = kind?.query ?: "all",
+        limit = ORDERS_PAGE,
+        offset = offset,
+        status = status.query,
+    )
+
+    suspend fun load() {
+        val mine = ++seq
+        loading = orders.isEmpty()
+        try {
+            val p = page(0)
+            if (mine != seq) return
+            orders = p.orders
+            count = p.count
+            errorText = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (mine == seq) errorText = e.message ?: "Couldn't load your orders."
+        } finally {
+            if (mine == seq) loading = false
+        }
+    }
+
+    fun loadMore() {
+        if (appending || orders.size >= count) return
+        val mine = seq
+        appending = true
+        scope.launch {
+            try {
+                val p = page(orders.size)
+                if (mine == seq) orders = orders + p.orders
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            } finally {
+                appending = false
+            }
+        }
+    }
+
+    LaunchedEffect(kind, status) {
+        orders = emptyList()
+        load()
+    }
+
+    fun open(o: PartnerOrder) = when (o.kind) {
+        OrderKind.RETAIL -> onOpenSale(o.id)
+        OrderKind.DESIGN -> onOpenDesignOrder(o.id)
+        OrderKind.INVENTORY -> o.inventoryOrders?.firstOrNull()?.id?.let(onOpenInventoryOrder) ?: Unit
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            item("all") { FilterChip(selected = kind == null, onClick = { onKind(null) }, label = { Text("All") }) }
+            items(OrderKind.entries, key = { it.name }) { k ->
+                FilterChip(selected = kind == k, onClick = { onKind(k) }, label = { Text(k.filterLabel) })
+            }
+            item("status") {
+                Box {
+                    FilterChip(
+                        selected = status != OrderStatusFilter.ANY,
+                        onClick = { statusMenu = true },
+                        label = { Text(status.label + " ▾") },
+                    )
+                    DropdownMenu(expanded = statusMenu, onDismissRequest = { statusMenu = false }) {
+                        OrderStatusFilter.entries.forEach { f ->
+                            DropdownMenuItem(text = { Text(f.label) }, onClick = { status = f; statusMenu = false })
+                        }
+                    }
+                }
+            }
+        }
+        Refreshable(
+            refreshing = refreshing,
+            onRefresh = { scope.launch { refreshing = true; load(); refreshing = false } },
+        ) {
+            when {
+                errorText != null && orders.isEmpty() -> ErrorState("Couldn't load your orders", errorText.orEmpty()) {
+                    scope.launch { load() }
+                }
+                orders.isEmpty() && loading -> ListSkeleton()
+                orders.isEmpty() -> EmptyState(
+                    icon = Icons.Filled.ReceiptLong,
+                    title = if (kind == null && status == OrderStatusFilter.ANY) "No orders yet" else "Nothing here",
+                    subtitle = if (kind == null && status == OrderStatusFilter.ANY)
+                        "Sales from your store, design work and inventory orders all show up here."
+                    else "Try another filter.",
+                )
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
+                    item("count") {
+                        JytGroupLabel("$count order${if (count == 1) "" else "s"}")
+                    }
+                    items(orders, key = { it.kind.name + it.id }) { o ->
+                        UnifiedOrderRow(o) { open(o) }
+                    }
+                    if (orders.size < count) {
+                        item("more") {
+                            LaunchedEffect(orders.size) { loadMore() }
+                            Box(Modifier.fillMaxWidth().padding(16.dp)) {
+                                CircularProgressIndicator(Modifier.align(Alignment.Center).size(28.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val ORDERS_PAGE = 30
+
+@Composable
+private fun UnifiedOrderRow(order: PartnerOrder, onClick: () -> Unit) {
+    val kind = order.kind
+    val firstDesign = order.designs?.firstOrNull()
+    val firstItem = order.items?.firstOrNull()
+    val title = when (kind) {
+        OrderKind.RETAIL -> order.customer?.displayName ?: order.email ?: "Store order"
+        OrderKind.DESIGN -> firstDesign?.name ?: "Design order"
+        OrderKind.INVENTORY -> firstItem?.title ?: "Inventory order"
+    }
+    JytCard(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+    ) {
+        Row(
+            Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            when {
+                firstDesign != null -> DesignThumb(firstDesign.name, firstDesign.thumbnail, 44)
+                firstItem?.thumbnail != null -> DesignThumb(firstItem.title, firstItem.thumbnail, 44)
+                else -> Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        if (kind == OrderKind.INVENTORY) Icons.Filled.Inventory2 else Icons.Filled.ReceiptLong,
+                        contentDescription = null,
+                        tint = JytTheme.colors.fgMuted,
+                    )
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "#${order.displayId}",
+                        style = JytText.small,
+                        color = JytTheme.colors.fgSubtle,
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        title,
+                        style = JytText.compactMediumPlus,
+                        color = JytTheme.colors.fgBase,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(formatCurrency(order.total, order.currencyCode), style = JytText.compactSmallPlus, color = JytTheme.colors.fgBase)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StatusBadge(kind.label, BadgeTone.MUTED)
+                    when {
+                        order.status == "canceled" -> StatusBadge("Cancelled", BadgeTone.MUTED)
+                        order.status == "draft" -> StatusBadge("Draft", BadgeTone.ACTION)
+                        kind == OrderKind.RETAIL -> {
+                            SalesOrderStatus.payment(order.paymentStatus)?.let { StatusBadge(it.first, it.second) }
+                            SalesOrderStatus.fulfillment(order.fulfillmentStatus)?.let { StatusBadge(it.first, it.second) }
+                        }
+                        kind == OrderKind.DESIGN -> order.workStatus?.let { WorkStatusBadge(it) }
+                        else -> Unit
+                    }
+                }
+                val sub = listOfNotNull(
+                    order.shippingAddress?.place,
+                    formatDate(ApiDate.parse(order.createdAt)),
+                ).joinToString(" · ")
+                Text(sub, style = JytText.small, color = JytTheme.colors.fgSubtle, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** One store sale: who, where, what and the money. Read-only for now. */
+@Composable
+fun SalesOrderDetailScreen(orderId: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var order by remember { mutableStateOf<PartnerOrder?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    suspend fun load() {
+        try {
+            order = PartnerApi.get(context).order(orderId)
+            errorText = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            errorText = e.message ?: "Couldn't load this order."
+        }
+    }
+    LaunchedEffect(orderId) { load() }
+
+    val o = order
+    when {
+        o == null && errorText != null -> ErrorState("Couldn't load this order", errorText.orEmpty()) { scope.launch { load() } }
+        o == null -> ListSkeleton(rows = 4, thumb = false)
+        else -> Column(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = JytSpacing.gutter, vertical = JytSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(JytSpacing.md),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (o.status == "canceled") StatusBadge("Cancelled", BadgeTone.MUTED)
+                SalesOrderStatus.payment(o.paymentStatus)?.let { StatusBadge(it.first, it.second) }
+                SalesOrderStatus.fulfillment(o.fulfillmentStatus)?.let { StatusBadge(it.first, it.second) }
+                Spacer(Modifier.weight(1f))
+                Text(formatDate(ApiDate.parse(o.createdAt)), style = JytText.small, color = JytTheme.colors.fgSubtle)
+            }
+
+            JytCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(JytSpacing.cardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Customer", style = JytText.compactSmallPlus, color = JytTheme.colors.fgSubtle)
+                    o.customer?.companyName?.takeIf { it.isNotBlank() }?.let { DetailLine("Business", it) }
+                    (o.customer?.displayName)?.let { DetailLine("Name", it) }
+                    (o.email ?: o.customer?.email)?.let { DetailLine("Email", it) }
+                    (o.customer?.phone ?: o.shippingAddress?.phone)?.let { DetailLine("Phone", it) }
+                }
+            }
+
+            o.shippingAddress?.takeIf { it.lines.isNotEmpty() }?.let { a ->
+                JytCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(JytSpacing.cardPadding), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Ship to", style = JytText.compactSmallPlus, color = JytTheme.colors.fgSubtle)
+                        a.name?.let { Text(it, style = JytText.compactMediumPlus, color = JytTheme.colors.fgBase) }
+                        a.lines.forEach { Text(it, style = JytText.small, color = JytTheme.colors.fgBase) }
+                    }
+                }
+            }
+
+            JytCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(JytSpacing.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Items", style = JytText.compactSmallPlus, color = JytTheme.colors.fgSubtle)
+                    o.items.orEmpty().forEach { line ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            DesignThumb(line.title, line.thumbnail, 40)
+                            Column(Modifier.weight(1f)) {
+                                Text(line.title ?: "Item", style = JytText.small, color = JytTheme.colors.fgBase, maxLines = 2)
+                                val sub = listOfNotNull(line.subtitle?.takeIf { it.isNotBlank() }, "Qty ${line.quantity}").joinToString(" · ")
+                                Text(sub, style = JytText.small, color = JytTheme.colors.fgSubtle)
+                            }
+                            Text(formatCurrency(line.total, o.currencyCode), style = JytText.small, color = JytTheme.colors.fgBase)
+                        }
+                    }
+                }
+            }
+
+            JytCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(JytSpacing.cardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Payment", style = JytText.compactSmallPlus, color = JytTheme.colors.fgSubtle)
+                    o.subtotal?.let { DetailLine("Items", formatCurrency(it, o.currencyCode)) }
+                    o.shippingTotal?.takeIf { it > 0 }?.let { DetailLine("Shipping", formatCurrency(it, o.currencyCode)) }
+                    o.discountTotal?.takeIf { it > 0 }?.let { DetailLine("Discount", "−" + formatCurrency(it, o.currencyCode)) }
+                    o.taxTotal?.takeIf { it > 0 }?.let { DetailLine("Tax", formatCurrency(it, o.currencyCode)) }
+                    DetailLine("Total", formatCurrency(o.total, o.currencyCode))
+                }
+            }
+            Text(
+                "Payment links and shipping for store sales are on partner web for now.",
+                style = JytText.small,
+                color = JytTheme.colors.fgSubtle,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DetailLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(label, style = JytText.small, color = JytTheme.colors.fgSubtle)
+        Spacer(Modifier.weight(1f))
+        Text(value, style = JytText.small, color = JytTheme.colors.fgBase)
+    }
+}

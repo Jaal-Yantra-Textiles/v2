@@ -1,5 +1,9 @@
 package com.jyt.partner.ui
 
+import com.jyt.partner.models.OrderKind
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.filled.ReceiptLong
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -84,6 +88,7 @@ object Routes {
     const val SIGNUP = "signup"
     const val MAIN = "main"
     const val ORDER = "order/{orderId}"
+    const val SALE = "sale/{orderId}"
     const val RUN = "run/{runId}"
     const val DESIGN = "design/{designId}"
     const val INVENTORY_ORDER = "inventory/{orderId}"
@@ -105,6 +110,7 @@ object Routes {
     const val ASSISTANT = "assistant"
 
     fun order(id: String) = "order/$id"
+    fun sale(id: String) = "sale/$id"
     fun run(id: String) = "run/$id"
     fun design(id: String) = "design/$id"
     fun inventoryOrder(id: String) = "inventory/$id"
@@ -178,6 +184,12 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                             onRequestPayment = { runId -> navController.navigate(Routes.payments(runId)) },
                             onBack = { navController.popBackStack() },
                         )
+                    }
+                    composable(Routes.SALE) { entry ->
+                        val orderId = entry.arguments?.getString("orderId").orEmpty()
+                        ListWithBack("Order", onBack = { navController.popBackStack() }) {
+                            SalesOrderDetailScreen(orderId = orderId)
+                        }
                     }
                     composable(Routes.RUN) { entry ->
                         val runId = entry.arguments?.getString("runId").orEmpty()
@@ -372,7 +384,7 @@ private val LunaMuted = androidx.compose.ui.graphics.Color(0xFF9E9E9E)
 
 private enum class Tab(val label: String, val filled: androidx.compose.ui.graphics.vector.ImageVector, val outlined: androidx.compose.ui.graphics.vector.ImageVector) {
     HOME("Home", Icons.Filled.Home, Icons.Outlined.Home),
-    ORDERS("Orders", Icons.Filled.Checkroom, Icons.Outlined.Checkroom),
+    ORDERS("Orders", Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong),
     TASKS("Tasks", Icons.Filled.Timeline, Icons.Outlined.Timeline),
     FOLDERS("Folders", Icons.Filled.FolderOpen, Icons.Outlined.FolderOpen),
     ASSISTANT("Assistant", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
@@ -423,6 +435,14 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
     var selectedTab by rememberSaveable { mutableStateOf(Tab.HOME) }
     if (selectedTab !in tabs) selectedTab = Tab.HOME
     var showActions by remember { mutableStateOf(false) }
+    // The Orders tab: every order (kind filter) or the designs.
+    var ordersSegment by rememberSaveable { mutableStateOf(OrdersSegment.ORDERS) }
+    var ordersKind by rememberSaveable { mutableStateOf<OrderKind?>(null) }
+    fun openOrders(kind: OrderKind?) {
+        ordersSegment = OrdersSegment.ORDERS
+        ordersKind = kind
+        selectedTab = Tab.ORDERS
+    }
 
     // Whether "Add a product" or "Set up your store" leads the (+) sheet.
     // Reloaded each time the sheet opens, so a store made a minute ago counts.
@@ -455,6 +475,9 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
             },
             QuickAction("Your products", "See everything in your store", Icons.Filled.Inventory2) {
                 navController.navigate(Routes.PRODUCTS)
+            },
+            QuickAction("Your orders", "Sales, design work and inventory, in one list", Icons.Filled.ReceiptLong) {
+                openOrders(null)
             },
             QuickAction("Ask the assistant", "Orders, designs, payments", Icons.Filled.AutoAwesome) {
                 selectedTab = Tab.ASSISTANT
@@ -517,13 +540,13 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
         Column(
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
         ) {
-            if (selectedTab == Tab.ORDERS) JytPageHeading("Design orders")
+            if (selectedTab == Tab.ORDERS) JytPageHeading("Orders")
             when (selectedTab) {
                 Tab.HOME -> HomeScreen(
                     workspaceType = me?.workspaceType,
                     refreshKey = 0,
-                    onOpenDesignOrders = { selectedTab = Tab.ORDERS },
-                    onOpenDesigns = { navController.navigate(Routes.DESIGNS) },
+                    onOpenDesignOrders = { openOrders(OrderKind.DESIGN) },
+                    onOpenDesigns = { ordersSegment = OrdersSegment.DESIGNS; selectedTab = Tab.ORDERS },
                     onOpenInventory = { navController.navigate(Routes.INVENTORY_ORDERS) },
                     onOpenProducts = { navController.navigate(Routes.PRODUCTS) },
                     onOpenTasks = { selectedTab = Tab.TASKS },
@@ -538,8 +561,15 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                 Tab.FOLDERS -> SharedFoldersScreen(
                     onOpenFolder = { id -> navController.navigate(Routes.folder(id)) },
                 )
-                Tab.ORDERS -> OrdersScreen(
-                    onOpenOrder = { id -> navController.navigate(Routes.order(id)) },
+                Tab.ORDERS -> OrdersHub(
+                    segment = ordersSegment,
+                    onSegment = { ordersSegment = it },
+                    kind = ordersKind,
+                    onKind = { ordersKind = it },
+                    onOpenSale = { id -> navController.navigate(Routes.sale(id)) },
+                    onOpenDesignOrder = { id -> navController.navigate(Routes.order(id)) },
+                    onOpenInventoryOrder = { id -> navController.navigate(Routes.inventoryOrder(id)) },
+                    onOpenDesign = { id -> navController.navigate(Routes.design(id)) },
                 )
                 Tab.ASSISTANT -> AssistantScreen()
                 Tab.SETTINGS -> SettingsScreen(

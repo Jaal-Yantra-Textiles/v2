@@ -522,10 +522,13 @@ class PartnerApi private constructor(
         query: String? = null,
         /** The server hides cancelled work orders unless this is true. */
         includeCancelled: Boolean = false,
+        /** Medusa order status: pending | completed | canceled | draft. */
+        status: String? = null,
     ): PartnerOrderListResponse {
         var path = "partners/orders?kind=$kind&limit=$limit&offset=$offset"
         if (!query.isNullOrBlank()) path += "&q=${urlEncode(query)}"
         if (includeCancelled) path += "&include_cancelled=true"
+        if (!status.isNullOrBlank()) path += "&status=$status"
         return get(path)
     }
 

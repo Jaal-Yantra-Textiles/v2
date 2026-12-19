@@ -34,6 +34,19 @@ object HomeRules {
     /** Hide the card once every step is done: it is a start, not a fixture. */
     fun showChecklist(steps: List<StartStep>): Boolean = steps.any { !it.done }
 
+    private const val PREFS = "home"
+    private fun key(partnerId: String) = "checklistDone.$partnerId"
+
+    /** Remembered per partner once the checklist was seen complete. */
+    fun checklistDismissed(context: android.content.Context, partnerId: String?): Boolean =
+        partnerId != null &&
+            context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getBoolean(key(partnerId), false)
+
+    fun dismissChecklist(context: android.content.Context, partnerId: String?) {
+        if (partnerId == null) return
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putBoolean(key(partnerId), true).apply()
+    }
+
     /** "Srinagar Shawl House" — the store's name first, as partner web greets. */
     fun greetingName(storeName: String?, businessName: String?, partnerName: String?): String? =
         listOf(storeName, businessName, partnerName).firstOrNull { !it.isNullOrBlank() }?.trim()
