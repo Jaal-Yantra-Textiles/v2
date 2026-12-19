@@ -105,16 +105,21 @@ private struct RestoreFailedView: View {
 /// #2717 — Home first, and a (+) in the middle of the bar for the things a
 /// partner starts: the Android app's bar, in iOS's own tab bar. The persona
 /// picks the rest, the same field partner-ui's buildCoreRoutes routes on: an
-/// "individual" (model, freelancer…) keeps tasks and folders.
-private enum PartnerTab: Hashable { case home, orders, new, designs, tasks, folders, profile }
+/// "individual" (model, freelancer…) keeps tasks and folders. Everyone else
+/// gets one Orders tab for every kind of order (designs one switch away
+/// inside it) and Products.
+private enum PartnerTab: Hashable { case home, orders, new, products, tasks, folders, profile }
 
 private struct PartnerTabs: View {
   @EnvironmentObject private var auth: AuthStore
   @State private var selection: PartnerTab = .home
+  @State private var ordersSegment: OrdersSegment = .orders
+  @State private var ordersKind: OrderKind?
   @State private var showActions = false
   @State private var showAddProduct = false
   @State private var showStoreSetup = false
   @State private var homeRefresh = 0
+  @Environment(\.openURL) private var openURL
 
   private var individual: Bool { auth.partnerMe?.isIndividualPersona == true }
 
@@ -129,7 +134,7 @@ private struct PartnerTabs: View {
       }
     )) {
       HomeView(actions: HomeActions(
-        openOrders: { selection = .orders },
+        openOrders: { openOrders(.design) },
         openTasks: { selection = .tasks },
         openFolders: { selection = .folders },
         addProduct: { showAddProduct = true },
@@ -143,8 +148,8 @@ private struct PartnerTabs: View {
           .tabItem { Label("Tasks", systemImage: "checklist") }
           .tag(PartnerTab.tasks)
       } else {
-        DesignOrdersView()
-          .tabItem { Label("Orders", systemImage: "tshirt") }
+        OrdersHubView(segment: $ordersSegment, kind: $ordersKind)
+          .tabItem { Label("Orders", systemImage: "tray.full") }
           .tag(PartnerTab.orders)
       }
 
@@ -158,9 +163,13 @@ private struct PartnerTabs: View {
           .tabItem { Label("Folders", systemImage: "folder") }
           .tag(PartnerTab.folders)
       } else {
-        DesignsView()
-          .tabItem { Label("Designs", systemImage: "paintpalette") }
-          .tag(PartnerTab.designs)
+        NavigationStack {
+          ProductsView(
+            onAddProduct: { showAddProduct = true },
+            onSetUpStore: { showStoreSetup = true })
+        }
+        .tabItem { Label("Products", systemImage: "square.grid.2x2") }
+        .tag(PartnerTab.products)
       }
 
       ProfileView()
@@ -173,7 +182,7 @@ private struct PartnerTabs: View {
         // Let the sheet finish closing before the next one opens.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { perform(action) }
       }
-      .presentationDetents([.medium])
+      .presentationDetents([.medium, .large])
       .presentationDragIndicator(.visible)
     }
     .sheet(isPresented: $showAddProduct) {
@@ -185,20 +194,42 @@ private struct PartnerTabs: View {
     }
   }
 
+  private func openOrders(_ kind: OrderKind?) {
+    ordersSegment = .orders
+    ordersKind = kind
+    selection = .orders
+  }
+
   private func perform(_ action: NewAction) {
     switch action {
     case .addProduct: showAddProduct = true
     case .setUpStore: showStoreSetup = true
-    case .orders: selection = .orders
+    case .orders: openOrders(nil)
+    case .designs:
+      ordersSegment = .designs
+      selection = .orders
     case .tasks: selection = .tasks
     case .folders: selection = .folders
+    case .portal(let path): openURL(PartnerPortal.url(path))
     }
   }
 }
 
-enum NewAction { case addProduct, setUpStore, orders, tasks, folders }
+/// Partner web, for the things the app hands over to it.
+enum PartnerPortal {
+  static let base = URL(string: "https://partner.jaalyantra.com")!
+  static func url(_ path: String) -> URL { base.appendingPathComponent(path) }
+}
 
-/// What the (+) offers. A seller with no store is pointed at the store first.
+enum NewAction: Hashable {
+  case addProduct, setUpStore, orders, designs, tasks, folders
+  /// Opens partner web at this path (things the app can't do yet).
+  case portal(String)
+}
+
+/// What the (+) offers: partner web's create actions, in the same order its
+/// home cards put them. A seller with no store is pointed at the store first.
+/// Rows marked with an arrow open partner web.
 private struct NewActionsSheet: View {
   let individual: Bool
   let onPick: (NewAction) -> Void
@@ -211,12 +242,24 @@ private struct NewActionsSheet: View {
           row("Upload to a folder", "Photos and files for your work", "folder.badge.plus", .folders)
           row("Your tasks", "What you have been asked to do", "checklist", .tasks)
         } else {
-          if hasStore == false {
-            row("Set up your store", "Needed before you can add products", "storefront", .setUpStore)
-          } else {
-            row("Add a product", "Name, price and photos. Goes live in your store", "plus.square.on.square", .addProduct)
+          Section("Sell") {
+            if hasStore == false {
+              row("Set up your store", "Needed before you can add products", "storefront", .setUpStore)
+            } else {
+              row("Add a product", "Name, price and photos. Goes live in your store", "plus.square.on.square", .addProduct)
+            }
+            if hasStore == true {
+              row("Edit your store", "Theme, pages and how it looks", "paintbrush", .portal("webstore/theme"))
+            }
           }
-          row("Design orders", "Orders to make, and their status", "tshirt", .orders)
+          Section("Make") {
+            row("Start a design", "A name and a reference photo; materials and maker next", "paintpalette", .portal("designs/create"))
+            row("Buy material", "Fabric and materials from weavers on JYT", "shippingbox", .portal("orders/purchases"))
+          }
+          Section("Look up") {
+            row("Orders", "Sales, design orders and inventory orders", "tray.full", .orders)
+            row("Designs", "Your designs and where they stand", "paintpalette", .designs)
+          }
         }
       }
       .listStyle(.insetGrouped)
@@ -242,6 +285,12 @@ private struct NewActionsSheet: View {
           Text(title).foregroundStyle(.primary)
           Text(subtitle).font(.footnote).foregroundStyle(.secondary)
         }
+        Spacer()
+        if case .portal = action {
+          Image(systemName: "arrow.up.right")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.tertiary)
+        }
       }
       .padding(.vertical, 4)
     }
@@ -261,7 +310,7 @@ private struct StoreSetupSheet: View {
         .font(.subheadline)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
-      Link("Open the partner portal", destination: URL(string: "https://partner.jaalyantra.com")!)
+      Link("Open the partner portal", destination: PartnerPortal.base)
         .buttonStyle(.borderedProminent)
     }
     .padding(28)

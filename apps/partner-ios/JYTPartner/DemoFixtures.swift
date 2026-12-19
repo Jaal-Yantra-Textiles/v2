@@ -70,7 +70,12 @@ enum DemoBackend {
     let path = normalized(url.path)
     switch path {
     case "/partners/me": return encode(F.me)
-    case "/partners/orders": return encode(F.orderList)
+    case "/partners/orders":
+      // The one Orders list asks for kind=all; sales rows join the design
+      // rows newest first, as the server merges them.
+      let kind = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+        .queryItems?.first { $0.name == "kind" }?.value ?? "design"
+      return encode(F.orderList(kind: kind))
     case "/partners/designs": return encode(F.designList)
     case "/partners/production-runs": return encode(F.runList)
     case "/partners/inventory-orders": return encode(F.inventoryList)
@@ -91,6 +96,9 @@ enum DemoBackend {
     if path.hasPrefix("/partners/designs/") {
       if path.hasSuffix("/moodboards") { return encode(F.moodboardResponse) }
       return encode(["design": F.designDetail])
+    }
+    if path.hasPrefix("/partners/orders/ord_s") {
+      return encode(["order": F.saleDetail])
     }
     if path.hasPrefix("/partners/orders/") {
       return encode(["order": F.orderDetail])
@@ -269,6 +277,70 @@ private enum F {
     }
     return row
   }
+
+  private static func saleRow(
+    id: String, display: Int, first: String, last: String, company: String? = nil,
+    city: String, state: String, total: Double, created: String,
+    payment: String, fulfillment: String
+  ) -> [String: Any] {
+    var customer: [String: Any] = ["first_name": first, "last_name": last, "email": "\(first.lowercased())@example.com"]
+    if let company { customer["company_name"] = company }
+    return [
+      "id": id, "display_id": display, "status": "pending",
+      "payment_status": payment, "fulfillment_status": fulfillment,
+      "email": "\(first.lowercased())@example.com",
+      "total": total, "currency_code": "inr", "created_at": created,
+      "order_kind": "retail",
+      "customer": customer,
+      "shipping_address": ["first_name": first, "last_name": last, "city": city, "province": state],
+    ]
+  }
+
+  static let saleRows: [[String: Any]] = [
+    saleRow(id: "ord_s1072", display: 1072, first: "Ananya", last: "Rao", city: "Bengaluru", state: "KA",
+            total: 6_850, created: d("2026-11-25"), payment: "captured", fulfillment: "not_fulfilled"),
+    saleRow(id: "ord_s1066", display: 1066, first: "Vikram", last: "Shah", company: "Kora Studio", city: "Ahmedabad", state: "GJ",
+            total: 42_000, created: d("2026-11-23"), payment: "not_paid", fulfillment: "not_fulfilled"),
+    saleRow(id: "ord_s1059", display: 1059, first: "Meera", last: "Iyer", city: "Chennai", state: "TN",
+            total: 3_200, created: d("2026-11-21"), payment: "captured", fulfillment: "shipped"),
+  ]
+
+  static func orderList(kind: String) -> [String: Any] {
+    let design = (orderList["orders"] as? [[String: Any]] ?? []).map { row -> [String: Any] in
+      var r = row; r["order_kind"] = "design"; return r
+    }
+    let rows: [[String: Any]]
+    switch kind {
+    case "retail": rows = saleRows
+    case "all":
+      rows = (saleRows + design).sorted {
+        ($0["created_at"] as? String ?? "") > ($1["created_at"] as? String ?? "")
+      }
+    case "inventory": rows = []
+    default: rows = design
+    }
+    return ["orders": rows, "count": rows.count, "offset": 0, "limit": 20]
+  }
+
+  static let saleDetail: [String: Any] = {
+    var row = saleRows[1]
+    row["subtotal"] = 40_000.0
+    row["shipping_total"] = 0.0
+    row["tax_total"] = 2_000.0
+    row["discount_total"] = 0.0
+    row["shipping_address"] = [
+      "first_name": "Vikram", "last_name": "Shah", "company": "Kora Studio",
+      "address_1": "14 Law Garden Road", "city": "Ahmedabad", "province": "GJ",
+      "postal_code": "380006", "country_code": "in", "phone": "+91 98250 00000",
+    ]
+    row["items"] = [
+      ["id": "li_1", "title": "Ajrakh Panel Jacket", "subtitle": "M / Indigo", "thumbnail": jacket,
+       "quantity": 10, "total": 30_000.0],
+      ["id": "li_2", "title": "Handloom Scarf", "subtitle": "Natural", "thumbnail": scarves,
+       "quantity": 10, "total": 10_000.0],
+    ]
+    return row
+  }()
 
   static let orderList: [String: Any] = [
     "orders": [
