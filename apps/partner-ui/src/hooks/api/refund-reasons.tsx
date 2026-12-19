@@ -125,3 +125,9 @@ export const useDeleteRefundReason = (
     ...options,
   })
 }
+
+/**
+ * Upstream 2.18 name for a delete hook that takes the id at call time. Ours
+ * already does, so it is the same hook.
+ */
+export const useDeleteRefundReasonLazy = useDeleteRefundReason

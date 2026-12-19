@@ -41,3 +41,13 @@ declare module "virtual:medusa/i18n" {
 }
 
 declare module "lodash.debounce"
+
+declare module "virtual:medusa/layouts" {
+  import type { LayoutModule } from "./extensions"
+  const layoutModule: LayoutModule
+  export default layoutModule
+}
+
+declare module "virtual:medusa/cell-renderers" {
+  // Side-effect only module: registers custom cell renderers.
+}

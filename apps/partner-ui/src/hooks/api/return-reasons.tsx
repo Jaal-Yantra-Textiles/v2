@@ -130,3 +130,22 @@ export const useDeleteReturnReason = (
     ...options,
   })
 }
+
+/**
+ * Same delete, but the id is given at call time (`mutateAsync(id)`), which is
+ * how the 2.18 list-table row actions call it.
+ */
+export const useDeleteReturnReasonLazy = (
+  options?: UseMutationOptions<any, FetchError, string>
+) => {
+  return useMutation({
+    mutationFn: (id: string) =>
+      sdk.client.fetch(`/partners/return-reasons/${id}`, { method: "DELETE" }),
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: returnReasonsQueryKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: returnReasonsQueryKeys.details() })
+      options?.onSuccess?.(...args)
+    },
+    ...options,
+  })
+}

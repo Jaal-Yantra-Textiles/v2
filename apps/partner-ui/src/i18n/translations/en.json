@@ -57,7 +57,18 @@
     "unsavedChangesDescription": "You have unsaved changes that will be lost if you exit this form.",
     "includesTaxTooltip": "Prices in this column are tax inclusive.",
     "excludesTaxTooltip": "Prices in this column are tax exclusive.",
-    "noMoreData": "No more data"
+    "noMoreData": "No more data",
+    "fullList": "All",
+    "original": "Original",
+    "selectAll": "Select all",
+    "unselectAll": "Unselect all",
+    "remaining": "Left",
+    "rank": "Rank",
+    "values_one": "{{count}} value",
+    "values_other": "{{count}} values",
+    "quantityPrice": "Quantity Price",
+    "exclusive": "Product-specific",
+    "global": "Global"
   },
   "json": {
     "header": "JSON",
@@ -142,7 +153,12 @@
     "hide": "Hide",
     "export": "Export",
     "import": "Import",
-    "cannotUndo": "This action cannot be undone"
+    "cannotUndo": "This action cannot be undone",
+    "saveChanges": "Save changes",
+    "saveAndClose": "Save and close",
+    "show": "Show",
+    "manage": "Manage",
+    "goToProductOption": "Go to product option"
   },
   "operators": {
     "in": "In"
@@ -376,7 +392,11 @@
       "true": "True",
       "false": "False"
     },
-    "addFilter": "Add filter"
+    "addFilter": "Add filter",
+    "columnsLabel": "Columns",
+    "collapse": {
+      "all": "Collapse all"
+    }
   },
   "errorBoundary": {
     "badRequestTitle": "400 - Bad request",
@@ -486,7 +506,8 @@
         "productOptions": {
           "label": "Product options",
           "hint": "Define the options for the product, e.g. color, size, etc."
-        }
+        },
+        "selectValuesHint": "Select which values to use for each option"
       },
       "successToast": "Product {{title}} was successfully created."
     },
@@ -748,7 +769,17 @@
         "header": "Create Option",
         "successToast": "Option {{title}} was successfully created."
       },
-      "deleteWarning": "You are about to delete the product option: {{title}}. This action cannot be undone."
+      "deleteWarning": "You are about to delete the product option: {{title}}. This action cannot be undone.",
+      "manage": {
+        "header": "Manage Product Options",
+        "description": "Associate or disassociate product options from this product.",
+        "label": "Product Options",
+        "hint": "Select which options should be associated to this product.",
+        "placeholder": "Select options",
+        "error": {
+          "noValues": "Please select at least one value for the added option(s)."
+        }
+      }
     },
     "organization": {
       "header": "Organize",
@@ -817,6 +848,16 @@
       "remove": {
         "successToast_one": "Product was successfully removed from the collection.",
         "successToast_other": "Products were successfully removed from the collection."
+      }
+    },
+    "list": {
+      "empty": {
+        "heading": "No collections",
+        "description": "There are no collections to display."
+      },
+      "filtered": {
+        "heading": "No results",
+        "description": "No collections match the current filter criteria."
       }
     }
   },
@@ -972,7 +1013,15 @@
   "customers": {
     "domain": "Customers",
     "list": {
-      "noRecordsMessage": "Your customers will show up here."
+      "noRecordsMessage": "Your customers will show up here.",
+      "empty": {
+        "heading": "No customers",
+        "description": "There are no customers to display."
+      },
+      "filtered": {
+        "heading": "No results",
+        "description": "No customers match the current filter criteria."
+      }
     },
     "create": {
       "header": "Create Customer",
@@ -1154,7 +1203,15 @@
       "currentOwner": "Current owner",
       "newOwner": "New owner",
       "currentOwnerDescription": "The customer currently related to this order.",
-      "newOwnerDescription": "The customer to transfer this order to."
+      "newOwnerDescription": "The customer to transfer this order to.",
+      "guestSuccess": "Order transferred to guest customer: {{email}}.",
+      "ownerType": "Account type",
+      "registered": "Registered",
+      "registeredDescription": "Transfer to a registered customer, who must accept the request.",
+      "guest": "Guest",
+      "guestDescription": "Transfer to a guest customer by email. Applied immediately.",
+      "newGuestOwner": "New owner email",
+      "newGuestOwnerDescription": "The email of the guest customer to transfer this order to. A guest customer is created if none exists."
     },
     "payment": {
       "title": "Payments",
@@ -1188,7 +1245,11 @@
       "createRefundWrongQuantity": "Quantity should be a number between 1 and {{number}}",
       "refundAmount": "Refund {{ amount }}",
       "paymentLink": "Copy payment link for {{ amount }}",
-      "selectPaymentToRefund": "Select payment to refund"
+      "selectPaymentToRefund": "Select payment to refund",
+      "pendingAuthorization": "Payment is awaiting authorization from the payment provider.",
+      "checkStatus": "Check status",
+      "checkStatusSuccess": "Payment has been authorized successfully.",
+      "stillPending": "Payment is still pending authorization."
     },
     "edits": {
       "title": "Edit order",
@@ -1335,7 +1396,10 @@
       "panel": {
         "title": "Claim initiated",
         "description": "There is an open claim request to be completed"
-      }
+      },
+      "carryOverPromotion": "Carry over promotions",
+      "carryOverPromotionHint": "Apply the order's promotions to the claim items",
+      "carryOverPromotionTooltip": "Only fixed type promotions with EACH allocation and percentage type promotions with EACH or ACROSS allocation can be carried over to outbound claim items."
     },
     "exchanges": {
       "create": "Create Exchange",
@@ -1432,7 +1496,8 @@
         "wrongQuantity_other": "Quantity should be a number between 1 and {{number}}",
         "noItems": "No items to fulfill.",
         "noShippingOption": "Shipping option is required",
-        "noLocation": "Location is required"
+        "noLocation": "Location is required",
+        "wrongQuantity_one": "Only one item is available for fulfillment"
       },
       "status": {
         "notFulfilled": "Not fulfilled",
@@ -1445,7 +1510,10 @@
         "partiallyReturned": "Partially returned",
         "returned": "Returned",
         "canceled": "Canceled",
-        "requiresAction": "Requires action"
+        "requiresAction": "Requires action",
+        "awaitingPickup": "Awaiting pickup",
+        "awaitingShipping": "Awaiting shipping",
+        "awaitingDelivery": "Awaiting delivery"
       },
       "toast": {
         "created": "Fulfillment created successfully",
@@ -1594,6 +1662,18 @@
       "link": "Buyer's payment link",
       "reissue": "Re-issue the payment link",
       "request": "Request the balance"
+    },
+    "export": {
+      "header": "Export Order List",
+      "description": "Export the order list to a CSV file.",
+      "success": {
+        "title": "Export started",
+        "description": "You will be notified when the export is ready."
+      },
+      "filters": {
+        "title": "Filters",
+        "description": "The following filters will be applied to the export."
+      }
     }
   },
   "draftOrders": {
@@ -1637,6 +1717,14 @@
       "requiredEmailOrCustomer": "Email or customer is required.",
       "requiredItems": "At least one item is required.",
       "invalidEmail": "Email must be a valid email address."
+    },
+    "list": {
+      "noRecordsMessage": "No draft orders found",
+      "description": "Create a new draft order to get started.",
+      "filtered": {
+        "heading": "No results found",
+        "description": "No draft orders match your filter criteria."
+      }
     }
   },
   "stockLocations": {
@@ -2308,6 +2396,42 @@
       "list": {
         "noRecordsMessage": "Add a condition to restrict what items the promotion applies to."
       }
+    },
+    "list": {
+      "empty": {
+        "heading": "No promotions",
+        "description": "There are no promotions to display."
+      },
+      "filtered": {
+        "heading": "No results",
+        "description": "No promotions match the current filter criteria."
+      }
+    },
+    "templates": {
+      "amount_off_products": {
+        "title": "Amount off products",
+        "description": "Discount specific products or collection of products"
+      },
+      "amount_off_order": {
+        "title": "Amount off order",
+        "description": "Discounts the total order amount"
+      },
+      "percentage_off_product": {
+        "title": "Percentage off product",
+        "description": "Discounts a percentage off selected products"
+      },
+      "percentage_off_order": {
+        "title": "Percentage off order",
+        "description": "Discounts a percentage of the total order amount"
+      },
+      "buy_get": {
+        "title": "Buy X Get Y",
+        "description": "Buy X product(s), get Y product(s)"
+      },
+      "shipping_discount": {
+        "title": "Free shipping",
+        "description": "Applies a 100% discount to shipping fees"
+      }
     }
   },
   "campaigns": {
@@ -2418,7 +2542,17 @@
       }
     },
     "deleteCampaignWarning": "You are about to delete the campaign {{name}}. This action cannot be undone.",
-    "totalSpend": "<0>{{amount}}</0> <1>{{currency}}</1>"
+    "totalSpend": "<0>{{amount}}</0> <1>{{currency}}</1>",
+    "list": {
+      "empty": {
+        "heading": "No campaigns",
+        "description": "There are no campaigns to display."
+      },
+      "filtered": {
+        "heading": "No results",
+        "description": "No campaigns match the current filter criteria."
+      }
+    }
   },
   "priceLists": {
     "domain": "Price Lists",
@@ -2516,6 +2650,44 @@
         "placeholder": "Search for customer groups",
         "attribute": "Customer groups"
       }
+    },
+    "list": {
+      "empty": {
+        "heading": "No price lists",
+        "description": "There are no price lists to display."
+      },
+      "filtered": {
+        "heading": "No results",
+        "description": "No price lists match the current filter criteria."
+      }
+    },
+    "quantityPricing": {
+      "header": "Conditional Prices for {{name}}",
+      "description": "Manage the conditional prices for this product variant based on its cart quantities.",
+      "actions": {
+        "addPrice": "Add price"
+      },
+      "rules": {
+        "amount": "Product variant price",
+        "minQuantity": "Minimum cart quantity",
+        "maxQuantity": "Maximum cart quantity",
+        "qty": "QTY",
+        "allQuantities": "All quantities",
+        "min": "Min",
+        "max": "Max"
+      },
+      "attributes": {
+        "quantity": "Cart quantity"
+      },
+      "summaries": {
+        "range": "If <0>{{attribute}}</0> is between <1>{{min}}</1> and <2>{{max}}</2>",
+        "greaterThan": "If <0>{{attribute}}</0> ≥ <1>{{min}}</1>",
+        "lessThan": "If <0>{{attribute}}</0> ≤ <1>{{max}}</1>"
+      },
+      "errors": {
+        "minGreaterThanMax": "Minimum quantity cannot be greater than maximum quantity",
+        "mustBePositive": "Quantity must be at least 1"
+      }
     }
   },
   "profile": {
@@ -2547,6 +2719,31 @@
     },
     "toast": {
       "edit": "Profiles changes saved"
+    },
+    "mfa": {
+      "title": "Two-factor authentication",
+      "description": "Require an authenticator app when signing in.",
+      "status": "Status",
+      "method": "Method",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "pending": "Pending setup",
+      "authenticatorApp": "Authenticator app",
+      "noMethod": "No authentication method enabled",
+      "setupTitle": "Set up authenticator app",
+      "setupAuthenticatorApp": "Set up authenticator app",
+      "setupDescription": "Scan the QR code with your authenticator app, then enter the 6-digit code to finish setup.",
+      "setupError": "The authenticator app could not be set up.",
+      "verifyError": "The verification code could not be confirmed.",
+      "qrError": "The QR code could not be generated.",
+      "recoveryCodesTitle": "Recovery codes",
+      "recoveryCodesDescription": "Copy and store these recovery codes in case you lose access to your authenticator app.",
+      "recoveryCodesError": "Recovery codes could not be generated.",
+      "disableTitle": "Disable two-factor authentication",
+      "disableDescription": "You are about to disable two-factor authentication for your account.",
+      "disableChallengeDescription": "Enter the 6-digit code from your authenticator app to disable two-factor authentication.",
+      "disableError": "Two-factor authentication could not be disabled.",
+      "disableSuccess": "Two-factor authentication disabled"
     }
   },
   "users": {
@@ -2584,7 +2781,8 @@
     },
     "deleteUserWarning": "You are about to delete the user {{name}}. This action cannot be undone.",
     "deleteUserSuccess": "User {{name}} deleted successfully",
-    "invite": "Invite"
+    "invite": "Invite",
+    "inviteRolesTooltip": "If no role is selected, the user will be invited with a superuser role."
   },
   "store": {
     "domain": "Store",
@@ -2644,7 +2842,15 @@
     "flatRate": "Flat Rate",
     "calculated": "Calculated",
     "list": {
-      "noRecordsMessage": "Create a region for the areas that you sell in."
+      "noRecordsMessage": "Create a region for the areas that you sell in.",
+      "empty": {
+        "heading": "No regions",
+        "description": "There are no regions to display."
+      },
+      "filtered": {
+        "heading": "No results",
+        "description": "No regions match the current filter criteria."
+      }
     },
     "toast": {
       "delete": "Region deleted successfully",
@@ -2952,6 +3158,20 @@
         "invalid": "Wrong phone number or PIN.",
         "locked": "Too many wrong PINs. Wait 15 minutes, or log in with your email."
       }
+    },
+    "mfa": {
+      "title": "Two-factor authentication",
+      "description": "Enter the 6-digit code from your authenticator app.",
+      "recoveryDescription": "Enter one of your recovery codes.",
+      "recoveryCodePlaceholder": "Recovery code",
+      "verify": "Verify",
+      "verifyError": "The verification code could not be confirmed.",
+      "completeError": "Authentication could not be completed.",
+      "backToLogin": "Back to login",
+      "useRecoveryCodePrompt": "Lost access to your authenticator app?",
+      "useRecoveryCode": "Use a recovery code",
+      "useAuthenticatorPrompt": "Have access to your authenticator app?",
+      "useAuthenticator": "Use an authenticator code"
     }
   },
   "invite": {
@@ -3303,7 +3523,10 @@
     "startDate": "Start date",
     "endDate": "End date",
     "draft": "Draft",
-    "values": "Values"
+    "values": "Values",
+    "actions": "Actions",
+    "resource": "Resource",
+    "operation": "Operation"
   },
   "dateTime": {
     "years_one": "Year",
@@ -4458,6 +4681,302 @@
         "createOrder": "Create design order",
         "started": "Production started"
       }
+    }
+  },
+  "layout": {
+    "customizeTopbar": "Customize top bar",
+    "customizeSidebar": "Customize sidebar",
+    "customizeSettingsSidebar": "Customize settings sidebar",
+    "customizePage": "Customize page",
+    "customizeLayout": "Customize layout",
+    "viewingPersonalLayout": "You're seeing a personal layout",
+    "viewingSystemLayout": "You're seeing a system layout",
+    "personalView": "Personal",
+    "defaultView": "Default",
+    "empty": "Empty",
+    "dropToSectionEnd": "Drop here to move to the end",
+    "dragToReorder": "Drag to reorder",
+    "saveForEveryone": "Save for everyone",
+    "saveForEveryoneTitle": "Save layout for everyone",
+    "saveForEveryoneDescription": "This updates the default layout for this page for all users who haven't customized it themselves. Are you sure?",
+    "saveSuccess": "Layout saved"
+  },
+  "productOptions": {
+    "domain": "Options",
+    "subtitle": "Manage product options and their associated values.",
+    "values": {
+      "header": "Values",
+      "list": {
+        "noRecords": "There are no values for this option."
+      },
+      "delete": {
+        "confirmation": "You are about to delete the option value \"{{value}}\". This action cannot be undone.",
+        "successToast": "Option value was successfully deleted."
+      }
+    },
+    "products": {
+      "list": {
+        "noRecords": "There are no products with this option."
+      }
+    },
+    "create": {
+      "header": "Create Product Option",
+      "hint": "Create a new product option and manage its values.",
+      "successToast": "Product option \"{{title}}\" was successfully created.",
+      "tabs": {
+        "details": "Details",
+        "organize": "Organize rankings"
+      }
+    },
+    "manage": {
+      "exclusiveOption": "Product exclusive option"
+    },
+    "edit": {
+      "header": "Edit Product Option",
+      "description": "Edit the product option to update its details and associated values.",
+      "successToast": "Product option \"{{title}}\" was successfully updated."
+    },
+    "delete": {
+      "confirmation": "You are about to delete the product option \"{{title}}\". This action cannot be undone.",
+      "successToast": "Product option was successfully deleted."
+    },
+    "fields": {
+      "title": {
+        "label": "Title",
+        "placeholder": "Size"
+      },
+      "values": {
+        "label": "Values",
+        "placeholder": "S, M, L"
+      }
+    }
+  },
+  "roles": {
+    "domain": "Roles",
+    "subtitle": "Manage access roles and permissions.",
+    "create": {
+      "header": "Create role",
+      "hint": "Create a role to manage access in your admin.",
+      "successToast": "Role {{name}} created",
+      "tabs": {
+        "details": "Details",
+        "permissions": "Permissions"
+      },
+      "permissions": {
+        "empty": {
+          "heading": "No permissions",
+          "description": "There are no permissions to select."
+        },
+        "filtered": {
+          "heading": "No results",
+          "description": "No permissions match the current filter criteria."
+        }
+      }
+    },
+    "edit": {
+      "header": "Edit role",
+      "successToast": "Role {{name}} updated"
+    },
+    "delete": {
+      "title": "Delete role",
+      "description": "You are about to delete the role {{name}}. This action cannot be undone.",
+      "successToast": "Role {{name}} deleted"
+    },
+    "fields": {
+      "permissions": "Permissions"
+    },
+    "actions": {
+      "managePermissions": "Manage permissions"
+    },
+    "users": {
+      "alreadyAddedTooltip": "User already has this role.",
+      "unassignableRoleTooltip": "You don't have access to assign this role — your permissions don't cover all of its policies.",
+      "add": {
+        "successToast_one": "User was successfully added to the role.",
+        "successToast_other": "Users were successfully added to the role.",
+        "list": {
+          "noRecordsMessage": "Create a user first."
+        }
+      },
+      "remove": {
+        "title_one": "Remove user",
+        "title_other": "Remove users",
+        "description_one": "You are about to remove {{count}} user from the role. This action cannot be undone.",
+        "description_other": "You are about to remove {{count}} users from the role. This action cannot be undone."
+      },
+      "list": {
+        "noRecordsMessage": "This role doesn't have users."
+      }
+    },
+    "permissions": {
+      "header": "Manage permissions",
+      "hint": "Select permissions that this role should include.",
+      "empty": {
+        "heading": "No permissions",
+        "description": "There are no permissions to select."
+      },
+      "filtered": {
+        "heading": "No results",
+        "description": "No permissions match the current filter criteria."
+      }
+    },
+    "list": {
+      "empty": {
+        "heading": "No roles found",
+        "description": "Create roles to manage access in your admin."
+      },
+      "filtered": {
+        "heading": "No results",
+        "description": "No roles match the current filter criteria."
+      }
+    }
+  },
+  "policies": {
+    "domain": "Policies",
+    "subtitle": "Define the permissions that roles can grant.",
+    "create": {
+      "header": "Create policy",
+      "hint": "Define a new permission that can be attached to roles.",
+      "successToast": "Policy {{key}} created"
+    },
+    "edit": {
+      "header": "Edit policy",
+      "successToast": "Policy {{key}} updated"
+    },
+    "delete": {
+      "title": "Delete policy",
+      "description": "You are about to delete the policy {{key}}. This action cannot be undone.",
+      "successToast": "Policy {{key}} deleted"
+    },
+    "fields": {
+      "roles": "Roles",
+      "users": "Users"
+    },
+    "list": {
+      "empty": {
+        "heading": "No policies found",
+        "description": "Create policies to manage the permissions roles can grant."
+      },
+      "filtered": {
+        "heading": "No results",
+        "description": "No policies match the current filter criteria."
+      }
+    },
+    "roles": {
+      "list": {
+        "noRecordsMessage": "No roles include this policy yet."
+      },
+      "empty": {
+        "heading": "No roles",
+        "description": "No roles include this policy yet."
+      }
+    }
+  },
+  "translations": {
+    "domain": "Translations",
+    "settings": {
+      "header": "Manage translatable entities",
+      "successToast": "Settings updated successfully"
+    },
+    "actions": {
+      "manage": "Manage translations",
+      "manageEntities": "Manage entities",
+      "manageLocales": "Manage locales"
+    },
+    "subtitle": "Manage translations of your data in Medusa",
+    "list": {
+      "metrics": "{{translated}} of {{total}} translations"
+    },
+    "edit": {
+      "successToast": "Translations updated successfully",
+      "unsavedChanges": {
+        "title": "Unsaved translations",
+        "description": "Don't lose your work. You have changes that haven't been saved yet"
+      }
+    },
+    "bulk": {
+      "header": "Translations Bulk Editor",
+      "mainColumn": "Locale"
+    },
+    "activeLocales": {
+      "heading": "Languages",
+      "subtitle": "Activated translations",
+      "noLocalesTip": "Configure at least one language to start translating your data",
+      "noLocalesTipConfigureAction": "Configure"
+    },
+    "completion": {
+      "heading": "Translated fields",
+      "translated": "Translated",
+      "toTranslate": "Missing",
+      "footer": "Languages"
+    }
+  },
+  "propertyLabels": {
+    "domain": "Property Labels",
+    "title": "Property Labels",
+    "subtitle": "Manage custom property labels for configurable tables of your entities.",
+    "fields": {
+      "module": "Module",
+      "model": "Model",
+      "propertyCount": "Property Count",
+      "hasOverrides": "Has Overrides"
+    }
+  },
+  "auth": {
+    "login": {
+      "authenticationFailed": "Authentication failed",
+      "cloud": "Log in with Medusa Cloud"
+    }
+  },
+  "permissions": {
+    "accessDenied": {
+      "title": "Access Denied",
+      "description": "You don't have permission to access this page.",
+      "requiredPermission": "Required permission: {{permission}}",
+      "action": "You don't have permission to perform this action."
+    },
+    "requiredPermissions": {
+      "title": "Required permissions",
+      "none": "No permissions declared in this view.",
+      "anyOf": "Any of",
+      "allOf": "All of",
+      "source": "Source: {{source}}"
+    },
+    "resources": {
+      "customer": "Customer",
+      "customer_group": "Customer Group",
+      "order": "Order",
+      "product": "Product",
+      "product_category": "Product Category",
+      "product_collection": "Product Collection",
+      "product_tag": "Product Tag",
+      "product_type": "Product Type",
+      "inventory": "Inventory",
+      "reservation": "Reservation",
+      "promotion": "Promotion",
+      "campaign": "Campaign",
+      "price_list": "Price List",
+      "region": "Region",
+      "store": "Store",
+      "user": "User",
+      "role": "Role",
+      "permission": "Permission",
+      "sales_channel": "Sales Channel",
+      "stock_location": "Stock Location",
+      "shipping_profile": "Shipping Profile",
+      "shipping_option": "Shipping Option",
+      "tax_region": "Tax Region",
+      "api_key": "API Key",
+      "return_reason": "Return Reason",
+      "refund_reason": "Refund Reason",
+      "workflow": "Workflow",
+      "translation": "Translation"
+    },
+    "actions": {
+      "read": "View",
+      "create": "Create",
+      "update": "Edit",
+      "delete": "Delete"
     }
   }
 }

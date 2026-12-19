@@ -170,3 +170,27 @@ export const usePriceListLinkProducts = (
     ...options,
   })
 }
+
+// From upstream 2.18. Used only by the configurable price-list table, which sits
+// behind the `view_configurations` flag that the partner portal never enables.
+export const usePriceListPrices = (
+  id: string,
+  query?: HttpTypes.AdminPriceListPriceListParams,
+  options?: Omit<
+    UseQueryOptions<
+      HttpTypes.AdminPriceListPriceListResponse,
+      FetchError,
+      HttpTypes.AdminPriceListPriceListResponse,
+      QueryKey
+    >,
+    "queryFn" | "queryKey"
+  >
+) => {
+  const { data, ...rest } = useQuery({
+    queryFn: () => sdk.admin.priceList.prices(id, query),
+    queryKey: [...priceListsQueryKeys.detail(id), "prices", query],
+    ...options,
+  })
+
+  return { ...data, ...rest }
+}
