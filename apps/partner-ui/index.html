@@ -5,9 +5,38 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Partner Dashboard + Medusa Admin</title>
+    <!--
+      Boot screen: shows the instant the HTML arrives, while the app code is
+      still downloading (2-3 s on mobile data). React's createRoot().render()
+      replaces everything inside #root, so this needs no script to remove it.
+    -->
+    <style>
+      .jyt-boot { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 16px;
+        padding: 24px 16px; max-width: 640px; margin: 0 auto; background: #fafafa;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif; }
+      .jyt-boot__bar { border-radius: 8px; background: #e4e4e7; animation: jyt-pulse 1.2s ease-in-out infinite alternate; }
+      .jyt-boot__mark { display: flex; align-items: center; gap: 10px; color: #52525b; font-size: 13px; }
+      .jyt-boot__dot { width: 32px; height: 32px; border-radius: 8px; background: #18181b; }
+      @keyframes jyt-pulse { from { opacity: .45 } to { opacity: 1 } }
+      @media (prefers-color-scheme: dark) {
+        .jyt-boot { background: #18181b; }
+        .jyt-boot__bar { background: #27272a; }
+        .jyt-boot__mark { color: #a1a1aa; }
+        .jyt-boot__dot { background: #fafafa; }
+      }
+      @media (prefers-reduced-motion: reduce) { .jyt-boot__bar { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="jyt-boot" role="status" aria-label="Loading">
+        <div class="jyt-boot__mark"><span class="jyt-boot__dot"></span>Loading…</div>
+        <div class="jyt-boot__bar" style="height: 24px; width: 60%"></div>
+        <div class="jyt-boot__bar" style="height: 14px; width: 85%"></div>
+        <div class="jyt-boot__bar" style="flex: 1; max-height: 58vh; min-height: 260px"></div>
+        <div class="jyt-boot__bar" style="height: 96px"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
