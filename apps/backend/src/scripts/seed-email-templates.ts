@@ -928,34 +928,56 @@ export const emailTemplatesData = [
   {
     name: "Design Production Started",
     template_key: "design-production-started",
-    from: "updates@updates.jaalyantra.com",
+    from: "designs@jaalyantra.com",
     subject: "Production has started for your design: {{design_name}}",
     html_content: `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
-        <div style="background-color: #ffffff; padding: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-          <h1 style="color: #2563eb; font-size: 24px; margin-bottom: 20px;">Production Started</h1>
-          <p style="color: #333333; font-size: 16px; margin-bottom: 15px;">Hi {{customer_name}},</p>
-          <p style="color: #666666; font-size: 16px; line-height: 1.5; margin-bottom: 20px;">
-            Great news! Production has officially started for your design <strong>{{design_name}}</strong>. Our production partner is now working on bringing your design to life.
-          </p>
-          <div style="margin: 20px 0; padding: 16px; background-color: #eff6ff; border-radius: 6px; border-left: 4px solid #2563eb;">
-            <p style="color: #1e40af; font-size: 14px; margin: 0; line-height: 1.5;">
-              <strong>Design:</strong> {{design_name}}<br/>
-              <strong>Status:</strong> In Production
-            </p>
-          </div>
-          {{#if design_url}}
-          <div style="margin: 30px 0; text-align: center;">
-            <a href="{{design_url}}" style="background-color: #0369a1; color: white; padding: 14px 28px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold; font-size: 16px;">
-              View Design
-            </a>
-          </div>
-          {{/if}}
-          <p style="color: #999999; font-size: 14px; margin-top: 24px; line-height: 1.5;">
-            If you have any questions about your design, reply to this email or contact our support team.
-          </p>
-        </div>
+<div style="margin:0;padding:0;background:#f3efe7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#18181b;">
+  <div style="max-width:620px;margin:0 auto;padding:28px 16px 40px;">
+    <div style="height:10px;background:repeating-linear-gradient(90deg,#33348e 0,#33348e 18px,#e8b84a 18px,#e8b84a 36px,#c6533c 36px,#c6533c 54px,#1d6b63 54px,#1d6b63 72px);border-radius:10px 10px 0 0;"></div>
+    <div style="background:#fffdf8;border:1px solid #ded8ca;border-top:0;border-radius:0 0 18px 18px;overflow:hidden;box-shadow:0 10px 30px rgba(35,32,25,0.08);">
+      <div style="padding:34px 32px 28px;background:#33348e;color:#ffffff;">
+        <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700;opacity:.75;margin-bottom:18px;">JAAL YANTRA / PRODUCTION LOG</div>
+        <h1 style="font-size:34px;line-height:1.05;margin:0 0 14px;font-weight:800;letter-spacing:-1.5px;">It's on the loom.<br><span style="color:#f4c95d;">✦ Production started.</span></h1>
+        <p style="font-size:15px;line-height:1.6;margin:0;opacity:.9;">Your design has moved from idea to making.</p>
       </div>
+      <div style="padding:0 32px;"><div style="border-bottom:2px dashed #c9c2b4;height:18px;"></div></div>
+      <div style="padding:30px 32px 34px;">
+        <p style="font-size:17px;line-height:1.6;margin:0 0 14px;">Hi <strong>{{customer_name}}</strong>,</p>
+        <p style="font-size:15px;line-height:1.75;color:#55514a;margin:0 0 8px;">Good news: <strong style="color:#18181b;">{{design_name}}</strong> is now in production. Our maker is working on it, turning your design into something you can wear.</p>
+        <!-- DETAILS -->
+        <div style="background:#f1eee6;border:1px solid #ddd6c8;border-radius:14px;padding:18px 20px;margin:24px 0;">
+          <div style="font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#777168;font-weight:700;margin-bottom:12px;">YOUR PIECE</div>
+          <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:14px;line-height:1.5;color:#18181b;">
+            <tr><td style="padding:4px 0;color:#6a665f;width:42%;">Design</td><td style="padding:4px 0;font-weight:700;">{{design_name}}</td></tr>
+            {{#if order_ref}}<tr><td style="padding:4px 0;color:#6a665f;">Order</td><td style="padding:4px 0;">{{order_ref}}</td></tr>{{/if}}
+            {{#if item_variant}}<tr><td style="padding:4px 0;color:#6a665f;">Size / option</td><td style="padding:4px 0;">{{item_variant}}</td></tr>{{/if}}
+            {{#if quantity_label}}<tr><td style="padding:4px 0;color:#6a665f;">Quantity</td><td style="padding:4px 0;">{{quantity_label}}</td></tr>{{/if}}
+            {{#if stage_names}}<tr><td style="padding:4px 0;color:#6a665f;">Made in {{stage_count}} stages</td><td style="padding:4px 0;">{{#each stage_names}}{{#unless @first}} → {{/unless}}{{this}}{{/each}}</td></tr>{{/if}}
+            {{#if started_on}}<tr><td style="padding:4px 0;color:#6a665f;">Making started</td><td style="padding:4px 0;">{{started_on}}</td></tr>{{/if}}
+            {{#if completed_on}}<tr><td style="padding:4px 0;color:#6a665f;">Finished</td><td style="padding:4px 0;">{{completed_on}}</td></tr>{{/if}}
+          </table>
+        </div>
+
+        {{#if next_steps}}
+        <div style="margin:26px 0 6px;">
+          <div style="font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#777168;font-weight:700;margin-bottom:12px;">WHAT HAPPENS NEXT</div>
+          <ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6;color:#3f3c37;">
+            {{#each next_steps}}<li style="margin:0 0 8px;padding-left:4px;">{{this}}</li>{{/each}}
+          </ol>
+        </div>
+        {{/if}}
+
+        {{#if design_url}}<p style="margin:26px 0 0;"><a href="{{design_url}}" style="display:inline-block;background:#33348e;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:10px;">View your design</a></p>{{/if}}
+        <p style="font-size:13px;line-height:1.6;color:#8a857c;margin:26px 0 0;">Questions at any point? Just reply to this email.</p>
+      </div>
+      <div style="background:#18181b;padding:24px 32px;color:#ffffff;">
+        <div style="font-size:15px;font-weight:800;margin-bottom:7px;">JAAL YANTRA</div>
+        <div style="font-size:12px;line-height:1.6;color:#aaa7a0;">Where design meets artisans, materials &amp; making.</div>
+        <div style="margin-top:18px;font-size:10px;letter-spacing:1.5px;color:#77736c;text-transform:uppercase;">DESIGN → SOURCE → MAKE → WEAR</div>
+      </div>
+    </div>
+  </div>
+</div>
     `,
     variables: {
       customer_name: "Customer's first name",
@@ -968,34 +990,56 @@ export const emailTemplatesData = [
   {
     name: "Design Production Completed",
     template_key: "design-production-completed",
-    from: "updates@updates.jaalyantra.com",
+    from: "designs@jaalyantra.com",
     subject: "Production complete for your design: {{design_name}}",
     html_content: `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
-        <div style="background-color: #ffffff; padding: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-          <h1 style="color: #16a34a; font-size: 24px; margin-bottom: 20px;">Production Complete!</h1>
-          <p style="color: #333333; font-size: 16px; margin-bottom: 15px;">Hi {{customer_name}},</p>
-          <p style="color: #666666; font-size: 16px; line-height: 1.5; margin-bottom: 20px;">
-            Your design <strong>{{design_name}}</strong> has completed production and is now being prepared for the next steps.
-          </p>
-          <div style="margin: 20px 0; padding: 16px; background-color: #f0fdf4; border-radius: 6px; border-left: 4px solid #16a34a;">
-            <p style="color: #15803d; font-size: 14px; margin: 0; line-height: 1.5;">
-              <strong>Design:</strong> {{design_name}}<br/>
-              <strong>Status:</strong> Production Complete
-            </p>
-          </div>
-          {{#if design_url}}
-          <div style="margin: 30px 0; text-align: center;">
-            <a href="{{design_url}}" style="background-color: #0369a1; color: white; padding: 14px 28px; text-decoration: none; border-radius: 6px; display: inline-block; font-weight: bold; font-size: 16px;">
-              View Design
-            </a>
-          </div>
-          {{/if}}
-          <p style="color: #999999; font-size: 14px; margin-top: 24px; line-height: 1.5;">
-            If you have any questions about your design, reply to this email or contact our support team.
-          </p>
-        </div>
+<div style="margin:0;padding:0;background:#f3efe7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#18181b;">
+  <div style="max-width:620px;margin:0 auto;padding:28px 16px 40px;">
+    <div style="height:10px;background:repeating-linear-gradient(90deg,#33348e 0,#33348e 18px,#e8b84a 18px,#e8b84a 36px,#c6533c 36px,#c6533c 54px,#1d6b63 54px,#1d6b63 72px);border-radius:10px 10px 0 0;"></div>
+    <div style="background:#fffdf8;border:1px solid #ded8ca;border-top:0;border-radius:0 0 18px 18px;overflow:hidden;box-shadow:0 10px 30px rgba(35,32,25,0.08);">
+      <div style="padding:34px 32px 28px;background:#1d6b63;color:#ffffff;">
+        <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700;opacity:.75;margin-bottom:18px;">JAAL YANTRA / PRODUCTION LOG</div>
+        <h1 style="font-size:34px;line-height:1.05;margin:0 0 14px;font-weight:800;letter-spacing:-1.5px;">It is made.<br><span style="color:#f4c95d;">✦ Production complete.</span></h1>
+        <p style="font-size:15px;line-height:1.6;margin:0;opacity:.9;">The making is finished. Next, we check it and show it to you.</p>
       </div>
+      <div style="padding:0 32px;"><div style="border-bottom:2px dashed #c9c2b4;height:18px;"></div></div>
+      <div style="padding:30px 32px 34px;">
+        <p style="font-size:17px;line-height:1.6;margin:0 0 14px;">Hi <strong>{{customer_name}}</strong>,</p>
+        <p style="font-size:15px;line-height:1.75;color:#55514a;margin:0 0 8px;">Your <strong style="color:#18181b;">{{design_name}}</strong> has finished production. Before anything is sent, we check it and send you photos to approve.</p>
+        <!-- DETAILS -->
+        <div style="background:#f1eee6;border:1px solid #ddd6c8;border-radius:14px;padding:18px 20px;margin:24px 0;">
+          <div style="font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#777168;font-weight:700;margin-bottom:12px;">YOUR PIECE</div>
+          <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;font-size:14px;line-height:1.5;color:#18181b;">
+            <tr><td style="padding:4px 0;color:#6a665f;width:42%;">Design</td><td style="padding:4px 0;font-weight:700;">{{design_name}}</td></tr>
+            {{#if order_ref}}<tr><td style="padding:4px 0;color:#6a665f;">Order</td><td style="padding:4px 0;">{{order_ref}}</td></tr>{{/if}}
+            {{#if item_variant}}<tr><td style="padding:4px 0;color:#6a665f;">Size / option</td><td style="padding:4px 0;">{{item_variant}}</td></tr>{{/if}}
+            {{#if quantity_label}}<tr><td style="padding:4px 0;color:#6a665f;">Quantity</td><td style="padding:4px 0;">{{quantity_label}}</td></tr>{{/if}}
+            {{#if stage_names}}<tr><td style="padding:4px 0;color:#6a665f;">Made in {{stage_count}} stages</td><td style="padding:4px 0;">{{#each stage_names}}{{#unless @first}} → {{/unless}}{{this}}{{/each}}</td></tr>{{/if}}
+            {{#if started_on}}<tr><td style="padding:4px 0;color:#6a665f;">Making started</td><td style="padding:4px 0;">{{started_on}}</td></tr>{{/if}}
+            {{#if completed_on}}<tr><td style="padding:4px 0;color:#6a665f;">Finished</td><td style="padding:4px 0;">{{completed_on}}</td></tr>{{/if}}
+          </table>
+        </div>
+
+        {{#if next_steps}}
+        <div style="margin:26px 0 6px;">
+          <div style="font-size:10px;letter-spacing:1.8px;text-transform:uppercase;color:#777168;font-weight:700;margin-bottom:12px;">WHAT HAPPENS NEXT</div>
+          <ol style="margin:0;padding-left:20px;font-size:14px;line-height:1.6;color:#3f3c37;">
+            {{#each next_steps}}<li style="margin:0 0 8px;padding-left:4px;">{{this}}</li>{{/each}}
+          </ol>
+        </div>
+        {{/if}}
+
+        {{#if design_url}}<p style="margin:26px 0 0;"><a href="{{design_url}}" style="display:inline-block;background:#33348e;color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 20px;border-radius:10px;">View your design</a></p>{{/if}}
+        <p style="font-size:13px;line-height:1.6;color:#8a857c;margin:26px 0 0;">Questions at any point? Just reply to this email.</p>
+      </div>
+      <div style="background:#18181b;padding:24px 32px;color:#ffffff;">
+        <div style="font-size:15px;font-weight:800;margin-bottom:7px;">JAAL YANTRA</div>
+        <div style="font-size:12px;line-height:1.6;color:#aaa7a0;">Made with threads, people &amp; a little bit of magic.</div>
+        <div style="margin-top:18px;font-size:10px;letter-spacing:1.5px;color:#77736c;text-transform:uppercase;">DESIGN → SOURCE → MAKE → WEAR</div>
+      </div>
+    </div>
+  </div>
+</div>
     `,
     variables: {
       customer_name: "Customer's first name",
