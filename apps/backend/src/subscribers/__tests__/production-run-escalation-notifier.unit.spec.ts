@@ -16,7 +16,8 @@ import productionRunEscalationNotifier, {
 const RUN = "prod_run_01KMYY7XVR6XVHW39YXMY6CKX0"
 
 const harness = (
-  run: Record<string, any> | null = { name: "Dark Desires Dress", quantity: 4 },
+  // A run has no name of its own: the notice names it by its DESIGN (2026-12-19).
+  run: Record<string, any> | null = { design_id: "design_1", quantity: 4 },
   over: { notification?: any } = {}
 ) => {
   const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
@@ -34,6 +35,8 @@ const harness = (
         if (key === "logger") return logger
         if (key === "notification") return notification
         if (key === "production_runs") return runService
+        if (key === "design")
+          return { retrieveDesign: jest.fn().mockResolvedValue({ name: "Dark Desires Dress" }) }
         throw new Error(`unexpected resolve(${key})`)
       },
     } as any,
@@ -76,12 +79,12 @@ describe("production-run-escalation-notifier", () => {
     await fire(h, "production_run.reminder_escalated", { production_run_id: RUN })
 
     const [{ data }] = h.notification.createNotifications.mock.calls[0]
-    expect(data.title).toContain("gone quiet")
+    expect(data.title).toContain("stalled")
     expect(data.description).toContain("still holds the work")
     expect(data.description).not.toContain("redispatch-parked")
   })
 
-  it("falls back to the run id when the run has no name", async () => {
+  it("falls back to the run id when the run cannot be named", async () => {
     const h = harness(null)
     await fire(h, "production_run.reminder_awaiting_reassignment", {
       production_run_id: RUN,
@@ -128,6 +131,8 @@ describe("production-run-escalation-notifier", () => {
         container,
       } as any)
     ).resolves.toBeUndefined()
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining("module gone"))
+    // Lookups fail soft (the notice falls back to the run id); the post itself
+    // failing is logged, never thrown.
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("module gone"))
   })
 })

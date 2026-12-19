@@ -1,4 +1,4 @@
-import { PencilSquare } from "@medusajs/icons"
+import { ArrowUpRightOnBox, PencilSquare } from "@medusajs/icons"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -43,8 +43,27 @@ export const NotificationGeneralSection = ({
   const canEditRetry =
     notification.channel === "email" && notification.status === "failure"
 
+  // Feed notices that name a record carry its admin path (run notices since
+  // 2026-12-19); the bell drawer can't render a link, so offer it here.
+  const recordHref = (notification as any)?.data?.metadata?.href as string | undefined
+  const openRecord =
+    typeof recordHref === "string" && recordHref.startsWith("/") ? recordHref : undefined
+
   const actionGroups = useMemo(
     () => [
+      ...(openRecord
+        ? [
+            {
+              actions: [
+                {
+                  label: "Open record",
+                  icon: <ArrowUpRightOnBox />,
+                  to: openRecord,
+                },
+              ],
+            },
+          ]
+        : []),
       {
         actions: [
           {
@@ -59,7 +78,7 @@ export const NotificationGeneralSection = ({
         ],
       },
     ],
-    [canEditRetry, t]
+    [canEditRetry, openRecord, t]
   )
 
   const fields: CommonField[] = useMemo(

@@ -1,8 +1,7 @@
 import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
-import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
-import type ProductionRunService from "../modules/production_runs/service"
+import { partnerNameOf, resolveRunNoticeContext, runNoticeData } from "../lib/run-notice-context"
 
 /**
  * Delivers production-run escalations to a human (#1279).
@@ -48,11 +47,8 @@ export default async function productionRunEscalationNotifier({
   }
 
   try {
-    const service: ProductionRunService = container.resolve(PRODUCTION_RUNS_MODULE)
-    const run = (await service.retrieveProductionRun(runId).catch(() => null)) as any
-
-    const label = run?.name || runId
-    const qty = run?.quantity != null ? ` (${run.quantity} pcs)` : ""
+    // Names + link, not a bare run id (2026-12-19): see run-notice-context.ts.
+    const ctx = await resolveRunNoticeContext(container, runId)
 
     let title: string
     let description: string
@@ -63,24 +59,31 @@ export default async function productionRunEscalationNotifier({
         typeof days === "number" && days > 0
           ? ` It has been parked for ${days} day${days === 1 ? "" : "s"}.`
           : ""
-      const from = event.data?.previous_partner_id
-        ? ` It was previously with partner ${event.data.previous_partner_id}.`
-        : ""
+      const previous = event.data?.previous_partner_id
+        ? (await partnerNameOf(container, event.data.previous_partner_id)) ??
+          event.data.previous_partner_id
+        : null
+      const from = previous ? ` It was previously with ${previous}.` : ""
 
-      title = `Production run parked — needs a partner${
+      title = `Run parked, needs a partner: ${ctx.designName ?? runId}${
         typeof days === "number" && days > 0 ? ` (${days}d)` : ""
       }`
       description =
-        `${label}${qty} is in awaiting_reassignment and has no partner assigned.${parkedFor}${from} ` +
+        `${ctx.label} is waiting for a new partner and has no partner assigned.${parkedFor}${from} ` +
         `Nothing will move it automatically — re-dispatch it from the run page, ` +
         `or via POST /admin/production-runs/redispatch-parked. ` +
         `This repeats weekly until the run leaves the parked state.`
     } else {
-      title = `Production run stalled — partner has gone quiet`
+      const who = ctx.partnerName ?? "its partner"
+      title = `Run stalled: ${ctx.designName ?? runId}${
+        ctx.partnerName ? ` (${ctx.partnerName})` : ""
+      }`
       description =
-        `${label}${qty} was accepted by its partner and then stopped progressing. ` +
-        `The reminder cap has been reached, so no further reminders will be sent. ` +
-        `The partner still holds the work — chase them, or reassign the run if they have dropped it.`
+        `${ctx.designName ?? `Run ${runId}`}${
+          ctx.quantity != null ? ` (${ctx.quantity} pcs)` : ""
+        } was accepted by ${who} and then stopped moving. ` +
+        `The reminders have run out, so no more will be sent. ` +
+        `${ctx.partnerName ?? "The partner"} still holds the work: chase them, or reassign the run if they have dropped it.`
     }
 
     logger.warn(`[run-escalation] ${title} — ${description}`)
@@ -93,7 +96,7 @@ export default async function productionRunEscalationNotifier({
         to: "",
         channel: "feed",
         template: "admin-ui",
-        data: { title, description },
+        data: runNoticeData(ctx, title, description),
       })
     } catch (e: any) {
       logger.warn(
