@@ -37,6 +37,7 @@ import { ProductionRunActivityTimeline } from "../../../components/production-ru
 import { GoodsTransferSection } from "../../../components/production-runs/goods-transfer-section"
 import { MaterialLoanSection } from "../../../components/production-runs/material-loan-section"
 import { ProfitShareSection } from "../../../components/production-runs/profit-share-section"
+import { CustomerNoticeSection } from "../../../components/production-runs/customer-notice-section"
 import { RunPartnerTasksSection } from "../../../components/production-runs/run-partner-tasks-section"
 import { EntityGraph } from "../../../components/graph/entity-graph"
 import { productionRunLoader } from "./loader"
@@ -823,6 +824,13 @@ const ProductionRunDetailPage = () => {
         {!isParent && (
           <Container className="divide-y p-0">
             <MaterialLoanSection runId={id} />
+          </Container>
+        )}
+
+        {/* The "Production complete" email to the design's customer (2026-12-19). */}
+        {run?.status === "completed" && run?.design_id && (
+          <Container className="divide-y p-0">
+            <CustomerNoticeSection runId={id} />
           </Container>
         )}
 

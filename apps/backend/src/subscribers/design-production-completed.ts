@@ -1,44 +1,38 @@
 import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { queueDesignNotice } from "../lib/design-notices"
 
+import { notifyCustomerOfCompletedRun } from "../lib/run-completed-customer-notice"
+
+/**
+ * "Production complete" email to the design's customer, on EVERY completion.
+ *
+ * This used to listen to `design.production_completed`, which only the
+ * last-task path (production-run-task-updated) emits, so a run completed from
+ * the admin or with the partner's Complete button told the customer nothing
+ * (Sreeni's trouser, 2026-12-19). `production_run.completed` is emitted by all
+ * of them; the rules on who hears what, and when, live in
+ * notifyCustomerOfCompletedRun.
+ */
 export default async function designProductionCompletedHandler({
   event: { data },
   container,
-}: SubscriberArgs<{ design_id: string; production_run_id: string }>) {
+}: SubscriberArgs<{ id?: string; production_run_id?: string }>) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER) as any
+  const runId = data?.production_run_id ?? data?.id
+  if (!runId) return
 
   try {
-    const query = container.resolve(ContainerRegistrationKeys.QUERY) as any
-    const { data: designs } = await query.graph({
-      entity: "design",
-      filters: { id: data.design_id },
-      fields: ["id", "name", "status", "metadata"],
-    })
-
-    const design = designs?.[0]
-    if (!design) return
-
-    const designUrl = design.metadata?.base_product_handle
-      ? `${process.env.STORE_URL || ""}/products/${design.metadata.base_product_handle}/design?designId=${design.id}`
-      : undefined
-
-    // Queued, not sent: jobs/flush-design-notices sends ONE email per customer
-    // for all their designs that reached this stage together (2026-12-05).
-    await queueDesignNotice(container, {
-      kind: "production_completed",
-      design_id: design.id,
-      design_name: design.name,
-      design_url: designUrl ?? null,
-      payload: { production_run_id: data.production_run_id },
-    })
+    const result = await notifyCustomerOfCompletedRun(container, String(runId))
+    if (result.status === "queued") {
+      logger.info(`[production_run.completed] ${result.message} (run ${runId})`)
+    }
   } catch (error) {
     logger.warn(
-      `[design.production_completed] Failed to send notification for design ${data.design_id}: ${(error as any)?.message || error}`
+      `[production_run.completed] Customer email for run ${runId} failed: ${(error as any)?.message || error}`
     )
   }
 }
 
 export const config: SubscriberConfig = {
-  event: "design.production_completed",
+  event: "production_run.completed",
 }
