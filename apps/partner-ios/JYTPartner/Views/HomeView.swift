@@ -116,7 +116,9 @@ struct HomeView: View {
         }
       }
       .listStyle(.insetGrouped)
-      .navigationTitle(data?.greeting ?? "Home")
+      // One heading, then the Assistant as a search bar, then the rest
+      // (same as partner web's Home, 2026-12-19).
+      .navigationTitle("Dashboard")
       .refreshable { await load() }
       .task(id: refreshKey) { await load() }
       .navigationDestination(for: HomeRoute.self) { route in
@@ -124,6 +126,7 @@ struct HomeView: View {
         case .products: ProductsView(onAddProduct: actions.addProduct, onSetUpStore: actions.setUpStore)
         case .inventory: InventoryOrdersView(embedded: true)
         case .albumReview(let id): AlbumReviewView(linkId: id)
+        case .assistant(let ask): AssistantView(initialPrompt: ask)
         }
       }
     }
@@ -137,27 +140,42 @@ struct HomeView: View {
       hasStore: d.store != nil,
       productCount: d.productCount ?? 0)
 
+    Section {
+      VStack(alignment: .leading, spacing: 10) {
+        Text(d.greeting.map { "Welcome, \($0)" } ?? "Welcome")
+          .font(.subheadline)
+          .foregroundStyle(.secondary)
+        AskBar { path.append(HomeRoute.assistant($0)) }
+      }
+      .listRowInsets(EdgeInsets())
+      .listRowBackground(Color.clear)
+    }
+
     // Photos JYT asked about come first: they are waiting on this partner.
     AlbumReviewsSection(reviews: albums) { path.append(HomeRoute.albumReview($0)) }
 
     if d.checklistKnown && HomeRules.showChecklist(steps)
         && !HomeRules.checklistDismissed(partnerID: auth.partnerMe?.partner_id) {
       Section {
-        ForEach(steps) { step in
-          Button { tap(step) } label: { StepRow(step: step) }
-            .buttonStyle(.plain)
-            .disabled(step.done || !(step.key == .store || step.key == .firstProduct))
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 10) {
+            ForEach(Array(steps.enumerated()), id: \.element.id) { i, step in
+              let tappable = !step.done && (step.key == .store || step.key == .firstProduct)
+              Button { tap(step) } label: { StepCard(number: i + 1, step: step, tappable: tappable) }
+                .buttonStyle(.plain)
+                .disabled(!tappable)
+            }
+          }
+          .padding(.horizontal, 16)
         }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
       } header: {
         HStack {
           Text("Getting started")
           Spacer()
           Text("\(steps.filter(\.done).count)/\(steps.count)")
             .monospacedDigit()
-        }
-      } footer: {
-        if steps.contains(where: { $0.key == .verify && !$0.done }) {
-          Text("JYT checks your details before you are verified. Nothing to do there.")
         }
       }
     }
@@ -246,26 +264,87 @@ struct HomeView: View {
   }
 }
 
-enum HomeRoute: Hashable { case products, inventory, albumReview(String) }
+enum HomeRoute: Hashable { case products, inventory, albumReview(String), assistant(String) }
 
-private struct StepRow: View {
+/// Getting started, one card per step (partner web's step cards, phone-sized).
+private struct StepCard: View {
+  let number: Int
   let step: StartStep
+  let tappable: Bool
+
+  private var icon: String {
+    switch step.key {
+    case .account: return "person.crop.circle"
+    case .store: return "storefront"
+    case .verify: return "checkmark.shield"
+    case .firstProduct: return "plus.square.on.square"
+    }
+  }
 
   var body: some View {
-    HStack(spacing: 12) {
-      Image(systemName: step.done ? "checkmark.circle.fill" : "circle")
-        .font(.title3)
-        .foregroundStyle(step.done ? Color.green : Color.secondary)
-      Text(step.title)
-        .foregroundStyle(step.done ? .secondary : .primary)
-      Spacer()
-      if !step.done && (step.key == .store || step.key == .firstProduct) {
-        Image(systemName: "chevron.right")
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(.tertiary)
+    VStack(alignment: .leading, spacing: 0) {
+      ZStack {
+        Color(.tertiarySystemFill)
+        Image(systemName: icon)
+          .font(.title2)
+          .foregroundStyle(step.done ? Color.green : Color.secondary)
       }
+      .frame(height: 64)
+      VStack(alignment: .leading, spacing: 4) {
+        HStack {
+          Text("Step \(number)").font(.caption).foregroundStyle(.secondary)
+          Spacer()
+          if step.done {
+            Text("Done")
+              .font(.caption2.weight(.semibold))
+              .padding(.horizontal, 6).padding(.vertical, 2)
+              .background(Color.green.opacity(0.15), in: Capsule())
+              .foregroundStyle(.green)
+          }
+        }
+        Text(step.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+        Text(step.done ? "All set."
+             : step.key == .verify ? "JYT checks your details. Nothing to do here."
+             : tappable ? "Tap to start." : "")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .lineLimit(2)
+      }
+      .padding(12)
     }
+    .frame(width: 180, alignment: .leading)
+    .background(Color(.secondarySystemGroupedBackground))
+    .clipShape(RoundedRectangle(cornerRadius: 12))
     .contentShape(Rectangle())
+  }
+}
+
+/// Home's search bar: it is the Assistant. Return (or the arrow) asks.
+private struct AskBar: View {
+  let onAsk: (String) -> Void
+  @State private var text = ""
+
+  private func submit() {
+    let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    text = ""
+    onAsk(q)
+  }
+
+  var body: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "sparkles").foregroundStyle(.secondary)
+      TextField("Ask anything: an order, a payment, a design…", text: $text)
+        .submitLabel(.search)
+        .onSubmit(submit)
+      Button(action: submit) {
+        Image(systemName: "arrow.up.circle.fill").font(.title2)
+      }
+      .accessibilityLabel("Ask the assistant")
+    }
+    .padding(.horizontal, 12)
+    .padding(.vertical, 10)
+    .background(Color(.secondarySystemGroupedBackground))
+    .clipShape(RoundedRectangle(cornerRadius: 12))
   }
 }
 
