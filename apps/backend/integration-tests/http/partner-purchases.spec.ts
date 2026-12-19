@@ -222,6 +222,75 @@ setupSharedTestSuite(() => {
       expect(JSON.stringify(res.data)).toMatch(/not stocked/)
     })
 
+    // #2935 — a supplier's PRODUCTS are not for sale to other partners until
+    // the supplier opens them, per product. Raw material stays buyable.
+    it("a supplier's product is offered to other partners only after the supplier opens it", async () => {
+      const { producer, supplier, supplierWh, silk } = await setup()
+      await subscribe(producer.id, true)
+
+      // The supplier's own product, with stock at their warehouse.
+      const created = await post(
+        "/admin/products",
+        {
+          title: `Handloom sheet ${unique}`,
+          options: [{ title: "Size", values: ["Queen"] }],
+          variants: [{ title: "Queen", sku: `SHEET-${unique}`, manage_inventory: true, options: { Size: "Queen" }, prices: [] }],
+        },
+        adminHeaders
+      )
+      const productId = created.data.product.id as string
+      const query: any = getContainer().resolve(ContainerRegistrationKeys.QUERY)
+      const { data: vlinks } = await query.graph({
+        entity: "product_variant_inventory_item",
+        fields: ["inventory_item_id"],
+        filters: { variant_id: created.data.product.variants[0].id },
+      })
+      const sheet = vlinks[0].inventory_item_id as string
+      await stockItemAt(sheet, supplierWh, 10)
+      const link: any = getContainer().resolve(ContainerRegistrationKeys.LINK)
+      await link.create([{ [PARTNER_MODULE]: { partner_id: supplier.id }, [Modules.PRODUCT]: { product_id: productId } }])
+
+      const offered = async () => ({
+        bySupplier: (await api.get(`/partners/purchases/suppliers/${supplier.id}/materials`, producer.headers)).data.materials.map((m: any) => m.id),
+        catalog: (await api.get("/partners/purchases/materials", producer.headers)).data.materials
+          .filter((m: any) => m.supplier.id === supplier.id)
+          .map((m: any) => m.id),
+      })
+      const buy = () =>
+        api
+          .post(
+            "/partners/purchases",
+            { supplier_partner_id: supplier.id, order_lines: [{ inventory_item_id: sheet, quantity: 1, price: 900 }] },
+            producer.headers
+          )
+          .catch((e: any) => e.response)
+
+      // Closed: not listed anywhere, and a direct purchase is refused.
+      let o = await offered()
+      expect(o.bySupplier).toEqual([silk])
+      expect(o.catalog).toEqual([silk])
+      const refused = await buy()
+      expect(refused.status).toBe(400)
+
+      // Only the OWNER can open it.
+      const notOwner = await api
+        .post(`/partners/products/${productId}/open-to-partners`, { open_to_partners: true }, producer.headers)
+        .catch((e: any) => e.response)
+      expect(notOwner.status).toBeGreaterThanOrEqual(400)
+
+      await post(`/partners/products/${productId}/open-to-partners`, { open_to_partners: true }, supplier.headers)
+      o = await offered()
+      expect(o.bySupplier.sort()).toEqual([silk, sheet].sort())
+      expect(o.catalog.sort()).toEqual([silk, sheet].sort())
+      const bought = await buy()
+      expect(bought.status).toBe(201)
+
+      // Closed again: gone from the catalog.
+      await post(`/partners/products/${productId}/open-to-partners`, { open_to_partners: false }, supplier.headers)
+      o = await offered()
+      expect(o.bySupplier).toEqual([silk])
+    })
+
     it("a producer sees active suppliers with a warehouse and what they stock; a non-producer sees nothing", async () => {
       const { producer, supplier, silk } = await setup()
       const pending = await makePartner("pending")

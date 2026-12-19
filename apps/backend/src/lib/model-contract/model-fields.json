@@ -3642,6 +3642,18 @@
       "updated_at"
     ]
   },
+  "PartnerTradeListing (modules/partner/models/partner-trade-listing.ts)": {
+    "file": "modules/partner/models/partner-trade-listing.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "enabled",
+      "id",
+      "partner_id",
+      "product_id",
+      "updated_at"
+    ]
+  },
   "PartnerUiLayoutConfiguration (modules/partner-ui-prefs/models/partner-ui-layout-configuration.ts)": {
     "file": "modules/partner-ui-prefs/models/partner-ui-layout-configuration.ts",
     "fields": [

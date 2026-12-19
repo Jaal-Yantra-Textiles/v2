@@ -1,45 +1,49 @@
-import { classifyInventoryItem, isFabricProduct } from "../inventory-item-kind"
+import { classifyInventoryItem, isBuyableByPartners } from "../inventory-item-kind"
 
-/** #2935 — the partner Inventory page shows materials, not the catalogue. */
+/** #2935 — the owner opens products to other partners, per product. */
 describe("classifyInventoryItem", () => {
+  const none = new Set<string>()
+
   it("a raw material is a material, even when a product also uses it", () => {
-    expect(classifyInventoryItem({ has_raw_material: true, products: [{ hs_code: "6302" }] })).toBe("material")
+    expect(classifyInventoryItem({ has_raw_material: true, product_ids: ["prod_sheet"], open_product_ids: none })).toBe("material")
   })
 
-  it("a partner's own stock row with no product is a material", () => {
-    expect(classifyInventoryItem({ has_raw_material: false, products: [] })).toBe("material")
+  it("a stock row with no product is the partner's own material", () => {
+    expect(classifyInventoryItem({ has_raw_material: false, product_ids: [], open_product_ids: none })).toBe("material")
   })
 
-  it("a bed sheet (HS 6302) is a finished product", () => {
-    expect(classifyInventoryItem({ has_raw_material: false, products: [{ hs_code: "630231" }] })).toBe("product")
+  it("a product nobody opened is a product", () => {
+    expect(classifyInventoryItem({ has_raw_material: false, product_ids: ["prod_sheet"], open_product_ids: none })).toBe("product")
   })
 
-  it("cotton yardage (HS 5208) is a fabric product", () => {
-    expect(classifyInventoryItem({ has_raw_material: false, products: [{ hs_code: "5208" }] })).toBe("fabric_product")
-  })
-
-  it("is fabric when ANY of its products is fabric", () => {
+  it("a product the owner opened is open to partners", () => {
     expect(
-      classifyInventoryItem({ has_raw_material: false, products: [{ hs_code: "6205" }, { metadata: { unit: "metre" } }] })
-    ).toBe("fabric_product")
+      classifyInventoryItem({ has_raw_material: false, product_ids: ["prod_fabric"], open_product_ids: new Set(["prod_fabric"]) })
+    ).toBe("open_to_partners")
+  })
+
+  it("opening a DIFFERENT product does not open this one", () => {
+    expect(
+      classifyInventoryItem({ has_raw_material: false, product_ids: ["prod_sheet"], open_product_ids: new Set(["prod_fabric"]) })
+    ).toBe("product")
   })
 })
 
-describe("isFabricProduct", () => {
-  it("recognises fabric by HS heading, length unit, type or category", () => {
-    expect(isFabricProduct({ hs_code: "5007.20" })).toBe(true)
-    expect(isFabricProduct({ hs_code: "600490" })).toBe(true)
-    expect(isFabricProduct({ hs_code: "5806" })).toBe(true)
-    expect(isFabricProduct({ metadata: { unit: "Metre" } })).toBe(true)
-    expect(isFabricProduct({ type_value: "Fabric" })).toBe(true)
-    expect(isFabricProduct({ category_names: ["Handloom Yardage"] })).toBe(true)
+describe("isBuyableByPartners", () => {
+  it("materials and opened products are buyable; other products are not", () => {
+    expect(isBuyableByPartners("material")).toBe(true)
+    expect(isBuyableByPartners("open_to_partners")).toBe(true)
+    expect(isBuyableByPartners("product")).toBe(false)
   })
+})
 
-  it("does not call garments, home linen or yarn fabric", () => {
-    expect(isFabricProduct({ hs_code: "6204" })).toBe(false)
-    expect(isFabricProduct({ hs_code: "6302" })).toBe(false)
-    expect(isFabricProduct({ hs_code: "5205" })).toBe(false) // cotton yarn
-    expect(isFabricProduct({ metadata: { unit: "piece" }, type_value: "Shirt" })).toBe(false)
-    expect(isFabricProduct(null)).toBe(false)
+import { productStockLabel } from "../../../../lib/partner-trade"
+
+describe("productStockLabel", () => {
+  it("names a product's stock row after the product", () => {
+    expect(productStockLabel("Handloom bed sheet", "Queen")).toBe("Handloom bed sheet · Queen")
+    expect(productStockLabel("Handloom bed sheet", "Default variant")).toBe("Handloom bed sheet")
+    expect(productStockLabel("Handloom bed sheet", "Handloom bed sheet")).toBe("Handloom bed sheet")
+    expect(productStockLabel("Handloom bed sheet", null)).toBe("Handloom bed sheet")
   })
 })

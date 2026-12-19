@@ -39,7 +39,7 @@ export const GET = async (
   // listing itself belongs to the workflow so the admin inspection mirror runs
   // the same code rather than a second copy of it (#843).
   const { result } = await listPartnerInventoryItemsWorkflow(req.scope).run({
-    input: { locationId, q, offset, limit, include_products: includeProducts },
+    input: { locationId, partnerId: partner.id, q, offset, limit, include_products: includeProducts },
   })
 
   res.json(result)

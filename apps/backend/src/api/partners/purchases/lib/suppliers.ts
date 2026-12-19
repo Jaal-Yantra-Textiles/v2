@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { resolvePartnerHomeLocationById } from "../../lib/partner-home-location"
+import { buyableItemIds } from "../../../../lib/partner-trade"
 
 /**
  * #2732 — who a producer can buy materials from, and what each one stocks.
@@ -40,9 +41,11 @@ async function listSupplierPartnersWithLocation(scope: any, excludeIds: string[]
     .sort((a, b) => String(a.name).localeCompare(String(b.name)))
 }
 
+
 /**
- * The inventory items with a level at the supplier's warehouse. Names, units
- * and colour only: a supplier's stock quantities are their business.
+ * The inventory items with a level at the supplier's warehouse that other
+ * partners may buy. Names, units and colour only: a supplier's stock
+ * quantities are their business.
  */
 export async function listSupplierMaterials(scope: any, supplierId: string) {
   const query: any = scope.resolve(ContainerRegistrationKeys.QUERY)
@@ -54,7 +57,10 @@ export async function listSupplierMaterials(scope: any, supplierId: string) {
     fields: ["inventory_item_id"],
     filters: { location_id },
   })
-  const ids = Array.from(new Set((levels ?? []).map((l: any) => l.inventory_item_id).filter(Boolean)))
+  const stocked = Array.from(new Set((levels ?? []).map((l: any) => l.inventory_item_id).filter(Boolean))) as string[]
+  const labels = new Map<string, string>()
+  const buyable = await buyableItemIds(scope, supplierId, stocked, labels)
+  const ids = stocked.filter((id) => buyable.has(id))
   if (!ids.length) return []
 
   const { data: items } = await query.graph({
@@ -63,7 +69,7 @@ export async function listSupplierMaterials(scope: any, supplierId: string) {
     filters: { id: ids },
   })
   return (items ?? [])
-    .map(toSupplierMaterial)
+    .map((i: any) => withLabel(toSupplierMaterial(i), labels))
     .sort((a: any, b: any) => String(a.title).localeCompare(String(b.title)))
 }
 
@@ -121,6 +127,12 @@ function toSupplierMaterial(i: any) {
   }
 }
 
+/** #2935 — a product's stock row is named after the product, not "1 m". */
+function withLabel<T extends { id: string; title: string }>(m: T, labels: Map<string, string>): T {
+  const label = labels.get(m.id)
+  return label ? { ...m, title: label } : m
+}
+
 /**
  * Every material a producer can buy, across all suppliers, each with who sells
  * it and where they are (#2732: "show photos, price per meter and who is
@@ -170,13 +182,21 @@ export async function listSupplierCatalog(scope: any, excludeIds: string[] = [])
     itemsAt.get(l.location_id)!.add(l.inventory_item_id)
   }
 
+  // #2935 — per supplier: only what THEY let other partners buy.
+  const labels = new Map<string, string>()
+  const buyableBy = new Map<string, Set<string>>(
+    await Promise.all(
+      suppliers.map(async (s) => [s.id, await buyableItemIds(scope, s.id, Array.from(itemsAt.get(s.location_id) ?? []), labels)] as const)
+    )
+  )
   const rows: any[] = []
   for (const s of suppliers) {
     for (const itemId of itemsAt.get(s.location_id) ?? []) {
+      if (!buyableBy.get(s.id)?.has(itemId)) continue
       const item = itemById.get(itemId)
       if (!item) continue
       rows.push({
-        ...toSupplierMaterial(item),
+        ...withLabel(toSupplierMaterial(item), labels),
         supplier: { id: s.id, name: s.name, logo: s.logo, place: placeOf.get(s.location_id) ?? null },
       })
     }

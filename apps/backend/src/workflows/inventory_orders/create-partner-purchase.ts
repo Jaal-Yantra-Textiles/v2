@@ -10,6 +10,7 @@ import {
 import { resolvePartnerHomeLocationById } from "../../api/partners/lib/partner-home-location"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { createInventoryOrderWorkflow } from "./create-inventory-orders"
+import { buyableItemIds } from "../../lib/partner-trade"
 
 /**
  * #2732 S1 — a producer partner buys materials from a supplier partner.
@@ -135,7 +136,12 @@ export const validatePartnerPurchaseStep = createStep(
         fields: ["inventory_item_id", "location_id"],
         filters: { inventory_item_id: itemIds, location_id: supplierLoc.location_id },
       })
-      stocked = new Set((levels ?? []).map((l: any) => l.inventory_item_id))
+      // #2935 — and only what the supplier lets other partners buy (raw
+      // materials, own stock, products they opened): never a finished product
+      // they did not open, even when its id is posted directly.
+      const atSupplier = Array.from(new Set((levels ?? []).map((l: any) => l.inventory_item_id))) as string[]
+      const buyable = await buyableItemIds(container, input.supplier_partner_id, atSupplier)
+      stocked = new Set(atSupplier.filter((id) => buyable.has(id)))
     }
 
     const validated = assertPurchaseAllowed({

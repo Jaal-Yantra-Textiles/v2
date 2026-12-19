@@ -67,6 +67,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const { result } = await listPartnerInventoryItemsWorkflow(req.scope).run({
     input: {
       locationId,
+      partnerId: req.params.id,
       q,
       offset,
       limit,

@@ -5,10 +5,9 @@ import {
   transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { Modules } from "@medusajs/framework/utils"
 
-import RawMaterialInventoryLink from "../../links/raw-material-data-inventory"
-import { classifyInventoryItem, InventoryItemKind, ProductFacts } from "./lib/inventory-item-kind"
+import { classifyPartnerStock } from "../../lib/partner-trade"
 
 // #843 — the partner inventory listing, lifted out of
 // `GET /partners/inventory-items` into a workflow so the admin inspection
@@ -19,70 +18,18 @@ import { classifyInventoryItem, InventoryItemKind, ProductFacts } from "./lib/in
 export type ListPartnerInventoryItemsWorkflowInput = {
   /** The partner's stock location — the whole scoping rule for this surface. */
   locationId: string
+  /** #2935 — whose warehouse: decides which of their products are open to partners. */
+  partnerId?: string | null
   q?: string
   offset: number
   limit: number
   /**
-   * #2935 — include finished products (not fabric). Off by default: the page
-   * is for what a partner makes things FROM.
+   * #2935 — include products the partner has not opened to other partners.
+   * Off by default: the page is for what a partner makes things FROM.
    */
   include_products?: boolean
 }
 
-/**
- * Which rows are raw materials, and which products sit behind each row. Never
- * throws: a row whose facts cannot be read is treated as material, so a read
- * failure shows too much rather than hiding someone's stock.
- */
-async function loadItemKinds(container: any, itemIds: string[]): Promise<Map<string, InventoryItemKind>> {
-  const kinds = new Map<string, InventoryItemKind>()
-  if (!itemIds.length) return kinds
-  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
-  try {
-    const [{ data: rmLinks }, { data: variantLinks }] = await Promise.all([
-      query.graph({
-        entity: RawMaterialInventoryLink.entryPoint,
-        fields: ["inventory_item_id"],
-        filters: { inventory_item_id: itemIds },
-      }),
-      query.graph({
-        entity: "product_variant_inventory_item",
-        fields: ["inventory_item_id", "variant_id"],
-        filters: { inventory_item_id: itemIds },
-      }),
-    ])
-    const withRaw = new Set((rmLinks ?? []).map((l: any) => l.inventory_item_id))
-    const variantIds = Array.from(new Set((variantLinks ?? []).map((l: any) => l.variant_id).filter(Boolean)))
-    const productByVariant = new Map<string, ProductFacts>()
-    if (variantIds.length) {
-      const { data: variants } = await query.graph({
-        entity: "product_variant",
-        fields: ["id", "product.hs_code", "product.metadata", "product.type.value", "product.categories.name"],
-        filters: { id: variantIds },
-      })
-      for (const v of (variants ?? []) as any[]) {
-        const p = v.product
-        if (!p) continue
-        productByVariant.set(v.id, {
-          hs_code: p.hs_code ?? null,
-          metadata: p.metadata ?? null,
-          type_value: p.type?.value ?? null,
-          category_names: (p.categories ?? []).map((c: any) => c?.name).filter(Boolean),
-        })
-      }
-    }
-    for (const id of itemIds) {
-      const products = (variantLinks ?? [])
-        .filter((l: any) => l.inventory_item_id === id)
-        .map((l: any) => productByVariant.get(l.variant_id))
-        .filter(Boolean) as ProductFacts[]
-      kinds.set(id, classifyInventoryItem({ has_raw_material: withRaw.has(id), products }))
-    }
-  } catch {
-    for (const id of itemIds) kinds.set(id, "material")
-  }
-  return kinds
-}
 
 /**
  * Every inventory item that has a level at the partner's location, with its
@@ -95,7 +42,7 @@ async function loadItemKinds(container: any, itemIds: string[]): Promise<Map<str
  */
 export const resolvePartnerInventoryItemsStep = createStep(
   "resolve-partner-inventory-items",
-  async (input: { locationId: string }, { container }) => {
+  async (input: { locationId: string; partnerId?: string | null }, { container }) => {
     const inventoryService = container.resolve(Modules.INVENTORY) as any
 
     // Levels at the partner's location give us their item ids.
@@ -119,7 +66,11 @@ export const resolvePartnerInventoryItemsStep = createStep(
       { take: itemIds.length, relations: ["location_levels"] }
     )
 
-    const kinds = await loadItemKinds(container, itemIds)
+    // Shown stock fails OPEN: a read error shows everything rather than hiding stock.
+    const labels = new Map<string, string>()
+    const kinds = input.partnerId
+      ? await classifyPartnerStock(container, input.partnerId, itemIds, { onError: "material", labels })
+      : new Map<string, any>()
 
     const scoped = (items || []).map((item: any) => {
       const itemLevels = (item.location_levels || []).filter(
@@ -136,6 +87,10 @@ export const resolvePartnerInventoryItemsStep = createStep(
       return {
         ...item,
         kind: kinds.get(item.id) ?? "material",
+        // #2935 — a product's row reads "Product · Variant", not just "1 m".
+        // The stored title is kept as `item_title`; only the list shows this.
+        title: labels.get(item.id) ?? item.title,
+        item_title: item.title,
         location_levels: itemLevels,
         stocked_quantity: sum("stocked_quantity"),
         reserved_quantity: sum("reserved_quantity"),
@@ -152,6 +107,7 @@ export const listPartnerInventoryItemsWorkflow = createWorkflow(
   (input: ListPartnerInventoryItemsWorkflowInput) => {
     const items = resolvePartnerInventoryItemsStep({
       locationId: input.locationId,
+      partnerId: input.partnerId,
     })
 
     const output = transform({ items, input }, ({ items, input }) => {
@@ -166,7 +122,7 @@ export const listPartnerInventoryItemsWorkflow = createWorkflow(
       const hidden_products = (items as any[]).length - shown.length
       const matched = needle
         ? shown.filter((item: any) =>
-            [item?.sku, item?.title].some(
+            [item?.sku, item?.title, item?.item_title].some(
               (c) => typeof c === "string" && c.toLowerCase().includes(needle)
             )
           )

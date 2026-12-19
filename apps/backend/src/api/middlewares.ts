@@ -2031,6 +2031,15 @@ export default defineMiddlewares({
       ],
     },
     {
+      // #2935: may other partners buy this product (owner's per-product switch).
+      matcher: "/partners/products/:id/open-to-partners",
+      method: ["GET", "POST"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // #859: private shareable review link for an artisan's unpublished product.
       matcher: "/partners/products/:id/preview-link",
       method: "GET",
