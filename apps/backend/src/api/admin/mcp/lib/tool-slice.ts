@@ -105,6 +105,10 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   // catalog slice. Without this entry the tools classify as undefined and never
   // light up for a customs question.
   ["/admin/customs", "catalog"],
+  // #2909 — album reviews: a partner's answers about a folder's photos, turned
+  // into draft products. A catalogue conversation ("make products from Mir's
+  // pashmina photos").
+  ["/admin/medias", "catalog"],
   ["/admin/customers", "customers"],
   ["/admin/partners", "partners"],
   ["/admin/designs", "designs"],
@@ -300,6 +304,7 @@ const DOMAIN_KEYWORDS: Record<Exclude<AdminToolDomain, "core">, string[]> = {
   ],
   catalog: [
     "product", "products", "variant", "variants", "sku", "catalog",
+    "album", "albums", "album review", "spinning", "hand-spun", "mill-spun",
     "catalogue", "publish", "published", "draft", "store", "stores",
     "storefront", "listing", "listings", "price", "pricing",
     // Customs vocabulary — a "the HSN is missing" ask must reach the catalog

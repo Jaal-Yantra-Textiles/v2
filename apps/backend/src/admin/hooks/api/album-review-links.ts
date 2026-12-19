@@ -82,3 +82,31 @@ export const useRevokeAlbumReviewLink = (folderId: string) => {
     onSuccess: () => qc.invalidateQueries({ queryKey: key(folderId) }),
   })
 }
+
+export type DraftAlbumProductsInput = {
+  linkId: string
+  preview: boolean
+  price_from?: "none" | "retail_min" | "retail_max" | "wholesale_min" | "wholesale_max"
+}
+
+export type DraftAlbumProductsResponse = {
+  preview: boolean
+  to_create: number
+  created: { product_id: string; title: string; piece: number }[]
+  plan: { card_key: string; piece: number; title: string; images: string[]; price_inr: number | null; skipped?: string; product_id?: string }[]
+}
+
+/** #2909 — answered pieces → draft products (preview first). */
+export const useDraftAlbumProducts = (folderId: string) => {
+  const qc = useQueryClient()
+  return useMutation<DraftAlbumProductsResponse, FetchError, DraftAlbumProductsInput>({
+    mutationFn: ({ linkId, ...body }) =>
+      sdk.client.fetch(`/admin/medias/folders/${folderId}/review-links/${linkId}/draft-products`, {
+        method: "POST",
+        body,
+      }),
+    onSuccess: (out) => {
+      if (!out.preview) qc.invalidateQueries({ queryKey: key(folderId) })
+    },
+  })
+}
