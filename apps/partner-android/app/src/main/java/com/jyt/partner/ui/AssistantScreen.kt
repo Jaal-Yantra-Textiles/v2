@@ -1,5 +1,7 @@
 package com.jyt.partner.ui
 
+import com.jyt.partner.assistant.AssistantHandoff
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -116,6 +118,15 @@ fun AssistantScreen(vm: AssistantViewModel = viewModel()) {
     val listState = rememberLazyListState()
 
     LaunchedEffect(Unit) { vm.notices.collect { snackbar.showSnackbar(it) } }
+    // A question from Home's ask bar: asked once, in a fresh chat.
+    val handoff = AssistantHandoff.pending
+    LaunchedEffect(handoff) {
+        val ask = AssistantHandoff.take()?.trim()
+        if (!ask.isNullOrEmpty()) {
+            vm.newChat()
+            vm.send(ask)
+        }
+    }
     // Leaving the screen cuts a reply in flight (what arrived is kept and saved).
     DisposableEffect(Unit) { onDispose { vm.stop() } }
 
