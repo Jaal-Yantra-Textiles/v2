@@ -76,7 +76,6 @@ export const useInfiniteCollections = (
       HttpTypes.AdminCollectionListResponse,
       FetchError,
       InfiniteData<HttpTypes.AdminCollectionListResponse, number>,
-      HttpTypes.AdminCollectionListResponse,
       QueryKey,
       number
     >,
@@ -90,7 +89,12 @@ export const useInfiniteCollections = (
     QueryKey
   >({
     queryKey: (params) => collectionsQueryKeys.list(params),
-    queryFn: (params) => sdk.admin.productCollection.list(params),
+    // Partner-ui: partner route, not upstream's sdk.admin.productCollection.list
+    queryFn: (params) =>
+      sdk.client.fetch<HttpTypes.AdminCollectionListResponse>(
+        "/partners/product-collections",
+        { method: "GET", query: params }
+      ),
     query,
     options,
   })

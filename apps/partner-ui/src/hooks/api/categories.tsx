@@ -83,7 +83,6 @@ export const useInfiniteCategories = (
       HttpTypes.AdminProductCategoryListResponse,
       FetchError,
       InfiniteData<HttpTypes.AdminProductCategoryListResponse, number>,
-      HttpTypes.AdminProductCategoryListResponse,
       QueryKey,
       number
     >,
@@ -97,7 +96,12 @@ export const useInfiniteCategories = (
     QueryKey
   >({
     queryKey: (params) => categoriesQueryKeys.list(params),
-    queryFn: (params) => sdk.admin.productCategory.list(params),
+    // Partner-ui: partner route, not upstream's sdk.admin.productCategory.list
+    queryFn: (params) =>
+      sdk.client.fetch<HttpTypes.AdminProductCategoryListResponse>(
+        "/partners/product-categories",
+        { method: "GET", query: params }
+      ),
     query,
     options,
   })

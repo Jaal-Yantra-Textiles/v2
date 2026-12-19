@@ -77,7 +77,6 @@ export const useInfiniteProductTypes = (
       HttpTypes.AdminProductTypeListResponse,
       FetchError,
       InfiniteData<HttpTypes.AdminProductTypeListResponse, number>,
-      HttpTypes.AdminProductTypeListResponse,
       QueryKey,
       number
     >,
@@ -91,7 +90,12 @@ export const useInfiniteProductTypes = (
     QueryKey
   >({
     queryKey: (params) => productTypesQueryKeys.list(params),
-    queryFn: (params) => sdk.admin.productType.list(params),
+    // Partner-ui: partner route, not upstream's sdk.admin.productType.list
+    queryFn: (params) =>
+      sdk.client.fetch<HttpTypes.AdminProductTypeListResponse>(
+        "/partners/product-types",
+        { method: "GET", query: params }
+      ),
     query,
     options,
   })

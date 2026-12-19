@@ -77,7 +77,6 @@ export const useInfiniteProductTags = (
       HttpTypes.AdminProductTagListResponse,
       FetchError,
       InfiniteData<HttpTypes.AdminProductTagListResponse, number>,
-      HttpTypes.AdminProductTagListResponse,
       QueryKey,
       number
     >,
@@ -91,7 +90,12 @@ export const useInfiniteProductTags = (
     QueryKey
   >({
     queryKey: (params) => productTagsQueryKeys.list(params),
-    queryFn: (params) => sdk.admin.productTag.list(params),
+    // Partner-ui: partner route, not upstream's sdk.admin.productTag.list
+    queryFn: (params) =>
+      sdk.client.fetch<HttpTypes.AdminProductTagListResponse>(
+        "/partners/product-tags",
+        { method: "GET", query: params }
+      ),
     query,
     options,
   })
