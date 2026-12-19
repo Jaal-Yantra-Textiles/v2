@@ -21,6 +21,7 @@ import {
   sendDesignAssignedEmailWorkflow,
   sendDesignStatusUpdateEmailWorkflow,
 } from "../workflows/email"
+import { loadProductionNoticeDetails, type ProductionNoticeKind } from "./production-notice-details"
 
 export type DesignNoticeKind = "assigned" | "production_started" | "production_completed"
 
@@ -171,6 +172,15 @@ export async function flushDesignNotices(
             designStatus: cfg.designStatus,
             designUrl,
             extraData: {
+              // Run facts (order, quantity, stages, dates, next steps) for a
+              // one-design email; a batch of several keeps the plain list.
+              ...(many
+                ? {}
+                : await loadProductionNoticeDetails(
+                    container,
+                    kind as ProductionNoticeKind,
+                    (first.payload as any)?.production_run_id
+                  )),
               ...(many ? {} : first.payload ?? {}),
               designs: list,
               design_count: list.length,
