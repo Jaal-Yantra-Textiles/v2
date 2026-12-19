@@ -1,0 +1,484 @@
+[
+  {
+    "n": 1,
+    "at": "2026-12-19T10:57:39.297Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "fix the styling issue",
+    "url": "http://localhost:5173/login",
+    "path": "/login",
+    "title": "Medusa",
+    "heading": "JYT helps makers sell, produce and get paid, all in one place / Welcome to Partner Dashboard",
+    "breadcrumb": "",
+    "viewport": {
+      "w": 1512,
+      "h": 692,
+      "scrollY": 0
+    },
+    "rect": null
+  },
+  {
+    "n": 2,
+    "at": "2026-12-19T10:58:16.680Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "the register at the mobile make it wizard like this, at the mobile register",
+    "url": "http://localhost:5173/register",
+    "path": "/register",
+    "title": "Medusa",
+    "heading": "JYT helps makers sell, produce and get paid, all in one place / Become a partner",
+    "breadcrumb": "",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": null
+  },
+  {
+    "n": 3,
+    "at": "2026-12-19T11:01:58.876Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "this area needs some work like possibly a chat option where user can chat their way up needs to poissubly actually setup the q/a and where we can get the rates, capabliities, etc. Adding more option like whta best descirbes them and when prefer setting everything up , it cannot get back to automated",
+    "url": "http://localhost:5173/onboarding/full",
+    "path": "/onboarding/full",
+    "title": "Home - Medusa",
+    "heading": "Dashboard / Edit your store / Start a design",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 9,
+      "y": 9,
+      "w": 1494,
+      "h": 613
+    },
+    "text_under": "S Studio Maker Store Search ⌘ K Home Assistant Orders Designs Payment Submissions Shared Folders Products Customize menu Settings S Studio Demo Home Dashboard W | S Studio Maker Store Search ⌘ K Home Assistant Orders Designs Payment Submissions Shared Folders Products Customize menu Settings S Studio Demo Home Dashboard W | Welcome — let's get you started Just two things to begin. You can fill in the rest whenever you like — we'll remind you. What should we call your workspace? Wha | Welcome — let's get you started Just two things to begin. You can fill in the rest whenever you like — we'll re",
+    "test_ids": []
+  },
+  {
+    "n": 4,
+    "at": "2026-12-19T11:04:38.334Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "on the assistant page hide the sidebar by default  and also, the new chat option should be replaced or shown at the sidebar  and also the chat is showing tools call get onpboarding, etc needs more  better UI represntation, and also fix quirks like product creation and failed tool calls , right now the Assitant can be the way for almost everything.",
+    "url": "http://localhost:5173/assistant",
+    "path": "/assistant",
+    "title": "Assistant - Medusa",
+    "heading": "Assistant",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": null
+  },
+  {
+    "n": 5,
+    "at": "2026-12-19T11:05:08.401Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "Partner Settings based Menu and Sub Menu refer to gh issues where we show focused things.",
+    "url": "http://localhost:5173/assistant",
+    "path": "/assistant",
+    "title": "Assistant - Medusa",
+    "heading": "Assistant",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 0,
+      "y": 53,
+      "w": 219,
+      "h": 320
+    },
+    "text_under": "Home | Search ⌘ K Home Assistant Orders Designs Payment Submissions Shared Folders Products Customize menu",
+    "test_ids": []
+  },
+  {
+    "n": 6,
+    "at": "2026-12-19T11:08:04.396Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "under orders, remove ALL, when on oreders show all, Design Orders, Inventory Orders, could be part of the filter or tabs then move incoming deliveries to Stocks , ship for sellers and quotes, Buying requests should porobably need to go under some other menu. Incoming deliveries is something that needs to be inside the Inventory Orders as its like delivery for an internal inventory orders.",
+    "url": "http://localhost:5173/orders",
+    "path": "/orders",
+    "title": "Orders - Medusa",
+    "heading": "Orders",
+    "breadcrumb": "Home › Assistant › Orders › Orders",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 12,
+      "y": 193,
+      "w": 195,
+      "h": 218
+    },
+    "text_under": "All Design Inventory Incoming deliveries Ship for sellers Quotes Buying requests",
+    "test_ids": []
+  },
+  {
+    "n": 7,
+    "at": "2026-12-19T11:09:06.738Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "the designs needs to be put inside the design order where it can be put there .",
+    "url": "http://localhost:5173/designs",
+    "path": "/designs",
+    "title": "Designs - Medusa",
+    "heading": "Designs",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 12,
+      "y": 197,
+      "w": 195,
+      "h": 28
+    },
+    "text_under": "Designs",
+    "test_ids": []
+  },
+  {
+    "n": 8,
+    "at": "2026-12-19T11:10:18.177Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "The tasks section does not make sense here because , these are part of independet tasks , these needs like seperate section and what can you make needs re-thought we can merge that in buying requests or something or capbilities.",
+    "url": "http://localhost:5173/inquiries",
+    "path": "/inquiries",
+    "title": "Inquiries - Medusa",
+    "heading": "What can you make?",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 12,
+      "y": 227,
+      "w": 195,
+      "h": 28
+    },
+    "text_under": "Tasks What can you make?",
+    "test_ids": []
+  },
+  {
+    "n": 9,
+    "at": "2026-12-19T11:10:40.546Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "Move Payment Submission inside the Settings area,",
+    "url": "http://localhost:5173/inquiries",
+    "path": "/inquiries",
+    "title": "Inquiries - Medusa",
+    "heading": "What can you make?",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 12,
+      "y": 297,
+      "w": 195,
+      "h": 28
+    },
+    "text_under": "Payment Submissions",
+    "test_ids": []
+  },
+  {
+    "n": 10,
+    "at": "2026-12-19T11:13:27.404Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "show the seller and marker terms into a table format where show each as a document or data table style of medusa primitives",
+    "url": "http://localhost:5173/settings/terms",
+    "path": "/settings/terms",
+    "title": "Settings - Medusa",
+    "heading": "Terms / Seller and maker terms",
+    "breadcrumb": "Store › Production Runs › Capabilities & Rates › Regions",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 232,
+      "y": 65,
+      "w": 1268,
+      "h": 520
+    },
+    "text_under": "Settings General Store Production Runs Capabilities & Rates Regions Locations & Shipping Sales Channels Tax Regions Return Reasons Refund Reasons Onboarding Peo | Terms The terms you work with JYT under. The full text of each is on our website. Seller and maker terms Selling through JYT: payments, charges, returns and ver | Before you join: our terms in short We check you first. For handwoven and handmade products, we send someone to your location to see your workshop, your looms a | Terms The terms you work with JYT under. The full text of each is on our website. Seller and maker terms Sellin",
+    "test_ids": [
+      "terms-seller"
+    ]
+  },
+  {
+    "n": 11,
+    "at": "2026-12-19T11:20:38.445Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "Add contextual like for supplier at the dashboard should be relevant cards",
+    "url": "http://localhost:5173/",
+    "path": "/",
+    "title": "Home - Medusa",
+    "heading": "Dashboard / Edit your store / Start a design",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 232,
+      "y": 65,
+      "w": 1268,
+      "h": 1604
+    },
+    "text_under": "Home Dashboard Welcome, Kutch Weavers Store. Sell your work, have it made with other makers, and get paid through JYT. Assistant Customize ↵ Your store Edit you | Dashboard Welcome, Kutch Weavers Store. Sell your work, have it made with other makers, and get paid through JYT. Assistant Customize ↵ Your store Edit your sto | S M L | Kala cotton 12 m Eri silk 6 m Natural indigo 2 kg Need materials? Buy handwoven material Order fabric and materials from weavers on JYT. We check the quality be",
+    "test_ids": []
+  },
+  {
+    "n": 12,
+    "at": "2026-12-19T11:22:30.585Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "We may need to convert the Orders for supplier as integreated as like for others single order with tabs insread of many submenu- like Design, Inventory, Incoming Deliveries, Ship for Selleres are only orders so could go there , quotes are actually for B2b Buyers but have to strucutes as orders and Buying request are pre orders",
+    "url": "http://localhost:5173/orders",
+    "path": "/orders",
+    "title": "Orders - Medusa",
+    "heading": "Orders",
+    "breadcrumb": "Home › Assistant › Orders › Orders",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 12,
+      "y": 165,
+      "w": 195,
+      "h": 28
+    },
+    "text_under": "Orders",
+    "test_ids": []
+  },
+  {
+    "n": 13,
+    "at": "2026-12-19T11:23:42.298Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "Made by you, other sellers can sell needs re-working to be placed",
+    "url": "http://localhost:5173/products/made-by-you",
+    "path": "/products/made-by-you",
+    "title": "Made by you - Medusa",
+    "heading": "Made by you",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 232,
+      "y": 65,
+      "w": 1268,
+      "h": 81
+    },
+    "text_under": "Made by you Your work that other sellers on JYT sell on their stores. Add the people who made each piece, how it is made, and photos of the work. The seller kee",
+    "test_ids": []
+  },
+  {
+    "n": 14,
+    "at": "2026-12-19T11:24:54.289Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "add like people, time etc I think maker stories and etc are there should be given to them too which display as product infroamtion or maybe something similar is there",
+    "url": "http://localhost:5173/products/prod_01MA6X3AVPB1PQJVKTFM3FV903",
+    "path": "/products/prod_01MA6X3AVPB1PQJVKTFM3FV903",
+    "title": "Products - Medusa",
+    "heading": "Handloom cotton yardage (indigo) / Media / Options",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 220,
+      "y": 53,
+      "w": 1292,
+      "h": 1216
+    },
+    "text_under": "Handloom cotton yardage (indigo) Published Description - Subtitle - Handle /handloom-cotton-yardage-indigo Material - Discountable True Media No media yet Add m | Handloom cotton yardage (indigo) Published Description - Subtitle - Handle /handloom-cotton-yardage-indigo Material - Discountable True Media No media yet Add m | Sales Channels Kutch Weavers Store - Default Available in 1 of 1 sales channels Shipping configuration Sell to other partners On Other makers see this in Buy ma",
+    "test_ids": []
+  },
+  {
+    "n": 15,
+    "at": "2026-12-19T11:25:22.139Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "create order for their own customers using the partner draft orders such as similar to mobile app",
+    "url": "http://localhost:5173/orders",
+    "path": "/orders",
+    "title": "Orders - Medusa",
+    "heading": "Orders",
+    "breadcrumb": "Home › Assistant › Orders › Orders",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 232,
+      "y": 65,
+      "w": 1268,
+      "h": 60
+    },
+    "text_under": "Orders",
+    "test_ids": []
+  },
+  {
+    "n": 16,
+    "at": "2026-12-19T11:25:56.397Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "Merge the desisgs into integrated orders area where the designs orders visible from there inside the per order.",
+    "url": "http://localhost:5173/orders",
+    "path": "/orders",
+    "title": "Orders - Medusa",
+    "heading": "Orders",
+    "breadcrumb": "Home › Assistant › Orders › Orders",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 12,
+      "y": 415,
+      "w": 195,
+      "h": 28
+    },
+    "text_under": "Designs",
+    "test_ids": []
+  },
+  {
+    "n": 17,
+    "at": "2026-12-19T11:26:23.753Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "This page is general for everyone, here I want that producer and anyone specific could choose so basically when create adesign it needs to possiblye be shown at the order side where an option of create a design order in draft is created",
+    "url": "http://localhost:5173/designs/create",
+    "path": "/designs/create",
+    "title": "Designs - Medusa",
+    "heading": "Create design",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 396,
+      "y": 54,
+      "w": 720,
+      "h": 580
+    },
+    "text_under": "Create design Name Description (Optional) Type (Optional) Original Original Derivative Custom Collaboration Priority (Optional) Medium Low Medium High Urgent St",
+    "test_ids": [],
+    "edited_at": "2026-12-19T11:29:49.034Z"
+  },
+  {
+    "n": 18,
+    "at": "2026-12-19T11:28:23.816Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "ask makers for an estimate needs better call like convert this into chat form too and also form needs like moodboard support here like canvas where these forms as elements are shown on its own that can be sent to maker too and choice of materials can be shown here like the page where buy handwoven material",
+    "url": "http://localhost:5173/designs/01MA70VDZWSX5648BBD177GM7R",
+    "path": "/designs/01MA70VDZWSX5648BBD177GM7R",
+    "title": "01MA70VDZWSX5648BBD177GM7R - Medusa",
+    "heading": "S / Production plan / General",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 396,
+      "y": 54,
+      "w": 720,
+      "h": 708
+    },
+    "text_under": "K Kutch Weavers Store Search ⌘ K Home Assistant Orders Designs Tasks What can you make? Payment Submissions Shared Folders Products Customize menu Settings K Ku | Ask makers for an estimate Each maker's own rate card fills in their price. They check it and send; it then holds for 14 days. What needs doing Choose a techniq | esc Ask makers for an estimate Each maker's own rate card fills in their price. They check it and send; it then holds for 14 days. What needs doing Choose a tec",
+    "test_ids": []
+  },
+  {
+    "n": 19,
+    "at": "2026-12-19T11:30:37.658Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "inside this section only show sections that are relevant like show production plan and show create order when Creating themselves for factories producing self so again contexual UI",
+    "url": "http://localhost:5173/designs/01MA70VDZWSX5648BBD177GM7R",
+    "path": "/designs/01MA70VDZWSX5648BBD177GM7R",
+    "title": "01MA70VDZWSX5648BBD177GM7R - Medusa",
+    "heading": "S / Production plan / General",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 220,
+      "y": 53,
+      "w": 1292,
+      "h": 1989
+    },
+    "text_under": "S You created this design. Create a design order to start production, or hand it to a sub-partner. Create order No media files yet Add Media Production plan Eac | S You created this design. Create a design order to start production, or hand it to a sub-partner. Create order No media files yet Add Media Production plan Eac | S You created this design. Create a design order to start production, or hand it to a sub-partner. Create order No media files yet Add Media Production plan Eac | Designs 01MA70VDZWSX5648BBD177GM7R S You created this design. Create a design order to start production, or han",
+    "test_ids": []
+  },
+  {
+    "n": 20,
+    "at": "2026-12-19T11:31:08.116Z",
+    "kind": "change",
+    "priority": "normal",
+    "note": "The UI is very complicated needs simplified",
+    "url": "http://localhost:5173/designs/01MA70VDZWSX5648BBD177GM7R",
+    "path": "/designs/01MA70VDZWSX5648BBD177GM7R",
+    "title": "01MA70VDZWSX5648BBD177GM7R - Medusa",
+    "heading": "S / Production plan / General",
+    "breadcrumb": "Home › Assistant › Orders › Designs",
+    "viewport": {
+      "w": 1512,
+      "h": 748,
+      "scrollY": 0
+    },
+    "rect": {
+      "x": 220,
+      "y": 53,
+      "w": 1292,
+      "h": 1989
+    },
+    "text_under": "S You created this design. Create a design order to start production, or hand it to a sub-partner. Create order No media files yet Add Media Production plan Eac | S You created this design. Create a design order to start production, or hand it to a sub-partner. Create order No media files yet Add Media Production plan Eac | S You created this design. Create a design order to start production, or hand it to a sub-partner. Create order No media files yet Add Media Production plan Eac | Designs 01MA70VDZWSX5648BBD177GM7R S You created this design. Create a design order to start production, or han",
+    "test_ids": []
+  }
+]
