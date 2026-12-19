@@ -6,6 +6,12 @@ import { useParams } from "react-router-dom"
 
 import AvatarBox from "../../components/common/logo-box/avatar-box"
 import { Skeleton } from "../../components/common/skeleton"
+import {
+  readProgress,
+  rememberDraft,
+  rememberPiece,
+  startIndex,
+} from "../../lib/album-review-progress"
 import { sdk } from "../../lib/client"
 
 /**
@@ -135,6 +141,60 @@ const RangeInput = ({
 )
 
 /** Full-screen photo, for a close look at weave and finish. */
+/**
+ * A photo that shows a shimmer until it has loaded, and a retry if it fails —
+ * partners open these on slow mobile data.
+ */
+const LoadingImage = ({
+  src,
+  alt,
+  className,
+  frameClassName,
+  onClick,
+}: {
+  src: string
+  alt: string
+  className?: string
+  frameClassName?: string
+  onClick?: () => void
+}) => {
+  const [state, setState] = useState<"loading" | "done" | "failed">("loading")
+  const [attempt, setAttempt] = useState(0)
+  const ref = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    setState("loading")
+    // Already in the browser cache: onLoad may have fired before React listened.
+    if (ref.current?.complete && ref.current.naturalWidth > 0) setState("done")
+  }, [src, attempt])
+  const url = attempt ? `${src}${src.includes("?") ? "&" : "?"}r=${attempt}` : src
+  return (
+    <div className={clx("relative flex items-center justify-center", frameClassName)}>
+      {state === "loading" && (
+        <Skeleton className="absolute inset-0 size-full rounded-none opacity-60" />
+      )}
+      {state === "failed" ? (
+        <button
+          type="button"
+          onClick={() => setAttempt((a) => a + 1)}
+          className="text-ui-fg-on-color flex flex-col items-center gap-y-1 p-4 text-sm"
+        >
+          Photo did not load. Tap to try again.
+        </button>
+      ) : (
+        <img
+          ref={ref}
+          src={url}
+          alt={alt}
+          onLoad={() => setState("done")}
+          onError={() => setState("failed")}
+          onClick={onClick}
+          className={clx(className, "transition-opacity duration-300", state === "done" ? "opacity-100" : "opacity-0")}
+        />
+      )}
+    </div>
+  )
+}
+
 const PhotoViewer = ({ photos, start, onClose }: { photos: Photo[]; start: number; onClose: () => void }) => {
   const [i, setI] = useState(start)
   useEffect(() => {
@@ -158,7 +218,7 @@ const PhotoViewer = ({ photos, start, onClose }: { photos: Photo[]; start: numbe
         </button>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto" style={{ touchAction: "pinch-zoom" }}>
-        <img src={p.url} alt={p.name ?? "Photo"} className="max-h-full max-w-full object-contain" />
+        <LoadingImage src={p.url} alt={p.name ?? "Photo"} frameClassName="size-full" className="max-h-full max-w-full object-contain" />
       </div>
       {photos.length > 1 && (
         <div className="flex justify-between p-3">
@@ -194,6 +254,13 @@ export const AlbumReview = () => {
 
   const cards = data?.cards ?? []
   const [index, setIndex] = useState(0)
+  // Back where they left off after a refresh: the remembered piece, else the first open one.
+  const restored = useRef(false)
+  useEffect(() => {
+    if (restored.current || !token || !cards.length) return
+    restored.current = true
+    setIndex(startIndex(cards, readProgress(token).photo_id))
+  }, [cards, token])
   const [photoIndex, setPhotoIndex] = useState(0)
   const [viewer, setViewer] = useState<number | null>(null)
   const [showAll, setShowAll] = useState(false)
@@ -205,12 +272,30 @@ export const AlbumReview = () => {
   const [draft, setDraft] = useState<Draft>(saved)
   // A new card (or a fresh server copy of this one) resets the form.
   useEffect(() => {
-    setDraft(saved)
+    // Typing not yet saved (from before a refresh) wins over the server copy.
+    const unsaved = token && card ? readProgress(token).drafts[card.key] : undefined
+    setDraft(unsaved ? { ...saved, ...(unsaved as Partial<Draft>) } : saved)
     setPhotoIndex(0)
     setError(null)
-  }, [card?.key, saved])
+  }, [card?.key, saved, token])
+
+  useEffect(() => {
+    if (token && card && restored.current) rememberPiece(token, card.photos[0].id)
+  }, [token, card])
 
   const dirty = !!card && !sameDraft(draft, saved)
+
+  // Keep unsaved typing on this phone until it is saved.
+  useEffect(() => {
+    if (!token || !card) return
+    rememberDraft(token, card.key, dirty ? (draft as unknown as Record<string, string | null>) : null)
+  }, [token, card, draft, dirty])
+
+  // Warm the next piece's photo so a swipe shows it at once.
+  useEffect(() => {
+    const next = cards[index + 1]?.photos[0]?.url
+    if (next) new Image().src = next
+  }, [cards, index])
 
   const persist = async (ids: string[], d: Draft) => {
     setError(null)
@@ -343,10 +428,11 @@ export const AlbumReview = () => {
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
         >
-          <img
+          <LoadingImage
             key={photo.id}
             src={photo.url}
             alt={photo.name ?? `Piece ${index + 1}`}
+            frameClassName="size-full"
             className="max-h-full max-w-full cursor-zoom-in object-contain"
             onClick={() => setViewer(photoIndex)}
           />
@@ -390,7 +476,7 @@ export const AlbumReview = () => {
                   )}
                   aria-label={`Photo ${i + 1}`}
                 >
-                  <img src={p.url} alt="" className="size-full object-cover" />
+                  <LoadingImage src={p.url} alt="" frameClassName="size-full" className="size-full object-cover" />
                 </button>
                 <button
                   onClick={() => separate(p.id)}
@@ -510,7 +596,7 @@ export const AlbumReview = () => {
                     i === index ? "border-ui-fg-interactive" : "border-transparent"
                   )}
                 >
-                  <img src={c.photos[0].url} alt="" className="aspect-square w-full object-cover" />
+                  <LoadingImage src={c.photos[0].url} alt="" frameClassName="aspect-square w-full" className="size-full object-cover" />
                   {c.photos.length > 1 && (
                     <span className="absolute right-1 top-1 rounded bg-black/60 px-1 text-xs text-white">
                       ×{c.photos.length}
