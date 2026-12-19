@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 
 import AvatarBox from "../../components/common/logo-box/avatar-box"
-import { BootScreen } from "../../components/common/boot-screen"
 import { Skeleton } from "../../components/common/skeleton"
 import {
   readProgress,
@@ -362,9 +361,13 @@ export const AlbumReview = () => {
   }
 
   if (isPending) {
-    // The same screen index.html shows while the code downloads, so the page
-    // opens under one loading look, not three (#2922).
-    return <BootScreen />
+    return (
+      <Frame>
+        <Skeleton className="h-6 w-48" />
+        <Skeleton className="aspect-[4/5] w-full rounded-xl" />
+        <Skeleton className="h-32 w-full rounded-xl" />
+      </Frame>
+    )
   }
 
   if (isError || !data) {
