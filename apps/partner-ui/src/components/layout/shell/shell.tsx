@@ -22,7 +22,7 @@ import {
   LayoutCustomizerSlot,
 } from "../../../providers/customizer-host-provider/customizer-host-provider"
 import { Notifications } from "../notifications"
-import { CustomizerMenu, LayoutComposer } from "../../layout-composer"
+import { LayoutComposer } from "../../layout-composer"
 import {
   CUSTOMIZE_IDS,
   LAYOUT_CONTROLS_LOCATION,
@@ -213,9 +213,8 @@ const Topbar = () => {
         <Breadcrumbs />
       </div>
       <div className="flex items-center justify-end gap-x-3">
-        {/* Single trigger for every host; while editing, the active composer's
-            controls portal into the adjacent slot in its place. */}
-        <CustomizerMenu />
+        {/* Partner-ui: upstream's <CustomizerMenu /> goes here. It saves to
+            /admin/layouts, which partners cannot reach, so it is left out. */}
         <LayoutCustomizerSlot location={LAYOUT_CONTROLS_LOCATION} />
         <LayoutComposer
           widgetsZonePrefix="topbar"
