@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -37,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -310,7 +312,12 @@ fun HomeScreen(
 @Composable
 private fun AskBar(onAsk: (String) -> Unit) {
     var text by rememberSaveable { mutableStateOf("") }
+    // The bar lets go of focus (and the keyboard) when it asks and when Home
+    // goes away, so coming back to Home never finds it still focused.
+    val focusManager = LocalFocusManager.current
+    DisposableEffect(Unit) { onDispose { focusManager.clearFocus() } }
     fun submit() {
+        focusManager.clearFocus()
         onAsk(text.trim())
         text = ""
     }
