@@ -51,6 +51,12 @@ const PartnerQuoteBriefStep = model.define("partner_quote_brief_step", {
    * the units for the order (colours). Default per piece.
    */
   per_order: model.boolean().default(false),
+  /**
+   * Taken off the brief: the buyer never sees it and it counts nowhere. Steps
+   * are never deleted (her picks point at them); hiding is reversible (#2608:
+   * a ready made stole has no colour, certificate or GI extras).
+   */
+  hidden: model.boolean().default(false),
 
   /**
    * The fibre inside this step's price (pashmina yarn in a stole): a
