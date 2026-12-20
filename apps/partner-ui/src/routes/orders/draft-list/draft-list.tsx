@@ -1,7 +1,8 @@
-import { Button, Container, Heading, Text } from "@medusajs/ui"
+import { Button, Container, Text } from "@medusajs/ui"
 import { Link } from "react-router-dom"
 
 import { RequiresStore } from "../../../components/common/requires-store/requires-store"
+import { OrdersAreaHeader } from "../../../components/orders-area/orders-area-layout"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { draftBuyerName, usePartnerDraftOrders } from "../../../hooks/api/partner-draft-orders"
 import { getStylizedAmount } from "../../../lib/money-amount-helpers"
@@ -28,19 +29,16 @@ const DraftTable = () => {
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
-        <div>
-          <Heading>Draft orders</Heading>
-          <Text size="small" className="text-ui-fg-subtle">
-            Orders for your own customers, before they become real orders.
-          </Text>
-        </div>
+      <OrdersAreaHeader
+        title="Draft orders"
+        subtitle="Orders for your own customers, before they become real orders."
+      >
         <Link to="/orders/drafts/create">
           <Button size="small" variant="secondary">
             New draft order
           </Button>
         </Link>
-      </div>
+      </OrdersAreaHeader>
       {isPending ? (
         <Text size="small" className="text-ui-fg-subtle px-6 py-4">
           Loading…

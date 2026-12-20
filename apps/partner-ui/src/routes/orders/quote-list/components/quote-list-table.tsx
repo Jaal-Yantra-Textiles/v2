@@ -1,9 +1,11 @@
-import { Container, StatusBadge, createDataTableColumnHelper } from "@medusajs/ui"
+import { Button, Container, StatusBadge, createDataTableColumnHelper } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
 
 import { DataTable } from "../../../../components/data-table"
+import { OrdersAreaHeader } from "../../../../components/orders-area/orders-area-layout"
 import { useQueryParams } from "../../../../hooks/use-query-params"
 import { getLocaleAmount } from "../../../../lib/money-amount-helpers"
 import {
@@ -43,7 +45,7 @@ const useColumns = () => {
   return useMemo(
     () => [
       columnHelper.accessor("recipient_company", {
-        header: t("fields.company", "Company"),
+        header: t("fields.company", "Company") as string,
         cell: ({ row }) => {
           const { recipient_company, recipient_name, email_sent_to } =
             row.original
@@ -63,7 +65,7 @@ const useColumns = () => {
         },
       }),
       columnHelper.accessor("lines", {
-        header: t("fields.items", "Items"),
+        header: t("fields.items", "Items") as string,
         cell: ({ getValue }) => {
           const lines = getValue() ?? []
           const units = lines.reduce((sum, l) => sum + (l.quantity ?? 0), 0)
@@ -77,7 +79,7 @@ const useColumns = () => {
         },
       }),
       columnHelper.accessor("quoted_landed_total", {
-        header: t("fields.landedTotal", "Landed total"),
+        header: t("fields.landedTotal", "Landed total") as string,
         cell: ({ row }) => {
           const { quoted_landed_total, currency_code } = row.original
           if (quoted_landed_total == null) {
@@ -91,7 +93,7 @@ const useColumns = () => {
         },
       }),
       columnHelper.accessor("view_count", {
-        header: t("fields.viewed", "Viewed"),
+        header: t("fields.viewed", "Viewed") as string,
         cell: ({ row }) => {
           const { view_count, last_viewed_at } = row.original
           if (!view_count) {
@@ -112,7 +114,7 @@ const useColumns = () => {
         },
       }),
       columnHelper.accessor("status", {
-        header: t("fields.status", "Status"),
+        header: t("fields.status", "Status") as string,
         cell: ({ row }) => {
           const status = effectiveStatus(row.original)
           if (status === "revoked") {
@@ -130,7 +132,7 @@ const useColumns = () => {
         },
       }),
       columnHelper.accessor("expires_at", {
-        header: t("fields.expiresAt", "Expires"),
+        header: t("fields.expiresAt", "Expires") as string,
         cell: ({ getValue }) => {
           const value = getValue()
           return (
@@ -167,7 +169,20 @@ export const QuoteListTable = () => {
   }
 
   return (
-    <Container className="p-0">
+    <Container className="divide-y p-0">
+      <OrdersAreaHeader
+        title={t("quotes.domain", "Quotes")}
+        subtitle={t(
+          "quotes.subtitle",
+          "Shareable B2B prices. A quote mints the buyer's own price list, so the number you send is the number their cart charges."
+        )}
+      >
+        <Link to="/orders/quotes/create">
+          <Button size="small" variant="secondary">
+            {t("actions.create", "Create")}
+          </Button>
+        </Link>
+      </OrdersAreaHeader>
       <DataTable
         data={quotes}
         columns={columns}
@@ -175,18 +190,9 @@ export const QuoteListTable = () => {
         getRowId={(row) => row.id}
         // Without this the list was a dead end — a partner could see that a
         // quote existed but never open it.
-        navigateTo={(row) => `/orders/quotes/${row.id}`}
+        rowHref={(row) => `/orders/quotes/${row.id}`}
         pageSize={PAGE_SIZE}
         isLoading={isPending}
-        heading={t("quotes.domain", "Quotes")}
-        subHeading={t(
-          "quotes.subtitle",
-          "Shareable B2B prices. A quote mints the buyer's own price list, so the number you send is the number their cart charges."
-        )}
-        action={{
-          label: t("actions.create", "Create"),
-          to: "/orders/quotes/create",
-        }}
       />
     </Container>
   )

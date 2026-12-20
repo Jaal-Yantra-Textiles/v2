@@ -1,9 +1,10 @@
-import { Button, Container, Heading, Text } from "@medusajs/ui"
+import { Button, Container, Text } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import { Link, useSearchParams } from "react-router-dom"
 
 import { SingleColumnPage } from "../../../components/layout/pages"
+import { OrdersAreaHeader } from "../../../components/orders-area/orders-area-layout"
 import { useExtension } from "../../../providers/extension-provider"
 import {
   EnquiryRole,
@@ -64,21 +65,21 @@ export const EnquiryList = () => {
       }}
     >
       <Container className="divide-y p-0">
-        <div className="flex flex-col gap-y-3 px-6 py-4">
-          <div>
-            <Heading>{t("enquiries.domain", "Buying requests")}</Heading>
-            <Text size="small" className="text-ui-fg-subtle">
-              {role === "buyer"
-                ? t(
-                    "enquiries.subtitle.buyer",
-                    "What you asked JYT to source. Suppliers send their quotes here, and you accept and pay the one you want."
-                  )
-                : t(
-                    "enquiries.subtitle.supplier",
-                    "Producers looking for what you make. Send a quote from your own store, or decline."
-                  )}
-            </Text>
-          </div>
+        <OrdersAreaHeader
+          title={t("enquiries.domain", "Buying requests")}
+          subtitle={
+            role === "buyer"
+              ? t(
+                "enquiries.subtitle.buyer",
+                "What you asked JYT to source. Suppliers send their quotes here, and you accept and pay the one you want."
+              )
+              : t(
+                "enquiries.subtitle.supplier",
+                "Producers looking for what you make. Send a quote from your own store, or decline."
+              )
+          }
+        />
+        <div className="px-6 py-4">
           <div className="grid grid-cols-2 gap-2 sm:flex">
             <Button
               size="small"

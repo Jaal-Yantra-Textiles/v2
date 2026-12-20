@@ -1,5 +1,6 @@
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { RequiresStore } from "../../../components/common/requires-store/requires-store"
+import { OrdersAreaHeader } from "../../../components/orders-area/orders-area-layout"
 import { useExtension } from "../../../providers/extension-provider"
 import { QuoteListTable } from "./components/quote-list-table"
 
@@ -17,12 +18,12 @@ export const QuoteList = () => {
   return (
     <SingleColumnPage
       widgets={{
-        before: getWidgets("quote.list.before"),
-        after: getWidgets("quote.list.after"),
+        before: getWidgets("quote.list.before" as any),
+        after: getWidgets("quote.list.after" as any),
       }}
       hasOutlet
     >
-      <RequiresStore>
+      <RequiresStore header={<OrdersAreaHeader title="Quotes" />}>
         <QuoteListTable />
       </RequiresStore>
     </SingleColumnPage>

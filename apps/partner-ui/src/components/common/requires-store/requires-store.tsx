@@ -9,7 +9,14 @@ import { Skeleton } from "../skeleton"
  * Shows a prompt to create a store if none exists,
  * instead of loading infinitely.
  */
-export const RequiresStore = ({ children }: { children: React.ReactNode }) => {
+export const RequiresStore = ({
+  children,
+  header,
+}: {
+  children: React.ReactNode
+  /** Drawn at the top of the "No store created" card, e.g. a page header. */
+  header?: React.ReactNode
+}) => {
   const { stores, isPending } = usePartnerStores()
 
   if (isPending) {
@@ -27,8 +34,8 @@ export const RequiresStore = ({ children }: { children: React.ReactNode }) => {
   const store = stores?.[0]
 
   if (!store) {
-    return (
-      <Container className="flex flex-col items-center justify-center gap-y-4 py-16">
+    const prompt = (
+      <div className="flex flex-col items-center justify-center gap-y-4 py-16">
         <div className="bg-ui-bg-base flex h-14 w-14 items-center justify-center rounded-lg border shadow-sm">
           <BuildingStorefront className="text-ui-fg-subtle h-7 w-7" />
         </div>
@@ -42,7 +49,15 @@ export const RequiresStore = ({ children }: { children: React.ReactNode }) => {
         <Button variant="secondary" size="small" asChild>
           <Link to="/create-store">Create Store</Link>
         </Button>
+      </div>
+    )
+    return header ? (
+      <Container className="divide-y p-0">
+        {header}
+        {prompt}
       </Container>
+    ) : (
+      <Container className="p-0">{prompt}</Container>
     )
   }
 
