@@ -27,6 +27,23 @@ export const SupplierRowBadge = ({
   return <StatusBadge color="orange">Waiting for your quote</StatusBadge>
 }
 
+/**
+ * An invited supplier as the PRODUCER sees them (2026-12-20): who JYT asked,
+ * and whether they have answered yet. Same three states as SupplierRowBadge,
+ * worded for the buyer.
+ */
+export const InvitedSupplierBadge = ({
+  status,
+}: {
+  status: EnquirySupplierStatus
+}) => {
+  if (status === "quoted") return <StatusBadge color="blue">Quoted</StatusBadge>
+  if (status === "declined") {
+    return <StatusBadge color="grey">Declined</StatusBadge>
+  }
+  return <StatusBadge color="orange">Waiting for a quote</StatusBadge>
+}
+
 export const QuoteStatusBadge = ({
   status,
   accepted,

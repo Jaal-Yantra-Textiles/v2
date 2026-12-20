@@ -191,8 +191,8 @@ struct EnquiryStatusBadge: View {
 
   private var tint: Color {
     switch status {
-    case "open": return .blue
-    case "closed": return .green
+    case "open": return .green
+    case "cancelled": return .red
     default: return .gray
     }
   }
@@ -209,17 +209,18 @@ struct EnquiryStatusBadge: View {
 
 struct EnquirySupplierBadge: View {
   let status: String
+  var forBuyer = false
 
   private var tint: Color {
     switch status {
-    case "quoted": return .green
+    case "quoted": return .blue
     case "declined": return .gray
     default: return .orange
     }
   }
 
   var body: some View {
-    Text(enquirySupplierStatusLabel(status))
+    Text(enquirySupplierStatusLabel(status, forBuyer: forBuyer))
       .font(.caption2.weight(.semibold))
       .padding(.horizontal, 8)
       .padding(.vertical, 3)
@@ -256,6 +257,7 @@ struct EnquiryDetailView: View {
       if let enquiry {
         askSection(enquiry)
         if role == .buyer {
+          suppliersSection(enquiry)
           quotesSection(enquiry)
         } else {
           supplierSection(enquiry)
@@ -339,6 +341,24 @@ struct EnquiryDetailView: View {
   }
 
   // MARK: Buyer
+
+  /// Who JYT asked to quote, and whether each has answered. Before anyone
+  /// quotes, "We have asked 1 supplier" alone doesn't say who.
+  @ViewBuilder
+  private func suppliersSection(_ e: PartnerEnquiry) -> some View {
+    let suppliers = e.suppliers ?? []
+    if !suppliers.isEmpty {
+      Section("Suppliers asked") {
+        ForEach(suppliers) { s in
+          HStack {
+            Text(s.supplier_partner?.name ?? "Supplier").font(.subheadline)
+            Spacer(minLength: 8)
+            EnquirySupplierBadge(status: s.status, forBuyer: true)
+          }
+        }
+      }
+    }
+  }
 
   @ViewBuilder
   private func quotesSection(_ e: PartnerEnquiry) -> some View {
@@ -581,13 +601,18 @@ struct QuoteStateBadge: View {
   let status: String
   let accepted: Bool
 
-  private var label: String { accepted ? "Accepted" : status.replacingOccurrences(of: "_", with: " ").capitalized }
+  private var label: String {
+    if accepted { return "Accepted" }
+    if status == "revoked" { return "Withdrawn" }
+    return status.replacingOccurrences(of: "_", with: " ").capitalized
+  }
   private var tint: Color {
-    if accepted { return .green }
+    if accepted { return .blue }
     switch status {
-    case "active": return .blue
-    case "expired", "revoked", "cancelled": return .gray
-    default: return .orange
+    case "active": return .green
+    case "superseded": return .orange
+    case "revoked": return .red
+    default: return .gray
     }
   }
 

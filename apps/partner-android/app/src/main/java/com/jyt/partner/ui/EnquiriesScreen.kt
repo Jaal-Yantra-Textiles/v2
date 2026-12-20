@@ -78,13 +78,13 @@ private fun EnquiryStatusBadge(status: String) {
 }
 
 @Composable
-private fun SupplierRowBadge(status: String) {
+private fun SupplierRowBadge(status: String, forBuyer: Boolean = false) {
     val tone = when (status) {
         "quoted" -> JytBadgeColor.BLUE
         "declined" -> JytBadgeColor.NEUTRAL
         else -> JytBadgeColor.ORANGE
     }
-    JytStatusBadge(EnquiryRules.supplierStatusLabel(status), tone)
+    JytStatusBadge(EnquiryRules.supplierStatusLabel(status, forBuyer), tone)
 }
 
 @Composable
@@ -375,6 +375,7 @@ fun EnquiryDetailScreen(enquiryId: String) {
                     val isBuyer = role == "buyer"
                     AskCard(e, isBuyer)
                     if (isBuyer) {
+                        SuppliersAsked(e)
                         BuyerQuotes(
                             enquiry = e,
                             busy = busy,
@@ -506,6 +507,34 @@ private fun AskCard(e: PartnerEnquiry, isBuyer: Boolean) {
                 style = JytText.small,
                 color = JytTheme.colors.fgBase,
             )
+        }
+    }
+}
+
+/**
+ * Who JYT asked to quote, and whether each has answered (2026-12-20). Before
+ * anyone quotes, "We have asked 1 supplier" alone doesn't say who.
+ */
+@Composable
+private fun SuppliersAsked(enquiry: PartnerEnquiry) {
+    val suppliers = enquiry.suppliers
+    if (suppliers.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(JytSpacing.sm)) {
+        Text("Suppliers asked", style = JytText.h2, color = JytTheme.colors.fgBase)
+        suppliers.forEach { s ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    s.supplierPartner?.name ?: "Supplier",
+                    style = JytText.small,
+                    color = JytTheme.colors.fgBase,
+                    modifier = Modifier.weight(1f).padding(end = JytSpacing.sm),
+                )
+                SupplierRowBadge(s.status, forBuyer = true)
+            }
         }
     }
 }

@@ -197,10 +197,12 @@ func enquiryQuantityText(_ q: Double) -> String {
   return r == r.rounded() ? String(Int(r)) : String(r)
 }
 
-/// Supplier row status, in the producer-facing words of partner web.
-func enquirySupplierStatusLabel(_ status: String) -> String {
+/// A supplier row's status in partner web's words. `forBuyer`: the producer
+/// looking at who JYT asked ("Waiting for a quote"); otherwise the supplier
+/// looking at their own row ("Waiting for your quote").
+func enquirySupplierStatusLabel(_ status: String, forBuyer: Bool = false) -> String {
   switch status {
-  case "invited": return "Waiting for your quote"
+  case "invited": return forBuyer ? "Waiting for a quote" : "Waiting for your quote"
   case "quoted": return "Quoted"
   case "declined": return "Declined"
   default: return status.capitalized

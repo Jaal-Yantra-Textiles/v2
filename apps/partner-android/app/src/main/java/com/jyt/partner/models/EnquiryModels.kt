@@ -207,11 +207,12 @@ object EnquiryRules {
         else -> "Closed"
     }
 
-    /** Partner web's SupplierRowBadge words. */
-    fun supplierStatusLabel(status: String): String = when (status) {
+    /** Partner web's SupplierRowBadge words; [forBuyer] = InvitedSupplierBadge
+     *  (the producer looking at who JYT asked). */
+    fun supplierStatusLabel(status: String, forBuyer: Boolean = false): String = when (status) {
         "quoted" -> "Quoted"
         "declined" -> "Declined"
-        else -> "Waiting for your quote"
+        else -> if (forBuyer) "Waiting for a quote" else "Waiting for your quote"
     }
 
     /** Partner web's QuoteStatusBadge words. */
