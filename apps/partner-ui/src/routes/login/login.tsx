@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Alert, Button, Hint, Input, Select, Text, toast } from "@medusajs/ui"
+import { Alert, Button, Hint, Input, Select, Tabs, Text, toast } from "@medusajs/ui"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { Trans, useTranslation } from "react-i18next"
@@ -186,81 +186,84 @@ export const Login = () => {
           {getWidgets("login.before").map((Component, i) => {
             return <Component key={i} />
           })}
-          <div className="bg-ui-bg-subtle grid grid-cols-2 gap-x-1 rounded-lg p-1">
-            {(["email", "phone"] as const).map((m) => (
-              <Button
-                key={m}
-                type="button"
-                size="small"
-                variant={method === m ? "secondary" : "transparent"}
-                onClick={() => setMethod(m)}
-              >
-                {m === "email" ? t("login.phone.useEmail") : t("login.phone.usePhone")}
-              </Button>
-            ))}
-          </div>
-          {method === "phone" ? (
-            <PhoneLogin onSignedIn={() => navigate(from, { replace: true })} />
-          ) : (
-            <Form {...form}>
-              <form onSubmit={handleSubmit} className="flex w-full flex-col gap-y-4">
-                <div className="flex flex-col gap-y-2">
-                  <Form.Field
-                    control={form.control}
-                    name="email"
-                    render={({ field }) => {
-                      return (
-                        <Form.Item>
-                          <Form.Control>
-                            <Input
-                              autoComplete="email"
-                              {...field}
-                              className="bg-ui-bg-field-component"
-                              placeholder={t("fields.email")}
-                            />
-                          </Form.Control>
-                        </Form.Item>
-                      )
-                    }}
-                  />
-                  <Form.Field
-                    control={form.control}
-                    name="password"
-                    render={({ field }) => {
-                      return (
-                        <Form.Item>
-                          <Form.Control>
-                            <Input
-                              type="password"
-                              autoComplete="current-password"
-                              {...field}
-                              className="bg-ui-bg-field-component"
-                              placeholder={t("fields.password")}
-                            />
-                          </Form.Control>
-                        </Form.Item>
-                      )
-                    }}
-                  />
-                </div>
-                {validationError && (
-                  <div className="text-center">
-                    <Hint className="inline-flex" variant={"error"}>
-                      {validationError}
-                    </Hint>
+          {/* Email / Phone as a small tab control, centred, so it never
+              stretches into a wide bar across the card (#2939). */}
+          <Tabs
+            value={method}
+            onValueChange={(v) => setMethod(v as "email" | "phone")}
+          >
+            <Tabs.List className="bg-ui-bg-subtle mx-auto w-fit gap-1 rounded-full p-1">
+              <Tabs.Trigger value="email" className="min-w-[88px]">
+                {t("login.phone.useEmail")}
+              </Tabs.Trigger>
+              <Tabs.Trigger value="phone" className="min-w-[88px]">
+                {t("login.phone.usePhone")}
+              </Tabs.Trigger>
+            </Tabs.List>
+            <Tabs.Content value="phone" className="mt-4">
+              <PhoneLogin onSignedIn={() => navigate(from, { replace: true })} />
+            </Tabs.Content>
+            <Tabs.Content value="email" className="mt-4">
+              <Form {...form}>
+                <form onSubmit={handleSubmit} className="flex w-full flex-col gap-y-4">
+                  <div className="flex flex-col gap-y-2">
+                    <Form.Field
+                      control={form.control}
+                      name="email"
+                      render={({ field }) => {
+                        return (
+                          <Form.Item>
+                            <Form.Control>
+                              <Input
+                                autoComplete="email"
+                                {...field}
+                                className="bg-ui-bg-field-component"
+                                placeholder={t("fields.email")}
+                              />
+                            </Form.Control>
+                          </Form.Item>
+                        )
+                      }}
+                    />
+                    <Form.Field
+                      control={form.control}
+                      name="password"
+                      render={({ field }) => {
+                        return (
+                          <Form.Item>
+                            <Form.Control>
+                              <Input
+                                type="password"
+                                autoComplete="current-password"
+                                {...field}
+                                className="bg-ui-bg-field-component"
+                                placeholder={t("fields.password")}
+                              />
+                            </Form.Control>
+                          </Form.Item>
+                        )
+                      }}
+                    />
                   </div>
-                )}
-                {serverError && (
-                  <Alert className="bg-ui-bg-base items-center p-2" dismissible variant="error">
-                    {serverError}
-                  </Alert>
-                )}
-                <Button className="w-full" type="submit" isLoading={isPending}>
-                  {t("actions.continueWithEmail")}
-                </Button>
-              </form>
-            </Form>
-          )}
+                  {validationError && (
+                    <div className="text-center">
+                      <Hint className="inline-flex" variant={"error"}>
+                        {validationError}
+                      </Hint>
+                    </div>
+                  )}
+                  {serverError && (
+                    <Alert className="bg-ui-bg-base items-center p-2" dismissible variant="error">
+                      {serverError}
+                    </Alert>
+                  )}
+                  <Button className="w-full" type="submit" isLoading={isPending}>
+                    {t("actions.continueWithEmail")}
+                  </Button>
+                </form>
+              </Form>
+            </Tabs.Content>
+          </Tabs>
           {getWidgets("login.after").map((Component, i) => {
             return <Component key={i} />
           })}
