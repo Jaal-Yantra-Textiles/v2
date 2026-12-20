@@ -289,6 +289,10 @@ module.exports = defineConfig({
     {
       resolve: "./src/modules/energy_rates",
     },
+    // #2949 — carriers' contracted rate cards (loaded from a private file).
+    {
+      resolve: "./src/modules/carrier_rate_card",
+    },
     {
       resolve: "./src/modules/ai_usage",
     },
