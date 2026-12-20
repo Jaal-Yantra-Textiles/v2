@@ -257,11 +257,26 @@ const resolveQuoteBuyerStep = createStep(
       // ⚠️ Nothing on an ADOPTED customer's profile is overwritten —
       // `recipient_company` names the consignee on THIS quote, not who they
       // are everywhere else.
-      await link.create({
-        [Modules.STORE]: { store_id: input.store.id },
-        [Modules.CUSTOMER]: { customer_id: customer.id },
-      })
-      linkedCustomerId = customer.id
+      /**
+       * A customer belongs to ONE store (store↔customer is one-to-many), so a
+       * buyer who already shops on another store cannot be adopted here:
+       * core refuses with "Cannot create multiple links between 'store' and
+       * 'customer'". That buyer (Richa, a GOF store customer, quoted by Unique
+       * Pashmina, Dec 2026) is still quotable — the price list hangs off the
+       * customer GROUP, which is this store's, and acceptance never reads the
+       * store link. So keep her home store and carry on without the link.
+       */
+      const alreadyElsewhere = await query
+        .graph({ entity: "customers", fields: ["id", "store.id"], filters: { id: customer.id } })
+        .then((r: any) => Boolean((r?.data ?? [])[0]?.store?.id))
+        .catch(() => false)
+      if (!alreadyElsewhere) {
+        await link.create({
+          [Modules.STORE]: { store_id: input.store.id },
+          [Modules.CUSTOMER]: { customer_id: customer.id },
+        })
+        linkedCustomerId = customer.id
+      }
     }
 
     const groupName = `Quote buyer — ${email}`

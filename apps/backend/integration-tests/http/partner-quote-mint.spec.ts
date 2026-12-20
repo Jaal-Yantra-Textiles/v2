@@ -503,6 +503,36 @@ setupSharedTestSuite(() => {
         expect(await storeCustomerIds()).toContain(stranger.id)
       })
 
+      it("quotes a buyer who already belongs to ANOTHER store (one store per customer)", async () => {
+        const { api } = getSharedTestEnv()
+        const container = getSharedTestEnv().getContainer()
+        const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+        const storeService: any = container.resolve(Modules.STORE)
+        const email = `buyer-other-store-${seed.unique}@jaalyantra.test`
+
+        // Richa (Dec 2026): a customer of the GOF store, quoted by Unique
+        // Pashmina. store<->customer is one-to-many, so adopting her into the
+        // quoting store fails "Cannot create multiple links".
+        const otherStore = await storeService.createStores({ name: `Other ${seed.unique}` })
+        const shopper = await createUnlinkedCustomer(email)
+        await link.create({
+          [Modules.STORE]: { store_id: otherStore.id },
+          [Modules.CUSTOMER]: { customer_id: shopper.id },
+        })
+
+        const minted = await loud("mint-other-store-buyer", () =>
+          api.post("/partners/quotes", mintBody(seed, { buyer_email: email }), {
+            headers: seed.headers,
+          })
+        )
+
+        expect(minted.status).toBe(201)
+        expect(minted.data.quote.customer_id).toBe(shopper.id)
+        // She keeps her home store; the quote's price list rides on the group.
+        expect(await storeCustomerIds()).not.toContain(shopper.id)
+        expect(minted.data.quote.customer_group_id).toBeTruthy()
+      })
+
       it("attaches the quote to the real account, not the guest row with the same address", async () => {
         const { api } = getSharedTestEnv()
         const email = `buyer-account-${seed.unique}@jaalyantra.test`
