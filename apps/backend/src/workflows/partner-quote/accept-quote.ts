@@ -13,6 +13,7 @@ import {
 } from "@medusajs/framework/utils"
 import {
   addShippingMethodToCartWorkflow,
+  addToCartWorkflow,
   createCartWorkflow,
   createShippingOptionsWorkflow,
   deleteShippingOptionsWorkflow,
@@ -30,6 +31,16 @@ import { PARTNER_QUOTE_EVENTS } from "../../modules/partner-quote/events"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import { quoteUnusableReason } from "../../modules/partner-quote/lib/token"
 import { buildQuoteView } from "../../modules/partner-quote/lib/build-quote-view"
+import {
+  basketPieces,
+  buildQuoteExtraCartItems,
+  QUOTE_EXTRA_METADATA_KEY,
+  readQuoteExtras,
+  resolveQuoteExtraPicks,
+  type AcceptedQuoteExtra,
+  type QuoteExtraPick,
+  type QuoteExtrasState,
+} from "../../modules/partner-quote/lib/quote-extras"
 
 /**
  * Accepting a quote (#1439 S11).
@@ -105,6 +116,12 @@ export type AcceptQuoteInput = {
    * frozen price to stand behind.
    */
   dialled_lines?: Array<{ variant_id: string; quantity: number }> | null
+  /**
+   * The optional extras the buyer ticked, by the id the quote froze (`qx_1`…).
+   * `count` only matters for a `per: "each"` extra (default 1). An id the quote
+   * does not offer is refused before any cart exists. See `lib/quote-extras.ts`.
+   */
+  extras?: QuoteExtraPick[] | null
   /** Injected so acceptance is deterministic under test. */
   now?: Date
 }
@@ -129,6 +146,7 @@ const loadQuoteForAcceptStep = createStep(
       quote_id: string
       now: Date
       dialled_lines?: AcceptQuoteInput["dialled_lines"]
+      extras?: AcceptQuoteInput["extras"]
     },
     { container }
   ) => {
@@ -147,7 +165,14 @@ const loadQuoteForAcceptStep = createStep(
     // like a completed one and hand the buyer a cart with no freight.
     if (quote.accepted_cart_id && quote.accepted_at) {
       // Idempotent: this is a repeat submit, not a second deal.
-      return new StepResponse({ quote, lines: [], store: null, dialled: false, existing_cart_id: quote.accepted_cart_id })
+      return new StepResponse({
+        quote,
+        lines: [],
+        store: null,
+        dialled: false,
+        existing_cart_id: quote.accepted_cart_id,
+        accepted_extras: [] as AcceptedQuoteExtra[],
+      })
     }
 
     // The same reason the buyer's own page renders, from the same helper —
@@ -258,7 +283,26 @@ const loadQuoteForAcceptStep = createStep(
       )
     }
 
-    return new StepResponse({ quote, lines, store, dialled, existing_cart_id: null })
+    /**
+     * The extras the buyer picked, resolved against what THIS quote offered —
+     * here, before any cart exists, so an unknown id is a clean 400 rather
+     * than a compensation. "A piece" counts the basket actually being bought,
+     * after the dial.
+     */
+    const accepted_extras = resolveQuoteExtraPicks({
+      extras: readQuoteExtras(quote.extras),
+      picks: input.extras ?? null,
+      pieces: basketPieces(lines),
+    })
+
+    return new StepResponse({
+      quote,
+      lines,
+      store,
+      dialled,
+      existing_cart_id: null,
+      accepted_extras,
+    })
   }
 )
 
@@ -674,6 +718,107 @@ const assertCartMatchesQuoteStep = createStep(
   }
 )
 
+/**
+ * Add the extras the buyer picked as custom cart lines.
+ *
+ * 🔑 AFTER `assertCartMatchesQuoteStep`, BEFORE `openPaymentScheduleStep`:
+ * - after, because the frozen `quoted_*` totals describe the quote WITHOUT its
+ *   optional extras, so the cart must be checked against them first;
+ * - before, because the schedule's `total_due` (and so the deposit) must
+ *   include what the buyer chose to add. The total returned here replaces the
+ *   assert step's.
+ *
+ * Lines are variant-less, custom-priced, `requires_shipping: false` (#1195),
+ * and taxed like the quote's own lines: `is_tax_inclusive` is copied from the
+ * cart's variant lines (which the price list priced), falling back to the
+ * quote's frozen `quoted_tax_inclusive`.
+ *
+ * Idempotent: an extra the cart already carries (by `quote_extra_id`
+ * metadata) is not added twice.
+ */
+const addQuoteExtrasStep = createStep(
+  "add-quote-extras-step",
+  async (
+    input: {
+      cart_id: string
+      quote: any
+      accepted_extras: AcceptedQuoteExtra[]
+      total: number
+      currency_code: string
+    },
+    { container }
+  ) => {
+    const accepted = input.accepted_extras ?? []
+    const offered = readQuoteExtras(input.quote?.extras)
+    // What the quote row should say once accepted. Null when the quote never
+    // offered extras, so such a quote's row is untouched.
+    const extrasState: QuoteExtrasState | null = offered.offered.length
+      ? { offered: offered.offered, accepted }
+      : null
+
+    if (!accepted.length) {
+      return new StepResponse(
+        { total: input.total, currency_code: input.currency_code, extras_state: extrasState },
+        { line_ids: [] as string[], cart_id: input.cart_id }
+      )
+    }
+
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const readItems = async () => {
+      const { data } = await query.graph({
+        entity: "cart",
+        fields: ["id", "total", "currency_code", "items.id", "items.variant_id", "items.is_tax_inclusive", "items.metadata"],
+        filters: { id: input.cart_id },
+      })
+      return (data ?? [])[0] as any
+    }
+
+    const before = await readItems()
+    const items: any[] = before?.items ?? []
+    const existingExtraIds = items
+      .map((i) => i?.metadata?.[QUOTE_EXTRA_METADATA_KEY])
+      .filter((v): v is string => typeof v === "string")
+    const variantLine = items.find((i) => i?.variant_id)
+    const isTaxInclusive =
+      variantLine && variantLine.is_tax_inclusive !== null && variantLine.is_tax_inclusive !== undefined
+        ? Boolean(variantLine.is_tax_inclusive)
+        : Boolean(input.quote?.quoted_tax_inclusive)
+
+    const toAdd = buildQuoteExtraCartItems({
+      quote_id: input.quote.id,
+      accepted,
+      is_tax_inclusive: isTaxInclusive,
+      existing_extra_ids: existingExtraIds,
+    })
+
+    if (toAdd.length) {
+      await addToCartWorkflow(container).run({
+        input: { cart_id: input.cart_id, items: toAdd as any },
+      })
+    }
+
+    const after = await readItems()
+    const preExisting = new Set(items.map((i) => i.id))
+    const addedIds: string[] = (after?.items ?? [])
+      .filter((i: any) => !preExisting.has(i.id) && i?.metadata?.[QUOTE_EXTRA_METADATA_KEY])
+      .map((i: any) => i.id)
+
+    return new StepResponse(
+      {
+        total: Number(after?.total ?? input.total),
+        currency_code: after?.currency_code ?? input.currency_code,
+        extras_state: extrasState,
+      },
+      { line_ids: addedIds, cart_id: input.cart_id }
+    )
+  },
+  async (undo, { container }) => {
+    if (!undo?.line_ids?.length) return
+    const cartService: any = container.resolve(Modules.CART)
+    await cartService.deleteLineItems(undo.line_ids).catch(() => {})
+  }
+)
+
 /** Open the deposit/balance ledger for this cart. */
 const openPaymentScheduleStep = createStep(
   "open-quote-payment-schedule-step",
@@ -782,7 +927,14 @@ const linkQuoteCartStep = createStep(
 const markQuoteAcceptedStep = createStep(
   "mark-quote-accepted-step",
   async (
-    input: { quote_id: string; cart_id: string; now: Date },
+    input: {
+      quote_id: string
+      cart_id: string
+      now: Date
+      /** The offered list + what was picked. Null leaves the column alone. */
+      extras_state?: QuoteExtrasState | null
+      previous_extras?: unknown
+    },
     { container }
   ) => {
     const service: any = container.resolve(PARTNER_QUOTE_MODULE)
@@ -790,8 +942,15 @@ const markQuoteAcceptedStep = createStep(
       id: input.quote_id,
       accepted_cart_id: input.cart_id,
       accepted_at: new Date(input.now),
+      ...(input.extras_state ? { extras: input.extras_state } : {}),
     })
-    return new StepResponse({ ok: true }, { quote_id: input.quote_id })
+    return new StepResponse(
+      { ok: true },
+      {
+        quote_id: input.quote_id,
+        restore_extras: input.extras_state ? { value: input.previous_extras ?? null } : null,
+      }
+    )
   },
   async (undo, { container }) => {
     if (!undo?.quote_id) return
@@ -801,6 +960,7 @@ const markQuoteAcceptedStep = createStep(
         id: undo.quote_id,
         accepted_cart_id: null,
         accepted_at: null,
+        ...(undo.restore_extras ? { extras: undo.restore_extras.value } : {}),
       })
       .catch(() => {})
   }
@@ -850,6 +1010,7 @@ export const acceptQuoteWorkflow = createWorkflow(
       quote_id: input.quote_id,
       now: timing.now,
       dialled_lines: input.dialled_lines ?? null,
+      extras: input.extras ?? null,
     })
 
     // Already accepted → read it back, write nothing.
@@ -900,11 +1061,21 @@ export const acceptQuoteWorkflow = createWorkflow(
         now: timing.now,
       })
 
+      // The buyer's picked extras: after the cart is proven to match the
+      // quote, before the schedule, so the deposit includes them.
+      const withExtras = addQuoteExtrasStep({
+        cart_id: cart.cart_id,
+        quote: loaded.quote,
+        accepted_extras: loaded.accepted_extras,
+        total: totals.total,
+        currency_code: totals.currency_code,
+      })
+
       const schedule = openPaymentScheduleStep({
         cart_id: cart.cart_id,
         quote: loaded.quote,
-        total: totals.total,
-        currency_code: totals.currency_code,
+        total: withExtras.total,
+        currency_code: withExtras.currency_code,
         tax_divergence: totals.tax_divergence,
       })
 
@@ -916,6 +1087,8 @@ export const acceptQuoteWorkflow = createWorkflow(
         quote_id: input.quote_id,
         cart_id: cart.cart_id,
         now: timing.now,
+        extras_state: withExtras.extras_state,
+        previous_extras: transform({ loaded }, ({ loaded }) => loaded.quote?.extras ?? null),
       })
 
       /**

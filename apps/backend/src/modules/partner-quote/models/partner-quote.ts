@@ -352,6 +352,21 @@ const PartnerQuote = model.define("partner_quote", {
   last_viewed_at: model.dateTime().nullable(),
   view_count: model.number().default(0),
 
+  /**
+   * Optional extras the supplier offers on top of the quote — "her own colour"
+   * +500 a colour, "fibre certificate" +500 for the order, "GI tag" +500 a
+   * piece. Shape: `QuoteExtrasState` in `../lib/quote-extras.ts`:
+   * `{ offered: QuoteExtra[], accepted: AcceptedQuoteExtra[] | null }`.
+   *
+   * 🔑 A column, not `metadata`: the accept workflow PRICES these into the cart,
+   * and `metadata` is documented as never load-bearing.
+   *
+   * Extras do NOT move `quoted_subtotal` / `quoted_landed_total` — they are
+   * optional, and only the ones the buyer ticks at accept become cart lines.
+   * `accepted` is written at accept and is what was actually added.
+   */
+  extras: model.json().nullable(),
+
   created_by: model.text().nullable(),
   /**
    * Genuinely incidental data only. The buyer identity ids that used to live

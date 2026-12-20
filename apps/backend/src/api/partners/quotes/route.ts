@@ -192,6 +192,9 @@ export const POST = async (
       deposit_pct: body.deposit_pct ?? null,
       // What makes the balance due. Null means `dispatch`.
       balance_trigger: body.balance_trigger ?? null,
+      // Optional extras the buyer can pick at accept. Frozen with ids on the
+      // quote; they do not change the quoted totals.
+      extras: body.extras ?? null,
       created_by: req.auth_context?.actor_id ?? null,
       enquiry_id: fromEnquiry?.enquiry.id ?? null,
       buyer_partner_id: fromEnquiry?.enquiry.buyer_partner_id ?? null,

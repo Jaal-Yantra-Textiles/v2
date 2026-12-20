@@ -56,6 +56,8 @@ const summary = (id: string, partner_id: string): QuoteSummary => ({
   accepted_cart_id: null,
   payment: null,
   lines: [],
+  extras: [],
+  accepted_extras: null,
 })
 
 describe("enquiryRoleFor", () => {

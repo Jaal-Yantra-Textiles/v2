@@ -38,12 +38,32 @@ export const EnquiryQuoteLineSchema = z.object({
 
 export type EnquiryQuoteLine = z.infer<typeof EnquiryQuoteLineSchema>
 
+/**
+ * One optional extra the producer can tick when they accept ("Her own colour"
+ * +500 a colour). Loose at form level — a half-typed row is reported by
+ * `extrasNeeded`, and empty rows are dropped by `buildExtrasPayload`.
+ */
+export const EnquiryQuoteExtraSchema = z.object({
+  label: z.string(),
+  /** In the QUOTE currency. */
+  amount: gridNumber,
+  per: z.enum(["order", "piece", "each"]),
+  /** What one is called when `per` is "each" ("colour"). */
+  each_label: z.string().optional(),
+})
+
+export type EnquiryQuoteExtra = z.infer<typeof EnquiryQuoteExtraSchema>
+
+export const MAX_QUOTE_EXTRAS = 10
+
 export const EnquiryQuoteSchema = QuoteBuyerShape.extend({
   lines: z.array(EnquiryQuoteLineSchema),
   /** "Ready in N days", appended to the note on submit. */
   ready_in_days: gridNumber,
   /** Worked out by the courier, or typed by hand. */
   freight_mode: z.enum(["auto", "hand"]),
+  /** Extras the buyer can pick at accept. Never prefilled. */
+  extras: z.array(EnquiryQuoteExtraSchema).max(MAX_QUOTE_EXTRAS).optional(),
 }).superRefine((value, ctx) => {
   buyerEmailRefinement(value, ctx)
   dutyUndertakingRefinement(value, ctx)
@@ -167,6 +187,72 @@ export const buildReadinessPayload = (
   freight_override_amount: handFreight(values),
 })
 
+type MintExtra = NonNullable<MintPartnerQuotePayload["extras"]>[number]
+
+const isBlankExtra = (x: EnquiryQuoteExtra | null | undefined) =>
+  !x ||
+  (!String(x.label ?? "").trim() &&
+    !(typeof x.amount === "number" && Number.isFinite(x.amount)) &&
+    !String(x.each_label ?? "").trim())
+
+/**
+ * The extras the mint sends. Fully blank rows are dropped; `each_label` goes
+ * only with `per: "each"`. Half-typed rows are blocked earlier by
+ * `extrasNeeded`, so anything reaching here incomplete is dropped rather than
+ * sent as a guaranteed 400.
+ */
+export const buildExtrasPayload = (
+  extras: EnquiryQuoteExtra[] | null | undefined
+): MintExtra[] => {
+  const out: MintExtra[] = []
+  for (const x of extras ?? []) {
+    if (isBlankExtra(x)) continue
+    const label = String(x.label ?? "").trim()
+    const eachLabel = String(x.each_label ?? "").trim()
+    if (!label || !positive(x.amount)) continue
+    if (x.per === "each" && !eachLabel) continue
+    out.push({
+      label,
+      amount: x.amount,
+      per: x.per,
+      ...(x.per === "each" ? { each_label: eachLabel } : {}),
+    })
+  }
+  return out.slice(0, MAX_QUOTE_EXTRAS)
+}
+
+export type ExtraMissing = { code: "extra"; index: number; label: string }
+
+/** Started-but-incomplete extra rows: a label with no price, or "each" with no name. */
+export const extrasNeeded = (
+  extras: EnquiryQuoteExtra[] | null | undefined
+): ExtraMissing[] => {
+  const out: ExtraMissing[] = []
+  ;(extras ?? []).forEach((x, index) => {
+    if (isBlankExtra(x)) return
+    const label = String(x.label ?? "").trim()
+    if (
+      !label ||
+      !positive(x.amount) ||
+      (x.per === "each" && !String(x.each_label ?? "").trim())
+    ) {
+      out.push({ code: "extra", index, label })
+    }
+  })
+  return out
+}
+
+/** "a colour" / "for the whole order" / "a piece" — how the price reads. */
+export const extraPerPhrase = (x: {
+  per: "order" | "piece" | "each"
+  each_label?: string | null
+}): string => {
+  if (x.per === "order") return "for the whole order"
+  if (x.per === "piece") return "a piece"
+  const unit = String(x.each_label ?? "").trim()
+  return unit ? `a ${unit}` : "each"
+}
+
 export const buildMintPayload = (
   values: EnquiryQuoteValues,
   options: { domestic: boolean }
@@ -202,6 +288,12 @@ export const buildMintPayload = (
     // An amount and where it came from travel together, or not at all.
     freight_override_amount: freight,
     freight_basis: freight !== null ? values.freight_basis?.trim() || null : null,
+    // Optional extras the producer can tick at accept. Mint only — the
+    // readiness check prices no extras.
+    ...(() => {
+      const extras = buildExtrasPayload(values.extras)
+      return extras.length ? { extras } : {}
+    })(),
     // The DDP rates are sent only with the promise (#1447).
     duties_prepaid: prepaid,
     ...(prepaid

@@ -1,4 +1,4 @@
-import { Button, Text, toast, usePrompt } from "@medusajs/ui"
+import { Button, Checkbox, Input, Text, toast, usePrompt } from "@medusajs/ui"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -9,9 +9,14 @@ import {
 } from "../../../../hooks/api/partner-enquiries"
 import { QuoteStatusBadge } from "../../common/enquiry-badges"
 import {
+  ExtraTicks,
+  buildAcceptExtras,
   canAcceptQuote,
+  extraLineTotal,
   quoteEffectiveStatus,
   quoteGstLine,
+  quotePieces,
+  ticksTotal,
 } from "../../common/enquiry-helpers"
 import { formatMoney } from "../../common/purchase-format"
 
@@ -42,6 +47,8 @@ export const EnquiryQuoteCard = ({
   const accept = useAcceptEnquiryQuote(enquiryId)
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null)
   const [linkComing, setLinkComing] = useState(false)
+  // Optional extras the producer ticks (id → count). Nothing ticked by default.
+  const [ticks, setTicks] = useState<ExtraTicks>({})
 
   const status = quoteEffectiveStatus(quote)
   const accepted = !!quote.accepted_cart_id
@@ -54,6 +61,17 @@ export const EnquiryQuoteCard = ({
   // What the producer agrees to pay. Without a GST figure, say GST comes on top.
   const payTotal =
     gst.total ?? `${money(quote.quoted_landed_total)} + GST`
+  const extras = quote.extras ?? []
+  const pieces = quotePieces(quote)
+  const extrasAdded = ticksTotal(extras, ticks, pieces)
+  const payTotalWithExtras =
+    extrasAdded > 0 ? `${payTotal} + ${money(extrasAdded)} extras` : payTotal
+  const perText = (x: (typeof extras)[number]) =>
+    x.per === "order"
+      ? t("enquiries.extras.perOrder", "for the whole order")
+      : x.per === "piece"
+        ? t("enquiries.extras.perPiece", "a piece × {{pieces}}", { pieces })
+        : t("enquiries.extras.perEach", "a {{unit}}", { unit: x.each_label ?? "unit" })
 
   const handleAccept = async () => {
     const confirmed = await prompt({
@@ -63,7 +81,7 @@ export const EnquiryQuoteCard = ({
         "You are accepting {{supplier}}'s quote for {{total}}, delivered. Next you pay: either the payment page opens, or JYT emails you a payment link.",
         {
           supplier: quote.supplier_name ?? "this supplier",
-          total: payTotal,
+          total: payTotalWithExtras,
         }
       ),
       confirmText: t("enquiries.accept.confirm", "Accept & pay"),
@@ -72,7 +90,11 @@ export const EnquiryQuoteCard = ({
     if (!confirmed) return
 
     try {
-      const res = await accept.mutateAsync({ quote_id: quote.id })
+      const picks = buildAcceptExtras(extras, ticks)
+      const res = await accept.mutateAsync({
+        quote_id: quote.id,
+        ...(picks.length ? { extras: picks } : {}),
+      })
       if (res.checkout_url) {
         setCheckoutUrl(res.checkout_url)
         window.open(res.checkout_url, "_blank", "noopener,noreferrer")
@@ -172,6 +194,96 @@ export const EnquiryQuoteCard = ({
           </Text>
         </div>
       </div>
+
+      {extras.length && !accepted && acceptable && !checkoutUrl && !linkComing ? (
+        <div className="flex flex-col gap-y-2 border-t border-ui-border-base pt-3">
+          <Text size="small" weight="plus">
+            {t("enquiries.extras.title", "Extras — pick any you want")}
+          </Text>
+          {extras.map((x) => {
+            const ticked = x.id in ticks
+            return (
+              <div key={x.id} className="flex flex-col gap-y-1">
+                <div className="flex items-center gap-x-3">
+                  <Checkbox
+                    id={`extra-${quote.id}-${x.id}`}
+                    checked={ticked}
+                    onCheckedChange={(v) =>
+                      setTicks((prev) => {
+                        const next = { ...prev }
+                        if (v === true) next[x.id] = prev[x.id] ?? 1
+                        else delete next[x.id]
+                        return next
+                      })
+                    }
+                  />
+                  <label
+                    htmlFor={`extra-${quote.id}-${x.id}`}
+                    className="flex min-w-0 flex-1 flex-col"
+                  >
+                    <Text size="small" className="break-words">
+                      {x.label}
+                    </Text>
+                    <Text size="xsmall" className="text-ui-fg-subtle">
+                      +{money(x.amount)} {String(perText(x))}
+                      {x.note ? ` · ${x.note}` : ""}
+                    </Text>
+                  </label>
+                  {ticked && x.per === "each" ? (
+                    <Input
+                      type="number"
+                      min={1}
+                      size="small"
+                      className="w-20"
+                      aria-label={String(
+                        t("enquiries.extras.howMany", "How many {{unit}}s", {
+                          unit: x.each_label ?? "unit",
+                        })
+                      )}
+                      value={ticks[x.id] ?? 1}
+                      onChange={(e) =>
+                        setTicks((prev) => ({
+                          ...prev,
+                          [x.id]: Math.max(1, Math.floor(Number(e.target.value) || 1)),
+                        }))
+                      }
+                    />
+                  ) : null}
+                  <Text size="small" className="shrink-0">
+                    {ticked ? `+${money(extraLineTotal(x, ticks[x.id], pieces))}` : ""}
+                  </Text>
+                </div>
+              </div>
+            )
+          })}
+          <div className="flex justify-between gap-x-4">
+            <Text size="small" weight="plus">
+              {t("enquiries.extras.added", "Extras you picked")}
+            </Text>
+            <Text size="small" weight="plus">
+              {extrasAdded > 0 ? `+${money(extrasAdded)}` : money(0)}
+            </Text>
+          </div>
+        </div>
+      ) : null}
+
+      {accepted && (quote.accepted_extras ?? []).length ? (
+        <div className="flex flex-col gap-y-1 border-t border-ui-border-base pt-3">
+          <Text size="small" weight="plus">
+            {t("enquiries.extras.picked", "Extras you picked")}
+          </Text>
+          {(quote.accepted_extras ?? []).map((x) => (
+            <div key={x.id} className="flex justify-between gap-x-4">
+              <Text size="small" className="text-ui-fg-subtle">
+                {x.label}
+                {x.per === "each" && x.count ? ` × ${x.count}` : ""}
+                {x.per === "piece" ? ` × ${x.quantity}` : ""}
+              </Text>
+              <Text size="small">+{money(x.total)}</Text>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {acceptable && !checkoutUrl && !linkComing ? (
         <Button

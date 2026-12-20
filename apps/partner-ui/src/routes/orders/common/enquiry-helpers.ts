@@ -1,5 +1,7 @@
 import type {
+  AcceptQuoteExtraPick,
   EnquiryQuote,
+  EnquiryQuoteExtra,
   PartnerEnquiry,
 } from "../../../hooks/api/partner-enquiries"
 
@@ -125,3 +127,58 @@ export const quoteGstLine = (
   }
   return { label: "GST", value: "Added when you pay", total: null }
 }
+
+/**
+ * The producer's ticks on a quote's optional extras: extra id → count.
+ * A ticked `order`/`piece` extra carries count 1 (ignored by the backend).
+ */
+export type ExtraTicks = Record<string, number>
+
+/** Pieces in the quote — what a "per piece" extra multiplies by. */
+export const quotePieces = (quote: Pick<EnquiryQuote, "lines">): number =>
+  (quote.lines ?? []).reduce((s, l) => s + (Number(l.quantity) || 0), 0)
+
+const wholeCount = (n: unknown) => {
+  const v = Math.floor(Number(n))
+  return Number.isFinite(v) && v >= 1 ? v : 1
+}
+
+/** What one ticked extra adds: amount × (1 | pieces | count). */
+export const extraLineTotal = (
+  extra: EnquiryQuoteExtra,
+  count: number | undefined,
+  pieces: number
+): number => {
+  const qty =
+    extra.per === "order" ? 1 : extra.per === "piece" ? pieces : wholeCount(count)
+  return Math.round(extra.amount * qty * 100) / 100
+}
+
+/** Total the ticked extras add, in the quote currency. Unknown ids add nothing. */
+export const ticksTotal = (
+  extras: EnquiryQuoteExtra[] | null | undefined,
+  ticks: ExtraTicks,
+  pieces: number
+): number => {
+  let total = 0
+  for (const x of extras ?? []) {
+    if (!(x.id in ticks)) continue
+    total += extraLineTotal(x, ticks[x.id], pieces)
+  }
+  return Math.round(total * 100) / 100
+}
+
+/**
+ * The accept body's `extras`: only ticked extras that the quote actually
+ * offers, `count` only for `per: "each"`. Empty when nothing is ticked, so an
+ * accept without extras sends exactly what it sent before.
+ */
+export const buildAcceptExtras = (
+  extras: EnquiryQuoteExtra[] | null | undefined,
+  ticks: ExtraTicks
+): AcceptQuoteExtraPick[] =>
+  (extras ?? [])
+    .filter((x) => x.id in ticks)
+    .map((x) =>
+      x.per === "each" ? { id: x.id, count: wholeCount(ticks[x.id]) } : { id: x.id }
+    )

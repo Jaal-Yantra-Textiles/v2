@@ -207,6 +207,18 @@ export type MintPartnerQuotePayload = {
   deposit_pct?: number | null
   balance_trigger?: "dispatch" | "sample_approved" | "manual" | null
   /**
+   * Optional extras the buyer can pick when they accept, in the quote
+   * currency. Max 10; `each_label` is required with `per: "each"`. They do not
+   * change the quoted total. Never sent on the readiness check.
+   */
+  extras?: Array<{
+    label: string
+    amount: number
+    per: "order" | "piece" | "each"
+    each_label?: string
+    note?: string
+  }>
+  /**
    * Freight named by hand, in the quote currency, and where it came from
    * (#1439 S12). Used when no carrier will rate the lane, or when the stored
    * tier is wrong for this weight — it is flat at any weight today.
