@@ -238,7 +238,7 @@ export const OrdersAreaLayout = () => {
     <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
       <nav
         aria-label={requests ? "Quotes and requests" : "Order type"}
-        className="flex items-center gap-1 overflow-x-auto"
+        className="flex items-center gap-1 overflow-x-auto py-0.5"
       >
         {requests ? (
           <Text size="small" weight="plus" className="mr-2 shrink-0">
@@ -251,9 +251,11 @@ export const OrdersAreaLayout = () => {
             to={TAB_PATH[tab]}
             aria-current={tab === current ? "page" : undefined}
             className={clx(
-              "txt-compact-small-plus shrink-0 rounded-full px-3 py-1.5 transition-colors",
+              // A filled tab, no ring: the row scrolls sideways, and a ring
+              // (box-shadow) got clipped top and bottom into half-circles.
+              "txt-compact-small-plus shrink-0 rounded-md px-3 py-1.5 transition-colors",
               tab === current
-                ? "bg-ui-bg-base text-ui-fg-base shadow-borders-base"
+                ? "bg-ui-bg-component text-ui-fg-base"
                 : "text-ui-fg-subtle hover:bg-ui-bg-base-hover hover:text-ui-fg-base"
             )}
           >
