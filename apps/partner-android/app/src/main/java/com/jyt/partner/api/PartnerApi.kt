@@ -583,6 +583,25 @@ class PartnerApi private constructor(
     ): com.jyt.partner.models.AcceptEnquiryQuoteResponse =
         postDecoding("partners/enquiries/${urlEncode(enquiryId)}/quotes/${urlEncode(quoteId)}/accept", "{}")
 
+    // ── Quotes (#1389) ──────────────────────────────────────────────────
+
+    /** My own B2B quotes, newest first. Empty (not an error) without a store. */
+    suspend fun quotes(
+        limit: Int = 20,
+        offset: Int = 0,
+    ): com.jyt.partner.models.PartnerQuoteListResponse =
+        get("partners/quotes?limit=$limit&offset=$offset")
+
+    /** One quote with its lines, activity and (once accepted) payment schedule. */
+    suspend fun quote(id: String): com.jyt.partner.models.PartnerQuoteDetailResponse =
+        get("partners/quotes/${urlEncode(id)}")
+
+    /** Withdraw my own quote: the buyer's link dies and its price list is
+     *  deleted. The server refuses an accepted quote, with a message to show. */
+    suspend fun revokeQuote(id: String) {
+        post("partners/quotes/${urlEncode(id)}/revoke", "{}")
+    }
+
     // ── Designs & production runs ───────────────────────────────────────
 
     suspend fun designs(

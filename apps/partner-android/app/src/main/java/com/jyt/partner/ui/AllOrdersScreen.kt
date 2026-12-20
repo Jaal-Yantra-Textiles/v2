@@ -87,10 +87,25 @@ private const val PARTNER_WEB = "https://partner.jaalyantra.com"
  * #2948 (founder 2026-12-20): Orders is ONE list (sales, design orders,
  * inventory, drop-ship for other sellers, incoming deliveries, designs not
  * ordered yet) with a Type filter; Requests one switch away. A design is an
- * order, so there is no Designs segment. #2856 — Requests: buying requests
- * (web groups them with Quotes; quotes are not in the apps yet).
+ * order, so there is no Designs segment. REQUESTS is web's Orders › "Quotes &
+ * requests": my quotes (#1389) and buying requests (#2856), as two sections.
  */
-enum class OrdersSegment(val label: String) { ORDERS("Orders"), REQUESTS("Requests") }
+enum class OrdersSegment(val label: String) { ORDERS("Orders"), REQUESTS("Quotes & requests") }
+
+/** The sections inside Quotes & requests — web's sub-switch, same order. */
+enum class RequestsSection(val label: String, val tab: OrdersTab) {
+    QUOTES("Quotes", OrdersTab.QUOTES),
+    BUYING_REQUESTS("Buying requests", OrdersTab.BUYING_REQUESTS),
+}
+
+/** Which sections show: by role (#2942), all with "Show all", and always the open one. */
+fun visibleRequestSections(
+    signals: PartnerRoleSignals?,
+    showAll: Boolean,
+    current: RequestsSection?,
+): List<RequestsSection> = RequestsSection.entries.filter { sec ->
+    showAll || sec == current || PartnerRoleRules.ordersTabFits(sec.tab, signals)
+}
 
 enum class OrderStatusFilter(val label: String, val query: String?) {
     ANY("Any status", null),
@@ -118,7 +133,9 @@ fun visibleOrdersSegments(
 ): List<OrdersSegment> = OrdersSegment.entries.filter { seg ->
     showAll || seg == current || when (seg) {
         OrdersSegment.ORDERS -> true
-        OrdersSegment.REQUESTS -> PartnerRoleRules.ordersTabFits(OrdersTab.BUYING_REQUESTS, signals)
+        OrdersSegment.REQUESTS ->
+            PartnerRoleRules.ordersTabFits(OrdersTab.QUOTES, signals) ||
+                PartnerRoleRules.ordersTabFits(OrdersTab.BUYING_REQUESTS, signals)
     }
 }
 
@@ -140,6 +157,7 @@ fun OrdersHub(
     onOpenDesign: (String) -> Unit,
     onOpenEnquiry: (String) -> Unit,
     onOpenIncoming: (String) -> Unit = {},
+    onOpenQuote: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     // Null while loading or after a failed read: everything shows.
@@ -195,7 +213,46 @@ fun OrdersHub(
                 onOpenDesign = onOpenDesign,
                 onOpenIncoming = onOpenIncoming,
             )
-            OrdersSegment.REQUESTS -> EnquiriesScreen(onOpenEnquiry = onOpenEnquiry)
+            OrdersSegment.REQUESTS -> QuotesAndRequests(
+                signals = signals,
+                showAll = showAll,
+                onOpenQuote = onOpenQuote,
+                onOpenEnquiry = onOpenEnquiry,
+            )
+        }
+    }
+}
+
+/**
+ * Orders › Quotes & requests: Quotes and Buying requests as chips, the way
+ * web's sub-switch groups them. The first section the role fits opens first.
+ */
+@Composable
+private fun QuotesAndRequests(
+    signals: PartnerRoleSignals?,
+    showAll: Boolean,
+    onOpenQuote: (String) -> Unit,
+    onOpenEnquiry: (String) -> Unit,
+) {
+    var picked by rememberSaveable { mutableStateOf<RequestsSection?>(null) }
+    val sections = visibleRequestSections(signals, showAll, picked)
+    val section = picked?.takeIf { it in sections } ?: sections.firstOrNull() ?: RequestsSection.QUOTES
+
+    Column(Modifier.fillMaxSize()) {
+        if (sections.size > 1) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(sections, key = { it.name }) { s ->
+                    FilterChip(selected = s == section, onClick = { picked = s }, label = { Text(s.label) })
+                }
+            }
+        }
+        when (section) {
+            RequestsSection.QUOTES -> QuotesScreen(onOpenQuote = onOpenQuote)
+            RequestsSection.BUYING_REQUESTS -> EnquiriesScreen(onOpenEnquiry = onOpenEnquiry)
         }
     }
 }

@@ -3,7 +3,7 @@ import SwiftUI
 /// The Orders tab (#2948, founder 2026-12-20): ONE list of everything —
 /// sales, design orders, inventory orders, drop-ship orders for other
 /// sellers, incoming deliveries and designs not ordered yet — with a Type
-/// filter on top; and Requests one switch away. A design is an order, so
+/// filter on top; and Quotes & requests one switch away. A design is an order, so
 /// there is no Designs segment: designs are rows of the list.
 enum OrdersSegment: String, CaseIterable, Identifiable {
   case orders, requests
@@ -11,9 +11,9 @@ enum OrdersSegment: String, CaseIterable, Identifiable {
   var title: String {
     switch self {
     case .orders: return "Orders"
-    // #2856 — buying requests: what I asked to source, and asks sent to me.
-    // (Web groups these with Quotes; quotes are not in the apps yet.)
-    case .requests: return "Requests"
+    // Web's Orders › Quotes & requests: the quotes I sent (#1389) and the
+    // buying requests (#2856), one switch apart inside the segment.
+    case .requests: return "Quotes & requests"
     }
   }
 }
@@ -27,13 +27,15 @@ struct OrdersHubView: View {
   @State private var signals: PartnerRoleSignals?
   @AppStorage(PartnerRole.showAllKey) private var showAll = false
 
-  /// Orders always; Requests by role. The one the partner is on always stays.
+  /// Orders always; Quotes & requests by role. The one the partner is on always stays.
   private var segments: [OrdersSegment] {
     OrdersSegment.allCases.filter { seg in
       if showAll || seg == segment { return true }
       switch seg {
       case .orders: return true
-      case .requests: return PartnerRole.ordersTabFits(.buyingRequests, signals)
+      case .requests:
+        return PartnerRole.ordersTabFits(.quotes, signals)
+          || PartnerRole.ordersTabFits(.buyingRequests, signals)
       }
     }
   }
@@ -43,12 +45,12 @@ struct OrdersHubView: View {
       Group {
         switch segment {
         case .orders: AllOrdersView(kind: $kind, signals: signals)
-        case .requests: BuyingRequestsView()
+        case .requests: QuotesAndRequestsView(signals: signals)
         }
       }
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        // The switch IS the title: Orders or Requests.
+        // The switch IS the title: Orders or Quotes & requests.
         ToolbarItem(placement: .principal) {
           if segments.count > 1 {
             Picker("Show", selection: $segment) {
