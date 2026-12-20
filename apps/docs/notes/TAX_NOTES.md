@@ -123,6 +123,34 @@ India with a `review_needed` note so future audits surface the
 exposure without a manual reminder. The classifier handles the rest
 automatically.
 
+## India — the `in-gst` tax provider replaces the product-type tag (#2973, 2026-12-20)
+
+The tag approach above missed, on prod: every design-order line and every
+shipping line (no product → always 5%), 23 products that already had another
+type, 2 untyped ₹44,000 shawls, discounts (list price, not price paid), and the
+₹2,501–₹2,625 band (₹2,600 incl. GST is ₹2,476 before GST → 5%, was 18%).
+
+`src/modules/in-gst-tax` is a Tax Module Provider (`tp_in-gst_in-gst`). Set on
+the IN tax region, it decides every line itself:
+
+- Fabric (product `hs_code` chapter 50–60, incl. handloom fabric, sarees,
+  dhurries/carpets): 5% at any price. **A product with no HS code is treated as
+  a garment** — fill HS codes for fabric (Ielocraft's 106 dhurries had none).
+- Everything else: value of one piece = (unit price − its share of the line
+  discount), ÷ 1.05 when the price includes GST. ≤ ₹2,500 → 5%, above → 18%.
+  Handloom garments get no exemption (founder checked 2026-12-20).
+- Shipping: the highest rate of the goods on the same cart / order.
+- An explicit non-default rate on the region (other than the old
+  `IN-GST-OVER-2500` tag rate) is still honoured.
+
+All partner stores share the one IN tax region, so this covers them all. The
+classifier and its tag can stay; the provider ignores the tag's rate.
+
+Existing orders: maintenance job `recheck-in-gst-slab` lists open INR orders
+whose GST would change (no params, writes nothing), previews one order, and
+applies per order. Store orders keep their total (prices include GST); design
+orders' totals and balances move (prices exclude GST).
+
 ## When to add a new section here
 
 - A country we onboard has a price-band, customer-class, or

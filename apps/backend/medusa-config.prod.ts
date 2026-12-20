@@ -894,6 +894,17 @@ module.exports = defineConfig({
     resolve: "./src/modules/tax_invoice",
   },
   /**
+   * #2973 India GST slab provider (`tp_in-gst_in-gst`). Registering it changes
+   * nothing until the IN tax region's provider_id points at it. Also in
+   * medusa-config.ts: the Dockerfile copies THIS file over that one.
+   */
+  {
+    resolve: "@medusajs/medusa/tax",
+    options: {
+      providers: [{ resolve: "./src/modules/in-gst-tax", id: "in-gst" }],
+    },
+  },
+  /**
    * #1939's economic policy table. It was added to `medusa-config.ts` by #1942
    * and never to this file, which the Dockerfile copies OVER that one — so in
    * production the module was not registered at all: `/admin/platform-cost-config`

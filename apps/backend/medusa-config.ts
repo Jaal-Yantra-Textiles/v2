@@ -317,6 +317,13 @@ module.exports = defineConfig({
     {
       resolve: "./src/modules/tax_invoice",
     },
+    // #2973 India GST slab provider (tp_in-gst_in-gst). Mirror of medusa-config.prod.ts.
+    {
+      resolve: "@medusajs/medusa/tax",
+      options: {
+        providers: [{ resolve: "./src/modules/in-gst-tax", id: "in-gst" }],
+      },
+    },
     {
       resolve: "./src/modules/platform-cost-config",
     },
