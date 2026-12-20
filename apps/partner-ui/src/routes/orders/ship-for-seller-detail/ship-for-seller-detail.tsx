@@ -11,7 +11,7 @@ import {
   useSupplierShipment,
 } from "../../../hooks/api/dropship-shipments"
 import { carrierLabel } from "../../../lib/carrier-label"
-import { ShipmentStatusBadge, countryName, formatShipDate } from "../ship-for-sellers/status-badge"
+import { ShipmentStatusBadge, countryName, formatShipDate } from "./status-badge"
 
 /**
  * One drop-ship order, supplier's view (#2732). The retail order page's

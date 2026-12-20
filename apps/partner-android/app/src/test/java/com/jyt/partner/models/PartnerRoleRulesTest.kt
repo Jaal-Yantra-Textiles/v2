@@ -41,7 +41,11 @@ class PartnerRoleRulesTest {
             PartnerRoleRules.visibleOrdersTabs(producer),
         )
         assertEquals(listOf(CreateOrderChoice.INVENTORY, CreateOrderChoice.DESIGN), PartnerRoleRules.visibleCreateChoices(producer))
-        assertEquals(OrderKind.entries, PartnerRoleRules.visibleOrderKinds(producer))
+        // Ship for sellers is a drop-ship maker's; Incoming is everyone's (#2948).
+        assertEquals(
+            listOf(OrderKind.RETAIL, OrderKind.DESIGN, OrderKind.INVENTORY, OrderKind.INCOMING),
+            PartnerRoleRules.visibleOrderKinds(producer),
+        )
     }
 
     @Test
@@ -61,7 +65,44 @@ class PartnerRoleRulesTest {
             listOf(CreateOrderChoice.INVENTORY, CreateOrderChoice.QUOTE, CreateOrderChoice.DRAFT),
             PartnerRoleRules.visibleCreateChoices(store),
         )
-        assertEquals(listOf(OrderKind.RETAIL, OrderKind.INVENTORY), PartnerRoleRules.visibleOrderKinds(store))
+        assertEquals(
+            listOf(OrderKind.RETAIL, OrderKind.INVENTORY, OrderKind.INCOMING),
+            PartnerRoleRules.visibleOrderKinds(store),
+        )
+    }
+
+    @Test
+    fun `incoming deliveries (production goods from JYT) are for everyone`() {
+        assertTrue(PartnerRoleRules.orderKindFits(OrderKind.INCOMING, store))
+        assertTrue(PartnerRoleRules.orderKindFits(OrderKind.INCOMING, producer))
+        assertTrue(PartnerRoleRules.orderKindFits(OrderKind.SHIP_FOR_SELLERS, dropship))
+        assertFalse(PartnerRoleRules.orderKindFits(OrderKind.SHIP_FOR_SELLERS, producer))
+    }
+
+    @Test
+    fun `#2948 rows that are not orders decode with the app's Json and keep their kind`() {
+        // The same settings as PartnerApi's client.
+        val api = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true; explicitNulls = false }
+        val body = """{"orders":[
+            {"id":"d1","display_id":null,"created_at":"2026-12-20T05:28:14.534Z","order_kind":"design_draft",
+             "link":"/designs/d1","title":"Indigo kantha stole","total":null,"currency_code":null,
+             "unified_order_status":{"partner_status":"not_ordered"},
+             "designs":[{"id":"d1","name":"Indigo kantha stole","thumbnail":null}]},
+            {"id":"inv1","display_id":null,"created_at":"2026-12-20T05:28:14.534Z","order_kind":"incoming",
+             "link":"/orders/incoming/inv1/receive","title":"From JYT · 1 item","total":null,
+             "unified_order_status":{"partner_status":"on_the_way"}},
+            {"id":"s1","display_id":null,"created_at":"2026-12-20T05:28:14.534Z","order_kind":"dropship",
+             "link":"/orders/ship-for-sellers/o1","title":"For Shop · 2 pieces","total":null,
+             "unified_order_status":{"partner_status":"label_booked"}}
+        ],"count":3,"offset":0,"limit":20}"""
+        val rows = api.decodeFromString(PartnerOrderListResponse.serializer(), body).orders
+        assertEquals(listOf(OrderKind.DESIGN, OrderKind.INCOMING, OrderKind.SHIP_FOR_SELLERS), rows.map { it.kind })
+        assertTrue(rows[0].isDesignDraft)
+        assertEquals(null, rows[0].displayId)
+        assertEquals(
+            listOf(WorkStatus.NOT_ORDERED, WorkStatus.ON_THE_WAY, WorkStatus.LABEL_BOOKED),
+            rows.map { it.workStatus },
+        )
     }
 
     @Test

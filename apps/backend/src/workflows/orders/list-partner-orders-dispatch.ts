@@ -2,6 +2,12 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { resolveDesignThumbnail } from "../../lib/design-thumbnail"
 import {
+  extrasApply,
+  loadExtraOrderRows,
+  matchesQ,
+  type ExtraOrderKind,
+} from "../../lib/partner-order-extras"
+import {
   listPartnerWorkOrderIds,
   listWorkOrdersPage,
   workOrderReadsEnabled,
@@ -28,6 +34,89 @@ type Page = { orders: any[]; count: number; offset: number; limit: number }
  *   exact; `count` is the sum.
  */
 export async function listPartnerOrders(
+  container: any,
+  input: PartnerOrdersListInput
+): Promise<Page> {
+  // #2948 — `all` and `design` carry the extra rows only for a client that
+  // asks (`extras=true`). Apps already on partners' phones decode every row as
+  // a numbered, priced order; a design with no number or total would fail the
+  // whole page there. `ship_for_sellers` / `incoming` are new kinds that only
+  // a new client sends, so they always hold theirs.
+  const wantsExtras =
+    input.kind === "ship_for_sellers" || input.kind === "incoming" || input.extras === true
+  const extraKinds =
+    input.partnerId && wantsExtras && extrasApply(input.baseFilters)
+      ? EXTRAS_FOR[input.kind] ?? []
+      : []
+
+  // #2948 — Ship for sellers / Incoming: only the extra rows of that kind.
+  if (input.kind === "ship_for_sellers" || input.kind === "incoming") {
+    const extras = extraKinds.length
+      ? await loadExtras(container, input, extraKinds)
+      : []
+    return {
+      orders: mergeByOrder(extras, input.order).slice(input.skip, input.skip + input.take),
+      count: extras.length,
+      offset: input.skip,
+      limit: input.take,
+    }
+  }
+
+  const baseInput = input as ListPartnerOrdersWorkflowInput
+  if (!extraKinds.length) return listTagged(container, baseInput)
+
+  // #2948 — `all` and `design` also hold the extra rows: read the base list to
+  // `skip + take` (as `all` already does for its two sources), merge by the
+  // requested order, then cut the page.
+  const window = input.skip + input.take
+  const base = await listTagged(container, { ...baseInput, skip: 0, take: window })
+  const extras = await loadExtras(container, input, extraKinds)
+  return {
+    orders: mergeByOrder([...base.orders, ...extras], input.order).slice(
+      input.skip,
+      input.skip + input.take
+    ),
+    count: base.count + extras.length,
+    offset: input.skip,
+    limit: input.take,
+  }
+}
+
+export type PartnerOrdersListKind =
+  | ListPartnerOrdersWorkflowInput["kind"]
+  | "ship_for_sellers"
+  | "incoming"
+
+export type PartnerOrdersListInput = Omit<ListPartnerOrdersWorkflowInput, "kind"> & {
+  kind: PartnerOrdersListKind
+  /** The client renders the extra rows (`?extras=true`); see listPartnerOrders. */
+  extras?: boolean
+}
+
+/** Which extra rows (lib/partner-order-extras.ts) each kind of list holds. */
+export const EXTRAS_FOR: Partial<Record<PartnerOrdersListKind, ExtraOrderKind[]>> = {
+  all: ["dropship", "incoming", "design_draft"],
+  design: ["design_draft"],
+  ship_for_sellers: ["dropship"],
+  incoming: ["incoming"],
+}
+
+async function loadExtras(
+  container: any,
+  input: PartnerOrdersListInput,
+  kinds: ExtraOrderKind[]
+) {
+  const ids = await listPartnerWorkOrderIds(container, input.partnerId!)
+  const rows = await loadExtraOrderRows(container, {
+    partnerId: input.partnerId!,
+    kinds,
+    inventoryWorkOrderIds: ids.inventory,
+    designWorkOrderIds: ids.design,
+  })
+  return rows.filter((r) => matchesQ(r, input.baseFilters?.q))
+}
+
+async function listTagged(
   container: any,
   input: ListPartnerOrdersWorkflowInput
 ): Promise<Page> {

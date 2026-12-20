@@ -205,9 +205,13 @@ actor PartnerAPI {
     limit: Int = 20,
     offset: Int = 0,
     query: String? = nil,
-    status: String? = nil
+    status: String? = nil,
+    extras: Bool = false
   ) async throws -> PartnerOrderListResponse {
     var path = "partners/orders?kind=\(kind)&limit=\(limit)&offset=\(offset)"
+    // #2948 — also the rows that are not numbered orders (designs not ordered
+    // yet, drop-ship, incoming deliveries). Only a screen that can show them asks.
+    if extras { path += "&extras=true" }
     if let status, !status.isEmpty { path += "&status=\(status)" }
     if let query, !query.isEmpty {
       let encoded = query.addingPercentEncoding(

@@ -30,7 +30,18 @@ enum class WorkStatus(val label: String) {
     @SerialName("finished") FINISHED("Finished"),
     @SerialName("completed") COMPLETED("Completed"),
     @SerialName("declined") DECLINED("Declined"),
-    @SerialName("cancelled") CANCELLED("Cancelled");
+    @SerialName("cancelled") CANCELLED("Cancelled"),
+    // #2948 — the one Orders list also holds rows that are not work orders.
+    /** A design the partner made that is not on any order yet. */
+    @SerialName("not_ordered") NOT_ORDERED("Not ordered yet"),
+    /** Incoming delivery: goods JYT sends to the partner's warehouse. */
+    @SerialName("on_the_way") ON_THE_WAY("On the way"),
+    @SerialName("received") RECEIVED("Received"),
+    /** Ship for sellers: a drop-ship order for another seller. */
+    @SerialName("new") NEW("New"),
+    @SerialName("label_booked") LABEL_BOOKED("Label booked"),
+    @SerialName("shipped") SHIPPED("Shipped"),
+    @SerialName("delivered") DELIVERED("Delivered");
 
     companion object {
         fun from(raw: String?): WorkStatus? =
@@ -51,7 +62,10 @@ data class UnifiedOrderKind(val kind: String? = null)
 @Serializable
 data class PartnerOrder(
     val id: String,
-    @SerialName("display_id") val displayId: Int,
+    /** #2948 — null on the rows that are not numbered orders (a design not
+     *  ordered yet, an incoming delivery, a drop-ship order); their `total`
+     *  is null too and decodes as 0.0, so it is never shown for them. */
+    @SerialName("display_id") val displayId: Int? = null,
     val status: String = "",
     @SerialName("payment_status") val paymentStatus: String? = null,
     @SerialName("fulfillment_status") val fulfillmentStatus: String? = null,
@@ -71,6 +85,10 @@ data class PartnerOrder(
     val metadata: JsonObject? = null,
     /** "retail" | "design" | "inventory" — tagged by the server on kind=all lists. */
     @SerialName("order_kind") val orderKind: String? = null,
+    /** #2948 — the partner-web path the row opens, and its one-line title
+     *  ("For <seller> · 3 pieces"), on the rows that are not orders. */
+    val link: String? = null,
+    val title: String? = null,
     /** Inventory rows: the inventory order this row stands for. */
     @SerialName("inventory_orders") val inventoryOrders: List<OrderRef>? = null,
     val customer: OrderCustomer? = null,
@@ -80,9 +98,16 @@ data class PartnerOrder(
     @SerialName("shipping_total") val shippingTotal: Double? = null,
     @SerialName("discount_total") val discountTotal: Double? = null,
 ) {
+    /** A design not ordered yet (#2948): opens the design itself. */
+    val isDesignDraft: Boolean get() = orderKind == "design_draft"
+
     /** Which kind of order this row is; untagged rows are judged by shape. */
     val kind: OrderKind
         get() = when (orderKind) {
+            // The rows that are not orders carry their own kind (#2948).
+            "dropship" -> OrderKind.SHIP_FOR_SELLERS
+            "incoming" -> OrderKind.INCOMING
+            "design_draft" -> OrderKind.DESIGN
             "retail" -> OrderKind.RETAIL
             "inventory" -> OrderKind.INVENTORY
             "design" -> OrderKind.DESIGN
@@ -180,10 +205,13 @@ data class OrderAddress(
 }
 
 /** The three kinds of order a partner sees under one Orders tab. */
+/** #2948 — the Type filter on the one Orders list; `query` is the `?kind=`. */
 enum class OrderKind(val label: String, val filterLabel: String, val query: String) {
     RETAIL("Retail", "Retail", "retail"),
     DESIGN("Design", "Design", "design"),
     INVENTORY("Inventory", "Inventory", "inventory"),
+    SHIP_FOR_SELLERS("Ship for seller", "Ship for sellers", "ship_for_sellers"),
+    INCOMING("Incoming", "Incoming deliveries", "incoming"),
 }
 
 @Serializable

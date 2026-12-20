@@ -23,7 +23,13 @@ import { useOrderTableQuery } from "../../../../../hooks/table/query/use-order-t
 import { useDataTable } from "../../../../../hooks/use-data-table"
 import { useFeatureFlag } from "../../../../../providers/feature-flag-provider"
 import { ConfigurableOrderListTable } from "./configurable-order-list-table"
-import { deriveOrderKind, KIND_HEADINGS, isPureWorkOrderKind } from "./order-kind"
+import {
+  deriveOrderKind,
+  KIND_HEADINGS,
+  isPureWorkOrderKind,
+  ROW_KIND_LABEL,
+  rowLink,
+} from "./order-kind"
 
 import { DEFAULT_FIELDS } from "../../const"
 
@@ -48,6 +54,28 @@ const designColumn = workColumnHelper.display({
       <DesignCell designs={(row.original as any)?.designs} />
     </div>
   ),
+})
+
+// #2948 — the one Orders list mixes kinds: say what each row is, and for the
+// drop-ship, incoming and not-yet-ordered rows, what it is about.
+const typeColumn = workColumnHelper.display({
+  id: "order_type",
+  header: () => (
+    <div className="flex h-full w-full items-center px-4 py-2.5">Type</div>
+  ),
+  cell: ({ row }) => {
+    const r = row.original as any
+    return (
+      <div className="flex min-w-0 flex-col px-4">
+        <span className="txt-compact-small truncate">
+          {ROW_KIND_LABEL[r?.order_kind] ?? "Order"}
+        </span>
+        {r?.title ? (
+          <span className="txt-compact-xsmall text-ui-fg-subtle truncate">{r.title}</span>
+        ) : null}
+      </div>
+    )
+  },
 })
 
 const partnerStatusColumn = workColumnHelper.display({
@@ -88,6 +116,8 @@ export const OrderListTable = () => {
     {
       fields: DEFAULT_FIELDS,
       kind,
+      // #2948 — this table shows designs, drop-ship and incoming rows too.
+      extras: true,
       ...searchParams,
     } as any,
     {
@@ -101,7 +131,9 @@ export const OrderListTable = () => {
   // for the pure work-order kinds and surface the real ones (order #, total,
   // date) plus the Work-status column. `all` keeps every column since it mixes
   // retail + work orders.
-  const isPureWorkOrder = isPureWorkOrderKind(kind)
+  // #2948 — a partner with no store has no sales on the one list either, so
+  // the sales columns would be a row of dashes on every row.
+  const isPureWorkOrder = isPureWorkOrderKind(kind) || (kind === "all" && !hasStore)
   const baseColumns = useOrderTableColumns({
     exclude: isPureWorkOrder
       ? ["customer", "sales_channel", "payment_status", "fulfillment_status", "country"]
@@ -113,9 +145,14 @@ export const OrderListTable = () => {
     }
     // The design picture only means anything where every row IS a design;
     // `all` and `inventory` mix in rows that have none.
-    return kind === "design"
-      ? [designColumn, ...baseColumns, partnerStatusColumn]
-      : [...baseColumns, partnerStatusColumn]
+    if (kind === "design") {
+      return [designColumn, ...baseColumns, partnerStatusColumn]
+    }
+    if (kind === "inventory") {
+      return [...baseColumns, partnerStatusColumn]
+    }
+    // all, ship for sellers, incoming: rows of more than one shape.
+    return [typeColumn, ...baseColumns, partnerStatusColumn]
   }, [baseColumns, kind])
 
   const { table } = useDataTable({
@@ -147,7 +184,7 @@ export const OrderListTable = () => {
         columns={columns}
         table={table}
         pagination
-        navigateTo={(row) => `/orders/${row.original.id}`}
+        navigateTo={(row) => rowLink(row.original as any)}
         filters={filters}
         count={count}
         search

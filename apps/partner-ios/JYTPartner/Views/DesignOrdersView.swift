@@ -138,12 +138,12 @@ private struct DesignOrderRow: View {
           VStack(alignment: .leading, spacing: 2) {
             Text("Order").font(.caption2).foregroundStyle(.tertiary)
               .textCase(.uppercase)
-            Text("#\(order.display_id)").font(.footnote.weight(.medium))
+            Text("#\(order.display_id ?? 0)").font(.footnote.weight(.medium))
           }
           VStack(alignment: .leading, spacing: 2) {
             Text("Total").font(.caption2).foregroundStyle(.tertiary)
               .textCase(.uppercase)
-            Text(Self.currency.string(order.total, code: order.currency_code ?? ""))
+            Text(Self.currency.string(order.total ?? 0, code: order.currency_code ?? ""))
               .font(.footnote.weight(.medium))
           }
           Spacer()

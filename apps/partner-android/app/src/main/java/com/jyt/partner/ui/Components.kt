@@ -72,7 +72,10 @@ fun WorkStatusBadge(status: WorkStatus) {
         WorkStatus.ASSIGNED -> BadgeTone.ACTION
         WorkStatus.ACCEPTED, WorkStatus.IN_PROGRESS, WorkStatus.PARTIAL -> BadgeTone.ACTIVE
         WorkStatus.FINISHED, WorkStatus.COMPLETED -> BadgeTone.DONE
-        WorkStatus.DECLINED, WorkStatus.CANCELLED -> BadgeTone.MUTED
+        WorkStatus.DECLINED, WorkStatus.CANCELLED, WorkStatus.NOT_ORDERED -> BadgeTone.MUTED
+        WorkStatus.NEW -> BadgeTone.ACTION
+        WorkStatus.ON_THE_WAY, WorkStatus.LABEL_BOOKED, WorkStatus.SHIPPED -> BadgeTone.ACTIVE
+        WorkStatus.RECEIVED, WorkStatus.DELIVERED -> BadgeTone.DONE
     }
     StatusBadge(status.label, tone)
 }

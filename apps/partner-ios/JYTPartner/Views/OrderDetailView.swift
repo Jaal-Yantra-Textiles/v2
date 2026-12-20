@@ -75,7 +75,7 @@ struct OrderDetailView: View {
 
   var body: some View {
     content
-      .navigationTitle("Order #\(display.display_id)")
+      .navigationTitle("Order #\(display.display_id ?? 0)")
       .navigationBarTitleDisplayMode(.inline)
       .task { await load() }
       .onReceive(NotificationCenter.default.publisher(for: .runDidMutate)) { _ in
@@ -259,10 +259,10 @@ struct OrderDetailView: View {
 
   private var summarySection: some View {
     Section("Summary") {
-      LabeledContent("Order #", value: "#\(display.display_id)")
+      LabeledContent("Order #", value: "#\(display.display_id ?? 0)")
       LabeledContent("Created", value: Self.date.string(from: display.created_at) ?? "—")
       LabeledContent("Total") {
-        Text(Self.currency.string(display.total, code: display.currency_code ?? ""))
+        Text(Self.currency.string(display.total ?? 0, code: display.currency_code ?? ""))
           .font(.body.weight(.semibold))
       }
       if let status = display.workStatus {

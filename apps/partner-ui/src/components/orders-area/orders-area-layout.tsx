@@ -10,34 +10,39 @@ import {
   createChoiceFits,
   hasHiddenOrdersTabs,
   visibleCreateChoices,
-  visibleOrdersTabs,
+  visibleOrderTypes,
+  visibleRequestSections,
 } from "../../lib/partner-role"
 
 /**
- * #2943 — one Orders area. The order kinds that used to be a sub-menu are
- * tabs here, above every order list; each order's own page opens from its
- * row. Which tabs and Create-order choices show follows the partner's role
- * (#2942, `lib/partner-role.ts`); "Show all" reveals the rest.
+ * #2948 — ONE Orders list (founder, 2026-12-20). Sales, design orders,
+ * inventory orders, drop-ship orders for other sellers, incoming deliveries
+ * and designs not ordered yet are all rows of the same list; the kinds are a
+ * Type filter on it, not separate pages. Quotes and Buying requests sit
+ * together under Orders › Quotes & requests (the sidebar sub-menu).
  *
- * Incoming deliveries live inside Inventory (they are the delivery of an
- * inventory order), and the designs themselves inside Design, each as a
- * second switch under that tab.
+ * Which Types and Create-order choices show follows the partner's role
+ * (#2942, `lib/partner-role.ts`); "Show all" reveals the rest.
  */
 
 const TAB_LABEL: Record<OrdersTab, string> = {
   all: "All",
+  retail: "Retail",
   design: "Design",
   inventory: "Inventory",
   "ship-for-sellers": "Ship for sellers",
+  incoming: "Incoming deliveries",
   quotes: "Quotes",
   "buying-requests": "Buying requests",
 }
 
 const TAB_PATH: Record<OrdersTab, string> = {
-  all: "/orders/all",
+  all: "/orders",
+  retail: "/orders/retail",
   design: "/orders/design",
   inventory: "/orders/inventory",
   "ship-for-sellers": "/orders/ship-for-sellers",
+  incoming: "/orders/incoming",
   quotes: "/orders/quotes",
   "buying-requests": "/orders/enquiries",
 }
@@ -54,7 +59,7 @@ const CREATE: Record<CreateOrderChoice, { label: string; hint: string; to: strin
     to: "/orders/quotes/create",
   },
   design: {
-    label: "New design",
+    label: "Design order",
     hint: "Start a design to make or have made",
     to: "/designs/create",
   },
@@ -65,21 +70,11 @@ const CREATE: Record<CreateOrderChoice, { label: string; hint: string; to: strin
   },
 }
 
-/** A second row of choices under some tabs (#2943). */
-const SUB_SWITCH: Partial<Record<OrdersTab, { label: string; to: string }[]>> = {
-  all: [
-    { label: "All orders", to: "/orders/all" },
-    { label: "Drafts", to: "/orders/drafts" },
-  ],
-  design: [
-    { label: "Design orders", to: "/orders/design" },
-    { label: "Designs", to: "/orders/designs" },
-  ],
-  inventory: [
-    { label: "Orders", to: "/orders/inventory" },
-    { label: "Incoming deliveries", to: "/orders/incoming" },
-  ],
-}
+/** Under All: the orders, or the drafts not placed yet. */
+const ALL_SWITCH = [
+  { label: "All orders", to: "/orders" },
+  { label: "Drafts", to: "/orders/drafts" },
+]
 
 const SubSwitch = ({
   pathname,
@@ -93,10 +88,9 @@ const SubSwitch = ({
     <div className="flex gap-1">
       {items.map((s) => {
         const on =
-          pathname === s.to ||
-          pathname.startsWith(`${s.to}/`) ||
-          // `/orders` is the All tab's own address.
-          (s.to === "/orders/all" && /^\/orders\/?$/.test(pathname))
+          s.to === "/orders"
+            ? /^\/orders(\/all)?\/?$/.test(pathname)
+            : pathname === s.to || pathname.startsWith(`${s.to}/`)
         return (
           <Link
             key={s.to}
@@ -117,16 +111,19 @@ const SubSwitch = ({
 
 const SHOW_ALL_KEY = "jyt_orders_show_all"
 
-/** Which tab a path belongs to. Incoming deliveries sit under Inventory. */
+/** Which Type (or Quotes & requests section) a path belongs to. */
 export const ordersTabForPath = (pathname: string): OrdersTab => {
   const seg = pathname.replace(/^\/orders\/?/, "").split("/")[0]
   switch (seg) {
+    case "retail":
+      return "retail"
     case "design":
     case "designs":
       return "design"
     case "inventory":
-    case "incoming":
       return "inventory"
+    case "incoming":
+      return "incoming"
     case "ship-for-sellers":
       return "ship-for-sellers"
     case "quotes":
@@ -139,6 +136,10 @@ export const ordersTabForPath = (pathname: string): OrdersTab => {
       return "all"
   }
 }
+
+/** Orders › Quotes & requests, or the one Orders list. */
+export const isRequestsTab = (tab: OrdersTab): boolean =>
+  tab === "quotes" || tab === "buying-requests"
 
 export const OrdersAreaLayout = () => {
   const { pathname } = useLocation()
@@ -153,7 +154,10 @@ export const OrdersAreaLayout = () => {
   })
 
   const current = ordersTabForPath(pathname)
-  const tabs = visibleOrdersTabs(signals, { showAll, current })
+  const requests = isRequestsTab(current)
+  const tabs = requests
+    ? visibleRequestSections(signals, { showAll, current })
+    : visibleOrderTypes(signals, { showAll, current })
   const choices = visibleCreateChoices(signals, { showAll })
   const canReveal = hasHiddenOrdersTabs(signals)
 
@@ -170,9 +174,14 @@ export const OrdersAreaLayout = () => {
     <div className="flex flex-col gap-y-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <nav
-          aria-label="Order kinds"
-          className="flex gap-1 overflow-x-auto pb-1 sm:pb-0"
+          aria-label={requests ? "Quotes and requests" : "Order type"}
+          className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0"
         >
+          {requests ? (
+            <Text size="small" weight="plus" className="mr-2 shrink-0">
+              Quotes &amp; requests
+            </Text>
+          ) : null}
           {tabs.map((tab) => (
             <Link
               key={tab}
@@ -232,12 +241,12 @@ export const OrdersAreaLayout = () => {
         pathname={pathname}
         items={
           // Drafts are for partners with their own store (#2942 table).
-          current === "all" &&
-          !showAll &&
-          !pathname.startsWith("/orders/drafts") &&
-          !createChoiceFits("draft", signals)
+          current !== "all" ||
+          (!showAll &&
+            !pathname.startsWith("/orders/drafts") &&
+            !createChoiceFits("draft", signals))
             ? undefined
-            : SUB_SWITCH[current]
+            : ALL_SWITCH
         }
       />
 

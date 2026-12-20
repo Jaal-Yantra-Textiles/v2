@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jyt.partner.api.PartnerApi
@@ -79,8 +80,17 @@ object SalesOrderStatus {
     }
 }
 
-/** #2856 — Requests: buying requests (partner web's Orders → Buying requests). */
-enum class OrdersSegment(val label: String) { ORDERS("Orders"), DESIGNS("Designs"), REQUESTS("Requests") }
+/** Partner web, for the rows the app has no screen for yet (drop-ship). */
+private const val PARTNER_WEB = "https://partner.jaalyantra.com"
+
+/**
+ * #2948 (founder 2026-12-20): Orders is ONE list (sales, design orders,
+ * inventory, drop-ship for other sellers, incoming deliveries, designs not
+ * ordered yet) with a Type filter; Requests one switch away. A design is an
+ * order, so there is no Designs segment. #2856 — Requests: buying requests
+ * (web groups them with Quotes; quotes are not in the apps yet).
+ */
+enum class OrdersSegment(val label: String) { ORDERS("Orders"), REQUESTS("Requests") }
 
 enum class OrderStatusFilter(val label: String, val query: String?) {
     ANY("Any status", null),
@@ -100,7 +110,7 @@ object OrdersShowAll {
     }
 }
 
-/** Which segments show: Orders always; Designs and Requests by role (#2942). */
+/** Which segments show: Orders always; Requests by role (#2942). */
 fun visibleOrdersSegments(
     signals: PartnerRoleSignals?,
     showAll: Boolean,
@@ -108,14 +118,13 @@ fun visibleOrdersSegments(
 ): List<OrdersSegment> = OrdersSegment.entries.filter { seg ->
     showAll || seg == current || when (seg) {
         OrdersSegment.ORDERS -> true
-        OrdersSegment.DESIGNS -> PartnerRoleRules.ordersTabFits(OrdersTab.DESIGN, signals)
         OrdersSegment.REQUESTS -> PartnerRoleRules.ordersTabFits(OrdersTab.BUYING_REQUESTS, signals)
     }
 }
 
 /**
- * The Orders tab: a switch between every order (sales, design work,
- * inventory, under one list) and the partner's designs — the iOS
+ * The Orders tab: a switch between every order (one list, see
+ * [OrdersSegment]) and Requests — the iOS
  * OrdersHubView counterpart. Which segments and kind chips show follows the
  * partner's role (#2942, [PartnerRoleRules]); "Show all" reveals the rest.
  */
@@ -130,6 +139,7 @@ fun OrdersHub(
     onOpenInventoryOrder: (String) -> Unit,
     onOpenDesign: (String) -> Unit,
     onOpenEnquiry: (String) -> Unit,
+    onOpenIncoming: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     // Null while loading or after a failed read: everything shows.
@@ -182,8 +192,9 @@ fun OrdersHub(
             OrdersSegment.ORDERS -> AllOrdersScreen(
                 kind, onKind, onOpenSale, onOpenDesignOrder, onOpenInventoryOrder,
                 kinds = PartnerRoleRules.visibleOrderKinds(signals, showAll, kind),
+                onOpenDesign = onOpenDesign,
+                onOpenIncoming = onOpenIncoming,
             )
-            OrdersSegment.DESIGNS -> DesignsScreen(onOpenDesign = onOpenDesign)
             OrdersSegment.REQUESTS -> EnquiriesScreen(onOpenEnquiry = onOpenEnquiry)
         }
     }
@@ -203,6 +214,8 @@ fun AllOrdersScreen(
     onOpenInventoryOrder: (String) -> Unit,
     /** The kind chips to offer (#2942); every kind unless the role hides some. */
     kinds: List<OrderKind> = OrderKind.entries,
+    onOpenDesign: (String) -> Unit = {},
+    onOpenIncoming: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -221,6 +234,7 @@ fun AllOrdersScreen(
         limit = ORDERS_PAGE,
         offset = offset,
         status = status.query,
+        extras = true,
     )
 
     suspend fun load() {
@@ -263,10 +277,17 @@ fun AllOrdersScreen(
         load()
     }
 
+    val uriHandler = LocalUriHandler.current
     fun open(o: PartnerOrder) = when (o.kind) {
         OrderKind.RETAIL -> onOpenSale(o.id)
-        OrderKind.DESIGN -> onOpenDesignOrder(o.id)
+        OrderKind.DESIGN -> if (o.isDesignDraft) onOpenDesign(o.id) else onOpenDesignOrder(o.id)
         OrderKind.INVENTORY -> o.inventoryOrders?.firstOrNull()?.id?.let(onOpenInventoryOrder) ?: Unit
+        OrderKind.INCOMING -> onOpenIncoming(o.id)
+        // No drop-ship screen in the app yet: open it on partner web.
+        OrderKind.SHIP_FOR_SELLERS -> {
+            runCatching { uriHandler.openUri(PARTNER_WEB + (o.link ?: "/orders/ship-for-sellers")) }
+            Unit
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -342,6 +363,11 @@ private fun UnifiedOrderRow(order: PartnerOrder, onClick: () -> Unit) {
         OrderKind.RETAIL -> order.customer?.displayName ?: order.email ?: "Store order"
         OrderKind.DESIGN -> firstDesign?.name ?: "Design order"
         OrderKind.INVENTORY -> firstItem?.title ?: "Inventory order"
+        OrderKind.SHIP_FOR_SELLERS -> "Ship for a seller"
+        OrderKind.INCOMING -> "Incoming delivery"
+    }.let { fallback ->
+        // The rows that are not orders say what they are themselves (#2948).
+        if (order.displayId == null && !order.title.isNullOrBlank()) order.title else fallback
     }
     JytCard(
         onClick = onClick,
@@ -365,12 +391,14 @@ private fun UnifiedOrderRow(order: PartnerOrder, onClick: () -> Unit) {
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "#${order.displayId}",
-                        style = JytText.small,
-                        color = JytTheme.colors.fgSubtle,
-                    )
-                    Spacer(Modifier.size(6.dp))
+                    order.displayId?.let { number ->
+                        Text(
+                            "#$number",
+                            style = JytText.small,
+                            color = JytTheme.colors.fgSubtle,
+                        )
+                        Spacer(Modifier.size(6.dp))
+                    }
                     Text(
                         title,
                         style = JytText.compactMediumPlus,
@@ -379,7 +407,10 @@ private fun UnifiedOrderRow(order: PartnerOrder, onClick: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Text(formatCurrency(order.total, order.currencyCode), style = JytText.compactSmallPlus, color = JytTheme.colors.fgBase)
+                    // Rows that are not orders carry no money (#2948).
+                    if (order.displayId != null) {
+                        Text(formatCurrency(order.total, order.currencyCode), style = JytText.compactSmallPlus, color = JytTheme.colors.fgBase)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     StatusBadge(kind.label, BadgeTone.MUTED)
@@ -390,8 +421,7 @@ private fun UnifiedOrderRow(order: PartnerOrder, onClick: () -> Unit) {
                             SalesOrderStatus.payment(order.paymentStatus)?.let { StatusBadge(it.first, it.second) }
                             SalesOrderStatus.fulfillment(order.fulfillmentStatus)?.let { StatusBadge(it.first, it.second) }
                         }
-                        kind == OrderKind.DESIGN -> order.workStatus?.let { WorkStatusBadge(it) }
-                        else -> Unit
+                        else -> order.workStatus?.let { WorkStatusBadge(it) }
                     }
                 }
                 val sub = listOfNotNull(

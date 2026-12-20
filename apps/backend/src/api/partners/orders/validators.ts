@@ -20,7 +20,16 @@ import { z } from "@medusajs/framework/zod"
 // is not a filterable order field and must not reach the orders workflow's
 // filters — it is stripped and translated into an `id`/channel constraint.
 export const PartnerGetOrdersKindParam = z.object({
-  kind: z.enum(["retail", "design", "inventory", "all"]).optional(),
+  // #2948 — `ship_for_sellers` and `incoming` are the drop-ship and incoming
+  // delivery rows the one Orders list also holds (lib/partner-order-extras.ts).
+  kind: z
+    .enum(["retail", "design", "inventory", "all", "ship_for_sellers", "incoming"])
+    .optional(),
+  // #2948 — the client can show rows that are not numbered orders (designs not
+  // ordered yet, drop-ship, incoming deliveries) on `all` / `design`.
+  extras: z
+    .preprocess((v) => (Array.isArray(v) ? v[0] : v), z.string().optional())
+    .transform((v) => v === "true"),
 })
 
 export type PartnerOrderKind = NonNullable<
