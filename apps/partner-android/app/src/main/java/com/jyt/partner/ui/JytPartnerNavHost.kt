@@ -108,6 +108,8 @@ object Routes {
     const val ADD_PRODUCT = "products/add"
     const val CREATE_STORE = "store/create"
     const val ASSISTANT = "assistant"
+    // #2856 — one buying request, from Orders → Requests.
+    const val ENQUIRY = "enquiry/{enquiryId}"
 
     fun order(id: String) = "order/$id"
     fun sale(id: String) = "sale/$id"
@@ -121,6 +123,7 @@ object Routes {
         if (runId == null) "payments/request" else "payments/request?runId=$runId"
     fun task(id: String) = "task/$id"
     fun folder(id: String) = "folder/$id"
+    fun enquiry(id: String) = "enquiry/$id"
 }
 
 @Composable
@@ -189,6 +192,12 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                         val orderId = entry.arguments?.getString("orderId").orEmpty()
                         ListWithBack("Order", onBack = { navController.popBackStack() }) {
                             SalesOrderDetailScreen(orderId = orderId)
+                        }
+                    }
+                    composable(Routes.ENQUIRY) { entry ->
+                        val enquiryId = entry.arguments?.getString("enquiryId").orEmpty()
+                        ListWithBack("Buying request", onBack = { navController.popBackStack() }) {
+                            EnquiryDetailScreen(enquiryId = enquiryId)
                         }
                     }
                     composable(Routes.RUN) { entry ->
@@ -575,6 +584,7 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                     onOpenDesignOrder = { id -> navController.navigate(Routes.order(id)) },
                     onOpenInventoryOrder = { id -> navController.navigate(Routes.inventoryOrder(id)) },
                     onOpenDesign = { id -> navController.navigate(Routes.design(id)) },
+                    onOpenEnquiry = { id -> navController.navigate(Routes.enquiry(id)) },
                 )
                 Tab.ASSISTANT -> AssistantScreen()
                 Tab.SETTINGS -> SettingsScreen(

@@ -535,6 +535,32 @@ class PartnerApi private constructor(
     suspend fun order(id: String): PartnerOrder =
         get<PartnerOrderDetailResponse>("partners/orders/$id").order
 
+    // ── Buying requests (#2856) ─────────────────────────────────────────
+
+    /** role=buyer: what I asked JYT to source (with quotes); role=supplier:
+     *  what I was invited to quote on (only my own supplier row). */
+    suspend fun enquiries(
+        role: String,
+        limit: Int = 50,
+        offset: Int = 0,
+    ): com.jyt.partner.models.PartnerEnquiryListResponse =
+        get("partners/enquiries?role=${urlEncode(role)}&limit=$limit&offset=$offset")
+
+    suspend fun enquiry(id: String): com.jyt.partner.models.PartnerEnquiryDetailResponse =
+        get("partners/enquiries/${urlEncode(id)}")
+
+    /** Supplier: say I am not quoting. Only while my row is "invited". */
+    suspend fun declineEnquiry(id: String): com.jyt.partner.models.PartnerEnquiryResponse =
+        postDecoding("partners/enquiries/${urlEncode(id)}/decline")
+
+    /** Buyer: accept a quote. A checkout link when the supplier has a shop,
+     *  else null and JYT emails a payment link. */
+    suspend fun acceptEnquiryQuote(
+        enquiryId: String,
+        quoteId: String,
+    ): com.jyt.partner.models.AcceptEnquiryQuoteResponse =
+        postDecoding("partners/enquiries/${urlEncode(enquiryId)}/quotes/${urlEncode(quoteId)}/accept", "{}")
+
     // ── Designs & production runs ───────────────────────────────────────
 
     suspend fun designs(

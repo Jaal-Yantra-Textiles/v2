@@ -73,7 +73,8 @@ object SalesOrderStatus {
     }
 }
 
-enum class OrdersSegment(val label: String) { ORDERS("Orders"), DESIGNS("Designs") }
+/** #2856 — Requests: buying requests (partner web's Orders → Buying requests). */
+enum class OrdersSegment(val label: String) { ORDERS("Orders"), DESIGNS("Designs"), REQUESTS("Requests") }
 
 enum class OrderStatusFilter(val label: String, val query: String?) {
     ANY("Any status", null),
@@ -97,6 +98,7 @@ fun OrdersHub(
     onOpenDesignOrder: (String) -> Unit,
     onOpenInventoryOrder: (String) -> Unit,
     onOpenDesign: (String) -> Unit,
+    onOpenEnquiry: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         SingleChoiceSegmentedButtonRow(
@@ -115,6 +117,7 @@ fun OrdersHub(
         when (segment) {
             OrdersSegment.ORDERS -> AllOrdersScreen(kind, onKind, onOpenSale, onOpenDesignOrder, onOpenInventoryOrder)
             OrdersSegment.DESIGNS -> DesignsScreen(onOpenDesign = onOpenDesign)
+            OrdersSegment.REQUESTS -> EnquiriesScreen(onOpenEnquiry = onOpenEnquiry)
         }
     }
 }

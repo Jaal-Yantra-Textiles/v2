@@ -406,6 +406,32 @@ actor PartnerAPI {
     return try await get(path: path)
   }
 
+  // MARK: - Buying requests (#2856)
+
+  /// GET /partners/enquiries — scoped by the server to this partner.
+  /// role=buyer: what I asked for (with quotes); role=supplier: what I was
+  /// invited to quote on (my own row only).
+  func enquiries(role: EnquiryRole, limit: Int = 50, offset: Int = 0) async throws -> PartnerEnquiryListResponse {
+    try await get(path: "partners/enquiries?role=\(role.rawValue)&limit=\(limit)&offset=\(offset)")
+  }
+
+  /// GET /partners/enquiries/{id} — 404 unless I'm the producer or invited.
+  func enquiry(id: String) async throws -> PartnerEnquiryDetailResponse {
+    try await get(path: "partners/enquiries/\(id)")
+  }
+
+  /// POST /partners/enquiries/{id}/decline — supplier, while my row is invited.
+  func declineEnquiry(id: String) async throws {
+    try await post(path: "partners/enquiries/\(id)/decline")
+  }
+
+  /// POST /partners/enquiries/{id}/quotes/{quoteId}/accept — the same accept
+  /// as the public quote page; a second press returns the same cart. No
+  /// checkout_url means the supplier has no shop: JYT emails a payment link.
+  func acceptEnquiryQuote(enquiryID: String, quoteID: String) async throws -> AcceptEnquiryQuoteResponse {
+    try await post(path: "partners/enquiries/\(enquiryID)/quotes/\(quoteID)/accept", json: Data("{}".utf8))
+  }
+
   func inventoryOrder(id: String) async throws -> PartnerInventoryOrder {
     struct Wrapper: Codable { let inventoryOrder: PartnerInventoryOrder }
     let wrapper: Wrapper = try await get(path: "partners/inventory-orders/\(id)")
