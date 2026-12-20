@@ -161,15 +161,17 @@ const useActivityItems = (order: ExtendedOrder): Activity[] => {
     {
       enabled: !!rmaChanges.length,
     }
-  ) as { order_items: (AdminOrderItem & { quantity: number })[] | undefined }
+  ) as unknown as { order_items: (AdminOrderItem & { quantity: number })[] | undefined }
 
   const itemsMap = useMemo(() => {
     const _itemsMap = new Map(order?.items?.map((i) => [i.id, i]))
 
     for (const id of missingLineItemIds) {
-      const i = removedLineItems.find((i) => i.item.id === id)
+      // `item` can be missing on an older server's reply; never let one row
+      // take the whole order page down.
+      const i = removedLineItems.find((i) => i?.item?.id === id)
 
-      if (i) {
+      if (i?.item) {
         _itemsMap.set(id, { ...i.item, quantity: i.quantity }) // copy quantity from OrderItem to OrderLineItem
       }
     }
@@ -1159,6 +1161,10 @@ const OrderEditBody = ({ edit }: { edit: AdminOrderChange }) => {
           }
 
           const lineItem = orderItem.item
+
+          if (!lineItem) {
+            return null
+          }
 
           return (
             <div
