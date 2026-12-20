@@ -176,9 +176,9 @@ export const buildDialHref = ({
     l.variant_id === variantId ? { ...l, quantity } : l
   )
 
-  return `/${countryCode}/quotes/${encodeURIComponent(token)}?lines=${encodeURIComponent(
-    serialiseDialledLines(next)
-  )}`
+  return `/${countryCode}/quotes/${encodeURIComponent(
+    token
+  )}?lines=${encodeURIComponent(serialiseDialledLines(next))}`
 }
 
 /** The href back to the basket the partner actually quoted. */
@@ -189,3 +189,109 @@ export const buildQuotedHref = ({
   countryCode: string
   token: string
 }): string => `/${countryCode}/quotes/${encodeURIComponent(token)}`
+
+/**
+ * Optional extras on a quote (#2981).
+ *
+ * The supplier can offer things the buyer may add: "her own colour" +500 a
+ * colour, "fibre certificate" +500 for the order. They are NOT in any total the
+ * backend sends (`live`, `quoted`, `acceptance.total_due`); only the picked
+ * ones become cart lines at accept.
+ *
+ * The arithmetic here is a PREVIEW of the added amount only, and it is the same
+ * rule the backend's `resolveQuoteExtraPicks` charges: `order` once, `piece` ×
+ * the pieces in the basket, `each` × the buyer's count. The cart, not this
+ * page, is what charges it.
+ */
+export type QuoteExtraPer = "order" | "piece" | "each"
+
+export type QuoteExtraOffer = {
+  id: string
+  label: string
+  amount: number
+  per: QuoteExtraPer
+  each_label?: string | null
+  note?: string | null
+}
+
+export type QuoteExtraAccepted = {
+  id: string
+  label: string
+  amount: number
+  per: QuoteExtraPer
+  each_label: string | null
+  count: number | null
+  quantity: number
+  total: number
+}
+
+/** The buyer's ticks: extra id → count (1 for `order` / `piece`, ignored). */
+export type ExtraTicks = Record<string, number>
+
+export type QuoteExtraPick = { id: string; count?: number }
+
+const wholeCount = (n: unknown): number => {
+  const v = Math.floor(Number(n))
+  return Number.isFinite(v) && v >= 1 ? v : 1
+}
+
+const roundMoney = (n: number) => Math.round(n * 100) / 100
+
+/** Pieces in the basket, what a "per piece" extra multiplies by. */
+export const basketPieces = (
+  lines: ReadonlyArray<{ quantity?: unknown }> | null | undefined
+): number => (lines ?? []).reduce((s, l) => s + (Number(l?.quantity) || 0), 0)
+
+/** What one ticked extra adds: amount × (1 | pieces | count). */
+export const extraLineTotal = (
+  extra: QuoteExtraOffer,
+  count: number | undefined,
+  pieces: number
+): number => {
+  const qty =
+    extra.per === "order"
+      ? 1
+      : extra.per === "piece"
+      ? Math.max(0, Math.floor(Number(pieces) || 0))
+      : wholeCount(count)
+  return roundMoney(extra.amount * qty)
+}
+
+/** Total the ticked extras add. An id the quote does not offer adds nothing. */
+export const ticksTotal = (
+  extras: ReadonlyArray<QuoteExtraOffer> | null | undefined,
+  ticks: ExtraTicks,
+  pieces: number
+): number => {
+  let total = 0
+  for (const x of extras ?? []) {
+    if (!(x.id in ticks)) continue
+    total += extraLineTotal(x, ticks[x.id], pieces)
+  }
+  return roundMoney(total)
+}
+
+/**
+ * The accept body's `extras`: only ticked extras the quote offers, `count`
+ * only for `per: "each"`. Empty when nothing is ticked, so an accept without
+ * extras sends exactly what it sent before.
+ */
+export const buildAcceptExtras = (
+  extras: ReadonlyArray<QuoteExtraOffer> | null | undefined,
+  ticks: ExtraTicks
+): QuoteExtraPick[] =>
+  (extras ?? [])
+    .filter((x) => x.id in ticks)
+    .map((x) =>
+      x.per === "each"
+        ? { id: x.id, count: wholeCount(ticks[x.id]) }
+        : { id: x.id }
+    )
+
+/** "for the whole order" / "a piece × 40" / "a colour". */
+export const extraPerText = (extra: QuoteExtraOffer, pieces: number): string =>
+  extra.per === "order"
+    ? "for the whole order"
+    : extra.per === "piece"
+    ? `a piece × ${pieces}`
+    : `a ${extra.each_label || "unit"}`

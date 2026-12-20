@@ -12,6 +12,7 @@ import {
   useEnquiryPaymentLink,
   useQuoteEnquiry,
 } from "../../../hooks/api/quote-enquiries"
+import { QuoteExtrasList } from "../lib/quote-extras-list"
 import { ENQUIRY_STATUS, QUOTE_STATUS, SUPPLIER_STATUS, money, quoteGstLine } from "../lib/status"
 import { EditEnquiryDrawer, EditSuppliersDrawer } from "./enquiry-drawers"
 
@@ -289,6 +290,11 @@ const QuoteCard = ({ enquiryId, quote: q }: { enquiryId: string; quote: EnquiryQ
               : "No expiry"}
         </Text>
       </div>
+      {q.extras?.length ? (
+        <div className="border-t border-ui-border-base pt-2">
+          <QuoteExtrasList offered={q.extras} accepted={q.accepted_extras} currency={q.currency_code} />
+        </div>
+      ) : null}
       {q.accepted_cart_id && q.payment?.via === "jyt_link" && <PaymentLinkPanel enquiryId={enquiryId} quote={q} />}
     </div>
   )

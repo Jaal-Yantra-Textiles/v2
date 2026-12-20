@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  basketPieces,
+  buildAcceptExtras,
   buildDialHref,
+  extraLineTotal,
+  extraPerText,
+  ticksTotal,
+  type QuoteExtraOffer,
   buildQuotedHref,
   otherVariantLabel,
   parseDialledLines,
@@ -161,5 +167,59 @@ describe("otherVariantLabel", () => {
     expect(otherVariantLabel(null, "HandSpun")).toBe("HandSpun")
     expect(otherVariantLabel(QUOTED, null)).toBe("Another finish")
     expect(otherVariantLabel(QUOTED, "   ")).toBe("Another finish")
+  })
+})
+
+/**
+ * Optional extras (#2981). The page previews what the ticks add; the backend's
+ * `resolveQuoteExtraPicks` charges the same rule. A drift between the two
+ * means the buyer reads one number and pays another.
+ */
+describe("quote extras", () => {
+  const extras: QuoteExtraOffer[] = [
+    { id: "qx_1", label: "Fibre certificate", amount: 500, per: "order" },
+    { id: "qx_2", label: "GI tag", amount: 40, per: "piece" },
+    {
+      id: "qx_3",
+      label: "Her own colour",
+      amount: 500,
+      per: "each",
+      each_label: "colour",
+    },
+  ]
+
+  it("counts pieces across the basket, ignoring junk quantities", () => {
+    expect(basketPieces([{ quantity: 10 }, { quantity: 5 }])).toBe(15)
+    expect(basketPieces([{ quantity: "x" }, {}])).toBe(0)
+    expect(basketPieces(null)).toBe(0)
+  })
+
+  it("prices order once, piece x pieces, each x count", () => {
+    expect(extraLineTotal(extras[0], undefined, 15)).toBe(500)
+    expect(extraLineTotal(extras[1], undefined, 15)).toBe(600)
+    expect(extraLineTotal(extras[2], 3, 15)).toBe(1500)
+    // A bad count reads as 1, matching the backend default.
+    expect(extraLineTotal(extras[2], 0, 15)).toBe(500)
+  })
+
+  it("adds only ticked extras, and nothing for an unknown id", () => {
+    expect(ticksTotal(extras, {}, 15)).toBe(0)
+    expect(ticksTotal(extras, { qx_1: 1, qx_3: 2 }, 15)).toBe(1500)
+    expect(ticksTotal(extras, { qx_9: 4 }, 15)).toBe(0)
+  })
+
+  it("sends count only for 'each', and nothing when none is ticked", () => {
+    expect(buildAcceptExtras(extras, {})).toEqual([])
+    expect(buildAcceptExtras(extras, { qx_2: 1, qx_3: 2, qx_9: 1 })).toEqual([
+      { id: "qx_2" },
+      { id: "qx_3", count: 2 },
+    ])
+    expect(buildAcceptExtras(undefined, { qx_1: 1 })).toEqual([])
+  })
+
+  it("says what one unit is", () => {
+    expect(extraPerText(extras[0], 15)).toBe("for the whole order")
+    expect(extraPerText(extras[1], 15)).toBe("a piece × 15")
+    expect(extraPerText(extras[2], 15)).toBe("a colour")
   })
 })
