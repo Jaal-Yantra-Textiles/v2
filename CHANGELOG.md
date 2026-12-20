@@ -1,3 +1,19 @@
+# [13.194.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.193.0...v13.194.0) (2026-12-20)
+
+
+### Bug Fixes
+
+* **partner-ui:** order page crash after an edit removed an item; no admin user lookups ([#2972](https://github.com/Jaal-Yantra-Textiles/v2/issues/2972)) ([08015d6](https://github.com/Jaal-Yantra-Textiles/v2/commit/08015d62f24541da5ef69ee4d51f483267832da2))
+* **partner-ui:** quote page crashed on a buyer list with an empty row ([#2977](https://github.com/Jaal-Yantra-Textiles/v2/issues/2977)) ([f291d60](https://github.com/Jaal-Yantra-Textiles/v2/commit/f291d60f89c175059a8e6cafd3059862850f63e4))
+
+
+### Features
+
+* **quotes:** buyer picks optional extras on the storefront quote link; admin shows them ([#2981](https://github.com/Jaal-Yantra-Textiles/v2/issues/2981)) ([#2982](https://github.com/Jaal-Yantra-Textiles/v2/issues/2982)) ([12b66bb](https://github.com/Jaal-Yantra-Textiles/v2/commit/12b66bb2126ee9fe2b9c42e0cb330c2ca2137a6e))
+* **carriers:** carrier rate cards in the DB, B2B above 10 kg, DTDC contract loader ([#2949](https://github.com/Jaal-Yantra-Textiles/v2/issues/2949)) ([#2971](https://github.com/Jaal-Yantra-Textiles/v2/issues/2971)) ([b6a731c](https://github.com/Jaal-Yantra-Textiles/v2/commit/b6a731c9a57a27509b159de2749c15e4af469427))
+* **quotes:** optional extras the buyer can pick on a quote ([#2981](https://github.com/Jaal-Yantra-Textiles/v2/issues/2981)) ([f318886](https://github.com/Jaal-Yantra-Textiles/v2/commit/f3188865a180407dfb740c6b08f576238c2cb396))
+* **partner-apps:** Quotes list + detail on iOS and Android ([#2948](https://github.com/Jaal-Yantra-Textiles/v2/issues/2948)) ([#2978](https://github.com/Jaal-Yantra-Textiles/v2/issues/2978)) ([81dd8bc](https://github.com/Jaal-Yantra-Textiles/v2/commit/81dd8bc0c2d1365381bbc91a586e49dd47fbb1fb))
+
 # [13.193.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.192.0...v13.193.0) (2026-12-20)
 
 
