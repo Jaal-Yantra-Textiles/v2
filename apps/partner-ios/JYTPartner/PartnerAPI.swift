@@ -454,6 +454,26 @@ actor PartnerAPI {
     try await post(path: "partners/enquiries/\(enquiryID)/quotes/\(quoteID)/accept", json: Data("{}".utf8))
   }
 
+  // MARK: Quotes (#1389) — partner-ui hooks/api/partner-quotes.tsx
+
+  /// GET /partners/quotes — my own quotes, newest first (drafts excluded by
+  /// the server). Empty when the partner has no store.
+  func quotes(limit: Int = 20, offset: Int = 0) async throws -> PartnerQuoteListResponse {
+    try await get(path: "partners/quotes?limit=\(limit)&offset=\(offset)")
+  }
+
+  /// GET /partners/quotes/{id} — with lines, activity and payment schedule.
+  func quote(id: String) async throws -> PartnerQuote {
+    let response: PartnerQuoteDetailResponse = try await get(path: "partners/quotes/\(id)")
+    return response.quote
+  }
+
+  /// POST /partners/quotes/{id}/revoke — DESTRUCTIVE: deletes the buyer's
+  /// price list and kills the link. The server refuses an accepted quote.
+  func revokeQuote(id: String) async throws {
+    try await post(path: "partners/quotes/\(id)/revoke", json: Data("{}".utf8))
+  }
+
   func inventoryOrder(id: String) async throws -> PartnerInventoryOrder {
     struct Wrapper: Codable { let inventoryOrder: PartnerInventoryOrder }
     let wrapper: Wrapper = try await get(path: "partners/inventory-orders/\(id)")
