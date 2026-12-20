@@ -10,7 +10,6 @@ import {
   House,
   MagnifyingGlass,
   OpenRectArrowOut,
-  PencilSquare,
   ShoppingCart,
   Sparkles,
   Tag,
@@ -244,11 +243,7 @@ export const buildCoreRoutes = (
     return [
       { icon: <House />, label: t("app.nav.main.home"), to: "/" },
       { icon: <Sparkles />, label: t("app.nav.main.assistant"), to: "/assistant" },
-      {
-        icon: <PencilSquare />,
-        label: t("app.nav.main.designs"),
-        to: "/designs",
-      },
+      // #2943 — Designs live inside Orders › Design (founder 2026-12-20).
       // #2944 — Tasks are their own work, not part of a design.
       tasksNavItem(t),
       {
@@ -353,13 +348,7 @@ export const buildCoreRoutes = (
       // strip) now live as nested routes under Orders. The parent `/orders`
       // is Retail; these are the work-order kinds.
     },
-    {
-      icon: <PencilSquare />,
-      label: t("app.nav.main.designs"),
-      to: "/designs",
-      // #342 — production runs (design work-orders) now live under the unified
-      // "Orders › Design" view.
-    },
+    // #2943 — Designs live inside Orders › Design (founder 2026-12-20).
     // #2944 — Tasks are their own work, not part of a design.
     tasksNavItem(t),
     { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },

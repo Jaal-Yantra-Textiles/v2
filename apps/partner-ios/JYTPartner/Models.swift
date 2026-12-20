@@ -142,7 +142,7 @@ enum OrderKind: String, CaseIterable, Identifiable {
 
   var label: String {
     switch self {
-    case .retail: return "Sale"
+    case .retail: return "Retail"
     case .design: return "Design"
     case .inventory: return "Inventory"
     }
@@ -150,7 +150,7 @@ enum OrderKind: String, CaseIterable, Identifiable {
 
   var filterLabel: String {
     switch self {
-    case .retail: return "Sales"
+    case .retail: return "Retail"
     case .design: return "Design orders"
     case .inventory: return "Inventory orders"
     }
@@ -302,5 +302,142 @@ extension NumberFormatter {
   func string(_ amount: Double, code: String) -> String {
     currencyCode = code.uppercased()
     return string(from: NSNumber(value: amount)) ?? "N/A"
+  }
+}
+
+// MARK: - Partner role (#2942)
+
+/// What this partner does, read by the server from its records
+/// (GET /partners/role-signals). A partner can be several things at once.
+struct PartnerRoleSignals: Decodable, Equatable {
+  var producer: Bool = false
+  var maker: Bool = false
+  var sells_direct: Bool = false
+  var dropship_listed: Bool = false
+  var has_design_work: Bool = false
+
+  init(producer: Bool = false, maker: Bool = false, sells_direct: Bool = false,
+       dropship_listed: Bool = false, has_design_work: Bool = false) {
+    self.producer = producer
+    self.maker = maker
+    self.sells_direct = sells_direct
+    self.dropship_listed = dropship_listed
+    self.has_design_work = has_design_work
+  }
+
+  init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    producer = try c.decodeIfPresent(Bool.self, forKey: .producer) ?? false
+    maker = try c.decodeIfPresent(Bool.self, forKey: .maker) ?? false
+    sells_direct = try c.decodeIfPresent(Bool.self, forKey: .sells_direct) ?? false
+    dropship_listed = try c.decodeIfPresent(Bool.self, forKey: .dropship_listed) ?? false
+    has_design_work = try c.decodeIfPresent(Bool.self, forKey: .has_design_work) ?? false
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case producer, maker, sells_direct, dropship_listed, has_design_work
+  }
+}
+
+struct PartnerRoleSignalsResponse: Decodable {
+  let signals: PartnerRoleSignals
+}
+
+/// partner-ui's Orders tabs, in its order.
+enum PartnerOrdersTab: String, CaseIterable {
+  case all, design, inventory, shipForSellers, quotes, buyingRequests
+}
+
+enum CreateOrderChoice: String, CaseIterable {
+  case inventory, quote, draft, design
+}
+
+/// #2942 — the ONE rule set for the Orders area, a port of partner-ui's
+/// `src/lib/partner-role.ts` (keep the two in step; Android has the same in
+/// PartnerRoleRules). Nil signals (still loading, or the call failed) show
+/// everything. "Show all" reveals the rest; the thing the partner is on
+/// always stays.
+///
+///   Orders tab        shown to
+///   All, Inventory    everyone
+///   Design            producer or maker (or has design work)
+///   Ship for sellers  drop-ship maker
+///   Quotes            maker or own store
+///   Buying requests   producer or maker
+///
+///   Create order →    shown to
+///   Inventory order   producer or own store
+///   Quote             maker or own store
+///   Draft order       own store
+///   New design        whoever sees the Design tab
+enum PartnerRole {
+  /// Where the "Show all" switch is remembered.
+  static let showAllKey = "jyt_orders_show_all"
+
+  /// Has done nothing yet (not producer, maker, own store, or design work):
+  /// sees everything, since starting a design or buying material is how a
+  /// partner gets a role. dropship_listed is a default flag, not activity.
+  static func isNewPartner(_ s: PartnerRoleSignals) -> Bool {
+    !s.producer && !s.maker && !s.sells_direct && !s.has_design_work
+  }
+
+  static func ordersTabFits(_ tab: PartnerOrdersTab, _ s: PartnerRoleSignals?) -> Bool {
+    guard let s, !isNewPartner(s) else { return true }
+    switch tab {
+    case .all, .inventory: return true
+    case .design: return s.producer || s.maker || s.has_design_work
+    case .shipForSellers: return s.dropship_listed
+    case .quotes: return s.maker || s.sells_direct
+    case .buyingRequests: return s.producer || s.maker
+    }
+  }
+
+  static func createChoiceFits(_ choice: CreateOrderChoice, _ s: PartnerRoleSignals?) -> Bool {
+    guard let s, !isNewPartner(s) else { return true }
+    switch choice {
+    case .inventory: return s.producer || s.sells_direct
+    case .quote: return s.maker || s.sells_direct
+    case .draft: return s.sells_direct
+    case .design: return ordersTabFits(.design, s)
+    }
+  }
+
+  static func visibleOrdersTabs(_ s: PartnerRoleSignals?, showAll: Bool = false,
+                                current: PartnerOrdersTab? = nil) -> [PartnerOrdersTab] {
+    PartnerOrdersTab.allCases.filter { showAll || $0 == current || ordersTabFits($0, s) }
+  }
+
+  static func visibleCreateChoices(_ s: PartnerRoleSignals?, showAll: Bool = false) -> [CreateOrderChoice] {
+    CreateOrderChoice.allCases.filter { showAll || createChoiceFits($0, s) }
+  }
+
+  /// True when "Show all" would reveal a tab or a create choice.
+  static func hasHiddenOrdersTabs(_ s: PartnerRoleSignals?) -> Bool {
+    PartnerOrdersTab.allCases.contains { !ordersTabFits($0, s) }
+      || CreateOrderChoice.allCases.contains { !createChoiceFits($0, s) }
+  }
+
+  // The app filters one list by kind instead of partner web's tabs. Design
+  // and Inventory are the web tabs of the same name. Sales (store and
+  // drop-ship orders) have no web tab of their own; they fit a partner with
+  // its own store or one listed to ship for other sellers.
+  static func orderKindFits(_ kind: OrderKind, _ s: PartnerRoleSignals?) -> Bool {
+    guard let s, !isNewPartner(s) else { return true }
+    switch kind {
+    // Founder 2026-12-20: Retail is shown to every partner.
+    case .retail: return true
+    case .design: return ordersTabFits(.design, s)
+    case .inventory: return ordersTabFits(.inventory, s)
+    }
+  }
+
+  static func visibleOrderKinds(_ s: PartnerRoleSignals?, showAll: Bool = false,
+                                current: OrderKind? = nil) -> [OrderKind] {
+    OrderKind.allCases.filter { showAll || $0 == current || orderKindFits($0, s) }
+  }
+
+  /// "Show all" is worth offering: a tab, a create choice or a kind is hidden.
+  static func canReveal(_ s: PartnerRoleSignals?) -> Bool {
+    hasHiddenOrdersTabs(s) || OrderKind.allCases.contains { !orderKindFits($0, s) }
   }
 }

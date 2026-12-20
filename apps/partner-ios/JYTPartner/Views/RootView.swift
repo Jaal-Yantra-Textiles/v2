@@ -240,6 +240,14 @@ private struct NewActionsSheet: View {
   let individual: Bool
   let onPick: (NewAction) -> Void
   @State private var hasStore: Bool?
+  /// #2942 — the create-order choices follow the partner's role (nil while
+  /// loading: everything shows); "Show all" on the Orders tab reveals them.
+  @State private var signals: PartnerRoleSignals?
+  @AppStorage(PartnerRole.showAllKey) private var showAll = false
+
+  private func fits(_ choice: CreateOrderChoice) -> Bool {
+    showAll || PartnerRole.createChoiceFits(choice, signals)
+  }
 
   var body: some View {
     NavigationStack {
@@ -254,7 +262,8 @@ private struct NewActionsSheet: View {
             } else {
               row("Add a product", "Name, price and photos. Goes live in your store", "plus.square.on.square", .addProduct)
             }
-            if hasStore != false {
+            // Draft order: an order for the seller's own customer.
+            if hasStore != false && fits(.draft) {
               row("Create an order", "For a buyer: their details, items and price. Then take payment", "cart.badge.plus", .createOrder)
             }
             if hasStore == true {
@@ -262,11 +271,16 @@ private struct NewActionsSheet: View {
             }
           }
           Section("Make") {
-            row("Start a design", "A name and a reference photo; materials and maker next", "paintpalette", .portal("designs/create"))
-            row("Buy material", "Fabric and materials from weavers on JYT", "shippingbox", .portal("orders/purchases"))
+            if fits(.design) {
+              row("Start a design", "A name and a reference photo; materials and maker next", "paintpalette", .portal("designs/create"))
+            }
+            // Inventory order: buy material or stock from a supplier.
+            if fits(.inventory) {
+              row("Buy material", "Fabric and materials from weavers on JYT", "shippingbox", .portal("orders/purchases"))
+            }
           }
           Section("Look up") {
-            row("Orders", "Sales, design orders and inventory orders", "tray.full", .orders)
+            row("Orders", "Retail, design orders and inventory orders", "tray.full", .orders)
             row("Designs", "Your designs and where they stand", "paintpalette", .designs)
           }
         }
@@ -279,6 +293,7 @@ private struct NewActionsSheet: View {
       // Reloaded each time the sheet opens: a store made a minute ago counts.
       // Unknown (offline) still offers Add a product; its form says why not.
       guard !individual else { return }
+      if signals == nil { signals = try? await PartnerAPI.shared.roleSignals() }
       hasStore = (try? await PartnerAPI.shared.partnerStores()).map { !$0.isEmpty }
     }
   }

@@ -181,7 +181,7 @@ data class OrderAddress(
 
 /** The three kinds of order a partner sees under one Orders tab. */
 enum class OrderKind(val label: String, val filterLabel: String, val query: String) {
-    RETAIL("Sale", "Sales", "retail"),
+    RETAIL("Retail", "Retail", "retail"),
     DESIGN("Design", "Design", "design"),
     INVENTORY("Inventory", "Inventory", "inventory"),
 }

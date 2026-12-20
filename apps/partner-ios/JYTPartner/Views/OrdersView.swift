@@ -20,12 +20,29 @@ struct OrdersHubView: View {
   @Binding var segment: OrdersSegment
   /// The kind filter, owned by the tab bar so Home's tiles can preset it.
   @Binding var kind: OrderKind?
+  /// #2942 — what this partner does. Nil while loading or after a failed
+  /// read: everything shows.
+  @State private var signals: PartnerRoleSignals?
+  @AppStorage(PartnerRole.showAllKey) private var showAll = false
+
+  /// Orders always; Designs and Requests by role. The one the partner is on
+  /// always stays.
+  private var segments: [OrdersSegment] {
+    OrdersSegment.allCases.filter { seg in
+      if showAll || seg == segment { return true }
+      switch seg {
+      case .orders: return true
+      case .designs: return PartnerRole.ordersTabFits(.design, signals)
+      case .requests: return PartnerRole.ordersTabFits(.buyingRequests, signals)
+      }
+    }
+  }
 
   var body: some View {
     NavigationStack {
       Group {
         switch segment {
-        case .orders: AllOrdersView(kind: $kind)
+        case .orders: AllOrdersView(kind: $kind, signals: signals)
         case .designs: DesignsView(embedded: true)
         case .requests: BuyingRequestsView()
         }
@@ -34,13 +51,20 @@ struct OrdersHubView: View {
       .toolbar {
         // The switch IS the title: Orders or Designs.
         ToolbarItem(placement: .principal) {
-          Picker("Show", selection: $segment) {
-            ForEach(OrdersSegment.allCases) { Text($0.title).tag($0) }
+          if segments.count > 1 {
+            Picker("Show", selection: $segment) {
+              ForEach(segments) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 320)
+          } else {
+            Text(segment.title).font(.headline)
           }
-          .pickerStyle(.segmented)
-          .frame(maxWidth: 320)
         }
       }
+    }
+    .task {
+      if signals == nil { signals = try? await PartnerAPI.shared.roleSignals() }
     }
   }
 }
@@ -65,6 +89,9 @@ enum OrderStatusFilter: String, CaseIterable, Identifiable {
 /// where it stands; tapping opens that kind's own screen.
 struct AllOrdersView: View {
   @Binding var kind: OrderKind?
+  /// #2942 — which kind chips fit this partner; nil shows every kind.
+  var signals: PartnerRoleSignals? = nil
+  @AppStorage(PartnerRole.showAllKey) private var showAll = false
   @State private var orders: [PartnerOrder] = []
   @State private var count = 0
   @State private var status: OrderStatusFilter = .any
@@ -105,7 +132,7 @@ struct AllOrdersView: View {
             .font(.largeTitle)
             .foregroundStyle(.tertiary)
           Text(filtered || !search.isEmpty ? "No matching orders" : "No orders yet").font(.headline)
-          Text(filtered ? "Try another filter." : "Sales, design orders and inventory orders all show up here.")
+          Text(filtered ? "Try another filter." : "Retail, design orders and inventory orders all show up here.")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
@@ -163,7 +190,7 @@ struct AllOrdersView: View {
     ScrollView(.horizontal, showsIndicators: false) {
       HStack(spacing: 8) {
         chip("All", icon: "tray.full", on: kind == nil) { kind = nil }
-        ForEach(OrderKind.allCases) { k in
+        ForEach(PartnerRole.visibleOrderKinds(signals, showAll: showAll, current: kind)) { k in
           chip(k.filterLabel, icon: k.icon, on: kind == k) { kind = (kind == k ? nil : k) }
         }
         Menu {
@@ -172,6 +199,17 @@ struct AllOrdersView: View {
           }
         } label: {
           chipLabel(status.label, icon: "line.3.horizontal.decrease.circle", on: status != .any)
+        }
+        // #2942 — reveals the kinds, segments and create choices the
+        // partner's role hides; remembered on the device.
+        if showAll || PartnerRole.canReveal(signals) {
+          Toggle(isOn: $showAll) {
+            Text("Show all").font(.subheadline)
+          }
+          .toggleStyle(.switch)
+          .controlSize(.mini)
+          .fixedSize()
+          .padding(.leading, 4)
         }
       }
       .padding(.horizontal, 2)
