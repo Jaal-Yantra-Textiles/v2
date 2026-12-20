@@ -158,6 +158,26 @@ setupSharedTestSuite(() => {
       expect(foreign.status).toBe(400)
     })
 
+    it("the hand work inside a step's price shows as days at a day rate, and never moves the estimate", async () => {
+      const { brief, token } = await openBrief()
+      const stoleStep = brief.options[0].steps[0]
+      const set = await post(
+        `/admin/quote-briefs/${brief.id}/steps/${stoleStep.id}`,
+        { work_label: "Hand embroidery", work_days: 6, work_day_rate: 450 },
+        headers
+      )
+      const adminStep = set.data.brief.options[0].steps[0]
+      expect(adminStep.work).toEqual({ label: "Hand embroidery", days: 6, per_day: 450, cost: 2700, currency_code: "inr" })
+      expect(set.data.brief.options[0].estimate.per_piece_low).toBe(5000)
+
+      const view = await api.get(`/store/b2b/briefs/${token}`, { headers: storeHeaders })
+      expect(view.data.brief.options[0].steps[0].work).toMatchObject({ days: 6, per_day: 450, cost: 2700 })
+      expect(view.data.brief.options[0].estimate.per_piece_low).toBe(5000)
+
+      const cleared = await post(`/admin/quote-briefs/${brief.id}/steps/${stoleStep.id}`, { work_days: null }, headers)
+      expect(cleared.data.brief.options[0].steps[0].work).toBeNull()
+    })
+
     it("a hidden step leaves her page and every figure, and comes back when shown", async () => {
       const { brief, token } = await openBrief()
       const colourStep = brief.options[0].steps[1]

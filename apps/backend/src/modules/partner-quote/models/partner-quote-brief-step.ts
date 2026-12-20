@@ -67,6 +67,16 @@ const PartnerQuoteBriefStep = model.define("partner_quote_brief_step", {
   fibre_material_id: model.text().nullable(),
   fibre_grams: model.float().nullable(),
 
+  /**
+   * The hand work inside this step's price, for "what's in the price": days of
+   * work for ONE piece at a day rate (brief currency), e.g. 12 days of sozni at
+   * ₹450 a day. Like the fibre, a share of the step's figure, never added to it.
+   * `work_label` names it ("Hand embroidery"); null = the step's technique.
+   */
+  work_label: model.text().nullable(),
+  work_days: model.float().nullable(),
+  work_day_rate: model.float().nullable(),
+
   choices: model.hasMany(() => PartnerQuoteBriefChoice, { mappedBy: "step" }),
 })
 

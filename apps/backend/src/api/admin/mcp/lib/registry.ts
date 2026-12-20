@@ -9938,7 +9938,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "stepId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "note", "lead_days", "qty_per_piece", "per_order", "hidden", "fibre_material_id", "fibre_grams"],
+    bodyParams: ["label", "note", "lead_days", "qty_per_piece", "per_order", "hidden", "fibre_material_id", "fibre_grams", "work_label", "work_days", "work_day_rate"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -9951,6 +9951,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         per_order: BOOL("Charged ONCE for the whole order, not per piece (₹500 per colour = one dye lot)."),
         fibre_material_id: STR("Raw material id inside this step's price (priced per kg); null clears."),
         fibre_grams: NUM("Grams of that fibre in one piece; null clears."),
+        work_label: STR("What the hand work inside this step's price is, e.g. 'Hand embroidery (sozni)'; null = the step's technique."),
+        work_days: NUM("Days of hand work for ONE piece; null clears. With work_day_rate, shown as 'what's in the price'; never added to the estimate."),
+        work_day_rate: NUM("The maker's rate for one day of that work, in the brief's currency; null clears."),
       },
       ["id", "stepId"]
     ),
