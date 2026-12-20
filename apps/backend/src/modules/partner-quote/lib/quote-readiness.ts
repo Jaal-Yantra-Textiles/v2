@@ -194,6 +194,14 @@ export type QuoteReadinessInput = {
      * so nothing could read it — the same shape as `unit_is_derived` (#1679).
      */
     design_id?: string | null
+    /**
+     * The partner's own price for this quote, in the store's currency. A line
+     * that carries one is priced by it (the mint's override step resolves it,
+     * even with no catalogue price), so it must not be refused as unpriced:
+     * a draft made from WhatsApp photos has no price until the partner types
+     * one on the quote (Teal Pashmina Stole, 2026-12-21).
+     */
+    override_unit_amount?: number | null
   }>
   store: {
     id?: string | null
@@ -383,6 +391,8 @@ export async function assessQuoteReadiness(
   // ---- Every line prices AT ITS OWN QUANTITY ------------------------------
   for (const line of lines) {
     if (!byId.has(line.variant_id)) continue
+    const typed = Number(line.override_unit_amount)
+    if (Number.isFinite(typed) && typed > 0) continue
 
     let unitAmount = NaN
     try {
@@ -401,9 +411,9 @@ export async function assessQuoteReadiness(
           }),
         },
       })
-      unitAmount = Number(
-        (priced?.[0] as any)?.calculated_price?.calculated_amount
-      )
+      // 🔴 `Number(null)` is 0, a "price" of zero: a missing amount must stay NaN.
+      const raw = (priced?.[0] as any)?.calculated_price?.calculated_amount
+      unitAmount = raw === null || raw === undefined ? NaN : Number(raw)
     } catch {
       unitAmount = NaN
     }

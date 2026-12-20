@@ -32,12 +32,15 @@ import {
 } from "react"
 import { useTranslation } from "react-i18next"
 
+import { Thumbnail } from "../../common/thumbnail"
 import { genericForwardRef } from "../../utilities/generic-forward-ref"
 
 type ComboboxOption = {
   value: string
   label: string
   disabled?: boolean
+  /** Optional image shown beside the label (e.g. a product photo). */
+  thumbnail?: string | null
 }
 
 type Value = string[] | string
@@ -459,7 +462,7 @@ const ComboboxImpl = <T extends Value = string>(
           pointerEvents: open ? "auto" : "none",
         }}
       >
-        {results.map(({ value, label, disabled }) => (
+        {results.map(({ value, label, disabled, thumbnail }) => (
           <PrimitiveComboboxItem
             key={value}
             value={value}
@@ -477,6 +480,9 @@ const ComboboxImpl = <T extends Value = string>(
             <PrimitiveComboboxItemCheck className="flex !size-5 items-center justify-center">
               {isArrayValue ? <CheckMini /> : <EllipseMiniSolid />}
             </PrimitiveComboboxItemCheck>
+            {thumbnail !== undefined ? (
+              <Thumbnail src={thumbnail} alt={label} size="small" />
+            ) : null}
             <PrimitiveComboboxItemValue className="txt-compact-small">
               {label}
             </PrimitiveComboboxItemValue>

@@ -290,3 +290,27 @@ describe("EnquiryQuoteSchema", () => {
     ).toBe(false)
   })
 })
+
+describe("a piece with no price on file (draft from photos)", () => {
+  const values = (override: number | null) =>
+    ({
+      lines: [{ product_id: "p1", variant_id: "v1", quantity: 5, override, unit_weight_grams: null }],
+      destination_country_code: "in",
+      destination_postal_code: "560001",
+      destination_city: "",
+      freight_mode: "auto",
+      freight_override_amount: null,
+    }) as any
+
+  const info = () => ({ weightKnown: true, priceKnown: false, title: "Teal Pashmina Stole" })
+
+  it("asks for the partner's price until one is typed", () => {
+    expect(stillNeeded(values(null), info)).toEqual([{ code: "price", title: "Teal Pashmina Stole" }])
+    expect(stillNeeded(values(18000), info)).toEqual([])
+  })
+
+  it("sends the typed price to the check, not only to the mint", () => {
+    const payload = buildReadinessPayload({ ...values(18000), currency_code: "inr" } as any)
+    expect(payload.lines[0]).toMatchObject({ variant_id: "v1", quantity: 5, override_unit_amount: 18000 })
+  })
+})

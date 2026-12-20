@@ -17,6 +17,7 @@ import { useTranslation } from "react-i18next"
 
 import { Form } from "../../../../../components/common/form"
 import { CountrySelect } from "../../../../../components/inputs/country-select"
+import { Combobox } from "../../../../../components/inputs/combobox"
 import { RouteFocusModal } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import type { PartnerEnquiry } from "../../../../../hooks/api/partner-enquiries"
@@ -61,6 +62,7 @@ type StoreVariant = {
 type StoreProduct = {
   id: string
   title?: string | null
+  thumbnail?: string | null
   weight?: number | null
   variants?: StoreVariant[] | null
 }
@@ -224,12 +226,21 @@ export const EnquiryQuoteForm = ({
     }
   }, [domestic, form])
 
+  const rateOnFile = (variantId: string): number | null => {
+    const prices = variantIndex.get(variantId)?.variant.prices ?? []
+    const hit = prices.find(
+      (p) => String(p.currency_code).toLowerCase() === storeCurrency
+    )
+    return hit && typeof hit.amount === "number" ? hit.amount : null
+  }
+
   const lineInfo = (variantId: string) => {
     const hit = variantIndex.get(variantId)
     const productTitle = hit?.product.title ?? ""
     const multi = (hit?.product.variants ?? []).length > 1
     return {
       weightKnown: catalogueWeight(hit?.variant, hit?.product) !== null,
+      priceKnown: rateOnFile(variantId) !== null,
       title:
         multi && hit?.variant.title
           ? `${productTitle} (${hit.variant.title})`
@@ -239,13 +250,6 @@ export const EnquiryQuoteForm = ({
 
   const missing = stillNeeded(values, lineInfo)
 
-  const rateOnFile = (variantId: string): number | null => {
-    const prices = variantIndex.get(variantId)?.variant.prices ?? []
-    const hit = prices.find(
-      (p) => String(p.currency_code).toLowerCase() === storeCurrency
-    )
-    return hit && typeof hit.amount === "number" ? hit.amount : null
-  }
 
   /**
    * #1445 — the courier price, worked out live.
@@ -424,6 +428,10 @@ export const EnquiryQuoteForm = ({
         return t("quotes.enquiryForm.missing.quantity", "a quantity")
       case "weight":
         return t("quotes.enquiryForm.missing.weight", "weight of one {{title}}", {
+          title: m.title || t("quotes.enquiryForm.piece", "piece"),
+        })
+      case "price":
+        return t("quotes.enquiryForm.missing.price", "your price for {{title}}", {
           title: m.title || t("quotes.enquiryForm.piece", "piece"),
         })
       case "destination":
@@ -1096,7 +1104,19 @@ const LineRow = ({
   const rate = variantId ? rateOnFile(variantId) : null
 
   return (
-    <div className="flex flex-col gap-y-2">
+    <div className="flex items-start gap-x-3">
+      <div className="mt-6 size-14 shrink-0 overflow-hidden rounded-md border border-ui-border-base bg-ui-bg-component">
+        {product?.thumbnail ? (
+          <img
+            src={product.thumbnail}
+            alt={product.title ?? ""}
+            loading="lazy"
+            decoding="async"
+            className="size-full object-cover"
+          />
+        ) : null}
+      </div>
+    <div className="flex min-w-0 flex-1 flex-col gap-y-2">
       <div className="grid grid-cols-2 gap-3 md:grid-cols-[2fr_1fr_1fr_1fr]">
         <div className="col-span-2 flex flex-col gap-y-2 md:col-span-1">
           <Form.Field
@@ -1108,11 +1128,19 @@ const LineRow = ({
                   {t("quotes.enquiryForm.product", "Product (from your store)")}
                 </Form.Label>
                 <Form.Control>
-                  <Select
-                    value={value || undefined}
-                    onValueChange={(next) => {
-                      form.setValue(`lines.${index}.product_id`, next)
-                      const picked = products.find((p) => p.id === next)
+                  <Combobox
+                    ref={ref}
+                    value={value || ""}
+                    placeholder={t("quotes.enquiryForm.searchProduct", "Search your products")}
+                    options={products.map((p) => ({
+                      value: p.id,
+                      label: p.title ?? p.id,
+                      thumbnail: p.thumbnail ?? null,
+                    }))}
+                    onChange={(next) => {
+                      const id = typeof next === "string" ? next : ""
+                      form.setValue(`lines.${index}.product_id`, id)
+                      const picked = products.find((p) => p.id === id)
                       const only = picked?.variants?.length === 1
                       form.setValue(
                         `lines.${index}.variant_id`,
@@ -1121,20 +1149,7 @@ const LineRow = ({
                       form.setValue(`lines.${index}.override`, null)
                       form.setValue(`lines.${index}.unit_weight_grams`, null)
                     }}
-                  >
-                    <Select.Trigger ref={ref}>
-                      <Select.Value
-                        placeholder={t("quotes.enquiryForm.pickProduct", "Pick a product")}
-                      />
-                    </Select.Trigger>
-                    <Select.Content>
-                      {products.map((p) => (
-                        <Select.Item key={p.id} value={p.id}>
-                          {p.title ?? p.id}
-                        </Select.Item>
-                      ))}
-                    </Select.Content>
-                  </Select>
+                  />
                 </Form.Control>
               </Form.Item>
             )}
@@ -1234,13 +1249,18 @@ const LineRow = ({
                 "{{price}} is your rate on file. Change it here for this quote only.",
                 { price: money(rate, storeCurrency) }
               )
-            : t(
-                "quotes.enquiryForm.noRateOnFile",
-                "No price on file for this piece in {{currency}}. Type your price a piece.",
-                { currency: storeCurrency.toUpperCase() }
+            : (
+                <span className="text-ui-tag-orange-text">
+                  {t(
+                    "quotes.enquiryForm.noRateOnFile",
+                    "No price on file for this piece in {{currency}}. Type your price a piece.",
+                    { currency: storeCurrency.toUpperCase() }
+                  )}
+                </span>
               )}
         </Text>
       ) : null}
+    </div>
     </div>
   )
 }
