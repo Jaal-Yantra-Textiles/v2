@@ -634,40 +634,77 @@ export function getPartnerRouteMap(): RouteObject[] {
                 breadcrumb: () => "Orders",
               },
               children: [
+                // #2943 — one Orders area: the order lists share a tab bar
+                // (lib/partner-role.ts decides which tabs fit the partner).
+                // Detail pages stay outside it and open on their own.
                 {
-                  path: "",
-                  lazy: () => import("../../routes/orders/order-list"),
-                },
-                // #342 Chunk 5 (T3.4): unified-panel kind sub-routes. Static
-                // segments rank above `:id`, so an order id never collides.
-                // Each renders the SAME kind-parameterized order-list (it reads
-                // the kind off the path).
-                {
-                  path: "design",
-                  lazy: () => import("../../routes/orders/order-list"),
-                  handle: { breadcrumb: () => "Design" },
-                },
-                {
-                  path: "inventory",
-                  lazy: () => import("../../routes/orders/order-list"),
-                  handle: { breadcrumb: () => "Inventory" },
-                },
-                {
-                  path: "all",
-                  lazy: () => import("../../routes/orders/order-list"),
-                  handle: { breadcrumb: () => "All" },
-                },
-                // #2286 — deliveries TO this partner's warehouse, and the
-                // receipt they confirm. Static, so it ranks above `:id`.
-                {
-                  path: "incoming",
-                  lazy: () => import("../../routes/orders/incoming-deliveries"),
-                  handle: { breadcrumb: () => "Incoming deliveries" },
+                  lazy: () => import("../../components/orders-area"),
                   children: [
                     {
-                      path: ":orderId/receive",
-                      lazy: () =>
-                        import("../../routes/orders/incoming-delivery-receive"),
+                      path: "",
+                      lazy: () => import("../../routes/orders/order-list"),
+                    },
+                    // #342 Chunk 5 (T3.4): unified-panel kind sub-routes. Static
+                    // segments rank above `:id`, so an order id never collides.
+                    // Each renders the SAME kind-parameterized order-list (it reads
+                    // the kind off the path).
+                    {
+                      path: "design",
+                      lazy: () => import("../../routes/orders/order-list"),
+                      handle: { breadcrumb: () => "Design" },
+                    },
+                    {
+                      path: "inventory",
+                      lazy: () => import("../../routes/orders/order-list"),
+                      handle: { breadcrumb: () => "Inventory" },
+                    },
+                    {
+                      path: "all",
+                      lazy: () => import("../../routes/orders/order-list"),
+                      handle: { breadcrumb: () => "All" },
+                    },
+                    // #2286 — deliveries TO this partner's warehouse, and the
+                    // receipt they confirm. Static, so it ranks above `:id`.
+                    {
+                      path: "incoming",
+                      lazy: () => import("../../routes/orders/incoming-deliveries"),
+                      handle: { breadcrumb: () => "Incoming deliveries" },
+                      children: [
+                        {
+                          path: ":orderId/receive",
+                          lazy: () =>
+                            import("../../routes/orders/incoming-delivery-receive"),
+                        },
+                      ],
+                    },
+                    // #2732 — drop-ship orders this partner ships for other sellers.
+                    {
+                      path: "ship-for-sellers",
+                      lazy: () => import("../../routes/orders/ship-for-sellers"),
+                      handle: { breadcrumb: () => "Ship for sellers" },
+                    },
+                    // #1389 S3 — quotes. A static segment, so it ranks above
+                    // `:id` and a quote id never collides with an order id.
+                    {
+                      path: "quotes",
+                      lazy: () => import("../../routes/orders/quote-list"),
+                      handle: { breadcrumb: () => "Quotes" },
+                      children: [
+                        {
+                          path: "create",
+                          lazy: () => import("../../routes/orders/quote-create"),
+                        },
+                      ],
+                    },
+                    // #2856 — producer enquiries: the producer's asks and the quotes
+                    // suppliers sent for them, plus asks sent TO this partner as a
+                    // supplier (`?role=supplier`). Static, so it ranks above `:id`;
+                    // the detail is a sibling of the list for the same reason as
+                    // quotes below, and the edit drawer is the detail's child.
+                    {
+                      path: "enquiries",
+                      lazy: () => import("../../routes/orders/enquiry-list"),
+                      handle: { breadcrumb: () => "Buying requests" },
                     },
                   ],
                 },
@@ -685,25 +722,14 @@ export function getPartnerRouteMap(): RouteObject[] {
                     },
                   ],
                 },
-                // #2732 — drop-ship orders this partner ships for other sellers.
                 {
-                  path: "ship-for-sellers",
-                  handle: { breadcrumb: () => "Ship for sellers" },
+                  path: "ship-for-sellers/:orderId",
+                  lazy: () => import("../../routes/orders/ship-for-seller-detail"),
+                  handle: { breadcrumb: () => "Shipment" },
                   children: [
                     {
-                      path: "",
-                      lazy: () => import("../../routes/orders/ship-for-sellers"),
-                    },
-                    {
-                      path: ":orderId",
-                      lazy: () => import("../../routes/orders/ship-for-seller-detail"),
-                      handle: { breadcrumb: () => "Shipment" },
-                      children: [
-                        {
-                          path: "create-shipment",
-                          lazy: () => import("../../routes/orders/ship-for-seller-create-shipment"),
-                        },
-                      ],
+                      path: "create-shipment",
+                      lazy: () => import("../../routes/orders/ship-for-seller-create-shipment"),
                     },
                   ],
                 },
@@ -711,29 +737,6 @@ export function getPartnerRouteMap(): RouteObject[] {
                   path: "purchases/:purchaseId",
                   lazy: () => import("../../routes/orders/purchase-detail"),
                   handle: { breadcrumb: () => "Purchase" },
-                },
-                // #1389 S3 — quotes. A static segment, so it ranks above
-                // `:id` and a quote id never collides with an order id.
-                {
-                  path: "quotes",
-                  lazy: () => import("../../routes/orders/quote-list"),
-                  handle: { breadcrumb: () => "Quotes" },
-                  children: [
-                    {
-                      path: "create",
-                      lazy: () => import("../../routes/orders/quote-create"),
-                    },
-                  ],
-                },
-                // #2856 — producer enquiries: the producer's asks and the quotes
-                // suppliers sent for them, plus asks sent TO this partner as a
-                // supplier (`?role=supplier`). Static, so it ranks above `:id`;
-                // the detail is a sibling of the list for the same reason as
-                // quotes below, and the edit drawer is the detail's child.
-                {
-                  path: "enquiries",
-                  lazy: () => import("../../routes/orders/enquiry-list"),
-                  handle: { breadcrumb: () => "Buying requests" },
                 },
                 {
                   path: "enquiries/:enquiryId",

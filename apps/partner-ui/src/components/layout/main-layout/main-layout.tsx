@@ -212,35 +212,9 @@ const Header = () => {
 // original home of the type and are imported by name across the app.
 export type { WorkspaceType }
 
-/**
- * The sub-items under Orders, in one place (#1389 S3).
- *
- * 🔑 This list existed THREE times — once per workspace persona — and Quotes
- * was added to two of them. The one it was missed on is the DEFAULT branch,
- * i.e. the sidebar most partners actually get, so the quote list shipped,
- * shipped again in the nav, and still could not be reached by the people it
- * was built for. Three copies of a menu is how that happens; one function is
- * how it stops.
- */
-const ordersNavItems = (t: TFunction): Array<{ label: string; to: string }> => [
-  { label: "All", to: "/orders/all" },
-  { label: "Design", to: "/orders/design" },
-  { label: "Inventory", to: "/orders/inventory" },
-  // #2286 — goods delivered TO this partner, confirmed on arrival.
-  { label: "Incoming deliveries", to: "/orders/incoming" },
-  // #2732 — drop-ship orders this partner packs and ships for other sellers.
-  { label: "Ship for sellers", to: "/orders/ship-for-sellers" },
-  // A sibling of the other order kinds because a quote becomes one.
-  // `String()`: this `t` overload types a defaulted lookup as `unknown`, which
-  // CI's changed-file type check rejects against the nav item's `label: string`.
-  { label: String(t("app.nav.main.quotes", "Quotes")), to: "/orders/quotes" },
-  // #2856 — asks JYT sources quotes for (as a producer) or sends to you (as a
-  // supplier). Beside Quotes because every answer to one IS a quote.
-  {
-    label: String(t("app.nav.main.enquiries", "Buying requests")),
-    to: "/orders/enquiries",
-  },
-]
+// #2943 — Orders has no sub-menu any more: the order kinds (All, Design,
+// Inventory, Ship for sellers, Quotes, Buying requests) are tabs on the Orders
+// page itself (components/orders-area), fitted to the partner's role (#2942).
 
 /**
  * #2944 — the menu clean-up.
@@ -281,7 +255,6 @@ export const buildCoreRoutes = (
         icon: <ShoppingCart />,
         label: t("app.nav.main.orders"),
         to: "/orders",
-        items: ordersNavItems(t),
       },
       { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
       // Commerce group — hidden by default for designers (DESIGNER_COMMERCE_ROUTE_IDS).
@@ -345,7 +318,6 @@ export const buildCoreRoutes = (
         // #342 Chunk 5: the unified order-kind views (formerly an in-page tab
         // strip) now live as nested routes under Orders. The parent `/orders`
         // is Retail; these are the work-order kinds.
-        items: ordersNavItems(t),
       },
       { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
       {
@@ -380,7 +352,6 @@ export const buildCoreRoutes = (
       // #342 Chunk 5: the unified order-kind views (formerly an in-page tab
       // strip) now live as nested routes under Orders. The parent `/orders`
       // is Retail; these are the work-order kinds.
-      items: ordersNavItems(t),
     },
     {
       icon: <PencilSquare />,

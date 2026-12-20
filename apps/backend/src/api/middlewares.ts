@@ -8044,6 +8044,16 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
       ],
     },
+    // #2942 — what this partner does (producer / maker / own store), for
+    // every contextual screen in the portal and the apps.
+    {
+      matcher: "/partners/role-signals",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
     // Producer enquiries (#2856). Every route named explicitly — the /partners/*
     // wildcard authenticates nobody. The nested routes come BEFORE /:id.
     {
