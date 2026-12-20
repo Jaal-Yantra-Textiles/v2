@@ -53,3 +53,30 @@ describe("buildCoreRoutes — Enquiries nav (#2856)", () => {
     }
   )
 })
+
+describe("buildCoreRoutes — menu clean-up (#2944)", () => {
+  const allPaths = (workspaceType: WorkspaceType | undefined) =>
+    buildCoreRoutes(workspaceType, t).flatMap((r) => [
+      r.to,
+      ...(r.items ?? []).map((i) => i.to),
+    ])
+
+  it.each(["designer", "seller", "manufacturer", "individual", undefined] as const)(
+    "keeps Payment submissions and What can you make? out of the main menu for %s",
+    (workspaceType) => {
+      const paths = allPaths(workspaceType)
+      expect(paths).not.toContain("/payment-submissions")
+      expect(paths).not.toContain("/inquiries")
+    }
+  )
+
+  it.each(["designer", "manufacturer", "individual", undefined] as const)(
+    "gives Tasks its own top-level item for %s, not a Designs sub-item",
+    (workspaceType) => {
+      const routes = buildCoreRoutes(workspaceType, t)
+      expect(routes.map((r) => r.to)).toContain("/tasks")
+      const designs = routes.find((r) => r.to === "/designs")
+      expect(designs?.items?.map((i) => i.to) ?? []).not.toContain("/tasks")
+    }
+  )
+})

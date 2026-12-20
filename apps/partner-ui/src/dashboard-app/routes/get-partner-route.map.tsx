@@ -7,6 +7,7 @@ import { MainLayout } from "../../components/layout/main-layout"
 import { SettingsLayout } from "../../components/layout/settings-layout"
 import { PublicLayout } from "../../components/layout/public-layout"
 import { ErrorBoundary } from "../../components/utilities/error-boundary"
+import { MovedRouteRedirect } from "../../components/utilities/moved-route-redirect"
 import { TaxRegionDetailBreadcrumb } from "../../routes/tax-regions/tax-region-detail/breadcrumb"
 import { taxRegionLoader } from "../../routes/tax-regions/tax-region-detail/loader"
 
@@ -86,31 +87,24 @@ export function getPartnerRouteMap(): RouteObject[] {
               lazy: () => import("../../routes/home/home-verification"),
             },
             {
-              // #1531 slice 2 — "what can you make?", generated from a
-              // design's own specification.
+              // #1531 slice 2 — "what can you make?". #2944 — merged into
+              // Settings › Capabilities & Rates. The old paths stay as
+              // redirects: the WhatsApp invite and the wa-auth redirect still
+              // send partners to /inquiries and /inquiries/:id.
               path: "/inquiries",
-              errorElement: <ErrorBoundary />,
-              handle: {
-                breadcrumb: () => "Inquiries",
-              },
               children: [
                 {
                   path: "",
-                  lazy: () => import("../../routes/inquiries/inquiry-list"),
-                  // The wizard renders as a modal in the list's <Outlet/>, so
-                  // the list stays behind it (#1543). Still a real route: the
-                  // WhatsApp invite deeplinks straight here (#1531 S3).
-                  children: [
-                    {
-                      path: ":id",
-                      handle: {
-                        breadcrumb: (match?: UIMatch) =>
-                          match?.params?.id || "Inquiry",
-                      },
-                      lazy: () =>
-                        import("../../routes/inquiries/inquiry-detail"),
-                    },
-                  ],
+                  element: <Navigate to="/settings/capabilities" replace />,
+                },
+                {
+                  path: "*",
+                  element: (
+                    <MovedRouteRedirect
+                      from="/inquiries"
+                      to="/settings/capabilities/inquiries"
+                    />
+                  ),
                 },
               ],
             },
@@ -211,34 +205,15 @@ export function getPartnerRouteMap(): RouteObject[] {
               ],
             },
             {
-              path: "/payment-submissions",
-              errorElement: <ErrorBoundary />,
-              handle: {
-                breadcrumb: () => "Payment Submissions",
-              },
-              children: [
-                {
-                  path: "",
-                  lazy: () =>
-                    import(
-                      "../../routes/payment-submissions/payment-submission-list/payment-submission-list"
-                    ),
-                },
-                {
-                  path: "create",
-                  lazy: () =>
-                    import(
-                      "../../routes/payment-submissions/payment-submission-create/payment-submission-create"
-                    ),
-                },
-                {
-                  path: ":id",
-                  lazy: () =>
-                    import(
-                      "../../routes/payment-submissions/payment-submission-detail/payment-submission-detail"
-                    ),
-                },
-              ],
+              // #2944 — Payment submissions moved into Settings. Old links
+              // (emails, bookmarks, the home graph) keep working.
+              path: "/payment-submissions/*",
+              element: (
+                <MovedRouteRedirect
+                  from="/payment-submissions"
+                  to="/settings/payment-submissions"
+                />
+              ),
             },
             {
               path: "/inventory-orders",
@@ -1227,6 +1202,17 @@ export function getPartnerRouteMap(): RouteObject[] {
                       path: "samples/:sample_id/edit",
                       lazy: () => import("../../routes/settings/capabilities/sample-drawer"),
                     },
+                    {
+                      // #2944 — "What can you make?" lives on this page now.
+                      // The ask opens over it, as it did over the old list.
+                      path: "inquiries/:id",
+                      handle: {
+                        breadcrumb: (match?: UIMatch) =>
+                          match?.params?.id || "Inquiry",
+                      },
+                      lazy: () =>
+                        import("../../routes/inquiries/inquiry-detail"),
+                    },
                   ],
                 },
                 {
@@ -1267,6 +1253,36 @@ export function getPartnerRouteMap(): RouteObject[] {
                       lazy: () =>
                         import(
                           "../../routes/settings/people/id-batches/id-batch-detail"
+                        ),
+                    },
+                  ],
+                },
+                {
+                  // #2944 — moved here from the main menu.
+                  path: "payment-submissions",
+                  handle: {
+                    breadcrumb: () => "Payment Submissions",
+                  },
+                  children: [
+                    {
+                      path: "",
+                      lazy: () =>
+                        import(
+                          "../../routes/payment-submissions/payment-submission-list/payment-submission-list"
+                        ),
+                    },
+                    {
+                      path: "create",
+                      lazy: () =>
+                        import(
+                          "../../routes/payment-submissions/payment-submission-create/payment-submission-create"
+                        ),
+                    },
+                    {
+                      path: ":id",
+                      lazy: () =>
+                        import(
+                          "../../routes/payment-submissions/payment-submission-detail/payment-submission-detail"
                         ),
                     },
                   ],

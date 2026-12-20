@@ -2,7 +2,6 @@ import {
   Adjustments,
   BuildingStorefront,
   CogSixTooth,
-  CurrencyDollar,
   DocumentSeries,
   EllipsisHorizontal,
   EyeMini,
@@ -243,6 +242,23 @@ const ordersNavItems = (t: TFunction): Array<{ label: string; to: string }> => [
   },
 ]
 
+/**
+ * #2944 — the menu clean-up.
+ *
+ *  - Tasks is its own menu item. Tasks are standalone work sent to the
+ *    partner; they used to sit under Designs, where they did not belong.
+ *  - "What can you make?" (/inquiries) left the menu: it lives on
+ *    Settings › Capabilities & Rates now, beside the rates and samples it asks
+ *    about. /inquiries redirects there.
+ *  - Payment submissions left the main menu for Settings
+ *    (/settings/payment-submissions). /payment-submissions redirects there.
+ */
+const tasksNavItem = (t: TFunction): Omit<INavItem, "pathname"> => ({
+  icon: <TimelineVertical />,
+  label: t("app.nav.main.tasks"),
+  to: "/tasks",
+})
+
 export const buildCoreRoutes = (
   workspaceType: WorkspaceType | undefined,
   t: TFunction
@@ -258,19 +274,15 @@ export const buildCoreRoutes = (
         icon: <PencilSquare />,
         label: t("app.nav.main.designs"),
         to: "/designs",
-        items: [
-          { label: t("app.nav.main.tasks"), to: "/tasks" },
-          // #1531 — the sourcing ask, before any order exists.
-          { label: t("app.nav.main.inquiries"), to: "/inquiries" },
-        ],
       },
+      // #2944 — Tasks are their own work, not part of a design.
+      tasksNavItem(t),
       {
         icon: <ShoppingCart />,
         label: t("app.nav.main.orders"),
         to: "/orders",
         items: ordersNavItems(t),
       },
-      { icon: <CurrencyDollar />, label: t("app.nav.main.paymentSubmissions"), to: "/payment-submissions" },
       { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
       // Commerce group — hidden by default for designers (DESIGNER_COMMERCE_ROUTE_IDS).
       {
@@ -353,9 +365,8 @@ export const buildCoreRoutes = (
     return [
       { icon: <House />, label: t("app.nav.main.home"), to: "/" },
       { icon: <Sparkles />, label: t("app.nav.main.assistant"), to: "/assistant" },
-      { icon: <TimelineVertical />, label: t("app.nav.main.tasks"), to: "/tasks" },
+      tasksNavItem(t),
       { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
-      { icon: <CurrencyDollar />, label: t("app.nav.main.paymentSubmissions"), to: "/payment-submissions" },
     ]
   }
 
@@ -376,14 +387,10 @@ export const buildCoreRoutes = (
       label: t("app.nav.main.designs"),
       to: "/designs",
       // #342 — production runs (design work-orders) now live under the unified
-      // "Orders › Design" view; the design library keeps only authoring nav.
-      items: [
-        { label: t("app.nav.main.tasks"), to: "/tasks" },
-        // #1531 — the sourcing ask, before any order exists.
-        { label: t("app.nav.main.inquiries"), to: "/inquiries" },
-      ],
+      // "Orders › Design" view.
     },
-    { icon: <CurrencyDollar />, label: t("app.nav.main.paymentSubmissions"), to: "/payment-submissions" },
+    // #2944 — Tasks are their own work, not part of a design.
+    tasksNavItem(t),
     { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
     {
       icon: <Tag />,

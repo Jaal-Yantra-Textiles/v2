@@ -39,7 +39,7 @@ export const useOfferPaymentRequest = () => {
           )
           const draft = draftClaimingRuns(res?.payment_submissions ?? [], runIds)
           if (draft) {
-            navigate(`/payment-submissions/${draft.id}`)
+            navigate(`/settings/payment-submissions/${draft.id}`)
             return
           }
         } catch {
@@ -48,7 +48,7 @@ export const useOfferPaymentRequest = () => {
         if (attempt === 0) toast.info("Looking for the prepared payment request…")
         await wait(2000)
       }
-      navigate(`/payment-submissions/create?run_ids=${encodeURIComponent(runIds.join(","))}`)
+      navigate(`/settings/payment-submissions/create?run_ids=${encodeURIComponent(runIds.join(","))}`)
     },
     [prompt, navigate]
   )
