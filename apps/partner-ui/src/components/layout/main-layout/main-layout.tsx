@@ -211,9 +211,15 @@ const Header = () => {
 // original home of the type and are imported by name across the app.
 export type { WorkspaceType }
 
-// #2943 — Orders has no sub-menu any more: the order kinds (All, Design,
-// Inventory, Ship for sellers, Quotes, Buying requests) are tabs on the Orders
-// page itself (components/orders-area), fitted to the partner's role (#2942).
+// #2948 — Orders is ONE list (the kinds are a Type filter on the page,
+// components/orders-area). Its one sub-item is Quotes & requests: the quotes a
+// partner sends and the buying requests they answer (founder, 2026-12-20).
+const ordersNavItem = (t: TFunction): Omit<INavItem, "pathname"> => ({
+  icon: <ShoppingCart />,
+  label: t("app.nav.main.orders"),
+  to: "/orders",
+  items: [{ label: "Quotes & requests", to: "/orders/quotes" }],
+})
 
 /**
  * #2944 — the menu clean-up.
@@ -246,11 +252,7 @@ export const buildCoreRoutes = (
       // #2943 — Designs live inside Orders › Design (founder 2026-12-20).
       // #2944 — Tasks are their own work, not part of a design.
       tasksNavItem(t),
-      {
-        icon: <ShoppingCart />,
-        label: t("app.nav.main.orders"),
-        to: "/orders",
-      },
+      ordersNavItem(t),
       { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
       // Commerce group — hidden by default for designers (DESIGNER_COMMERCE_ROUTE_IDS).
       {
@@ -306,14 +308,7 @@ export const buildCoreRoutes = (
           { label: "Find drop-ship makers", to: "/products/dropship-makers" },
         ],
       },
-      {
-        icon: <ShoppingCart />,
-        label: t("app.nav.main.orders"),
-        to: "/orders",
-        // #342 Chunk 5: the unified order-kind views (formerly an in-page tab
-        // strip) now live as nested routes under Orders. The parent `/orders`
-        // is Retail; these are the work-order kinds.
-      },
+      ordersNavItem(t),
       { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
       {
         icon: <DocumentSeries />,
@@ -340,14 +335,7 @@ export const buildCoreRoutes = (
   return [
     { icon: <House />, label: t("app.nav.main.home"), to: "/" },
     { icon: <Sparkles />, label: t("app.nav.main.assistant"), to: "/assistant" },
-    {
-      icon: <ShoppingCart />,
-      label: t("app.nav.main.orders"),
-      to: "/orders",
-      // #342 Chunk 5: the unified order-kind views (formerly an in-page tab
-      // strip) now live as nested routes under Orders. The parent `/orders`
-      // is Retail; these are the work-order kinds.
-    },
+    ordersNavItem(t),
     // #2943 — Designs live inside Orders › Design (founder 2026-12-20).
     // #2944 — Tasks are their own work, not part of a design.
     tasksNavItem(t),

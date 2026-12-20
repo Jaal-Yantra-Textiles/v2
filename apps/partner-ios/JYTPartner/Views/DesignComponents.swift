@@ -13,7 +13,9 @@ struct WorkStatusBadge: View {
     case .inProgress, .partial: return .orange
     case .finished, .completed: return .green
     case .declined: return .red
-    case .cancelled: return .gray
+    case .cancelled, .notOrdered: return .gray
+    case .onTheWay, .new, .labelBooked, .shipped: return .orange
+    case .received, .delivered: return .green
     }
   }
 

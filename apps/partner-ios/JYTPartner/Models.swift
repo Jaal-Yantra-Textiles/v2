@@ -23,6 +23,17 @@ enum WorkStatus: String, Codable {
   case completed
   case declined
   case cancelled
+  // #2948 — the one Orders list also holds rows that are not work orders.
+  /// A design the partner made that is not on any order yet.
+  case notOrdered = "not_ordered"
+  /// Incoming delivery (goods JYT sends to the partner's warehouse).
+  case onTheWay = "on_the_way"
+  case received
+  /// Ship for sellers (a drop-ship order for another seller).
+  case new
+  case labelBooked = "label_booked"
+  case shipped
+  case delivered
 
   var label: String {
     switch self {
@@ -34,6 +45,13 @@ enum WorkStatus: String, Codable {
     case .completed: return "Completed"
     case .declined: return "Declined"
     case .cancelled: return "Cancelled"
+    case .notOrdered: return "Not ordered yet"
+    case .onTheWay: return "On the way"
+    case .received: return "Received"
+    case .new: return "New"
+    case .labelBooked: return "Label booked"
+    case .shipped: return "Shipped"
+    case .delivered: return "Delivered"
     }
   }
 }
@@ -45,12 +63,15 @@ enum WorkStatus: String, Codable {
 /// disagree on is optional.
 struct PartnerOrder: Codable, Identifiable, Hashable {
   let id: String
-  let display_id: Int
-  var status: String
+  /// #2948 — nil on the rows that are not numbered orders (a design not
+  /// ordered yet, an incoming delivery, a drop-ship order).
+  let display_id: Int?
+  var status: String?
   var payment_status: String?
   var fulfillment_status: String?
   var email: String?
-  var total: Double
+  /// nil on the rows that carry no money (see `display_id`).
+  var total: Double?
   /// Present on LIST rows, absent on the detail read.
   var currency_code: String?
   var created_at: Date
@@ -70,6 +91,10 @@ struct PartnerOrder: Codable, Identifiable, Hashable {
   /// "retail" | "design" | "inventory", stamped by the list route so the
   /// one Orders list can label and filter rows. Absent on the detail read.
   var order_kind: String?
+  /// #2948 — the partner-web path the row opens, and its one-line title
+  /// ("For <seller> · 3 pieces"), on the rows that are not orders.
+  var link: String?
+  var title: String?
   /// An inventory work order's inventory order (`[{id}]`); opens its screen.
   var inventory_orders: [ProductionRunRef]?
   /// Sales orders: who bought, and where it goes. On both list and detail.
@@ -136,8 +161,12 @@ struct OrderAddress: Codable, Hashable {
 
 /// Which kind of order a row is, for the one Orders list. Falls back to the
 /// row's own shape when an older server sends no `order_kind`.
+/// #2948 — the Type filter on the one Orders list. The raw value is the
+/// `?kind=` the list route takes.
 enum OrderKind: String, CaseIterable, Identifiable {
   case retail, design, inventory
+  case shipForSellers = "ship_for_sellers"
+  case incoming
   var id: String { rawValue }
 
   var label: String {
@@ -145,14 +174,18 @@ enum OrderKind: String, CaseIterable, Identifiable {
     case .retail: return "Retail"
     case .design: return "Design"
     case .inventory: return "Inventory"
+    case .shipForSellers: return "Ship for seller"
+    case .incoming: return "Incoming"
     }
   }
 
   var filterLabel: String {
     switch self {
     case .retail: return "Retail"
-    case .design: return "Design orders"
-    case .inventory: return "Inventory orders"
+    case .design: return "Design"
+    case .inventory: return "Inventory"
+    case .shipForSellers: return "Ship for sellers"
+    case .incoming: return "Incoming deliveries"
     }
   }
 
@@ -161,10 +194,19 @@ enum OrderKind: String, CaseIterable, Identifiable {
     case .retail: return "bag"
     case .design: return "tshirt"
     case .inventory: return "shippingbox"
+    case .shipForSellers: return "box.truck"
+    case .incoming: return "arrow.down.to.line"
     }
   }
 
   static func of(_ order: PartnerOrder) -> OrderKind {
+    // The rows that are not orders carry their own kind (#2948).
+    switch order.order_kind {
+    case "dropship": return .shipForSellers
+    case "incoming": return .incoming
+    case "design_draft": return .design
+    default: break
+    }
     if let raw = order.order_kind, let kind = OrderKind(rawValue: raw) { return kind }
     if !(order.inventory_orders ?? []).isEmpty { return .inventory }
     if order.unified_order_status != nil || !(order.designs ?? []).isEmpty { return .design }
@@ -428,6 +470,9 @@ enum PartnerRole {
     case .retail: return true
     case .design: return ordersTabFits(.design, s)
     case .inventory: return ordersTabFits(.inventory, s)
+    case .shipForSellers: return ordersTabFits(.shipForSellers, s)
+    // Goods JYT sends to the partner's warehouse for production: everyone.
+    case .incoming: return true
     }
   }
 

@@ -541,8 +541,13 @@ class PartnerApi private constructor(
         includeCancelled: Boolean = false,
         /** Medusa order status: pending | completed | canceled | draft. */
         status: String? = null,
+        /** #2948 — also the rows that are not numbered orders (designs not
+         *  ordered yet, drop-ship, incoming deliveries). Only a screen that
+         *  can show them asks. */
+        extras: Boolean = false,
     ): PartnerOrderListResponse {
         var path = "partners/orders?kind=$kind&limit=$limit&offset=$offset"
+        if (extras) path += "&extras=true"
         if (!query.isNullOrBlank()) path += "&q=${urlEncode(query)}"
         if (includeCancelled) path += "&include_cancelled=true"
         if (!status.isNullOrBlank()) path += "&status=$status"

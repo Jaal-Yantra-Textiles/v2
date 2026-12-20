@@ -211,9 +211,8 @@ private struct PartnerTabs: View {
     case .setUpStore: showStoreSetup = true
     case .createOrder: showCreateOrder = true
     case .orders: openOrders(nil)
-    case .designs:
-      ordersSegment = .designs
-      selection = .orders
+    // #2948 — designs are rows of Orders (Type: Design), not a segment.
+    case .designs: openOrders(.design)
     case .tasks: selection = .tasks
     case .folders: selection = .folders
     case .portal(let path): openURL(PartnerPortal.url(path))

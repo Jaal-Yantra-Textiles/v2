@@ -1,16 +1,18 @@
 import SwiftUI
 
-/// The Orders tab: every kind of order under one roof (sales, design
-/// orders, inventory orders), unfiltered by default, with filters on top;
-/// and the partner's designs one switch away.
+/// The Orders tab (#2948, founder 2026-12-20): ONE list of everything —
+/// sales, design orders, inventory orders, drop-ship orders for other
+/// sellers, incoming deliveries and designs not ordered yet — with a Type
+/// filter on top; and Requests one switch away. A design is an order, so
+/// there is no Designs segment: designs are rows of the list.
 enum OrdersSegment: String, CaseIterable, Identifiable {
-  case orders, designs, requests
+  case orders, requests
   var id: String { rawValue }
   var title: String {
     switch self {
     case .orders: return "Orders"
-    case .designs: return "Designs"
     // #2856 — buying requests: what I asked to source, and asks sent to me.
+    // (Web groups these with Quotes; quotes are not in the apps yet.)
     case .requests: return "Requests"
     }
   }
@@ -25,14 +27,12 @@ struct OrdersHubView: View {
   @State private var signals: PartnerRoleSignals?
   @AppStorage(PartnerRole.showAllKey) private var showAll = false
 
-  /// Orders always; Designs and Requests by role. The one the partner is on
-  /// always stays.
+  /// Orders always; Requests by role. The one the partner is on always stays.
   private var segments: [OrdersSegment] {
     OrdersSegment.allCases.filter { seg in
       if showAll || seg == segment { return true }
       switch seg {
       case .orders: return true
-      case .designs: return PartnerRole.ordersTabFits(.design, signals)
       case .requests: return PartnerRole.ordersTabFits(.buyingRequests, signals)
       }
     }
@@ -43,13 +43,12 @@ struct OrdersHubView: View {
       Group {
         switch segment {
         case .orders: AllOrdersView(kind: $kind, signals: signals)
-        case .designs: DesignsView(embedded: true)
         case .requests: BuyingRequestsView()
         }
       }
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
-        // The switch IS the title: Orders or Designs.
+        // The switch IS the title: Orders or Requests.
         ToolbarItem(placement: .principal) {
           if segments.count > 1 {
             Picker("Show", selection: $segment) {
@@ -132,7 +131,7 @@ struct AllOrdersView: View {
             .font(.largeTitle)
             .foregroundStyle(.tertiary)
           Text(filtered || !search.isEmpty ? "No matching orders" : "No orders yet").font(.headline)
-          Text(filtered ? "Try another filter." : "Retail, design orders and inventory orders all show up here.")
+          Text(filtered ? "Try another filter." : "Sales, designs, inventory, drop-ship and incoming deliveries all show up here.")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
@@ -245,13 +244,23 @@ struct AllOrdersView: View {
         SalesOrderDetailView(orderID: order.id, listRow: order)
       }
     case .design:
-      OrderDetailView(orderID: order.id, listRow: order)
+      if order.order_kind == "design_draft" {
+        // A design not ordered yet opens the design itself.
+        DesignDetailView(designID: order.id)
+      } else {
+        OrderDetailView(orderID: order.id, listRow: order)
+      }
     case .inventory:
       if let invID = order.inventory_orders?.first?.id {
         InventoryOrderDetailView(orderID: invID)
       } else {
         OrderDetailView(orderID: order.id, listRow: order)
       }
+    case .incoming:
+      IncomingDeliveryDetailView(deliveryID: order.id)
+    case .shipForSellers:
+      // No drop-ship screen in the app yet: hand over to partner web.
+      PortalHandoffView(order: order)
     }
   }
 
@@ -270,7 +279,8 @@ struct AllOrdersView: View {
         limit: pageSize,
         offset: offset,
         query: search.isEmpty ? nil : search,
-        status: status == .any ? nil : status.rawValue)
+        status: status == .any ? nil : status.rawValue,
+        extras: true)
       guard !Task.isCancelled else { return }
       withAnimation {
         if reset { orders = page.orders } else { orders.append(contentsOf: page.orders) }
@@ -293,6 +303,33 @@ struct AllOrdersView: View {
 extension Notification.Name {
   /// A sales order (or draft) was created, paid or shipped from the app.
   static let salesOrderDidChange = Notification.Name("salesOrderDidChange")
+}
+
+/// A drop-ship order for another seller (#2948): the app has no screen for
+/// it yet, so it says what it is and opens it on partner web.
+struct PortalHandoffView: View {
+  let order: PartnerOrder
+
+  var body: some View {
+    List {
+      Section {
+        LabeledContent("Order", value: order.title ?? "Ship for a seller")
+        if let work = order.workStatus {
+          LabeledContent("Status") { WorkStatusBadge(status: work) }
+        }
+      }
+      Section {
+        Link(destination: PartnerPortal.url(order.link ?? "/orders/ship-for-sellers")) {
+          Label("Open on partner.jaalyantra.com", systemImage: "safari")
+        }
+      } footer: {
+        Text("Packing and the shipping label for other sellers' orders are on the web for now.")
+      }
+    }
+    .listStyle(.insetGrouped)
+    .navigationTitle("Ship for seller")
+    .navigationBarTitleDisplayMode(.inline)
+  }
 }
 
 /// Its own route type so it never collides with the destinations the
@@ -321,15 +358,20 @@ struct OrderRow: View {
       }
       VStack(alignment: .leading, spacing: 5) {
         HStack(alignment: .firstTextBaseline) {
-          Text(verbatim: "#\(order.display_id)")
-            .font(.body.weight(.semibold))
-            .monospacedDigit()
+          if let number = order.display_id {
+            Text(verbatim: "#\(number)")
+              .font(.body.weight(.semibold))
+              .monospacedDigit()
+          }
           Text(title)
+            .font(order.display_id == nil ? .body.weight(.semibold) : .body)
             .lineLimit(1)
           Spacer(minLength: 8)
-          Text(formatMoney(order.total, currencyCode: order.currency_code ?? "INR"))
-            .font(.body.weight(.semibold))
-            .monospacedDigit()
+          if let total = order.total {
+            Text(formatMoney(total, currencyCode: order.currency_code ?? "INR"))
+              .font(.body.weight(.semibold))
+              .monospacedDigit()
+          }
         }
         HStack(spacing: 6) {
           PartnerBadge(label: kind.label, tone: .muted)
@@ -362,6 +404,8 @@ struct OrderRow: View {
   }
 
   private var title: String {
+    // The rows that are not orders say what they are themselves (#2948).
+    if order.display_id == nil, let own = order.title, !own.isEmpty { return own }
     switch kind {
     case .retail:
       return order.customer?.company_name.flatMap { $0.isEmpty ? nil : $0 }
@@ -375,6 +419,10 @@ struct OrderRow: View {
       return names.count > 1 ? "\(first) +\(names.count - 1)" : first
     case .inventory:
       return "Inventory order"
+    case .shipForSellers:
+      return "Ship for a seller"
+    case .incoming:
+      return "Incoming delivery"
     }
   }
 
@@ -483,7 +531,7 @@ struct SalesOrderDetailView: View {
         HStack {
           Text("Total").font(.body.weight(.semibold))
           Spacer()
-          Text(formatMoney(shown.total, currencyCode: currency))
+          Text(formatMoney(shown.total ?? 0, currencyCode: currency))
             .font(.body.weight(.semibold))
             .monospacedDigit()
         }
@@ -496,7 +544,7 @@ struct SalesOrderDetailView: View {
       }
     }
     .listStyle(.insetGrouped)
-    .navigationTitle(Text(verbatim: "Order #\(listRow.display_id)"))
+    .navigationTitle(Text(verbatim: "Order #\(listRow.display_id ?? 0)"))
     .navigationBarTitleDisplayMode(.inline)
     .refreshable { await load() }
     .task { await load() }

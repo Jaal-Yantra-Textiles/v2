@@ -13,16 +13,16 @@ const t = ((key: string, fallback?: string) => fallback ?? key) as any
 const ordersEntry = (workspaceType: WorkspaceType | undefined) =>
   buildCoreRoutes(workspaceType, t).find((r) => r.to === "/orders")
 
-// #2943 — the order kinds are tabs on the Orders page, not a sub-menu. Quotes
-// and Buying requests are reached through those tabs
-// (components/orders-area/orders-area-layout.tsx).
-describe("buildCoreRoutes — Orders is one entry (#2943)", () => {
+// #2948 — Orders is one list; its only sub-item is Quotes & requests.
+describe("buildCoreRoutes — Orders › Quotes & requests (#2948)", () => {
   it.each(["designer", "seller", "manufacturer", undefined] as const)(
-    "Orders has no sub-menu for %s",
+    "Orders has exactly one sub-item, Quotes & requests, for %s",
     (workspaceType) => {
       const orders = ordersEntry(workspaceType)
       expect(orders).toBeDefined()
-      expect(orders?.items ?? []).toEqual([])
+      expect(orders?.items?.map((i) => [i.label, i.to])).toEqual([
+        ["Quotes & requests", "/orders/quotes"],
+      ])
     }
   )
 

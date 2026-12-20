@@ -8,21 +8,27 @@
  * `workspace_type`. A partner can be several things at once. Anything hidden
  * stays reachable through "Show all".
  *
- * Founder-approved table (2026-12-20):
+ * Founder-approved table (2026-12-20), reshaped by #2948 (founder, same day):
+ * Orders is ONE list; the kinds are a Type filter on it, and Quotes and
+ * Buying requests sit together under Orders › Quotes & requests.
  *
- *   Orders tab        shown to
- *   All, Inventory    everyone
- *   Design            producer or maker (or has design work)
- *   Ship for sellers  drop-ship maker
- *   Quotes            maker or own store
- *   Buying requests   producer or maker
+ *   Orders › Type          shown to
+ *   All, Retail,
+ *   Inventory,
+ *   Incoming deliveries    everyone (Retail: founder 2026-12-20, as the apps)
+ *   Design                 producer or maker (or has design work)
+ *   Ship for sellers       drop-ship maker
+ *
+ *   Orders › Quotes & requests
+ *   Quotes                 maker or own store
+ *   Buying requests        producer or maker
  *
  *   Create order →    shown to
  *   Inventory order   producer or own store
  *   Quote             maker or own store
  *   Draft order       own store
- *   New design        whoever sees the Design tab (#2943: designs live
- *                     inside Orders › Design now)
+ *   Design order      whoever sees Design (#2948: a design is an order;
+ *                     one not ordered yet shows in Orders as "Not ordered yet")
  */
 
 export type PartnerRoleSignals = {
@@ -33,22 +39,31 @@ export type PartnerRoleSignals = {
   has_design_work: boolean
 }
 
+/** A Type on the one Orders list, or a section of Quotes & requests. */
 export type OrdersTab =
   | "all"
+  | "retail"
   | "design"
   | "inventory"
   | "ship-for-sellers"
+  | "incoming"
   | "quotes"
   | "buying-requests"
 
-export const ORDERS_TABS: OrdersTab[] = [
+/** The Type filter on the one Orders list (#2948). */
+export const ORDER_TYPES: OrdersTab[] = [
   "all",
+  "retail",
   "design",
   "inventory",
   "ship-for-sellers",
-  "quotes",
-  "buying-requests",
+  "incoming",
 ]
+
+/** Orders › Quotes & requests (#2948). */
+export const REQUEST_SECTIONS: OrdersTab[] = ["quotes", "buying-requests"]
+
+export const ORDERS_TABS: OrdersTab[] = [...ORDER_TYPES, ...REQUEST_SECTIONS]
 
 export type CreateOrderChoice = "inventory" | "quote" | "draft" | "design"
 
@@ -71,7 +86,11 @@ export const ordersTabFits = (
   if (!s || isNewPartner(s)) return true
   switch (tab) {
     case "all":
+    // Founder 2026-12-20: Retail is shown to every partner (the apps too).
+    case "retail":
     case "inventory":
+    // Goods admin sends to the partner's warehouse for production.
+    case "incoming":
       return true
     case "design":
       return s.producer || s.maker || s.has_design_work
@@ -107,11 +126,23 @@ export const createChoiceFits = (
  */
 export const visibleOrdersTabs = (
   s: PartnerRoleSignals | null | undefined,
-  opts: { showAll?: boolean; current?: OrdersTab } = {}
+  opts: { showAll?: boolean; current?: OrdersTab; among?: OrdersTab[] } = {}
 ): OrdersTab[] =>
-  ORDERS_TABS.filter(
+  (opts.among ?? ORDERS_TABS).filter(
     (t) => opts.showAll || t === opts.current || ordersTabFits(t, s)
   )
+
+/** The Type chips to show on the Orders list. */
+export const visibleOrderTypes = (
+  s: PartnerRoleSignals | null | undefined,
+  opts: { showAll?: boolean; current?: OrdersTab } = {}
+): OrdersTab[] => visibleOrdersTabs(s, { ...opts, among: ORDER_TYPES })
+
+/** The sections to show under Orders › Quotes & requests. */
+export const visibleRequestSections = (
+  s: PartnerRoleSignals | null | undefined,
+  opts: { showAll?: boolean; current?: OrdersTab } = {}
+): OrdersTab[] => visibleOrdersTabs(s, { ...opts, among: REQUEST_SECTIONS })
 
 export const visibleCreateChoices = (
   s: PartnerRoleSignals | null | undefined,

@@ -10,6 +10,12 @@ type PaymentStatusCellProps = {
 export const PaymentStatusCell = ({ status }: PaymentStatusCellProps) => {
   const { t } = useTranslation()
 
+  // #2948 — rows on the one Orders list that are not sales (a design not
+  // ordered yet, an incoming delivery) have no payment status.
+  if (!status) {
+    return "-"
+  }
+
   const { label, color } = getOrderPaymentStatus(t, status)
 
   return <StatusCell color={color}>{label}</StatusCell>

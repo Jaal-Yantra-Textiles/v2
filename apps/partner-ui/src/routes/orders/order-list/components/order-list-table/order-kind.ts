@@ -5,29 +5,59 @@
 // (so the configurable table filters natively by kind instead of deferring to
 // the standard one). Shared here to keep the two tables in lockstep.
 
-export type OrderKind = "retail" | "design" | "inventory" | "all"
+export type OrderKind =
+  | "retail"
+  | "design"
+  | "inventory"
+  | "all"
+  | "ship_for_sellers"
+  | "incoming"
 
-// `/orders` (index) == retail; `/orders/{design,inventory,all}` opt into the
-// other unified panels. The detail route `/orders/:id` renders a different
-// component, so the segment after "orders" here is always a kind.
-export const deriveOrderKind = (pathname: string): OrderKind => {
-  const seg = pathname.split("/").filter(Boolean)[1]
-  return seg === "design" || seg === "inventory" || seg === "all"
-    ? (seg as OrderKind)
-    : "retail"
+// #2948 — Orders is ONE list (founder, 2026-12-20). `/orders` is All; each
+// Type is a path the server list understands as `?kind=`. The detail route
+// `/orders/:id` renders a different component, so the segment after "orders"
+// here is always a Type.
+const KIND_BY_SEGMENT: Record<string, OrderKind> = {
+  "": "all",
+  all: "all",
+  retail: "retail",
+  design: "design",
+  inventory: "inventory",
+  "ship-for-sellers": "ship_for_sellers",
+  incoming: "incoming",
 }
 
-// The order-kind views are reached from the nested "Orders" sidebar submenu.
-// The heading reflects which kind is active.
+export const deriveOrderKind = (pathname: string): OrderKind =>
+  KIND_BY_SEGMENT[pathname.split("/").filter(Boolean)[1] ?? ""] ?? "all"
+
 export const KIND_HEADINGS: Record<OrderKind, string> = {
-  retail: "Orders",
-  design: "Design Orders",
-  inventory: "Inventory Orders",
-  all: "All Orders",
+  retail: "Retail orders",
+  design: "Design orders",
+  inventory: "Inventory orders",
+  all: "All orders",
+  ship_for_sellers: "Ship for sellers",
+  incoming: "Incoming deliveries",
 }
 
-// design/inventory are PURE work-orders (no customer, sales channel, or
-// payment/fulfillment) — those retail columns render empty for them. `all` mixes
-// retail + work orders, so it keeps every column.
+// Work orders and the #2948 extra rows have no customer, sales channel, or
+// payment/fulfillment status — those retail columns render empty for them.
+// `all` mixes in retail, so it keeps every column.
 export const isPureWorkOrderKind = (kind: OrderKind): boolean =>
-  kind === "design" || kind === "inventory"
+  kind === "design" ||
+  kind === "inventory" ||
+  kind === "ship_for_sellers" ||
+  kind === "incoming"
+
+/** What each row is, as the Type column says it. */
+export const ROW_KIND_LABEL: Record<string, string> = {
+  retail: "Retail",
+  design: "Design order",
+  inventory: "Inventory",
+  dropship: "Ship for seller",
+  incoming: "Incoming delivery",
+  design_draft: "Design",
+}
+
+/** Where a row opens: the server's `link` for the #2948 extra rows, else the order. */
+export const rowLink = (row: { id: string; link?: string | null }): string =>
+  row.link || `/orders/${row.id}`

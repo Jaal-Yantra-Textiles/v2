@@ -16,6 +16,14 @@ export const PARTNER_STATUS_LABELS: Record<string, string> = {
   // refusing the work. Both end the job; showing "Declined" for an admin cancel
   // would accuse the partner of something they did not do.
   cancelled: "Cancelled",
+  // #2948 — the extra rows on the one Orders list.
+  new: "New",
+  label_booked: "Label booked",
+  shipped: "Shipped",
+  delivered: "Delivered",
+  on_the_way: "On the way",
+  received: "Received",
+  not_ordered: "Not ordered yet",
 }
 
 /** Resolve the partner work-status off the typed sidecar column. */

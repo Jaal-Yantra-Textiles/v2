@@ -555,7 +555,8 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                     workspaceType = me?.workspaceType,
                     refreshKey = 0,
                     onOpenDesignOrders = { openOrders(OrderKind.DESIGN) },
-                    onOpenDesigns = { ordersSegment = OrdersSegment.DESIGNS; selectedTab = Tab.ORDERS },
+                    // #2948 — designs are rows of Orders (Type: Design), not a segment.
+                    onOpenDesigns = { openOrders(OrderKind.DESIGN) },
                     onOpenInventory = { navController.navigate(Routes.INVENTORY_ORDERS) },
                     onOpenProducts = { navController.navigate(Routes.PRODUCTS) },
                     onOpenTasks = { selectedTab = Tab.TASKS },
@@ -585,6 +586,7 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                     onOpenInventoryOrder = { id -> navController.navigate(Routes.inventoryOrder(id)) },
                     onOpenDesign = { id -> navController.navigate(Routes.design(id)) },
                     onOpenEnquiry = { id -> navController.navigate(Routes.enquiry(id)) },
+                    onOpenIncoming = { id -> navController.navigate(Routes.incomingOrder(id)) },
                 )
                 Tab.ASSISTANT -> AssistantScreen()
                 Tab.SETTINGS -> SettingsScreen(

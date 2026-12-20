@@ -55,7 +55,7 @@ test.describe("Partner quotes navigation @partnerui", () => {
     )
   })
 
-  test("🔑 Orders lists Quotes beside the other order kinds", async ({
+  test("🔑 Orders › Quotes & requests is in the sidebar (#2948)", async ({
     page,
   }) => {
     // ⚠️ Entered at `/orders/all`, not at `/`. The partner root renders the
@@ -68,20 +68,17 @@ test.describe("Partner quotes navigation @partnerui", () => {
     // The group has to be opened before its children exist in the DOM.
     await page.getByRole("link", { name: /^orders$/i }).first().click()
 
-    // Its siblings prove we are looking at the right group and that the item
-    // sits WITH the other order kinds rather than somewhere else — a quote
-    // becomes an order, so that is where a partner looks for it.
-    for (const label of ["All", "Design", "Inventory", "Quotes"]) {
-      await expect(
-        page.getByRole("link", { name: new RegExp(`^${label}$`, "i") }).first()
-      ).toBeVisible({ timeout: 15_000 })
-    }
+    // #2948 — Orders is one list; Quotes sit with Buying requests in the one
+    // sub-item, because a quote becomes an order.
+    await expect(
+      page.getByRole("link", { name: /^quotes & requests$/i }).first()
+    ).toBeVisible({ timeout: 15_000 })
   })
 
-  test("the Quotes entry actually reaches the quote list", async ({ page }) => {
+  test("the Quotes & requests entry actually reaches the quote list", async ({ page }) => {
     await page.goto(`${PARTNER_UI}/orders/all`)
     await page.getByRole("link", { name: /^orders$/i }).first().click()
-    await page.getByRole("link", { name: /^quotes$/i }).first().click()
+    await page.getByRole("link", { name: /^quotes & requests$/i }).first().click()
 
     // A nav item that 404s is the same failure wearing a different hat.
     await expect(page).toHaveURL(/\/orders\/quotes$/)

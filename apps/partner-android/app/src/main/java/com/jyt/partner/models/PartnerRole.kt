@@ -100,6 +100,9 @@ object PartnerRoleRules {
             OrderKind.RETAIL -> true
             OrderKind.DESIGN -> ordersTabFits(OrdersTab.DESIGN, s)
             OrderKind.INVENTORY -> ordersTabFits(OrdersTab.INVENTORY, s)
+            OrderKind.SHIP_FOR_SELLERS -> ordersTabFits(OrdersTab.SHIP_FOR_SELLERS, s)
+            // Goods JYT sends to the partner's warehouse for production: everyone.
+            OrderKind.INCOMING -> true
         }
     }
 

@@ -15,8 +15,9 @@ export const GET = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  const { kind } = PartnerGetOrdersKindParam.parse({
+  const { kind, extras } = PartnerGetOrdersKindParam.parse({
     kind: (req.query as Record<string, unknown>)?.kind,
+    extras: (req.query as Record<string, unknown>)?.extras,
   })
   const resolvedKind = kind ?? "retail"
 
@@ -38,6 +39,7 @@ export const GET = async (
     partnerId: partner?.id ?? null,
     salesChannelId,
     kind: resolvedKind,
+    extras,
     fields: DEFAULT_FIELDS,
     baseFilters,
     order,

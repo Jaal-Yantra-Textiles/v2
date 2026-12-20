@@ -13,7 +13,8 @@ export const OrderList = () => {
     <LayoutComposer
       widgetsZonePrefix="order.list"
       preferredLayoutId={CORE_LAYOUT_IDS.SINGLE_COLUMN}
-      hasOutlet={false}
+      // #2948 — Incoming deliveries open their receipt over the list.
+      hasOutlet
       sections={{
         main: (
           <LayoutComposer.Entry id="OrderListTable">

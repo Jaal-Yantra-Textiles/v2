@@ -116,8 +116,10 @@ export function getPartnerRouteMap(): RouteObject[] {
               },
               children: [
                 {
+                  // #2948 — designs are rows of Orders › Design (a design not
+                  // ordered yet says so). Each design still opens here.
                   path: "",
-                  lazy: () => import("../../routes/designs/design-list"),
+                  element: <Navigate to="/orders/design" replace />,
                 },
                 {
                   // Roadmap #6 Phase 1 — partner creates a design
@@ -667,12 +669,17 @@ export function getPartnerRouteMap(): RouteObject[] {
                         },
                       ],
                     },
-                    // #2943 — the designs themselves, inside Orders › Design.
-                    // Each design still opens at /designs/:id.
+                    // #2948 — a design is an order: one not ordered yet is a row
+                    // in Orders › Design. The old list address forwards there;
+                    // each design still opens at /designs/:id.
                     {
                       path: "designs",
-                      lazy: () => import("../../routes/designs/design-list"),
-                      handle: { breadcrumb: () => "Designs" },
+                      element: <Navigate to="/orders/design" replace />,
+                    },
+                    {
+                      path: "retail",
+                      lazy: () => import("../../routes/orders/order-list"),
+                      handle: { breadcrumb: () => "Retail" },
                     },
                     {
                       path: "inventory",
@@ -686,9 +693,10 @@ export function getPartnerRouteMap(): RouteObject[] {
                     },
                     // #2286 — deliveries TO this partner's warehouse, and the
                     // receipt they confirm. Static, so it ranks above `:id`.
+                    // #2948 — the one Orders list, Type: Incoming deliveries.
                     {
                       path: "incoming",
-                      lazy: () => import("../../routes/orders/incoming-deliveries"),
+                      lazy: () => import("../../routes/orders/order-list"),
                       handle: { breadcrumb: () => "Incoming deliveries" },
                       children: [
                         {
@@ -699,9 +707,10 @@ export function getPartnerRouteMap(): RouteObject[] {
                       ],
                     },
                     // #2732 — drop-ship orders this partner ships for other sellers.
+                    // #2948 — the one Orders list, Type: Ship for sellers.
                     {
                       path: "ship-for-sellers",
-                      lazy: () => import("../../routes/orders/ship-for-sellers"),
+                      lazy: () => import("../../routes/orders/order-list"),
                       handle: { breadcrumb: () => "Ship for sellers" },
                     },
                     // #1389 S3 — quotes. A static segment, so it ranks above
