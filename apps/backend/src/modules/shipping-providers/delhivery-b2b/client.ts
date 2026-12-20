@@ -8,7 +8,7 @@
  *
  * What each call is based on (see apps/docs/notes/CARRIER_B2B.md):
  *
- *  LIVE  = shape read from a read-only call on the real account, 2026-12-21
+ *  LIVE  = shape read from a call on the real account, 2026-12-21
  *  PATH  = the path answered a read-only call (so it exists), but only its
  *          error shape was seen
  *  ASSUMED = written from memory of Delhivery's B2B docs, which sit behind the
@@ -21,10 +21,15 @@
  *  manifest status      GET    /manifest?job_id=           PATH
  *  track                GET    /lrn/track?lrnum=           PATH
  *  label links          GET    /label/get_urls/{size}/{lr} PATH
- *  book (manifest)      POST   /manifest                   ASSUMED
+ *  book (manifest)      POST   /manifest                   LIVE request (see below)
  *  cancel               DELETE /lrn/cancel/{lr}            ASSUMED
  *  pickup request       POST   /pickup_requests            ASSUMED
- *  register warehouse   POST   /client-warehouse/create/   ASSUMED
+ *  register warehouse   POST   /client-warehouse/create/   ASSUMED (booking no longer uses it)
+ *
+ * The booking REQUEST is confirmed: a fully valid one was accepted and handed
+ * back a job. That job then failed on the wallet (`{ reason, status, job_id }`),
+ * so no LR number has been seen yet: the shape of a SUCCESSFUL job, and of
+ * cancel / label / tracking on a real LR, is still assumed.
  *
  * 🔴 Everything that writes goes through the stub (`DELHIVERY_B2B_STUB=1`) in
  * tests and local runs. A real manifest is a real truck booking.
@@ -48,6 +53,28 @@ export type DelhiveryB2bOptions = {
   /** How long to wait for the manifest job. Defaults: 10 tries, 1.5 s apart. */
   manifestPollAttempts?: number
   manifestPollDelayMs?: number
+}
+
+/**
+ * CONFIRMED LIVE 2026-12-21: `/manifest` is multipart, and its structured
+ * fields are read as PYTHON literals, not JSON. A JSON `false` makes the whole
+ * field "not a valid list"; `False` is accepted. So booleans and null are
+ * written the Python way. Strings stay JSON-quoted (valid in both).
+ */
+export function pyLiteral(value: unknown): string {
+  if (value === null || value === undefined) return "None"
+  if (value === true) return "True"
+  if (value === false) return "False"
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "None"
+  if (typeof value === "string") return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(pyLiteral).join(", ")}]`
+  if (typeof value === "object") {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .map(([k, v]) => `${JSON.stringify(k)}: ${pyLiteral(v)}`)
+      .join(", ")}}`
+  }
+  return JSON.stringify(String(value))
 }
 
 export class DelhiveryB2bApiError extends MedusaError {
@@ -88,11 +115,46 @@ export function jwtExpiryMs(jwt: string): number | null {
   }
 }
 
-/** Delhivery's error text: `{ success:false, error:{ code, message } }`. */
+/**
+ * Delhivery's error text: `{ success:false, error:{ code, message } }`, or a
+ * failed booking job's `{ reason, status, job_id }`.
+ */
 export function delhiveryB2bErrorMessage(body: any, fallback: string): string {
-  const m = body?.error?.message ?? body?.message ?? body?.error
-  if (typeof m === "string" && m.trim()) return m.trim()
-  return fallback
+  const candidates = [
+    body?.error?.message,
+    body?.message,
+    body?.error,
+    body?.reason,
+    body?.data?.reason,
+  ]
+  const m = candidates.find((c) => typeof c === "string" && c.trim())
+  return m ? plainDelhiveryB2bReason(String(m).trim()) : fallback
+}
+
+/**
+ * CONFIRMED LIVE 2026-12-21: a valid booking on an account whose wallet is
+ * empty is accepted, and the job then fails with "Wallet not activated or
+ * insufficient balance". Say what to do about it; keep Delhivery's words too.
+ */
+export const DELHIVERY_B2B_WALLET_MESSAGE =
+  "The Delhivery B2B wallet is not activated or has no balance, so nothing was booked. Add money to the wallet in Delhivery One, then book again."
+
+export function plainDelhiveryB2bReason(reason: string): string {
+  if (/wallet/i.test(reason) && !reason.startsWith(DELHIVERY_B2B_WALLET_MESSAGE)) {
+    return `${DELHIVERY_B2B_WALLET_MESSAGE} (Delhivery said: ${reason})`
+  }
+  return reason
+}
+
+/**
+ * PURE. Whether a booking-job reply says the job failed. The live failure was
+ * `{ reason, status, job_id }`; a job still being worked on carries no reason.
+ */
+export function manifestJobFailed(job: any): boolean {
+  const status = String(job?.status ?? "").toLowerCase()
+  if (/fail|error|reject|declin/.test(status)) return true
+  const reason = typeof job?.reason === "string" ? job.reason.trim() : ""
+  return !!reason && !/pend|progress|process|queue|init|creat|accept/.test(status)
 }
 
 export type B2bBox = { length_cm: number; width_cm: number; height_cm: number; box_count: number }
@@ -116,7 +178,17 @@ export type B2bManifestInput = {
   payment_mode: "prepaid" | "cod"
   cod_amount?: number
   weight_g: number
-  freight_mode: string
+  /** Leave out to bill our own account. */
+  freight_mode?: string
+  /** Inline ship-from; wins over `pickup_location_name`. */
+  pickup_location_detail?: {
+    shipper: string
+    address: string
+    city: string
+    region: string
+    pin: string
+    phone: string
+  }
   rov_insurance?: boolean
   description: string
   dropoff_location: {
@@ -277,8 +349,9 @@ export class DelhiveryB2bClient {
   }
 
   /**
-   * Book an LR. ASSUMED shape (multipart form, JSON-encoded parts), then poll
-   * the job until Delhivery hands back the LR number.
+   * Book an LR: a multipart form whose structured parts are Python literals
+   * (request CONFIRMED LIVE 2026-12-21), then poll the job until Delhivery
+   * hands back the LR number (the successful job's shape is still ASSUMED).
    *
    * 🔴 The job is async. If the LR number has not arrived when polling gives
    * up, the booking may STILL be created on Delhivery's side: the error says
@@ -287,17 +360,27 @@ export class DelhiveryB2bClient {
   async createManifest(input: B2bManifestInput): Promise<B2bManifestResult> {
     const boxCount = input.dimensions.reduce((s, d) => s + (Number(d.box_count) || 0), 0) || 1
     const form = new FormData()
-    form.append("pickup_location_name", input.pickup_location_name)
+    // CONFIRMED LIVE 2026-12-21: one of pickup_location_name / _id / _detail.
+    // The inline detail names the shipper (us, or the partner sending the
+    // goods), so no warehouse has to exist on the B2B account first.
+    if (input.pickup_location_detail) {
+      form.append("pickup_location_detail", pyLiteral(input.pickup_location_detail))
+    } else {
+      form.append("pickup_location_name", input.pickup_location_name)
+    }
     form.append("payment_mode", input.payment_mode)
     if (input.payment_mode === "cod") form.append("cod_amount", String(input.cod_amount ?? 0))
     form.append("weight", String(input.weight_g))
-    form.append("freight_mode", input.freight_mode)
+    // CONFIRMED LIVE 2026-12-21: with NO freight_mode the freight is billed to
+    // our account. "fod" / "fop" (pay on delivery / pickup) need a
+    // billing_address {name, company, consignor, address, city, state, pin, phone}.
+    if (input.freight_mode) form.append("freight_mode", input.freight_mode)
     form.append("rov_insurance", String(input.rov_insurance ?? false))
     form.append("fm_pickup", "true")
-    form.append("dropoff_location", JSON.stringify(input.dropoff_location))
+    form.append("dropoff_location", pyLiteral(input.dropoff_location))
     form.append(
       "shipment_details",
-      JSON.stringify([
+      pyLiteral([
         {
           order_id: input.order_id,
           box_count: boxCount,
@@ -310,7 +393,7 @@ export class DelhiveryB2bClient {
     )
     form.append(
       "dimensions",
-      JSON.stringify(
+      pyLiteral(
         input.dimensions.map((d) => ({
           box_count: d.box_count,
           length: d.length_cm,
@@ -319,9 +402,9 @@ export class DelhiveryB2bClient {
         }))
       )
     )
-    form.append("invoices", JSON.stringify(input.invoices))
+    form.append("invoices", pyLiteral(input.invoices))
     if (input.billing_address) {
-      form.append("billing_address", JSON.stringify(input.billing_address))
+      form.append("billing_address", pyLiteral(input.billing_address))
     }
 
     const created = await this.request("POST", "/manifest", { what: "booking", form })
@@ -347,12 +430,11 @@ export class DelhiveryB2bClient {
           raw: last,
         }
       }
-      const status = String(last?.status ?? "").toLowerCase()
-      if (status.includes("fail") || status.includes("error")) {
+      if (manifestJobFailed(last)) {
         throw new DelhiveryB2bApiError(
           `Delhivery B2B refused the booking: ${delhiveryB2bErrorMessage(
-            { error: { message: last?.reason ?? last?.message ?? last?.error } },
-            String(last?.status)
+            last,
+            String(last?.status || "the booking job failed")
           )}`,
           { raw: last }
         )
@@ -364,12 +446,16 @@ export class DelhiveryB2bClient {
     )
   }
 
-  /** The manifest job: `data` (pending, or done with the LR number). */
+  /**
+   * The manifest job: pending, done with the LR number, or failed with
+   * `{ reason, status, job_id }`. Read from `data` when there is one, else
+   * from the reply itself, so a failure is never mistaken for "still pending".
+   */
   async manifestStatus(jobId: string): Promise<any> {
     const body = await this.request("GET", `/manifest?job_id=${encodeURIComponent(jobId)}`, {
       what: "booking status",
     })
-    return body?.data ?? {}
+    return body?.data && typeof body.data === "object" ? body.data : (body ?? {})
   }
 
   async track(lrnum: string): Promise<any> {

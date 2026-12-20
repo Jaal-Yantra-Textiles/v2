@@ -67,3 +67,23 @@ describe("resolveDtdcServiceType", () => {
     expect(Object.keys(DTDC_SERVICE_TYPES)).toHaveLength(6)
   })
 })
+
+describe("dtdcServiceWireValue", () => {
+  const { dtdcServiceWireValue } = require("../lib/service-types")
+
+  it("spells Ground Express with a space on the live host", () => {
+    expect(dtdcServiceWireValue("GROUND_EXPRESS")).toBe("GROUND EXPRESS")
+    expect(dtdcServiceWireValue("GROUND_EXPRESS", { sandbox: false })).toBe("GROUND EXPRESS")
+  })
+
+  it("keeps the underscore on the sandbox", () => {
+    expect(dtdcServiceWireValue("GROUND_EXPRESS", { sandbox: true })).toBe("GROUND_EXPRESS")
+  })
+
+  it("leaves every other service alone on both hosts", () => {
+    for (const s of ["PRIORITY", "B2C SMART EXPRESS", "B2C GROUND ECONOMY"]) {
+      expect(dtdcServiceWireValue(s)).toBe(s)
+      expect(dtdcServiceWireValue(s, { sandbox: true })).toBe(s)
+    }
+  })
+})

@@ -29,6 +29,7 @@ const KEYS = [
   "DTDC_B2B_API_KEY",
   "DTDC_B2B_SERVICE_TYPE",
   "DTDC_B2B_STUB",
+  "DTDC_B2B_SANDBOX",
   "DTDC_DEFAULT_SERVICE_TYPE",
   "DELHIVERY_API_TOKEN",
   "DELHIVERY_B2B_USERNAME",
@@ -104,12 +105,45 @@ describe("DTDC — account by weight", () => {
     expect(result.carrier).toBe("dtdc")
     expect(result.provider_refs).toMatchObject({ carrier_lane: "b2b", chargeable_kg: 18 })
     expect(dtdcB2bStubState.consignments).toHaveLength(1)
+    // The LIVE host wants the space; the underscore is refused there.
     expect(dtdcB2bStubState.consignments[0]).toMatchObject({
       customer_code: "TESTB2B",
-      service_type_id: "GROUND_EXPRESS",
+      service_type_id: "GROUND EXPRESS",
       weight: "18",
     })
     expect(dtdcB2bStubState.apiKeys).toEqual(["test-b2b-key"])
+  })
+
+  it("keeps the underscore spelling on the sandbox host", async () => {
+    withDtdcB2b()
+    process.env.DTDC_B2B_SANDBOX = "true"
+    process.env.CARRIER_B2B_ROUTING = "1"
+    const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
+    await dtdc.createShipment(parcel(18000))
+    expect(dtdcB2bStubState.consignments[0].service_type_id).toBe("GROUND_EXPRESS")
+  })
+
+  it("leaves a service someone chose on purpose exactly as chosen", async () => {
+    withDtdcB2b()
+    process.env.CARRIER_B2B_ROUTING = "1"
+    const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
+    await dtdc.createShipment(parcel(18000, { preferred_courier_id: "PRIORITY" }))
+    expect(dtdcB2bStubState.consignments[0].service_type_id).toBe("PRIORITY")
+  })
+
+  it("says a refused service in plain words, and does not rebook on another service", async () => {
+    withDtdcB2b()
+    process.env.CARRIER_B2B_ROUTING = "1"
+    dtdcB2bStubState.refuseService = "GROUND EXPRESS"
+    const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
+    const attempt = dtdc.createShipment(parcel(18000))
+    await expect(attempt).rejects.toThrow(
+      "DTDC refused its GROUND EXPRESS service between 176215 and 110001, so nothing was booked."
+    )
+    await expect(attempt).rejects.toThrow("It was not moved to another service.")
+    await expect(attempt).rejects.toThrow("NOT APPLICABLE FOR THIS PINCODE PAIR")
+    // One request, on Ground Express: no quiet second try on an air service.
+    expect(dtdcB2bStubState.consignments.map((c) => c.service_type_id)).toEqual(["GROUND EXPRESS"])
   })
 
   it("serves that booking's label and cancellation from the B2B account", async () => {
@@ -164,7 +198,11 @@ describe("Delhivery — account by weight", () => {
     expect(result.carrier).toBe("delhivery")
     expect(result.awb).toBe("900000001")
     expect(result.provider_refs).toMatchObject({ carrier_lane: "b2b", lrnum: "900000001" })
-    expect(delhiveryB2bStubState.lastManifest).toMatchObject({ weight: "15000", freight_mode: "fod" })
+    expect(delhiveryB2bStubState.lastManifest).toMatchObject({
+      weight: "15000",
+      pickup_location_detail: { shipper: "Test Party", pin: "176215" },
+    })
+    expect(delhiveryB2bStubState.lastManifest).not.toHaveProperty("freight_mode")
 
     const ref = { awb: result.awb, provider_refs: result.provider_refs }
     expect((await delhivery.track(ref)).current_status).toBe("Manifested")

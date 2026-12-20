@@ -181,6 +181,7 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
       dimensions: boxesFrom(query.dimensions_cm),
       payment_mode: query.cod ? "cod" : "prepaid",
       inv_amount: QUOTE_INVOICE_VALUE,
+      // The estimate only accepts "fod" (confirmed live); a booking sends none.
       freight_mode: this.freightMode,
       rov_insurance: false,
     })
@@ -213,24 +214,22 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
       )
     }
 
-    // The B2B account keeps its OWN warehouse list. Register the ship-from
-    // under the same name first; an "already exists" answer is the normal case.
-    if (input.from) {
-      try {
-        await this.registerPickupLocation({
-          name: input.pickup_location_name,
-          phone: input.from.phone,
-          email: input.from.email,
-          address_1: [input.from.address_1, input.from.address_2].filter(Boolean).join(", "),
-          city: input.from.city,
-          state: input.from.state,
-          pincode: input.from.pincode,
-          country: input.from.country,
-        })
-      } catch {
-        // If the warehouse really is missing, the booking below says so.
-      }
-    }
+    // CONFIRMED LIVE 2026-12-21: the ship-from goes inline as the shipper, so
+    // no warehouse has to exist on the B2B account first. The shipper is the
+    // partner sending the goods when there is one (`shipper_name`), else the
+    // ship-from's own name. An incomplete ship-from falls back to the pickup
+    // name, which Delhivery refuses unless it is on the B2B account.
+    const pickupDetail =
+      input.from?.address_1 && input.from?.pincode && input.from?.phone
+        ? {
+            shipper: String(input.shipper_name || input.from.name || "").trim(),
+            address: [input.from.address_1, input.from.address_2].filter(Boolean).join(", "),
+            city: input.from.city,
+            region: input.from.state,
+            pin: String(input.from.pincode),
+            phone: String(input.from.phone),
+          }
+        : undefined
 
     const result = await this.client.createManifest({
       order_id: input.reference_id,
@@ -238,7 +237,8 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
       payment_mode: input.payment_mode === "cod" ? "cod" : "prepaid",
       cod_amount: input.payment_mode === "cod" ? input.cod_amount : undefined,
       weight_g: input.weight_grams,
-      freight_mode: this.freightMode,
+      // No freight_mode: the freight is billed to our account.
+      pickup_location_detail: pickupDetail,
       rov_insurance: false,
       description: describe(input),
       dropoff_location: {
@@ -338,6 +338,11 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
     return { scheduled_date: input.pickup_date, ...(token != null ? { token: String(token) } : {}), raw }
   }
 
+  /**
+   * ASSUMED, never called live. A booking does NOT use this any more: the
+   * ship-from goes inline on the booking (see `createShipment`). Kept for a
+   * future pickup request, which names a warehouse on the B2B account.
+   */
   async registerPickupLocation(
     input: RegisterPickupLocationInput
   ): Promise<{ name: string; raw?: any }> {

@@ -28,6 +28,7 @@ import { BlueDartProviderAdapter } from "./bluedart/adapter"
 import { DhlUnifiedTrackingClient } from "./dhl-unified-tracking"
 import { DtdcProviderAdapter } from "@jytextiles/medusa-plugin-dtdc-shipping/providers/dtdc/adapter"
 import { dtdcDescription } from "./dtdc-description"
+import { dtdcLiveWireFetch } from "./dtdc-live-service-wire"
 import { ShipglobalClient } from "./shipglobal/client"
 import { StarfleetClient, StarfleetConsignorKyc } from "./starfleet/client"
 import { DelhiveryB2bProviderAdapter } from "./delhivery-b2b/adapter"
@@ -39,6 +40,7 @@ import {
   delhiveryB2bConfig,
   dtdcB2bConfig,
   dtdcB2bService,
+  dtdcServiceRefusalMessage,
 } from "./shipment-lane"
 
 /** Carriers `resolveShippingProvider` can return a live client for. */
@@ -92,7 +94,8 @@ export function shipmentRefFromFulfillment(
  *
  * Env only (`DTDC_B2B_*`, `DELHIVERY_B2B_*`): a B2B account is never read from
  * the B2C platform record and never borrows the B2C key or token. (DTDC's
- * customer code is one code for both accounts, read from `DTDC_CUSTOMER_CODE`.)
+ * customer code is `DTDC_B2B_CUSTOMER_CODE`, else `DTDC_CUSTOMER_CODE`: set
+ * the first one on prod.)
  * `*_B2B_STUB=1` swaps in the deterministic transport, so tests and local runs
  * cannot book a real consignment.
  */
@@ -103,6 +106,10 @@ export function resolveB2bProvider(
   if (carrier === "dtdc") {
     const cfg = dtdcB2bConfig(env)
     if (!cfg.ok) return { provider: null, reason: cfg.reason }
+    const b2bStubFetch =
+      env.DTDC_B2B_STUB === "1"
+        ? require("./dtdc-b2b-stub-fetch").createDtdcB2bStubFetch()
+        : undefined
     const dtdc = new DtdcProviderAdapter({
       customer_code: cfg.customer_code,
       api_key: cfg.api_key,
@@ -112,19 +119,32 @@ export function resolveB2bProvider(
       tracking_access_token: cfg.tracking_access_token,
       default_service_type: cfg.service_type,
       default_commodity_id: env.DTDC_DEFAULT_COMMODITY_ID,
-      fetchImpl:
-        env.DTDC_B2B_STUB === "1"
-          ? require("./dtdc-b2b-stub-fetch").createDtdcB2bStubFetch()
-          : undefined,
+      // The live host wants "GROUND EXPRESS" with a space; the plugin sends an
+      // underscore. Rewritten on the way out (see dtdc-live-service-wire.ts).
+      fetchImpl: cfg.sandbox ? b2bStubFetch : dtdcLiveWireFetch(b2bStubFetch),
     } as any) as unknown as ShippingProviderClient
     const createShipment = dtdc.createShipment.bind(dtdc)
-    dtdc.createShipment = (input) =>
-      createShipment({
-        ...input,
-        // Never a `B2C ...` service on the B2B account.
-        preferred_courier_id: dtdcB2bService(input.preferred_courier_id, cfg.service_type),
-        product_description: dtdcDescription(input),
-      })
+    dtdc.createShipment = async (input) => {
+      // Never a `B2C ...` service on the B2B account.
+      const service = dtdcB2bService(input.preferred_courier_id, cfg.service_type)
+      try {
+        return await createShipment({
+          ...input,
+          preferred_courier_id: service,
+          product_description: dtdcDescription(input),
+        })
+      } catch (e: any) {
+        // A service DTDC does not run on this route: say so, and stop. No
+        // quiet move to another (dearer) service.
+        const plain = dtdcServiceRefusalMessage(e?.message, {
+          service,
+          from_pincode: input.from?.pincode,
+          to_pincode: input.to?.pincode,
+        })
+        if (plain) throw new MedusaError(MedusaError.Types.INVALID_DATA, plain)
+        throw e
+      }
+    }
     return { provider: dtdc, service: cfg.service_type }
   }
 

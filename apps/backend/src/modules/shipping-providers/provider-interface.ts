@@ -114,6 +114,12 @@ export type CreateShipmentInput = {
   /** Seller / origin address. Delhivery includes it on the shipment; Shiprocket
    *  derives it from the registered `pickup_location_name`. */
   from?: ShipmentAddress
+  /**
+   * #2949: the business sending the goods, when it is a partner shipping from
+   * their own place. Delhivery B2B names them as the shipper on the booking.
+   * Carriers that do not read it are unaffected.
+   */
+  shipper_name?: string
   items: ShipmentItem[]
   /** Total chargeable weight in grams. */
   weight_grams: number

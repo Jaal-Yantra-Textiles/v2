@@ -17,6 +17,7 @@ import {
   registerShiprocketPickup,
 } from "../../modules/shipping-providers/pickup-locations"
 import { resolvePlatformTaxIdForCountry } from "../../modules/shipping-providers/seller-tax-id"
+import { resolvePartnerShipperName } from "../../modules/shipping-providers/shipper-name"
 import { carrierPickupMetadataKey, ensureCarrierPickup } from "../../modules/shipping-providers/carrier-pickups"
 import { b2bRoutingEnabled, carrierForB2bCourierId } from "../../modules/shipping-providers/shipment-lane"
 import { DEFAULT_SHIPMENT_PICKUP_TIME } from "./lib/inventory-shipment-actions"
@@ -368,6 +369,15 @@ export async function createInventoryOrderShipment(
     : originAddressFromLocation(fromLocation)
   if (origin) {
     shipmentInput.from = origin
+  }
+  // #2949: when the goods leave a partner's own place, the partner is the
+  // shipper on a Delhivery B2B booking (not the location's handle).
+  const shipperName = await resolvePartnerShipperName(
+    container,
+    input.pickupStockLocationId || fromLocation?.id
+  )
+  if (shipperName) {
+    shipmentInput.shipper_name = shipperName
   }
   const result = await provider.createShipment(shipmentInput)
 

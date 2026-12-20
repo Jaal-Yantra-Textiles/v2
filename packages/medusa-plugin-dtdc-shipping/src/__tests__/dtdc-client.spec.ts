@@ -256,7 +256,9 @@ describe("DtdcClient", () => {
       })
 
       const body = JSON.parse(fetchMock.mock.calls[0][1].body)
-      expect(body.consignments[0].service_type_id).toBe("GROUND_EXPRESS")
+      // Live host (no `sandbox`): Ground Express goes out with a SPACE. The
+      // underscore is refused there (confirmed 2026-12-21).
+      expect(body.consignments[0].service_type_id).toBe("GROUND EXPRESS")
       expect(body.consignments[0].cod_collection_mode).toBe("CASH")
       expect(body.consignments[0].cod_amount).toBe("1000")
     })

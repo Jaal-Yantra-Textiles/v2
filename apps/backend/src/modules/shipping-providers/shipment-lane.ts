@@ -159,10 +159,11 @@ export type DtdcB2bConfig =
 /**
  * The DTDC B2B account from env, or the reason it cannot be used.
  *
- * The customer code is the SAME one as retail (founder, 2026-12-21): DTDC
- * gave one code and a second key for B2B. So the code comes from
- * `DTDC_CUSTOMER_CODE`; `DTDC_B2B_CUSTOMER_CODE` overrides it only if DTDC ever
- * issues a separate one. 🔴 The KEY is never shared: without `DTDC_B2B_API_KEY`
+ * The customer code: `DTDC_B2B_CUSTOMER_CODE` wins, else `DTDC_CUSTOMER_CODE`.
+ * 🔴 Set `DTDC_B2B_CUSTOMER_CODE` explicitly on prod. The fallback is only
+ * right if DTDC really uses one code for both accounts, and on the live test
+ * of 2026-12-21 the code that worked with the B2B key was NOT the retail
+ * production code. 🔴 The KEY is never shared: without `DTDC_B2B_API_KEY`
  * there is no B2B account.
  */
 export function dtdcB2bConfig(env: Env = process.env): DtdcB2bConfig {
@@ -218,6 +219,33 @@ export function dtdcB2bService(
   const chosen = resolveDtdcServiceType(preferred == null ? null : String(preferred))
   if (chosen && !chosen.toUpperCase().startsWith("B2C")) return chosen
   return configured
+}
+
+/**
+ * PURE. DTDC's refusal of a service between two pincodes, in plain words.
+ *
+ * CONFIRMED LIVE 2026-12-21: DTDC answers a service it will not take with
+ * "SERVICE TYPE '<name>' NOT APPLICABLE FOR THIS PINCODE PAIR". (The one we
+ * saw was really a spelling fault, fixed in dtdc-live-service-wire.ts, but a
+ * route a service does not cover reads the same.) We say so and stop: the
+ * parcel is NOT moved to an air service behind the user's back, because that
+ * is a different price. Returns undefined for any other message.
+ */
+export function dtdcServiceRefusalMessage(
+  message: string | null | undefined,
+  ctx: { service?: string | null; from_pincode?: string | null; to_pincode?: string | null } = {}
+): string | undefined {
+  const text = String(message ?? "")
+  const hit = /SERVICE TYPE\s+'?([A-Z0-9_ ]+?)'?\s+NOT APPLICABLE FOR THIS PINCODE PAIR/i.exec(text)
+  if (!hit) return undefined
+  const service = (hit[1] || ctx.service || "this").trim().replace(/_/g, " ")
+  const pins =
+    ctx.from_pincode && ctx.to_pincode ? ` between ${ctx.from_pincode} and ${ctx.to_pincode}` : " between these two pincodes"
+  return (
+    `DTDC refused its ${service} service${pins}, so nothing was booked. ` +
+    `It was not moved to another service. Pick another DTDC service or another courier and book again. ` +
+    `(DTDC said: ${text.replace(/^DTDC booking failed:\s*/i, "")})`
+  )
 }
 
 // ─── Delhivery B2B (LTL) account ──────────────────────────────────────────────
