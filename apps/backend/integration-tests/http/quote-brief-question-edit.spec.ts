@@ -158,6 +158,24 @@ setupSharedTestSuite(() => {
       expect(foreign.status).toBe(400)
     })
 
+    it("a hidden step leaves her page and every figure, and comes back when shown", async () => {
+      const { brief, token } = await openBrief()
+      const colourStep = brief.options[0].steps[1]
+      await post(`/store/b2b/briefs/${token}`, { step_included: { [colourStep.id]: true } }, { headers: storeHeaders })
+
+      const hid = await post(`/admin/quote-briefs/${brief.id}/steps/${colourStep.id}`, { hidden: true }, headers)
+      const adminStep = hid.data.brief.options[0].steps.find((s: any) => s.id === colourStep.id)
+      expect(adminStep.hidden).toBe(true)
+      expect(hid.data.brief.options[0].estimate.per_piece_low).toBe(5000)
+
+      const view = await api.get(`/store/b2b/briefs/${token}`, { headers: storeHeaders })
+      expect(view.data.brief.options[0].steps.map((s: any) => s.id)).not.toContain(colourStep.id)
+      expect(view.data.brief.options[0].estimate.per_piece_low).toBe(5000)
+
+      const shown = await post(`/admin/quote-briefs/${brief.id}/steps/${colourStep.id}`, { hidden: false }, headers)
+      expect(shown.data.brief.options[0].estimate.per_piece_low).toBe(5500)
+    })
+
     it("refuses choices on a non-choice question, and a question from another brief", async () => {
       const a = await openBrief()
       const b = await openBrief()

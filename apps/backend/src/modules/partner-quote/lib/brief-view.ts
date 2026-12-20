@@ -190,8 +190,8 @@ const round2 = (n: number) => Math.round(n * 100) / 100
  * The steps that count toward an option's estimate, timeline and story: every
  * required step, plus the optional extras the buyer turned on.
  */
-export const countedSteps = <T extends { optional?: boolean; included?: boolean }>(steps: T[]): T[] =>
-  steps.filter((s) => !s.optional || s.included)
+export const countedSteps = <T extends { optional?: boolean; included?: boolean; hidden?: boolean }>(steps: T[]): T[] =>
+  steps.filter((s) => !s.hidden && (!s.optional || s.included))
 
 /**
  * What a buyer can truthfully tell HER customers about each craft. Plain facts
@@ -392,7 +392,9 @@ export const buildBriefView = async (
   const now = new Date()
 
   const optionViews = options.map((o: any) => {
-    const steps = [...(o.steps ?? [])].sort(byPosition).map((s: any) => {
+    // A hidden step is off her page entirely; the admin still sees it, marked.
+    const visible = (o.steps ?? []).filter((s: any) => opts.audience === "admin" || !s.hidden)
+    const steps = [...visible].sort(byPosition).map((s: any) => {
       const stepChoices = [...(s.choices ?? [])].sort(byPosition).map((c: any) => {
         const rate = c.rate_id ? rateById.get(c.rate_id) : null
         const partner = partnerById.get(c.partner_id)
@@ -433,6 +435,8 @@ export const buildBriefView = async (
         included: !!s.optional && !!s.buyer_included,
         /** Charged once for the order, not per piece (one dye lot per colour). */
         per_order: !!s.per_order,
+        /** Off her page and out of every figure (admin view only ever shows true). */
+        hidden: !!s.hidden,
         /**
          * The fibre inside this step's price, for "what's in the price". A
          * share of the step's figure, never added to it. Its money is only

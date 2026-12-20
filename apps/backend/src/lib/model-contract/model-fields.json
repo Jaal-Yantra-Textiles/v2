@@ -3524,6 +3524,7 @@
       "deleted_at",
       "fibre_grams",
       "fibre_material_id",
+      "hidden",
       "id",
       "kind",
       "label",

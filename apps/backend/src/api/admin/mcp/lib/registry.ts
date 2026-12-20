@@ -9932,17 +9932,18 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "update_quote_brief_step",
     description:
-      "Change ONE step of an existing brief: its label, the note the buyer reads, its days, qty_per_piece, or the fibre inside its price (fibre_material_id = a raw material priced per kg, e.g. pashmina yarn; fibre_grams = grams per piece) for the 'what's in the price' breakdown. Omitted fields stay; null clears. Same link; her answers and picks stay; sends nothing. Refused once the brief is quoted/closed. Step ids from get_quote_brief. Sensitive: requires confirm:true.",
+      "Change ONE step of an existing brief, or hide it (hidden:true = off her page, out of the estimate; reversible): its label, the note the buyer reads, its days, qty_per_piece, or the fibre inside its price (fibre_material_id = a raw material priced per kg, e.g. pashmina yarn; fibre_grams = grams per piece) for the 'what's in the price' breakdown. Omitted fields stay; null clears. Same link; her answers and picks stay; sends nothing. Refused once the brief is quoted/closed. Step ids from get_quote_brief. Sensitive: requires confirm:true.",
     method: "POST",
     path: "/admin/quote-briefs/:id/steps/:stepId",
     pathParams: ["id", "stepId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "note", "lead_days", "qty_per_piece", "per_order", "fibre_material_id", "fibre_grams"],
+    bodyParams: ["label", "note", "lead_days", "qty_per_piece", "per_order", "hidden", "fibre_material_id", "fibre_grams"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
         stepId: STR("Step id (qbstep_...) from get_quote_brief."),
+        hidden: BOOL("true = take the step off her page and out of every figure (steps are never deleted); false = show it again."),
         label: STR("New step label."),
         note: STR("Note shown to the buyer; null clears."),
         lead_days: INT("Days for this step when the rate has none; null clears."),
