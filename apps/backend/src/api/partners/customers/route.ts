@@ -24,7 +24,12 @@ export const GET = async (
     filters: { id: store.id },
   })
 
-  const customers = (data?.[0] as any)?.customers || []
+  // A store→customer link can outlive its customer (deleted / merged). The
+  // join then returns `null` in the list, and the partner quote page's buyer
+  // picker crashed reading `null.email` (Unique Pashmina, 2026-12-20).
+  const customers = (((data?.[0] as any)?.customers || []) as any[]).filter(
+    (c) => c && c.id
+  )
 
   // Apply free-text search (q) against email/name/company/phone. The
   // store→customers link join above can't filter on these, so we

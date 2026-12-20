@@ -65,12 +65,15 @@ export const QuoteBuyerForm = ({
       }),
     queryKey: ["partner-customers-combobox"],
     getOptions: (data) =>
-      (data.customers ?? []).map((c: any) => ({
-        label: [c.email, [c.first_name, c.last_name].filter(Boolean).join(" ")]
-          .filter(Boolean)
-          .join(" · "),
-        value: c.email,
-      })),
+      // Skip empty rows and buyers with no email (the value IS the email).
+      (data.customers ?? [])
+        .filter((c: any) => c?.email)
+        .map((c: any) => ({
+          label: [c.email, [c.first_name, c.last_name].filter(Boolean).join(" ")]
+            .filter(Boolean)
+            .join(" · "),
+          value: c.email,
+        })),
   })
 
   return (
