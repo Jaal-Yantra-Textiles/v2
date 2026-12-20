@@ -69,6 +69,14 @@ test.describe("Partner orders: one list @partnerui", () => {
     await expect(page.getByText(seed.designNames[0]).first()).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText("Incoming delivery").first()).toBeVisible()
     await expect(page.getByText("Not ordered yet").first()).toBeVisible()
+    // Founder 2026-12-20: the card header first (title left, Create order
+    // right, on the same row), then the Type chips under it.
+    const title = await page.getByRole("heading", { name: "All orders" }).boundingBox()
+    const chips = await typeNav(page).boundingBox()
+    const create = await page.getByRole("button", { name: /create order/i }).boundingBox()
+    expect(title && chips && create).toBeTruthy()
+    expect(chips!.y).toBeGreaterThan(title!.y + title!.height)
+    expect(Math.abs(create!.y + create!.height / 2 - (title!.y + title!.height / 2))).toBeLessThan(20)
     await page.waitForLoadState("networkidle")
     await shot(page, "01-orders-one-list")
 

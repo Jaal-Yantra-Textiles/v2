@@ -1,6 +1,6 @@
 import { ChevronDownMini, Plus } from "@medusajs/icons"
-import { Button, DropdownMenu, Switch, Text, clx } from "@medusajs/ui"
-import { useState } from "react"
+import { Button, DropdownMenu, Heading, Switch, Text, clx } from "@medusajs/ui"
+import { ReactNode, createContext, useContext, useState } from "react"
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom"
 
 import { usePartnerRoleSignals } from "../../hooks/api/partner-role"
@@ -23,6 +23,11 @@ import {
  *
  * Which Types and Create-order choices show follows the partner's role
  * (#2942, `lib/partner-role.ts`); "Show all" reveals the rest.
+ *
+ * Layout (founder, 2026-12-20): each page's card starts with its own header
+ * (title, the page's actions, then Show all + Create order on the right), and
+ * the Type chips sit right under that header. The layout only supplies those
+ * pieces; every page under it draws them through `OrdersAreaHeader`.
  */
 
 const TAB_LABEL: Record<OrdersTab, string> = {
@@ -111,6 +116,50 @@ const SubSwitch = ({
 
 const SHOW_ALL_KEY = "jyt_orders_show_all"
 
+/** What the layout hands its pages: the Type chips and the header actions. */
+type OrdersAreaChrome = { nav: ReactNode; actions: ReactNode }
+
+const OrdersAreaContext = createContext<OrdersAreaChrome | null>(null)
+
+/**
+ * The top of a card under Orders: title (and subtitle) on the left; the page's
+ * own actions, then Show all and Create order, on the right; the Type chips
+ * (or the Quotes & requests sections) in the row under it. Put it first inside
+ * a `<Container className="divide-y p-0">`. Outside the Orders area it is just
+ * the title row.
+ */
+export const OrdersAreaHeader = ({
+  title,
+  subtitle,
+  children,
+}: {
+  title: ReactNode
+  subtitle?: ReactNode
+  /** The page's own actions, placed before Show all / Create order. */
+  children?: ReactNode
+}) => {
+  const chrome = useContext(OrdersAreaContext)
+  return (
+    <>
+      <div className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <Heading>{title}</Heading>
+          {subtitle ? (
+            <Text size="small" className="text-ui-fg-subtle">
+              {subtitle}
+            </Text>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+          {children}
+          {chrome?.actions}
+        </div>
+      </div>
+      {chrome?.nav ? <div className="px-6 py-3">{chrome.nav}</div> : null}
+    </>
+  )
+}
+
 /** Which Type (or Quotes & requests section) a path belongs to. */
 export const ordersTabForPath = (pathname: string): OrdersTab => {
   const seg = pathname.replace(/^\/orders\/?/, "").split("/")[0]
@@ -170,87 +219,97 @@ export const OrdersAreaLayout = () => {
     }
   }
 
-  return (
-    <div className="flex flex-col gap-y-3">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <nav
-          aria-label={requests ? "Quotes and requests" : "Order type"}
-          className="flex items-center gap-1 overflow-x-auto pb-1 sm:pb-0"
-        >
-          {requests ? (
-            <Text size="small" weight="plus" className="mr-2 shrink-0">
-              Quotes &amp; requests
-            </Text>
-          ) : null}
-          {tabs.map((tab) => (
-            <Link
-              key={tab}
-              to={TAB_PATH[tab]}
-              aria-current={tab === current ? "page" : undefined}
-              className={clx(
-                "txt-compact-small-plus shrink-0 rounded-full px-3 py-1.5 transition-colors",
-                tab === current
-                  ? "bg-ui-bg-base text-ui-fg-base shadow-borders-base"
-                  : "text-ui-fg-subtle hover:bg-ui-bg-base-hover hover:text-ui-fg-base"
-              )}
-            >
-              {TAB_LABEL[tab]}
-            </Link>
-          ))}
-        </nav>
-        <div className="flex shrink-0 items-center gap-x-3">
-          {canReveal || showAll ? (
-            <label className="flex items-center gap-x-2">
-              <Switch checked={showAll} onCheckedChange={toggleShowAll} />
-              <Text size="small" className="text-ui-fg-subtle">
-                Show all
-              </Text>
-            </label>
-          ) : null}
-          {choices.length ? (
-            <DropdownMenu>
-              <DropdownMenu.Trigger asChild>
-                <Button size="small" variant="secondary">
-                  <Plus />
-                  Create order
-                  <ChevronDownMini />
-                </Button>
-              </DropdownMenu.Trigger>
-              <DropdownMenu.Content align="end">
-                {choices.map((c) => (
-                  <DropdownMenu.Item
-                    key={c}
-                    onClick={() => navigate(CREATE[c].to)}
-                    className="flex flex-col items-start gap-y-0.5"
-                  >
-                    <Text size="small" weight="plus">
-                      {CREATE[c].label}
-                    </Text>
-                    <Text size="xsmall" className="text-ui-fg-subtle">
-                      {CREATE[c].hint}
-                    </Text>
-                  </DropdownMenu.Item>
-                ))}
-              </DropdownMenu.Content>
-            </DropdownMenu>
-          ) : null}
-        </div>
-      </div>
+  const subSwitch = (
+    <SubSwitch
+      pathname={pathname}
+      items={
+        // Drafts are for partners with their own store (#2942 table).
+        current !== "all" ||
+        (!showAll &&
+          !pathname.startsWith("/orders/drafts") &&
+          !createChoiceFits("draft", signals))
+          ? undefined
+          : ALL_SWITCH
+      }
+    />
+  )
 
-      <SubSwitch
-        pathname={pathname}
-        items={
-          // Drafts are for partners with their own store (#2942 table).
-          current !== "all" ||
-          (!showAll &&
-            !pathname.startsWith("/orders/drafts") &&
-            !createChoiceFits("draft", signals))
-            ? undefined
-            : ALL_SWITCH
-        }
-      />
-
-      <Outlet />
+  const nav = (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      <nav
+        aria-label={requests ? "Quotes and requests" : "Order type"}
+        className="flex items-center gap-1 overflow-x-auto py-0.5"
+      >
+        {requests ? (
+          <Text size="small" weight="plus" className="mr-2 shrink-0">
+            Quotes &amp; requests
+          </Text>
+        ) : null}
+        {tabs.map((tab) => (
+          <Link
+            key={tab}
+            to={TAB_PATH[tab]}
+            aria-current={tab === current ? "page" : undefined}
+            className={clx(
+              // A filled tab, no ring: the row scrolls sideways, and a ring
+              // (box-shadow) got clipped top and bottom into half-circles.
+              "txt-compact-small-plus shrink-0 rounded-md px-3 py-1.5 transition-colors",
+              tab === current
+                ? "bg-ui-bg-component text-ui-fg-base"
+                : "text-ui-fg-subtle hover:bg-ui-bg-base-hover hover:text-ui-fg-base"
+            )}
+          >
+            {TAB_LABEL[tab]}
+          </Link>
+        ))}
+      </nav>
+      {subSwitch}
     </div>
+  )
+
+  const actions = (
+    <>
+      {canReveal || showAll ? (
+        <label className="flex items-center gap-x-2">
+          <Switch checked={showAll} onCheckedChange={toggleShowAll} />
+          <Text size="small" className="text-ui-fg-subtle">
+            Show all
+          </Text>
+        </label>
+      ) : null}
+      {choices.length ? (
+        <DropdownMenu>
+          <DropdownMenu.Trigger asChild>
+            <Button size="small" variant="secondary">
+              <Plus />
+              Create order
+              <ChevronDownMini />
+            </Button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content align="end">
+            {choices.map((c) => (
+              <DropdownMenu.Item
+                key={c}
+                onClick={() => navigate(CREATE[c].to)}
+                className="flex flex-col items-start gap-y-0.5"
+              >
+                <Text size="small" weight="plus">
+                  {CREATE[c].label}
+                </Text>
+                <Text size="xsmall" className="text-ui-fg-subtle">
+                  {CREATE[c].hint}
+                </Text>
+              </DropdownMenu.Item>
+            ))}
+          </DropdownMenu.Content>
+        </DropdownMenu>
+      ) : null}
+    </>
+  )
+
+  return (
+    <OrdersAreaContext.Provider value={{ nav, actions }}>
+      <Outlet />
+    </OrdersAreaContext.Provider>
   )
 }

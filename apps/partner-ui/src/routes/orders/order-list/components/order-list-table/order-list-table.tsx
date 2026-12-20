@@ -1,4 +1,4 @@
-import { Container, Heading, StatusBadge } from "@medusajs/ui"
+import { Container, StatusBadge } from "@medusajs/ui"
 import { keepPreviousData } from "@tanstack/react-query"
 import { createColumnHelper } from "@tanstack/react-table"
 import { useMemo } from "react"
@@ -30,6 +30,7 @@ import {
   ROW_KIND_LABEL,
   rowLink,
 } from "./order-kind"
+import { OrdersAreaHeader } from "../../../../../components/orders-area/orders-area-layout"
 
 import { DEFAULT_FIELDS } from "../../const"
 
@@ -177,9 +178,9 @@ export const OrderListTable = () => {
 
   return (
     <Container className="divide-y p-0">
-      <div className="flex flex-col gap-y-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <Heading>{kind === "retail" ? t("orders.domain") : KIND_HEADINGS[kind]}</Heading>
-      </div>
+      <OrdersAreaHeader
+        title={kind === "retail" ? t("orders.domain") : KIND_HEADINGS[kind]}
+      />
       <_DataTable
         columns={columns}
         table={table}
