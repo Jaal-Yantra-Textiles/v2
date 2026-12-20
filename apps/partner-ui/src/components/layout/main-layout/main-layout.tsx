@@ -2,7 +2,6 @@ import {
   Adjustments,
   BuildingStorefront,
   CogSixTooth,
-  CurrencyDollar,
   DocumentSeries,
   EllipsisHorizontal,
   EyeMini,
@@ -213,35 +212,26 @@ const Header = () => {
 // original home of the type and are imported by name across the app.
 export type { WorkspaceType }
 
+// #2943 — Orders has no sub-menu any more: the order kinds (All, Design,
+// Inventory, Ship for sellers, Quotes, Buying requests) are tabs on the Orders
+// page itself (components/orders-area), fitted to the partner's role (#2942).
+
 /**
- * The sub-items under Orders, in one place (#1389 S3).
+ * #2944 — the menu clean-up.
  *
- * 🔑 This list existed THREE times — once per workspace persona — and Quotes
- * was added to two of them. The one it was missed on is the DEFAULT branch,
- * i.e. the sidebar most partners actually get, so the quote list shipped,
- * shipped again in the nav, and still could not be reached by the people it
- * was built for. Three copies of a menu is how that happens; one function is
- * how it stops.
+ *  - Tasks is its own menu item. Tasks are standalone work sent to the
+ *    partner; they used to sit under Designs, where they did not belong.
+ *  - "What can you make?" (/inquiries) left the menu: it lives on
+ *    Settings › Capabilities & Rates now, beside the rates and samples it asks
+ *    about. /inquiries redirects there.
+ *  - Payment submissions left the main menu for Settings
+ *    (/settings/payment-submissions). /payment-submissions redirects there.
  */
-const ordersNavItems = (t: TFunction): Array<{ label: string; to: string }> => [
-  { label: "All", to: "/orders/all" },
-  { label: "Design", to: "/orders/design" },
-  { label: "Inventory", to: "/orders/inventory" },
-  // #2286 — goods delivered TO this partner, confirmed on arrival.
-  { label: "Incoming deliveries", to: "/orders/incoming" },
-  // #2732 — drop-ship orders this partner packs and ships for other sellers.
-  { label: "Ship for sellers", to: "/orders/ship-for-sellers" },
-  // A sibling of the other order kinds because a quote becomes one.
-  // `String()`: this `t` overload types a defaulted lookup as `unknown`, which
-  // CI's changed-file type check rejects against the nav item's `label: string`.
-  { label: String(t("app.nav.main.quotes", "Quotes")), to: "/orders/quotes" },
-  // #2856 — asks JYT sources quotes for (as a producer) or sends to you (as a
-  // supplier). Beside Quotes because every answer to one IS a quote.
-  {
-    label: String(t("app.nav.main.enquiries", "Buying requests")),
-    to: "/orders/enquiries",
-  },
-]
+const tasksNavItem = (t: TFunction): Omit<INavItem, "pathname"> => ({
+  icon: <TimelineVertical />,
+  label: t("app.nav.main.tasks"),
+  to: "/tasks",
+})
 
 export const buildCoreRoutes = (
   workspaceType: WorkspaceType | undefined,
@@ -258,19 +248,14 @@ export const buildCoreRoutes = (
         icon: <PencilSquare />,
         label: t("app.nav.main.designs"),
         to: "/designs",
-        items: [
-          { label: t("app.nav.main.tasks"), to: "/tasks" },
-          // #1531 — the sourcing ask, before any order exists.
-          { label: t("app.nav.main.inquiries"), to: "/inquiries" },
-        ],
       },
+      // #2944 — Tasks are their own work, not part of a design.
+      tasksNavItem(t),
       {
         icon: <ShoppingCart />,
         label: t("app.nav.main.orders"),
         to: "/orders",
-        items: ordersNavItems(t),
       },
-      { icon: <CurrencyDollar />, label: t("app.nav.main.paymentSubmissions"), to: "/payment-submissions" },
       { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
       // Commerce group — hidden by default for designers (DESIGNER_COMMERCE_ROUTE_IDS).
       {
@@ -333,7 +318,6 @@ export const buildCoreRoutes = (
         // #342 Chunk 5: the unified order-kind views (formerly an in-page tab
         // strip) now live as nested routes under Orders. The parent `/orders`
         // is Retail; these are the work-order kinds.
-        items: ordersNavItems(t),
       },
       { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
       {
@@ -353,9 +337,8 @@ export const buildCoreRoutes = (
     return [
       { icon: <House />, label: t("app.nav.main.home"), to: "/" },
       { icon: <Sparkles />, label: t("app.nav.main.assistant"), to: "/assistant" },
-      { icon: <TimelineVertical />, label: t("app.nav.main.tasks"), to: "/tasks" },
+      tasksNavItem(t),
       { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
-      { icon: <CurrencyDollar />, label: t("app.nav.main.paymentSubmissions"), to: "/payment-submissions" },
     ]
   }
 
@@ -369,21 +352,16 @@ export const buildCoreRoutes = (
       // #342 Chunk 5: the unified order-kind views (formerly an in-page tab
       // strip) now live as nested routes under Orders. The parent `/orders`
       // is Retail; these are the work-order kinds.
-      items: ordersNavItems(t),
     },
     {
       icon: <PencilSquare />,
       label: t("app.nav.main.designs"),
       to: "/designs",
       // #342 — production runs (design work-orders) now live under the unified
-      // "Orders › Design" view; the design library keeps only authoring nav.
-      items: [
-        { label: t("app.nav.main.tasks"), to: "/tasks" },
-        // #1531 — the sourcing ask, before any order exists.
-        { label: t("app.nav.main.inquiries"), to: "/inquiries" },
-      ],
+      // "Orders › Design" view.
     },
-    { icon: <CurrencyDollar />, label: t("app.nav.main.paymentSubmissions"), to: "/payment-submissions" },
+    // #2944 — Tasks are their own work, not part of a design.
+    tasksNavItem(t),
     { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
     {
       icon: <Tag />,

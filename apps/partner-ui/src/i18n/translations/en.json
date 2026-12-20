@@ -4020,7 +4020,8 @@
         "stepCount": "Step {{current}} of {{total}}",
         "back": "Back",
         "continue": "Continue",
-        "complete": "Complete Setup"
+        "complete": "Complete Setup",
+        "quickSetup": "Back to quick setup"
       },
       "toast": {
         "completed": "Onboarding completed"
@@ -4690,6 +4691,50 @@
         "subPartnerHint": "The partner you're handing this production to.",
         "createOrder": "Create design order",
         "started": "Production started"
+      }
+    },
+    "terms": {
+      "heading": "Terms",
+      "subHeading": "The terms you work with JYT under. The full text of each is on our website.",
+      "columns": {
+        "document": "Document",
+        "version": "Version",
+        "status": "Status",
+        "acceptedOn": "Accepted on"
+      },
+      "status": {
+        "accepted": "Accepted",
+        "toAccept": "To accept",
+        "newVersion": "New version to accept"
+      },
+      "actions": {
+        "readAndAccept": "Read and accept",
+        "readSummary": "Read summary",
+        "openFull": "Open full terms",
+        "accept": "Accept"
+      },
+      "seller": {
+        "title": "Seller and maker terms",
+        "intro": "Selling through JYT: payments, charges, returns and verification.",
+        "linkLabel": "seller and maker terms"
+      },
+      "supply": {
+        "title": "Making and supplying for JYT",
+        "intro": "Work JYT sends you: quality checks, when you are paid, our designs and materials.",
+        "linkLabel": "terms for making and supplying for JYT"
+      },
+      "empty": {
+        "heading": "No terms to show",
+        "description": "Your terms will show here."
+      },
+      "stale": "A newer version of these terms is out. Reload the page to read it.",
+      "acceptedVersion": "You accepted version {{version}}",
+      "acceptedOnDate": "on {{date}}",
+      "versionShort": "version {{version}}",
+      "tickLabel": "I have read and accept the",
+      "toast": {
+        "accepted": "Thank you. The terms are accepted.",
+        "failed": "Could not save. Please try again."
       }
     }
   },

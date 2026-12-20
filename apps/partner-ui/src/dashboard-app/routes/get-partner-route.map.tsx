@@ -7,6 +7,7 @@ import { MainLayout } from "../../components/layout/main-layout"
 import { SettingsLayout } from "../../components/layout/settings-layout"
 import { PublicLayout } from "../../components/layout/public-layout"
 import { ErrorBoundary } from "../../components/utilities/error-boundary"
+import { MovedRouteRedirect } from "../../components/utilities/moved-route-redirect"
 import { TaxRegionDetailBreadcrumb } from "../../routes/tax-regions/tax-region-detail/breadcrumb"
 import { taxRegionLoader } from "../../routes/tax-regions/tax-region-detail/loader"
 
@@ -86,31 +87,24 @@ export function getPartnerRouteMap(): RouteObject[] {
               lazy: () => import("../../routes/home/home-verification"),
             },
             {
-              // #1531 slice 2 — "what can you make?", generated from a
-              // design's own specification.
+              // #1531 slice 2 — "what can you make?". #2944 — merged into
+              // Settings › Capabilities & Rates. The old paths stay as
+              // redirects: the WhatsApp invite and the wa-auth redirect still
+              // send partners to /inquiries and /inquiries/:id.
               path: "/inquiries",
-              errorElement: <ErrorBoundary />,
-              handle: {
-                breadcrumb: () => "Inquiries",
-              },
               children: [
                 {
                   path: "",
-                  lazy: () => import("../../routes/inquiries/inquiry-list"),
-                  // The wizard renders as a modal in the list's <Outlet/>, so
-                  // the list stays behind it (#1543). Still a real route: the
-                  // WhatsApp invite deeplinks straight here (#1531 S3).
-                  children: [
-                    {
-                      path: ":id",
-                      handle: {
-                        breadcrumb: (match?: UIMatch) =>
-                          match?.params?.id || "Inquiry",
-                      },
-                      lazy: () =>
-                        import("../../routes/inquiries/inquiry-detail"),
-                    },
-                  ],
+                  element: <Navigate to="/settings/capabilities" replace />,
+                },
+                {
+                  path: "*",
+                  element: (
+                    <MovedRouteRedirect
+                      from="/inquiries"
+                      to="/settings/capabilities/inquiries"
+                    />
+                  ),
                 },
               ],
             },
@@ -211,34 +205,15 @@ export function getPartnerRouteMap(): RouteObject[] {
               ],
             },
             {
-              path: "/payment-submissions",
-              errorElement: <ErrorBoundary />,
-              handle: {
-                breadcrumb: () => "Payment Submissions",
-              },
-              children: [
-                {
-                  path: "",
-                  lazy: () =>
-                    import(
-                      "../../routes/payment-submissions/payment-submission-list/payment-submission-list"
-                    ),
-                },
-                {
-                  path: "create",
-                  lazy: () =>
-                    import(
-                      "../../routes/payment-submissions/payment-submission-create/payment-submission-create"
-                    ),
-                },
-                {
-                  path: ":id",
-                  lazy: () =>
-                    import(
-                      "../../routes/payment-submissions/payment-submission-detail/payment-submission-detail"
-                    ),
-                },
-              ],
+              // #2944 — Payment submissions moved into Settings. Old links
+              // (emails, bookmarks, the home graph) keep working.
+              path: "/payment-submissions/*",
+              element: (
+                <MovedRouteRedirect
+                  from="/payment-submissions"
+                  to="/settings/payment-submissions"
+                />
+              ),
             },
             {
               path: "/inventory-orders",
@@ -659,40 +634,77 @@ export function getPartnerRouteMap(): RouteObject[] {
                 breadcrumb: () => "Orders",
               },
               children: [
+                // #2943 — one Orders area: the order lists share a tab bar
+                // (lib/partner-role.ts decides which tabs fit the partner).
+                // Detail pages stay outside it and open on their own.
                 {
-                  path: "",
-                  lazy: () => import("../../routes/orders/order-list"),
-                },
-                // #342 Chunk 5 (T3.4): unified-panel kind sub-routes. Static
-                // segments rank above `:id`, so an order id never collides.
-                // Each renders the SAME kind-parameterized order-list (it reads
-                // the kind off the path).
-                {
-                  path: "design",
-                  lazy: () => import("../../routes/orders/order-list"),
-                  handle: { breadcrumb: () => "Design" },
-                },
-                {
-                  path: "inventory",
-                  lazy: () => import("../../routes/orders/order-list"),
-                  handle: { breadcrumb: () => "Inventory" },
-                },
-                {
-                  path: "all",
-                  lazy: () => import("../../routes/orders/order-list"),
-                  handle: { breadcrumb: () => "All" },
-                },
-                // #2286 — deliveries TO this partner's warehouse, and the
-                // receipt they confirm. Static, so it ranks above `:id`.
-                {
-                  path: "incoming",
-                  lazy: () => import("../../routes/orders/incoming-deliveries"),
-                  handle: { breadcrumb: () => "Incoming deliveries" },
+                  lazy: () => import("../../components/orders-area"),
                   children: [
                     {
-                      path: ":orderId/receive",
-                      lazy: () =>
-                        import("../../routes/orders/incoming-delivery-receive"),
+                      path: "",
+                      lazy: () => import("../../routes/orders/order-list"),
+                    },
+                    // #342 Chunk 5 (T3.4): unified-panel kind sub-routes. Static
+                    // segments rank above `:id`, so an order id never collides.
+                    // Each renders the SAME kind-parameterized order-list (it reads
+                    // the kind off the path).
+                    {
+                      path: "design",
+                      lazy: () => import("../../routes/orders/order-list"),
+                      handle: { breadcrumb: () => "Design" },
+                    },
+                    {
+                      path: "inventory",
+                      lazy: () => import("../../routes/orders/order-list"),
+                      handle: { breadcrumb: () => "Inventory" },
+                    },
+                    {
+                      path: "all",
+                      lazy: () => import("../../routes/orders/order-list"),
+                      handle: { breadcrumb: () => "All" },
+                    },
+                    // #2286 — deliveries TO this partner's warehouse, and the
+                    // receipt they confirm. Static, so it ranks above `:id`.
+                    {
+                      path: "incoming",
+                      lazy: () => import("../../routes/orders/incoming-deliveries"),
+                      handle: { breadcrumb: () => "Incoming deliveries" },
+                      children: [
+                        {
+                          path: ":orderId/receive",
+                          lazy: () =>
+                            import("../../routes/orders/incoming-delivery-receive"),
+                        },
+                      ],
+                    },
+                    // #2732 — drop-ship orders this partner ships for other sellers.
+                    {
+                      path: "ship-for-sellers",
+                      lazy: () => import("../../routes/orders/ship-for-sellers"),
+                      handle: { breadcrumb: () => "Ship for sellers" },
+                    },
+                    // #1389 S3 — quotes. A static segment, so it ranks above
+                    // `:id` and a quote id never collides with an order id.
+                    {
+                      path: "quotes",
+                      lazy: () => import("../../routes/orders/quote-list"),
+                      handle: { breadcrumb: () => "Quotes" },
+                      children: [
+                        {
+                          path: "create",
+                          lazy: () => import("../../routes/orders/quote-create"),
+                        },
+                      ],
+                    },
+                    // #2856 — producer enquiries: the producer's asks and the quotes
+                    // suppliers sent for them, plus asks sent TO this partner as a
+                    // supplier (`?role=supplier`). Static, so it ranks above `:id`;
+                    // the detail is a sibling of the list for the same reason as
+                    // quotes below, and the edit drawer is the detail's child.
+                    {
+                      path: "enquiries",
+                      lazy: () => import("../../routes/orders/enquiry-list"),
+                      handle: { breadcrumb: () => "Buying requests" },
                     },
                   ],
                 },
@@ -710,25 +722,14 @@ export function getPartnerRouteMap(): RouteObject[] {
                     },
                   ],
                 },
-                // #2732 — drop-ship orders this partner ships for other sellers.
                 {
-                  path: "ship-for-sellers",
-                  handle: { breadcrumb: () => "Ship for sellers" },
+                  path: "ship-for-sellers/:orderId",
+                  lazy: () => import("../../routes/orders/ship-for-seller-detail"),
+                  handle: { breadcrumb: () => "Shipment" },
                   children: [
                     {
-                      path: "",
-                      lazy: () => import("../../routes/orders/ship-for-sellers"),
-                    },
-                    {
-                      path: ":orderId",
-                      lazy: () => import("../../routes/orders/ship-for-seller-detail"),
-                      handle: { breadcrumb: () => "Shipment" },
-                      children: [
-                        {
-                          path: "create-shipment",
-                          lazy: () => import("../../routes/orders/ship-for-seller-create-shipment"),
-                        },
-                      ],
+                      path: "create-shipment",
+                      lazy: () => import("../../routes/orders/ship-for-seller-create-shipment"),
                     },
                   ],
                 },
@@ -736,29 +737,6 @@ export function getPartnerRouteMap(): RouteObject[] {
                   path: "purchases/:purchaseId",
                   lazy: () => import("../../routes/orders/purchase-detail"),
                   handle: { breadcrumb: () => "Purchase" },
-                },
-                // #1389 S3 — quotes. A static segment, so it ranks above
-                // `:id` and a quote id never collides with an order id.
-                {
-                  path: "quotes",
-                  lazy: () => import("../../routes/orders/quote-list"),
-                  handle: { breadcrumb: () => "Quotes" },
-                  children: [
-                    {
-                      path: "create",
-                      lazy: () => import("../../routes/orders/quote-create"),
-                    },
-                  ],
-                },
-                // #2856 — producer enquiries: the producer's asks and the quotes
-                // suppliers sent for them, plus asks sent TO this partner as a
-                // supplier (`?role=supplier`). Static, so it ranks above `:id`;
-                // the detail is a sibling of the list for the same reason as
-                // quotes below, and the edit drawer is the detail's child.
-                {
-                  path: "enquiries",
-                  lazy: () => import("../../routes/orders/enquiry-list"),
-                  handle: { breadcrumb: () => "Buying requests" },
                 },
                 {
                   path: "enquiries/:enquiryId",
@@ -1227,6 +1205,17 @@ export function getPartnerRouteMap(): RouteObject[] {
                       path: "samples/:sample_id/edit",
                       lazy: () => import("../../routes/settings/capabilities/sample-drawer"),
                     },
+                    {
+                      // #2944 — "What can you make?" lives on this page now.
+                      // The ask opens over it, as it did over the old list.
+                      path: "inquiries/:id",
+                      handle: {
+                        breadcrumb: (match?: UIMatch) =>
+                          match?.params?.id || "Inquiry",
+                      },
+                      lazy: () =>
+                        import("../../routes/inquiries/inquiry-detail"),
+                    },
                   ],
                 },
                 {
@@ -1267,6 +1256,36 @@ export function getPartnerRouteMap(): RouteObject[] {
                       lazy: () =>
                         import(
                           "../../routes/settings/people/id-batches/id-batch-detail"
+                        ),
+                    },
+                  ],
+                },
+                {
+                  // #2944 — moved here from the main menu.
+                  path: "payment-submissions",
+                  handle: {
+                    breadcrumb: () => "Payment Submissions",
+                  },
+                  children: [
+                    {
+                      path: "",
+                      lazy: () =>
+                        import(
+                          "../../routes/payment-submissions/payment-submission-list/payment-submission-list"
+                        ),
+                    },
+                    {
+                      path: "create",
+                      lazy: () =>
+                        import(
+                          "../../routes/payment-submissions/payment-submission-create/payment-submission-create"
+                        ),
+                    },
+                    {
+                      path: ":id",
+                      lazy: () =>
+                        import(
+                          "../../routes/payment-submissions/payment-submission-detail/payment-submission-detail"
                         ),
                     },
                   ],

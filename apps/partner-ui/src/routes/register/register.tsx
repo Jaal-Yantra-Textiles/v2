@@ -35,10 +35,27 @@ const RegisterSchema = z.object({
 
 type RegisterValues = z.infer<typeof RegisterSchema>
 
+/**
+ * Sign-up is a short wizard (#2939): one small group of fields per step, so a
+ * phone shows a few boxes at a time instead of one long form. The last step
+ * is our terms. What is sent to the backend is unchanged.
+ */
+const STEPS: ReadonlyArray<{
+  label: string
+  fields: ReadonlyArray<keyof RegisterValues>
+}> = [
+  { label: "Your business", fields: ["company_name", "handle", "about"] },
+  { label: "About you", fields: ["first_name", "last_name", "contact_phone"] },
+  { label: "Sign-in details", fields: ["email", "password"] },
+  { label: "Our terms", fields: [] },
+]
+
+const LAST_STEP = STEPS.length - 1
+
 export const Register = () => {
   const [success, setSuccess] = useState(false)
-  // Two steps on one card: 1) who you are, 2) our terms, then create.
-  const [step, setStep] = useState<1 | 2>(1)
+  // Index into STEPS. The last step is the terms, then create.
+  const [step, setStep] = useState(0)
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [pendingVerification, setPendingVerification] = useState<
     { email: string; password: string } | null
@@ -67,20 +84,31 @@ export const Register = () => {
 
   const { mutateAsync, isPending } = useRegisterPartner()
 
-  // Step 1 → 2 only when the details are valid; the terms are step 2.
-  // Checked with the schema directly: the form resolver throws a raw ZodError
-  // on a failed field instead of reporting it, which showed nothing at all.
-  const goToTerms = () => {
+  // Move on only when this step's fields are valid. Checked with the schema
+  // directly: the form resolver throws a raw ZodError on a failed field
+  // instead of reporting it, which showed nothing at all.
+  const goNext = () => {
     form.clearErrors()
+    const stepFields: ReadonlyArray<string> = STEPS[step].fields
     const parsed = RegisterSchema.safeParse(form.getValues())
-    if (parsed.success) {
-      setStep(2)
+    const issues = parsed.success
+      ? []
+      : parsed.error.issues.filter((issue) =>
+          stepFields.includes(String(issue.path[0]))
+        )
+    if (!issues.length) {
+      setStep((s) => Math.min(s + 1, LAST_STEP))
       return
     }
-    for (const issue of parsed.error.issues) {
-      const name = issue.path[0] as keyof RegisterValues | undefined
-      if (name) form.setError(name, { type: "manual", message: issue.message })
+    for (const issue of issues) {
+      const name = issue.path[0] as keyof RegisterValues
+      form.setError(name, { type: "manual", message: issue.message })
     }
+  }
+
+  const goBack = () => {
+    form.clearErrors()
+    setStep((s) => Math.max(s - 1, 0))
   }
 
   const handleSubmit = form.handleSubmit(async (formValues) => {
@@ -233,17 +261,17 @@ export const Register = () => {
           <Form {...form}>
             <form
               onSubmit={
-                step === 1
+                step < LAST_STEP
                   ? (e) => {
                       e.preventDefault()
-                      goToTerms()
+                      goNext()
                     }
                   : handleSubmit
               }
               className="flex w-full flex-col gap-y-6"
             >
               <StepMarker step={step} />
-              <div className={step === 1 ? "flex flex-col gap-y-2" : "hidden"}>
+              <div className={step === 0 ? "flex flex-col gap-y-2" : "hidden"}>
                 <Form.Field
                   control={form.control}
                   name="company_name"
@@ -280,7 +308,33 @@ export const Register = () => {
                   )}
                 />
 
-                <div className="grid grid-cols-2 gap-x-4">
+                {intent ? (
+                  <Form.Field
+                    control={form.control}
+                    name="about"
+                    render={({ field }) => (
+                      <Form.Item>
+                        <Form.Control>
+                          <Textarea
+                            {...field}
+                            rows={3}
+                            className="bg-ui-bg-field-component"
+                            placeholder={
+                              intent === "producer"
+                                ? "What do you design and sell? (optional)"
+                                : "What do you make? Crafts, techniques, pieces a month (optional)"
+                            }
+                          />
+                        </Form.Control>
+                        <Form.ErrorMessage />
+                      </Form.Item>
+                    )}
+                  />
+                ) : null}
+              </div>
+
+              <div className={step === 1 ? "flex flex-col gap-y-2" : "hidden"}>
+                <div className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2">
                   <Form.Field
                     control={form.control}
                     name="first_name"
@@ -318,6 +372,29 @@ export const Register = () => {
                   />
                 </div>
 
+                {intent ? (
+                  <Form.Field
+                    control={form.control}
+                    name="contact_phone"
+                    render={({ field }) => (
+                      <Form.Item>
+                        <Form.Control>
+                          <Input
+                            {...field}
+                            type="tel"
+                            autoComplete="tel"
+                            className="bg-ui-bg-field-component"
+                            placeholder="Phone or WhatsApp (optional)"
+                          />
+                        </Form.Control>
+                        <Form.ErrorMessage />
+                      </Form.Item>
+                    )}
+                  />
+                ) : null}
+              </div>
+
+              <div className={step === 2 ? "flex flex-col gap-y-2" : "hidden"}>
                 <Form.Field
                   control={form.control}
                   name="email"
@@ -354,55 +431,9 @@ export const Register = () => {
                     </Form.Item>
                   )}
                 />
-
-                {intent ? (
-                  <>
-                    <Form.Field
-                      control={form.control}
-                      name="about"
-                      render={({ field }) => (
-                        <Form.Item>
-                          <Form.Control>
-                            <Textarea
-                              {...field}
-                              rows={3}
-                              className="bg-ui-bg-field-component"
-                              placeholder={
-                                intent === "producer"
-                                  ? "What do you design and sell? (optional)"
-                                  : "What do you make? Crafts, techniques, pieces a month (optional)"
-                              }
-                            />
-                          </Form.Control>
-                          <Form.ErrorMessage />
-                        </Form.Item>
-                      )}
-                    />
-
-                    <Form.Field
-                      control={form.control}
-                      name="contact_phone"
-                      render={({ field }) => (
-                        <Form.Item>
-                          <Form.Control>
-                            <Input
-                              {...field}
-                              type="tel"
-                              autoComplete="tel"
-                              className="bg-ui-bg-field-component"
-                              placeholder="Phone or WhatsApp (optional)"
-                            />
-                          </Form.Control>
-                          <Form.ErrorMessage />
-                        </Form.Item>
-                      )}
-                    />
-                  </>
-                ) : null}
-
               </div>
 
-              <div className={step === 2 ? "flex flex-col gap-y-3" : "hidden"}>
+              <div className={step === LAST_STEP ? "flex flex-col gap-y-3" : "hidden"}>
                 <SellerTermsSummary />
 
                 <div className="flex items-start gap-x-2 text-left">
@@ -458,44 +489,48 @@ export const Register = () => {
                 ) : null}
               </div>
 
-              {step === 1 ? (
-                <Button className="w-full" type="submit">
-                  Continue
-                </Button>
-              ) : (
-                <div className="flex flex-col gap-y-2">
+              <div className="flex items-center gap-x-2">
+                {step > 0 ? (
+                  <Button type="button" variant="secondary" onClick={goBack}>
+                    Back
+                  </Button>
+                ) : null}
+                {step < LAST_STEP ? (
+                  <Button className="flex-1" type="submit">
+                    Continue
+                  </Button>
+                ) : (
                   <Button
-                    className="w-full"
+                    className="flex-1"
                     type="submit"
                     isLoading={isPending}
                     disabled={!acceptedTerms}
                   >
                     Create Account
                   </Button>
-                  <Button className="w-full" type="button" variant="transparent" onClick={() => setStep(1)}>
-                    Back to your details
-                  </Button>
-                </div>
-              )}
+                )}
+              </div>
             </form>
           </Form>
     </AuthShell>
   )
 }
 
-/** "Step 1 of 2 · Your details" / "Step 2 of 2 · Our terms". */
-const StepMarker = ({ step }: { step: 1 | 2 }) => (
-  <div className="flex items-center gap-x-2" data-testid="register-step">
-    {[1, 2].map((n) => (
-      <span
-        key={n}
-        className={
-          "h-1 flex-1 rounded-full " + (n <= step ? "bg-ui-fg-interactive" : "bg-ui-border-base")
-        }
-      />
-    ))}
-    <span className="text-ui-fg-subtle txt-compact-xsmall whitespace-nowrap">
-      Step {step} of 2 · {step === 1 ? "Your details" : "Our terms"}
+/** A bar per step, then "Step 2 of 4 · About you". */
+const StepMarker = ({ step }: { step: number }) => (
+  <div className="flex flex-col gap-y-2" data-testid="register-step">
+    <div className="flex items-center gap-x-1">
+      {STEPS.map((s, i) => (
+        <span
+          key={s.label}
+          className={
+            "h-1 flex-1 rounded-full " + (i <= step ? "bg-ui-fg-interactive" : "bg-ui-border-base")
+          }
+        />
+      ))}
+    </div>
+    <span className="text-ui-fg-subtle txt-compact-xsmall">
+      Step {step + 1} of {STEPS.length} · {STEPS[step].label}
     </span>
   </div>
 )

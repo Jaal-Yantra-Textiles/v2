@@ -368,7 +368,7 @@ export const SettingsPayments = () => {
             queryObject={{}}
             navigateTo={(row) =>
               row.original.kind === "request"
-                ? `/payment-submissions/${row.original.id}`
+                ? `/settings/payment-submissions/${row.original.id}`
                 : ""
             }
             noRecords={{

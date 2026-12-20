@@ -38,6 +38,11 @@ const useSettingRoutes = (): INavItem[] => {
       { label: t("partner.settingsSidebar.onboarding"), to: "/settings/onboarding" },
       { label: t("partner.settingsSidebar.people"), to: "/settings/people" },
       { label: t("partner.settingsSidebar.payments"), to: "/settings/payments" },
+      // #2944 — moved here from the main menu, beside Payments.
+      {
+        label: t("app.nav.main.paymentSubmissions"),
+        to: "/settings/payment-submissions",
+      },
       { label: t("partner.settingsSidebar.paymentConfig"), to: "/settings/payment-providers" },
       { label: t("partner.settingsSidebar.planBilling"), to: "/settings/plan" },
       // #2732 — linked from the terms email.
