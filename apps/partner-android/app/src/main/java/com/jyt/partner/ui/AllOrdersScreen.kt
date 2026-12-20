@@ -1,5 +1,6 @@
 package com.jyt.partner.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,12 +39,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.jyt.partner.api.PartnerApi
 import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.OrderKind
+import com.jyt.partner.models.OrdersTab
+import com.jyt.partner.models.PartnerRoleRules
+import com.jyt.partner.models.PartnerRoleSignals
 import com.jyt.partner.models.PartnerOrder
 import com.jyt.partner.models.formatDate
 import com.jyt.partner.ui.theme.JytSpacing
@@ -83,10 +89,35 @@ enum class OrderStatusFilter(val label: String, val query: String?) {
     CANCELED("Cancelled", "canceled"),
 }
 
+/** #2942 — the "Show all" switch, remembered on the device. */
+object OrdersShowAll {
+    private const val PREFS = "jyt_orders"
+    private const val KEY = "show_all"
+    fun get(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
+    fun set(context: Context, value: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, value).apply()
+    }
+}
+
+/** Which segments show: Orders always; Designs and Requests by role (#2942). */
+fun visibleOrdersSegments(
+    signals: PartnerRoleSignals?,
+    showAll: Boolean,
+    current: OrdersSegment,
+): List<OrdersSegment> = OrdersSegment.entries.filter { seg ->
+    showAll || seg == current || when (seg) {
+        OrdersSegment.ORDERS -> true
+        OrdersSegment.DESIGNS -> PartnerRoleRules.ordersTabFits(OrdersTab.DESIGN, signals)
+        OrdersSegment.REQUESTS -> PartnerRoleRules.ordersTabFits(OrdersTab.BUYING_REQUESTS, signals)
+    }
+}
+
 /**
  * The Orders tab: a switch between every order (sales, design work,
  * inventory, under one list) and the partner's designs — the iOS
- * OrdersHubView counterpart.
+ * OrdersHubView counterpart. Which segments and kind chips show follows the
+ * partner's role (#2942, [PartnerRoleRules]); "Show all" reveals the rest.
  */
 @Composable
 fun OrdersHub(
@@ -100,22 +131,58 @@ fun OrdersHub(
     onOpenDesign: (String) -> Unit,
     onOpenEnquiry: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    // Null while loading or after a failed read: everything shows.
+    var signals by remember { mutableStateOf(PartnerApi.get(context).cachedRoleSignals()) }
+    var showAll by remember { mutableStateOf(OrdersShowAll.get(context)) }
+    LaunchedEffect(Unit) {
+        try {
+            signals = PartnerApi.get(context).roleSignals()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+    val segments = visibleOrdersSegments(signals, showAll, segment)
+
     Column(Modifier.fillMaxSize()) {
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = JytSpacing.gutter, vertical = JytSpacing.sm),
-        ) {
-            OrdersSegment.entries.forEachIndexed { i, s ->
-                SegmentedButton(
-                    selected = s == segment,
-                    onClick = { onSegment(s) },
-                    shape = SegmentedButtonDefaults.itemShape(i, OrdersSegment.entries.size),
-                ) { Text(s.label) }
+        if (segments.size > 1) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = JytSpacing.gutter, vertical = JytSpacing.sm),
+            ) {
+                segments.forEachIndexed { i, s ->
+                    SegmentedButton(
+                        selected = s == segment,
+                        onClick = { onSegment(s) },
+                        shape = SegmentedButtonDefaults.itemShape(i, segments.size),
+                    ) { Text(s.label) }
+                }
+            }
+        }
+        if (showAll || PartnerRoleRules.canReveal(signals)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = JytSpacing.gutter),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Show all", style = JytText.small, color = JytTheme.colors.fgSubtle)
+                Spacer(Modifier.size(8.dp))
+                Switch(
+                    checked = showAll,
+                    onCheckedChange = { showAll = it; OrdersShowAll.set(context, it) },
+                    modifier = Modifier.scale(0.8f),
+                )
             }
         }
         when (segment) {
-            OrdersSegment.ORDERS -> AllOrdersScreen(kind, onKind, onOpenSale, onOpenDesignOrder, onOpenInventoryOrder)
+            OrdersSegment.ORDERS -> AllOrdersScreen(
+                kind, onKind, onOpenSale, onOpenDesignOrder, onOpenInventoryOrder,
+                kinds = PartnerRoleRules.visibleOrderKinds(signals, showAll, kind),
+            )
             OrdersSegment.DESIGNS -> DesignsScreen(onOpenDesign = onOpenDesign)
             OrdersSegment.REQUESTS -> EnquiriesScreen(onOpenEnquiry = onOpenEnquiry)
         }
@@ -134,6 +201,8 @@ fun AllOrdersScreen(
     onOpenSale: (String) -> Unit,
     onOpenDesignOrder: (String) -> Unit,
     onOpenInventoryOrder: (String) -> Unit,
+    /** The kind chips to offer (#2942); every kind unless the role hides some. */
+    kinds: List<OrderKind> = OrderKind.entries,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -207,7 +276,7 @@ fun AllOrdersScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             item("all") { FilterChip(selected = kind == null, onClick = { onKind(null) }, label = { Text("All") }) }
-            items(OrderKind.entries, key = { it.name }) { k ->
+            items(kinds, key = { it.name }) { k ->
                 FilterChip(selected = kind == k, onClick = { onKind(k) }, label = { Text(k.filterLabel) })
             }
             item("status") {

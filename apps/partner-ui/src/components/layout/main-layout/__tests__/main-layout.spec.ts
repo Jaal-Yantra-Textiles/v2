@@ -62,3 +62,12 @@ describe("buildCoreRoutes — menu clean-up (#2944)", () => {
     }
   )
 })
+
+describe("buildCoreRoutes — Designs live inside Orders (#2943)", () => {
+  it.each(["designer", "seller", "manufacturer", "individual", undefined] as const)(
+    "has no Designs menu entry for %s",
+    (workspaceType) => {
+      expect(buildCoreRoutes(workspaceType, t).map((r) => r.to)).not.toContain("/designs")
+    }
+  )
+})

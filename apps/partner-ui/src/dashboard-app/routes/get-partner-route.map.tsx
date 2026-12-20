@@ -653,6 +653,27 @@ export function getPartnerRouteMap(): RouteObject[] {
                       lazy: () => import("../../routes/orders/order-list"),
                       handle: { breadcrumb: () => "Design" },
                     },
+                    // #2943 — orders for the partner's own customers, as drafts
+                    // (the mobile app's draft orders). The detail is a sibling,
+                    // outside the tab bar, like quotes.
+                    {
+                      path: "drafts",
+                      lazy: () => import("../../routes/orders/draft-list"),
+                      handle: { breadcrumb: () => "Drafts" },
+                      children: [
+                        {
+                          path: "create",
+                          lazy: () => import("../../routes/orders/draft-create"),
+                        },
+                      ],
+                    },
+                    // #2943 — the designs themselves, inside Orders › Design.
+                    // Each design still opens at /designs/:id.
+                    {
+                      path: "designs",
+                      lazy: () => import("../../routes/designs/design-list"),
+                      handle: { breadcrumb: () => "Designs" },
+                    },
                     {
                       path: "inventory",
                       lazy: () => import("../../routes/orders/order-list"),
@@ -732,6 +753,11 @@ export function getPartnerRouteMap(): RouteObject[] {
                       lazy: () => import("../../routes/orders/ship-for-seller-create-shipment"),
                     },
                   ],
+                },
+                {
+                  path: "drafts/:draftId",
+                  lazy: () => import("../../routes/orders/draft-detail"),
+                  handle: { breadcrumb: () => "Draft" },
                 },
                 {
                   path: "purchases/:purchaseId",

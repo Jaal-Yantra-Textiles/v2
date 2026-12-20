@@ -134,6 +134,24 @@ actor PartnerAPI {
   nonisolated func logout() {
     Keychain.clearToken()
     SessionClock.clear()
+    Task { await self.clearRoleSignals() }
+  }
+
+  // MARK: - Role signals (#2942)
+
+  /// What this partner does; read once per session (it changes only when
+  /// the partner starts doing something new). Dropped on sign-out.
+  private var roleSignalsCache: PartnerRoleSignals?
+
+  func roleSignals() async throws -> PartnerRoleSignals {
+    if let roleSignalsCache { return roleSignalsCache }
+    let r: PartnerRoleSignalsResponse = try await get(path: "partners/role-signals")
+    roleSignalsCache = r.signals
+    return r.signals
+  }
+
+  func clearRoleSignals() {
+    roleSignalsCache = nil
   }
 
   // MARK: - Token refresh

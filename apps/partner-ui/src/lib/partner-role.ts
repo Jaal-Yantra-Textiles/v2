@@ -21,6 +21,8 @@
  *   Inventory order   producer or own store
  *   Quote             maker or own store
  *   Draft order       own store
+ *   New design        whoever sees the Design tab (#2943: designs live
+ *                     inside Orders › Design now)
  */
 
 export type PartnerRoleSignals = {
@@ -48,16 +50,25 @@ export const ORDERS_TABS: OrdersTab[] = [
   "buying-requests",
 ]
 
-export type CreateOrderChoice = "inventory" | "quote" | "draft"
+export type CreateOrderChoice = "inventory" | "quote" | "draft" | "design"
 
-export const CREATE_ORDER_CHOICES: CreateOrderChoice[] = ["inventory", "quote", "draft"]
+export const CREATE_ORDER_CHOICES: CreateOrderChoice[] = ["inventory", "quote", "draft", "design"]
+
+/**
+ * A partner who has done nothing yet: not a producer, not a maker, no store,
+ * no design work. They see everything, since starting a design or buying
+ * material is how a partner GETS a role. (`dropship_listed` is a listing
+ * flag that new partners have by default, so it is not activity.)
+ */
+export const isNewPartner = (s: PartnerRoleSignals): boolean =>
+  !s.producer && !s.maker && !s.sells_direct && !s.has_design_work
 
 /** Does this tab fit the partner? Unknown signals (still loading) show everything. */
 export const ordersTabFits = (
   tab: OrdersTab,
   s: PartnerRoleSignals | null | undefined
 ): boolean => {
-  if (!s) return true
+  if (!s || isNewPartner(s)) return true
   switch (tab) {
     case "all":
     case "inventory":
@@ -77,7 +88,7 @@ export const createChoiceFits = (
   choice: CreateOrderChoice,
   s: PartnerRoleSignals | null | undefined
 ): boolean => {
-  if (!s) return true
+  if (!s || isNewPartner(s)) return true
   switch (choice) {
     case "inventory":
       return s.producer || s.sells_direct
@@ -85,6 +96,8 @@ export const createChoiceFits = (
       return s.maker || s.sells_direct
     case "draft":
       return s.sells_direct
+    case "design":
+      return ordersTabFits("design", s)
   }
 }
 

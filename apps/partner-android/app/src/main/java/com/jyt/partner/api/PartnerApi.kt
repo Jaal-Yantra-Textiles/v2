@@ -43,6 +43,8 @@ import com.jyt.partner.models.PartnerInventoryOrder
 import com.jyt.partner.models.PartnerInventoryOrderDetailResponse
 import com.jyt.partner.models.PartnerInventoryOrderListResponse
 import com.jyt.partner.models.PartnerMe
+import com.jyt.partner.models.PartnerRoleSignals
+import com.jyt.partner.models.PartnerRoleSignalsResponse
 import com.jyt.partner.models.CreatePartnerBody
 import com.jyt.partner.models.CreateStoreBody
 import com.jyt.partner.models.EssentialsBody
@@ -230,9 +232,23 @@ class PartnerApi private constructor(
 
     fun logout() {
         tokens.clear(context)
+        roleSignalsCache = null
     }
 
     suspend fun me(): PartnerMe = get("partners/me")
+
+    /** #2942 — what this partner does; read once per session (it changes
+     *  only when the partner starts doing something new). Dropped on
+     *  sign-out and whenever a new token is stored. */
+    @Volatile
+    private var roleSignalsCache: PartnerRoleSignals? = null
+
+    suspend fun roleSignals(): PartnerRoleSignals =
+        roleSignalsCache ?: get<PartnerRoleSignalsResponse>("partners/role-signals").signals
+            .also { roleSignalsCache = it }
+
+    /** The cached signals, if this session has read them. */
+    fun cachedRoleSignals(): PartnerRoleSignals? = roleSignalsCache
 
     // ── Sign-up + onboarding (#2717) ────────────────────────────────────
 
@@ -485,6 +501,7 @@ class PartnerApi private constructor(
     }
 
     private fun storeFreshToken(token: String) {
+        roleSignalsCache = null
         tokens.save(context, token)
         tokens.saveLastRefreshAt(context, System.currentTimeMillis())
     }
