@@ -114,6 +114,7 @@ import { designOrderFollowupJob, installDesignOrderFollowupFlowJob } from "./des
 import { setDesignOrderCountryJob } from "./set-design-order-country-job"
 import { refreshDesignOrderCartTaxJob } from "./refresh-design-order-cart-tax-job"
 import { addMissingDesignOrderTaxJob } from "./add-missing-design-order-tax-job"
+import { recheckInGstSlabJob } from "./recheck-in-gst-slab-job"
 import { reinstateBalanceFromCreditLineJob } from "./reinstate-balance-from-credit-line-job"
 import { setOrderCountryJob } from "./set-order-country-job"
 import { purgeAbandonedCartsJob } from "./purge-abandoned-carts-job"
@@ -6728,6 +6729,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   setDesignOrderCountryJob,
   refreshDesignOrderCartTaxJob,
   addMissingDesignOrderTaxJob,
+  recheckInGstSlabJob,
   reinstateBalanceFromCreditLineJob,
   setOrderCountryJob,
   purgeAbandonedCartsJob,
