@@ -11,6 +11,12 @@
  * ownership audit (#2853) closed ~40 of.
  */
 
+import {
+  readQuoteExtras,
+  type AcceptedQuoteExtra,
+  type QuoteExtra,
+} from "./quote-extras"
+
 export type EnquiryStatus = "open" | "closed" | "cancelled"
 export type EnquirySupplierStatus = "invited" | "quoted" | "declined"
 export type EnquiryRole = "buyer" | "supplier"
@@ -75,6 +81,13 @@ export type QuoteSummary = {
   /** How an ACCEPTED quote gets paid; null until it is accepted. */
   payment: QuotePayment | null
   lines: QuoteSummaryLine[]
+  /**
+   * Optional extras the buyer can pick at accept (`[]` when none). They are
+   * NOT in `quoted_*` / `gross_total` — only picked ones are charged.
+   */
+  extras: QuoteExtra[]
+  /** What the buyer picked at accept; null until accepted (or no extras offered). */
+  accepted_extras: AcceptedQuoteExtra[] | null
 }
 
 export type QuoteSummaryTax = {
@@ -319,6 +332,10 @@ export function shapeQuoteSummary(
     expires_at: iso(quote.expires_at),
     accepted_cart_id: quote.accepted_cart_id ?? null,
     payment: opts.payment ?? null,
+    ...(() => {
+      const x = readQuoteExtras(quote.extras)
+      return { extras: x.offered, accepted_extras: x.accepted }
+    })(),
     lines: lines.map((l) => {
       const v = opts.variants.get(l.variant_id)
       return {

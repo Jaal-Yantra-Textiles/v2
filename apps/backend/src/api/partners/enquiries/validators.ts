@@ -1,6 +1,7 @@
 import { z } from "@medusajs/framework/zod"
 
 import { EnquiryFieldsShape } from "../../admin/quote-enquiries/validators"
+import { QuoteExtraPicksInput } from "../../../modules/partner-quote/lib/quote-extras"
 
 /** The producer edits their own enquiry's wording — nothing else (#2856). */
 export const PartnerUpdateEnquiryReq = EnquiryFieldsShape.partial()
@@ -24,5 +25,7 @@ export const PartnerAcceptEnquiryQuoteReq = z.object({
       phone: z.string().nullish(),
     })
     .nullish(),
+  /** Extras the producer picked from the quote's offered list (`qx_1`…). */
+  extras: QuoteExtraPicksInput.nullish(),
 })
 export type PartnerAcceptEnquiryQuoteReqType = z.infer<typeof PartnerAcceptEnquiryQuoteReq>

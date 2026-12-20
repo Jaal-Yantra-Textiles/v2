@@ -33,11 +33,15 @@ import { QuoteMintedPanel } from "../quote-create-form/quote-minted-panel"
 import {
   EnquiryQuoteSchema,
   EnquiryQuoteValues,
+  MAX_QUOTE_EXTRAS,
   MissingItem,
+  buildExtrasPayload,
   buildMintPayload,
   buildQuoteLines,
   buildReadinessPayload,
   catalogueWeight,
+  extraPerPhrase,
+  extrasNeeded,
   isDomesticLane,
   matchProductByTitle,
   stillNeeded,
@@ -153,6 +157,8 @@ export const EnquiryQuoteForm = ({
       ],
       ready_in_days: null,
       freight_mode: "auto",
+      // Never prefilled: an extra is the supplier's offer, typed by them.
+      extras: [],
       // Never defaulted on — see the wizard's buyer step (#1447).
       duties_prepaid: false,
       duty_rate_percent: null,
@@ -164,6 +170,7 @@ export const EnquiryQuoteForm = ({
   })
 
   const lineArray = useFieldArray({ control: form.control, name: "lines" })
+  const extraArray = useFieldArray({ control: form.control, name: "extras" })
 
   const { products: rawProducts, isPending: productsPending } = useProducts()
   const products = useMemo(
@@ -444,8 +451,18 @@ export const EnquiryQuoteForm = ({
     }
   }
 
+  // Kept out of `missing` on purpose: a half-typed extra must not stop the
+  // courier price being worked out, only the send.
+  const extraMissing = extrasNeeded(values.extras)
   const stillNeededText = [
     ...missing.map(missingLabel),
+    ...extraMissing.map((m) =>
+      m.label
+        ? t("quotes.enquiryForm.missing.extraNamed", "price and unit for the extra \"{{label}}\"", {
+            label: m.label,
+          })
+        : t("quotes.enquiryForm.missing.extra", "a name for each extra")
+    ),
     ...(blockingIssues.length
       ? [
           t(
@@ -456,7 +473,9 @@ export const EnquiryQuoteForm = ({
       : []),
   ].join(", ")
 
-  const canSend = !missing.length && !blockingIssues.length
+  const canSend = !missing.length && !extraMissing.length && !blockingIssues.length
+  const summaryExtras = buildExtrasPayload(values.extras)
+  const quoteCurrency = String(values.currency_code || storeCurrency).toLowerCase()
 
   const shipToParts = [
     enquiry.ship_to_city,
@@ -646,6 +665,21 @@ export const EnquiryQuoteForm = ({
                     />
                   ) : null}
                 </div>
+                <ExtrasBlock
+                  form={form}
+                  fields={extraArray.fields}
+                  onAdd={() =>
+                    extraArray.append({
+                      label: "",
+                      amount: null,
+                      per: "piece",
+                      each_label: "",
+                    })
+                  }
+                  onRemove={(i) => extraArray.remove(i)}
+                  canAdd={extraArray.fields.length < MAX_QUOTE_EXTRAS}
+                  quoteCurrency={quoteCurrency}
+                />
               </Section>
 
               {/* 3 — Delivery */}
@@ -962,6 +996,26 @@ export const EnquiryQuoteForm = ({
                     : "—"}
                 </Text>
               </div>
+              {summaryExtras.length ? (
+                <div className="flex flex-col gap-y-1">
+                  <Text size="small" weight="plus">
+                    {t("quotes.enquiryForm.extrasSummary", "Extras — if they pick them")}
+                  </Text>
+                  {summaryExtras.map((x, i) => (
+                    <div key={i} className="flex justify-between gap-x-3">
+                      <Text size="small" className="text-ui-fg-subtle min-w-0 break-words">
+                        {x.label}
+                      </Text>
+                      <Text size="small" className="text-ui-fg-subtle shrink-0">
+                        +{money(x.amount, quoteCurrency)}{" "}
+                        {t(`quotes.enquiryForm.extraPer.${x.per}`, extraPerPhrase(x), {
+                          unit: x.each_label ?? "",
+                        })}
+                      </Text>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               <Text size="xsmall" className="text-ui-fg-subtle">
                 {String(values.currency_code).toLowerCase() !== storeCurrency
                   ? t(
@@ -1024,6 +1078,172 @@ export const EnquiryQuoteForm = ({
 }
 
 /* -------------------------------------------------------------- pieces */
+
+/**
+ * "Extras the buyer can pick": optional add-ons priced in the QUOTE currency.
+ * Only the ones the producer ticks at accept are charged.
+ */
+const ExtrasBlock = ({
+  form,
+  fields,
+  onAdd,
+  onRemove,
+  canAdd,
+  quoteCurrency,
+}: {
+  form: FormApi
+  fields: { id: string }[]
+  onAdd: () => void
+  onRemove: (index: number) => void
+  canAdd: boolean
+  quoteCurrency: string
+}) => {
+  const { t } = useTranslation()
+  return (
+    <div className="border-ui-border-base flex flex-col gap-y-3 border-t pt-4">
+      <div className="flex flex-col gap-y-1">
+        <Text size="small" weight="plus">
+          {t("quotes.enquiryForm.extras", "Extras the buyer can pick")}
+        </Text>
+        <Text size="xsmall" className="text-ui-fg-subtle">
+          {t(
+            "quotes.enquiryForm.extrasHint",
+            "Optional. They tick the ones they want when they accept; only those are added to what they pay."
+          )}
+        </Text>
+      </div>
+      {fields.map((field, index) => (
+        <ExtraRow
+          key={field.id}
+          form={form}
+          index={index}
+          quoteCurrency={quoteCurrency}
+          onRemove={() => onRemove(index)}
+        />
+      ))}
+      {canAdd ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="small"
+          className="self-start"
+          onClick={onAdd}
+        >
+          {t("quotes.enquiryForm.addExtra", "+ Add an extra")}
+        </Button>
+      ) : null}
+    </div>
+  )
+}
+
+const ExtraRow = ({
+  form,
+  index,
+  quoteCurrency,
+  onRemove,
+}: {
+  form: FormApi
+  index: number
+  quoteCurrency: string
+  onRemove: () => void
+}) => {
+  const { t } = useTranslation()
+  const per = useWatch({ control: form.control, name: `extras.${index}.per` })
+  return (
+    <div className="bg-ui-bg-subtle flex flex-col gap-3 rounded-lg p-3 md:flex-row md:items-end">
+      <Form.Field
+        control={form.control}
+        name={`extras.${index}.label`}
+        render={({ field }) => (
+          <Form.Item className="min-w-0 flex-1">
+            <Form.Label>{t("quotes.enquiryForm.extraLabel", "Extra")}</Form.Label>
+            <Form.Control>
+              <Input
+                {...field}
+                maxLength={120}
+                placeholder={String(
+                  t("quotes.enquiryForm.extraLabelPlaceholder", "Her own colour")
+                )}
+              />
+            </Form.Control>
+          </Form.Item>
+        )}
+      />
+      <Form.Field
+        control={form.control}
+        name={`extras.${index}.amount`}
+        render={({ field: { value, onChange, ...rest } }) => (
+          <Form.Item className="md:w-32">
+            <Form.Label>
+              {t("quotes.enquiryForm.extraPrice", "Price ({{currency}})", {
+                currency: quoteCurrency.toUpperCase(),
+              })}
+            </Form.Label>
+            <Form.Control>
+              <Input
+                type="number"
+                min={0}
+                placeholder="500"
+                value={value ?? ""}
+                onChange={(e) => onChange(toNumberOr(e.target.value, null))}
+                {...rest}
+              />
+            </Form.Control>
+          </Form.Item>
+        )}
+      />
+      <Form.Field
+        control={form.control}
+        name={`extras.${index}.per`}
+        render={({ field: { value, onChange, ref, ...rest } }) => (
+          <Form.Item className="md:w-44">
+            <Form.Label>{t("quotes.enquiryForm.extraPerLabel", "Charged")}</Form.Label>
+            <Form.Control>
+              <Select {...rest} value={value} onValueChange={onChange}>
+                <Select.Trigger ref={ref}>
+                  <Select.Value />
+                </Select.Trigger>
+                <Select.Content>
+                  <Select.Item value="piece">
+                    {t("quotes.enquiryForm.extraPerPiece", "a piece")}
+                  </Select.Item>
+                  <Select.Item value="order">
+                    {t("quotes.enquiryForm.extraPerOrder", "for the whole order")}
+                  </Select.Item>
+                  <Select.Item value="each">
+                    {t("quotes.enquiryForm.extraPerEach", "each … (name it)")}
+                  </Select.Item>
+                </Select.Content>
+              </Select>
+            </Form.Control>
+          </Form.Item>
+        )}
+      />
+      {per === "each" ? (
+        <Form.Field
+          control={form.control}
+          name={`extras.${index}.each_label`}
+          render={({ field }) => (
+            <Form.Item className="md:w-32">
+              <Form.Label>{t("quotes.enquiryForm.extraEachLabel", "Each what?")}</Form.Label>
+              <Form.Control>
+                <Input
+                  {...field}
+                  value={field.value ?? ""}
+                  maxLength={40}
+                  placeholder={String(t("quotes.enquiryForm.extraEachPlaceholder", "colour"))}
+                />
+              </Form.Control>
+            </Form.Item>
+          )}
+        />
+      ) : null}
+      <Button type="button" variant="transparent" size="small" onClick={onRemove}>
+        {t("actions.remove", "Remove")}
+      </Button>
+    </div>
+  )
+}
 
 const Section = ({
   number,

@@ -51,6 +51,26 @@ export type EnquiryQuoteSummary = {
   /** Null until accepted. `jyt_link`: supplier has no shop, admin sends the link. */
   payment: { via: "storefront" | "jyt_link"; order_id: string | null; link_sent_at: string | null } | null
   lines: EnquiryQuoteLine[]
+  /** Optional extras the buyer can pick (not in the totals above). Older API: absent. */
+  extras?: Array<{
+    id: string
+    label: string
+    amount: number
+    per: "order" | "piece" | "each"
+    each_label: string | null
+    note: string | null
+  }>
+  /** What was picked at accept; null until accepted. */
+  accepted_extras?: Array<{
+    id: string
+    label: string
+    amount: number
+    per: "order" | "piece" | "each"
+    each_label: string | null
+    count: number | null
+    quantity: number
+    total: number
+  }> | null
 }
 
 export type AdminEnquiry = {

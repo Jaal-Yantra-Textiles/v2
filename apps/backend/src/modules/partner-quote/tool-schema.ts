@@ -62,6 +62,7 @@ export const QUOTE_MINT_BODY_PARAMS = [
   "ddp_fee_total",
   "freight_override_amount",
   "freight_basis",
+  "extras",
 ]
 
 /**
@@ -187,6 +188,26 @@ export const quoteMintSchemaProps = () => ({
     description:
       "Deposit share of the deal, 0-100. Omit to fall through to the partner's default and then the platform's 30%. `0` is a real answer meaning invoice the lot later; 100 means paid up front.",
   },
+  extras: {
+    type: "array",
+    maxItems: 10,
+    description:
+      "Optional extras the buyer can tick when they accept — e.g. 'Her own colour' 500 per colour, 'Fibre certificate' 500 for the order, 'GI tag' 500 a piece. Amounts in the quote currency, taxed like the quote's lines. They do NOT change the quoted total; only the ones the buyer picks are added to what they pay. `per`: `order` (once), `piece` (× pieces in the quote), `each` (× a count the buyer names — send `each_label`, e.g. 'colour').",
+    items: {
+      type: "object",
+      properties: {
+        label: { type: "string", description: "What it is, 1-120 chars." },
+        amount: { type: "number", description: "Price in the quote currency, > 0." },
+        per: { type: "string", enum: ["order", "piece", "each"] },
+        each_label: {
+          type: "string",
+          description: "Required when per is 'each': what one unit is called ('colour').",
+        },
+        note: { type: "string", description: "Optional, up to 300 chars." },
+      },
+      required: ["label", "amount", "per"],
+    },
+  },
   balance_trigger: {
     type: "string",
     enum: ["dispatch", "sample_approved", "manual"],
@@ -266,6 +287,8 @@ export const QUOTE_READINESS_OMITTED_PARAMS = [
   "deposit_pct",
   "balance_trigger",
   "freight_basis",
+  // Optional extras price nothing on the basket; they are picked at accept.
+  "extras",
 ] as const
 
 /** The preflight body, DERIVED from the mint body so a new field reaches both. */

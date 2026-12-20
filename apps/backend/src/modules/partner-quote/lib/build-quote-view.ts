@@ -1,6 +1,11 @@
 import { ContainerRegistrationKeys, MedusaError, QueryContext } from "@medusajs/framework/utils"
 
 import {
+  readQuoteExtras,
+  type AcceptedQuoteExtra,
+  type QuoteExtra,
+} from "./quote-extras"
+import {
   resolveQuoteProvenance,
 } from "../../../lib/provenance/resolve-provenance"
 import type { Provenance } from "../../../lib/provenance/build-provenance"
@@ -132,6 +137,8 @@ export type QuoteViewQuote = {
   recipient_company?: string | null
   partner_note?: string | null
   lines?: QuoteViewLineRow[] | null
+  /** Optional extras json (`QuoteExtrasState`). See `lib/quote-extras.ts`. */
+  extras?: unknown
 }
 
 /** One line as the buyer is currently looking at it. */
@@ -458,6 +465,13 @@ export type QuoteView = {
    * open" on a quote minted an hour earlier.
    */
   unusable_reason: "revoked" | "superseded" | "expired" | null
+  /**
+   * Optional extras the buyer can tick at accept (`[]` when none). Not in
+   * `live` / `quoted` — only picked extras are charged, as cart lines.
+   */
+  extras: QuoteExtra[]
+  /** What was picked at accept; null until accepted. */
+  accepted_extras: AcceptedQuoteExtra[] | null
 }
 
 /**
@@ -1658,5 +1672,7 @@ export async function buildQuoteView(
     origin_country_code: originCountry,
     live_error: liveError,
     unusable_reason: unusableReason,
+    extras: readQuoteExtras(input.quote?.extras).offered,
+    accepted_extras: readQuoteExtras(input.quote?.extras).accepted,
   }
 }

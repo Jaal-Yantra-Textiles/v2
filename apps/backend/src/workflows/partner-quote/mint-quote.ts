@@ -35,6 +35,10 @@ import {
 } from "../../modules/partner-quote/lib/quote-tax"
 import { fetchExchangeRate } from "../../lib/fx/exchange-rate"
 import { pickDefaultCurrency } from "../../lib/resolve-store-currency"
+import {
+  freezeQuoteExtras,
+  type QuoteExtraInputType,
+} from "../../modules/partner-quote/lib/quote-extras"
 import { needsExchangeRate, resolveLineOverride } from "./lib/line-override"
 import {
   planQuotePrices,
@@ -128,6 +132,12 @@ export type MintQuoteInput = {
   deposit_pct?: number | null
   /** What makes the balance due. Null/omitted means `dispatch`. */
   balance_trigger?: "dispatch" | "sample_approved" | "manual" | null
+  /**
+   * Optional extras the buyer may pick at accept. Frozen onto
+   * `partner_quote.extras` with server-assigned ids (`qx_1`…). They do not
+   * change any `quoted_*` total — see `lib/quote-extras.ts`.
+   */
+  extras?: QuoteExtraInputType[] | null
   created_by?: string | null
   /**
    * #2856 — the producer enquiry this quote answers, and the producer partner
@@ -999,6 +1009,9 @@ const persistQuoteStep = createStep(
           ? null
           : Number(input.mint.deposit_pct),
       balance_trigger: input.mint.balance_trigger ?? null,
+      // Offered extras, ids assigned here. Null when none — a quote without
+      // extras stores exactly what it stored before.
+      extras: freezeQuoteExtras(input.mint.extras ?? null),
       token_hash: hash,
       status: "active",
       expires_at: new Date(input.expires_at),

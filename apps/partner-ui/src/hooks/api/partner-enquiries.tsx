@@ -84,7 +84,40 @@ export type EnquiryQuote = {
     link_sent_at: string | null
   } | null
   lines: EnquiryQuoteLine[]
+  /**
+   * Optional extras the producer can tick when accepting. NOT in the totals
+   * above — only picked ones are charged. Absent on an older backend.
+   */
+  extras?: EnquiryQuoteExtra[]
+  /** What was picked at accept; null until accepted. */
+  accepted_extras?: EnquiryAcceptedQuoteExtra[] | null
 }
+
+export type EnquiryQuoteExtra = {
+  /** `qx_1`, `qx_2`… — what the accept body names. */
+  id: string
+  label: string
+  /** In the quote currency. */
+  amount: number
+  /** order = once · piece = × pieces in the quote · each = × a count the buyer names */
+  per: "order" | "piece" | "each"
+  each_label: string | null
+  note: string | null
+}
+
+export type EnquiryAcceptedQuoteExtra = {
+  id: string
+  label: string
+  amount: number
+  per: "order" | "piece" | "each"
+  each_label: string | null
+  count: number | null
+  quantity: number
+  total: number
+}
+
+/** One ticked extra in the accept body; `count` only for `per: "each"`. */
+export type AcceptQuoteExtraPick = { id: string; count?: number }
 
 export type PartnerEnquiry = {
   id: string
@@ -268,16 +301,23 @@ export const useAcceptEnquiryQuote = (
   options?: UseMutationOptions<
     AcceptEnquiryQuoteResponse,
     FetchError,
-    { quote_id: string; shipping_address?: Record<string, unknown> }
+    {
+      quote_id: string
+      shipping_address?: Record<string, unknown>
+      extras?: AcceptQuoteExtraPick[]
+    }
   >
 ) => {
   return useMutation({
-    mutationFn: async ({ quote_id, shipping_address }) =>
+    mutationFn: async ({ quote_id, shipping_address, extras }) =>
       await sdk.client.fetch<AcceptEnquiryQuoteResponse>(
         `/partners/enquiries/${id}/quotes/${quote_id}/accept`,
         {
           method: "POST",
-          body: shipping_address ? { shipping_address } : {},
+          body: {
+            ...(shipping_address ? { shipping_address } : {}),
+            ...(extras?.length ? { extras } : {}),
+          },
         }
       ),
     ...options,

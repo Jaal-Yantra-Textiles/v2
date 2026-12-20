@@ -54,6 +54,9 @@ export const POST = async (
       quote_id: quote.id,
       shipping_address: req.validatedBody?.shipping_address ?? null,
       dialled_lines: null,
+      // The extras the producer ticked; validated against the quote's offered
+      // list inside the workflow (unknown id → 400).
+      extras: req.validatedBody?.extras ?? null,
       allow_tax_divergence: false,
     },
   })

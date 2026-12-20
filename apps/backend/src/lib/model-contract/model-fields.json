@@ -3409,6 +3409,7 @@
       "enquiry_id",
       "events",
       "expires_at",
+      "extras",
       "id",
       "last_viewed_at",
       "lines",

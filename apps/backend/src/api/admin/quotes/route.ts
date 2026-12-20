@@ -216,6 +216,9 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       deposit_pct: body.deposit_pct ?? null,
       // What makes the balance due. Null means `dispatch`.
       balance_trigger: body.balance_trigger ?? null,
+      // Optional extras the buyer can pick at accept. Frozen with ids on the
+      // quote; they do not change the quoted totals.
+      extras: body.extras ?? null,
       // Stamped with the ADMIN's actor id, not the partner's — otherwise an
       // admin-minted quote is indistinguishable from one the partner made
       // themselves, and "who quoted this price" is exactly the question asked

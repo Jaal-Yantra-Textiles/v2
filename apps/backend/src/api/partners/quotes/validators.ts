@@ -1,5 +1,7 @@
 import { z } from "@medusajs/framework/zod"
 
+import { QuoteExtrasInput } from "../../../modules/partner-quote/lib/quote-extras"
+
 /**
  * One line of the basket, with its optional trade price (#1439 S7).
  *
@@ -307,6 +309,13 @@ export const PartnerMintQuoteShape = z.object({
    * here for the same `.strict()` reason as `deposit_pct`.
    */
   balance_trigger: z.enum(["dispatch", "sample_approved", "manual"]).nullish(),
+  /**
+   * Optional extras the buyer can pick at accept ("her own colour" +500 a
+   * colour). Max 10; `per: "each"` needs `each_label`. They do not change the
+   * quoted totals — see `lib/quote-extras.ts`. Named here for the same
+   * `.strict()` reason as `deposit_pct`.
+   */
+  extras: QuoteExtrasInput.nullish(),
 })
 
 /**
@@ -402,6 +411,9 @@ export const QuoteReadinessShape = PartnerMintQuoteShape.omit({
   // cross-border quotes an override exists to unblock. Only the basis is
   // dropped: it is evidence for the frozen row, and a dry run freezes nothing.
   freight_basis: true,
+  // Optional extras price nothing on the basket (they are picked at accept),
+  // so a dry run has no use for them.
+  extras: true,
 })
 
 export const QuoteReadinessReq = QuoteReadinessShape.superRefine(

@@ -66,6 +66,19 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
               quantity: Number(l.quantity),
             }))
         : null,
+      /**
+       * Optional extras the buyer ticked (`[{ id: "qx_1", count?: 2 }]`).
+       * Shape only here; the workflow refuses an id the quote does not offer.
+       */
+      extras: Array.isArray(body.extras)
+        ? body.extras
+            .filter((x: any) => x && typeof x.id === "string")
+            .map((x: any) => ({
+              id: String(x.id),
+              count:
+                x.count === null || x.count === undefined ? null : Number(x.count),
+            }))
+        : null,
       // Deliberately NOT exposed to the buyer. A tax divergence means the cart
       // would charge something other than what this buyer was promised, and the
       // person who gets to say "take it anyway" is the partner, not the person
