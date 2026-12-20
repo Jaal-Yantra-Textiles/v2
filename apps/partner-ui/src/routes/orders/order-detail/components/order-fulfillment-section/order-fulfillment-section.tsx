@@ -245,6 +245,9 @@ const Fulfillment = ({
     undefined,
     {
       enabled: showLocation,
+      // A shipment from a location that isn't this partner's (e.g. our
+      // warehouse) 404s by design; ask once, not four times.
+      retry: false,
     }
   )
 

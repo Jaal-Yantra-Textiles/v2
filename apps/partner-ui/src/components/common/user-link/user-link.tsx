@@ -1,6 +1,5 @@
 import { Avatar, Text } from "@medusajs/ui"
 import { Link } from "react-router-dom"
-import { useUser } from "../../../hooks/api/users"
 import { useCustomer } from "../../../hooks/api/customers"
 
 type UserLinkProps = {
@@ -36,23 +35,30 @@ export const UserLink = ({
 }
 
 export const By = ({ id }: { id: string }) => {
-  const isUser = id.startsWith("user_")
+  // A `user_` id is a JYT staff account (partner team members are not
+  // users). Partners cannot read `/admin/users/:id`, and the browser blocks
+  // the call outright (CORS), so name the team instead of looking it up.
+  const isJytStaff = id.startsWith("user_")
   const isCustomer = id.startsWith("cus_")
 
-  // Hooks must run unconditionally (Rules of Hooks); the `enabled` flags
-  // already prevent fetching for the branch that does not apply.
-  const { user } = useUser(id, undefined, { enabled: isUser }) // todo: extend to support customers
+  // Hooks must run unconditionally (Rules of Hooks); `enabled` prevents the
+  // fetch when it does not apply.
   const { customer } = useCustomer(id, undefined, { enabled: isCustomer })
 
-  if (!isUser && !isCustomer) {
+  if (isJytStaff) {
+    return (
+      <div className="flex w-fit items-center gap-x-2">
+        <Avatar size="2xsmall" fallback="J" />
+        <Text size="small" leading="compact" weight="regular">
+          JYT team
+        </Text>
+      </div>
+    )
+  }
+
+  if (!isCustomer || !customer) {
     return null
   }
 
-  const actor = isUser ? user : customer
-
-  if (!actor) {
-    return null
-  }
-
-  return <UserLink {...actor} />
+  return <UserLink {...customer} type="customer" />
 }
