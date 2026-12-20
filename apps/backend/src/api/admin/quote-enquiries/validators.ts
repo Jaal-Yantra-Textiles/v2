@@ -17,6 +17,16 @@ export const EnquiryFieldsShape = z.object({
   destination_country_code: countryCode.nullish(),
   /** The producer's own customer the goods are for (shown to suppliers). */
   for_customer_name: z.string().trim().max(200).nullish(),
+  /**
+   * Set = the supplier's quote is addressed to this customer, who buys from
+   * the supplier directly. Blank/null = it goes to the producer, as before.
+   * "" is accepted and stored as null, so a form can clear it.
+   */
+  for_customer_email: z
+    .union([z.literal(""), z.string().trim().toLowerCase().email().max(320)])
+    .nullish(),
+  for_customer_phone: z.string().trim().max(40).nullish(),
+  ship_to_address_1: z.string().trim().max(300).nullish(),
   ship_to_city: z.string().trim().max(120).nullish(),
   ship_to_postal_code: z.string().trim().max(20).nullish(),
 })

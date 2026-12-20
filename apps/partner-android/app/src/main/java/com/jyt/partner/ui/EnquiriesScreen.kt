@@ -648,6 +648,21 @@ private fun QuoteCard(
                 MoneyLine("Total to pay", payTotal, strong = true)
             }
 
+            if (quote.isToCustomer) {
+                // Sent to the producer's own customer: she accepts and pays
+                // from her email. No Accept here.
+                Note {
+                    Text(quote.customerStatusLine, style = JytText.compactMediumPlus, color = JytTheme.colors.fgBase)
+                    Text(
+                        if (accepted) "They pay ${quote.supplierName ?: "the supplier"} directly."
+                        else "Emailed to ${quote.sentToEmail ?: "your customer"}. They accept and pay from that email; you don't need to do anything.",
+                        style = JytText.small,
+                        color = JytTheme.colors.fgSubtle,
+                    )
+                }
+            }
+
+            // canAcceptQuote is already false for a customer-addressed quote.
             if (acceptable && checkoutUrl == null && !linkComing) {
                 JytPrimaryButton(onClick = onAccept, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Text("Accept & pay")
@@ -665,7 +680,9 @@ private fun QuoteCard(
                 }
             }
 
-            if (linkSentAt != null) {
+            if (quote.isToCustomer) {
+                // Her payment runs from her own email; nothing for the producer here.
+            } else if (linkSentAt != null) {
                 Note {
                     Text(
                         "We emailed you a payment link on ${formatDate(ApiDate.parse(linkSentAt))}. Pay from that email to confirm the order.",

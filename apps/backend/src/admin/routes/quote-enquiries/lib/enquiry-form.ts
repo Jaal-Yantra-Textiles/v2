@@ -44,12 +44,28 @@ export type EnquiryFormValues = {
   country: string
   /** The producer's own customer the goods are for, and where they ship. */
   forCustomer: string
+  /**
+   * The customer's email. Filled in = every supplier's quote goes to HER (she
+   * buys from the supplier directly); blank = quotes go to the producer.
+   */
+  forCustomerEmail?: string
+  forCustomerPhone?: string
+  shipAddress?: string
   shipCity: string
   shipPostcode: string
   suppliers: PartnerPick[]
 }
 
-export type EnquiryFormErrors = Partial<Record<"producer" | "title" | "quantity" | "country" | "suppliers", string>>
+export type EnquiryFormErrors = Partial<
+  Record<"producer" | "title" | "quantity" | "country" | "forCustomerEmail" | "suppliers", string>
+>
+
+/** Empty → null; otherwise a lower-case email, or undefined when it doesn't look like one. */
+export const parseEmail = (raw: string | null | undefined): string | null | undefined => {
+  const t = (raw ?? "").trim().toLowerCase()
+  if (!t) return null
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(t) ? t : undefined
+}
 
 export const validateEnquiryForm = (v: EnquiryFormValues): EnquiryFormErrors => {
   const errors: EnquiryFormErrors = {}
@@ -57,6 +73,7 @@ export const validateEnquiryForm = (v: EnquiryFormValues): EnquiryFormErrors => 
   if (!v.title.trim()) errors.title = "Give the buying request a title"
   if (Number.isNaN(parseQuantity(v.quantity))) errors.quantity = "Quantity must be a whole number above 0"
   if (parseCountry(v.country) === undefined) errors.country = "Use a two-letter country code, e.g. in or au"
+  if (parseEmail(v.forCustomerEmail) === undefined) errors.forCustomerEmail = "That doesn't look like an email"
   if (v.producer && v.suppliers.some((s) => s.id === v.producer!.id)) {
     errors.suppliers = "The producer can't also be a supplier on its own buying request"
   } else if (!withoutProducer(v.suppliers, v.producer?.id).length) {
@@ -73,6 +90,9 @@ export const toCreateEnquiryBody = (v: EnquiryFormValues) => ({
   quantity: parseQuantity(v.quantity),
   destination_country_code: parseCountry(v.country) ?? null,
   for_customer_name: v.forCustomer?.trim() || null,
+  for_customer_email: parseEmail(v.forCustomerEmail) ?? null,
+  for_customer_phone: v.forCustomerPhone?.trim() || null,
+  ship_to_address_1: v.shipAddress?.trim() || null,
   ship_to_city: v.shipCity?.trim() || null,
   ship_to_postal_code: v.shipPostcode?.trim() || null,
   supplier_partner_ids: withoutProducer(v.suppliers, v.producer?.id).map((s) => s.id),

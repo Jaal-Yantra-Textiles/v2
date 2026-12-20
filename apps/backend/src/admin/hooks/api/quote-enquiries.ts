@@ -71,6 +71,12 @@ export type EnquiryQuoteSummary = {
     quantity: number
     total: number
   }> | null
+  /** `customer` = emailed to the producer's customer; she accepts, not the producer. Older API: absent. */
+  addressed_to?: "producer" | "customer"
+  sent_to_name?: string | null
+  sent_to_email?: string | null
+  email_sent_at?: string | null
+  viewed_at?: string | null
 }
 
 export type AdminEnquiry = {
@@ -82,8 +88,13 @@ export type AdminEnquiry = {
   quantity: number | null
   destination_country_code: string | null
   for_customer_name: string | null
+  /** Set = suppliers' quotes go to this customer, not the producer. */
+  for_customer_email?: string | null
+  for_customer_phone?: string | null
+  ship_to_address_1?: string | null
   ship_to_city: string | null
   ship_to_postal_code: string | null
+  quotes_go_to?: "producer" | "customer"
   status: EnquiryStatus
   created_by_type: "admin" | "partner"
   created_at: string
@@ -106,6 +117,9 @@ export type CreateEnquiryBody = {
   quantity?: number | null
   destination_country_code?: string | null
   for_customer_name?: string | null
+  for_customer_email?: string | null
+  for_customer_phone?: string | null
+  ship_to_address_1?: string | null
   ship_to_city?: string | null
   ship_to_postal_code?: string | null
   supplier_partner_ids: string[]
@@ -119,6 +133,9 @@ export type UpdateEnquiryBody = Partial<
     | "quantity"
     | "destination_country_code"
     | "for_customer_name"
+    | "for_customer_email"
+    | "for_customer_phone"
+    | "ship_to_address_1"
     | "ship_to_city"
     | "ship_to_postal_code"
     | "status"

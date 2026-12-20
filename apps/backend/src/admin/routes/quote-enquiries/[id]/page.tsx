@@ -88,9 +88,21 @@ const EnquiryPage = () => {
             <Row label="Quantity" value={e.quantity != null ? String(e.quantity) : null} />
             <Row label="For their customer" value={e.for_customer_name} />
             <Row
+              label="Customer contact"
+              value={[e.for_customer_email, e.for_customer_phone].filter(Boolean).join(" · ") || null}
+            />
+            <Row
+              label="Quotes go to"
+              value={
+                e.for_customer_email
+                  ? `The customer (${e.for_customer_email}), who pays the supplier directly`
+                  : `The producer${e.buyer_partner?.name ? ` (${e.buyer_partner.name})` : ""}`
+              }
+            />
+            <Row
               label="Ships to"
               value={
-                [e.ship_to_city, e.ship_to_postal_code, e.destination_country_code?.toUpperCase()]
+                [e.ship_to_address_1, e.ship_to_city, e.ship_to_postal_code, e.destination_country_code?.toUpperCase()]
                   .filter(Boolean)
                   .join(", ") || null
               }
@@ -283,8 +295,15 @@ const QuoteCard = ({ enquiryId, quote: q }: { enquiryId: string; quote: EnquiryQ
           </Text>
         ) : null}
         <Text size="xsmall" className="text-ui-fg-muted">
+          {q.addressed_to === "customer"
+            ? `Sent to ${q.sent_to_name || "the customer"} (${q.sent_to_email ?? "no email"}). ${
+                q.accepted_cart_id ? "Accepted by the customer." : q.viewed_at ? "Opened, not accepted yet." : "Not opened yet."
+              } `
+            : ""}
           {q.accepted_cart_id
-            ? "Accepted by the producer"
+            ? q.addressed_to === "customer"
+              ? ""
+              : "Accepted by the producer"
             : q.expires_at
               ? `Valid until ${new Date(q.expires_at).toLocaleDateString()}`
               : "No expiry"}

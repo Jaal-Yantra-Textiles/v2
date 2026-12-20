@@ -1,6 +1,9 @@
 import {
   enquiryAcceptProblem,
+  enquiryQuoteAddressing,
+  enquiryQuotesGoTo,
   enquiryRoleFor,
+  quoteAddressedTo,
   normaliseSupplierIds,
   pickPartnerContact,
   planSupplierSet,
@@ -58,6 +61,11 @@ const summary = (id: string, partner_id: string): QuoteSummary => ({
   lines: [],
   extras: [],
   accepted_extras: null,
+  addressed_to: "producer",
+  sent_to_name: null,
+  sent_to_email: null,
+  email_sent_at: null,
+  viewed_at: null,
 })
 
 describe("enquiryRoleFor", () => {
@@ -290,5 +298,122 @@ describe("quoteTaxAndGross", () => {
   it("unknown or never-worked-out tax gives NO total: we never guess a rate", () => {
     expect(quoteTaxAndGross({ quoted_landed_total: 1000, quoted_tax_status: "unknown" }).gross_total).toBeNull()
     expect(quoteTaxAndGross({ quoted_landed_total: 1000 })).toEqual({ tax: null, gross_total: null })
+  })
+})
+
+describe("enquiry quote addressing — producer or the producer's customer", () => {
+  const producer = { email: "owner@silayou.test", name: "Saransh Sharma", company: "sila.you" }
+  const forRicha = enquiry({
+    for_customer_name: "Richa",
+    for_customer_email: " Richa@Example.com ",
+    ship_to_city: "Bengaluru",
+    ship_to_postal_code: "560001",
+  })
+
+  it("no customer email: the quote goes to the producer, exactly as before", () => {
+    const a = enquiryQuoteAddressing(enquiry({ for_customer_name: "Richa" }), producer, {
+      recipient_company: "sila.you",
+    })
+    expect(a).toEqual({
+      addressed_to: "producer",
+      buyer_email: "owner@silayou.test",
+      recipient_name: "Saransh Sharma",
+      recipient_company: "sila.you",
+      destination_city: null,
+      destination_postal_code: null,
+      buyer_partner_id: "p_buyer",
+    })
+    expect(enquiryQuotesGoTo(enquiry())).toBe("producer")
+    expect(enquiryQuotesGoTo(enquiry({ for_customer_email: "  " }))).toBe("producer")
+  })
+
+  it("the producer flow still lets the supplier type a different buyer email", () => {
+    const a = enquiryQuoteAddressing(enquiry(), producer, { buyer_email: "buyer@else.test" })
+    expect(a.buyer_email).toBe("buyer@else.test")
+    expect(a.buyer_partner_id).toBe("p_buyer")
+  })
+
+  it("with a customer email: the quote goes to HER and is not the producer's purchase", () => {
+    const a = enquiryQuoteAddressing(forRicha, producer, {})
+    expect(a.addressed_to).toBe("customer")
+    expect(a.buyer_email).toBe("richa@example.com")
+    expect(a.recipient_name).toBe("Richa")
+    expect(a.recipient_company).toBeNull()
+    expect(a.buyer_partner_id).toBeNull()
+    expect(a.destination_city).toBe("Bengaluru")
+    expect(a.destination_postal_code).toBe("560001")
+  })
+
+  it("the supplier cannot redirect a customer quote to another email", () => {
+    const a = enquiryQuoteAddressing(forRicha, producer, {
+      buyer_email: "owner@silayou.test",
+      recipient_name: "Saransh",
+      recipient_company: "",
+    })
+    expect(a.buyer_email).toBe("richa@example.com")
+    expect(a.recipient_name).toBe("Richa")
+    expect(a.recipient_company).toBeNull()
+  })
+
+  it("a city/postcode the supplier sent wins over the request's ship-to", () => {
+    const a = enquiryQuoteAddressing(forRicha, producer, {
+      destination_city: "Mysuru",
+      destination_postal_code: "570001",
+    })
+    expect(a.destination_city).toBe("Mysuru")
+    expect(a.destination_postal_code).toBe("570001")
+  })
+
+  it("reads a minted quote back: customer-addressed = enquiry_id without buyer_partner_id", () => {
+    expect(quoteAddressedTo({ enquiry_id: "qenq_1", buyer_partner_id: null })).toBe("customer")
+    expect(quoteAddressedTo({ enquiry_id: "qenq_1", buyer_partner_id: "p_buyer" })).toBe("producer")
+    expect(quoteAddressedTo({ enquiry_id: null, buyer_partner_id: null })).toBe("producer")
+  })
+
+  it("the producer cannot accept a customer-addressed quote through the enquiry", () => {
+    const e = { id: "qenq_1", buyer_partner_id: "p_buyer", status: "open" as const }
+    const q = { enquiry_id: "qenq_1", buyer_partner_id: null, status: "active" }
+    const problem = enquiryAcceptProblem(e, q, "p_buyer")
+    expect(problem).not.toBeNull()
+    expect(problem).not.toBe("not_found")
+    expect(problem).toMatch(/customer/i)
+    // A stranger still learns nothing.
+    expect(enquiryAcceptProblem(e, q, "p_a")).toBe("not_found")
+    // Another enquiry's customer quote is not found.
+    expect(enquiryAcceptProblem(e, { ...q, enquiry_id: "qenq_other" }, "p_buyer")).toBe("not_found")
+  })
+
+  it("the quote summary says who it went to and whether she opened it", () => {
+    const s = shapeQuoteSummary(
+      {
+        id: "q_1",
+        partner_id: "p_a",
+        currency_code: "inr",
+        enquiry_id: "qenq_1",
+        buyer_partner_id: null,
+        recipient_name: "Richa",
+        email_sent_to: "richa@example.com",
+        email_sent_at: "2026-12-21T10:00:00Z",
+        viewed_at: "2026-12-21T11:00:00Z",
+        lines: [],
+      },
+      { status: "active", supplierName: "Unique Pashmina", variants: new Map() }
+    )
+    expect(s.addressed_to).toBe("customer")
+    expect(s.sent_to_name).toBe("Richa")
+    expect(s.sent_to_email).toBe("richa@example.com")
+    expect(s.viewed_at).toBe("2026-12-21T11:00:00.000Z")
+  })
+
+  it("an enquiry view says where its quotes go and carries the new contact fields", () => {
+    const v = shapeEnquiry(
+      enquiry({ for_customer_email: "richa@example.com", for_customer_phone: "98450", ship_to_address_1: "12 MG Road" }),
+      { audience: "buyer", viewerPartnerId: "p_buyer", partners: new Map(), quotes: [] }
+    )
+    expect(v.quotes_go_to).toBe("customer")
+    expect(v.for_customer_email).toBe("richa@example.com")
+    expect(v.for_customer_phone).toBe("98450")
+    expect(v.ship_to_address_1).toBe("12 MG Road")
+    expect(shapeEnquiry(enquiry(), { audience: "buyer", partners: new Map(), quotes: [] }).quotes_go_to).toBe("producer")
   })
 })

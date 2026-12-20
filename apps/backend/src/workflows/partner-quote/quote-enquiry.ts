@@ -38,6 +38,9 @@ type EnquiryFields = {
   quantity?: number | null
   destination_country_code?: string | null
   for_customer_name?: string | null
+  for_customer_email?: string | null
+  for_customer_phone?: string | null
+  ship_to_address_1?: string | null
   ship_to_city?: string | null
   ship_to_postal_code?: string | null
 }
@@ -48,9 +51,26 @@ const FIELD_KEYS = [
   "quantity",
   "destination_country_code",
   "for_customer_name",
+  "for_customer_email",
+  "for_customer_phone",
+  "ship_to_address_1",
   "ship_to_city",
   "ship_to_postal_code",
 ] as const
+
+/**
+ * One field's stored value. The country and the customer's email are lower
+ * case; a blank email is null, because a non-null email is what addresses the
+ * supplier's quote to the customer instead of the producer.
+ */
+const storedFieldValue = (key: (typeof FIELD_KEYS)[number], value: unknown): unknown => {
+  if (key === "destination_country_code" && value) return String(value).toLowerCase()
+  if (key === "for_customer_email") {
+    const v = typeof value === "string" ? value.trim().toLowerCase() : ""
+    return v || null
+  }
+  return value
+}
 
 const loadRow = async (container: any, id: string): Promise<EnquiryRow> => {
   const service: any = container.resolve(PARTNER_QUOTE_MODULE)
@@ -108,6 +128,9 @@ const createQuoteEnquiryStep = createStep(
         ? input.destination_country_code.toLowerCase()
         : null,
       for_customer_name: input.for_customer_name?.trim() || null,
+      for_customer_email: storedFieldValue("for_customer_email", input.for_customer_email),
+      for_customer_phone: input.for_customer_phone?.trim() || null,
+      ship_to_address_1: input.ship_to_address_1?.trim() || null,
       ship_to_city: input.ship_to_city?.trim() || null,
       ship_to_postal_code: input.ship_to_postal_code?.trim() || null,
       status: "open",
@@ -190,10 +213,7 @@ const updateQuoteEnquiryFieldsStep = createStep(
     const patch: Record<string, unknown> = {}
     for (const key of FIELD_KEYS) {
       if (input[key] !== undefined) {
-        patch[key] =
-          key === "destination_country_code" && input[key]
-            ? String(input[key]).toLowerCase()
-            : input[key]
+        patch[key] = storedFieldValue(key, input[key])
       }
     }
     if (input.actor.type === "admin" && input.status !== undefined) {

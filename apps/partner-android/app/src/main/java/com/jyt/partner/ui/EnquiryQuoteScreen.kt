@@ -198,7 +198,14 @@ fun EnquiryQuoteScreen(enquiryId: String, onSent: (quoteId: String) -> Unit) {
                 val totals = EnquiryQuoteRules.totals(
                     f, ::lineInfo, ::rateOnFile, freight?.first, freight?.second, storeCurrency,
                 )
-                val producer = e.buyerPartner?.name?.takeIf { it.isNotBlank() } ?: "the producer"
+                val producerName = e.buyerPartner?.name?.takeIf { it.isNotBlank() } ?: "the producer"
+                // With the customer's email on the request, the backend sends
+                // the quote to HER (she pays the supplier directly).
+                val toCustomer = e.quotesGoToCustomer
+                val customerName = e.forCustomerName?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: e.forCustomerEmail?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "their customer"
+                val producer = if (toCustomer) customerName else producerName
 
                 fun update(block: (EnquiryQuoteForm) -> EnquiryQuoteForm) {
                     form = form?.let(block)
@@ -251,11 +258,21 @@ fun EnquiryQuoteScreen(enquiryId: String, onSent: (quoteId: String) -> Unit) {
                     // 1 — The request
                     FormCard("The request") {
                         Text(e.title, style = JytText.h3, color = JytTheme.colors.fgBase)
-                        Fact("Quote goes to", producer, "Pays you")
-                        e.forCustomerName?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                            Fact("For their customer", it, "Never sees your price")
+                        if (toCustomer) {
+                            val email = e.forCustomerEmail?.trim()?.takeIf { it.isNotEmpty() }
+                            Fact(
+                                "Quote goes to",
+                                if (email != null && email != customerName) "$customerName ($email)" else customerName,
+                                "$producerName's customer. Accepts and pays you directly",
+                            )
+                        } else {
+                            Fact("Quote goes to", producer, "Pays you")
+                            e.forCustomerName?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                                Fact("For their customer", it, "Never sees your price")
+                            }
                         }
                         val shipTo = listOfNotNull(
+                            e.shipToAddress1?.takeIf { it.isNotBlank() },
                             e.shipToCity?.takeIf { it.isNotBlank() },
                             e.shipToPostalCode?.takeIf { it.isNotBlank() },
                             e.destinationCountryCode?.takeIf { it.isNotBlank() }?.uppercase(),

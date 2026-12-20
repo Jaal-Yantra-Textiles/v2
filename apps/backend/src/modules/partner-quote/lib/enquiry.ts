@@ -36,6 +36,10 @@ export type EnquiryRow = {
   quantity: number | null
   destination_country_code: string | null
   for_customer_name?: string | null
+  /** Set = suppliers' quotes go to this customer, not the producer. */
+  for_customer_email?: string | null
+  for_customer_phone?: string | null
+  ship_to_address_1?: string | null
   ship_to_city?: string | null
   ship_to_postal_code?: string | null
   status: EnquiryStatus
@@ -88,6 +92,107 @@ export type QuoteSummary = {
   extras: QuoteExtra[]
   /** What the buyer picked at accept; null until accepted (or no extras offered). */
   accepted_extras: AcceptedQuoteExtra[] | null
+  /**
+   * Who the quote is addressed to. `customer` = the producer's own customer
+   * accepts and pays from the emailed link; the producer cannot accept it.
+   */
+  addressed_to: QuoteAddressedTo
+  /** Recipient name + the email the link went to (the producer's or the customer's). */
+  sent_to_name: string | null
+  sent_to_email: string | null
+  email_sent_at: string | null
+  /** First time the buyer opened the quote link; null = not opened yet. */
+  viewed_at: string | null
+}
+
+export type QuoteAddressedTo = "producer" | "customer"
+
+/** PURE: who an enquiry's quotes go to. An email for the customer decides it. */
+export function enquiryQuotesGoTo(
+  enquiry: Pick<EnquiryRow, "for_customer_email"> | null | undefined
+): QuoteAddressedTo {
+  return typeof enquiry?.for_customer_email === "string" && enquiry.for_customer_email.trim()
+    ? "customer"
+    : "producer"
+}
+
+/**
+ * PURE: who a minted enquiry quote is addressed to, read back from the row.
+ * The producer's quotes carry `buyer_partner_id`; a customer-addressed one
+ * keeps `enquiry_id` but has no `buyer_partner_id` (it is not the producer's
+ * purchase).
+ */
+export function quoteAddressedTo(quote: {
+  enquiry_id?: string | null
+  buyer_partner_id?: string | null
+}): QuoteAddressedTo {
+  return quote?.enquiry_id && !quote?.buyer_partner_id ? "customer" : "producer"
+}
+
+export type EnquiryQuoteAddress = {
+  addressed_to: QuoteAddressedTo
+  buyer_email: string | null
+  recipient_name: string | null
+  recipient_company: string | null
+  destination_city: string | null
+  destination_postal_code: string | null
+  /** Set only on a producer-addressed quote: it is what the producer's accept checks. */
+  buyer_partner_id: string | null
+}
+
+/**
+ * PURE: the addressing of a supplier's quote minted FROM an enquiry.
+ *
+ * - The enquiry names the customer's email → the quote goes to HER: her email,
+ *   her name, no company unless the supplier typed one, and no
+ *   `buyer_partner_id`, so the producer can't accept or pay it as their own
+ *   purchase. The supplier can't redirect it: the email comes from the
+ *   enquiry, never from the body.
+ * - Otherwise → the producer, exactly as #2856 did: the body's email/name
+ *   wins, then the producer's owner contact; `buyer_partner_id` is set.
+ *
+ * Destination city/postcode: what the supplier sent (their form prefills it
+ * from the enquiry), else the enquiry's ship-to.
+ */
+export function enquiryQuoteAddressing(
+  enquiry: Pick<
+    EnquiryRow,
+    "buyer_partner_id" | "for_customer_name" | "for_customer_email" | "ship_to_city" | "ship_to_postal_code"
+  >,
+  producer: { email: string | null; name: string | null; company: string | null },
+  body: {
+    buyer_email?: string | null
+    recipient_name?: string | null
+    recipient_company?: string | null
+    destination_city?: string | null
+    destination_postal_code?: string | null
+  }
+): EnquiryQuoteAddress {
+  const clean = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null)
+  const destination_city = clean(body.destination_city) ?? clean(enquiry.ship_to_city)
+  const destination_postal_code = clean(body.destination_postal_code) ?? clean(enquiry.ship_to_postal_code)
+
+  if (enquiryQuotesGoTo(enquiry) === "customer") {
+    return {
+      addressed_to: "customer",
+      buyer_email: String(enquiry.for_customer_email).trim().toLowerCase(),
+      recipient_name: clean(enquiry.for_customer_name) ?? clean(body.recipient_name),
+      recipient_company: clean(body.recipient_company),
+      destination_city,
+      destination_postal_code,
+      buyer_partner_id: null,
+    }
+  }
+  return {
+    addressed_to: "producer",
+    buyer_email: clean(body.buyer_email) ?? producer.email ?? null,
+    recipient_name: body.recipient_name ?? producer.name ?? null,
+    recipient_company: body.recipient_company ?? producer.company ?? null,
+    // Unchanged from #2856: the producer's quote takes the body's values as sent.
+    destination_city: body.destination_city ?? null,
+    destination_postal_code: body.destination_postal_code ?? null,
+    buyer_partner_id: enquiry.buyer_partner_id,
+  }
 }
 
 export type QuoteSummaryTax = {
@@ -167,8 +272,13 @@ export type EnquiryView = {
   quantity: number | null
   destination_country_code: string | null
   for_customer_name?: string | null
+  for_customer_email?: string | null
+  for_customer_phone?: string | null
+  ship_to_address_1?: string | null
   ship_to_city?: string | null
   ship_to_postal_code?: string | null
+  /** Who a supplier's quote on this request is addressed to (see `enquiryQuoteAddressing`). */
+  quotes_go_to?: QuoteAddressedTo
   status: EnquiryStatus
   created_by_type: "admin" | "partner"
   created_at: Date | string
@@ -332,6 +442,11 @@ export function shapeQuoteSummary(
     expires_at: iso(quote.expires_at),
     accepted_cart_id: quote.accepted_cart_id ?? null,
     payment: opts.payment ?? null,
+    addressed_to: quoteAddressedTo(quote),
+    sent_to_name: quote.recipient_name ?? null,
+    sent_to_email: quote.email_sent_to ?? null,
+    email_sent_at: iso(quote.email_sent_at),
+    viewed_at: iso(quote.viewed_at),
     ...(() => {
       const x = readQuoteExtras(quote.extras)
       return { extras: x.offered, accepted_extras: x.accepted }
@@ -386,7 +501,11 @@ export function shapeEnquiry(
     quantity: enquiry.quantity ?? null,
     destination_country_code: enquiry.destination_country_code ?? null,
     for_customer_name: enquiry.for_customer_name ?? null,
+    for_customer_email: enquiry.for_customer_email ?? null,
+    for_customer_phone: enquiry.for_customer_phone ?? null,
+    ship_to_address_1: enquiry.ship_to_address_1 ?? null,
     ship_to_city: enquiry.ship_to_city ?? null,
+    quotes_go_to: enquiryQuotesGoTo(enquiry),
     ship_to_postal_code: enquiry.ship_to_postal_code ?? null,
     status: enquiry.status,
     created_by_type: enquiry.created_by_type,
@@ -440,6 +559,12 @@ export function enquiryAcceptProblem(
   if (!enquiry || !quote || !partnerId) return "not_found"
   if (enquiry.buyer_partner_id !== partnerId) return "not_found"
   if (quote.enquiry_id !== enquiry.id) return "not_found"
+  // Addressed to the producer's customer: hers to accept from the emailed link.
+  // The producer may know the quote exists (it answers their request), so this
+  // is a refusal, not a 404.
+  if (quote.status !== "draft" && quoteAddressedTo(quote) === "customer") {
+    return "This quote went to your customer. They accept and pay it from the link in their email."
+  }
   if (quote.buyer_partner_id !== partnerId) return "not_found"
   if (quote.status === "draft") return "not_found"
   if (enquiry.status === "cancelled") return "This enquiry was cancelled."

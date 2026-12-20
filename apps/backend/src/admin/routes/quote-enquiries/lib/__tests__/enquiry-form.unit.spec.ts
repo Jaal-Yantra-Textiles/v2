@@ -2,6 +2,7 @@ import {
   EnquiryFormValues,
   nextSupplierIds,
   parseCountry,
+  parseEmail,
   parseQuantity,
   supplierChangeSummary,
   toCreateEnquiryBody,
@@ -80,6 +81,9 @@ describe("toCreateEnquiryBody", () => {
       quantity: 5,
       destination_country_code: "au",
       for_customer_name: null,
+      for_customer_email: null,
+      for_customer_phone: null,
+      ship_to_address_1: null,
       ship_to_city: null,
       ship_to_postal_code: null,
       supplier_partner_ids: ["p_a", "p_b"],
@@ -88,11 +92,30 @@ describe("toCreateEnquiryBody", () => {
 
   it("sends the end customer and ship-to, trimmed", () => {
     const body = toCreateEnquiryBody(
-      base({ forCustomer: " Richa ", shipCity: " Bengaluru ", shipPostcode: " 560001 " })
+      base({
+        forCustomer: " Richa ",
+        forCustomerEmail: " Richa@Example.com ",
+        forCustomerPhone: " 98450 00000 ",
+        shipAddress: " 12 MG Road ",
+        shipCity: " Bengaluru ",
+        shipPostcode: " 560001 ",
+      })
     )
     expect(body.for_customer_name).toBe("Richa")
+    expect(body.for_customer_email).toBe("richa@example.com")
+    expect(body.for_customer_phone).toBe("98450 00000")
+    expect(body.ship_to_address_1).toBe("12 MG Road")
     expect(body.ship_to_city).toBe("Bengaluru")
     expect(body.ship_to_postal_code).toBe("560001")
+  })
+})
+
+describe("customer email", () => {
+  it("blank is fine (quotes go to the producer); a malformed one is refused", () => {
+    expect(validateEnquiryForm(base({ forCustomerEmail: "" }))).toEqual({})
+    expect(validateEnquiryForm(base({ forCustomerEmail: "richa" })).forCustomerEmail).toBeTruthy()
+    expect(parseEmail("")).toBeNull()
+    expect(parseEmail("richa@")).toBeUndefined()
   })
 })
 

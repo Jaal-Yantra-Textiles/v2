@@ -29,6 +29,7 @@ import {
 } from "../../../../../hooks/api/partner-quotes"
 import { useProducts } from "../../../../../hooks/api/products"
 import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
+import { enquiryQuotesGoTo } from "../../../common/enquiry-helpers"
 import { QuoteMintedPanel } from "../quote-create-form/quote-minted-panel"
 import {
   EnquiryQuoteSchema,
@@ -128,6 +129,19 @@ export const EnquiryQuoteForm = ({
     enquiry.buyer_partner?.name ??
     String(t("quotes.enquiryForm.theProducer", "the producer"))
 
+  /**
+   * With the customer's email on the request, the quote goes to HER (the
+   * backend addresses it; nothing here can redirect it): she accepts and pays
+   * you directly. Otherwise it goes to the producer, as before.
+   */
+  const toCustomer = enquiryQuotesGoTo(enquiry) === "customer"
+  const customerName =
+    enquiry.for_customer_name?.trim() ||
+    enquiry.for_customer_email?.trim() ||
+    String(t("quotes.enquiryForm.theCustomer", "their customer"))
+  /** Who the page names as the quote's recipient. */
+  const recipientName = toCustomer ? customerName : producerName
+
   const storeCurrency = (defaultCurrency ?? currencies[0] ?? "inr").toLowerCase()
 
   const form = useForm<EnquiryQuoteValues>({
@@ -135,8 +149,10 @@ export const EnquiryQuoteForm = ({
       // Blank = the producer's own email, filled by the backend (#2856).
       buyer_email: "",
       enquiry_id: enquiry.id,
+      // A customer-addressed quote takes her name from the request, and no
+      // company: the producer's company on her quote would be wrong.
       recipient_name: "",
-      recipient_company: enquiry.buyer_partner?.name ?? "",
+      recipient_company: toCustomer ? "" : enquiry.buyer_partner?.name ?? "",
       buyer_tax_id: "",
       buyer_tax_id_type: "",
       partner_note: "",
@@ -353,7 +369,11 @@ export const EnquiryQuoteForm = ({
       await mint(payload, {
         onSuccess: (result) => {
           toast.success(
-            t("quotes.create.enquirySuccessToast", "Quote sent to the producer.")
+            toCustomer
+              ? t("quotes.create.enquiryCustomerSuccessToast", "Quote sent to {{name}}.", {
+                  name: customerName,
+                })
+              : t("quotes.create.enquirySuccessToast", "Quote sent to the producer.")
           )
           setMinted(result)
         },
@@ -385,7 +405,9 @@ export const EnquiryQuoteForm = ({
     return (
       <QuoteMintedPanel
         result={minted}
-        enquiry={{ id: enquiry.id, producerName }}
+        // To the customer: the ordinary panel (emailed? copy the link) — she
+        // has no app; the link in her email is how she accepts.
+        enquiry={toCustomer ? null : { id: enquiry.id, producerName }}
       />
     )
   }
@@ -478,6 +500,7 @@ export const EnquiryQuoteForm = ({
   const quoteCurrency = String(values.currency_code || storeCurrency).toLowerCase()
 
   const shipToParts = [
+    enquiry.ship_to_address_1,
     enquiry.ship_to_city,
     enquiry.ship_to_postal_code,
     enquiry.destination_country_code?.toUpperCase(),
@@ -496,7 +519,7 @@ export const EnquiryQuoteForm = ({
               </Text>
               <Text size="base" weight="plus" className="truncate">
                 {t("quotes.enquiryForm.title", "Quote for {{producer}}: {{title}}", {
-                  producer: producerName,
+                  producer: recipientName,
                   title: enquiry.title,
                 })}
               </Text>
@@ -525,12 +548,29 @@ export const EnquiryQuoteForm = ({
               <Section number={1} title={t("quotes.enquiryForm.request", "The request")}
                 aside={t("quotes.enquiryForm.filledIn", "filled in for you")}>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  <Fact
-                    label={t("quotes.enquiryForm.goesTo", "Quote goes to")}
-                    value={producerName}
-                    hint={t("quotes.enquiryForm.paysYou", "Pays you")}
-                  />
-                  {enquiry.for_customer_name?.trim() ? (
+                  {toCustomer ? (
+                    <Fact
+                      label={t("quotes.enquiryForm.goesTo", "Quote goes to")}
+                      value={
+                        enquiry.for_customer_email?.trim() &&
+                        enquiry.for_customer_email.trim() !== customerName
+                          ? `${customerName} (${enquiry.for_customer_email.trim()})`
+                          : customerName
+                      }
+                      hint={t(
+                        "quotes.enquiryForm.customerPaysYou",
+                        "{{producer}}'s customer. Accepts and pays you directly",
+                        { producer: producerName }
+                      )}
+                    />
+                  ) : (
+                    <Fact
+                      label={t("quotes.enquiryForm.goesTo", "Quote goes to")}
+                      value={producerName}
+                      hint={t("quotes.enquiryForm.paysYou", "Pays you")}
+                    />
+                  )}
+                  {!toCustomer && enquiry.for_customer_name?.trim() ? (
                     <Fact
                       label={t("quotes.enquiryForm.forCustomer", "For their customer")}
                       value={enquiry.for_customer_name.trim()}
@@ -947,7 +987,7 @@ export const EnquiryQuoteForm = ({
                 <Text size="small" className="text-ui-fg-subtle">
                   {termsSummary(values)}
                 </Text>
-                {termsOpen ? <TermsFields form={form} producerName={producerName} /> : null}
+                {termsOpen ? <TermsFields form={form} producerName={recipientName} /> : null}
               </Section>
             </div>
 
@@ -1030,7 +1070,13 @@ export const EnquiryQuoteForm = ({
                       "quotes.enquiryForm.taxNote",
                       "Tax is worked out on the quote."
                     )}{" "}
-                {enquiry.for_customer_name?.trim()
+                {toCustomer
+                  ? t(
+                      "quotes.enquiryForm.customerSees",
+                      "{{customer}} gets this quote by email and pays you directly. {{producer}} sees it too.",
+                      { customer: customerName, producer: producerName }
+                    )
+                  : enquiry.for_customer_name?.trim()
                   ? t(
                       "quotes.enquiryForm.whoSees",
                       "{{producer}} sees this. {{customer}} sees only {{producer}}'s price.",
@@ -1049,7 +1095,7 @@ export const EnquiryQuoteForm = ({
                 isLoading={minting || submitChecking}
               >
                 {t("quotes.enquiryForm.send", "Send quote to {{producer}}", {
-                  producer: producerName,
+                  producer: recipientName,
                 })}
               </Button>
               {!canSend ? (

@@ -7,6 +7,7 @@ import {
   PartnerPick,
   nextSupplierIds,
   parseCountry,
+  parseEmail,
   parseQuantity,
   splitSuppliers,
   supplierChangeSummary,
@@ -29,6 +30,9 @@ export const EditEnquiryDrawer = ({
   const [quantity, setQuantity] = useState("")
   const [country, setCountry] = useState("")
   const [forCustomer, setForCustomer] = useState("")
+  const [customerEmail, setCustomerEmail] = useState("")
+  const [customerPhone, setCustomerPhone] = useState("")
+  const [shipAddress, setShipAddress] = useState("")
   const [shipCity, setShipCity] = useState("")
   const [shipPostcode, setShipPostcode] = useState("")
   const [status, setStatus] = useState<EnquiryStatus>("open")
@@ -40,6 +44,9 @@ export const EditEnquiryDrawer = ({
     setQuantity(e.quantity != null ? String(e.quantity) : "")
     setCountry(e.destination_country_code ?? "")
     setForCustomer(e.for_customer_name ?? "")
+    setCustomerEmail(e.for_customer_email ?? "")
+    setCustomerPhone(e.for_customer_phone ?? "")
+    setShipAddress(e.ship_to_address_1 ?? "")
     setShipCity(e.ship_to_city ?? "")
     setShipPostcode(e.ship_to_postal_code ?? "")
     setStatus(e.status)
@@ -47,13 +54,16 @@ export const EditEnquiryDrawer = ({
 
   const qty = parseQuantity(quantity)
   const cc = parseCountry(country)
+  const email = parseEmail(customerEmail)
   const error = !title.trim()
     ? "Title can't be empty"
     : Number.isNaN(qty)
       ? "Quantity must be a whole number above 0"
       : cc === undefined
         ? "Use a two-letter country code, e.g. in or au"
-        : null
+        : email === undefined
+          ? "The customer's email doesn't look like an email"
+          : null
 
   const submit = () =>
     save.mutate(
@@ -63,6 +73,9 @@ export const EditEnquiryDrawer = ({
         quantity: qty,
         destination_country_code: cc ?? null,
         for_customer_name: forCustomer.trim() || null,
+        for_customer_email: email ?? null,
+        for_customer_phone: customerPhone.trim() || null,
+        ship_to_address_1: shipAddress.trim() || null,
         ship_to_city: shipCity.trim() || null,
         ship_to_postal_code: shipPostcode.trim() || null,
         status,
@@ -114,6 +127,35 @@ export const EditEnquiryDrawer = ({
               For their customer
             </Label>
             <Input placeholder="Richa" value={forCustomer} onChange={(ev) => setForCustomer(ev.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-y-2">
+              <Label size="small" weight="plus">
+                Customer's email
+              </Label>
+              <Input
+                type="email"
+                placeholder="richa@example.com"
+                value={customerEmail}
+                onChange={(ev) => setCustomerEmail(ev.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-y-2">
+              <Label size="small" weight="plus">
+                Customer's phone
+              </Label>
+              <Input value={customerPhone} onChange={(ev) => setCustomerPhone(ev.target.value)} />
+            </div>
+          </div>
+          <Text size="xsmall" className="text-ui-fg-subtle">
+            With the customer's email, quotes sent from now on go to the customer, who pays the supplier directly. Blank:
+            they go to the producer. Quotes already sent keep who they went to.
+          </Text>
+          <div className="flex flex-col gap-y-2">
+            <Label size="small" weight="plus">
+              Ships to (street address)
+            </Label>
+            <Input value={shipAddress} onChange={(ev) => setShipAddress(ev.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-y-2">
