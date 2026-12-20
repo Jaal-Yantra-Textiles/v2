@@ -95,6 +95,15 @@ export type PartnerEnquiry = {
   quantity: number | null
   /** ISO-2, lower case. */
   destination_country_code: string | null
+  /**
+   * The producer's own customer the goods are for (e.g. "Richa"). Shown to
+   * the supplier for context only — the quote is still addressed to, and paid
+   * by, the producer, and the customer never sees the supplier's price.
+   */
+  for_customer_name?: string | null
+  /** Where the goods ship; prefills the quote's destination. */
+  ship_to_city?: string | null
+  ship_to_postal_code?: string | null
   status: EnquiryStatus
   created_by_type: "admin" | "partner"
   created_at: string

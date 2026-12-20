@@ -184,6 +184,14 @@ export type MintPartnerQuotePayload = {
     quantity: number
     position?: number
     note?: string | null
+    /** Per-quote trade price (#1446): one or the other, never both. */
+    discount_percent?: number | null
+    override_unit_amount?: number | null
+    /**
+     * Weight of one piece in grams, typed on the quote when the catalogue has
+     * none. Used only for freight; precedence manual > variant > product.
+     */
+    unit_weight_grams?: number | null
   }[]
   destination_country_code: string
   destination_postal_code?: string | null
@@ -357,7 +365,13 @@ export type QuoteReadiness = {
 }
 
 export type QuoteReadinessPayload = {
-  lines: Array<{ variant_id: string; quantity: number }>
+  lines: Array<{
+    variant_id: string
+    quantity: number
+    design_id?: string | null
+    /** Same meaning as on the mint, so both calls price the same basket. */
+    unit_weight_grams?: number | null
+  }>
   destination_country_code: string
   destination_postal_code?: string | null
   destination_city?: string | null

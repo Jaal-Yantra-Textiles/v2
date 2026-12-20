@@ -34,7 +34,7 @@ export const CreateEnquiryForm = () => {
 
   const form = useForm<EnquiryFormValues>({
     resolver,
-    defaultValues: { producer: null, title: "", details: "", quantity: "", country: "", suppliers: [] },
+    defaultValues: { producer: null, title: "", details: "", quantity: "", country: "", forCustomer: "", shipCity: "", shipPostcode: "", suppliers: [] },
   })
   const producer = useWatch({ control: form.control, name: "producer" })
 
@@ -147,6 +147,46 @@ export const CreateEnquiryForm = () => {
                         <Input {...field} maxLength={2} placeholder="in" />
                       </Form.Control>
                       <Form.ErrorMessage />
+                    </Form.Item>
+                  )}
+                />
+
+                <Form.Field
+                  control={form.control}
+                  name="forCustomer"
+                  render={({ field }) => (
+                    <Form.Item>
+                      <Form.Label optional>For their customer</Form.Label>
+                      <Form.Hint>When the producer is buying for its own customer. Suppliers see the name; the quote still goes to the producer.</Form.Hint>
+                      <Form.Control>
+                        <Input {...field} placeholder="Richa" />
+                      </Form.Control>
+                    </Form.Item>
+                  )}
+                />
+
+                <Form.Field
+                  control={form.control}
+                  name="shipCity"
+                  render={({ field }) => (
+                    <Form.Item>
+                      <Form.Label optional>Ships to (city)</Form.Label>
+                      <Form.Control>
+                        <Input {...field} placeholder="Bengaluru" />
+                      </Form.Control>
+                    </Form.Item>
+                  )}
+                />
+
+                <Form.Field
+                  control={form.control}
+                  name="shipPostcode"
+                  render={({ field }) => (
+                    <Form.Item>
+                      <Form.Label optional>Ships to (postcode)</Form.Label>
+                      <Form.Control>
+                        <Input {...field} placeholder="560001" />
+                      </Form.Control>
                     </Form.Item>
                   )}
                 />

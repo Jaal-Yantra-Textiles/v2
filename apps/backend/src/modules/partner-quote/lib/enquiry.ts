@@ -29,6 +29,9 @@ export type EnquiryRow = {
   details: string | null
   quantity: number | null
   destination_country_code: string | null
+  for_customer_name?: string | null
+  ship_to_city?: string | null
+  ship_to_postal_code?: string | null
   status: EnquiryStatus
   created_by_type: "admin" | "partner"
   created_at: Date | string
@@ -150,6 +153,9 @@ export type EnquiryView = {
   details: string | null
   quantity: number | null
   destination_country_code: string | null
+  for_customer_name?: string | null
+  ship_to_city?: string | null
+  ship_to_postal_code?: string | null
   status: EnquiryStatus
   created_by_type: "admin" | "partner"
   created_at: Date | string
@@ -362,6 +368,9 @@ export function shapeEnquiry(
     details: enquiry.details ?? null,
     quantity: enquiry.quantity ?? null,
     destination_country_code: enquiry.destination_country_code ?? null,
+    for_customer_name: enquiry.for_customer_name ?? null,
+    ship_to_city: enquiry.ship_to_city ?? null,
+    ship_to_postal_code: enquiry.ship_to_postal_code ?? null,
     status: enquiry.status,
     created_by_type: enquiry.created_by_type,
     created_at: enquiry.created_at,

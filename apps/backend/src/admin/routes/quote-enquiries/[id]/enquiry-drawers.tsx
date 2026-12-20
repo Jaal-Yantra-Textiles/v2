@@ -28,6 +28,9 @@ export const EditEnquiryDrawer = ({
   const [details, setDetails] = useState("")
   const [quantity, setQuantity] = useState("")
   const [country, setCountry] = useState("")
+  const [forCustomer, setForCustomer] = useState("")
+  const [shipCity, setShipCity] = useState("")
+  const [shipPostcode, setShipPostcode] = useState("")
   const [status, setStatus] = useState<EnquiryStatus>("open")
 
   useEffect(() => {
@@ -36,6 +39,9 @@ export const EditEnquiryDrawer = ({
     setDetails(e.details ?? "")
     setQuantity(e.quantity != null ? String(e.quantity) : "")
     setCountry(e.destination_country_code ?? "")
+    setForCustomer(e.for_customer_name ?? "")
+    setShipCity(e.ship_to_city ?? "")
+    setShipPostcode(e.ship_to_postal_code ?? "")
     setStatus(e.status)
   }, [open, e.id])
 
@@ -51,7 +57,16 @@ export const EditEnquiryDrawer = ({
 
   const submit = () =>
     save.mutate(
-      { title: title.trim(), details: details.trim() || null, quantity: qty, destination_country_code: cc ?? null, status },
+      {
+        title: title.trim(),
+        details: details.trim() || null,
+        quantity: qty,
+        destination_country_code: cc ?? null,
+        for_customer_name: forCustomer.trim() || null,
+        ship_to_city: shipCity.trim() || null,
+        ship_to_postal_code: shipPostcode.trim() || null,
+        status,
+      },
       {
         onSuccess: () => {
           toast.success("Buying request saved")
@@ -92,6 +107,26 @@ export const EditEnquiryDrawer = ({
                 Ships to (country)
               </Label>
               <Input maxLength={2} placeholder="in" value={country} onChange={(ev) => setCountry(ev.target.value)} />
+            </div>
+          </div>
+          <div className="flex flex-col gap-y-2">
+            <Label size="small" weight="plus">
+              For their customer
+            </Label>
+            <Input placeholder="Richa" value={forCustomer} onChange={(ev) => setForCustomer(ev.target.value)} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="flex flex-col gap-y-2">
+              <Label size="small" weight="plus">
+                Ships to (city)
+              </Label>
+              <Input value={shipCity} onChange={(ev) => setShipCity(ev.target.value)} />
+            </div>
+            <div className="flex flex-col gap-y-2">
+              <Label size="small" weight="plus">
+                Ships to (postcode)
+              </Label>
+              <Input value={shipPostcode} onChange={(ev) => setShipPostcode(ev.target.value)} />
             </div>
           </div>
           <div className="flex flex-col gap-y-2">

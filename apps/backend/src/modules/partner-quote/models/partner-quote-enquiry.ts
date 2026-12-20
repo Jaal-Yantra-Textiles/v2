@@ -27,6 +27,17 @@ const PartnerQuoteEnquiry = model
     /** ISO-2, lower case. */
     destination_country_code: model.text().nullable(),
 
+    /**
+     * Who the goods are really for, when the producer is buying for its own
+     * customer (sila.you buying stoles for Richa). The QUOTE stays addressed to
+     * the producer, who pays the supplier; this only tells the supplier whose
+     * order it is and where it ships, so they can price the courier. The
+     * customer never sees the supplier's price.
+     */
+    for_customer_name: model.text().nullable(),
+    ship_to_city: model.text().nullable(),
+    ship_to_postal_code: model.text().nullable(),
+
     status: model.enum(["open", "closed", "cancelled"]).default("open"),
 
     created_by_type: model.enum(["admin", "partner"]),

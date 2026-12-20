@@ -4,6 +4,7 @@ import { RouteFocusModal } from "../../../components/modals"
 import { Skeleton } from "../../../components/common/skeleton"
 import { usePartnerEnquiry } from "../../../hooks/api/partner-enquiries"
 import { usePartnerStores } from "../../../hooks/api/partner-stores"
+import { EnquiryQuoteForm } from "./components/enquiry-quote-form/enquiry-quote-form"
 import { QuoteCreateForm } from "./components/quote-create-form/quote-create-form"
 
 /**
@@ -58,7 +59,20 @@ export const QuoteCreate = () => {
           ))}
         </div>
       )}
-      {!isPending && (
+      {/*
+        #2856 — a buying request gets its own one-page form: the buyer,
+        destination and quantity are already decided by the request. The
+        ordinary quote keeps the tabbed wizard.
+      */}
+      {!isPending && enquiryId && enquiry ? (
+        <EnquiryQuoteForm
+          currencies={supported}
+          defaultCurrency={defaultCurrency}
+          originCountryCode={originCountryCode}
+          enquiry={enquiry}
+        />
+      ) : null}
+      {!isPending && !(enquiryId && enquiry) && (
         <QuoteCreateForm
           currencies={supported}
           defaultCurrency={defaultCurrency}
