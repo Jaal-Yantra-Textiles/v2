@@ -54,6 +54,15 @@ export type InventoryOrderRatesInput = {
    * is exactly what it has always been.
    */
   includeLane?: boolean
+  /**
+   * #2949, optional: price the Delhivery B2B quote with the same choices the
+   * booking will be made with. They change nothing for other carriers.
+   */
+  /** Collect this amount (₹) on delivery. */
+  codAmount?: number
+  /** Insure the parcel; priced on `declaredValue` (else the order total). */
+  insurance?: boolean
+  declaredValue?: number
 }
 
 export type InventoryOrderRatesResult = {
@@ -77,7 +86,7 @@ export async function getShiprocketRatesForInventoryOrder(
 
   const { data: orders } = await query.graph({
     entity: "inventory_orders",
-    fields: ["id", "metadata", "shipping_address"],
+    fields: ["id", "metadata", "shipping_address", "total_price"],
     filters: { id: input.orderId },
   })
   const order = orders?.[0]
@@ -131,7 +140,7 @@ export async function getShiprocketRatesForInventoryOrder(
   }
 
   const carrier = input.carrier || "shiprocket"
-  const cod = (order as any).metadata?.payment_mode === "cod"
+  const cod = (order as any).metadata?.payment_mode === "cod" || Number(input.codAmount) > 0
   const weightGrams = input.weightGrams || DEFAULT_INVENTORY_SHIPMENT_WEIGHT_GRAMS
   const dimensions_cm = normalizeDimensionsCm(input.dimensionsCm as any)
 
@@ -209,6 +218,14 @@ export async function getShiprocketRatesForInventoryOrder(
     weight_grams: weightGrams,
     dimensions_cm,
     cod,
+    cod_amount: Number(input.codAmount) > 0 ? Number(input.codAmount) : undefined,
+    insurance: input.insurance === true,
+    declared_value:
+      Number(input.declaredValue) > 0
+        ? Number(input.declaredValue)
+        : Number((order as any).total_price) > 0
+          ? Number((order as any).total_price)
+          : undefined,
     shipment_kind: "inventory_order",
     from: { city: fromAddress.city, province: fromAddress.province },
     to: {

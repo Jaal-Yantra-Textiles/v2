@@ -11,10 +11,14 @@
 import { MedusaError } from "@medusajs/framework/utils"
 
 import {
+  B2B_BILLING_ADDRESS_KEYS,
+  B2bBillingAddress,
   B2bBox,
+  B2bManifestResult,
   DelhiveryB2bClient,
   DelhiveryB2bOptions,
   isLrnum,
+  isUnknownWarehouseReason,
 } from "./client"
 import {
   CreateShipmentInput,
@@ -33,7 +37,7 @@ import {
 } from "../provider-interface"
 
 export type DelhiveryB2bAdapterOptions = DelhiveryB2bOptions & {
-  /** "fod" unless configured. The live account refuses "fop". */
+  /** For the ESTIMATE only: "fod" unless configured (the estimate refuses "fop"). */
   freight_mode?: string
   /** Label size for `label/get_urls`. Default a4. */
   label_size?: string
@@ -59,6 +63,101 @@ export const b2bInvoiceValue = (input: CreateShipmentInput): number => {
   return Math.round(value * 100) / 100
 }
 
+/**
+ * PURE. The name a ship-from is registered under on the B2B account.
+ *
+ * Rule: `<business name> <city>`. The business is the partner sending the
+ * goods when there is one, else the ship-from's own name (ours). So a
+ * partner's place is recognisably theirs on our account, and two places of
+ * one business in different cities do not collide.
+ *
+ * Only letters, digits, spaces, `&`, `.` and `-` are kept; at most 50
+ * characters. The city is not repeated when the name already ends with it.
+ * This is NOT the retail Delhivery warehouse name: the B2B list is separate.
+ */
+export function delhiveryB2bWarehouseName(input: {
+  business?: string | null
+  city?: string | null
+}): string {
+  const clean = (v?: string | null) =>
+    String(v ?? "")
+      .replace(/[^A-Za-z0-9 &.\-]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+  const business = clean(input.business)
+  const city = clean(input.city)
+  const joined =
+    business && city && !business.toLowerCase().endsWith(city.toLowerCase())
+      ? `${business} ${city}`
+      : business || city
+  return joined.slice(0, 50).trim()
+}
+
+/** What a B2B booking may ask for beyond the parcel itself. */
+export type DelhiveryB2bBookingOptions = {
+  payment_mode: "prepaid" | "cod"
+  cod_amount?: number
+  freight_mode?: "fod" | "fop"
+  billing_address?: B2bBillingAddress
+  rov_insurance: boolean
+}
+
+/**
+ * PURE. Read and check the optional choices before anything is sent:
+ * collect on delivery, who pays the freight, insurance. Throws a readable
+ * message; the carrier's validator would only say "field required".
+ */
+export function delhiveryB2bBookingOptions(input: CreateShipmentInput): DelhiveryB2bBookingOptions {
+  const bad = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message)
+
+  const cod = input.payment_mode === "cod"
+  const codAmount = Number(input.cod_amount)
+  if (cod && !(codAmount > 0)) {
+    throw bad("Collect on delivery needs the amount to collect (above zero).")
+  }
+
+  const mode = input.freight_mode == null ? undefined : String(input.freight_mode).trim().toLowerCase()
+  if (mode && mode !== "fod" && mode !== "fop") {
+    throw bad(
+      `Unknown freight option "${input.freight_mode}". Use "fod" (the consignee pays on delivery) or "fop" (paid at pickup), or leave it out so the freight comes off our account.`
+    )
+  }
+  let billing: B2bBillingAddress | undefined
+  if (mode) {
+    const b = input.billing_address
+    billing = {
+      name: String(b?.name ?? "").trim(),
+      company: String(b?.company ?? "").trim(),
+      consignor: String(b?.consignor ?? "").trim(),
+      address: String(b?.address ?? "").trim(),
+      city: String(b?.city ?? "").trim(),
+      state: String(b?.state ?? "").trim(),
+      pin: String(b?.pincode ?? "").trim(),
+      phone: String(b?.phone ?? "").trim(),
+    }
+    const missing = B2B_BILLING_ADDRESS_KEYS.filter((k) => !billing![k]).map((k) =>
+      k === "pin" ? "pincode" : k
+    )
+    if (missing.length) {
+      const who = mode === "fod" ? "the consignee pays the freight" : "the freight is paid at pickup"
+      throw bad(
+        `When ${who}, Delhivery B2B needs a complete billing address. Missing: ${missing.join(", ")}.`
+      )
+    }
+  } else if (input.billing_address) {
+    throw bad(
+      "A billing address was given but no freight option. Set freight_mode to \"fod\" or \"fop\", or leave the billing address out."
+    )
+  }
+
+  return {
+    payment_mode: cod ? "cod" : "prepaid",
+    ...(cod ? { cod_amount: codAmount } : {}),
+    ...(mode ? { freight_mode: mode as "fod" | "fop", billing_address: billing } : {}),
+    rov_insurance: input.insurance === true,
+  }
+}
+
 const describe = (input: CreateShipmentInput): string => {
   const text =
     input.product_description ||
@@ -72,9 +171,14 @@ const describe = (input: CreateShipmentInput): string => {
 /**
  * PURE. Read `lrn/track` into the shared tracking shape.
  *
- * ⚠️ The success shape was never seen live (no B2B booking exists yet), so
- * this reads every place the status and scans could sit and keeps the raw
- * body. Tighten it against the first real LR.
+ * CONFIRMED LIVE 2026-12-21, right after a booking:
+ * `{ lrnum, status: "MANIFESTED", mcount, wbns: [{ status, location, wbn,
+ * count, lrnum, manifested_date, scan_remark, scan_timestamp }] }`. Each
+ * `wbns` entry is one box with its latest scan. Only that first status was
+ * seen, so the other places a status or a scan list could sit are still read.
+ *
+ * ⚠️ Tracking lags: it still said MANIFESTED seconds after a cancel. It is
+ * not proof that a cancel has (or has not) gone through.
  */
 export function normalizeDelhiveryB2bTracking(data: any, lrnum: string): TrackingResult {
   const first = Array.isArray(data?.wbns) ? data.wbns[0] : undefined
@@ -92,9 +196,10 @@ export function normalizeDelhiveryB2bTracking(data: any, lrnum: string): Trackin
   const scans: any[] =
     (Array.isArray(data?.scans) && data.scans) ||
     (Array.isArray(first?.scans) && first.scans) ||
-    []
+    // The live shape: one entry per box, each carrying its latest scan.
+    (Array.isArray(data?.wbns) ? data.wbns.filter((w: any) => w?.scan_timestamp || w?.scan_remark) : [])
   const events: TrackingEvent[] = scans.map((s: any) => {
-    const text = String(s?.status ?? s?.scan ?? s?.scan_remark ?? s?.remarks ?? "")
+    const text = String(s?.scan_remark || s?.status || s?.scan || s?.remarks || "")
     return {
       timestamp: String(s?.scan_timestamp ?? s?.timestamp ?? s?.scan_datetime ?? s?.time ?? ""),
       status: text,
@@ -122,6 +227,7 @@ function b2bScanType(text: string): string {
   if (t.includes("undelivered")) return "in_transit"
   if (t.includes("delivered")) return "delivered"
   if (t.includes("out for delivery")) return "shipped"
+  if (t.includes("cancel")) return "cancelled"
   if (t.includes("manifest")) return "created"
   if (t.includes("picked")) return "picked_up"
   return "in_transit"
@@ -180,10 +286,13 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
       weight_g: query.weight_grams,
       dimensions: boxesFrom(query.dimensions_cm),
       payment_mode: query.cod ? "cod" : "prepaid",
-      inv_amount: QUOTE_INVOICE_VALUE,
-      // The estimate only accepts "fod" (confirmed live); a booking sends none.
+      ...(query.cod && Number(query.cod_amount) > 0 ? { cod_amount: Number(query.cod_amount) } : {}),
+      // Insurance is priced on the value, so use the real one when known.
+      inv_amount: Number(query.declared_value) > 0 ? Number(query.declared_value) : QUOTE_INVOICE_VALUE,
+      // The estimate only accepts "fod" (confirmed live), whoever pays in the
+      // end, so the configured mode is sent whatever the booking will use.
       freight_mode: this.freightMode,
-      rov_insurance: false,
+      rov_insurance: query.insurance === true,
     })
     const amount = Number(data?.total)
     if (!Number.isFinite(amount) || amount <= 0) return []
@@ -205,6 +314,62 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
     ]
   }
 
+  /**
+   * The warehouse on the B2B account to book from, registering it first when
+   * it has no recorded name. CONFIRMED LIVE 2026-12-21: a booking only works
+   * from a registered warehouse, named by `pickup_location_name`.
+   *
+   *  - `b2b_pickup_location_name` given (recorded on the location): used as it
+   *    is, no registration call.
+   *  - otherwise the name is derived (`delhiveryB2bWarehouseName`) and the
+   *    ship-from is registered under it. ASSUMED: registering a name that is
+   *    already there answers with an error; any registration error is kept and
+   *    the booking is tried anyway, because the booking itself says at once
+   *    whether the warehouse exists (and books nothing when it does not).
+   */
+  private async ensureWarehouse(
+    input: CreateShipmentInput
+  ): Promise<{ name: string; registered: boolean; registrationError?: string }> {
+    const recorded = String(input.b2b_pickup_location_name ?? "").trim()
+    if (recorded) return { name: recorded, registered: false }
+
+    const from = input.from
+    const missing = [
+      !from?.address_1 && "address",
+      !from?.pincode && "pincode",
+      !from?.phone && "phone",
+      !from?.city && "city",
+      !from?.state && "state",
+    ].filter(Boolean)
+    const name = delhiveryB2bWarehouseName({
+      business: input.shipper_name || from?.name,
+      city: from?.city,
+    })
+    if (!from || missing.length || !name) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Delhivery B2B books only from a ship-from registered on its B2B account, and this one cannot be registered: its ${
+          missing.length ? missing.join(", ") : "name"
+        } is missing. Complete the ship-from location's address, then book again.`
+      )
+    }
+    try {
+      await this.registerPickupLocation({
+        name,
+        phone: from.phone,
+        email: from.email,
+        address_1: [from.address_1, from.address_2].filter(Boolean).join(", "),
+        city: from.city,
+        state: from.state,
+        pincode: from.pincode,
+        country: from.country,
+      } as RegisterPickupLocationInput)
+      return { name, registered: true }
+    } catch (e: any) {
+      return { name, registered: false, registrationError: String(e?.message || e) }
+    }
+  }
+
   async createShipment(input: CreateShipmentInput): Promise<ShipmentResult> {
     const invoiceValue = b2bInvoiceValue(input)
     if (!(invoiceValue > 0)) {
@@ -213,52 +378,65 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
         "A Delhivery B2B booking needs an invoice value. Set a declared value for this shipment."
       )
     }
+    // Checked before anything is sent or registered.
+    const options = delhiveryB2bBookingOptions(input)
 
-    // CONFIRMED LIVE 2026-12-21: the ship-from goes inline as the shipper, so
-    // no warehouse has to exist on the B2B account first. The shipper is the
-    // partner sending the goods when there is one (`shipper_name`), else the
-    // ship-from's own name. An incomplete ship-from falls back to the pickup
-    // name, which Delhivery refuses unless it is on the B2B account.
-    const pickupDetail =
-      input.from?.address_1 && input.from?.pincode && input.from?.phone
-        ? {
-            shipper: String(input.shipper_name || input.from.name || "").trim(),
-            address: [input.from.address_1, input.from.address_2].filter(Boolean).join(", "),
-            city: input.from.city,
-            region: input.from.state,
-            pin: String(input.from.pincode),
-            phone: String(input.from.phone),
-          }
-        : undefined
-
-    const result = await this.client.createManifest({
-      order_id: input.reference_id,
-      pickup_location_name: input.pickup_location_name,
-      payment_mode: input.payment_mode === "cod" ? "cod" : "prepaid",
-      cod_amount: input.payment_mode === "cod" ? input.cod_amount : undefined,
-      weight_g: input.weight_grams,
-      // No freight_mode: the freight is billed to our account.
-      pickup_location_detail: pickupDetail,
-      rov_insurance: false,
-      description: describe(input),
-      dropoff_location: {
-        consignee_name: input.to.name,
-        address: [input.to.address_1, input.to.address_2].filter(Boolean).join(", "),
-        city: input.to.city,
-        state: input.to.state,
-        zip: input.to.pincode,
-        phone: input.to.phone,
-        ...(input.to.email ? { email: input.to.email } : {}),
-      },
-      invoices: [
-        {
-          inv_num: input.reference_id,
-          inv_amt: invoiceValue,
-          ...(input.eway_bill ? { ewaybill: input.eway_bill } : {}),
-        },
-      ],
-      dimensions: boxesFrom(input.dimensions_cm),
-    })
+    let result: B2bManifestResult
+    let warehouseName = String(input.b2b_pickup_location_name ?? "").trim()
+    const pendingJob = String(input.pending_booking_ref ?? "").trim()
+    if (pendingJob) {
+      // An earlier booking of this parcel was accepted but not confirmed in
+      // time. Pick THAT one up; book nothing new.
+      result = await this.client.awaitManifest(pendingJob)
+      warehouseName =
+        warehouseName ||
+        delhiveryB2bWarehouseName({ business: input.shipper_name || input.from?.name, city: input.from?.city })
+    } else {
+      const warehouse = await this.ensureWarehouse(input)
+      warehouseName = warehouse.name
+      try {
+        result = await this.client.createManifest({
+          order_id: input.reference_id,
+          pickup_location_name: warehouse.name,
+          payment_mode: options.payment_mode,
+          cod_amount: options.cod_amount,
+          weight_g: input.weight_grams,
+          // No freight_mode unless asked: the freight comes off our wallet.
+          freight_mode: options.freight_mode,
+          billing_address: options.billing_address,
+          rov_insurance: options.rov_insurance,
+          description: describe(input),
+          dropoff_location: {
+            consignee_name: input.to.name,
+            address: [input.to.address_1, input.to.address_2].filter(Boolean).join(", "),
+            city: input.to.city,
+            state: input.to.state,
+            zip: input.to.pincode,
+            phone: input.to.phone,
+            ...(input.to.email ? { email: input.to.email } : {}),
+          },
+          invoices: [
+            {
+              inv_num: input.reference_id,
+              inv_amt: invoiceValue,
+              ...(input.eway_bill ? { ewaybill: input.eway_bill } : {}),
+            },
+          ],
+          dimensions: boxesFrom(input.dimensions_cm),
+        })
+      } catch (e: any) {
+        if (isUnknownWarehouseReason(e?.message)) {
+          throw new MedusaError(
+            MedusaError.Types.INVALID_DATA,
+            `Delhivery B2B does not have the ship-from "${warehouse.name}" on its B2B account, so nothing was booked.` +
+              (warehouse.registrationError
+                ? ` Registering it failed: ${warehouse.registrationError}`
+                : " Register it on the B2B account (or correct the recorded name), then book again.")
+          )
+        }
+        throw e
+      }
+    }
 
     // The booking reply carries no price; ask the estimate so the cost can be
     // recorded against the booking. Best-effort: an LR must not fail on it.
@@ -270,7 +448,10 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
           destination_pincode: input.to.pincode,
           weight_grams: input.weight_grams,
           dimensions_cm: input.dimensions_cm,
-          cod: input.payment_mode === "cod",
+          cod: options.payment_mode === "cod",
+          cod_amount: options.cod_amount,
+          insurance: options.rov_insurance,
+          declared_value: invoiceValue,
         })
         if (quote && quote.amount > 0) courierRate = quote.amount
       } catch {
@@ -286,7 +467,15 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
         lrnum: result.lrnum,
         job_id: result.job_id,
         ...(result.master_waybill ? { master_waybill: result.master_waybill } : {}),
+        ...(result.doc_waybill ? { doc_waybill: result.doc_waybill } : {}),
         ...(result.waybills.length ? { waybills: result.waybills } : {}),
+        // The warehouse on the B2B account this was booked from. The caller
+        // records it on the location, and a pickup request names it.
+        ...(warehouseName ? { b2b_warehouse_name: warehouseName } : {}),
+        // The choices this booking was made with, for the record.
+        ...(options.payment_mode === "cod" ? { cod_amount: options.cod_amount } : {}),
+        ...(options.freight_mode ? { freight_mode: options.freight_mode } : {}),
+        ...(options.rov_insurance ? { insured: true } : {}),
         ...(courierRate != null ? { courier_rate: courierRate, courier_rate_currency: "INR" } : {}),
       },
       raw: result.raw,
@@ -329,7 +518,8 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
     }
     const time = /^\d{2}:\d{2}$/.test(input.pickup_time) ? `${input.pickup_time}:00` : input.pickup_time
     const raw = await this.client.createPickupRequest({
-      client_warehouse: input.pickup_location_name,
+      // The B2B account's own name for the ship-from, not the retail one.
+      client_warehouse: String(input.ref?.provider_refs?.b2b_warehouse_name || input.pickup_location_name),
       pickup_date: input.pickup_date,
       start_time: time,
       expected_package_count: input.expected_package_count || 1,
@@ -339,9 +529,9 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
   }
 
   /**
-   * ASSUMED, never called live. A booking does NOT use this any more: the
-   * ship-from goes inline on the booking (see `createShipment`). Kept for a
-   * future pickup request, which names a warehouse on the B2B account.
+   * Register a ship-from on the B2B account (CONFIRMED LIVE 2026-12-21). This
+   * is also how a partner becomes a shipper on our account: their place is
+   * registered as its own warehouse, under their name.
    */
   async registerPickupLocation(
     input: RegisterPickupLocationInput

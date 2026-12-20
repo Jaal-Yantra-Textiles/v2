@@ -64,7 +64,10 @@ describe("resolveDtdcServiceType", () => {
 
   it("keeps a safe default", () => {
     expect(DTDC_DEFAULT_SERVICE_TYPE).toBe(DTDC_SERVICE_TYPES.PRIORITY)
-    expect(Object.keys(DTDC_SERVICE_TYPES)).toHaveLength(6)
+    // Six, plus PREMIUM (confirmed live on a B2B account, 2026-12-21).
+    expect(Object.keys(DTDC_SERVICE_TYPES)).toHaveLength(7)
+    expect(resolveDtdcServiceType("premium")).toBe("PREMIUM")
+    expect(resolveDtdcServiceType("B2C PREMIUM")).toBe("B2C PREMIUM")
   })
 })
 

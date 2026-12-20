@@ -18,9 +18,16 @@
  * `resolveDtdcServiceType` now normalises separators, so that value resolves
  * instead of reaching the carrier as an unknown code.
  *
- * ⚠️ The wire strings for the four `B2C` types are DTDC's own, used verbatim as
- * supplied. If a prod booking is refused on `service_type_id`, this table is
- * the first place to look, not the payload.
+ * The wire strings for the four `B2C` types are DTDC's own, used verbatim as
+ * supplied. CONFIRMED LIVE 2026-12-21 on a retail account: `B2C SMART EXPRESS`
+ * and `B2C GROUND ECONOMY` by a real booking; `B2C PRIORITY` and `B2C PREMIUM`
+ * by a refusal that was only about money ("Insufficient Amount", the retail
+ * account being a prepaid wallet), which means the names were accepted.
+ *
+ * Which services an account can book is per account. A B2B account booked
+ * `PRIORITY`, `PREMIUM` and Ground Express, and refused every `B2C ...` one
+ * ("TAT data not found"). If a prod booking is refused on `service_type_id`,
+ * this table is the first place to look, not the payload.
  *
  * 🔴 CONFIRMED LIVE 2026-12-21 (B2B account): the LIVE host wants Ground
  * Express spelled `GROUND EXPRESS`, with a SPACE. The underscore form is
@@ -40,6 +47,8 @@
  */
 export const DTDC_SERVICE_TYPES = {
   PRIORITY: "PRIORITY",
+  // Confirmed live 2026-12-21 on a B2B account (booked, then cancelled).
+  PREMIUM: "PREMIUM",
   GROUND_EXPRESS: "GROUND_EXPRESS",
   B2C_SMART_EXPRESS: "B2C SMART EXPRESS",
   B2C_PRIORITY: "B2C PRIORITY",

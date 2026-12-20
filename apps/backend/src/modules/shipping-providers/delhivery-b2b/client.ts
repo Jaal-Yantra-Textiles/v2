@@ -18,18 +18,27 @@
  *  pincode              GET    /pincode-service/{pin}      LIVE
  *  freight estimate     POST   /freight/estimate           LIVE
  *  transit days         GET    /tat/estimate               LIVE
- *  manifest status      GET    /manifest?job_id=           PATH
- *  track                GET    /lrn/track?lrnum=           PATH
- *  label links          GET    /label/get_urls/{size}/{lr} PATH
- *  book (manifest)      POST   /manifest                   LIVE request (see below)
- *  cancel               DELETE /lrn/cancel/{lr}            ASSUMED
+ *  register warehouse   POST   /client-warehouse/create/   LIVE
+ *  book (manifest)      POST   /manifest                   LIVE
+ *  manifest status      GET    /manifest?job_id=           LIVE (done and failed)
+ *  track                GET    /lrn/track?lrnum=           LIVE
+ *  label links          GET    /label/get_urls/{size}/{lr} LIVE
+ *  cancel               DELETE /lrn/cancel/{lr}            LIVE
  *  pickup request       POST   /pickup_requests            ASSUMED
- *  register warehouse   POST   /client-warehouse/create/   ASSUMED (booking no longer uses it)
  *
- * The booking REQUEST is confirmed: a fully valid one was accepted and handed
- * back a job. That job then failed on the wallet (`{ reason, status, job_id }`),
- * so no LR number has been seen yet: the shape of a SUCCESSFUL job, and of
- * cancel / label / tracking on a real LR, is still assumed.
+ * One real booking was made and cancelled on 2026-12-21. What it taught:
+ *  - the ship-from MUST be a warehouse registered on the B2B account, booked
+ *    by `pickup_location_name`. An inline `pickup_location_detail` passes the
+ *    validator and then fails in the job ("ClientWarehouse matching query does
+ *    not exist"); an unregistered name fails at once ("FAAS: warehouse<NAME>
+ *    has not been configured");
+ *  - the job can take longer than 15 s to hand back the LR number;
+ *  - the account is prepaid: freight above the wallet balance fails the job.
+ *
+ * Request shape accepted by the validator but NEVER BOOKED: collect on
+ * delivery (`payment_mode: cod`), consignee / pickup pays the freight
+ * (`freight_mode: fod | fop` + `billing_address`), insurance (`rov_insurance`).
+ * Still unseen: the reply to registering a warehouse name that already exists.
  *
  * 🔴 Everything that writes goes through the stub (`DELHIVERY_B2B_STUB=1`) in
  * tests and local runs. A real manifest is a real truck booking.
@@ -50,10 +59,21 @@ export type DelhiveryB2bOptions = {
   /** Clock and sleep, injectable so tests do not wait. */
   now?: () => number
   sleep?: (ms: number) => Promise<void>
-  /** How long to wait for the manifest job. Defaults: 10 tries, 1.5 s apart. */
+  /**
+   * Waits between reads of the booking job. Default: about 45 s in all, with
+   * growing gaps (the live job took longer than 15 s). Kept under a minute so
+   * the caller's own request does not time out first.
+   */
+  manifestPollDelaysMs?: number[]
+  /** Older, uniform form: N reads, `manifestPollDelayMs` apart. */
   manifestPollAttempts?: number
   manifestPollDelayMs?: number
 }
+
+/** Gaps between reads of a booking job: 11 reads over about 45 s. */
+export const DEFAULT_MANIFEST_POLL_DELAYS_MS = [
+  1500, 1500, 2000, 3000, 4000, 5000, 6000, 7000, 7000, 8000,
+]
 
 /**
  * CONFIRMED LIVE 2026-12-21: `/manifest` is multipart, and its structured
@@ -85,6 +105,23 @@ export class DelhiveryB2bApiError extends MedusaError {
     super(MedusaError.Types.INVALID_DATA, message)
     this.status = opts?.status
     this.raw = opts?.raw
+  }
+}
+
+/**
+ * The booking was accepted but its job has not finished. 🔴 It may still go
+ * through, so nobody may book it again: `pending_booking.job_id` is what the
+ * caller stores and hands back (see `awaitManifest`) to pick the LR number up.
+ */
+export class DelhiveryB2bPendingBookingError extends DelhiveryB2bApiError {
+  readonly pending_booking: { carrier: "delhivery"; account: "b2b"; job_id: string }
+
+  constructor(jobId: string, raw?: any) {
+    super(
+      `Delhivery B2B has not returned an LR number yet (job ${jobId}). The booking may still go through: do not book it on another courier. Book again on Delhivery B2B in a minute to pick this booking up.`,
+      { raw }
+    )
+    this.pending_booking = { carrier: "delhivery", account: "b2b", job_id: jobId }
   }
 }
 
@@ -126,6 +163,7 @@ export function delhiveryB2bErrorMessage(body: any, fallback: string): string {
     body?.error,
     body?.reason,
     body?.data?.reason,
+    body?.data?.message,
   ]
   const m = candidates.find((c) => typeof c === "string" && c.trim())
   return m ? plainDelhiveryB2bReason(String(m).trim()) : fallback
@@ -145,6 +183,17 @@ export function plainDelhiveryB2bReason(reason: string): string {
   }
   return reason
 }
+
+/**
+ * CONFIRMED LIVE 2026-12-21: what Delhivery says when the ship-from is not a
+ * warehouse on the B2B account. By name, at once: "FAAS: warehouse<NAME> has
+ * not been configured". Inline, in the job: "ClientWarehouse matching query
+ * does not exist".
+ */
+export const isUnknownWarehouseReason = (reason: unknown): boolean =>
+  /warehouse.*has not been configured|ClientWarehouse matching query does not exist/i.test(
+    String(reason ?? "")
+  )
 
 /**
  * PURE. Whether a booking-job reply says the job failed. The live failure was
@@ -178,17 +227,13 @@ export type B2bManifestInput = {
   payment_mode: "prepaid" | "cod"
   cod_amount?: number
   weight_g: number
-  /** Leave out to bill our own account. */
-  freight_mode?: string
-  /** Inline ship-from; wins over `pickup_location_name`. */
-  pickup_location_detail?: {
-    shipper: string
-    address: string
-    city: string
-    region: string
-    pin: string
-    phone: string
-  }
+  /**
+   * Who pays the freight. Leave out to take it off our wallet. "fod": the
+   * consignee pays on delivery; "fop": paid at pickup. Both NEED
+   * `billing_address`. (Accepted by the validator; never booked live.)
+   */
+  freight_mode?: "fod" | "fop"
+  /** Delhivery's transit insurance. (Accepted by the validator; never booked live.) */
   rov_insurance?: boolean
   description: string
   dropoff_location: {
@@ -202,13 +247,37 @@ export type B2bManifestInput = {
   }
   invoices: { inv_num: string; inv_amt: number; ewaybill?: string }[]
   dimensions: B2bBox[]
-  billing_address?: Record<string, any>
+  billing_address?: B2bBillingAddress
 }
+
+/** All eight are required by the validator once `freight_mode` is set. */
+export type B2bBillingAddress = {
+  name: string
+  company: string
+  consignor: string
+  address: string
+  city: string
+  state: string
+  pin: string
+  phone: string
+}
+
+export const B2B_BILLING_ADDRESS_KEYS: (keyof B2bBillingAddress)[] = [
+  "name",
+  "company",
+  "consignor",
+  "address",
+  "city",
+  "state",
+  "pin",
+  "phone",
+]
 
 export type B2bManifestResult = {
   job_id: string
   lrnum: string
   master_waybill?: string
+  doc_waybill?: string
   waybills: string[]
   raw: any
 }
@@ -220,8 +289,7 @@ export class DelhiveryB2bClient {
   private fetch_: FetchLike
   private now: () => number
   private sleep: (ms: number) => Promise<void>
-  private pollAttempts: number
-  private pollDelayMs: number
+  private pollDelays: number[]
 
   constructor(options: DelhiveryB2bOptions) {
     this.base = options.sandbox ? DEV_BASE : PROD_BASE
@@ -230,8 +298,13 @@ export class DelhiveryB2bClient {
     this.fetch_ = options.fetchImpl ?? ((input, init) => fetch(input, init as any))
     this.now = options.now ?? (() => Date.now())
     this.sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
-    this.pollAttempts = options.manifestPollAttempts ?? 10
-    this.pollDelayMs = options.manifestPollDelayMs ?? 1500
+    this.pollDelays =
+      options.manifestPollDelaysMs ??
+      (options.manifestPollAttempts
+        ? Array(Math.max(options.manifestPollAttempts - 1, 0)).fill(
+            options.manifestPollDelayMs ?? 1500
+          )
+        : DEFAULT_MANIFEST_POLL_DELAYS_MS)
   }
 
   private cacheKey(): string {
@@ -301,7 +374,7 @@ export class DelhiveryB2bClient {
       res = await send(await this.getToken(true))
     }
     const body = await this.readBody(res)
-    if (!res.ok || body?.success === false) {
+    if (!res.ok || body?.success === false || body?.data?.success === false) {
       throw new DelhiveryB2bApiError(
         `Delhivery B2B ${opts.what} failed: ${delhiveryB2bErrorMessage(body, `HTTP ${res.status}`)}`,
         { status: res.status, raw: body }
@@ -349,33 +422,27 @@ export class DelhiveryB2bClient {
   }
 
   /**
-   * Book an LR: a multipart form whose structured parts are Python literals
-   * (request CONFIRMED LIVE 2026-12-21), then poll the job until Delhivery
-   * hands back the LR number (the successful job's shape is still ASSUMED).
+   * Book an LR: a multipart form whose structured parts are Python literals,
+   * then wait for the job to hand back the LR number (CONFIRMED LIVE
+   * 2026-12-21, booked and cancelled).
    *
-   * 🔴 The job is async. If the LR number has not arrived when polling gives
-   * up, the booking may STILL be created on Delhivery's side: the error says
-   * so and carries the job id, so nobody books it a second time blind.
+   * 🔴 The job is async and can take longer than the wait. A timeout throws
+   * `DelhiveryB2bPendingBookingError` with the job id: the booking may STILL
+   * be created, so the caller stores that id and calls `awaitManifest` with it
+   * later instead of booking a second time.
    */
   async createManifest(input: B2bManifestInput): Promise<B2bManifestResult> {
     const boxCount = input.dimensions.reduce((s, d) => s + (Number(d.box_count) || 0), 0) || 1
     const form = new FormData()
-    // CONFIRMED LIVE 2026-12-21: one of pickup_location_name / _id / _detail.
-    // The inline detail names the shipper (us, or the partner sending the
-    // goods), so no warehouse has to exist on the B2B account first.
-    if (input.pickup_location_detail) {
-      form.append("pickup_location_detail", pyLiteral(input.pickup_location_detail))
-    } else {
-      form.append("pickup_location_name", input.pickup_location_name)
-    }
+    // The ship-from is a warehouse already registered on the B2B account.
+    form.append("pickup_location_name", input.pickup_location_name)
     form.append("payment_mode", input.payment_mode)
     if (input.payment_mode === "cod") form.append("cod_amount", String(input.cod_amount ?? 0))
     form.append("weight", String(input.weight_g))
-    // CONFIRMED LIVE 2026-12-21: with NO freight_mode the freight is billed to
-    // our account. "fod" / "fop" (pay on delivery / pickup) need a
-    // billing_address {name, company, consignor, address, city, state, pin, phone}.
+    // With NO freight_mode the freight comes off our wallet. "fod" / "fop"
+    // need the billing address (all eight fields).
     if (input.freight_mode) form.append("freight_mode", input.freight_mode)
-    form.append("rov_insurance", String(input.rov_insurance ?? false))
+    form.append("rov_insurance", String(input.rov_insurance === true))
     form.append("fm_pickup", "true")
     form.append("dropoff_location", pyLiteral(input.dropoff_location))
     form.append(
@@ -415,10 +482,18 @@ export class DelhiveryB2bClient {
         { raw: created }
       )
     }
+    return this.awaitManifest(jobId)
+  }
 
+  /**
+   * Wait for a booking job: the LR number, a failure, or (still unfinished
+   * after the last read) `DelhiveryB2bPendingBookingError`. Also the way to
+   * pick up a job that timed out earlier. It books nothing.
+   */
+  async awaitManifest(jobId: string): Promise<B2bManifestResult> {
     let last: any = null
-    for (let attempt = 0; attempt < this.pollAttempts; attempt++) {
-      if (attempt > 0) await this.sleep(this.pollDelayMs)
+    for (let read = 0; read <= this.pollDelays.length; read++) {
+      if (read > 0) await this.sleep(this.pollDelays[read - 1])
       last = await this.manifestStatus(jobId)
       const lrnum = readLrnum(last)
       if (lrnum) {
@@ -426,6 +501,7 @@ export class DelhiveryB2bClient {
           job_id: jobId,
           lrnum,
           master_waybill: last?.master_waybill ?? last?.master ?? undefined,
+          doc_waybill: last?.doc_waybill ?? undefined,
           waybills: Array.isArray(last?.waybills) ? last.waybills.map(String) : [],
           raw: last,
         }
@@ -440,10 +516,7 @@ export class DelhiveryB2bClient {
         )
       }
     }
-    throw new DelhiveryB2bApiError(
-      `Delhivery B2B has not returned an LR number yet (job ${jobId}). The booking may still go through: check Delhivery One for this job before booking again.`,
-      { raw: last }
-    )
+    throw new DelhiveryB2bPendingBookingError(jobId, last)
   }
 
   /**
@@ -497,6 +570,15 @@ export class DelhiveryB2bClient {
     return body?.data ?? body
   }
 
+  /**
+   * Register a ship-from on the B2B account (CONFIRMED LIVE 2026-12-21). The
+   * B2B warehouse list is its own: a retail Delhivery warehouse is not on it.
+   *
+   * Required by the API: `name`, `pin_code`, `address_details{address,
+   * phone_number}`, and a return address. Without `ret_address` it answers
+   * "ret_address: ret_address is required"; `same_as_fwd_add` must be a real
+   * boolean. Returns goods to the same address.
+   */
   async createWarehouse(input: {
     name: string
     pin_code: string
@@ -508,6 +590,7 @@ export class DelhiveryB2bClient {
     phone_number: string
     email?: string
   }): Promise<any> {
+    const country = input.country ?? "India"
     return this.request("POST", "/client-warehouse/create/", {
       what: "warehouse registration",
       json: {
@@ -515,12 +598,20 @@ export class DelhiveryB2bClient {
         pin_code: input.pin_code,
         city: input.city,
         state: input.state,
-        country: input.country ?? "India",
+        country,
         address_details: {
           address: input.address,
           contact_person: input.contact_person,
           phone_number: input.phone_number,
           ...(input.email ? { email: input.email } : {}),
+        },
+        same_as_fwd_add: true,
+        ret_address: {
+          address: input.address,
+          pin: input.pin_code,
+          city: input.city,
+          state: input.state,
+          country,
         },
       },
     })

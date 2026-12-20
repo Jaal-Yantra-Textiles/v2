@@ -38,6 +38,19 @@ import {
 } from "./provider-interface"
 import { CARRIER_LANE_REF, laneForShipment, ShipmentLaneInfo } from "./shipment-lane"
 
+/**
+ * PURE. The B2B-only choices a booking asked for. On the retail account they
+ * would be dropped without a word (a parcel "insured" that is not), so the
+ * router refuses instead.
+ */
+export function b2bOnlyChoices(input: CreateShipmentInput): string[] {
+  return [
+    input.freight_mode ? "freight paid by the consignee or at pickup" : "",
+    input.insurance === true ? "insurance" : "",
+    input.pending_booking_ref ? "picking up an earlier B2B booking" : "",
+  ].filter(Boolean)
+}
+
 export type LaneRoutingOptions = {
   /** Display name for messages: "DTDC", "Delhivery". */
   label: string
@@ -109,7 +122,16 @@ export function withLaneRouting(
 
   const createShipment = async (input: CreateShipmentInput): Promise<ShipmentResult> => {
     const info = laneFor(input)
-    if (!info) return b2c.createShipment(input)
+    if (!info) {
+      const asked = b2bOnlyChoices(input)
+      if (asked.length) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `${opts.label}: ${asked.join(", ")} can only be booked on the B2B account, and this parcel is going on the retail account. Nothing was booked.`
+        )
+      }
+      return b2c.createShipment(input)
+    }
     const result = await requireB2b(info, "book this parcel").createShipment(input)
     return {
       ...result,

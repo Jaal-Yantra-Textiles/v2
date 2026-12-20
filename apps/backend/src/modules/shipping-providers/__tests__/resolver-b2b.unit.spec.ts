@@ -123,27 +123,109 @@ describe("DTDC — account by weight", () => {
     expect(dtdcB2bStubState.consignments[0].service_type_id).toBe("GROUND_EXPRESS")
   })
 
-  it("leaves a service someone chose on purpose exactly as chosen", async () => {
+  it("books each of the three B2B services under its live wire name", async () => {
     withDtdcB2b()
     process.env.CARRIER_B2B_ROUTING = "1"
     const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
-    await dtdc.createShipment(parcel(18000, { preferred_courier_id: "PRIORITY" }))
-    expect(dtdcB2bStubState.consignments[0].service_type_id).toBe("PRIORITY")
+    const stored: any[] = []
+    // By name, in any spelling, or by the rate row's own id.
+    for (const chosen of ["PRIORITY", "premium", "dtdc_b2b_premium", "Ground Express", "dtdc_b2b"]) {
+      const r = await dtdc.createShipment(parcel(18000, { preferred_courier_id: chosen }))
+      stored.push(r.provider_refs?.service_type)
+    }
+    expect(dtdcB2bStubState.consignments.map((c) => c.service_type_id)).toEqual([
+      "PRIORITY",
+      // The published plugin has no PREMIUM: it is set on the way out.
+      "PREMIUM",
+      "PREMIUM",
+      "GROUND EXPRESS",
+      "GROUND EXPRESS",
+    ])
+    // What the shipment row remembers.
+    expect(stored).toEqual(["PRIORITY", "PREMIUM", "PREMIUM", "GROUND_EXPRESS", "GROUND_EXPRESS"])
   })
 
-  it("says a refused service in plain words, and does not rebook on another service", async () => {
+  it("puts a service the B2B account does not book on the default, never on the wire", async () => {
     withDtdcB2b()
     process.env.CARRIER_B2B_ROUTING = "1"
-    dtdcB2bStubState.refuseService = "GROUND EXPRESS"
+    const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
+    for (const chosen of ["B2C PRIORITY", "EXPRESS", "SMART EXPRESS", "nonsense"]) {
+      await dtdc.createShipment(parcel(18000, { preferred_courier_id: chosen }))
+    }
+    expect(new Set(dtdcB2bStubState.consignments.map((c) => c.service_type_id))).toEqual(
+      new Set(["GROUND EXPRESS"])
+    )
+  })
+
+  it("uses DTDC_B2B_SERVICE_TYPE as the default, and refuses a value the account does not book", async () => {
+    withDtdcB2b()
+    process.env.CARRIER_B2B_ROUTING = "1"
+    process.env.DTDC_B2B_SERVICE_TYPE = "premium"
+    const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
+    await dtdc.createShipment(parcel(18000))
+    expect(dtdcB2bStubState.consignments[0].service_type_id).toBe("PREMIUM")
+    expect(resolveB2bProvider("dtdc").service).toBe("PREMIUM")
+
+    for (const bad of ["B2C PRIORITY", "EXPRESS", "GROUND ECONOMY", "typo"]) {
+      process.env.DTDC_B2B_SERVICE_TYPE = bad
+      const off = resolveB2bProvider("dtdc")
+      expect(off.provider).toBeNull()
+      expect(off.reason).toContain(`"${bad}" is not a service the DTDC B2B account books`)
+      expect(off.reason).toContain("GROUND_EXPRESS, PRIORITY, PREMIUM")
+    }
+  })
+
+  it("two bookings at once on one client keep their own services", async () => {
+    withDtdcB2b()
+    process.env.CARRIER_B2B_ROUTING = "1"
+    const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
+    const results = await Promise.all(
+      ["PREMIUM", "PRIORITY", "GROUND_EXPRESS", "PREMIUM"].map((s, i) =>
+        dtdc.createShipment(parcel(18000, { preferred_courier_id: s, reference_id: `REF-${i}` }))
+      )
+    )
+    const byRef = Object.fromEntries(
+      dtdcB2bStubState.consignments.map((c) => [c.customer_reference_number, c.service_type_id])
+    )
+    expect(byRef).toEqual({
+      "REF-0": "PREMIUM",
+      "REF-1": "PRIORITY",
+      "REF-2": "GROUND EXPRESS",
+      "REF-3": "PREMIUM",
+    })
+    expect(results.map((r) => r.provider_refs?.service_type)).toEqual([
+      "PREMIUM",
+      "PRIORITY",
+      "GROUND_EXPRESS",
+      "PREMIUM",
+    ])
+  })
+
+  it("refuses insurance or to-pay freight on DTDC B2B instead of dropping them", async () => {
+    withDtdcB2b()
+    process.env.CARRIER_B2B_ROUTING = "1"
+    const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
+    await expect(dtdc.createShipment(parcel(18000, { insurance: true }))).rejects.toThrow(
+      "DTDC B2B: insurance cannot be booked on DTDC from here; it is a Delhivery B2B option. Nothing was booked."
+    )
+    await expect(dtdc.createShipment(parcel(18000, { freight_mode: "fod" }))).rejects.toThrow(
+      "freight paid by the consignee or at pickup cannot be booked on DTDC"
+    )
+    expect(dtdcB2bStubState.consignments).toHaveLength(0)
+  })
+
+  it("says a short wallet in plain words, with the amount, on the B2B account", async () => {
+    withDtdcB2b()
+    process.env.CARRIER_B2B_ROUTING = "1"
+    dtdcB2bStubState.walletShortBy = 412.5
     const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
     const attempt = dtdc.createShipment(parcel(18000))
     await expect(attempt).rejects.toThrow(
-      "DTDC refused its GROUND EXPRESS service between 176215 and 110001, so nothing was booked."
+      "The DTDC wallet is short by ₹412.5 for this booking, so nothing was booked."
     )
-    await expect(attempt).rejects.toThrow("It was not moved to another service.")
-    await expect(attempt).rejects.toThrow("NOT APPLICABLE FOR THIS PINCODE PAIR")
-    // One request, on Ground Express: no quiet second try on an air service.
-    expect(dtdcB2bStubState.consignments.map((c) => c.service_type_id)).toEqual(["GROUND EXPRESS"])
+    await expect(attempt).rejects.toThrow("Add money to the DTDC wallet, then book again.")
+    // One request: no quiet second try on another service.
+    expect(dtdcB2bStubState.consignments).toHaveLength(1)
   })
 
   it("serves that booking's label and cancellation from the B2B account", async () => {
@@ -198,14 +280,17 @@ describe("Delhivery — account by weight", () => {
     expect(result.carrier).toBe("delhivery")
     expect(result.awb).toBe("900000001")
     expect(result.provider_refs).toMatchObject({ carrier_lane: "b2b", lrnum: "900000001" })
+    // Booked from a warehouse registered on the B2B account, by name.
     expect(delhiveryB2bStubState.lastManifest).toMatchObject({
       weight: "15000",
-      pickup_location_detail: { shipper: "Test Party", pin: "176215" },
+      pickup_location_name: "Test Party Testpur",
     })
+    expect(delhiveryB2bStubState.registeredWarehouses.has("Test Party Testpur")).toBe(true)
     expect(delhiveryB2bStubState.lastManifest).not.toHaveProperty("freight_mode")
+    expect(delhiveryB2bStubState.lastManifest).not.toHaveProperty("pickup_location_detail")
 
     const ref = { awb: result.awb, provider_refs: result.provider_refs }
-    expect((await delhivery.track(ref)).current_status).toBe("Manifested")
+    expect((await delhivery.track(ref)).current_status).toBe("MANIFESTED")
     expect((await delhivery.cancelShipment(ref)).success).toBe(true)
   })
 
@@ -243,6 +328,67 @@ describe("Delhivery — account by weight", () => {
       "missing DELHIVERY_B2B_USERNAME, DELHIVERY_B2B_PASSWORD"
     )
     expect(delhiveryB2bStubState.logins).toBe(0)
+  })
+})
+
+describe("DTDC B2B stub — the service matrix seen live", () => {
+  const post = async (service: string, sandbox = false) => {
+    const { createDtdcB2bStubFetch } = require("../dtdc-b2b-stub-fetch")
+    const host = sandbox ? "https://alphademodashboardapi.shipsy.io" : "https://dtdc.invalid"
+    const res = await createDtdcB2bStubFetch()(`${host}/api/customer/integration/consignment/softdata`, {
+      method: "POST",
+      headers: { "api-key": "test-b2b-key" },
+      body: JSON.stringify({
+        consignments: [
+          {
+            service_type_id: service,
+            weight: "12",
+            customer_reference_number: "REF-1",
+            origin_details: { pincode: "176215" },
+            destination_details: { pincode: "110001" },
+          },
+        ],
+      }),
+    })
+    return (await res.json()).data[0]
+  }
+
+  it("books PRIORITY, PREMIUM and GROUND EXPRESS, with the live reply keys", async () => {
+    for (const service of ["PRIORITY", "PREMIUM", "GROUND EXPRESS"]) {
+      const entry = await post(service)
+      expect(entry.success).toBe(true)
+      expect(Object.keys(entry).sort()).toEqual(
+        [
+          "barCodeData",
+          "chargeable_weight",
+          "courier_account",
+          "courier_partner",
+          "courier_partner_reference_number",
+          "customer_reference_number",
+          "pieces",
+          "reference_number",
+          "self_pickup_enabled",
+          "success",
+        ].sort()
+      )
+      expect(entry.chargeable_weight).toBe(12)
+    }
+  })
+
+  it("refuses the others the way the account did", async () => {
+    for (const service of ["EXPRESS", "STD EXP-A"]) {
+      expect((await post(service)).message).toBe("NO_SERIES_AVAILABLE")
+    }
+    for (const service of ["GROUND ECONOMY", "SMART EXPRESS", "GROUND_EXPRESS"]) {
+      expect((await post(service)).message).toContain("NOT APPLICABLE FOR THIS PINCODE PAIR")
+    }
+    for (const service of ["B2C PRIORITY", "B2C SMART EXPRESS", "B2C PREMIUM", "B2C GROUND ECONOMY"]) {
+      const entry = await post(service)
+      expect(entry.success).toBe(false)
+      expect(entry.message).toContain("TAT data not found for source pincode 176215, destination pincode 110001")
+    }
+    // The sandbox is the one host that takes the underscore.
+    expect((await post("GROUND_EXPRESS", true)).success).toBe(true)
   })
 })
 

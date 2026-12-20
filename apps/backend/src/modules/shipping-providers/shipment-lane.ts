@@ -15,7 +15,12 @@
  * from the B2C one (its own customer code, key and login). When it is missing
  * the answer is "not available, and why" - never the B2C account.
  */
-import { resolveDtdcServiceType } from "@jytextiles/medusa-plugin-dtdc-shipping/lib/service-types"
+import {
+  DTDC_B2B_DEFAULT_COURIER_ID,
+  DTDC_B2B_SERVICES,
+  DtdcB2bServiceDef,
+  dtdcB2bServiceByName,
+} from "./dtdc-b2b-services"
 
 import { b2bThresholdKg, chargeableKg, shipmentLane, volumetricKg } from "../../lib/carrier-rates"
 import type { Dimensions, ShipmentKind } from "./provider-interface"
@@ -90,7 +95,9 @@ export function laneForShipment(
  */
 export const B2B_COURIER_IDS: Record<string, B2bLaneCarrier> = {
   delhivery_b2b: "delhivery",
-  dtdc_b2b: "dtdc",
+  // The account's default service, then one id per bookable service.
+  [DTDC_B2B_DEFAULT_COURIER_ID]: "dtdc",
+  ...Object.fromEntries(DTDC_B2B_SERVICES.map((s) => [s.courier_id, "dtdc" as const])),
 }
 
 /** PURE. The carrier behind a B2B rate row's `courier_id`, or null. */
@@ -140,8 +147,8 @@ const has = (v?: string) => typeof v === "string" && v.trim().length > 0
 
 // ─── DTDC B2B account ─────────────────────────────────────────────────────────
 
-/** The contract's surface product for heavy parcels. */
-export const DTDC_B2B_DEFAULT_SERVICE = "GROUND_EXPRESS"
+/** The cheaper surface service (founder's choice, 2026-12-21). */
+export const DTDC_B2B_DEFAULT_SERVICE = DTDC_B2B_SERVICES[0].service
 
 export type DtdcB2bConfig =
   | {
@@ -183,13 +190,16 @@ export function dtdcB2bConfig(env: Env = process.env): DtdcB2bConfig {
   const rawService = has(env.DTDC_B2B_SERVICE_TYPE)
     ? env.DTDC_B2B_SERVICE_TYPE!.trim()
     : DTDC_B2B_DEFAULT_SERVICE
-  // The DTDC client replaces a service it does not know with PRIORITY (air).
-  // Refuse here instead, so a typo cannot put 30 kg on a plane.
-  const service = resolveDtdcServiceType(rawService)
+  // Only the three services the B2B account books (confirmed live). The DTDC
+  // client replaces a service it does not know with PRIORITY (air): refuse
+  // here instead, so a typo cannot put 30 kg on a plane.
+  const service = dtdcB2bServiceByName(rawService)?.service
   if (!service) {
     return {
       ok: false,
-      reason: `DTDC_B2B_SERVICE_TYPE "${rawService}" is not a DTDC service this integration knows.`,
+      reason: `DTDC_B2B_SERVICE_TYPE "${rawService}" is not a service the DTDC B2B account books. Use one of: ${DTDC_B2B_SERVICES.map(
+        (s) => s.service
+      ).join(", ")}.`,
     }
   }
   return {
@@ -208,44 +218,27 @@ export function dtdcB2bConfig(env: Env = process.env): DtdcB2bConfig {
 }
 
 /**
- * PURE. The DTDC service a B2B booking goes on. A `B2C ...` service (the
- * inventory default) belongs to the retail account, so it is replaced by the
- * B2B service; any other service someone chose on purpose is kept.
+ * PURE. The DTDC service a B2B booking goes on: one of the three the account
+ * books, when someone chose one (by name or by its rate-row id); otherwise the
+ * configured default. A `B2C ...` service (the inventory default) belongs to
+ * the retail account, and anything else the B2B account refuses, so both go
+ * on the default.
  */
+export function dtdcB2bServiceDef(
+  preferred: string | number | null | undefined,
+  configured: string
+): DtdcB2bServiceDef {
+  return (
+    dtdcB2bServiceByName(preferred) ?? dtdcB2bServiceByName(configured) ?? DTDC_B2B_SERVICES[0]
+  )
+}
+
+/** PURE. Its stable name (`GROUND_EXPRESS`, `PRIORITY`, `PREMIUM`). */
 export function dtdcB2bService(
   preferred: string | number | null | undefined,
   configured: string
 ): string {
-  const chosen = resolveDtdcServiceType(preferred == null ? null : String(preferred))
-  if (chosen && !chosen.toUpperCase().startsWith("B2C")) return chosen
-  return configured
-}
-
-/**
- * PURE. DTDC's refusal of a service between two pincodes, in plain words.
- *
- * CONFIRMED LIVE 2026-12-21: DTDC answers a service it will not take with
- * "SERVICE TYPE '<name>' NOT APPLICABLE FOR THIS PINCODE PAIR". (The one we
- * saw was really a spelling fault, fixed in dtdc-live-service-wire.ts, but a
- * route a service does not cover reads the same.) We say so and stop: the
- * parcel is NOT moved to an air service behind the user's back, because that
- * is a different price. Returns undefined for any other message.
- */
-export function dtdcServiceRefusalMessage(
-  message: string | null | undefined,
-  ctx: { service?: string | null; from_pincode?: string | null; to_pincode?: string | null } = {}
-): string | undefined {
-  const text = String(message ?? "")
-  const hit = /SERVICE TYPE\s+'?([A-Z0-9_ ]+?)'?\s+NOT APPLICABLE FOR THIS PINCODE PAIR/i.exec(text)
-  if (!hit) return undefined
-  const service = (hit[1] || ctx.service || "this").trim().replace(/_/g, " ")
-  const pins =
-    ctx.from_pincode && ctx.to_pincode ? ` between ${ctx.from_pincode} and ${ctx.to_pincode}` : " between these two pincodes"
-  return (
-    `DTDC refused its ${service} service${pins}, so nothing was booked. ` +
-    `It was not moved to another service. Pick another DTDC service or another courier and book again. ` +
-    `(DTDC said: ${text.replace(/^DTDC booking failed:\s*/i, "")})`
-  )
+  return dtdcB2bServiceDef(preferred, configured).service
 }
 
 // ─── Delhivery B2B (LTL) account ──────────────────────────────────────────────

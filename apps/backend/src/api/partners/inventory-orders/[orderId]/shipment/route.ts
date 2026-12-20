@@ -45,6 +45,25 @@ const bodySchema = z.object({
   declared_value: z.number().positive().optional(),
   // GST e-way bill number (12 digits); required above ₹50,000 declared.
   eway_bill: z.string().trim().max(20).optional(),
+  // #2949, Delhivery B2B only; all optional. Left out: prepaid, freight on our
+  // account, no insurance. Refused (not ignored) on any other carrier/account.
+  // Collect this amount (₹) from the consignee on delivery.
+  cod_amount: z.number().positive().optional(),
+  // "fod": the consignee pays the freight on delivery. "fop": paid at pickup.
+  freight_mode: z.enum(["fod", "fop"]).optional(),
+  // Who the freight is billed to. Needed, complete, with freight_mode.
+  billing_address: z.object({
+    name: z.string().trim(),
+    company: z.string().trim(),
+    consignor: z.string().trim(),
+    address: z.string().trim(),
+    city: z.string().trim(),
+    state: z.string().trim(),
+    pincode: z.string().trim(),
+    phone: z.string().trim(),
+  }).partial().optional(),
+  // Insure the parcel in transit on its declared value.
+  insurance: z.boolean().optional(),
   // Manual carriers only: anything the team should know when booking.
   notes: z.string().trim().max(500).optional(),
 });
@@ -131,6 +150,10 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       pickupTime: parsed.data.pickup_time,
       declaredValue: parsed.data.declared_value,
       ewayBill: parsed.data.eway_bill,
+      codAmount: parsed.data.cod_amount,
+      freightMode: parsed.data.freight_mode,
+      billingAddress: parsed.data.billing_address as any,
+      insurance: parsed.data.insurance,
       // The email lives on the partner's admin(s), not the partner org row, so
       // pull the first admin's email — else the Shiprocket pickup registers
       // under the generic account email instead of the partner's contact.

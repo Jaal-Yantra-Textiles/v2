@@ -1,9 +1,12 @@
 import {
   clearDelhiveryB2bTokenCache,
+  DEFAULT_MANIFEST_POLL_DELAYS_MS,
   DELHIVERY_B2B_WALLET_MESSAGE,
   DelhiveryB2bApiError,
   DelhiveryB2bClient,
+  DelhiveryB2bPendingBookingError,
   isLrnum,
+  isUnknownWarehouseReason,
   jwtExpiryMs,
   manifestJobFailed,
   plainDelhiveryB2bReason,
@@ -11,6 +14,8 @@ import {
 } from "../client"
 import {
   DelhiveryB2bProviderAdapter,
+  delhiveryB2bBookingOptions,
+  delhiveryB2bWarehouseName,
   firstUrl,
   normalizeDelhiveryB2bTracking,
 } from "../adapter"
@@ -190,7 +195,7 @@ describe("DelhiveryB2bProviderAdapter — quote", () => {
 })
 
 describe("DelhiveryB2bProviderAdapter — booking (stub only)", () => {
-  it("books with the ship-from inline, waits for the LR and returns it as the AWB", async () => {
+  it("registers the ship-from as a warehouse, books by its name, and returns the LR as the AWB", async () => {
     const result = await adapter().createShipment(shipment())
     expect(result.awb).toBe("900000001")
     expect(result.tracking_number).toBe("900000001")
@@ -199,21 +204,39 @@ describe("DelhiveryB2bProviderAdapter — booking (stub only)", () => {
       lrnum: "900000001",
       job_id: "stub-job-1",
       master_waybill: "M900000001",
+      doc_waybill: "D900000001",
+      waybills: ["W900000001"],
+      b2b_warehouse_name: "Test Warehouse Testpur",
       courier_rate: 140,
     })
-    // No warehouse is registered on the B2B account for a booking.
-    expect(stub.registeredWarehouses.size).toBe(0)
-    expect(stub.lastManifest).toMatchObject({
-      pickup_location_detail: {
-        shipper: "Test Warehouse",
+    // The warehouse is on the B2B account's own list, under `<business> <city>`.
+    expect(stub.registeredWarehouses.has("Test Warehouse Testpur")).toBe(true)
+    expect(stub.lastWarehouseBody).toEqual({
+      name: "Test Warehouse Testpur",
+      pin_code: "176215",
+      city: "Testpur",
+      state: "Himachal Pradesh",
+      country: "India",
+      address_details: {
         address: "1 Test Road",
-        city: "Testpur",
-        region: "Himachal Pradesh",
-        pin: "176215",
-        phone: "9000000000",
+        contact_person: "Test Warehouse Testpur",
+        phone_number: "9000000000",
       },
+      // Both were demanded by the live API.
+      same_as_fwd_add: true,
+      ret_address: {
+        address: "1 Test Road",
+        pin: "176215",
+        city: "Testpur",
+        state: "Himachal Pradesh",
+        country: "India",
+      },
+    })
+    expect(stub.lastManifest).toMatchObject({
+      pickup_location_name: "Test Warehouse Testpur",
       payment_mode: "prepaid",
       weight: "15000",
+      rov_insurance: "false",
       dropoff_location: { consignee_name: "Test Buyer", zip: "110001", city: "Delhi" },
       invoices: [{ inv_num: "INV-TEST-1", inv_amt: 10000 }],
       dimensions: [{ box_count: 1, length: 60, width: 40, height: 40 }],
@@ -224,18 +247,49 @@ describe("DelhiveryB2bProviderAdapter — booking (stub only)", () => {
       description: "Cotton fabric x 40",
       master: false,
     })
-    // Freight on our own account: no freight_mode, so no billing address, and
-    // no warehouse name beside the inline ship-from.
+    // By default: freight off our wallet, no billing address, and never the
+    // inline ship-from (the live job fails on it).
     expect(stub.lastManifest).not.toHaveProperty("freight_mode")
     expect(stub.lastManifest).not.toHaveProperty("billing_address")
-    expect(stub.lastManifest).not.toHaveProperty("pickup_location_name")
+    expect(stub.lastManifest).not.toHaveProperty("pickup_location_detail")
+    expect(stub.lastManifest).not.toHaveProperty("cod_amount")
   })
 
-  it("names the partner as the shipper when the goods leave a partner's place", async () => {
-    await adapter().createShipment(shipment({ shipper_name: "Made-Up Weavers" }))
-    expect(stub.lastManifest!.pickup_location_detail.shipper).toBe("Made-Up Weavers")
-    // The address is still the ship-from's own.
-    expect(stub.lastManifest!.pickup_location_detail.pin).toBe("176215")
+  it("registers a partner's place under the partner's name", async () => {
+    const result = await adapter().createShipment(shipment({ shipper_name: "Made-Up Weavers" }))
+    expect(stub.lastWarehouseBody.name).toBe("Made-Up Weavers Testpur")
+    expect(stub.lastManifest!.pickup_location_name).toBe("Made-Up Weavers Testpur")
+    expect(result.provider_refs!.b2b_warehouse_name).toBe("Made-Up Weavers Testpur")
+  })
+
+  it("books from a recorded warehouse name without registering again", async () => {
+    stub.registeredWarehouses.add("Recorded Name")
+    await adapter().createShipment(shipment({ b2b_pickup_location_name: "Recorded Name" }))
+    expect(stub.warehouseCalls).toBe(0)
+    expect(stub.lastManifest!.pickup_location_name).toBe("Recorded Name")
+  })
+
+  it("still books when the warehouse is already on the account (registration refused)", async () => {
+    stub.registeredWarehouses.add("Test Warehouse Testpur")
+    const result = await adapter().createShipment(shipment())
+    expect(stub.warehouseCalls).toBe(1)
+    expect(result.awb).toBe("900000001")
+  })
+
+  it("says so, and books nothing, when the recorded warehouse is not on the B2B account", async () => {
+    const attempt = adapter().createShipment(shipment({ b2b_pickup_location_name: "Nobody Knows" }))
+    await expect(attempt).rejects.toThrow(
+      'Delhivery B2B does not have the ship-from "Nobody Knows" on its B2B account, so nothing was booked.'
+    )
+    expect(stub.manifestPosts).toBe(0)
+  })
+
+  it("refuses before any call when the ship-from cannot be registered", async () => {
+    const from = { ...shipment().from, phone: "", address_1: "" }
+    await expect(adapter().createShipment(shipment({ from }))).rejects.toThrow(
+      "this one cannot be registered: its address, phone is missing"
+    )
+    expect(stub.logins).toBe(0)
   })
 
   it("survives quotes and Python-looking words in a name or description", async () => {
@@ -255,14 +309,6 @@ describe("DelhiveryB2bProviderAdapter — booking (stub only)", () => {
       consignee_name: 'Asha "True" Textiles',
       address: "2 None Street, False Lane",
     })
-  })
-
-  it("falls back to the pickup name when the ship-from has no phone", async () => {
-    stub.registeredWarehouses.add("Test Warehouse")
-    const from = { ...shipment().from, phone: "" }
-    await adapter().createShipment(shipment({ from }))
-    expect(stub.lastManifest!.pickup_location_name).toBe("Test Warehouse")
-    expect(stub.lastManifest).not.toHaveProperty("pickup_location_detail")
   })
 
   it("says plainly that the wallet is empty when the booking job fails on it", async () => {
@@ -285,26 +331,255 @@ describe("DelhiveryB2bProviderAdapter — booking (stub only)", () => {
     expect(stub.lastManifest!.invoices[0].ewaybill).toBe("123456789012")
   })
 
-
   it("refuses a booking with no invoice value before calling Delhivery", async () => {
     await expect(
       adapter().createShipment(shipment({ items: [{ name: "Sample", quantity: 1, unit_price: 0 }] }))
     ).rejects.toThrow("needs an invoice value")
     expect(stub.logins).toBe(0)
   })
+})
 
-  it("says the booking may still exist when the LR does not arrive in time", async () => {
-    stub.pendingPolls = 99
-    const attempt = adapter({ manifestPollAttempts: 3 }).createShipment(shipment())
-    await expect(attempt).rejects.toThrow("job stub-job-1")
-    await expect(attempt).rejects.toThrow("before booking again")
+describe("DelhiveryB2bProviderAdapter — a job that takes longer than the wait", () => {
+  it("waits about 45 s by default, with growing gaps", async () => {
+    expect(DEFAULT_MANIFEST_POLL_DELAYS_MS.reduce((a, b) => a + b, 0)).toBe(45000)
+    const slept: number[] = []
+    stub.pendingPolls = 6
+    const result = await adapter({ sleep: async (ms: number) => void slept.push(ms) }).createShipment(shipment())
+    expect(result.awb).toBe("900000001")
+    // The live job needed more than the old 15 s; this one came on the 7th read.
+    expect(slept).toEqual(DEFAULT_MANIFEST_POLL_DELAYS_MS.slice(0, 6))
   })
 
-  it("passes on Delhivery's refusal when the warehouse is unknown", async () => {
-    // No `from`: only the pickup name goes out, and it is not on the account.
-    await expect(adapter().createShipment(shipment({ from: undefined }))).rejects.toThrow(
-      "Pickup location Test Warehouse not found"
+  it("throws a pending-booking error carrying the job id, not a plain failure", async () => {
+    stub.pendingPolls = 99
+    const attempt = adapter({ manifestPollAttempts: 3 }).createShipment(shipment())
+    await expect(attempt).rejects.toThrow(DelhiveryB2bPendingBookingError)
+    await expect(attempt).rejects.toThrow("job stub-job-1")
+    await expect(attempt).rejects.toThrow("The booking may still go through")
+    await attempt.catch((e) =>
+      expect(e.pending_booking).toEqual({ carrier: "delhivery", account: "b2b", job_id: "stub-job-1" })
     )
+  })
+
+  it("picks that job up later and books nothing new", async () => {
+    stub.pendingPolls = 2
+    await expect(
+      adapter({ manifestPollAttempts: 2 }).createShipment(shipment())
+    ).rejects.toThrow(DelhiveryB2bPendingBookingError)
+    expect(stub.manifestPosts).toBe(1)
+
+    const resumed = await adapter().createShipment(shipment({ pending_booking_ref: "stub-job-1" }))
+    expect(resumed.awb).toBe("900000001")
+    expect(resumed.provider_refs).toMatchObject({ job_id: "stub-job-1", b2b_warehouse_name: "Test Warehouse Testpur" })
+    // Still one booking on the carrier's side, and no second registration.
+    expect(stub.manifestPosts).toBe(1)
+    expect(stub.warehouseCalls).toBe(1)
+  })
+
+  it("reports the failure when the picked-up job turns out to have failed", async () => {
+    stub.pendingPolls = 1
+    await expect(
+      adapter({ manifestPollAttempts: 1 }).createShipment(shipment())
+    ).rejects.toThrow(DelhiveryB2bPendingBookingError)
+    stub.walletEmpty = "data"
+    await expect(
+      adapter().createShipment(shipment({ pending_booking_ref: "stub-job-1" }))
+    ).rejects.toThrow(DELHIVERY_B2B_WALLET_MESSAGE)
+  })
+})
+
+describe("DelhiveryB2bProviderAdapter — collect on delivery, who pays the freight, insurance", () => {
+  const billing = {
+    name: "Test Payer",
+    company: "Test Co",
+    consignor: "Test Sender",
+    address: "3 Bill Road",
+    city: "Delhi",
+    state: "Delhi",
+    pincode: "110001",
+    phone: "9222222222",
+  }
+
+  it("collect on delivery: payment mode cod and the amount", async () => {
+    const result = await adapter().createShipment(shipment({ payment_mode: "cod", cod_amount: 4500 }))
+    expect(stub.lastManifest).toMatchObject({ payment_mode: "cod", cod_amount: "4500" })
+    expect(result.provider_refs).toMatchObject({ cod_amount: 4500 })
+    // The cost recorded on the booking was quoted the same way.
+    expect(stub.lastEstimateBody).toMatchObject({ payment_mode: "cod", cod_amount: 4500 })
+  })
+
+  it("collect on delivery with no amount is refused before any call", async () => {
+    await expect(adapter().createShipment(shipment({ payment_mode: "cod" }))).rejects.toThrow(
+      "Collect on delivery needs the amount to collect"
+    )
+    expect(stub.logins).toBe(0)
+  })
+
+  it("consignee pays the freight: fod with the full billing address", async () => {
+    const result = await adapter().createShipment(shipment({ freight_mode: "fod", billing_address: billing }))
+    expect(stub.lastManifest).toMatchObject({
+      freight_mode: "fod",
+      billing_address: {
+        name: "Test Payer",
+        company: "Test Co",
+        consignor: "Test Sender",
+        address: "3 Bill Road",
+        city: "Delhi",
+        state: "Delhi",
+        pin: "110001",
+        phone: "9222222222",
+      },
+    })
+    expect(result.provider_refs).toMatchObject({ freight_mode: "fod" })
+  })
+
+  it("freight paid at pickup: fop", async () => {
+    await adapter().createShipment(shipment({ freight_mode: "fop", billing_address: billing }))
+    expect(stub.lastManifest!.freight_mode).toBe("fop")
+  })
+
+  it("to-pay without a complete billing address is refused, naming what is missing", async () => {
+    const attempt = adapter().createShipment(
+      shipment({ freight_mode: "fod", billing_address: { ...billing, company: "", pincode: " " } })
+    )
+    await expect(attempt).rejects.toThrow(
+      "When the consignee pays the freight, Delhivery B2B needs a complete billing address. Missing: company, pincode."
+    )
+    await expect(adapter().createShipment(shipment({ freight_mode: "fod" }))).rejects.toThrow(
+      "Missing: name, company, consignor, address, city, state, pincode, phone."
+    )
+    expect(stub.logins).toBe(0)
+  })
+
+  it("an unknown freight option, or a billing address with none, is refused", async () => {
+    await expect(adapter().createShipment(shipment({ freight_mode: "cash" }))).rejects.toThrow(
+      'Unknown freight option "cash"'
+    )
+    await expect(adapter().createShipment(shipment({ billing_address: billing }))).rejects.toThrow(
+      "A billing address was given but no freight option"
+    )
+  })
+
+  it("insurance: rov_insurance true on the booking, and priced on the real value", async () => {
+    const result = await adapter().createShipment(shipment({ insurance: true }))
+    expect(stub.lastManifest!.rov_insurance).toBe("true")
+    expect(result.provider_refs).toMatchObject({ insured: true })
+    expect(stub.lastEstimateBody).toMatchObject({ rov_insurance: true, inv_amount: 10000 })
+  })
+
+  it("reads the choices as a pure function", () => {
+    expect(delhiveryB2bBookingOptions(shipment())).toEqual({ payment_mode: "prepaid", rov_insurance: false })
+    expect(
+      delhiveryB2bBookingOptions(shipment({ payment_mode: "cod", cod_amount: 10, insurance: true }))
+    ).toEqual({ payment_mode: "cod", cod_amount: 10, rov_insurance: true })
+  })
+
+  it("a quote passes the same choices to the estimate", async () => {
+    await adapter().getRates({
+      origin_pincode: "176215",
+      destination_pincode: "110001",
+      weight_grams: 25000,
+      cod: true,
+      cod_amount: 900,
+      insurance: true,
+      declared_value: 30000,
+    })
+    expect(stub.lastEstimateBody).toMatchObject({
+      payment_mode: "cod",
+      cod_amount: 900,
+      rov_insurance: true,
+      inv_amount: 30000,
+      // The estimate takes only fod, whoever pays in the end.
+      freight_mode: "fod",
+    })
+  })
+})
+
+describe("delhiveryB2bWarehouseName", () => {
+  it("is the business name and the city", () => {
+    expect(delhiveryB2bWarehouseName({ business: "Made-Up Weavers", city: "Testpur" })).toBe(
+      "Made-Up Weavers Testpur"
+    )
+  })
+
+  it("does not repeat a city the name already ends with", () => {
+    expect(delhiveryB2bWarehouseName({ business: "Acme Testpur", city: "testpur" })).toBe("Acme Testpur")
+  })
+
+  it("keeps only safe characters and at most 50 of them", () => {
+    expect(delhiveryB2bWarehouseName({ business: "  A/B  (Unit #2), Co.  ", city: "New\tTown" })).toBe(
+      "A B Unit 2 Co. New Town"
+    )
+    expect(delhiveryB2bWarehouseName({ business: "x".repeat(80), city: "Testpur" }).length).toBe(50)
+  })
+
+  it("is stable: the same inputs always give the same name", () => {
+    const a = delhiveryB2bWarehouseName({ business: "Made-Up Weavers", city: "Testpur" })
+    expect(delhiveryB2bWarehouseName({ business: " Made-Up  Weavers ", city: " Testpur" })).toBe(a)
+    expect(delhiveryB2bWarehouseName({ business: "", city: "" })).toBe("")
+  })
+})
+
+describe("DelhiveryB2bProviderAdapter — after booking (stub only)", () => {
+  const booked = async () => {
+    const a = adapter()
+    const result = await a.createShipment(shipment())
+    return { a, ref: { awb: result.awb, provider_refs: result.provider_refs } }
+  }
+
+  it("fetches the label link (an array of URL strings)", async () => {
+    const { a, ref } = await booked()
+    expect(await a.getLabel(ref)).toMatchObject({
+      label_url: "https://stub.invalid/labels/900000001.pdf",
+      format: "pdf",
+    })
+  })
+
+  it("tracks by LR number into the shared shape", async () => {
+    const { a, ref } = await booked()
+    const t = await a.track({ awb: ref.awb })
+    expect(t).toMatchObject({ carrier: "delhivery", awb: "900000001", current_status: "MANIFESTED" })
+    expect(t.events).toEqual([
+      {
+        timestamp: "2026-01-01T10:00:00Z",
+        status: "Shipment manifested",
+        location: "Stub Hub",
+        scan_type: "created",
+      },
+    ])
+  })
+
+  it("cancels once, and reports the carrier's refusal the second time", async () => {
+    const { a, ref } = await booked()
+    const cancelled = await a.cancelShipment(ref)
+    expect(cancelled.success).toBe(true)
+    expect(cancelled.raw).toMatchObject({ success: true, data: "For LR 900000001, Shipment has been cancelled." })
+    // Tracking lags behind a cancel: it is not the proof of one.
+    expect((await a.track(ref)).current_status).toBe("MANIFESTED")
+    await expect(a.cancelShipment(ref)).rejects.toThrow("already cancelled")
+  })
+
+  it("books a pickup against the B2B account's own name for the ship-from", async () => {
+    const { a, ref } = await booked()
+    const pickup = await a.schedulePickup({
+      // The retail registry's name: not what the B2B account knows it by.
+      pickup_location_name: "warehouse-RETAIL01",
+      pickup_date: "2026-01-05",
+      pickup_time: "14:00",
+      ref,
+    })
+    expect(pickup).toMatchObject({ scheduled_date: "2026-01-05", token: "4242" })
+    expect(stub.lastPickupBody).toEqual({
+      client_warehouse: "Test Warehouse Testpur",
+      pickup_date: "2026-01-05",
+      start_time: "14:00:00",
+      expected_package_count: 1,
+    })
+  })
+
+  it("will not send a B2C waybill to the B2B API", async () => {
+    await expect(adapter().cancelShipment({ awb: "12345678901234" })).rejects.toThrow("not an LR number")
+    expect(stub.logins).toBe(0)
   })
 })
 
@@ -312,14 +587,6 @@ describe("DelhiveryB2bClient — the booking request the live API accepts", () =
   const manifest = (over: Record<string, any> = {}) => ({
     order_id: "INV-TEST-1",
     pickup_location_name: "Test Warehouse",
-    pickup_location_detail: {
-      shipper: "Test Warehouse",
-      address: "1 Test Road",
-      city: "Testpur",
-      region: "Himachal Pradesh",
-      pin: "176215",
-      phone: "9000000000",
-    },
     payment_mode: "prepaid" as const,
     weight_g: 12000,
     description: "Cotton fabric",
@@ -334,6 +601,9 @@ describe("DelhiveryB2bClient — the booking request the live API accepts", () =
     invoices: [{ inv_num: "INV-TEST-1", inv_amt: 500 }],
     dimensions: [{ length_cm: 40, width_cm: 30, height_cm: 30, box_count: 1 }],
     ...over,
+  })
+  beforeEach(() => {
+    stub.registeredWarehouses.add("Test Warehouse")
   })
 
   /** Capture the raw multipart parts, before the stub decodes them. */
@@ -354,10 +624,58 @@ describe("DelhiveryB2bClient — the booking request the live API accepts", () =
     await client({ fetchImpl }).createManifest(manifest())
     expect(parts.shipment_details).toContain('"master": False')
     expect(parts.shipment_details).not.toMatch(/\bfalse\b|\btrue\b|\bnull\b/)
-    expect(parts.pickup_location_detail.startsWith("{")).toBe(true)
+    expect(parts.pickup_location_name).toBe("Test Warehouse")
     expect(parsePyLiteral(parts.dimensions)).toEqual([
       { box_count: 1, length: 40, width: 30, height: 30 },
     ])
+  })
+
+  it("reads the finished job: status Complete, the LR number and its waybills", async () => {
+    const result = await client().createManifest(manifest())
+    expect(result).toMatchObject({
+      job_id: "stub-job-1",
+      lrnum: "900000001",
+      master_waybill: "M900000001",
+      doc_waybill: "D900000001",
+      waybills: ["W900000001"],
+    })
+    expect(result.raw.status).toBe("Complete")
+  })
+
+  it("is refused at once, like the live API, when the warehouse name is not registered", async () => {
+    await expect(
+      client().createManifest(manifest({ pickup_location_name: "Nobody Knows" }))
+    ).rejects.toThrow("FAAS: warehouseNobody Knows has not been configured")
+    expect(stub.manifestPosts).toBe(0)
+  })
+
+  it("an inline ship-from passes the validator and then fails in the job, as it did live", async () => {
+    // Why the booking path never sends it: post it by hand and watch the job fail.
+    const inner = createDelhiveryB2bStubFetch()
+    const inline = async (input: string, init?: Record<string, any>) => {
+      if (String(input).endsWith("/manifest") && init?.method === "POST") {
+        const form = new FormData()
+        init.body.forEach((v: any, k: string) => {
+          if (k !== "pickup_location_name") form.append(k, String(v))
+        })
+        form.append(
+          "pickup_location_detail",
+          pyLiteral({
+            shipper: "Test Warehouse",
+            address: "1 Test Road",
+            city: "Testpur",
+            region: "Himachal Pradesh",
+            pin: "176215",
+            phone: "9000000000",
+          })
+        )
+        return inner(input, { ...init, body: form })
+      }
+      return inner(input, init)
+    }
+    const attempt = client({ fetchImpl: inline }).createManifest(manifest())
+    await expect(attempt).rejects.toThrow("ClientWarehouse matching query does not exist")
+    await attempt.catch((e) => expect(isUnknownWarehouseReason(e.message)).toBe(true))
   })
 
   it("is refused, like the live API, when a structured part carries a JSON boolean", async () => {
@@ -395,26 +713,33 @@ describe("DelhiveryB2bClient — the booking request the live API accepts", () =
     await expect(client().createManifest(manifest({ freight_mode: "fod" }))).rejects.toThrow(
       "Billing address is mandatory when freight mode is FoD or FoP"
     )
-    const billing_address = {
-      name: "Test Payer",
-      company: "Test Co",
-      consignor: "Test Co",
-      address: "3 Bill Road",
-      city: "Delhi",
-      state: "Delhi",
-      pin: "110001",
-      phone: "9222222222",
-    }
-    const ok = await client().createManifest(manifest({ freight_mode: "fod", billing_address }))
-    expect(ok.lrnum).toBe("900000001")
-    expect(stub.lastManifest!.freight_mode).toBe("fod")
   })
 
-  it("is refused when the inline ship-from is missing a required part", async () => {
-    const detail = { ...manifest().pickup_location_detail, phone: "" }
-    await expect(
-      client().createManifest(manifest({ pickup_location_detail: detail }))
-    ).rejects.toThrow("pickup_location_detail -> phone: field required")
+  it("registers a warehouse only with a return address and a real boolean", async () => {
+    const inner = createDelhiveryB2bStubFetch()
+    // The body this client sent before the live test: no return address.
+    const oldBody = async (input: string, init?: Record<string, any>) => {
+      if (String(input).includes("/client-warehouse/create/")) {
+        const { ret_address, same_as_fwd_add, ...rest } = JSON.parse(init!.body)
+        return inner(input, { ...init, body: JSON.stringify({ ...rest, same_as_fwd_add: "true" }) })
+      }
+      return inner(input, init)
+    }
+    const warehouse = {
+      name: "Second Place",
+      pin_code: "176215",
+      city: "Testpur",
+      state: "Himachal Pradesh",
+      address: "1 Test Road",
+      contact_person: "Tester",
+      phone_number: "9000000000",
+    }
+    await expect(client({ fetchImpl: oldBody }).createWarehouse(warehouse)).rejects.toThrow(
+      "same_as_fwd_add: value is not a valid boolean"
+    )
+    const reply = await client().createWarehouse(warehouse)
+    expect(reply.data).toMatchObject({ success: true, message: "Create successful!" })
+    expect(reply.data.result).toMatchObject({ name: "Second Place", product_type: "B2B" })
   })
 })
 
@@ -485,67 +810,6 @@ describe("booking-job failure", () => {
   })
 })
 
-describe("DelhiveryB2bProviderAdapter — after booking (stub only)", () => {
-  const booked = async () => {
-    const a = adapter()
-    const result = await a.createShipment(shipment())
-    return { a, ref: { awb: result.awb, provider_refs: result.provider_refs } }
-  }
-
-  it("fetches the label link", async () => {
-    const { a, ref } = await booked()
-    expect(await a.getLabel(ref)).toMatchObject({
-      label_url: "https://stub.invalid/labels/900000001.pdf",
-      format: "pdf",
-    })
-  })
-
-  it("tracks by LR number into the shared shape", async () => {
-    const { a, ref } = await booked()
-    const t = await a.track({ awb: ref.awb })
-    expect(t).toMatchObject({ carrier: "delhivery", awb: "900000001", current_status: "Manifested" })
-    expect(t.events[0]).toMatchObject({ status: "Manifested", location: "Stub Hub", scan_type: "created" })
-  })
-
-  it("cancels once, and reports the carrier's refusal the second time", async () => {
-    const { a, ref } = await booked()
-    expect((await a.cancelShipment(ref)).success).toBe(true)
-    await expect(a.cancelShipment(ref)).rejects.toThrow("already cancelled")
-  })
-
-  it("books a pickup against a warehouse on the B2B account", async () => {
-    const { a, ref } = await booked()
-    // ASSUMED call: a pickup names a warehouse, which a booking no longer registers.
-    await a.registerPickupLocation({
-      name: "Test Warehouse",
-      phone: "9000000000",
-      address_1: "1 Test Road",
-      city: "Testpur",
-      state: "Himachal Pradesh",
-      pincode: "176215",
-      country: "IN",
-    } as any)
-    const pickup = await a.schedulePickup({
-      pickup_location_name: "Test Warehouse",
-      pickup_date: "2026-01-05",
-      pickup_time: "14:00",
-      ref,
-    })
-    expect(pickup).toMatchObject({ scheduled_date: "2026-01-05", token: "4242" })
-    expect(stub.lastPickupBody).toEqual({
-      client_warehouse: "Test Warehouse",
-      pickup_date: "2026-01-05",
-      start_time: "14:00:00",
-      expected_package_count: 1,
-    })
-  })
-
-  it("will not send a B2C waybill to the B2B API", async () => {
-    await expect(adapter().cancelShipment({ awb: "12345678901234" })).rejects.toThrow("not an LR number")
-    expect(stub.logins).toBe(0)
-  })
-})
-
 describe("pure readers", () => {
   it("normalises tracking, wherever the status and scans sit", () => {
     const nested = normalizeDelhiveryB2bTracking(
@@ -566,6 +830,27 @@ describe("pure readers", () => {
     expect(nested.awb).toBe("900000001")
     expect(nested.events.map((e) => e.location)).toEqual(["B", "A"])
     expect(nested.events.map((e) => e.scan_type)).toEqual(["in_transit", "picked_up"])
+  })
+
+  it("reads the live tracking shape: one entry per box with its latest scan", () => {
+    const live = normalizeDelhiveryB2bTracking(
+      {
+        lrnum: "900000001",
+        status: "MANIFESTED",
+        mcount: 2,
+        wbns: [
+          { status: "MANIFESTED", location: "Hub A", wbn: "W1", count: 1, lrnum: "900000001", manifested_date: "2026-01-01T09:00:00Z", scan_remark: "Shipment manifested", scan_timestamp: "2026-01-01T09:00:00Z" },
+          { status: "IN TRANSIT", location: "Hub B", wbn: "W2", count: 1, lrnum: "900000001", manifested_date: "2026-01-01T09:00:00Z", scan_remark: "Bag received", scan_timestamp: "2026-01-02T09:00:00Z" },
+        ],
+      },
+      "900000001"
+    )
+    expect(live.current_status).toBe("MANIFESTED")
+    expect(live.awb).toBe("900000001")
+    expect(live.events.map((e) => [e.status, e.location, e.scan_type])).toEqual([
+      ["Bag received", "Hub B", "in_transit"],
+      ["Shipment manifested", "Hub A", "created"],
+    ])
   })
 
   it("marks a return so the shared status mapping reads it as RTO", () => {

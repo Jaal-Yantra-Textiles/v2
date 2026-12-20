@@ -6,12 +6,19 @@
  * It records what was sent (customer code, service, key) so a test can prove
  * a B2B parcel went out on the B2B account and nothing else.
  *
- * Reply shapes are the ones seen live on 2026-12-21 (one booking on the B2B
- * key on PRIORITY and on Ground Express, each cancelled at once): the
- * booking's `data[0]` keys, the cancel reply, and the refusal of the
- * underscore spelling `GROUND_EXPRESS` on the live host (it wants
- * `GROUND EXPRESS`, with a space). Every value here is made up. Tracking on
- * the B2B account is still unconfirmed.
+ * It answers per service the way the live B2B account did on 2026-12-21 (one
+ * real AWB per service, cancelled at once; see dtdc-b2b-services.ts):
+ *   booked    PRIORITY, PREMIUM, GROUND EXPRESS (with a space)
+ *   refused   EXPRESS, STD EXP-A: NO_SERIES_AVAILABLE
+ *   refused   GROUND ECONOMY, SMART EXPRESS, GROUND_EXPRESS (underscore):
+ *             SERVICE TYPE ... NOT APPLICABLE FOR THIS PINCODE PAIR
+ *   refused   every `B2C ...` service: TAT data not found
+ * `walletShortBy` makes it refuse for money, as the retail wallet did.
+ *
+ * The booking's `data[0]` keys and the cancel reply are the live ones. Which
+ * of `reason` / `message` carries each refusal text was not recorded, so the
+ * stub puts the text in both. Every value here is made up. Tracking on the
+ * B2B account is still unconfirmed.
  */
 const json = (body: any, status = 200) =>
   ({
@@ -27,20 +34,38 @@ export const dtdcB2bStubState: {
   apiKeys: string[]
   cancelled: string[]
   next: number
-  /** Refuse this service on the wire, the way DTDC refuses one it will not take. */
-  refuseService?: string
+  /** Refuse the next bookings for money: the wallet is short by this much. */
+  walletShortBy?: number
 } = { consignments: [], apiKeys: [], cancelled: [], next: 1 }
 
-/** DTDC's own words when it will not take a service (seen live). */
+/** DTDC's own words for each refusal (seen live). */
 export const stubDtdcServiceRefusal = (service: string) =>
   `SERVICE TYPE '${service}' NOT APPLICABLE FOR THIS PINCODE PAIR`
+export const STUB_DTDC_NO_SERIES = "NO_SERIES_AVAILABLE"
+export const stubDtdcNoTat = (from: string, to: string, service: string) =>
+  `TAT data not found for source pincode ${from}, destination pincode ${to} and service type ${service}`
+export const stubDtdcWalletShort = (shortBy: number) =>
+  `Insufficient Amount!, Available Balance: 10, Amount to be added for this booking ${shortBy}`
+
+const BOOKS_LIVE = ["PRIORITY", "PREMIUM", "GROUND EXPRESS"]
+/** On the sandbox host only the underscore spelling was ever confirmed. */
+const BOOKS_SANDBOX = ["PRIORITY", "PREMIUM", "GROUND_EXPRESS"]
+const NO_SERIES = ["EXPRESS", "STD EXP-A"]
+
+/** The refusal text for a service on the wire, or undefined when it books. */
+const refusalFor = (service: string, sandboxHost: boolean, from: string, to: string) => {
+  if ((sandboxHost ? BOOKS_SANDBOX : BOOKS_LIVE).includes(service)) return undefined
+  if (NO_SERIES.includes(service)) return STUB_DTDC_NO_SERIES
+  if (service.startsWith("B2C ")) return stubDtdcNoTat(from, to, service)
+  return stubDtdcServiceRefusal(service)
+}
 
 export const resetDtdcB2bStub = () => {
   dtdcB2bStubState.consignments = []
   dtdcB2bStubState.apiKeys = []
   dtdcB2bStubState.cancelled = []
   dtdcB2bStubState.next = 1
-  dtdcB2bStubState.refuseService = undefined
+  dtdcB2bStubState.walletShortBy = undefined
 }
 
 export function createDtdcB2bStubFetch() {
@@ -60,17 +85,22 @@ export function createDtdcB2bStubFetch() {
       s.consignments.push(consignment)
       s.apiKeys.push(String(init?.headers?.["api-key"] || ""))
       const service = String(consignment?.service_type_id || "")
-      // Seen live: the LIVE host refuses the underscore spelling and blames the
-      // pincode pair. The sandbox host is the one that takes the underscore.
-      const sandboxHost = url.includes("alphademo")
-      if ((service === "GROUND_EXPRESS" && !sandboxHost) || service === s.refuseService) {
+      const refusal = s.walletShortBy
+        ? stubDtdcWalletShort(s.walletShortBy)
+        : refusalFor(
+            service,
+            url.includes("alphademo"),
+            String(consignment?.origin_details?.pincode || ""),
+            String(consignment?.destination_details?.pincode || "")
+          )
+      if (refusal) {
         return json({
           status: "OK",
           data: [
             {
               success: false,
-              reason: "INVALID_SERVICE_TYPE",
-              message: stubDtdcServiceRefusal(service),
+              reason: refusal,
+              message: refusal,
               reference_number: "",
               customer_reference_number: String(consignment?.customer_reference_number || ""),
               event_description: "",

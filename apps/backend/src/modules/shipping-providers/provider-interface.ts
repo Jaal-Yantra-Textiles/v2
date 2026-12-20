@@ -116,10 +116,37 @@ export type CreateShipmentInput = {
   from?: ShipmentAddress
   /**
    * #2949: the business sending the goods, when it is a partner shipping from
-   * their own place. Delhivery B2B names them as the shipper on the booking.
-   * Carriers that do not read it are unaffected.
+   * their own place. Delhivery B2B registers their ship-from as a warehouse in
+   * their name. Carriers that do not read it are unaffected.
    */
   shipper_name?: string
+  /**
+   * #2949, B2B bookings only (Delhivery B2B today). All optional; left out,
+   * the parcel is prepaid, the freight comes off our account and there is no
+   * insurance. On a carrier account that cannot do them the booking is REFUSED
+   * rather than booked without them.
+   *
+   * `freight_mode`: who pays the freight. "fod" = the consignee pays on
+   * delivery ("to-pay"); "fop" = paid at pickup. Both need `billing_address`.
+   * (Collect on delivery is the existing `payment_mode: "cod"` + `cod_amount`.)
+   */
+  freight_mode?: FreightMode
+  /** Who the freight is billed to. Required, complete, with `freight_mode`. */
+  billing_address?: FreightBillingAddress
+  /** Ask the carrier to insure the parcel in transit, on its declared value. */
+  insurance?: boolean
+  /**
+   * The ship-from's name on the carrier's B2B warehouse list, when one is
+   * already recorded for the location. Left out, the carrier adapter derives
+   * and registers one.
+   */
+  b2b_pickup_location_name?: string
+  /**
+   * A booking job that was accepted earlier but had not finished (see
+   * `PendingBookingInfo`). Given, the carrier picks THAT booking up and books
+   * nothing new.
+   */
+  pending_booking_ref?: string
   items: ShipmentItem[]
   /** Total chargeable weight in grams. */
   weight_grams: number
@@ -197,6 +224,30 @@ export type ShipmentResult = {
   raw?: any
 }
 
+/** #2949: who pays the freight on a B2B booking, when it is not our account. */
+export type FreightMode = "fod" | "fop"
+
+/** #2949: every field is required by Delhivery B2B once `freight_mode` is set. */
+export type FreightBillingAddress = {
+  name: string
+  company: string
+  /** The party sending the goods, as it should read on the freight bill. */
+  consignor: string
+  address: string
+  city: string
+  state: string
+  pincode: string
+  phone: string
+}
+
+/**
+ * #2949: carried on the error (`error.pending_booking`) when a carrier
+ * accepted a booking but had not confirmed it in time. 🔴 The booking may
+ * still exist: store the job id and hand it back as `pending_booking_ref`
+ * instead of booking again.
+ */
+export type PendingBookingInfo = { carrier: string; account?: string; job_id: string }
+
 export type RateQuery = {
   origin_pincode: string
   destination_pincode: string
@@ -215,6 +266,13 @@ export type RateQuery = {
    * Carriers with one account ignore it.
    */
   shipment_kind?: ShipmentKind
+  /** #2949, B2B quotes only: price it with the same choices as the booking. */
+  freight_mode?: FreightMode
+  insurance?: boolean
+  /** Value the insurance is priced on. */
+  declared_value?: number
+  /** Amount to collect, when `cod`. */
+  cod_amount?: number
 }
 
 export type RateOption = {

@@ -42,14 +42,35 @@ The B2B rows, with routing on:
 
 - Same fields as every rate row (`courier_id`, `courier_name`, `amount`, `currency_code`, `estimated_days`, `is_recommended`), plus two added fields: `carrier` and `account: "b2b"`. No existing field changes type or meaning.
 - Delhivery B2B: `courier_id: "delhivery_b2b"`, the live freight estimate.
-- DTDC B2B: `courier_id: "dtdc_b2b"`, only when a B2B rate card is loaded (DTDC has no rate API); the row then also has `is_estimate: true`.
+- DTDC B2B: one row per service, only for a service whose B2B rate card is loaded (DTDC has no rate API). Each such row also has `is_estimate: true` and `service_type`. The row ids are stable:
+  - `dtdc_b2b_ground_express` (Ground Express, the default),
+  - `dtdc_b2b_priority` (Priority),
+  - `dtdc_b2b_premium` (Premium).
+- A DTDC service with no rate card gets **no row in `rates`** (every row there keeps a numeric `amount`, which shipped apps decode). It is still listed, with `amount: null` and a note saying no price is loaded, under `b2b_options[].services`. It can still be booked by its id. No price is ever made up.
 - No B2B account can quote → `rates: []` and `rates_error` says why for each account. Retail rows are not listed instead.
 
 Booking (`POST .../inventory-orders/:id/shipment`), with routing on:
 
-- `preferred_courier_id: "delhivery_b2b"` or `"dtdc_b2b"` books on that carrier, whatever `carrier` says. So a screen that lists the rows and books the chosen `courier_id` ends up on the right carrier with no change.
+- `preferred_courier_id: "delhivery_b2b"` or a DTDC B2B id books on that carrier, whatever `carrier` says. So a screen that lists the rows and books the chosen `courier_id` ends up on the right carrier with no change.
+- A DTDC service id (`dtdc_b2b_ground_express`, `dtdc_b2b_priority`, `dtdc_b2b_premium`) books that service. Plain `dtdc_b2b` books the default service.
 - `carrier: "delhivery"` or `"dtdc"` goes on the B2B account, at any weight.
 - `carrier: "shiprocket"` with a Shiprocket courier id still books on Shiprocket. B2B is the default listing, not a block on other carriers.
+
+Optional choices on the booking body (all off by default; our account pays the freight):
+
+| Field | What | Notes |
+|---|---|---|
+| `cod_amount` | Collect on delivery: the amount to collect | Sends `payment_mode: "cod"` and `cod_amount` |
+| `freight_mode` | `"fod"` = the consignee pays the freight on delivery; `"fop"` = freight paid at pickup | Needs `billing_address` |
+| `billing_address` | `{ name, company, consignor, address, city, state, pincode, phone }` | All eight are required with a freight mode |
+| `insurance` | `true` = insure the shipment | Sends `rov_insurance: true` |
+
+- They are checked before any call to the carrier, with a message that names what is missing.
+- The rate routes take `cod_amount`, `insurance` and `declared_value` as query parameters and pass them to the Delhivery B2B estimate.
+- The admin MCP tools `create_inventory_order_shipment` and `list_inventory_order_shipping_rates` take the same fields.
+- `freight_mode` and `insurance` exist on the B2B account only. A parcel that ends up on a retail account with one of them is refused; it is not booked without it.
+- **These three request shapes were confirmed by Delhivery's validator, never booked.** No COD, to-pay or insured booking has been made on the real account.
+- `freight_mode` and `insurance` are Delhivery B2B options. Asked for on DTDC or Shiprocket, the booking is refused, not booked without them. Collect on delivery works on DTDC as it does on retail.
 
 ## Rate screens
 
@@ -63,9 +84,10 @@ The four rate routes accept `?include_lane=1`:
 For order labels, without the parameter the response is what it has always been (routing on or off). Inventory orders are described above. With it, two keys are added beside `rates`:
 
 - `lane`: `{ lane, decided_by, actual_kg, volumetric_kg, chargeable_kg, threshold_kg, routing_enabled }`
-- `b2b_options`: empty on the B2C lane. On the B2B lane, one entry per B2B account: `{ carrier, account: "b2b", label, available, reason, service?, rates[], card_estimates[] }`.
+- `b2b_options`: empty on the B2C lane. On the B2B lane, one entry per B2B account: `{ carrier, account: "b2b", label, available, reason, service?, rates[], card_estimates[], services? }`.
   - Delhivery B2B: `rates` holds its live freight estimate.
   - DTDC B2B: DTDC has no rate API. `card_estimates` holds our estimate from the rate cards in the DB (slice 1), when a B2B card is loaded and both addresses have a state.
+  - DTDC B2B also has `services`: its three services, default first, each `{ courier_id, service_type, label, is_default, amount, currency_code, is_estimate, note }`. `amount` is null when no rate card names that service.
   - An account that is not set up is still listed, with `available: false` and the reason.
 
 On inventory orders, when the parcel is B2B and the chosen carrier (default Shiprocket) cannot quote it, the response still comes back with `rates: []` and `rates_error`, so the B2B options are not lost.
@@ -81,11 +103,11 @@ The admin MCP tools `list_inventory_order_shipping_rates` and `list_order_shippi
 | `CARRIER_VOLUMETRIC_DIVISOR` | no | Default 5000 (cm³ per kg). Used for the lane decision only. |
 | `DTDC_B2B_API_KEY` | DTDC B2B | Key of the B2B account. |
 | `DTDC_B2B_CUSTOMER_CODE` | DTDC B2B | **Set it on prod.** The customer code the B2B key books under. When it is missing the code falls back to `DTDC_CUSTOMER_CODE`, and that is only right if DTDC really uses one code for both accounts. On the test of 2026-12-21 the code that worked with the B2B key was not the retail production code. |
-| `DTDC_B2B_SERVICE_TYPE` | no | Default `GROUND_EXPRESS`, the cheaper surface service (founder's choice). On the live host it goes out as `GROUND EXPRESS`, with a space (see below). An unknown value disables DTDC B2B with a reason, because the DTDC client would otherwise fall back to an air service. |
+| `DTDC_B2B_SERVICE_TYPE` | no | The default service: `GROUND_EXPRESS` (default, the cheaper surface service, founder's choice), `PRIORITY` or `PREMIUM`. Any other value disables DTDC B2B with a reason that lists the three, because the account does not book anything else. |
 | `DTDC_B2B_TRACKING_USERNAME` / `_PASSWORD` / `_ACCESS_TOKEN` | no | Tracking login for the B2B account. Without them the existing DTDC tracking login is used (read-only). |
 | `DTDC_B2B_SANDBOX` | no | `true` for DTDC's sandbox host. |
 | `DELHIVERY_B2B_USERNAME` / `DELHIVERY_B2B_PASSWORD` | Delhivery B2B | The B2B login. |
-| `DELHIVERY_B2B_FREIGHT_MODE` | no | Default `fod`. Used for the freight ESTIMATE only (the estimate refuses `fop`). A booking sends no freight mode: the freight is billed to our account. |
+| `DELHIVERY_B2B_FREIGHT_MODE` | no | Default `fod`. Used for the freight ESTIMATE only (the estimate refuses `fop`). A booking sends a freight mode only when the caller asks for one; otherwise the freight is billed to our account. |
 | `DELHIVERY_B2B_LABEL_SIZE` | no | Default `a4`. |
 | `DELHIVERY_B2B_SANDBOX` | no | `true` for Delhivery's dev host. |
 | `DTDC_B2B_STUB`, `DELHIVERY_B2B_STUB` | tests / local | `1` swaps in a fake transport. Nothing is booked. Never set in prod. |
@@ -107,65 +129,122 @@ No new job. The existing hourly polls cover B2B bookings:
 
 ### Delhivery B2B (`https://ltl-clients-api.delhivery.com`)
 
-Its API docs sit behind the Delhivery One login and are not in the Delhivery docs MCP. The client was built from calls on the real account on 2026-12-21: read-only calls first, then one sample booking.
+Its API docs sit behind the Delhivery One login and are not in the Delhivery docs MCP. The client was built from calls on the real account on 2026-12-21: read-only calls first, then a real booking that was cancelled at once.
 
 | Call | Endpoint | Status |
 |---|---|---|
 | Login (24 h JWT, `Authorization: Bearer`) | `POST /ums/login` | Confirmed live |
 | Pincode | `GET /pincode-service/{pin}` | Confirmed live |
-| Freight estimate | `POST /freight/estimate` | Confirmed live (request and response). Accepts `fod` only |
+| Freight estimate | `POST /freight/estimate` | Confirmed live. Accepts `fod` only. It matched the cost of the real booking |
 | Transit days | `GET /tat/estimate` | Confirmed live |
-| Booking, the request | `POST /manifest` (multipart) | **Confirmed live**: a fully valid request was accepted and returned a job |
-| Booking status, a failed job | `GET /manifest?job_id=` | **Confirmed live**: `{ reason, status, job_id }` |
-| Booking status, a successful job (LR number, waybills) | `GET /manifest?job_id=` | Still assumed. No LR number has been issued yet |
-| Tracking | `GET /lrn/track?lrnum=` | Path and the 9-digit rule confirmed; success shape assumed |
-| Label links | `GET /label/get_urls/{size}/{lr}` | Path confirmed; success shape assumed |
-| Cancel | `DELETE /lrn/cancel/{lr}` | Assumed. Never called live |
+| Register warehouse | `POST /client-warehouse/create/` (JSON) | **Confirmed live**. The "already exists" reply has not been seen (assumed, read tolerantly) |
+| Booking | `POST /manifest` (multipart) | **Confirmed live**: booked from a registered warehouse, by name |
+| Booking status | `GET /manifest?job_id=` | **Confirmed live**, both a failed job and a finished one |
+| Label links | `GET /label/get_urls/{size}/{lr}` | **Confirmed live**: `data` is a list of URL strings |
+| Tracking | `GET /lrn/track?lrnum=` | **Confirmed live** |
+| Cancel | `DELETE /lrn/cancel/{lr}` | **Confirmed live** |
 | Pickup request | `POST /pickup_requests` | Assumed. Never called live |
-| Register warehouse | `POST /client-warehouse/create/` | Assumed. Never called live. A booking no longer uses it |
+| Collect on delivery, to-pay freight, insurance | fields on `POST /manifest` | Request shape confirmed by the validator. Never booked |
 
-What the sample booking proved about `POST /manifest`:
+**The ship-from must be a warehouse registered on the B2B account.** The booking names it (`pickup_location_name`).
+
+- An inline ship-from (`pickup_location_detail`) passes the validator, and the job then fails: "ClientWarehouse matching query does not exist". The booking path no longer sends it.
+- A name that is not registered is refused at once: "warehouse<name> has not been configured". The app says the ship-from is not on the B2B account and that nothing was booked.
+- So a booking registers the ship-from first, then books by name. The B2B account's warehouse list is its own; the retail account's names mean nothing to it.
+- Registering needs: `name`, `pin_code`, `address_details { address, contact_person, phone_number }`, `city`, `state`, `country`, and a return address. We send `same_as_fwd_add: true` (a real boolean) with `ret_address { address, pin, city, state, country }`.
+- A ship-from with no street, pincode, phone, city or state cannot be registered. The booking is refused before any call, naming what is missing.
+
+**The warehouse name rule.** `<business name> <city>`, for example "Acme Weavers Jaipur".
+
+- The business name is the partner's, when the ship-from location belongs to exactly one partner (read from the partner → stock location link by `shipper-name.ts`). Otherwise it is the ship-from's own name: the address's company, else the location name. So a partner's place is on our B2B account under the partner's own name.
+- Only letters, digits, spaces and `& . -` are kept; at most 50 characters; the city is not repeated when the name already ends with it.
+- The same inputs always give the same name (`delhiveryB2bWarehouseName` in `delhivery-b2b/adapter.ts`).
+- After the first booking, the inventory-order flow writes the name on the stock location, in metadata `delhivery_b2b_warehouse_name`. Later bookings use that recorded name and do not register again. To point a location at a warehouse already on the account, set that key by hand.
+- Order labels and transfers do not record the name. They derive it and register on each booking; a repeat registration is tolerated and the booking goes on by name.
+- The retail Delhivery warehouse name (`delhivery_warehouse_name`) is not reused. With routing on, an inventory order no longer registers its ship-from on the retail account.
+
+**The booking is a job, and it can take longer than a request.**
+
+- `POST /manifest` returns a job id. The LR number comes from `GET /manifest?job_id=`: status `Complete`, with `lrnum`, `waybills[]`, `master_waybill`, `doc_waybill`.
+- On the live account the job took more than 15 seconds. The app now waits about 45 seconds, with growing gaps. Not longer: prod cuts a silent request at 60 seconds.
+- If the LR number has still not come, the booking is neither failed nor repeated. For an inventory order the job id is saved on the order (metadata `pending_carrier_booking`). Booking again on Delhivery picks that job up and makes no second booking. Booking on another courier is refused while the job is pending.
+- If the picked-up job turns out to have failed, the saved job is cleared and the next attempt books afresh.
+- Order labels and transfers have nowhere to save the job. There the error carries the job id and says the booking may still go through: check Delhivery One before booking again.
+
+What the booking proved about `POST /manifest`:
 
 - It is a multipart form. A JSON body is ignored ("field required").
-- Its structured fields are read as **Python literals, not JSON**. A JSON `false` makes the whole field "not a valid list"; `False` is accepted. `pyLiteral()` in `delhivery-b2b/client.ts` writes them (`True` / `False` / `None`, strings double-quoted). It is used for `dropoff_location`, `shipment_details`, `dimensions`, `invoices`, `pickup_location_detail` and `billing_address`.
+- Its structured fields are read as **Python literals, not JSON**. A JSON `false` makes the whole field "not a valid list"; `False` is accepted. `pyLiteral()` in `delhivery-b2b/client.ts` writes them (`True` / `False` / `None`, strings double-quoted). It is used for `dropoff_location`, `shipment_details`, `dimensions`, `invoices` and `billing_address`.
 - Required, from the validator's own messages:
   - `weight`;
   - `payment_mode`, only `prepaid` or `cod`;
   - `shipment_details[]` with `order_id`, `box_count`, `description`;
   - `invoices[]` with `inv_num` and `inv_amt` (or `inv_qr_code`);
   - `dimensions[]` with `length`, `width`, `height`, `box_count`;
-  - one of `pickup_location_name`, `pickup_location_id`, `pickup_location_detail`. The detail needs `city`, `region`, `shipper`, `pin`, `phone`, `address`;
+  - a ship-from (we send `pickup_location_name`);
   - one of `dropoff_location`, `dropoff_store_code`. The location needs `consignee_name`, `address`, `city`, `state`, `zip`, `phone`.
-- **Freight mode.** With no `freight_mode` the booking needs no billing address: the freight is billed to our account. With `fod` or `fop` Delhivery answers "Billing address is mandatory when freight mode is FoD or FoP", and the billing address needs `name`, `company`, `consignor`, `address`, `city`, `state`, `pin`, `phone`. So a booking sends no freight mode.
-- **The wallet.** The valid request was accepted, and its job then failed with "Wallet not activated or insufficient balance". No LR number exists, so nothing was booked and nothing is owed. The app now reports this as: the Delhivery B2B wallet is not activated or has no balance, add money in Delhivery One and book again.
+- **Freight mode.** With no `freight_mode` the booking needs no billing address: the freight is billed to our account. With `fod` or `fop` Delhivery answers "Billing address is mandatory when freight mode is FoD or FoP", and the billing address needs `name`, `company`, `consignor`, `address`, `city`, `state`, `pin`, `phone`.
+- **The wallet.** The account is a prepaid wallet. A booking whose freight is above the balance is accepted, and its job then fails with "Wallet not activated or insufficient balance". No LR number exists, so nothing was booked and nothing is owed. The app reports this as: the Delhivery B2B wallet is not activated or has no balance, add money in Delhivery One and book again.
 
-**Who the shipper is.** The ship-from goes inline on the booking (`pickup_location_detail`), so no warehouse has to be registered on the B2B account first. Its `shipper` is:
+After the booking:
 
-- the partner's business name, when the ship-from location belongs to exactly one partner (read from the partner → stock location link by `shipper-name.ts`);
-- otherwise the ship-from's own name: the location address's company, else the location name.
-
-A ship-from with no phone, street or pincode cannot go inline. The booking then names `pickup_location_name`, which Delhivery is expected to refuse unless that name is on the B2B account.
+- Tracking reply: `{ lrnum, status, mcount, wbns[] }`, one `wbns` entry per box with `status`, `location`, `wbn`, `scan_remark`, `scan_timestamp`. Right after booking the status is `MANIFESTED`.
+- Cancel reply: `{ success: true, request_id, data: "For LR ..., Shipment has been cancelled. ..." }`.
+- **Tracking still says `MANIFESTED` seconds after a cancel.** The cancel reply is the proof of a cancel; tracking is not.
+- A pickup request names the B2B warehouse the booking used (`provider_refs.b2b_warehouse_name`), not the retail name.
 
 ### DTDC B2B
 
 Same API and client as B2C, with the B2B key and the B2B customer code.
 
+**Which services each DTDC account books.** Tested live on 2026-12-21, one lane, each booking cancelled at once.
+
+| Service (as sent) | B2B account (12 kg) | Retail account (2 kg) |
+|---|---|---|
+| `GROUND EXPRESS` | **Booked** | not tested |
+| `PRIORITY` | **Booked** | not tested |
+| `PREMIUM` | **Booked** | not tested |
+| `EXPRESS` | Refused: `NO_SERIES_AVAILABLE` | not tested |
+| `STD EXP-A` | Refused: `NO_SERIES_AVAILABLE` | not tested |
+| `GROUND ECONOMY` | Refused: not applicable for this pincode pair | not tested |
+| `SMART EXPRESS` | Refused: not applicable for this pincode pair | not tested |
+| `B2C SMART EXPRESS` | Refused: "TAT data not found ..." | **Booked** |
+| `B2C GROUND ECONOMY` | Refused: "TAT data not found ..." | **Booked** |
+| `B2C PRIORITY` | Refused: "TAT data not found ..." | Refused for money only (wallet short) |
+| `B2C PREMIUM` | Refused: "TAT data not found ..." | Refused for money only (wallet short) |
+
+- So the B2B account offers three services: **Ground Express (default), Priority, Premium**. They are listed in `dtdc-b2b-services.ts`, with their row ids and wire names.
+- A booking on the B2B account that asks for any other service (a retail name, `EXPRESS`, a typo) goes on the default service. It is never sent to DTDC as asked.
+- All four `B2C ...` wire names are confirmed on the retail account: two by a booking, two by a refusal that was only about money.
+- **The retail DTDC account is a prepaid wallet.** A booking above the balance is refused: "Insufficient Amount!, Available Balance: ..., Amount to be added for this booking ...".
+- The two pincode-pair refusals were seen on one lane only. They may book on another lane; they are not offered.
+
+What the app says when DTDC refuses (both accounts; DTDC's own words are kept beside ours, and the parcel is never moved to another service):
+
+| DTDC says | The app says |
+|---|---|
+| `Insufficient Amount! ... Amount to be added for this booking X` | The DTDC wallet is short by ₹X for this booking, so nothing was booked. Add money to the DTDC wallet, then book again. |
+| `NO_SERIES_AVAILABLE` | This DTDC account has no AWB numbers for its <service> service, so nothing was booked. |
+| `SERVICE TYPE ... NOT APPLICABLE FOR THIS PINCODE PAIR` | DTDC refused its <service> service between <from> and <to>, so nothing was booked. |
+| `TAT data not found ...` | This DTDC account has no <service> service between <from> and <to>, so nothing was booked. |
+
 | Call | Status |
 |---|---|
-| Book, service `PRIORITY` | **Confirmed live** 2026-12-21 (12 kg, cancelled at once) |
-| Book, service Ground Express | **Confirmed live** 2026-12-21 (12 kg, non-document, cancelled at once), spelled `GROUND EXPRESS` |
+| Book, the three services | **Confirmed live** 2026-12-21 (12 kg, non-document, cancelled at once) |
 | Cancel | **Confirmed live**: success, with `successConsignments[{ success, reference_number }]` |
 | Label | **Confirmed live**: comes back as bytes |
 | Tracking on the B2B account | Still unconfirmed. The read-back returned nothing because the local tracking login is the sandbox one |
 
 - Booking reply, `data[0]` keys: `success`, `reference_number`, `courier_partner`, `courier_account`, `courier_partner_reference_number`, `chargeable_weight`, `self_pickup_enabled`, `customer_reference_number`, `pieces[{ reference_number, product_code }]`, `barCodeData`.
 - A refused booking, `data[0]` keys: `reason`, `success`, `message`, `reference_number`, `customer_reference_number`, `event_description`.
-- **Ground Express is spelled with a space on the live host.** `GROUND EXPRESS` books. `GROUND_EXPRESS` (underscore), which is what the published DTDC plugin sends, is refused with "SERVICE TYPE 'GROUND_EXPRESS' NOT APPLICABLE FOR THIS PINCODE PAIR". The message blames the route; the cause was the spelling.
-  - The backend fixes this for the B2B account in `dtdc-live-service-wire.ts`: the booking call is rewritten on the way out, on the live host only.
-  - The plugin source (`packages/medusa-plugin-dtdc-shipping`, `dtdcServiceWireValue`) has the same fix for its next release. Not published yet.
+- The booked service is kept on the shipment: `provider_refs.service_type`.
+- **The wire names, and the published plugin.** The live host takes `GROUND EXPRESS` (with a space), `PRIORITY` and `PREMIUM`.
+  - `GROUND_EXPRESS` (underscore), which is what the published DTDC plugin sends, is refused with "SERVICE TYPE 'GROUND_EXPRESS' NOT APPLICABLE FOR THIS PINCODE PAIR". The message blames the route; the cause was the spelling.
+  - The published plugin has no `PREMIUM` at all.
+  - The backend fixes both for the B2B account in `dtdc-b2b-services.ts`: the service on the booking call is set on the way out, per booking. So Premium books today, with the published plugin.
+  - The plugin source (`packages/medusa-plugin-dtdc-shipping`) has `PREMIUM` and the space spelling (`dtdcServiceWireValue`) for its next release. Not published yet.
   - The sandbox keeps the underscore: it is the only spelling ever confirmed there.
   - The retail DTDC account is NOT changed. If prod's `DTDC_DEFAULT_SERVICE_TYPE` is Ground Express, or it is unset (the plugin then picks Ground Express for a parcel of 10 kg or more), retail order labels send the underscore and would hit the same refusal. Inventory orders are not affected: they default to `B2C SMART EXPRESS`. Check the prod value.
-- When DTDC refuses a service, the app says so in plain words and stops. It does not move the parcel to an air service.
 
 Not covered by this change:
 
@@ -178,26 +257,33 @@ Not covered by this change:
 
 ## Go-live checklist
 
-1. **Fund and activate the Delhivery B2B wallet** (Delhivery One). Until then every Delhivery B2B booking fails after it is accepted.
-2. Get the Delhivery B2B API document (Delhivery One → developer portal → B2B, or the account manager) and check the calls still marked "assumed" against it: the successful job's shape, cancel, label, tracking, pickup request. Fix `delhivery-b2b/client.ts` where they differ.
+1. **Keep money in both prepaid wallets**: the Delhivery B2B wallet (Delhivery One) and the DTDC wallet. A booking above the balance is refused; the app says by how much (DTDC) or that the wallet is short (Delhivery).
+2. Get the Delhivery B2B API document (Delhivery One → developer portal → B2B, or the account manager) and check what is still unconfirmed against it: the pickup request, the "warehouse already exists" reply, and a COD / to-pay / insured booking. Fix `delhivery-b2b/client.ts` where they differ.
 3. Put the vars in SSM under `/jyt/prod/` **with copilot's tags** (an untagged parameter breaks every deploy): `DTDC_B2B_API_KEY`, **`DTDC_B2B_CUSTOMER_CODE`** (set it explicitly; do not rely on the fallback to `DTDC_CUSTOMER_CODE`), `DELHIVERY_B2B_USERNAME`, `DELHIVERY_B2B_PASSWORD`. Leave `CARRIER_B2B_ROUTING` unset for now.
 4. Check the prod value of `DTDC_DEFAULT_SERVICE_TYPE` (retail account). If it is Ground Express or unset, see the spelling note above.
 5. No new module was added, so `medusa-config.prod.ts` needs no change. (A new module would need a line there.)
-6. Deploy. Check the server AND the worker picked up the vars (the polls run on the worker).
-7. Call a rate route with `include_lane=1` on a real order above 10 kg. Delhivery B2B should show a quote; DTDC B2B should show `available: true`.
-8. Set `CARRIER_B2B_ROUTING=1`, restart, and book ONE real inventory order on each carrier (any weight: inventory orders are always B2B). Read the shipment row back: `provider_refs.carrier_lane` is `b2b`, the AWB / LR number is real, the label opens.
-   - DTDC: this is also the check that **Ground Express books on a real lane between two different pincodes** through the app.
-   - Delhivery: this is the first real LR number. Tighten the job, label and cancel readers against what comes back.
-   - When a partner ships: check the booking names the partner as the shipper.
-9. Wait for the next hourly poll and check the shipment status moves. This is the first tracking read on either B2B account. Tighten `normalizeDelhiveryB2bTracking` against the real tracking body, and set the DTDC B2B tracking login if the retail one does not see B2B consignments.
-10. Cancel one test booking through the app and confirm it is cancelled on the carrier's side.
-11. Roll back at any point by removing `CARRIER_B2B_ROUTING`. Existing B2B bookings keep tracking and cancelling on the B2B account.
+6. Our own warehouse is already registered on the Delhivery B2B account. Set its exact name on our stock location, in metadata `delhivery_b2b_warehouse_name`, so bookings from it use that warehouse instead of registering a second one under the derived name.
+7. Deploy. Check the server AND the worker picked up the vars (the polls run on the worker).
+8. Call a rate route with `include_lane=1` on a real order above 10 kg. Delhivery B2B should show a quote; DTDC B2B should show `available: true` and its three services.
+9. Set `CARRIER_B2B_ROUTING=1`, restart, and book ONE real inventory order on each carrier (any weight: inventory orders are always B2B). Read the shipment row back: `provider_refs.carrier_lane` is `b2b`, the AWB / LR number is real, the label opens.
+   - Every live booking so far was made by hand against the carrier. This is the first one through the app.
+   - DTDC: check `provider_refs.service_type` is the service that was chosen.
+   - Delhivery: check the LR number came within the wait. If it did not, book again on Delhivery and check it picks the saved job up (one LR, not two).
+   - When a partner ships: check the warehouse registered on the B2B account carries the partner's name, and that `delhivery_b2b_warehouse_name` was written on their location.
+10. Wait for the next hourly poll and check the shipment status moves. Set the DTDC B2B tracking login if the retail one does not see B2B consignments.
+11. Cancel one test booking through the app and confirm it from the cancel reply (Delhivery tracking lags behind a cancel).
+12. Before the first COD, to-pay or insured booking: these were never booked. Make one small real one and read the LR back in Delhivery One.
+13. Roll back at any point11. Roll back at any point by removing `CARRIER_B2B_ROUTING`. Existing B2B bookings keep tracking and cancelling on the B2B account.
 
 ## Watch-outs
 
-- The Delhivery B2B booking is asynchronous. If the LR number has not arrived after about 15 seconds, the booking fails with the job id and a warning that it may still go through. Check Delhivery One before booking again.
-- The Delhivery B2B account keeps its own warehouse list, but a booking does not use it: the ship-from goes inline. A pickup REQUEST still names a warehouse on that account (assumed call), so a pickup asked for with the booking can fail while the booking itself stands.
-- The inventory-order flow still registers the ship-from on Delhivery's RETAIL account before it books (as it always has for Delhivery), even when the booking then goes B2B.
-- An empty Delhivery B2B wallet fails the booking AFTER it is accepted. The app says so; nothing is booked.
+- The Delhivery B2B booking is a job. If the LR number has not come after about 45 seconds, an inventory order keeps the job and the next attempt on Delhivery picks it up. An order label or a transfer does not: check Delhivery One before booking again.
+- A Delhivery B2B booking only works from a warehouse registered on the B2B account. The first booking from a new place registers it (`<business name> <city>`). If the place's name or city is edited later, a recorded name keeps being used; an unrecorded one is derived again and may register a second warehouse.
+- The "warehouse already exists" reply was never seen. A refused registration does not stop the booking: it is tried by name, and fails readably if the name is not on the account.
+- A pickup REQUEST is still an assumed call, so a pickup asked for with the booking can fail while the booking itself stands.
+- Collect on delivery, to-pay freight and insurance on Delhivery B2B were never booked for real.
+- Both DTDC accounts and the Delhivery B2B account are prepaid wallets. A short wallet refuses the booking (Delhivery: after it is accepted). The app says so; nothing is booked.
+- Delhivery B2B tracking says `MANIFESTED` for a while after a cancel.
+- A DTDC B2B service with no rate card has no row in `rates`. A screen that only reads `rates` will not show it; it is under `b2b_options[].services`.
 - A Delhivery B2B booking needs an invoice value above zero, and an e-way bill above ₹50,000 (already enforced for inventory orders).
 - The B2B estimate has a minimum chargeable weight; a 12 kg parcel can be billed well above 12 kg.

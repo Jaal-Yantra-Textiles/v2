@@ -6,20 +6,30 @@
  * B2C stub: patching global fetch does not reach the in-process server).
  *
  * The stub keeps Delhivery's rules that matter to our code rather than
- * returning one canned body:
+ * returning one canned body. Each is what the live account did on 2026-12-21
+ * (one booking made and cancelled), unless marked ASSUMED:
  *  - every call but login needs the Bearer token the login handed out;
- *  - a booking is refused the way the live validator refused ours on
- *    2026-12-21: a JSON body, JSON booleans inside a structured field, a
- *    missing required field, pay-on-delivery freight with no billing address;
- *  - the manifest is async: the first status poll is still pending;
- *  - an empty wallet accepts the booking and then fails the job
- *    (`walletEmpty`), which is what the live account did;
- *  - an LR number is 9 digits; a cancelled LR cannot be cancelled twice.
+ *  - a warehouse is registered with a return address and a real boolean
+ *    `same_as_fwd_add`, else "ret_address: ret_address is required";
+ *  - a booking naming a warehouse that is not registered is refused at once
+ *    ("FAAS: warehouse<NAME> has not been configured"); an inline ship-from
+ *    passes the validator and then FAILS IN THE JOB ("ClientWarehouse matching
+ *    query does not exist");
+ *  - the validator refuses a JSON body, JSON booleans inside a structured
+ *    field, a missing required field, and fod / fop with no billing address;
+ *  - the manifest is async: the first status reads are still pending, then
+ *    `{ status: "Complete", lrnum, job_id, waybills, doc_waybill, master_waybill }`;
+ *  - an empty wallet accepts the booking and then fails the job (`walletEmpty`);
+ *  - tracking answers `{ lrnum, status, mcount, wbns[] }`, and still says
+ *    MANIFESTED right after a cancel (it lags);
+ *  - cancel answers `{ success, request_id, data: "For LR ..., Shipment has
+ *    been cancelled." }`; label links are an array of URL strings.
  *
- * Still ASSUMED (no LR number has been seen live): the successful job's
- * shape, cancel, label, tracking, pickup request, warehouse registration, and
- * the rule that a pickup NAME must already be on the B2B account. The error
- * envelope around the validator's messages is the stub's own.
+ * ASSUMED: the pickup request, the reply to registering a name that already
+ * exists, a second cancel of the same LR, the failed job's `status` word, and
+ * the error envelope around the validator's messages. Collect on delivery,
+ * fod / fop and insurance are accepted here as the validator accepted their
+ * shape; none was ever booked live.
  *
  * All amounts are made up.
  */
@@ -47,11 +57,16 @@ export const delhiveryB2bStubState: {
   tokenTtlSeconds: number
   registeredWarehouses: Set<string>
   /** job id → { polls, lrnum } */
-  jobs: Map<string, { polls: number; lrnum: string }>
+  jobs: Map<string, { polls: number; lrnum: string; failReason?: string }>
   cancelled: Set<string>
   lastManifest?: Record<string, any>
   lastEstimateBody?: any
   lastPickupBody?: any
+  lastWarehouseBody?: any
+  /** Calls to the warehouse registration, to prove when it is (not) made. */
+  warehouseCalls: number
+  /** POSTs to /manifest, to prove nothing is booked twice. */
+  manifestPosts: number
   nextLr: number
   /** Polls that answer "pending" before the LR appears. Default 1. */
   pendingPolls: number
@@ -69,6 +84,8 @@ export const delhiveryB2bStubState: {
   registeredWarehouses: new Set<string>(),
   jobs: new Map(),
   cancelled: new Set<string>(),
+  warehouseCalls: 0,
+  manifestPosts: 0,
   nextLr: 900000001,
   pendingPolls: 1,
   expireTokenOnce: false,
@@ -85,11 +102,20 @@ export const resetDelhiveryB2bStub = () => {
   delhiveryB2bStubState.lastManifest = undefined
   delhiveryB2bStubState.lastEstimateBody = undefined
   delhiveryB2bStubState.lastPickupBody = undefined
+  delhiveryB2bStubState.lastWarehouseBody = undefined
+  delhiveryB2bStubState.warehouseCalls = 0
+  delhiveryB2bStubState.manifestPosts = 0
   delhiveryB2bStubState.nextLr = 900000001
   delhiveryB2bStubState.pendingPolls = 1
   delhiveryB2bStubState.expireTokenOnce = false
   delhiveryB2bStubState.walletEmpty = false
 }
+
+/** Delhivery's words when the ship-from is not a warehouse on the account (seen live). */
+export const stubUnknownWarehouseByName = (name: string) =>
+  `FAAS: warehouse${name} has not been configured`
+export const STUB_INLINE_WAREHOUSE_REASON =
+  "Partner failed to manifest data. Reason: <ClientWarehouse matching query does not exist.>"
 
 /** Delhivery's words for a failed job on an empty wallet (seen live). */
 export const STUB_WALLET_REASON =
@@ -214,9 +240,9 @@ const manifestProblem = (form: Record<string, any>, registered: Set<string>): st
     ])
     if (miss.length) return `pickup_location_detail -> ${miss[0]}: field required`
   } else if (form.pickup_location_name || form.pickup_location_id) {
-    // ASSUMED: a named warehouse has to be on the B2B account already.
+    // Seen live: a name that is not on the B2B account is refused at once.
     const name = String(form.pickup_location_name || "")
-    if (name && !registered.has(name)) return `Pickup location ${name} not found`
+    if (name && !registered.has(name)) return stubUnknownWarehouseByName(name)
   } else {
     return "One of pickup_location_name, pickup_location_id or pickup_location_detail is required"
   }
@@ -312,11 +338,40 @@ export function createDelhiveryB2bStubFetch(now: () => number = () => Date.now()
 
     if (path === "/client-warehouse/create/" && method === "POST") {
       const body = parseJson(init)
+      s.warehouseCalls++
+      s.lastWarehouseBody = body
       const name = String(body?.name || "")
-      if (!name) return fail(400, "name is required")
+      if (!name) return fail(400, "name: name is required")
+      if (!body?.pin_code) return fail(400, "pin_code: pin_code is required")
+      if (!body?.address_details?.address || !body?.address_details?.phone_number) {
+        return fail(400, "address_details: address and phone_number are required")
+      }
+      if (typeof body?.same_as_fwd_add !== "boolean") {
+        return fail(400, "same_as_fwd_add: value is not a valid boolean")
+      }
+      if (!body?.ret_address) return fail(400, "ret_address: ret_address is required")
+      // ASSUMED: this reply was never seen live.
       if (s.registeredWarehouses.has(name)) return fail(400, "Warehouse with this name already exists")
       s.registeredWarehouses.add(name)
-      return json({ success: true, data: { name } })
+      return json({
+        data: {
+          success: true,
+          message: "Create successful!",
+          error: {},
+          result: {
+            id: s.registeredWarehouses.size,
+            name,
+            uuid_key: `stub-uuid-${s.registeredWarehouses.size}`,
+            registered_name: name,
+            is_warehouse: true,
+            product_type: "B2B",
+            same_as_fwd_add: body.same_as_fwd_add,
+            address_details: body.address_details,
+            city: body.city,
+            state: body.state,
+          },
+        },
+      })
     }
 
     if (path === "/manifest" && method === "POST") {
@@ -324,7 +379,13 @@ export function createDelhiveryB2bStubFetch(now: () => number = () => Date.now()
       s.lastManifest = form
       const problem = error ?? manifestProblem(form, s.registeredWarehouses)
       if (problem) return fail(400, problem)
+      s.manifestPosts++
       const jobId = `stub-job-${s.jobs.size + 1}`
+      // Seen live: an inline ship-from is accepted, then the job fails.
+      if (form.pickup_location_detail) {
+        s.jobs.set(jobId, { polls: 0, lrnum: "", failReason: STUB_INLINE_WAREHOUSE_REASON })
+        return json({ success: true, data: { job_id: jobId } })
+      }
       s.jobs.set(jobId, { polls: 0, lrnum: String(s.nextLr++) })
       return json({ success: true, data: { job_id: jobId } })
     }
@@ -334,17 +395,25 @@ export function createDelhiveryB2bStubFetch(now: () => number = () => Date.now()
       if (!job) return fail(404, "Invalid job id")
       job.polls++
       if (job.polls <= s.pendingPolls) return json({ success: true, data: { status: "Pending" } })
-      if (s.walletEmpty) {
+      const jobId = url.searchParams.get("job_id")
+      if (s.walletEmpty || job.failReason) {
         const failed = {
-          reason: STUB_WALLET_REASON,
+          reason: job.failReason ?? STUB_WALLET_REASON,
           status: "Failed",
-          job_id: url.searchParams.get("job_id"),
+          job_id: jobId,
         }
         return json(s.walletEmpty === "top" ? failed : { success: true, data: failed })
       }
       return json({
         success: true,
-        data: { status: "Complete", lrnum: job.lrnum, master_waybill: `M${job.lrnum}`, waybills: [`W${job.lrnum}`] },
+        data: {
+          lrnum: job.lrnum,
+          job_id: jobId,
+          waybills: [`W${job.lrnum}`],
+          doc_waybill: `D${job.lrnum}`,
+          master_waybill: `M${job.lrnum}`,
+          status: "Complete",
+        },
       })
     }
 
@@ -354,12 +423,25 @@ export function createDelhiveryB2bStubFetch(now: () => number = () => Date.now()
       const lr = url.searchParams.get("lrnum") || ""
       if (!/^[1-9][0-9]{8}$/.test(lr)) return fail(400, "Validation Error: ['lrnum: string does not match regex']")
       if (!known(lr)) return fail(404, "Data not found.")
+      // Seen live: still MANIFESTED seconds after a cancel. Tracking lags.
       return json({
         success: true,
         data: {
           lrnum: lr,
-          status: s.cancelled.has(lr) ? "Cancelled" : "Manifested",
-          scans: [{ scan_timestamp: "2026-01-01T10:00:00Z", status: "Manifested", location: "Stub Hub" }],
+          status: "MANIFESTED",
+          mcount: 1,
+          wbns: [
+            {
+              status: "MANIFESTED",
+              location: "Stub Hub",
+              wbn: `W${lr}`,
+              count: 1,
+              lrnum: lr,
+              manifested_date: "2026-01-01T10:00:00Z",
+              scan_remark: "Shipment manifested",
+              scan_timestamp: "2026-01-01T10:00:00Z",
+            },
+          ],
         },
       })
     }
@@ -375,7 +457,11 @@ export function createDelhiveryB2bStubFetch(now: () => number = () => Date.now()
       if (!known(lr)) return fail(404, "Data not found.")
       if (s.cancelled.has(lr)) return fail(400, "LR already cancelled")
       s.cancelled.add(lr)
-      return json({ success: true, data: { lrnum: lr, status: "Cancelled" } })
+      return json({
+        success: true,
+        request_id: "stub-request-1",
+        data: `For LR ${lr}, Shipment has been cancelled.`,
+      })
     }
 
     if (path === "/pickup_requests" && method === "POST") {
