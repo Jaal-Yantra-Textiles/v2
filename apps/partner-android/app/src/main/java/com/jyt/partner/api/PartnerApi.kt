@@ -602,6 +602,26 @@ class PartnerApi private constructor(
         post("partners/quotes/${urlEncode(id)}/revoke", "{}")
     }
 
+    /** #2856 — the mint preflight: prices the basket and asks a carrier,
+     *  writes nothing. The mint runs the same check server-side. */
+    suspend fun quoteReadiness(
+        body: com.jyt.partner.models.QuoteReadinessBody,
+    ): com.jyt.partner.models.QuoteReadinessResponse =
+        postDecoding(
+            "partners/quotes/readiness",
+            json.encodeToString(com.jyt.partner.models.QuoteReadinessBody.serializer(), body),
+        )
+
+    /** #2856 — send a quote on a buying request. Addressed to the producer
+     *  by the server (no buyer email with an enquiry id). */
+    suspend fun mintQuote(
+        body: com.jyt.partner.models.MintQuoteBody,
+    ): com.jyt.partner.models.MintQuoteResponse =
+        postDecoding(
+            "partners/quotes",
+            json.encodeToString(com.jyt.partner.models.MintQuoteBody.serializer(), body),
+        )
+
     // ── Designs & production runs ───────────────────────────────────────
 
     suspend fun designs(

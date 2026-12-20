@@ -82,6 +82,18 @@ struct StoreProduct: Codable, Identifiable, Hashable {
     let id: String
     var title: String?
     var prices: [Price]?
+    /// Grams; wins over the product's weight (#2856 quote form).
+    var weight: FlexibleDouble?
+  }
+
+  /// Grams. The quote form uses it for the courier price (#2856).
+  var weight: FlexibleDouble?
+
+  /// The price on file for `variantID` in `currencyCode`, or nil.
+  func rateOnFile(variantID: String, currencyCode: String) -> Double? {
+    (variants ?? []).first { $0.id == variantID }?.prices?
+      .first { $0.currency_code.lowercased() == currencyCode.lowercased() }?
+      .amount
   }
 
   let id: String

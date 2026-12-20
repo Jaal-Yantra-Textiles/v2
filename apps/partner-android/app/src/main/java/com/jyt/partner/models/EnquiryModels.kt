@@ -87,6 +87,10 @@ data class PartnerEnquiry(
     val quantity: Double? = null,
     /** ISO-2, lower case. */
     @SerialName("destination_country_code") val destinationCountryCode: String? = null,
+    /** The producer's own customer, shown to the supplier for context only. */
+    @SerialName("for_customer_name") val forCustomerName: String? = null,
+    @SerialName("ship_to_city") val shipToCity: String? = null,
+    @SerialName("ship_to_postal_code") val shipToPostalCode: String? = null,
     /** open | closed | cancelled */
     val status: String = "open",
     @SerialName("created_by_type") val createdByType: String? = null,

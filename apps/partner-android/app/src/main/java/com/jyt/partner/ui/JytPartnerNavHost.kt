@@ -110,6 +110,8 @@ object Routes {
     const val ASSISTANT = "assistant"
     // #2856 — one buying request, from Orders → Requests.
     const val ENQUIRY = "enquiry/{enquiryId}"
+    // #2856 — a supplier sends a quote on that request, in the app.
+    const val ENQUIRY_QUOTE = "enquiry/{enquiryId}/quote"
     // #1389 — one of my quotes, from Orders → Quotes & requests.
     const val QUOTE = "quote/{quoteId}"
 
@@ -126,6 +128,7 @@ object Routes {
     fun task(id: String) = "task/$id"
     fun folder(id: String) = "folder/$id"
     fun enquiry(id: String) = "enquiry/$id"
+    fun enquiryQuote(id: String) = "enquiry/$id/quote"
     fun quote(id: String) = "quote/$id"
 }
 
@@ -200,7 +203,25 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                     composable(Routes.ENQUIRY) { entry ->
                         val enquiryId = entry.arguments?.getString("enquiryId").orEmpty()
                         ListWithBack("Buying request", onBack = { navController.popBackStack() }) {
-                            EnquiryDetailScreen(enquiryId = enquiryId)
+                            EnquiryDetailScreen(
+                                enquiryId = enquiryId,
+                                onMakeQuote = { navController.navigate(Routes.enquiryQuote(enquiryId)) },
+                                onViewQuote = { id -> navController.navigate(Routes.quote(id)) },
+                            )
+                        }
+                    }
+                    composable(Routes.ENQUIRY_QUOTE) { entry ->
+                        val enquiryId = entry.arguments?.getString("enquiryId").orEmpty()
+                        ListWithBack("Send a quote", onBack = { navController.popBackStack() }) {
+                            EnquiryQuoteScreen(
+                                enquiryId = enquiryId,
+                                onSent = { quoteId ->
+                                    // Back from the new quote lands on the request, not the form.
+                                    navController.navigate(Routes.quote(quoteId)) {
+                                        popUpTo(Routes.ENQUIRY_QUOTE) { inclusive = true }
+                                    }
+                                },
+                            )
                         }
                     }
                     composable(Routes.QUOTE) { entry ->

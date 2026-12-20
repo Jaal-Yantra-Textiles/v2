@@ -474,6 +474,20 @@ actor PartnerAPI {
     try await post(path: "partners/quotes/\(id)/revoke", json: Data("{}".utf8))
   }
 
+  /// POST /partners/quotes/readiness (#2856) — prices the basket and asks a
+  /// carrier, writes nothing. The mint runs the same check server-side.
+  func quoteReadiness(_ body: QuoteReadinessBody) async throws -> QuoteReadiness? {
+    let r: QuoteReadinessResponse = try await post(
+      path: "partners/quotes/readiness", json: try JSONEncoder().encode(body))
+    return r.readiness
+  }
+
+  /// POST /partners/quotes (#2856) — send a quote on a buying request. The
+  /// server addresses it to the producer (no buyer email with an enquiry id).
+  func mintQuote(_ body: MintQuoteBody) async throws -> MintQuoteResponse {
+    try await post(path: "partners/quotes", json: try JSONEncoder().encode(body))
+  }
+
   func inventoryOrder(id: String) async throws -> PartnerInventoryOrder {
     struct Wrapper: Codable { let inventoryOrder: PartnerInventoryOrder }
     let wrapper: Wrapper = try await get(path: "partners/inventory-orders/\(id)")

@@ -312,7 +312,13 @@ private fun SupplierRow(e: PartnerEnquiry, onClick: () -> Unit) {
  * decline.
  */
 @Composable
-fun EnquiryDetailScreen(enquiryId: String) {
+fun EnquiryDetailScreen(
+    enquiryId: String,
+    /** #2856 — the in-app quote form; null opens partner web instead. */
+    onMakeQuote: (() -> Unit)? = null,
+    /** The in-app quote page; null opens partner web instead. */
+    onViewQuote: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
@@ -388,8 +394,9 @@ fun EnquiryDetailScreen(enquiryId: String) {
                         SupplierReply(
                             enquiry = e,
                             busy = busy,
-                            onMakeQuote = { open(quoteCreateUrl(e.id)) },
-                            onViewQuote = { id -> open(quoteUrl(id)) },
+                            inApp = onMakeQuote != null,
+                            onMakeQuote = { onMakeQuote?.invoke() ?: open(quoteCreateUrl(e.id)) },
+                            onViewQuote = { id -> onViewQuote?.invoke(id) ?: open(quoteUrl(id)) },
                             onDecline = { confirmDecline = true },
                         )
                     }
@@ -683,6 +690,7 @@ private fun QuoteCard(
 private fun SupplierReply(
     enquiry: PartnerEnquiry,
     busy: Boolean,
+    inApp: Boolean,
     onMakeQuote: () -> Unit,
     onViewQuote: (String) -> Unit,
     onDecline: () -> Unit,
@@ -722,7 +730,7 @@ private fun SupplierReply(
                     Text("Decline")
                 }
             }
-            if (canQuote || mine?.quoteId != null) {
+            if (!inApp && (canQuote || mine?.quoteId != null)) {
                 Text(
                     "Quotes open on partner web in your browser.",
                     style = JytText.small,

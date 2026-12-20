@@ -91,6 +91,9 @@ struct BuyingRequestsView: View {
     .navigationDestination(for: EnquiryRoute.self) { route in
       EnquiryDetailView(enquiryID: route.id, title: route.title)
     }
+    .navigationDestination(for: EnquiryQuoteRoute.self) { route in
+      EnquiryQuoteFormView(enquiry: route.enquiry)
+    }
     .refreshable { await load() }
     .overlay {
       if loading && enquiries.isEmpty { ProgressView().controlSize(.large) }
@@ -234,8 +237,7 @@ struct EnquirySupplierBadge: View {
 /// One buying request. The server says which side we are on (`role`).
 ///  - Buyer: the ask, and every quote with "Accept & pay".
 ///  - Supplier: the ask, and "Make a quote" / "Decline" for my own row.
-/// Making a quote picks products from the partner's store, which the app
-/// can't do yet, so it opens partner web.
+/// Making a quote opens the in-app form (EnquiryQuoteFormView, #2856).
 struct EnquiryDetailView: View {
   let enquiryID: String
   let title: String
@@ -287,6 +289,9 @@ struct EnquiryDetailView: View {
       if loading && enquiry == nil { ProgressView().controlSize(.large) }
     }
     .task { await load() }
+    .onReceive(NotificationCenter.default.publisher(for: .enquiryDidChange)) { _ in
+      Task { await load() }
+    }
     .alert("Something went wrong", isPresented: Binding(
       get: { actionError != nil },
       set: { if !$0 { actionError = nil } }
@@ -410,18 +415,17 @@ struct EnquiryDetailView: View {
         .font(.subheadline)
         .foregroundStyle(.secondary)
       if let quoteID = mine?.quote_id {
-        Button {
-          openURL(PartnerPortal.url("orders/quotes/\(quoteID)"))
+        NavigationLink {
+          QuoteDetailView(quoteID: quoteID, title: "Quote")
         } label: {
-          Label("View my quote", systemImage: "arrow.up.right.square")
+          Label("View my quote", systemImage: "doc.text")
         }
       }
       if canQuote {
-        Button {
-          openURL(quoteCreateURL(e.id))
-        } label: {
+        // #2856 — the quote form is in the app now.
+        NavigationLink(value: EnquiryQuoteRoute(enquiry: e)) {
           Label(mine?.status == "quoted" ? "Make a new quote" : "Make a quote",
-                systemImage: "arrow.up.right.square")
+                systemImage: "square.and.pencil")
         }
       }
       if canDecline {
@@ -434,7 +438,7 @@ struct EnquiryDetailView: View {
       }
     } footer: {
       if canQuote {
-        Text("Quotes are made on partner web, from your own store's products.")
+        Text("Quotes are made from your own store's products.")
       }
     }
   }
@@ -447,12 +451,6 @@ struct EnquiryDetailView: View {
     default:
       return "Quote from your own store at your trade prices. The producer sees your quote next to others and pays for the one they choose."
     }
-  }
-
-  private func quoteCreateURL(_ id: String) -> URL {
-    var c = URLComponents(url: PartnerPortal.url("orders/quotes/create"), resolvingAgainstBaseURL: false)!
-    c.queryItems = [URLQueryItem(name: "enquiry_id", value: id)]
-    return c.url ?? PartnerPortal.url("orders/quotes/create")
   }
 
   // MARK: Actions

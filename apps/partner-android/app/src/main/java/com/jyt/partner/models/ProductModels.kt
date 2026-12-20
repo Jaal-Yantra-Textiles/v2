@@ -30,13 +30,23 @@ data class StoreProduct(
     val thumbnail: String? = null,
     val variants: List<Variant> = emptyList(),
     @SerialName("created_at") val createdAt: String? = null,
+    /** Grams. The quote form uses it for the courier price (#2856). */
+    val weight: FlexibleDouble? = null,
 ) {
     @Serializable
     data class Variant(
         val id: String,
         val title: String? = null,
         val prices: List<Price> = emptyList(),
+        /** Grams; wins over the product's weight. */
+        val weight: FlexibleDouble? = null,
     )
+
+    /** The price on file for [variantId] in [currencyCode], or null. */
+    fun rateOnFile(variantId: String, currencyCode: String): Double? =
+        variants.firstOrNull { it.id == variantId }?.prices
+            ?.firstOrNull { it.currencyCode.equals(currencyCode, ignoreCase = true) }
+            ?.amount
 
     @Serializable
     data class Price(

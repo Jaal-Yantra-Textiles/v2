@@ -133,6 +133,10 @@ struct PartnerEnquiry: Codable, Hashable, Identifiable {
   var quantity: FlexibleDouble?
   /// ISO-2, lower case.
   var destination_country_code: String?
+  /// The producer's own customer, shown to the supplier for context only.
+  var for_customer_name: String?
+  var ship_to_city: String?
+  var ship_to_postal_code: String?
   /// open | closed | cancelled
   let status: String
   var created_by_type: String?
