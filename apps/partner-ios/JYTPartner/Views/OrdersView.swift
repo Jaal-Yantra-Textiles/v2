@@ -4,9 +4,16 @@ import SwiftUI
 /// orders, inventory orders), unfiltered by default, with filters on top;
 /// and the partner's designs one switch away.
 enum OrdersSegment: String, CaseIterable, Identifiable {
-  case orders, designs
+  case orders, designs, requests
   var id: String { rawValue }
-  var title: String { self == .orders ? "Orders" : "Designs" }
+  var title: String {
+    switch self {
+    case .orders: return "Orders"
+    case .designs: return "Designs"
+    // #2856 — buying requests: what I asked to source, and asks sent to me.
+    case .requests: return "Requests"
+    }
+  }
 }
 
 struct OrdersHubView: View {
@@ -20,6 +27,7 @@ struct OrdersHubView: View {
         switch segment {
         case .orders: AllOrdersView(kind: $kind)
         case .designs: DesignsView(embedded: true)
+        case .requests: BuyingRequestsView()
         }
       }
       .navigationBarTitleDisplayMode(.inline)
@@ -30,7 +38,7 @@ struct OrdersHubView: View {
             ForEach(OrdersSegment.allCases) { Text($0.title).tag($0) }
           }
           .pickerStyle(.segmented)
-          .frame(maxWidth: 260)
+          .frame(maxWidth: 320)
         }
       }
     }

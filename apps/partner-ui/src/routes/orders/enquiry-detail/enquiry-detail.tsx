@@ -12,6 +12,7 @@ import {
 } from "../../../hooks/api/partner-enquiries"
 import {
   EnquiryStatusBadge,
+  InvitedSupplierBadge,
   SupplierRowBadge,
 } from "../common/enquiry-badges"
 import {
@@ -63,7 +64,10 @@ export const EnquiryDetail = () => {
         <>
           <AskSection enquiry={enquiry} canEdit={role === "buyer"} />
           {role === "buyer" ? (
-            <BuyerQuotes enquiry={enquiry} />
+            <>
+              <InvitedSuppliers enquiry={enquiry} />
+              <BuyerQuotes enquiry={enquiry} />
+            </>
           ) : (
             <SupplierActions enquiry={enquiry} />
           )}
@@ -117,6 +121,37 @@ const AskSection = ({
           {enquiry.details?.trim() || "No further details."}
         </Text>
       </div>
+    </Container>
+  )
+}
+
+/**
+ * Who JYT asked to quote, and whether each has answered (2026-12-20). Before
+ * anyone quotes, "We have asked 1 supplier" alone doesn't say who.
+ */
+const InvitedSuppliers = ({ enquiry }: { enquiry: PartnerEnquiry }) => {
+  const { t } = useTranslation()
+  const suppliers = enquiry.suppliers ?? []
+  if (!suppliers.length) return null
+
+  return (
+    <Container className="divide-y p-0">
+      <div className="px-6 py-4">
+        <Heading level="h2">
+          {t("enquiries.suppliersAsked", "Suppliers asked")}
+        </Heading>
+      </div>
+      {suppliers.map((s) => (
+        <div
+          key={s.id}
+          className="flex items-center justify-between gap-x-4 px-6 py-3"
+        >
+          <Text size="small" className="min-w-0 break-words">
+            {s.supplier_partner?.name ?? "Supplier"}
+          </Text>
+          <InvitedSupplierBadge status={s.status} />
+        </div>
+      ))}
     </Container>
   )
 }
