@@ -206,6 +206,7 @@ import { SetProfitShareSchema, RecordSaleSchema, RecordSettlementSchema } from "
 import { AdminAttachSubmissionDocumentsReq } from "./admin/payment-submissions/[id]/documents/validators";
 import { AdminPostDesignInquiryReq, AdminPostDesignInquiryPreviewReq, AdminPostCloseDesignInquiryReq } from "./admin/designs/[id]/inquiries/validators";
 import { AdminCreateEnergyRateReq, AdminUpdateEnergyRateReq } from "./admin/energy-rates/validators";
+import { AdminCarrierQuoteReq, AdminSaveCarrierRateCardsReq } from "./admin/carrier-rate-cards/validators";
 import { partnerSchema, partnerUpdateSchema } from "./partners/validators";
 import { investorSchema, investorUpdateSchema, capTableSchema, capTableUpdateSchema, shareClassSchema, stakeSchema, fundingRoundSchema, pipelineSchema, callForSharesSchema, paymentSchema, documentSchema, companySchema, companyUpdateSchema, investorAdminSchema } from "./investors/validators";
 import { partnerPeopleSchema } from "./partners/[id]/validators";
@@ -6193,6 +6194,17 @@ export default defineMiddlewares({
       matcher: "/admin/energy-rates/:id",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateEnergyRateReq))],
+    },
+    // #2949 — carriers' contracted rate cards.
+    {
+      matcher: "/admin/carrier-rate-cards",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminSaveCarrierRateCardsReq))],
+    },
+    {
+      matcher: "/admin/carrier-rate-cards/quote",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminCarrierQuoteReq))],
     },
 
     //Task on Designs

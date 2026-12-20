@@ -742,6 +742,30 @@
       "updated_at"
     ]
   },
+  "CarrierRateCard (modules/carrier_rate_card/models/carrier-rate-card.ts)": {
+    "file": "modules/carrier_rate_card/models/carrier-rate-card.ts",
+    "fields": [
+      "carrier",
+      "created_at",
+      "currency",
+      "deleted_at",
+      "fuel_surcharge_percent",
+      "id",
+      "is_active",
+      "lane",
+      "metadata",
+      "name",
+      "notes",
+      "risk_surcharge",
+      "service",
+      "source",
+      "updated_at",
+      "valid_from",
+      "valid_to",
+      "volumetric_divisor",
+      "zones"
+    ]
+  },
   "CensusUnmaskAudit (modules/census/models/census-unmask-audit.ts)": {
     "file": "modules/census/models/census-unmask-audit.ts",
     "fields": [
