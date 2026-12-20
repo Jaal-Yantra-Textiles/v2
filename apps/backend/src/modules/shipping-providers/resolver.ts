@@ -30,6 +30,16 @@ import { DtdcProviderAdapter } from "@jytextiles/medusa-plugin-dtdc-shipping/pro
 import { dtdcDescription } from "./dtdc-description"
 import { ShipglobalClient } from "./shipglobal/client"
 import { StarfleetClient, StarfleetConsignorKyc } from "./starfleet/client"
+import { DelhiveryB2bProviderAdapter } from "./delhivery-b2b/adapter"
+import { withLaneRouting } from "./lane-router"
+import {
+  B2bLaneCarrier,
+  b2bRoutingEnabled,
+  CARRIER_LANE_REF,
+  delhiveryB2bConfig,
+  dtdcB2bConfig,
+  dtdcB2bService,
+} from "./shipment-lane"
 
 /** Carriers `resolveShippingProvider` can return a live client for. */
 export const SUPPORTED_CARRIERS: CarrierId[] = [
@@ -69,9 +79,90 @@ export function shipmentRefFromFulfillment(
       waybill: awb,
       shipment_id: d.shipment_id,
       sr_order_id: d.sr_order_id,
+      // #2949: which account booked it (B2B bookings only), when a row holds
+      // it flat rather than under provider_refs.
+      ...(d[CARRIER_LANE_REF] ? { [CARRIER_LANE_REF]: d[CARRIER_LANE_REF] } : {}),
       ...(d.provider_refs || {}),
     },
   }
+}
+
+/**
+ * #2949 — the B2B account's client for a carrier, or why there is none.
+ *
+ * Env only (`DTDC_B2B_*`, `DELHIVERY_B2B_*`): a B2B account is never read from
+ * the B2C platform record and never borrows the B2C customer code or token.
+ * `*_B2B_STUB=1` swaps in the deterministic transport, so tests and local runs
+ * cannot book a real consignment.
+ */
+export function resolveB2bProvider(
+  carrier: B2bLaneCarrier,
+  env: Record<string, string | undefined> = process.env
+): { provider: ShippingProviderClient | null; reason?: string; service?: string } {
+  if (carrier === "dtdc") {
+    const cfg = dtdcB2bConfig(env)
+    if (!cfg.ok) return { provider: null, reason: cfg.reason }
+    const dtdc = new DtdcProviderAdapter({
+      customer_code: cfg.customer_code,
+      api_key: cfg.api_key,
+      sandbox: cfg.sandbox,
+      tracking_username: cfg.tracking_username,
+      tracking_password: cfg.tracking_password,
+      tracking_access_token: cfg.tracking_access_token,
+      default_service_type: cfg.service_type,
+      default_commodity_id: env.DTDC_DEFAULT_COMMODITY_ID,
+      fetchImpl:
+        env.DTDC_B2B_STUB === "1"
+          ? require("./dtdc-b2b-stub-fetch").createDtdcB2bStubFetch()
+          : undefined,
+    } as any) as unknown as ShippingProviderClient
+    const createShipment = dtdc.createShipment.bind(dtdc)
+    dtdc.createShipment = (input) =>
+      createShipment({
+        ...input,
+        // Never a `B2C ...` service on the B2B account.
+        preferred_courier_id: dtdcB2bService(input.preferred_courier_id, cfg.service_type),
+        product_description: dtdcDescription(input),
+      })
+    return { provider: dtdc, service: cfg.service_type }
+  }
+
+  const cfg = delhiveryB2bConfig(env)
+  if (!cfg.ok) return { provider: null, reason: cfg.reason }
+  return {
+    provider: new DelhiveryB2bProviderAdapter({
+      username: cfg.username,
+      password: cfg.password,
+      sandbox: cfg.sandbox,
+      freight_mode: cfg.freight_mode,
+      label_size: cfg.label_size,
+      fetchImpl:
+        env.DELHIVERY_B2B_STUB === "1"
+          ? require("./delhivery-b2b/stub-fetch").createDelhiveryB2bStubFetch()
+          : undefined,
+    }),
+  }
+}
+
+/**
+ * Wrap a carrier's B2C client with weight-based account routing. With routing
+ * off and no B2B account, the B2C client is returned as it is: nothing about
+ * today's behaviour changes until someone sets the B2B vars.
+ */
+function laneRouted(
+  carrier: B2bLaneCarrier,
+  label: string,
+  b2c: ShippingProviderClient
+): ShippingProviderClient {
+  const routingEnabled = b2bRoutingEnabled()
+  const b2b = resolveB2bProvider(carrier)
+  if (!routingEnabled && !b2b.provider) return b2c
+  return withLaneRouting(b2c, {
+    label,
+    b2b: b2b.provider,
+    b2bUnavailableReason: b2b.reason,
+    routingEnabled,
+  })
 }
 
 /** Decrypt a `<field>` from an api_config, preferring the encrypted blob. */
@@ -153,14 +244,18 @@ export async function resolveShippingProvider(
       process.env.DELHIVERY_SANDBOX === "true"
     // Tests/CI inject a deterministic transport (DELHIVERY_STUB=1) — Delhivery
     // has no usable sandbox, so a live create would mint a billable waybill.
-    return new DelhiveryProviderAdapter({
-      api_token: apiToken,
-      sandbox,
-      fetchImpl:
-        process.env.DELHIVERY_STUB === "1"
-          ? require("./delhivery/stub-fetch").createDelhiveryStubFetch()
-          : undefined,
-    })
+    return laneRouted(
+      "delhivery",
+      "Delhivery",
+      new DelhiveryProviderAdapter({
+        api_token: apiToken,
+        sandbox,
+        fetchImpl:
+          process.env.DELHIVERY_STUB === "1"
+            ? require("./delhivery/stub-fetch").createDelhiveryStubFetch()
+            : undefined,
+      })
+    )
   }
 
   if (id === "shiprocket") {
@@ -293,7 +388,7 @@ export async function resolveShippingProvider(
     const createShipment = dtdc.createShipment.bind(dtdc)
     dtdc.createShipment = (input) =>
       createShipment({ ...input, product_description: dtdcDescription(input) })
-    return dtdc
+    return laneRouted("dtdc", "DTDC", dtdc)
   }
 
   if (id === "shipglobal") {

@@ -1,0 +1,218 @@
+/**
+ * #2949 — which rails a parcel goes on: retail (B2C) or B2B.
+ *
+ * Founder rule (2026-12-20): a shipment whose chargeable weight
+ * (the higher of actual and volumetric) is ABOVE 10 kg is a B2B shipment,
+ * whatever the order kind. At or below 10 kg it stays on today's B2C rails.
+ *
+ * This is the ONE place that decision is made. Rating and booking both call
+ * `laneForShipment` with the same weight and box, so a quote and its booking
+ * can never land on different accounts.
+ *
+ * Also here: reading the two B2B accounts from env. A B2B account is separate
+ * from the B2C one (its own customer code, key and login). When it is missing
+ * the answer is "not available, and why" - never the B2C account.
+ */
+import { resolveDtdcServiceType } from "@jytextiles/medusa-plugin-dtdc-shipping/lib/service-types"
+
+import { b2bThresholdKg, chargeableKg, shipmentLane, volumetricKg } from "../../lib/carrier-rates"
+import type { Dimensions } from "./provider-interface"
+
+export type ShipmentLane = "b2c" | "b2b"
+
+type Env = Record<string, string | undefined>
+
+/** Carriers that have a separate B2B account. Everything else has one lane. */
+export const B2B_LANE_CARRIERS = ["dtdc", "delhivery"] as const
+export type B2bLaneCarrier = (typeof B2B_LANE_CARRIERS)[number]
+
+/** Stamped on `provider_refs` of a B2B booking, so label/track/cancel find the account. */
+export const CARRIER_LANE_REF = "carrier_lane"
+
+/** cm³ per kg. The usual courier divisor; override with CARRIER_VOLUMETRIC_DIVISOR. */
+export const DEFAULT_VOLUMETRIC_DIVISOR = 5000
+
+export const volumetricDivisor = (env: Env = process.env): number => {
+  const n = Number(env.CARRIER_VOLUMETRIC_DIVISOR)
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_VOLUMETRIC_DIVISOR
+}
+
+export type ShipmentLaneInfo = {
+  lane: ShipmentLane
+  actual_kg: number
+  volumetric_kg: number
+  /** max(actual, volumetric), rounded to 10 g. This is what the lane is decided on. */
+  chargeable_kg: number
+  threshold_kg: number
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+/**
+ * PURE. The lane for one parcel.
+ *
+ * A box needs all three sides; a partial box has no volume and is ignored
+ * (the lane is then decided on actual weight alone).
+ */
+export function laneForShipment(
+  input: { weight_grams?: number | null; dimensions_cm?: Partial<Dimensions> | null },
+  env: Env = process.env
+): ShipmentLaneInfo {
+  const actualKg = Math.max(Number(input.weight_grams) || 0, 0) / 1000
+  const d = input.dimensions_cm
+  const length = Number(d?.length) || 0
+  const width = Number(d?.width) || 0
+  const height = Number(d?.height) || 0
+  const boxes =
+    length > 0 && width > 0 && height > 0
+      ? [{ length_cm: length, width_cm: width, height_cm: height }]
+      : []
+  const divisor = volumetricDivisor(env)
+  const threshold = b2bThresholdKg(env)
+  const chargeable = chargeableKg(actualKg, boxes, divisor)
+  return {
+    lane: shipmentLane(chargeable, threshold),
+    actual_kg: round2(actualKg),
+    volumetric_kg: round2(volumetricKg(boxes, divisor)),
+    chargeable_kg: chargeable,
+    threshold_kg: threshold,
+  }
+}
+
+export const isB2bLaneCarrier = (carrier?: string | null): carrier is B2bLaneCarrier =>
+  (B2B_LANE_CARRIERS as readonly string[]).includes(String(carrier || "").trim().toLowerCase())
+
+/**
+ * Is weight-based routing switched on? OFF by default: until
+ * CARRIER_B2B_ROUTING=1, DTDC and Delhivery book exactly as they do today.
+ * (#2949: "prove it on one real >10 kg order before making it the default".)
+ */
+export const b2bRoutingEnabled = (env: Env = process.env): boolean => {
+  const v = String(env.CARRIER_B2B_ROUTING || "").trim().toLowerCase()
+  return v === "1" || v === "true"
+}
+
+const has = (v?: string) => typeof v === "string" && v.trim().length > 0
+
+// ─── DTDC B2B account ─────────────────────────────────────────────────────────
+
+/** The contract's surface product for heavy parcels. */
+export const DTDC_B2B_DEFAULT_SERVICE = "GROUND_EXPRESS"
+
+export type DtdcB2bConfig =
+  | {
+      ok: true
+      customer_code: string
+      api_key: string
+      service_type: string
+      tracking_username?: string
+      tracking_password?: string
+      tracking_access_token?: string
+      sandbox: boolean
+    }
+  | { ok: false; reason: string }
+
+/**
+ * The DTDC B2B account from env, or the reason it cannot be used.
+ *
+ * 🔴 `DTDC_B2B_CUSTOMER_CODE` is required and is never taken from
+ * `DTDC_CUSTOMER_CODE`: a B2B key with the B2C code would book on (or be
+ * refused by) the wrong account.
+ */
+export function dtdcB2bConfig(env: Env = process.env): DtdcB2bConfig {
+  const missing = [
+    !has(env.DTDC_B2B_API_KEY) && "DTDC_B2B_API_KEY",
+    !has(env.DTDC_B2B_CUSTOMER_CODE) && "DTDC_B2B_CUSTOMER_CODE",
+  ].filter(Boolean)
+  if (missing.length) {
+    return {
+      ok: false,
+      reason: `The DTDC B2B account is not set up (missing ${missing.join(", ")}).`,
+    }
+  }
+  if (env.DTDC_B2B_CUSTOMER_CODE!.trim() === String(env.DTDC_CUSTOMER_CODE || "").trim()) {
+    return {
+      ok: false,
+      reason:
+        "DTDC_B2B_CUSTOMER_CODE is the same as the B2C customer code. The B2B account has its own code.",
+    }
+  }
+  const rawService = has(env.DTDC_B2B_SERVICE_TYPE)
+    ? env.DTDC_B2B_SERVICE_TYPE!.trim()
+    : DTDC_B2B_DEFAULT_SERVICE
+  // The DTDC client replaces a service it does not know with PRIORITY (air).
+  // Refuse here instead, so a typo cannot put 30 kg on a plane.
+  const service = resolveDtdcServiceType(rawService)
+  if (!service) {
+    return {
+      ok: false,
+      reason: `DTDC_B2B_SERVICE_TYPE "${rawService}" is not a DTDC service this integration knows.`,
+    }
+  }
+  return {
+    ok: true,
+    customer_code: env.DTDC_B2B_CUSTOMER_CODE!.trim(),
+    api_key: env.DTDC_B2B_API_KEY!.trim(),
+    service_type: service,
+    // Tracking is a separate DTDC login. The B2B one wins; without it the
+    // existing tracking login is used (read-only, it books nothing).
+    tracking_username: env.DTDC_B2B_TRACKING_USERNAME || env.DTDC_TRACKING_USERNAME,
+    tracking_password: env.DTDC_B2B_TRACKING_PASSWORD || env.DTDC_TRACKING_PASSWORD,
+    tracking_access_token:
+      env.DTDC_B2B_TRACKING_ACCESS_TOKEN || env.DTDC_TRACKING_ACCESS_TOKEN,
+    sandbox: env.DTDC_B2B_SANDBOX === "true",
+  }
+}
+
+/**
+ * PURE. The DTDC service a B2B booking goes on. A `B2C ...` service (the
+ * inventory default) belongs to the retail account, so it is replaced by the
+ * B2B service; any other service someone chose on purpose is kept.
+ */
+export function dtdcB2bService(
+  preferred: string | number | null | undefined,
+  configured: string
+): string {
+  const chosen = resolveDtdcServiceType(preferred == null ? null : String(preferred))
+  if (chosen && !chosen.toUpperCase().startsWith("B2C")) return chosen
+  return configured
+}
+
+// ─── Delhivery B2B (LTL) account ──────────────────────────────────────────────
+
+export type DelhiveryB2bConfig =
+  | {
+      ok: true
+      username: string
+      password: string
+      sandbox: boolean
+      freight_mode: string
+      label_size: string
+    }
+  | { ok: false; reason: string }
+
+export function delhiveryB2bConfig(env: Env = process.env): DelhiveryB2bConfig {
+  const missing = [
+    !has(env.DELHIVERY_B2B_USERNAME) && "DELHIVERY_B2B_USERNAME",
+    !has(env.DELHIVERY_B2B_PASSWORD) && "DELHIVERY_B2B_PASSWORD",
+  ].filter(Boolean)
+  if (missing.length) {
+    return {
+      ok: false,
+      reason: `The Delhivery B2B account is not set up (missing ${missing.join(", ")}).`,
+    }
+  }
+  return {
+    ok: true,
+    username: env.DELHIVERY_B2B_USERNAME!.trim(),
+    password: env.DELHIVERY_B2B_PASSWORD!,
+    sandbox: env.DELHIVERY_B2B_SANDBOX === "true",
+    // The live account refuses "fop" ("not allowed for B2B"); "fod" quotes.
+    freight_mode: has(env.DELHIVERY_B2B_FREIGHT_MODE)
+      ? env.DELHIVERY_B2B_FREIGHT_MODE!.trim().toLowerCase()
+      : "fod",
+    label_size: has(env.DELHIVERY_B2B_LABEL_SIZE)
+      ? env.DELHIVERY_B2B_LABEL_SIZE!.trim().toLowerCase()
+      : "a4",
+  }
+}

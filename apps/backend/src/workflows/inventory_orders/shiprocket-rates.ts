@@ -9,6 +9,7 @@ import type {
   Dimensions,
   RateOption,
 } from "../../modules/shipping-providers/provider-interface"
+import { buildShipmentLaneBlock, ShipmentLaneBlock } from "../../lib/carrier-b2b-options"
 import InventoryOrdersStockLocationsLink from "../../links/inventory-orders-stock-locations"
 import {
   DEFAULT_INVENTORY_SHIPMENT_WEIGHT_GRAMS,
@@ -46,6 +47,12 @@ export type InventoryOrderRatesInput = {
   pickupStockLocationId?: string
   weightGrams?: number
   dimensionsCm?: Dimensions | { length?: number; breadth?: number; height?: number }
+  /**
+   * #2949, opt-in (`?include_lane=1`): also return the lane (B2C / B2B) and,
+   * above the B2B threshold, the B2B courier options. Without it the response
+   * is exactly what it has always been.
+   */
+  includeLane?: boolean
 }
 
 export type InventoryOrderRatesResult = {
@@ -54,6 +61,11 @@ export type InventoryOrderRatesResult = {
   weight_grams: number
   cod: boolean
   rates: RateOption[]
+  /** Only with `includeLane`. */
+  lane?: ShipmentLaneBlock["lane"]
+  b2b_options?: ShipmentLaneBlock["b2b_options"]
+  /** Only with `includeLane`, on a B2B parcel the chosen carrier could not quote. */
+  rates_error?: string
 }
 
 export async function getShiprocketRatesForInventoryOrder(
@@ -118,58 +130,101 @@ export async function getShiprocketRatesForInventoryOrder(
   }
 
   const carrier = input.carrier || "shiprocket"
-  const provider = await resolveShippingProvider(container, carrier)
-  if (!provider.getRates || !provider.listPickupLocations) {
-    throw new MedusaError(
-      MedusaError.Types.NOT_ALLOWED,
-      `${carrier} provider does not support rate quotes`
-    )
-  }
-
-  // Origin pincode: the order's from_location, never another warehouse. A
-  // recorded pickup nickname resolves to THAT registered pickup's pincode
-  // (exact match only); otherwise the location's own address pincode — the
-  // same one an on-the-fly pickup registration would use at shipment time.
-  const fromNickname = (fromLocation?.metadata as any)?.[
-    SHIPROCKET_PICKUP_METADATA_KEY
-  ] as string | undefined
-  let originPincode = ""
-  if (fromNickname && provider.listPickupLocations) {
-    const pickups = await provider.listPickupLocations()
-    const match = (pickups || []).find((p) => p.name === fromNickname)
-    originPincode = String(match?.pincode || "").trim()
-  }
-  if (!originPincode) {
-    originPincode = String(
-      (fromLocation?.address as any)?.postal_code || ""
-    ).trim()
-  }
-  if (!originPincode) {
-    throw new MedusaError(
-      MedusaError.Types.INVALID_DATA,
-      `The order's source location ${
-        fromLocation?.name ? `"${fromLocation.name}" ` : ""
-      }has no pincode to quote pickup rates from. Set a complete address on the source stock location (or register it as a Shiprocket pickup), then retry.`
-    )
-  }
-
   const cod = (order as any).metadata?.payment_mode === "cod"
   const weightGrams = input.weightGrams || DEFAULT_INVENTORY_SHIPMENT_WEIGHT_GRAMS
   const dimensions_cm = normalizeDimensionsCm(input.dimensionsCm as any)
 
-  const rates = await provider.getRates({
-    origin_pincode: originPincode,
+  // The chosen carrier's own quote: exactly what this route has always done.
+  const carrierQuote = async (): Promise<{ originPincode: string; rates: RateOption[] }> => {
+    const provider = await resolveShippingProvider(container, carrier)
+    if (!provider.getRates || !provider.listPickupLocations) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `${carrier} provider does not support rate quotes`
+      )
+    }
+
+    // Origin pincode: the order's from_location, never another warehouse. A
+    // recorded pickup nickname resolves to THAT registered pickup's pincode
+    // (exact match only); otherwise the location's own address pincode — the
+    // same one an on-the-fly pickup registration would use at shipment time.
+    const fromNickname = (fromLocation?.metadata as any)?.[
+      SHIPROCKET_PICKUP_METADATA_KEY
+    ] as string | undefined
+    let originPincode = ""
+    if (fromNickname && provider.listPickupLocations) {
+      const pickups = await provider.listPickupLocations()
+      const match = (pickups || []).find((p) => p.name === fromNickname)
+      originPincode = String(match?.pincode || "").trim()
+    }
+    if (!originPincode) {
+      originPincode = String(
+        (fromLocation?.address as any)?.postal_code || ""
+      ).trim()
+    }
+    if (!originPincode) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `The order's source location ${
+          fromLocation?.name ? `"${fromLocation.name}" ` : ""
+        }has no pincode to quote pickup rates from. Set a complete address on the source stock location (or register it as a Shiprocket pickup), then retry.`
+      )
+    }
+
+    const rates = await provider.getRates({
+      origin_pincode: originPincode,
+      destination_pincode: destinationPincode,
+      weight_grams: weightGrams,
+      cod,
+      dimensions_cm,
+    })
+    return { originPincode, rates }
+  }
+
+  if (!input.includeLane) {
+    const { originPincode, rates } = await carrierQuote()
+    return {
+      origin_pincode: originPincode,
+      destination_pincode: destinationPincode,
+      weight_grams: weightGrams,
+      cod,
+      rates,
+    }
+  }
+
+  // #2949, opt-in: the lane and, above the threshold, the B2B accounts. A
+  // heavy parcel the chosen carrier cannot quote must still show its B2B
+  // options, so that failure is reported beside them instead of thrown.
+  const fromAddress = (fromLocation?.address as any) || {}
+  const lane = await buildShipmentLaneBlock(container, {
+    origin_pincode: String(fromAddress.postal_code || "").trim() || undefined,
     destination_pincode: destinationPincode,
     weight_grams: weightGrams,
-    cod,
     dimensions_cm,
+    cod,
+    from: { city: fromAddress.city, province: fromAddress.province },
+    to: {
+      city: (destinationAddress as any).city,
+      province: (destinationAddress as any).province,
+    },
   })
+  let quoted: { originPincode: string; rates: RateOption[] }
+  let ratesError: string | undefined
+  try {
+    quoted = await carrierQuote()
+  } catch (e: any) {
+    if (lane.lane.lane !== "b2b") throw e
+    quoted = { originPincode: String(fromAddress.postal_code || "").trim(), rates: [] }
+    ratesError = e?.message ? String(e.message) : `${carrier} did not quote`
+  }
 
   return {
-    origin_pincode: originPincode,
+    origin_pincode: quoted.originPincode,
     destination_pincode: destinationPincode,
     weight_grams: weightGrams,
     cod,
-    rates,
+    rates: quoted.rates,
+    ...lane,
+    ...(ratesError ? { rates_error: ratesError } : {}),
   }
 }

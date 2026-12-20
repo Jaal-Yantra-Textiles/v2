@@ -17,6 +17,7 @@ import {
   assertPartnerOwnsInventoryOrder,
 } from "../../../helpers";
 import { getShiprocketRatesForInventoryOrder } from "../../../../../workflows/inventory_orders/shiprocket-rates";
+import { wantsLaneBlock } from "../../../../../lib/carrier-b2b-options";
 
 const num = (v: unknown): number | undefined => {
   const n = v != null ? Number(v) : NaN;
@@ -50,6 +51,8 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     carrier,
     weightGrams: num(req.query.weight_grams),
     dimensionsCm,
+    // #2949, opt-in: `?include_lane=1` adds the lane and the B2B options.
+    includeLane: wantsLaneBlock(req.query.include_lane),
   });
 
   res.status(200).json(result);

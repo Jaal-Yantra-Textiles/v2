@@ -76,13 +76,18 @@ export default async function pollDelhiveryTracking(container: MedusaContainer) 
     filters: { delivered_at: null, canceled_at: null },
   })
 
-  const fulfillmentAwbs = (fulfillments || [])
-    .filter(
-      (f: any) => f?.data?.carrier === "delhivery" && !!f?.data?.waybill
-    )
-    .map((f: any) => String(f.data.waybill))
+  // #2949: awb → the booking's own refs. A B2B booking is stamped with the
+  // account that made it, and the provider follows that stamp when tracking.
+  const refs = new Map<string, Record<string, any>>()
+  const delhiveryFulfillments = (fulfillments || []).filter(
+    (f: any) => f?.data?.carrier === "delhivery" && !!f?.data?.waybill
+  )
+  const fulfillmentAwbs = delhiveryFulfillments.map((f: any) => String(f.data.waybill))
+  for (const f of delhiveryFulfillments) {
+    if (f.data.provider_refs) refs.set(String(f.data.waybill), f.data.provider_refs)
+  }
 
-  const inventoryAwbs = await openInventoryShipmentAwbs(container, logger)
+  const inventoryAwbs = await openInventoryShipmentAwbs(container, logger, refs)
 
   // One AWB is one carrier call, however many rows point at it.
   const open = Array.from(new Set([...inventoryAwbs, ...fulfillmentAwbs])).slice(
@@ -102,7 +107,7 @@ export default async function pollDelhiveryTracking(container: MedusaContainer) 
       // The adapter takes a ShipmentRef and returns the normalized
       // TrackingResult directly — the exact shape the webhook normalizers
       // emit — so no client-envelope unpacking happens here.
-      const tracking = await provider.track({ awb })
+      const tracking = await provider.track({ awb, provider_refs: refs.get(awb) })
       checked++
 
       // Try inventory shipments first, then core orders — same order as the
@@ -134,7 +139,8 @@ export default async function pollDelhiveryTracking(container: MedusaContainer) 
 
 async function openInventoryShipmentAwbs(
   container: MedusaContainer,
-  logger: any
+  logger: any,
+  refs: Map<string, Record<string, any>>
 ): Promise<string[]> {
   try {
     const fulfilledOrders: any = container.resolve(FULLFILLED_ORDERS_MODULE)
@@ -142,6 +148,10 @@ async function openInventoryShipmentAwbs(
       carrier: "delhivery",
       status: OPEN_INVENTORY_SHIPMENT_STATUSES,
     })
+    for (const s of shipments || []) {
+      const awb = String(s?.awb || "").trim()
+      if (awb && s?.provider_refs) refs.set(awb, s.provider_refs)
+    }
     return (shipments || [])
       .map((s: any) => String(s?.awb || "").trim())
       .filter(Boolean)

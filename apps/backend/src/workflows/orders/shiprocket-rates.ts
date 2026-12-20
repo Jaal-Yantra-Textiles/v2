@@ -6,6 +6,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
 import { isInternationalDestination } from "../../modules/shipping-providers/destination"
 import { SHIPROCKET_PICKUP_METADATA_KEY } from "../../modules/shipping-providers/pickup-locations"
+import { buildShipmentLaneBlock, ShipmentLaneBlock, wantsLaneBlock } from "../../lib/carrier-b2b-options"
 import type {
   Dimensions,
   PickupLocation,
@@ -54,6 +55,12 @@ export type ShiprocketRatesInput = {
    * (#1213), so the estimate can match the parcel that actually ships.
    */
   dimensionsCm?: Dimensions
+  /**
+   * #2949, opt-in (`?include_lane=1`): also return the lane (B2C / B2B) and,
+   * above the B2B threshold, the B2B courier options. Domestic only. Without
+   * it the response is exactly what it has always been.
+   */
+  includeLane?: boolean
 }
 
 export type ShiprocketRatesResult = {
@@ -68,6 +75,9 @@ export type ShiprocketRatesResult = {
   destination_country?: string
   /** True when quoted through the carrier's cross-border product. */
   international?: boolean
+  /** Only with `includeLane`, domestic. */
+  lane?: ShipmentLaneBlock["lane"]
+  b2b_options?: ShipmentLaneBlock["b2b_options"]
 }
 
 export async function getShiprocketRatesForOrder(
@@ -206,7 +216,20 @@ export async function getShiprocketRatesForOrder(
     cod,
   })
 
+  // #2949, opt-in. The B2B accounts are domestic, so an export gets no block.
+  const laneBlock =
+    input.includeLane && !international
+      ? await buildShipmentLaneBlock(container, {
+          origin_pincode: originPincode || undefined,
+          destination_pincode: destinationPincode,
+          weight_grams: weightGrams,
+          dimensions_cm: input.dimensionsCm,
+          cod,
+        })
+      : null
+
   return {
+    ...(laneBlock ?? {}),
     origin_pincode: originPincode,
     destination_pincode: destinationPincode,
     destination_country: destinationCountry || undefined,
@@ -233,6 +256,7 @@ export function parseRateQuery(query: Record<string, any>): {
   carrier?: string
   weightGrams?: number
   dimensionsCm?: Dimensions
+  includeLane?: boolean
 } {
   const num = (v: any): number | undefined => {
     if (v == null || v === "") return undefined
@@ -254,5 +278,7 @@ export function parseRateQuery(query: Record<string, any>): {
       length != null && width != null && height != null
         ? { length, width, height }
         : undefined,
+    // Absent unless asked for, so existing callers get the same object back.
+    ...(wantsLaneBlock(query.include_lane) ? { includeLane: true } : {}),
   }
 }

@@ -2614,10 +2614,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "breadth",
       "height",
       "pickup_stock_location_id",
+      "include_lane",
     ],
     inputSchema: obj(
       {
         id: STR("Inventory order id, e.g. 'inv_order_...'."),
+        include_lane: { type: "boolean", description: "Set true to also get `lane` (b2c or b2b, with the chargeable weight) and `b2b_options`: above 10 kg chargeable, the DTDC B2B and Delhivery B2B accounts, whether each can be used, why not, and its quote." },
         carrier: STR("Optional carrier to scope the quote to (e.g. 'shiprocket'). Omit for the configured default."),
         weight_grams: { type: "number", description: "Real parcel weight in grams." },
         length: { type: "number", description: "Box length in cm. Send all three sides or none." },
@@ -5933,10 +5935,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "length_cm",
       "width_cm",
       "height_cm",
+      "include_lane",
     ],
     inputSchema: obj(
       {
         id: STR("Order id, e.g. 'order_...'."),
+        include_lane: { type: "boolean", description: "Set true to also get `lane` (b2c or b2b, with the chargeable weight) and `b2b_options`: above 10 kg chargeable, the DTDC B2B and Delhivery B2B accounts, whether each can be used, why not, and its quote." },
         carrier: STR("Optional carrier to scope the quote to. Omit for the configured default."),
         weight_grams: { type: "number", description: "Actual shipment weight in grams. Send the REAL weight — the default is 500 g, and a quote at the wrong weight can offer a courier that will not carry the parcel." },
         length_cm: { type: "number", description: "Parcel length in cm. Send all three sides or none — a partial box is dropped rather than guessed." },

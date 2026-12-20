@@ -43,6 +43,9 @@ export default async function pollDtdcTracking(container: MedusaContainer) {
     return
   }
 
+  // #2949: awb → the booking's own refs. A B2B booking is stamped with the
+  // account that made it, and the provider follows that stamp when tracking.
+  const refs = new Map<string, Record<string, any>>()
   let awbs: string[] = []
   try {
     const fulfilledOrders: any = container.resolve(FULLFILLED_ORDERS_MODULE)
@@ -53,6 +56,10 @@ export default async function pollDtdcTracking(container: MedusaContainer) {
     awbs = Array.from(
       new Set((shipments || []).map((s: any) => String(s?.awb || "").trim()).filter(Boolean))
     ).slice(0, MAX_PER_RUN) as string[]
+    for (const s of shipments || []) {
+      const awb = String(s?.awb || "").trim()
+      if (awb && s?.provider_refs) refs.set(awb, s.provider_refs)
+    }
   } catch (e: any) {
     logger.warn(`[dtdc-poll] could not list inventory shipments: ${e?.message || e}`)
   }
@@ -69,6 +76,10 @@ export default async function pollDtdcTracking(container: MedusaContainer) {
     for (const [awb, id] of openDtdcFulfillmentAwbs(fulfillments)) {
       if (!orderParcels.has(awb)) orderParcels.set(awb, id)
     }
+    for (const f of fulfillments || []) {
+      const awb = String(f?.data?.waybill || f?.data?.tracking_number || "").trim()
+      if (awb && f?.data?.provider_refs && !refs.has(awb)) refs.set(awb, f.data.provider_refs)
+    }
   } catch (e: any) {
     logger.warn(`[dtdc-poll] could not list order fulfillments: ${e?.message || e}`)
   }
@@ -82,7 +93,7 @@ export default async function pollDtdcTracking(container: MedusaContainer) {
   let closed = 0
   for (const awb of all) {
     try {
-      const tracking = await provider.track({ awb })
+      const tracking = await provider.track({ awb, provider_refs: refs.get(awb) })
       checked++
       if (inventorySet.has(awb)) {
         const { result } = await syncInventoryShipmentTrackingWorkflow(container).run({
