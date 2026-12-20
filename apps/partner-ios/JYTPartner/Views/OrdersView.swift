@@ -132,7 +132,7 @@ struct AllOrdersView: View {
             .font(.largeTitle)
             .foregroundStyle(.tertiary)
           Text(filtered || !search.isEmpty ? "No matching orders" : "No orders yet").font(.headline)
-          Text(filtered ? "Try another filter." : "Sales, design orders and inventory orders all show up here.")
+          Text(filtered ? "Try another filter." : "Retail, design orders and inventory orders all show up here.")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)

@@ -41,7 +41,7 @@ class PartnerRoleRulesTest {
             PartnerRoleRules.visibleOrdersTabs(producer),
         )
         assertEquals(listOf(CreateOrderChoice.INVENTORY, CreateOrderChoice.DESIGN), PartnerRoleRules.visibleCreateChoices(producer))
-        assertEquals(listOf(OrderKind.DESIGN, OrderKind.INVENTORY), PartnerRoleRules.visibleOrderKinds(producer))
+        assertEquals(OrderKind.entries, PartnerRoleRules.visibleOrderKinds(producer))
     }
 
     @Test
@@ -69,6 +69,9 @@ class PartnerRoleRulesTest {
         assertTrue(PartnerRoleRules.ordersTabFits(OrdersTab.SHIP_FOR_SELLERS, dropship))
         assertFalse(PartnerRoleRules.ordersTabFits(OrdersTab.SHIP_FOR_SELLERS, maker.copy(sellsDirect = true)))
         assertTrue(PartnerRoleRules.orderKindFits(OrderKind.RETAIL, dropship))
+        // Retail is for every partner (founder 2026-12-20).
+        assertTrue(PartnerRoleRules.orderKindFits(OrderKind.RETAIL, producer))
+        assertTrue(PartnerRoleRules.orderKindFits(OrderKind.RETAIL, maker))
     }
 
     @Test

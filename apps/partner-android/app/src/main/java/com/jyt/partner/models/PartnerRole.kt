@@ -96,7 +96,8 @@ object PartnerRoleRules {
     fun orderKindFits(kind: OrderKind, s: PartnerRoleSignals?): Boolean {
         if (s == null || isNewPartner(s)) return true
         return when (kind) {
-            OrderKind.RETAIL -> s.sellsDirect || s.dropshipListed
+            // Founder 2026-12-20: Retail is shown to every partner.
+            OrderKind.RETAIL -> true
             OrderKind.DESIGN -> ordersTabFits(OrdersTab.DESIGN, s)
             OrderKind.INVENTORY -> ordersTabFits(OrdersTab.INVENTORY, s)
         }

@@ -485,7 +485,7 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
             QuickAction("Your products", "See everything in your store", Icons.Filled.Inventory2) {
                 navController.navigate(Routes.PRODUCTS)
             },
-            QuickAction("Your orders", "Sales, design work and inventory, in one list", Icons.Filled.ReceiptLong) {
+            QuickAction("Your orders", "Retail, design work and inventory, in one list", Icons.Filled.ReceiptLong) {
                 openOrders(null)
             },
             QuickAction("Ask the assistant", "Orders, designs, payments", Icons.Filled.AutoAwesome) {

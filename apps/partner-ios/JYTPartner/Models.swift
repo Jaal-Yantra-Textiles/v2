@@ -142,7 +142,7 @@ enum OrderKind: String, CaseIterable, Identifiable {
 
   var label: String {
     switch self {
-    case .retail: return "Sale"
+    case .retail: return "Retail"
     case .design: return "Design"
     case .inventory: return "Inventory"
     }
@@ -150,7 +150,7 @@ enum OrderKind: String, CaseIterable, Identifiable {
 
   var filterLabel: String {
     switch self {
-    case .retail: return "Sales"
+    case .retail: return "Retail"
     case .design: return "Design orders"
     case .inventory: return "Inventory orders"
     }
@@ -424,7 +424,8 @@ enum PartnerRole {
   static func orderKindFits(_ kind: OrderKind, _ s: PartnerRoleSignals?) -> Bool {
     guard let s, !isNewPartner(s) else { return true }
     switch kind {
-    case .retail: return s.sells_direct || s.dropship_listed
+    // Founder 2026-12-20: Retail is shown to every partner.
+    case .retail: return true
     case .design: return ordersTabFits(.design, s)
     case .inventory: return ordersTabFits(.inventory, s)
     }

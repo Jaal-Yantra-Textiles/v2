@@ -280,7 +280,7 @@ private struct NewActionsSheet: View {
             }
           }
           Section("Look up") {
-            row("Orders", "Sales, design orders and inventory orders", "tray.full", .orders)
+            row("Orders", "Retail, design orders and inventory orders", "tray.full", .orders)
             row("Designs", "Your designs and where they stand", "paintpalette", .designs)
           }
         }
