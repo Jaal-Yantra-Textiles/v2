@@ -37,9 +37,20 @@ type EnquiryFields = {
   details?: string | null
   quantity?: number | null
   destination_country_code?: string | null
+  for_customer_name?: string | null
+  ship_to_city?: string | null
+  ship_to_postal_code?: string | null
 }
 
-const FIELD_KEYS = ["title", "details", "quantity", "destination_country_code"] as const
+const FIELD_KEYS = [
+  "title",
+  "details",
+  "quantity",
+  "destination_country_code",
+  "for_customer_name",
+  "ship_to_city",
+  "ship_to_postal_code",
+] as const
 
 const loadRow = async (container: any, id: string): Promise<EnquiryRow> => {
   const service: any = container.resolve(PARTNER_QUOTE_MODULE)
@@ -96,6 +107,9 @@ const createQuoteEnquiryStep = createStep(
       destination_country_code: input.destination_country_code
         ? input.destination_country_code.toLowerCase()
         : null,
+      for_customer_name: input.for_customer_name?.trim() || null,
+      ship_to_city: input.ship_to_city?.trim() || null,
+      ship_to_postal_code: input.ship_to_postal_code?.trim() || null,
       status: "open",
       created_by_type: input.created_by_type,
       created_by_id: input.created_by_id ?? null,

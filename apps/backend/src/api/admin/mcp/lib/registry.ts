@@ -9854,7 +9854,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     sensitive: true,
     bodyParams: [
       "buyer_partner_id", "title", "details", "quantity",
-      "destination_country_code", "supplier_partner_ids",
+      "destination_country_code", "for_customer_name", "ship_to_city",
+      "ship_to_postal_code", "supplier_partner_ids",
     ],
     inputSchema: obj(
       {
@@ -9863,6 +9864,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         details: STR("Longer description: colours, sizes, deadline."),
         quantity: INT("How many pieces."),
         destination_country_code: STR("ISO-2 country the goods go to."),
+        for_customer_name: STR("When the producer is buying for its own customer: that customer's name (e.g. 'Richa'). Suppliers see it; the quote still goes to the producer."),
+        ship_to_city: STR("City the goods ship to (the end customer's), so suppliers can price the courier."),
+        ship_to_postal_code: STR("Postcode the goods ship to."),
         supplier_partner_ids: {
           type: "array",
           items: { type: "string" },
@@ -9885,6 +9889,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     sensitive: true,
     bodyParams: [
       "title", "details", "quantity", "destination_country_code",
+      "for_customer_name", "ship_to_city", "ship_to_postal_code",
       "status", "supplier_partner_ids",
     ],
     inputSchema: obj(
@@ -9894,6 +9899,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         details: STR("New details."),
         quantity: INT("New quantity."),
         destination_country_code: STR("ISO-2 country."),
+        for_customer_name: STR("The producer's own customer the goods are for."),
+        ship_to_city: STR("City the goods ship to."),
+        ship_to_postal_code: STR("Postcode the goods ship to."),
         status: { type: "string", enum: ["open", "closed", "cancelled"], description: "closed/cancelled stops new quotes and producer edits." },
         supplier_partner_ids: {
           type: "array",

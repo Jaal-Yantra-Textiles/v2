@@ -15,6 +15,10 @@ export const EnquiryFieldsShape = z.object({
   details: z.string().max(5000).nullish(),
   quantity: z.number().int().positive().nullish(),
   destination_country_code: countryCode.nullish(),
+  /** The producer's own customer the goods are for (shown to suppliers). */
+  for_customer_name: z.string().trim().max(200).nullish(),
+  ship_to_city: z.string().trim().max(120).nullish(),
+  ship_to_postal_code: z.string().trim().max(20).nullish(),
 })
 
 export const AdminCreateQuoteEnquiryReq = EnquiryFieldsShape.extend({

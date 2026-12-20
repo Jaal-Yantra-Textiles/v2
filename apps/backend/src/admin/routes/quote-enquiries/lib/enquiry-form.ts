@@ -42,6 +42,10 @@ export type EnquiryFormValues = {
   details: string
   quantity: string
   country: string
+  /** The producer's own customer the goods are for, and where they ship. */
+  forCustomer: string
+  shipCity: string
+  shipPostcode: string
   suppliers: PartnerPick[]
 }
 
@@ -68,6 +72,9 @@ export const toCreateEnquiryBody = (v: EnquiryFormValues) => ({
   details: v.details.trim() || null,
   quantity: parseQuantity(v.quantity),
   destination_country_code: parseCountry(v.country) ?? null,
+  for_customer_name: v.forCustomer?.trim() || null,
+  ship_to_city: v.shipCity?.trim() || null,
+  ship_to_postal_code: v.shipPostcode?.trim() || null,
   supplier_partner_ids: withoutProducer(v.suppliers, v.producer?.id).map((s) => s.id),
 })
 

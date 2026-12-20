@@ -168,6 +168,22 @@ describe("shapeEnquiry — visibility", () => {
     expect(v.quotes).toEqual([])
   })
 
+  it("a supplier sees who the goods are for and where they ship", () => {
+    const v = shapeEnquiry(
+      enquiry({ for_customer_name: "Richa", ship_to_city: "Bengaluru", ship_to_postal_code: "560001" }),
+      { audience: "supplier", viewerPartnerId: "p_a", partners, quotes }
+    )
+    expect(v.for_customer_name).toBe("Richa")
+    expect(v.ship_to_city).toBe("Bengaluru")
+    expect(v.ship_to_postal_code).toBe("560001")
+  })
+
+  it("an enquiry without an end customer says null, not undefined", () => {
+    const v = shapeEnquiry(enquiry(), { audience: "supplier", viewerPartnerId: "p_a", partners, quotes })
+    expect(v.for_customer_name).toBeNull()
+    expect(v.ship_to_city).toBeNull()
+  })
+
   it("a supplier with no viewer id sees nothing", () => {
     const v = shapeEnquiry(enquiry(), { audience: "supplier", viewerPartnerId: null, partners, quotes })
     expect(v.suppliers).toEqual([])

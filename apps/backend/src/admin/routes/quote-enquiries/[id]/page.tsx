@@ -85,7 +85,15 @@ const EnquiryPage = () => {
             </div>
             <Row label="Producer" value={e.buyer_partner?.name ?? e.buyer_partner_id} />
             <Row label="Quantity" value={e.quantity != null ? String(e.quantity) : null} />
-            <Row label="Ships to" value={e.destination_country_code ? e.destination_country_code.toUpperCase() : null} />
+            <Row label="For their customer" value={e.for_customer_name} />
+            <Row
+              label="Ships to"
+              value={
+                [e.ship_to_city, e.ship_to_postal_code, e.destination_country_code?.toUpperCase()]
+                  .filter(Boolean)
+                  .join(", ") || null
+              }
+            />
             <Row label="Details" value={e.details} />
           </Container>
 

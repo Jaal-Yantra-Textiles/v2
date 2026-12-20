@@ -61,6 +61,9 @@ export type AdminEnquiry = {
   details: string | null
   quantity: number | null
   destination_country_code: string | null
+  for_customer_name: string | null
+  ship_to_city: string | null
+  ship_to_postal_code: string | null
   status: EnquiryStatus
   created_by_type: "admin" | "partner"
   created_at: string
@@ -82,11 +85,24 @@ export type CreateEnquiryBody = {
   details?: string | null
   quantity?: number | null
   destination_country_code?: string | null
+  for_customer_name?: string | null
+  ship_to_city?: string | null
+  ship_to_postal_code?: string | null
   supplier_partner_ids: string[]
 }
 
 export type UpdateEnquiryBody = Partial<
-  Pick<AdminEnquiry, "title" | "details" | "quantity" | "destination_country_code" | "status">
+  Pick<
+    AdminEnquiry,
+    | "title"
+    | "details"
+    | "quantity"
+    | "destination_country_code"
+    | "for_customer_name"
+    | "ship_to_city"
+    | "ship_to_postal_code"
+    | "status"
+  >
 > & { supplier_partner_ids?: string[] }
 
 export const useQuoteEnquiries = (query: EnquiryListQuery = {}) =>

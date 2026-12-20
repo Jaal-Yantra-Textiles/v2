@@ -20,6 +20,9 @@ const base = (over: Partial<EnquiryFormValues> = {}): EnquiryFormValues => ({
   details: "",
   quantity: "",
   country: "",
+  forCustomer: "",
+  shipCity: "",
+  shipPostcode: "",
   suppliers: [{ id: "p_a", name: "A" }],
   ...over,
 })
@@ -76,8 +79,20 @@ describe("toCreateEnquiryBody", () => {
       details: null,
       quantity: 5,
       destination_country_code: "au",
+      for_customer_name: null,
+      ship_to_city: null,
+      ship_to_postal_code: null,
       supplier_partner_ids: ["p_a", "p_b"],
     })
+  })
+
+  it("sends the end customer and ship-to, trimmed", () => {
+    const body = toCreateEnquiryBody(
+      base({ forCustomer: " Richa ", shipCity: " Bengaluru ", shipPostcode: " 560001 " })
+    )
+    expect(body.for_customer_name).toBe("Richa")
+    expect(body.ship_to_city).toBe("Bengaluru")
+    expect(body.ship_to_postal_code).toBe("560001")
   })
 })
 
