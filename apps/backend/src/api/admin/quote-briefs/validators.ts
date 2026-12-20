@@ -123,9 +123,13 @@ export const AdminUpdateQuoteBriefStepReq = z
     hidden: z.boolean().optional(),
     fibre_material_id: z.string().min(1).nullable().optional(),
     fibre_grams: z.number().positive().max(100_000).nullable().optional(),
+    /** The hand work inside the step's price: what it is, days per piece, rate a day. */
+    work_label: z.string().min(1).nullable().optional(),
+    work_days: z.number().positive().max(1_000).nullable().optional(),
+    work_day_rate: z.number().positive().nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
-    message: "Send at least one of label, note, lead_days, qty_per_piece, per_order, hidden, fibre_material_id, fibre_grams",
+    message: "Send at least one of label, note, lead_days, qty_per_piece, per_order, hidden, fibre_material_id, fibre_grams, work_label, work_days, work_day_rate",
   })
 export type AdminUpdateQuoteBriefStepReqType = z.infer<typeof AdminUpdateQuoteBriefStepReq>
 

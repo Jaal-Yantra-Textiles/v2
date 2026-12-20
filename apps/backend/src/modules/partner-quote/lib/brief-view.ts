@@ -186,6 +186,23 @@ export const estimateOption = (
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+/** The hand work inside a step's price, or null when days or rate are unset. */
+export const workView = (
+  s: { work_label?: string | null; work_days?: number | null; work_day_rate?: number | null; technique?: string | null; label?: string },
+  currency: string
+) => {
+  const days = Number(s.work_days)
+  const perDay = Number(s.work_day_rate)
+  if (!(days > 0) || !(perDay > 0)) return null
+  return {
+    label: s.work_label || getTechnique(s.technique ?? undefined)?.label || s.label || "Hand work",
+    days,
+    per_day: perDay,
+    cost: round2(days * perDay),
+    currency_code: currency,
+  }
+}
+
 /**
  * The steps that count toward an option's estimate, timeline and story: every
  * required step, plus the optional extras the buyer turned on.
@@ -238,6 +255,9 @@ export const convertBriefMoney = (view: any, rate: number, to: string) => {
       }
       if (s.fibre && s.fibre.cost != null) {
         s.fibre = { ...s.fibre, per_kg: c(s.fibre.per_kg), cost: c(s.fibre.cost), currency_code: to }
+      }
+      if (s.work) {
+        s.work = { ...s.work, per_day: c(s.work.per_day), cost: c(s.work.cost), currency_code: to }
       }
     }
     const e = o.estimate
@@ -447,6 +467,11 @@ export const buildBriefView = async (
           if (f && f.currency_code && f.currency_code !== briefCurrency) return { ...f, per_kg: null, cost: null }
           return f
         })(),
+        /**
+         * The hand work inside this step's price (days × day rate, one piece).
+         * A share of the step's figure, never added to it; null when unset.
+         */
+        work: workView(s, briefCurrency),
         /** none = "we're exploring partners"; ask = partners but no figure yet. */
         state: !stepChoices.length
           ? ("exploring" as const)
