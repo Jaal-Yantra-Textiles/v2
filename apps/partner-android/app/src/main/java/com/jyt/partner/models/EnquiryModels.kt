@@ -73,8 +73,25 @@ data class EnquiryQuote(
     @SerialName("accepted_cart_id") val acceptedCartId: String? = null,
     val payment: EnquiryQuotePayment? = null,
     val lines: List<EnquiryQuoteLine> = emptyList(),
+    /** producer | customer. "customer" = emailed to the producer's own customer. Absent on older backends. */
+    @SerialName("addressed_to") val addressedTo: String? = null,
+    @SerialName("sent_to_name") val sentToName: String? = null,
+    @SerialName("sent_to_email") val sentToEmail: String? = null,
+    /** First time the link was opened; null = not opened yet. */
+    @SerialName("viewed_at") val viewedAt: String? = null,
 ) {
     val isAccepted: Boolean get() = !acceptedCartId.isNullOrBlank()
+
+    /** Sent to the producer's customer: she accepts from her email; the producer has no Accept. */
+    val isToCustomer: Boolean get() = addressedTo == "customer"
+
+    /** "Sent to Richa · opened" / "Accepted by Richa". */
+    val customerStatusLine: String
+        get() {
+            val who = sentToName?.trim()?.takeIf { it.isNotEmpty() } ?: "your customer"
+            if (isAccepted) return "Accepted by $who"
+            return if (viewedAt != null) "Sent to $who · opened" else "Sent to $who · not opened yet"
+        }
 }
 
 @Serializable
@@ -87,10 +104,16 @@ data class PartnerEnquiry(
     val quantity: Double? = null,
     /** ISO-2, lower case. */
     @SerialName("destination_country_code") val destinationCountryCode: String? = null,
-    /** The producer's own customer, shown to the supplier for context only. */
+    /** The producer's own customer the goods are for. */
     @SerialName("for_customer_name") val forCustomerName: String? = null,
+    /** Set = suppliers' quotes go to this customer, who pays the supplier directly. */
+    @SerialName("for_customer_email") val forCustomerEmail: String? = null,
+    @SerialName("for_customer_phone") val forCustomerPhone: String? = null,
+    @SerialName("ship_to_address_1") val shipToAddress1: String? = null,
     @SerialName("ship_to_city") val shipToCity: String? = null,
     @SerialName("ship_to_postal_code") val shipToPostalCode: String? = null,
+    /** producer | customer — the server's reading of the above. */
+    @SerialName("quotes_go_to") val quotesGoTo: String? = null,
     /** open | closed | cancelled */
     val status: String = "open",
     @SerialName("created_by_type") val createdByType: String? = null,
@@ -100,7 +123,11 @@ data class PartnerEnquiry(
     val suppliers: List<EnquirySupplier> = emptyList(),
     /** Only on the buyer's read. */
     val quotes: List<EnquiryQuote>? = null,
-)
+) {
+    /** Quotes on this request go to the producer's customer, not the producer. */
+    val quotesGoToCustomer: Boolean
+        get() = quotesGoTo?.let { it == "customer" } ?: !forCustomerEmail.isNullOrBlank()
+}
 
 @Serializable
 data class PartnerEnquiryListResponse(
@@ -157,8 +184,9 @@ object EnquiryRules {
     }
 
     /** A quote the buyer can still press "Accept & pay" on. */
+    /** Never on a quote sent to the producer's customer: she accepts from her email. */
     fun canAcceptQuote(quote: EnquiryQuote, now: Long = System.currentTimeMillis()): Boolean =
-        !quote.isAccepted && quoteEffectiveStatus(quote, now) == "active"
+        !quote.isToCustomer && !quote.isAccepted && quoteEffectiveStatus(quote, now) == "active"
 
     /** Only compared within one currency: mixed currencies say so instead. */
     fun bestLandedQuote(quotes: List<EnquiryQuote>?, now: Long = System.currentTimeMillis()): BestQuote {

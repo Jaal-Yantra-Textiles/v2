@@ -37,7 +37,9 @@ struct EnquiryQuoteFormView: View {
     self.enquiry = enquiry
     _form = State(initialValue: EnquiryQuoteRules.initialForm(
       enquiryId: enquiry.id,
-      producerName: enquiry.buyer_partner?.name,
+      // A quote to the producer's customer carries no company: the
+      // producer's company on her quote would be wrong.
+      producerName: enquiry.quotesGoToCustomer ? nil : enquiry.buyer_partner?.name,
       quantity: enquiry.quantity?.value,
       destinationCountryCode: enquiry.destination_country_code,
       shipToCity: enquiry.ship_to_city,
@@ -46,8 +48,20 @@ struct EnquiryQuoteFormView: View {
     ))
   }
 
-  private var producer: String {
+  private var producerName: String {
     enquiry.buyer_partner?.name?.quoteFormText ?? "the producer"
+  }
+
+  private var customerName: String {
+    enquiry.for_customer_name?.quoteFormText
+      ?? enquiry.for_customer_email?.quoteFormText
+      ?? "their customer"
+  }
+
+  /// Who the quote is addressed to. With the customer's email on the request
+  /// the backend sends it to HER (she pays you directly); else the producer.
+  private var producer: String {
+    enquiry.quotesGoToCustomer ? customerName : producerName
   }
 
   // MARK: Catalogue lookups
@@ -135,9 +149,18 @@ struct EnquiryQuoteFormView: View {
   private var requestSection: some View {
     Section("The request") {
       Text(enquiry.title).font(.headline)
-      fact("Quote goes to", producer, hint: "Pays you")
-      if let customer = enquiry.for_customer_name?.quoteFormText {
-        fact("For their customer", customer, hint: "Never sees your price")
+      if enquiry.quotesGoToCustomer {
+        let email = enquiry.for_customer_email?.quoteFormText
+        fact(
+          "Quote goes to",
+          email.map { $0 == customerName ? customerName : "\(customerName) (\($0))" } ?? customerName,
+          hint: "\(producerName)'s customer. Accepts and pays you directly"
+        )
+      } else {
+        fact("Quote goes to", producer, hint: "Pays you")
+        if let customer = enquiry.for_customer_name?.quoteFormText {
+          fact("For their customer", customer, hint: "Never sees your price")
+        }
       }
       fact("Ship to", shipToText, hint: nil)
       if let details = enquiry.details?.quoteFormText {
@@ -151,6 +174,7 @@ struct EnquiryQuoteFormView: View {
 
   private var shipToText: String {
     let parts = [
+      enquiry.ship_to_address_1,
       enquiry.ship_to_city,
       enquiry.ship_to_postal_code,
       enquiry.destination_country_code?.uppercased(),

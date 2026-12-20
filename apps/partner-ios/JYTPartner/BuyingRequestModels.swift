@@ -79,8 +79,25 @@ struct EnquiryQuote: Codable, Hashable, Identifiable {
   var accepted_cart_id: String?
   var payment: EnquiryQuotePayment?
   var lines: [EnquiryQuoteLine]?
+  /// producer | customer. "customer" = emailed to the producer's own customer,
+  /// who accepts and pays from that email. Absent on an older backend.
+  var addressed_to: String?
+  var sent_to_name: String?
+  var sent_to_email: String?
+  /// First time the link was opened; nil = not opened yet. Kept as a string so
+  /// a date format change can never fail the whole decode.
+  var viewed_at: String?
 
   var currency: String { currency_code ?? "inr" }
+
+  var isToCustomer: Bool { addressed_to == "customer" }
+
+  /// "Sent to Richa · opened" / "Accepted by Richa".
+  var customerStatusLine: String {
+    let who = (sent_to_name?.trimmingCharacters(in: .whitespaces)).flatMap { $0.isEmpty ? nil : $0 } ?? "your customer"
+    if accepted_cart_id != nil { return "Accepted by \(who)" }
+    return viewed_at != nil ? "Sent to \(who) · opened" : "Sent to \(who) · not opened yet"
+  }
 
   /// The server's `status_effective` wins; otherwise status + expiry, with
   /// `<=` like the server.
@@ -91,9 +108,10 @@ struct EnquiryQuote: Codable, Hashable, Identifiable {
     return "active"
   }
 
-  /// Can the producer still press "Accept & pay"?
+  /// Can the producer still press "Accept & pay"? Never on a quote sent to
+  /// their customer: she accepts from her email (the server refuses it too).
   func canAccept(now: Date = Date()) -> Bool {
-    accepted_cart_id == nil && effectiveStatus(now: now) == "active"
+    !isToCustomer && accepted_cart_id == nil && effectiveStatus(now: now) == "active"
   }
 
   func money(_ value: FlexibleDouble?) -> String {
@@ -133,10 +151,23 @@ struct PartnerEnquiry: Codable, Hashable, Identifiable {
   var quantity: FlexibleDouble?
   /// ISO-2, lower case.
   var destination_country_code: String?
-  /// The producer's own customer, shown to the supplier for context only.
+  /// The producer's own customer the goods are for.
   var for_customer_name: String?
+  /// Set = suppliers' quotes go to this customer, who pays the supplier
+  /// directly. Nil = they go to the producer. All optional: older backends.
+  var for_customer_email: String?
+  var for_customer_phone: String?
+  var ship_to_address_1: String?
   var ship_to_city: String?
   var ship_to_postal_code: String?
+  /// producer | customer — the server's reading of the above.
+  var quotes_go_to: String?
+
+  /// Quotes on this request go to the producer's customer, not the producer.
+  var quotesGoToCustomer: Bool {
+    if let g = quotes_go_to { return g == "customer" }
+    return !(for_customer_email?.trimmingCharacters(in: .whitespaces).isEmpty ?? true)
+  }
   /// open | closed | cancelled
   let status: String
   var created_by_type: String?

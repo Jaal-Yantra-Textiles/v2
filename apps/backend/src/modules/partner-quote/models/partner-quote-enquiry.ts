@@ -29,12 +29,19 @@ const PartnerQuoteEnquiry = model
 
     /**
      * Who the goods are really for, when the producer is buying for its own
-     * customer (sila.you buying stoles for Richa). The QUOTE stays addressed to
-     * the producer, who pays the supplier; this only tells the supplier whose
-     * order it is and where it ships, so they can price the courier. The
-     * customer never sees the supplier's price.
+     * customer (sila.you buying stoles for Richa), and where they ship.
+     *
+     * 🔑 `for_customer_email` decides who the supplier's quote is ADDRESSED to:
+     * - set: the quote goes to the customer, who accepts and pays the supplier
+     *   directly through the ordinary quote link; the producer earns through
+     *   the supplier's payout fee rules and cannot accept it as themselves.
+     * - null: the quote goes to the producer, who pays the supplier (the
+     *   original #2856 flow); the customer details are context only.
      */
     for_customer_name: model.text().nullable(),
+    for_customer_email: model.text().nullable(),
+    for_customer_phone: model.text().nullable(),
+    ship_to_address_1: model.text().nullable(),
     ship_to_city: model.text().nullable(),
     ship_to_postal_code: model.text().nullable(),
 

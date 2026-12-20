@@ -34,7 +34,20 @@ export const CreateEnquiryForm = () => {
 
   const form = useForm<EnquiryFormValues>({
     resolver,
-    defaultValues: { producer: null, title: "", details: "", quantity: "", country: "", forCustomer: "", shipCity: "", shipPostcode: "", suppliers: [] },
+    defaultValues: {
+      producer: null,
+      title: "",
+      details: "",
+      quantity: "",
+      country: "",
+      forCustomer: "",
+      forCustomerEmail: "",
+      forCustomerPhone: "",
+      shipAddress: "",
+      shipCity: "",
+      shipPostcode: "",
+      suppliers: [],
+    },
   })
   const producer = useWatch({ control: form.control, name: "producer" })
 
@@ -157,9 +170,53 @@ export const CreateEnquiryForm = () => {
                   render={({ field }) => (
                     <Form.Item>
                       <Form.Label optional>For their customer</Form.Label>
-                      <Form.Hint>When the producer is buying for its own customer. Suppliers see the name; the quote still goes to the producer.</Form.Hint>
+                      <Form.Hint>When the producer is buying for its own customer.</Form.Hint>
                       <Form.Control>
                         <Input {...field} placeholder="Richa" />
+                      </Form.Control>
+                    </Form.Item>
+                  )}
+                />
+
+                <Form.Field
+                  control={form.control}
+                  name="forCustomerEmail"
+                  render={({ field }) => (
+                    <Form.Item>
+                      <Form.Label optional>Customer's email</Form.Label>
+                      <Form.Hint>
+                        Filled in: each supplier's quote goes to the customer, who pays the supplier directly. Blank: quotes
+                        go to the producer.
+                      </Form.Hint>
+                      <Form.Control>
+                        <Input {...field} type="email" placeholder="richa@example.com" />
+                      </Form.Control>
+                      <Form.ErrorMessage />
+                    </Form.Item>
+                  )}
+                />
+
+                <Form.Field
+                  control={form.control}
+                  name="forCustomerPhone"
+                  render={({ field }) => (
+                    <Form.Item>
+                      <Form.Label optional>Customer's phone</Form.Label>
+                      <Form.Control>
+                        <Input {...field} placeholder="98450 00000" />
+                      </Form.Control>
+                    </Form.Item>
+                  )}
+                />
+
+                <Form.Field
+                  control={form.control}
+                  name="shipAddress"
+                  render={({ field }) => (
+                    <Form.Item className="md:col-span-2">
+                      <Form.Label optional>Ships to (street address)</Form.Label>
+                      <Form.Control>
+                        <Input {...field} placeholder="12 MG Road" />
                       </Form.Control>
                     </Form.Item>
                   )}

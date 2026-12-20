@@ -11,6 +11,8 @@ import { deliverQuoteEmail } from "../../../workflows/partner-quote/deliver-quot
 import { mintQuoteWorkflow } from "../../../workflows/partner-quote/mint-quote"
 import { markEnquirySupplierQuotedWorkflow } from "../../../workflows/partner-quote/quote-enquiry"
 import { resolveSupplierQuoteEnquiry } from "../../../modules/partner-quote/lib/enquiry-view"
+import { enquiryQuoteAddressing } from "../../../modules/partner-quote/lib/enquiry"
+import { createPartnerNotification } from "../../../lib/notifications/create-partner-notification"
 import { getPartnerStore, tryGetPartnerStore } from "../helpers"
 import {
   ensureDesignProductsInCatalogue,
@@ -83,7 +85,18 @@ export const POST = async (
   const fromEnquiry = body.enquiry_id
     ? await resolveSupplierQuoteEnquiry(req.scope, body.enquiry_id, partner.id)
     : null
-  const buyerEmail: string | undefined = body.buyer_email ?? fromEnquiry?.buyer.email ?? undefined
+  /**
+   * Who an enquiry quote is addressed to. When the request names the
+   * producer's customer by email, the quote goes to HER (she buys from the
+   * supplier directly) and carries no `buyer_partner_id`; otherwise to the
+   * producer as before. The rule is `enquiryQuoteAddressing`.
+   */
+  const address = fromEnquiry
+    ? enquiryQuoteAddressing(fromEnquiry.enquiry, fromEnquiry.buyer, body)
+    : null
+  const buyerEmail: string | undefined = address
+    ? address.buyer_email ?? undefined
+    : body.buyer_email ?? undefined
   if (!buyerEmail) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
@@ -150,8 +163,8 @@ export const POST = async (
       partner_id: partner.id,
       store: { id: store.id, default_location_id: store.default_location_id },
       buyer_email: buyerEmail,
-      recipient_name: body.recipient_name ?? fromEnquiry?.buyer.name ?? null,
-      recipient_company: body.recipient_company ?? fromEnquiry?.buyer.company ?? null,
+      recipient_name: address ? address.recipient_name : body.recipient_name ?? null,
+      recipient_company: address ? address.recipient_company : body.recipient_company ?? null,
       // The buyer's own registration, for the document header. It changes no
       // number on the quote — tax follows the seller's jurisdiction (#1447).
       buyer_tax_id: body.buyer_tax_id ?? null,
@@ -159,8 +172,8 @@ export const POST = async (
       partner_note: body.partner_note ?? null,
       lines: lines as any,
       destination_country_code: body.destination_country_code,
-      destination_postal_code: body.destination_postal_code ?? null,
-      destination_city: body.destination_city ?? null,
+      destination_postal_code: address ? address.destination_postal_code : body.destination_postal_code ?? null,
+      destination_city: address ? address.destination_city : body.destination_city ?? null,
       currency_code: body.currency_code,
       // #1787 — derived when the caller did not name one, and REFUSED when
       // currency and destination name no region (or two). The region decides
@@ -197,7 +210,9 @@ export const POST = async (
       extras: body.extras ?? null,
       created_by: req.auth_context?.actor_id ?? null,
       enquiry_id: fromEnquiry?.enquiry.id ?? null,
-      buyer_partner_id: fromEnquiry?.enquiry.buyer_partner_id ?? null,
+      // Null on a customer-addressed quote: the producer's accept route checks
+      // this column, so the producer cannot accept or pay her quote as theirs.
+      buyer_partner_id: address?.buyer_partner_id ?? null,
     },
   })
 
@@ -211,6 +226,22 @@ export const POST = async (
         partner_id: partner.id,
         quote_id: (result as any).quote.id,
       },
+    })
+  }
+
+  // A customer-addressed quote is emailed to the customer, not the producer,
+  // so the producer would otherwise hear nothing. Bell + push; never fails
+  // the mint.
+  if (fromEnquiry && address?.addressed_to === "customer" && (result as any)?.quote?.id) {
+    await createPartnerNotification(req.scope, {
+      partner_id: fromEnquiry.enquiry.buyer_partner_id,
+      title: `${partner?.name || "A supplier"} sent a quote to ${address.recipient_name || "your customer"}`,
+      description: `"${fromEnquiry.enquiry.title}": the quote went to ${address.buyer_email}. They accept and pay it from that email.`,
+      url: `/orders/enquiries/${fromEnquiry.enquiry.id}`,
+      resource_type: "quote_enquiry",
+      resource_id: fromEnquiry.enquiry.id,
+      trigger_type: "enquiry.quote_sent_to_customer",
+      idempotency_key: `enquiry-customer-quote:${(result as any).quote.id}`,
     })
   }
 

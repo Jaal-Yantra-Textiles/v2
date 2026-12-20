@@ -550,7 +550,21 @@ struct EnquiryQuoteCard: View {
         moneyRow("Total to pay", quote.payTotal, bold: true)
       }
 
-      if let acceptedNow {
+      if quote.isToCustomer {
+        // Sent to the producer's own customer: she accepts and pays from her
+        // email. No Accept here.
+        VStack(alignment: .leading, spacing: 4) {
+          Text(quote.customerStatusLine).font(.footnote.weight(.semibold))
+          Text(quote.accepted_cart_id != nil
+            ? "They pay \(quote.supplier_name ?? "the supplier") directly."
+            : "Emailed to \(quote.sent_to_email ?? "your customer"). They accept and pay from that email; you don't need to do anything.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+      } else if let acceptedNow {
         if let raw = acceptedNow, let url = URL(string: raw) {
           VStack(alignment: .leading, spacing: 6) {
             Text("Accepted. If the payment page did not open, tap below.").font(.footnote)
@@ -574,7 +588,7 @@ struct EnquiryQuoteCard: View {
         .disabled(busy)
       }
 
-      if let sent = quote.payment?.link_sent_at {
+      if !quote.isToCustomer, let sent = quote.payment?.link_sent_at {
         Text("We emailed you a payment link on \(sent.formatted(date: .abbreviated, time: .omitted)). Pay from that email to confirm the order.")
           .font(.footnote)
           .padding(10)

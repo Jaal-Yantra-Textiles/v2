@@ -12,6 +12,7 @@ import {
   ExtraTicks,
   buildAcceptExtras,
   canAcceptQuote,
+  customerQuoteStatusLine,
   extraLineTotal,
   quoteEffectiveStatus,
   quoteGstLine,
@@ -52,6 +53,8 @@ export const EnquiryQuoteCard = ({
 
   const status = quoteEffectiveStatus(quote)
   const accepted = !!quote.accepted_cart_id
+  // Sent to the producer's own customer: she accepts and pays from her email.
+  const toCustomer = quote.addressed_to === "customer"
   const viaJyt = quote.payment?.via === "jyt_link"
   const linkSentAt = quote.payment?.link_sent_at ?? null
   const acceptable = canAcceptQuote(quote)
@@ -137,6 +140,30 @@ export const EnquiryQuoteCard = ({
             : "No expiry"}
         </Text>
       </div>
+
+      {toCustomer ? (
+        <div className="flex flex-col gap-y-1 rounded-md bg-ui-bg-subtle p-3">
+          <Text size="small" weight="plus">
+            {customerQuoteStatusLine(quote)}
+          </Text>
+          <Text size="xsmall" className="text-ui-fg-subtle">
+            {accepted
+              ? t(
+                  "enquiries.toCustomer.accepted",
+                  "{{customer}} accepted this quote and pays {{supplier}} directly.",
+                  {
+                    customer: quote.sent_to_name || "Your customer",
+                    supplier: quote.supplier_name ?? "the supplier",
+                  }
+                )
+              : t(
+                  "enquiries.toCustomer.pending",
+                  "This quote was emailed to {{email}}. They accept and pay it from that email; you don't need to do anything.",
+                  { email: quote.sent_to_email ?? "your customer" }
+                )}
+          </Text>
+        </div>
+      ) : null}
 
       <ul className="flex flex-col gap-y-2">
         {(quote.lines ?? []).map((l, i) => (
@@ -314,7 +341,7 @@ export const EnquiryQuoteCard = ({
         </div>
       ) : null}
 
-      {linkSentAt ? (
+      {toCustomer ? null : linkSentAt ? (
         <div className="rounded-md bg-ui-bg-subtle p-3">
           <Text size="small">
             {t(

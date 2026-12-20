@@ -223,7 +223,10 @@ object EnquiryQuoteRules {
     fun initialForm(enquiry: PartnerEnquiry, currencyCode: String?): EnquiryQuoteForm =
         EnquiryQuoteForm(
             enquiryId = enquiry.id,
-            recipientCompany = enquiry.buyerPartner?.name?.takeIf { it.isNotBlank() },
+            // A quote to the producer's customer carries no company: the
+            // producer's company on her quote would be wrong.
+            recipientCompany = if (enquiry.quotesGoToCustomer) null
+                else enquiry.buyerPartner?.name?.takeIf { it.isNotBlank() },
             lines = listOf(
                 QuoteFormLine(quantity = enquiry.quantity?.let { QuoteRules.plainNumber(it) }.orEmpty()),
             ),

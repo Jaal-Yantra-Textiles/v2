@@ -75,4 +75,29 @@ class EnquiryRulesTest {
         val export = quote().copy(tax = EnquiryQuoteTax("zero_rated_export", null, false), grossTotal = 100.0)
         assertEquals(QuoteGstLine("GST", "None (export)", "₹100"), EnquiryRules.quoteGstLine(export, money))
     }
+
+    @Test
+    fun `a quote sent to the producer's customer decodes and has no Accept for the producer`() {
+        val body = """
+            {"enquiry":{"id":"enq_1","title":"5 stoles for Richa","status":"open",
+              "for_customer_name":"Richa","for_customer_email":"richa@example.com",
+              "for_customer_phone":"98450","ship_to_address_1":"12 MG Road","quotes_go_to":"customer",
+              "quotes":[{"id":"qt_1","status":"active","currency_code":"inr","quoted_landed_total":1000,
+                "addressed_to":"customer","sent_to_name":"Richa","sent_to_email":"richa@example.com",
+                "email_sent_at":"2026-12-20T10:00:00.000Z","viewed_at":null,"lines":[]}]},
+             "role":"buyer"}
+        """.trimIndent()
+        val e = json.decodeFromString<PartnerEnquiryDetailResponse>(body).enquiry!!
+        assertTrue(e.quotesGoToCustomer)
+        assertEquals("12 MG Road", e.shipToAddress1)
+        val q = e.quotes!!.single()
+        assertTrue(q.isToCustomer)
+        assertFalse(EnquiryRules.canAcceptQuote(q, now))
+        assertEquals("Sent to Richa · not opened yet", q.customerStatusLine)
+        assertEquals("Accepted by Richa", q.copy(acceptedCartId = "cart_1").customerStatusLine)
+        // An older backend without the new fields: the producer quote is unchanged.
+        assertFalse(PartnerEnquiry(id = "e").quotesGoToCustomer)
+        assertTrue(PartnerEnquiry(id = "e", forCustomerEmail = "a@b.co").quotesGoToCustomer)
+        assertTrue(EnquiryRules.canAcceptQuote(quote(), now))
+    }
 }

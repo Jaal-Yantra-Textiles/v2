@@ -91,6 +91,17 @@ export type EnquiryQuote = {
   extras?: EnquiryQuoteExtra[]
   /** What was picked at accept; null until accepted. */
   accepted_extras?: EnquiryAcceptedQuoteExtra[] | null
+  /**
+   * `customer`: emailed to the producer's own customer, who accepts and pays
+   * from that email; the producer has no Accept on it. Absent on an older
+   * backend = `producer`.
+   */
+  addressed_to?: "producer" | "customer"
+  sent_to_name?: string | null
+  sent_to_email?: string | null
+  email_sent_at?: string | null
+  /** First time the link was opened; null = not opened yet. */
+  viewed_at?: string | null
 }
 
 export type EnquiryQuoteExtra = {
@@ -128,12 +139,17 @@ export type PartnerEnquiry = {
   quantity: number | null
   /** ISO-2, lower case. */
   destination_country_code: string | null
-  /**
-   * The producer's own customer the goods are for (e.g. "Richa"). Shown to
-   * the supplier for context only — the quote is still addressed to, and paid
-   * by, the producer, and the customer never sees the supplier's price.
-   */
+  /** The producer's own customer the goods are for (e.g. "Richa"). */
   for_customer_name?: string | null
+  /**
+   * Set = the supplier's quote goes to this customer, who buys from the
+   * supplier directly. Null = it goes to the producer, who pays.
+   */
+  for_customer_email?: string | null
+  for_customer_phone?: string | null
+  ship_to_address_1?: string | null
+  /** Server's reading of the above; absent on an older backend. */
+  quotes_go_to?: "producer" | "customer"
   /** Where the goods ship; prefills the quote's destination. */
   ship_to_city?: string | null
   ship_to_postal_code?: string | null

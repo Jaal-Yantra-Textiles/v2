@@ -25,12 +25,40 @@ export const quoteEffectiveStatus = (
     : "active"
 }
 
-/** A quote the buyer can still press "Accept & pay" on. */
+/**
+ * A quote the PRODUCER can still press "Accept & pay" on. Never one addressed
+ * to their customer: she accepts from her email, and the server refuses the
+ * producer's accept on it.
+ */
 export const canAcceptQuote = (
   quote: EnquiryQuote,
   now: number = Date.now()
 ): boolean =>
-  !quote.accepted_cart_id && quoteEffectiveStatus(quote, now) === "active"
+  quote.addressed_to !== "customer" &&
+  !quote.accepted_cart_id &&
+  quoteEffectiveStatus(quote, now) === "active"
+
+/**
+ * Where a buying request's quotes go. The server's `quotes_go_to` wins; an
+ * older backend without it falls back to "is there a customer email".
+ */
+export const enquiryQuotesGoTo = (
+  enquiry: Pick<PartnerEnquiry, "quotes_go_to" | "for_customer_email">
+): "producer" | "customer" =>
+  enquiry.quotes_go_to ??
+  (enquiry.for_customer_email?.trim() ? "customer" : "producer")
+
+/**
+ * The status line on a customer-addressed quote, as the producer sees it:
+ * "Sent to Richa · opened" / "Accepted by Richa".
+ */
+export const customerQuoteStatusLine = (
+  quote: Pick<EnquiryQuote, "sent_to_name" | "accepted_cart_id" | "viewed_at">
+): string => {
+  const who = quote.sent_to_name?.trim() || "your customer"
+  if (quote.accepted_cart_id) return `Accepted by ${who}`
+  return quote.viewed_at ? `Sent to ${who} · opened` : `Sent to ${who} · not opened yet`
+}
 
 export type BestQuote =
   | { kind: "none" }
