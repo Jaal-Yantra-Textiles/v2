@@ -2382,6 +2382,13 @@
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.reference_media_ids }}"
+      },
+      {
+        "name": "after_inquiry_id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.after_inquiry_id }}",
+        "description": "#2753 S2c — a producer asks makers what it would cost to make their design. One `design_inquiry` of kind `estimate`, one empty response per maker, each carrying the figures the maker's own rate card gives for this ask. The maker opens a form already filled in from their card, edits, submits; the estimate then holds for 14 days. Accepting one (S2d) is the next slice. / export type CreateEstimateRequestInput = { producer_partner_id: string design_id: string design_name: string maker_ids: string[] facets: EstimateFacets note?: string | null reference_media_ids?: string[] | null /** #2935 — this request is a LATER STAGE of another estimate request on the same design (embroidery after stitching). The maker's job will wait for the earlier maker's pieces."
       }
     ],
     "source": "custom_ts",
@@ -2450,6 +2457,13 @@
         "placeholder": "{{ $last.add_design_ids }}"
       },
       {
+        "name": "add_product_lines",
+        "type": "array",
+        "required": false,
+        "placeholder": "{{ $last.add_product_lines }}",
+        "description": "Add designs to, and/or take lines off, an UNPAID design order's cart. The caller (`POST /admin/designs/orders/:lineItemId/items`) has already run `decideAmend`, so this only writes. Prices come from the same two steps the create workflow uses — the design's estimate, or an override — converted into the cart's own currency, so an added line is priced exactly as it would have been had it been on the order from the start. Tax lines and the checkout's payment collection are NOT handled here: the route recomputes both afterwards, once, for the final set of lines. / type AmendDesignOrderInput = { cart_id: string currency_code: string add_design_ids: string[] /** #2595 — shop products to add (validated by the route)."
+      },
+      {
         "name": "remove_line_item_ids",
         "type": "array",
         "required": true,
@@ -2466,7 +2480,7 @@
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.override_currency }}",
-        "description": "Add designs to, and/or take lines off, an UNPAID design order's cart. The caller (`POST /admin/designs/orders/:lineItemId/items`) has already run `decideAmend`, so this only writes. Prices come from the same two steps the create workflow uses — the design's estimate, or an override — converted into the cart's own currency, so an added line is priced exactly as it would have been had it been on the order from the start. Tax lines and the checkout's payment collection are NOT handled here: the route recomputes both afterwards, once, for the final set of lines. / type AmendDesignOrderInput = { cart_id: string currency_code: string add_design_ids: string[] remove_line_item_ids: string[] price_overrides?: Record<string, number> /** Currency of `price_overrides`. Defaults to the cart's own currency."
+        "description": "Add designs to, and/or take lines off, an UNPAID design order's cart. The caller (`POST /admin/designs/orders/:lineItemId/items`) has already run `decideAmend`, so this only writes. Prices come from the same two steps the create workflow uses — the design's estimate, or an override — converted into the cart's own currency, so an added line is priced exactly as it would have been had it been on the order from the start. Tax lines and the checkout's payment collection are NOT handled here: the route recomputes both afterwards, once, for the final set of lines. / type AmendDesignOrderInput = { cart_id: string currency_code: string add_design_ids: string[] /** #2595 — shop products to add (validated by the route). */ add_product_lines?: ProductLineInput[] remove_line_item_ids: string[] price_overrides?: Record<string, number> /** Currency of `price_overrides`. Defaults to the cart's own currency."
       }
     ],
     "source": "custom_ts",
@@ -2706,6 +2720,13 @@
         "placeholder": "{{ $last.design_ids }}"
       },
       {
+        "name": "product_lines",
+        "type": "array",
+        "required": false,
+        "placeholder": "{{ $last.product_lines }}",
+        "description": "Who the order is for — or `null` for a draft with no buyer attached yet (#1817). Most designs carry no customer link, and a cart is perfectly able to acquire one later, at checkout or when the order is claimed. / customer_id: string | null design_ids: string[] /** #2595 — shop products (one variant each), from stock or made to order."
+      },
+      {
         "name": "currency_code",
         "type": "string",
         "required": false,
@@ -2722,14 +2743,14 @@
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.override_currency }}",
-        "description": "Who the order is for — or `null` for a draft with no buyer attached yet (#1817). Most designs carry no customer link, and a cart is perfectly able to acquire one later, at checkout or when the order is claimed. / customer_id: string | null design_ids: string[] currency_code?: string price_overrides?: Record<string, number> /** Currency of price_overrides (e.g. \"inr\"). Defaults to store default."
+        "description": "Who the order is for — or `null` for a draft with no buyer attached yet (#1817). Most designs carry no customer link, and a cart is perfectly able to acquire one later, at checkout or when the order is claimed. / customer_id: string | null design_ids: string[] /** #2595 — shop products (one variant each), from stock or made to order. */ product_lines?: ProductLineInput[] currency_code?: string price_overrides?: Record<string, number> /** Currency of price_overrides (e.g. \"inr\"). Defaults to store default."
       },
       {
         "name": "country_code",
         "type": "string",
         "required": false,
         "placeholder": "{{ $last.country_code }}",
-        "description": "Who the order is for — or `null` for a draft with no buyer attached yet (#1817). Most designs carry no customer link, and a cart is perfectly able to acquire one later, at checkout or when the order is claimed. / customer_id: string | null design_ids: string[] currency_code?: string price_overrides?: Record<string, number> /** Currency of price_overrides (e.g. \"inr\"). Defaults to store default. */ override_currency?: string /** 🔴 ISO-2 the buyer is purchasing from. Optional, and a cart without it is BROKEN rather than merely incomplete: the checkout link cannot be built, a hand-written one is re-regioned to `countries[0]` (Albania, in prod), and `/store/shipping-options` cannot geo-filter, so an Indian courier is offered to a European buyer."
+        "description": "Who the order is for — or `null` for a draft with no buyer attached yet (#1817). Most designs carry no customer link, and a cart is perfectly able to acquire one later, at checkout or when the order is claimed. / customer_id: string | null design_ids: string[] /** #2595 — shop products (one variant each), from stock or made to order. */ product_lines?: ProductLineInput[] currency_code?: string price_overrides?: Record<string, number> /** Currency of price_overrides (e.g. \"inr\"). Defaults to store default. */ override_currency?: string /** 🔴 ISO-2 the buyer is purchasing from. Optional, and a cart without it is BROKEN rather than merely incomplete: the checkout link cannot be built, a hand-written one is re-regioned to `countries[0]` (Albania, in prod), and `/store/shipping-options` cannot geo-filter, so an Indian courier is offered to a European buyer."
       }
     ],
     "source": "custom_ts",
@@ -3296,6 +3317,13 @@
         "required": false,
         "placeholder": "{{ $last.product_type }}",
         "description": "#2500 — colourways (`variants`) or parts of one piece (`parts`). */ color_mode?: \"variants\" | \"parts\"; tags?: Record<string, any>; estimated_cost?: number; cost_currency?: string; designer_notes?: string; feedback_history?: Record<string, any>; metadata?: Record<string, any>; moodboard?: Record<string, any>; // New structured fields (optional) colors?: Array<{ name: string; hex_code: string; usage_notes?: string; order?: number }>; size_sets?: Array<{ size_label: string; measurements: Record<string, number> }>; /** #938. Setting this through the API is a HUMAN naming the garment, so it is stamped `manual` and inference will not overwrite it afterwards. Pass null to clear the type and hand it back to inference."
+      },
+      {
+        "name": "owner_partner_id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.owner_partner_id }}",
+        "description": "#2500 — colourways (`variants`) or parts of one piece (`parts`). */ color_mode?: \"variants\" | \"parts\"; tags?: Record<string, any>; estimated_cost?: number; cost_currency?: string; designer_notes?: string; feedback_history?: Record<string, any>; metadata?: Record<string, any>; moodboard?: Record<string, any>; // New structured fields (optional) colors?: Array<{ name: string; hex_code: string; usage_notes?: string; order?: number }>; size_sets?: Array<{ size_label: string; measurements: Record<string, number> }>; /** #938. Setting this through the API is a HUMAN naming the garment, so it is stamped `manual` and inference will not overwrite it afterwards. Pass null to clear the type and hand it back to inference. / product_type?: string | null; /** #2932 — the partner who owns this design; null hands it back to us."
       }
     ],
     "source": "custom_ts",
@@ -3858,6 +3886,30 @@
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/forms/set-form-fields.ts"
+  },
+  "soft-delete-form-responses": {
+    "fields": [
+      {
+        "name": "form_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.form_id }}"
+      },
+      {
+        "name": "ids",
+        "type": "array",
+        "required": true,
+        "placeholder": "{{ $last.ids }}"
+      },
+      {
+        "name": "action",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.action }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/forms/soft-delete-form-responses.ts"
   },
   "submit-form-response": {
     "fields": [
@@ -4581,6 +4633,13 @@
         "description": "The partner's stock location — the whole scoping rule for this surface."
       },
       {
+        "name": "partnerId",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.partnerId }}",
+        "description": "The partner's stock location — the whole scoping rule for this surface. */ locationId: string /** #2935 — whose warehouse: decides which of their products are open to partners."
+      },
+      {
         "name": "q",
         "type": "string",
         "required": false,
@@ -4597,6 +4656,13 @@
         "type": "number",
         "required": true,
         "placeholder": "0"
+      },
+      {
+        "name": "include_products",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false",
+        "description": "The partner's stock location — the whole scoping rule for this surface. */ locationId: string /** #2935 — whose warehouse: decides which of their products are open to partners. */ partnerId?: string | null q?: string offset: number limit: number /** #2935 — include products the partner has not opened to other partners. Off by default: the page is for what a partner makes things FROM."
       }
     ],
     "source": "custom_ts",
@@ -6234,6 +6300,36 @@
     "source": "inferred",
     "sourceFile": "src/workflows/meta-ads/fetch-overview/index.ts"
   },
+  "book-order-shipping-label": {
+    "fields": [
+      {
+        "name": "order_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.order_id }}"
+      },
+      {
+        "name": "carrier",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.carrier }}"
+      },
+      {
+        "name": "weight_grams",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.weight_grams }}"
+      },
+      {
+        "name": "preferred_courier_id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.preferred_courier_id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/orders/book-order-shipping-label.ts"
+  },
   "list-partner-orders": {
     "fields": [
       {
@@ -6313,6 +6409,27 @@
         "type": "string",
         "required": true,
         "placeholder": "{{ $last.tracking }}"
+      },
+      {
+        "name": "fulfillment_id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.fulfillment_id }}",
+        "description": "Core-order counterpart of `syncInventoryShipmentTracking` (#888 → #1111). The account-level Shiprocket webhook carries BOTH inventory-order shipments (matched on the `inventory_shipment.awb` column) AND retail/core-order shipments — the latter store their AWB only on `fulfillment.data`, so they were previously logged-and-swallowed. This routes a core-order push to its fulfillment and advances the order's fulfillment status (shipped → delivered) from the carrier's real state, the same way `attachExistingShiprocketAwb` does on demand. Works identically for domestic and international shipments — both persist a `fulfillment_label` with the AWB as its tracking number. Forward-only + idempotent: a fulfillment already shipped/delivered isn't re-shipped/re-delivered, so webhook retries and out-of-order pushes are safe. / export type SyncOrderShipmentTrackingInput = { tracking: Pick< TrackingResult, \"carrier\" | \"awb\" | \"current_status\" | \"current_status_code\" | \"estimated_delivery\" > & { raw?: any } /** The fulfillment the caller already knows carries this AWB. A poller that found the parcel on `fulfillment.data.waybill` passes it, so a parcel whose label row is missing (booked outside the label flow, or wiped by an earlier `labels: []` ship) is still matched — and gets its label row back."
+      },
+      {
+        "name": "notify_customer",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false",
+        "description": "Core-order counterpart of `syncInventoryShipmentTracking` (#888 → #1111). The account-level Shiprocket webhook carries BOTH inventory-order shipments (matched on the `inventory_shipment.awb` column) AND retail/core-order shipments — the latter store their AWB only on `fulfillment.data`, so they were previously logged-and-swallowed. This routes a core-order push to its fulfillment and advances the order's fulfillment status (shipped → delivered) from the carrier's real state, the same way `attachExistingShiprocketAwb` does on demand. Works identically for domestic and international shipments — both persist a `fulfillment_label` with the AWB as its tracking number. Forward-only + idempotent: a fulfillment already shipped/delivered isn't re-shipped/re-delivered, so webhook retries and out-of-order pushes are safe. / export type SyncOrderShipmentTrackingInput = { tracking: Pick< TrackingResult, \"carrier\" | \"awb\" | \"current_status\" | \"current_status_code\" | \"estimated_delivery\" > & { raw?: any } /** The fulfillment the caller already knows carries this AWB. A poller that found the parcel on `fulfillment.data.waybill` passes it, so a parcel whose label row is missing (booked outside the label flow, or wiped by an earlier `labels: []` ship) is still matched — and gets its label row back. / fulfillment_id?: string /** Email the buyer on shipped / delivered (the `shipment.created` / `delivery.created` mails). Off by default: the Shiprocket webhook has always moved orders silently. The DTDC poller turns it on (#2732 — the drop-ship \"being prepared\" mail promises a follow-up once the parcel is picked up)."
+      },
+      {
+        "name": "complete_when_delivered",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false",
+        "description": "Core-order counterpart of `syncInventoryShipmentTracking` (#888 → #1111). The account-level Shiprocket webhook carries BOTH inventory-order shipments (matched on the `inventory_shipment.awb` column) AND retail/core-order shipments — the latter store their AWB only on `fulfillment.data`, so they were previously logged-and-swallowed. This routes a core-order push to its fulfillment and advances the order's fulfillment status (shipped → delivered) from the carrier's real state, the same way `attachExistingShiprocketAwb` does on demand. Works identically for domestic and international shipments — both persist a `fulfillment_label` with the AWB as its tracking number. Forward-only + idempotent: a fulfillment already shipped/delivered isn't re-shipped/re-delivered, so webhook retries and out-of-order pushes are safe. / export type SyncOrderShipmentTrackingInput = { tracking: Pick< TrackingResult, \"carrier\" | \"awb\" | \"current_status\" | \"current_status_code\" | \"estimated_delivery\" > & { raw?: any } /** The fulfillment the caller already knows carries this AWB. A poller that found the parcel on `fulfillment.data.waybill` passes it, so a parcel whose label row is missing (booked outside the label flow, or wiped by an earlier `labels: []` ship) is still matched — and gets its label row back. / fulfillment_id?: string /** Email the buyer on shipped / delivered (the `shipment.created` / `delivery.created` mails). Off by default: the Shiprocket webhook has always moved orders silently. The DTDC poller turns it on (#2732 — the drop-ship \"being prepared\" mail promises a follow-up once the parcel is picked up). / notify_customer?: boolean /** Close (complete) the order once every item is delivered."
       }
     ],
     "source": "custom_ts",
@@ -6824,6 +6941,62 @@
     "source": "custom_ts",
     "sourceFile": "src/workflows/partner/upsert-partner-onboarding-profile.ts"
   },
+  "grant-partner-billing-offer": {
+    "fields": [
+      {
+        "name": "partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.partner_id }}"
+      },
+      {
+        "name": "kind",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.kind }}"
+      },
+      {
+        "name": "value",
+        "type": "number",
+        "required": true,
+        "placeholder": "0",
+        "description": "Grant a partner a billing offer (#2732) — \"2 months free at 10 production runs\", a goodwill % off fees, a one-off amount off. The next monthly bills consume it (lib/partner-bill.ts). Runnable by name from a visual flow's \"Trigger workflow\" step (`grant-partner-billing-offer`) and from POST /admin/partners/:id/billing-offers. `once_key` makes a flow safe to re-fire: a partner gets at most one offer per key (\"ten-runs-2-free\"), whatever triggers it again. / export type GrantPartnerBillingOfferInput = { partner_id: string kind: \"free_plan_months\" | \"fees_percent_off\" | \"fixed_off\" /** months for free_plan_months, percent for fees_percent_off, ₹ for fixed_off"
+      },
+      {
+        "name": "bills",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.bills }}",
+        "description": "Grant a partner a billing offer (#2732) — \"2 months free at 10 production runs\", a goodwill % off fees, a one-off amount off. The next monthly bills consume it (lib/partner-bill.ts). Runnable by name from a visual flow's \"Trigger workflow\" step (`grant-partner-billing-offer`) and from POST /admin/partners/:id/billing-offers. `once_key` makes a flow safe to re-fire: a partner gets at most one offer per key (\"ten-runs-2-free\"), whatever triggers it again. / export type GrantPartnerBillingOfferInput = { partner_id: string kind: \"free_plan_months\" | \"fees_percent_off\" | \"fixed_off\" /** months for free_plan_months, percent for fees_percent_off, ₹ for fixed_off */ value: number /** fees_percent_off: how many bills it lasts (omit = until expiry)"
+      },
+      {
+        "name": "reason",
+        "type": "string",
+        "required": true,
+        "placeholder": "{{ $last.reason }}"
+      },
+      {
+        "name": "source",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.source }}"
+      },
+      {
+        "name": "expires_at",
+        "type": "date",
+        "required": false,
+        "placeholder": "{{ $trigger.expires_at }}"
+      },
+      {
+        "name": "once_key",
+        "type": "string",
+        "required": false,
+        "placeholder": "{{ $last.once_key }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/partner-billing/grant-partner-billing-offer.ts"
+  },
   "accept-quote": {
     "fields": [
       {
@@ -6856,6 +7029,32 @@
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/partner-quote/accept-quote.ts"
+  },
+  "add-quote-brief-choice": {
+    "fields": [
+      {
+        "name": "data",
+        "type": "object",
+        "required": true,
+        "description": "Fields for the new record",
+        "placeholder": "{{ $last }}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/partner-quote/add-quote-brief-choice.ts"
+  },
+  "add-quote-brief-step": {
+    "fields": [
+      {
+        "name": "data",
+        "type": "object",
+        "required": true,
+        "description": "Fields for the new record",
+        "placeholder": "{{ $last }}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/partner-quote/add-quote-brief-step.ts"
   },
   "create-quote-brief": {
     "fields": [
@@ -7091,15 +7290,76 @@
         "placeholder": "{{ $last.created_by }}"
       },
       {
+        "name": "enquiry_id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.enquiry_id }}",
+        "description": "The buyer's own registration, as stated. Recorded, never verified. */ buyer_tax_id?: string | null buyer_tax_id_type?: string | null partner_note?: string | null lines: Array<{ variant_id: string /** The design this line was picked as (#1486). Already resolved to `variant_id` by the route — carried here only so the frozen line can record which design the partner chose. It prices nothing. / design_id?: string | null quantity: number position?: number note?: string | null /** 0-100, off the live catalog price at this line's quantity (#1439 S7). */ discount_percent?: number | null /** A flat unit price, in the PARTNER STORE's default currency. */ override_unit_amount?: number | null /** The operator's own unit weight in grams, for a line the catalogue cannot weigh — a design quoted before its garment was ever weighed, or one of the 183 variants with no weight at either level. Prices this quote's freight only. It is frozen onto the line as `quoted_unit_weight_grams` with `quoted_weight_source: \"manual\"`, so the document records that a human supplied the figure, and it is never written back to the variant. / unit_weight_grams?: number | null }> destination_country_code: string destination_postal_code?: string | null destination_city?: string | null currency_code: string region_id?: string | null carrier?: string /** Quote as DDP — we pay the destination duty and import tax (#1447). */ duties_prepaid?: boolean /** The duty amount we are undertaking to pay, in the QUOTE currency, and the note saying how it was arrived at (#1447). Entered by hand because nothing can derive it yet: HS codes are incomplete and Shiprocket's tariff endpoint is gated on CSB-5 KYC. The validator refuses `duties_prepaid` without an amount, so no quote can promise duty cover and add nothing to the price. / duty_total?: number | null duty_basis?: string | null /** The rate form, and the normal one. The amounts are computed by `buildQuoteView` against the basket it actually priced — duty on goods + freight, import tax on goods + freight + duty. / duty_rate_percent?: number | null import_tax_rate_percent?: number | null import_tax_total?: number | null /** The carrier's fee for advancing duty and tax. Always an amount. */ ddp_fee_total?: number | null /** Freight named by hand, in the QUOTE currency (#1439 S12). Replaces whatever the picker found, and satisfies the \"no freight option\" refusal — which is what makes a cross-border lane quotable at all today, since the carrier answers \"no serviceable couriers available for given weight\" and the stored option is flat at any weight. / freight_override_amount?: number | null /** Who quoted it and on what basis. Evidence, like `duty_basis`. */ freight_basis?: string | null ttl_days?: number /** The deposit share of this deal, 0-100 (#1439 S11). Omit — or pass null — to fall through to the partner's house terms and then the platform's 30%. `0` is a real answer and is NOT treated as absent. / deposit_pct?: number | null /** What makes the balance due. Null/omitted means `dispatch`. */ balance_trigger?: \"dispatch\" | \"sample_approved\" | \"manual\" | null created_by?: string | null /** #2856 — the producer enquiry this quote answers, and the producer partner it is for. Both absent on every ordinary quote, which then persists exactly as before (null, null)."
+      },
+      {
+        "name": "buyer_partner_id",
+        "type": "id",
+        "required": false,
+        "placeholder": "{{ $last.buyer_partner_id }}"
+      },
+      {
         "name": "now",
         "type": "date",
         "required": false,
         "placeholder": "{{ $trigger.now }}",
-        "description": "The buyer's own registration, as stated. Recorded, never verified. */ buyer_tax_id?: string | null buyer_tax_id_type?: string | null partner_note?: string | null lines: Array<{ variant_id: string /** The design this line was picked as (#1486). Already resolved to `variant_id` by the route — carried here only so the frozen line can record which design the partner chose. It prices nothing. / design_id?: string | null quantity: number position?: number note?: string | null /** 0-100, off the live catalog price at this line's quantity (#1439 S7). */ discount_percent?: number | null /** A flat unit price, in the PARTNER STORE's default currency. */ override_unit_amount?: number | null /** The operator's own unit weight in grams, for a line the catalogue cannot weigh — a design quoted before its garment was ever weighed, or one of the 183 variants with no weight at either level. Prices this quote's freight only. It is frozen onto the line as `quoted_unit_weight_grams` with `quoted_weight_source: \"manual\"`, so the document records that a human supplied the figure, and it is never written back to the variant. / unit_weight_grams?: number | null }> destination_country_code: string destination_postal_code?: string | null destination_city?: string | null currency_code: string region_id?: string | null carrier?: string /** Quote as DDP — we pay the destination duty and import tax (#1447). */ duties_prepaid?: boolean /** The duty amount we are undertaking to pay, in the QUOTE currency, and the note saying how it was arrived at (#1447). Entered by hand because nothing can derive it yet: HS codes are incomplete and Shiprocket's tariff endpoint is gated on CSB-5 KYC. The validator refuses `duties_prepaid` without an amount, so no quote can promise duty cover and add nothing to the price. / duty_total?: number | null duty_basis?: string | null /** The rate form, and the normal one. The amounts are computed by `buildQuoteView` against the basket it actually priced — duty on goods + freight, import tax on goods + freight + duty. / duty_rate_percent?: number | null import_tax_rate_percent?: number | null import_tax_total?: number | null /** The carrier's fee for advancing duty and tax. Always an amount. */ ddp_fee_total?: number | null /** Freight named by hand, in the QUOTE currency (#1439 S12). Replaces whatever the picker found, and satisfies the \"no freight option\" refusal — which is what makes a cross-border lane quotable at all today, since the carrier answers \"no serviceable couriers available for given weight\" and the stored option is flat at any weight. / freight_override_amount?: number | null /** Who quoted it and on what basis. Evidence, like `duty_basis`. */ freight_basis?: string | null ttl_days?: number /** The deposit share of this deal, 0-100 (#1439 S11). Omit — or pass null — to fall through to the partner's house terms and then the platform's 30%. `0` is a real answer and is NOT treated as absent. / deposit_pct?: number | null /** What makes the balance due. Null/omitted means `dispatch`. */ balance_trigger?: \"dispatch\" | \"sample_approved\" | \"manual\" | null created_by?: string | null /** Injected so the whole mint is deterministic under test."
+        "description": "The buyer's own registration, as stated. Recorded, never verified. */ buyer_tax_id?: string | null buyer_tax_id_type?: string | null partner_note?: string | null lines: Array<{ variant_id: string /** The design this line was picked as (#1486). Already resolved to `variant_id` by the route — carried here only so the frozen line can record which design the partner chose. It prices nothing. / design_id?: string | null quantity: number position?: number note?: string | null /** 0-100, off the live catalog price at this line's quantity (#1439 S7). */ discount_percent?: number | null /** A flat unit price, in the PARTNER STORE's default currency. */ override_unit_amount?: number | null /** The operator's own unit weight in grams, for a line the catalogue cannot weigh — a design quoted before its garment was ever weighed, or one of the 183 variants with no weight at either level. Prices this quote's freight only. It is frozen onto the line as `quoted_unit_weight_grams` with `quoted_weight_source: \"manual\"`, so the document records that a human supplied the figure, and it is never written back to the variant. / unit_weight_grams?: number | null }> destination_country_code: string destination_postal_code?: string | null destination_city?: string | null currency_code: string region_id?: string | null carrier?: string /** Quote as DDP — we pay the destination duty and import tax (#1447). */ duties_prepaid?: boolean /** The duty amount we are undertaking to pay, in the QUOTE currency, and the note saying how it was arrived at (#1447). Entered by hand because nothing can derive it yet: HS codes are incomplete and Shiprocket's tariff endpoint is gated on CSB-5 KYC. The validator refuses `duties_prepaid` without an amount, so no quote can promise duty cover and add nothing to the price. / duty_total?: number | null duty_basis?: string | null /** The rate form, and the normal one. The amounts are computed by `buildQuoteView` against the basket it actually priced — duty on goods + freight, import tax on goods + freight + duty. / duty_rate_percent?: number | null import_tax_rate_percent?: number | null import_tax_total?: number | null /** The carrier's fee for advancing duty and tax. Always an amount. */ ddp_fee_total?: number | null /** Freight named by hand, in the QUOTE currency (#1439 S12). Replaces whatever the picker found, and satisfies the \"no freight option\" refusal — which is what makes a cross-border lane quotable at all today, since the carrier answers \"no serviceable couriers available for given weight\" and the stored option is flat at any weight. / freight_override_amount?: number | null /** Who quoted it and on what basis. Evidence, like `duty_basis`. */ freight_basis?: string | null ttl_days?: number /** The deposit share of this deal, 0-100 (#1439 S11). Omit — or pass null — to fall through to the partner's house terms and then the platform's 30%. `0` is a real answer and is NOT treated as absent. / deposit_pct?: number | null /** What makes the balance due. Null/omitted means `dispatch`. */ balance_trigger?: \"dispatch\" | \"sample_approved\" | \"manual\" | null created_by?: string | null /** #2856 — the producer enquiry this quote answers, and the producer partner it is for. Both absent on every ordinary quote, which then persists exactly as before (null, null). / enquiry_id?: string | null buyer_partner_id?: string | null /** Injected so the whole mint is deterministic under test."
       }
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/partner-quote/mint-quote.ts"
+  },
+  "create-quote-enquiry": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/partner-quote/quote-enquiry.ts"
+  },
+  "update-quote-enquiry": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/partner-quote/quote-enquiry.ts"
+  },
+  "decline-quote-enquiry": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/partner-quote/quote-enquiry.ts"
+  },
+  "mark-enquiry-supplier-quoted": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/partner-quote/quote-enquiry.ts"
   },
   "update-quote-brief-choice": {
     "fields": [
@@ -7118,6 +7378,42 @@
     ],
     "source": "inferred",
     "sourceFile": "src/workflows/partner-quote/update-quote-brief-choice.ts"
+  },
+  "update-quote-brief-question": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/partner-quote/update-quote-brief-question.ts"
+  },
+  "update-quote-brief-step": {
+    "fields": [
+      {
+        "name": "id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.id }}"
+      },
+      {
+        "name": "data",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}"
+      }
+    ],
+    "source": "inferred",
+    "sourceFile": "src/workflows/partner-quote/update-quote-brief-step.ts"
   },
   "cancel-partner-subscription": {
     "fields": [
@@ -7236,6 +7532,13 @@
         "required": false,
         "placeholder": "{{ $last.currency_code }}",
         "description": "Give a partner a warehouse — and nothing else. (#2061) WHY THIS EXISTS --------------- A \"store\" bundles two unrelated jobs: a STOREFRONT (publishable key, domain, sales channel, region) and a WAREHOUSE (stock location, carrier registrations). Until now they could only be obtained together, so a partner who produces but never sells direct had to mint an entire storefront just to have somewhere to put goods. That is not hypothetical. Prince Tailors needed a warehouse so 7 finished garments could be banked; the only route was a full store, so a tailoring business now owns a publishable key and a storefront it will never use. Surveyed on prod 2026-09-15: **12 of the 14 partners who own a store are `workspace_type: \"manufacturer\"`**, not sellers. The bundle is backwards for most of the partner base. #2053 already shipped the typed `partner → stock_location` link, so a partner can HOLD a warehouse with no store. What was missing was a way to CREATE one. This is that, and deliberately nothing more: no store, no sales channel, no region, no publishable key, no domain. NO GATE HERE, DELIBERATELY -------------------------- Holding goods is not a sales decision, so this path is open to any partner. Gating the STOREFRONT half is a separate question that cannot be answered yet: `workspace_type` would block 12 of the 14 stores that exist, and `metadata.use_type` was never an alternative — null for 26 partners of 31, and retired as a decider in #2061. See #2061 / #2029. / export type CreatePartnerWarehouseInput = { partner_id: string name: string address: { address_1: string address_2?: string | null city?: string | null country_code: string province?: string | null postal_code?: string | null phone?: string | null company?: string | null } metadata?: Record<string, unknown> | null /** Drives which carriers are auto-registered. Defaults to the address country."
+      },
+      {
+        "name": "pickup_only",
+        "type": "boolean",
+        "required": false,
+        "placeholder": "false",
+        "description": "Give a partner a warehouse — and nothing else. (#2061) WHY THIS EXISTS --------------- A \"store\" bundles two unrelated jobs: a STOREFRONT (publishable key, domain, sales channel, region) and a WAREHOUSE (stock location, carrier registrations). Until now they could only be obtained together, so a partner who produces but never sells direct had to mint an entire storefront just to have somewhere to put goods. That is not hypothetical. Prince Tailors needed a warehouse so 7 finished garments could be banked; the only route was a full store, so a tailoring business now owns a publishable key and a storefront it will never use. Surveyed on prod 2026-09-15: **12 of the 14 partners who own a store are `workspace_type: \"manufacturer\"`**, not sellers. The bundle is backwards for most of the partner base. #2053 already shipped the typed `partner → stock_location` link, so a partner can HOLD a warehouse with no store. What was missing was a way to CREATE one. This is that, and deliberately nothing more: no store, no sales channel, no region, no publishable key, no domain. NO GATE HERE, DELIBERATELY -------------------------- Holding goods is not a sales decision, so this path is open to any partner. Gating the STOREFRONT half is a separate question that cannot be answered yet: `workspace_type` would block 12 of the 14 stores that exist, and `metadata.use_type` was never an alternative — null for 26 partners of 31, and retired as a decider in #2061. See #2061 / #2029. / export type CreatePartnerWarehouseInput = { partner_id: string name: string address: { address_1: string address_2?: string | null city?: string | null country_code: string province?: string | null postal_code?: string | null phone?: string | null company?: string | null } metadata?: Record<string, unknown> | null /** Drives which carriers are auto-registered. Defaults to the address country. */ currency_code?: string /** #2818 — an extra address goods are only COLLECTED from (a second weaving site). Marked `partner_location_role: \"pickup\"`, so it never competes with the partner's home warehouse for banked goods. Allowed beside an existing warehouse; a second HOME warehouse is still refused."
       }
     ],
     "source": "custom_ts",
@@ -7296,6 +7599,18 @@
     ],
     "source": "custom_ts",
     "sourceFile": "src/workflows/partners/get-partner-storefront-status.ts"
+  },
+  "link-partner-pickup-location": {
+    "fields": [
+      {
+        "name": "partner_id",
+        "type": "id",
+        "required": true,
+        "placeholder": "{{ $last.partner_id }}"
+      }
+    ],
+    "source": "custom_ts",
+    "sourceFile": "src/workflows/partners/link-partner-pickup-location.ts"
   },
   "list-partners": {
     "fields": [
@@ -8519,6 +8834,13 @@
         "required": false,
         "placeholder": "{{ $last.audience }}",
         "description": "#891 — move a production run's output from where it was made to wherever it needs to go next (a finishing partner, a QC/packaging warehouse, or stock). Reuses the shipment machinery wholesale: `resolveShippingProvider` (so both Shiprocket and Delhivery work here on day one), `ensureCarrierPickup` for the origin, `resolveInventoryDestinationAddress` for the destination, and an `inventory_shipment` row for the carrier refs so the existing tracking webhook needs no new routing. What's new is only the `goods_transfer` row recording the movement's intent. A carrier booking is OPTIONAL. A hop between two of our own locations is frequently someone driving a van, and that is still a real transfer whose inventory consequences matter — so `carrier: undefined` records a `draft` transfer with no AWB rather than refusing the movement. / export type CreateProductionRunTransferInput = { productionRunId: string /** Destination stock location. */ toLocationId: string /** Origin; defaults to the run's own goods location (see below). */ fromLocationId?: string reason?: \"finishing\" | \"qc\" | \"packaging\" | \"stock\" | \"customer\" | \"other\" /** Units moving in this hop; defaults to what the run produced. */ quantity?: number /** Book with this carrier. Omitted → a `draft` transfer with no carrier booking (a self-driven hop), which is a legitimate movement, not an error. / carrier?: string weightGrams?: number dimensionsCm?: Dimensions & { breadth?: number } preferredCourierId?: string | number /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string notes?: string /** The cancelled hop this one replaces (#891 follow-up). 🔑 A re-booking is a NEW row, never an edit of the old one. The original carries an AWB the carrier really issued and really cancelled; rewriting it would erase the fact that the first attempt happened, and the transfer list is the only record of what physically moved. So both rows survive and point at each other — `replaces_transfer_id` here, `replaced_by_transfer_id` there. 🔴 Only a CANCELLED transfer can be replaced. Replacing a live one would leave two open movements for the same goods, and the second would silently double-count the moment inventory learns to follow a transfer (S3). / replacesTransferId?: string /** Who reads the error — carrier-account failures are not a partner's doing."
+      },
+      {
+        "name": "metadata",
+        "type": "object",
+        "required": false,
+        "placeholder": "{}",
+        "description": "#891 — move a production run's output from where it was made to wherever it needs to go next (a finishing partner, a QC/packaging warehouse, or stock). Reuses the shipment machinery wholesale: `resolveShippingProvider` (so both Shiprocket and Delhivery work here on day one), `ensureCarrierPickup` for the origin, `resolveInventoryDestinationAddress` for the destination, and an `inventory_shipment` row for the carrier refs so the existing tracking webhook needs no new routing. What's new is only the `goods_transfer` row recording the movement's intent. A carrier booking is OPTIONAL. A hop between two of our own locations is frequently someone driving a van, and that is still a real transfer whose inventory consequences matter — so `carrier: undefined` records a `draft` transfer with no AWB rather than refusing the movement. / export type CreateProductionRunTransferInput = { productionRunId: string /** Destination stock location. */ toLocationId: string /** Origin; defaults to the run's own goods location (see below). */ fromLocationId?: string reason?: \"finishing\" | \"qc\" | \"packaging\" | \"stock\" | \"customer\" | \"other\" /** Units moving in this hop; defaults to what the run produced. */ quantity?: number /** Book with this carrier. Omitted → a `draft` transfer with no carrier booking (a self-driven hop), which is a legitimate movement, not an error. / carrier?: string weightGrams?: number dimensionsCm?: Dimensions & { breadth?: number } preferredCourierId?: string | number /** Acting user's email recorded on a freshly-registered pickup (#427). */ actingEmail?: string notes?: string /** The cancelled hop this one replaces (#891 follow-up). 🔑 A re-booking is a NEW row, never an edit of the old one. The original carries an AWB the carrier really issued and really cancelled; rewriting it would erase the fact that the first attempt happened, and the transfer list is the only record of what physically moved. So both rows survive and point at each other — `replaces_transfer_id` here, `replaced_by_transfer_id` there. 🔴 Only a CANCELLED transfer can be replaced. Replacing a live one would leave two open movements for the same goods, and the second would silently double-count the moment inventory learns to follow a transfer (S3). / replacesTransferId?: string /** Who reads the error — carrier-account failures are not a partner's doing. */ audience?: \"admin\" | \"partner\" /** Extra facts stamped on the transfer row (e.g. #2935 `handover_to_run_id`)."
       }
     ],
     "source": "custom_ts",
