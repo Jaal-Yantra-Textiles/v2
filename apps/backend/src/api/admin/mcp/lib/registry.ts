@@ -9956,6 +9956,30 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_quote_brief"],
   },
   {
+    name: "update_quote_brief_question",
+    description:
+      "Reword ONE question of an existing brief: its label, the help line under it, its choices (choice / multi_choice only), whether it must be answered, or which styles ask it (option_ids; a ready made style can ask only quantity). The key and kind never change; her answer stays. Same link; sends nothing. Refused once the brief is quoted/closed. Question ids (qbq_...) from get_quote_brief. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/questions/:questionId",
+    pathParams: ["id", "questionId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["label", "help", "options", "required", "option_ids"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        questionId: STR("Question id (qbq_...) from get_quote_brief."),
+        label: STR("New question text."),
+        help: STR("Help line under the question; null clears."),
+        options: { type: "array", items: { type: "string" }, description: "New choices, for choice / multi_choice questions only." },
+        required: BOOL("Must be answered before she can send the brief."),
+        option_ids: { type: ["array", "null"], items: { type: "string" }, description: "Only these styles (qbopt_... ids) show the question; null = every style. A hidden question is never required." },
+      },
+      ["id", "questionId"]
+    ),
+    nextSteps: ["get_quote_brief"],
+  },
+  {
     name: "add_quote_brief_step",
     description:
       "Add a STEP (with its partners) to one OPTION of an existing brief: e.g. an optional 'Your colour' or 'GI certificate' extra, or a process that was missing. optional:true makes it an extra the buyer switches on; it counts in the estimate only then. Same link; her answers and picks stay. Refused once the brief is quoted/closed. Get option ids from get_quote_brief. Sensitive: requires confirm:true.",

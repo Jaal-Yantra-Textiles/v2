@@ -152,11 +152,12 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   if (body.submit) {
-    const missing = missingRequired(questions)
+    const selected = body.selected_option_ids ?? options.filter((o: any) => o.buyer_selected).map((o: any) => o.id)
+    // A question for another style is hidden from her, so it can't block her.
+    const missing = missingRequired(questions, selected)
     if (missing.length) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, `Please answer: ${missing.join("; ")}`)
     }
-    const selected = body.selected_option_ids ?? options.filter((o: any) => o.buyer_selected).map((o: any) => o.id)
     if (!selected.length) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, "Please pick at least one option you're interested in.")
     }

@@ -127,6 +127,21 @@ export const AdminUpdateQuoteBriefStepReq = z
   })
 export type AdminUpdateQuoteBriefStepReqType = z.infer<typeof AdminUpdateQuoteBriefStepReq>
 
+/** Reword one question of a live brief. The key and kind stay; her answer stays. */
+export const AdminUpdateQuoteBriefQuestionReq = z
+  .object({
+    label: z.string().min(1).optional(),
+    help: z.string().nullable().optional(),
+    options: z.array(z.string().min(1)).min(1).nullable().optional(),
+    required: z.boolean().optional(),
+    /** Only these styles ask it; null = every style. */
+    option_ids: z.array(z.string().min(1)).min(1).nullable().optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), {
+    message: "Send at least one of label, help, options, required, option_ids",
+  })
+export type AdminUpdateQuoteBriefQuestionReqType = z.infer<typeof AdminUpdateQuoteBriefQuestionReq>
+
 /** Add a partner to one step of an existing brief. Same link, same answers. */
 export const AdminAddQuoteBriefChoiceReq = ChoiceSchema
 export type AdminAddQuoteBriefChoiceReqType = z.infer<typeof AdminAddQuoteBriefChoiceReq>

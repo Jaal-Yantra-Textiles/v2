@@ -439,6 +439,7 @@ import {
   AdminAddQuoteBriefChoiceReq,
   AdminAddQuoteBriefStepReq,
   AdminUpdateQuoteBriefStepReq,
+  AdminUpdateQuoteBriefQuestionReq,
   AdminUpdateQuoteBriefChoiceReq,
   AdminUpdateQuoteBriefReq,
   StoreBriefFileReq,
@@ -7921,6 +7922,11 @@ export default defineMiddlewares({
       matcher: "/admin/quote-briefs/:id/steps/:stepId",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteBriefStepReq))],
+    },
+    {
+      matcher: "/admin/quote-briefs/:id/questions/:questionId",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteBriefQuestionReq))],
     },
     {
       matcher: "/admin/quote-briefs/:id/choices/:choiceId",

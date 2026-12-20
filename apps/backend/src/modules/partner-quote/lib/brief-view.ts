@@ -524,6 +524,7 @@ export const buildBriefView = async (
       kind: q.kind,
       options: Array.isArray(q.options) ? q.options : null,
       required: !!q.required,
+      option_ids: Array.isArray(q.option_ids) && q.option_ids.length ? q.option_ids : null,
       answer: q.answer ?? null,
     })),
     updates: [...(brief.updates ?? [])]

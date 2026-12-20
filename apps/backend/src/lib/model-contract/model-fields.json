@@ -3508,6 +3508,7 @@
       "key",
       "kind",
       "label",
+      "option_ids",
       "options",
       "position",
       "required",

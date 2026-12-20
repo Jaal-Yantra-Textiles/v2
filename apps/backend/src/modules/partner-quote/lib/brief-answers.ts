@@ -102,10 +102,25 @@ export const validateBriefAnswer = (q: BriefQuestionLike, raw: unknown, current?
 }
 
 /** Required questions still unanswered, by label. */
+/**
+ * A question limited to some styles applies only when she picked one of them.
+ * No list = every style. No picks yet = every question (nothing to narrow by).
+ */
+export const questionApplies = (
+  q: { option_ids?: unknown },
+  selectedOptionIds: string[] | null | undefined
+): boolean => {
+  const only = Array.isArray(q.option_ids) ? (q.option_ids as string[]) : []
+  if (!only.length || !selectedOptionIds?.length) return true
+  return only.some((id) => selectedOptionIds.includes(id))
+}
+
 export const missingRequired = (
-  questions: Array<BriefQuestionLike & { answer?: unknown }>
+  questions: Array<BriefQuestionLike & { answer?: unknown; option_ids?: unknown }>,
+  selectedOptionIds?: string[] | null
 ): string[] =>
   questions
     .filter((q) => q.required)
+    .filter((q) => questionApplies(q, selectedOptionIds))
     .filter((q) => q.answer === null || q.answer === undefined || (Array.isArray(q.answer) && !q.answer.length))
     .map((q) => q.label)
