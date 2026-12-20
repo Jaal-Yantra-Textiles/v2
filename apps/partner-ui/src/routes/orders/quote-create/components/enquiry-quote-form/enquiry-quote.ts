@@ -156,6 +156,9 @@ export const buildReadinessPayload = (
     variant_id: l.variant_id,
     quantity: l.quantity,
     ...(l.unit_weight_grams ? { unit_weight_grams: l.unit_weight_grams } : {}),
+    // 🔴 The typed price must reach the check too: a piece with no price on
+    // file is priced by it, and without it the check refuses the line.
+    ...(l.override_unit_amount ? { override_unit_amount: l.override_unit_amount } : {}),
   })),
   destination_country_code: values.destination_country_code,
   destination_postal_code: values.destination_postal_code?.trim() || null,
@@ -299,6 +302,7 @@ export type MissingItem =
   | { code: "product" }
   | { code: "quantity" }
   | { code: "weight"; title: string }
+  | { code: "price"; title: string }
   | { code: "destination" }
   | { code: "freight" }
 
@@ -316,7 +320,12 @@ export const stillNeeded = (
     | "freight_mode"
     | "freight_override_amount"
   >,
-  lineInfo: (variantId: string) => { weightKnown: boolean; title: string }
+  lineInfo: (variantId: string) => {
+    weightKnown: boolean
+    /** False when the piece has no price on file (a draft from photos). */
+    priceKnown?: boolean
+    title: string
+  }
 ): MissingItem[] => {
   const missing: MissingItem[] = []
   const picked = (values.lines ?? []).filter((l) => l.variant_id)
@@ -328,6 +337,9 @@ export const stillNeeded = (
   for (const line of picked) {
     if (!positive(line.quantity)) continue
     const info = lineInfo(line.variant_id)
+    if (info.priceKnown === false && !positive(line.override)) {
+      missing.push({ code: "price", title: info.title })
+    }
     if (!info.weightKnown && !positive(line.unit_weight_grams)) {
       missing.push({ code: "weight", title: info.title })
     }
