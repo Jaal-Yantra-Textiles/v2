@@ -54,7 +54,7 @@ The admin MCP tools `list_inventory_order_shipping_rates` and `list_order_shippi
 | `CARRIER_B2B_THRESHOLD_KG` | no | Default 10. |
 | `CARRIER_VOLUMETRIC_DIVISOR` | no | Default 5000 (cm³ per kg). Used for the lane decision only. |
 | `DTDC_B2B_API_KEY` | DTDC B2B | Key of the B2B account. |
-| `DTDC_B2B_CUSTOMER_CODE` | DTDC B2B | Customer code of the B2B account. Must differ from `DTDC_CUSTOMER_CODE`; it is never read from it. |
+| `DTDC_B2B_CUSTOMER_CODE` | DTDC B2B | Optional. DTDC uses ONE customer code for both accounts, read from `DTDC_CUSTOMER_CODE` (founder, 2026-12-21). Set this only if DTDC ever issues a separate B2B code. |
 | `DTDC_B2B_SERVICE_TYPE` | no | Default `GROUND_EXPRESS` (the contract's surface product). An unknown value disables DTDC B2B with a reason, because the DTDC client would otherwise fall back to an air service. |
 | `DTDC_B2B_TRACKING_USERNAME` / `_PASSWORD` / `_ACCESS_TOKEN` | no | Tracking login for the B2B account. Without them the existing DTDC tracking login is used (read-only). |
 | `DTDC_B2B_SANDBOX` | no | `true` for DTDC's sandbox host. |
@@ -110,8 +110,8 @@ Not covered by this change:
 
 1. Get the Delhivery B2B API document (Delhivery One → developer portal → B2B, or the account manager) and check the four "assumed" calls against it. Fix `delhivery-b2b/client.ts` where they differ.
 2. Ask Delhivery what `fod` means for billing on our account, and why `fop` is refused.
-3. Ask DTDC for the B2B customer code, and the exact service name the B2B account lists for Ground Express.
-4. Put the vars in SSM under `/jyt/prod/` **with copilot's tags** (an untagged parameter breaks every deploy): `DTDC_B2B_API_KEY`, `DTDC_B2B_CUSTOMER_CODE`, `DELHIVERY_B2B_USERNAME`, `DELHIVERY_B2B_PASSWORD`. Leave `CARRIER_B2B_ROUTING` unset for now.
+3. Ask DTDC for the exact service name the B2B account lists for Ground Express. (The customer code is the existing `DTDC_CUSTOMER_CODE`.)
+4. Put the vars in SSM under `/jyt/prod/` **with copilot's tags** (an untagged parameter breaks every deploy): `DTDC_B2B_API_KEY`, `DELHIVERY_B2B_USERNAME`, `DELHIVERY_B2B_PASSWORD`. Leave `CARRIER_B2B_ROUTING` unset for now.
 5. No new module was added, so `medusa-config.prod.ts` needs no change. (A new module would need a line there.)
 6. Deploy. Check the server AND the worker picked up the vars (the polls run on the worker).
 7. Call a rate route with `include_lane=1` on a real order above 10 kg. Delhivery B2B should show a quote; DTDC B2B should show `available: true`.

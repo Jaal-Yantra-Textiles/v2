@@ -115,26 +115,24 @@ export type DtdcB2bConfig =
 /**
  * The DTDC B2B account from env, or the reason it cannot be used.
  *
- * 🔴 `DTDC_B2B_CUSTOMER_CODE` is required and is never taken from
- * `DTDC_CUSTOMER_CODE`: a B2B key with the B2C code would book on (or be
- * refused by) the wrong account.
+ * The customer code is the SAME one as retail (founder, 2026-12-21): DTDC
+ * gave one code and a second key for B2B. So the code comes from
+ * `DTDC_CUSTOMER_CODE`; `DTDC_B2B_CUSTOMER_CODE` overrides it only if DTDC ever
+ * issues a separate one. 🔴 The KEY is never shared: without `DTDC_B2B_API_KEY`
+ * there is no B2B account.
  */
 export function dtdcB2bConfig(env: Env = process.env): DtdcB2bConfig {
+  const customerCode = has(env.DTDC_B2B_CUSTOMER_CODE)
+    ? env.DTDC_B2B_CUSTOMER_CODE!.trim()
+    : String(env.DTDC_CUSTOMER_CODE || "").trim()
   const missing = [
     !has(env.DTDC_B2B_API_KEY) && "DTDC_B2B_API_KEY",
-    !has(env.DTDC_B2B_CUSTOMER_CODE) && "DTDC_B2B_CUSTOMER_CODE",
+    !customerCode && "DTDC_CUSTOMER_CODE",
   ].filter(Boolean)
   if (missing.length) {
     return {
       ok: false,
       reason: `The DTDC B2B account is not set up (missing ${missing.join(", ")}).`,
-    }
-  }
-  if (env.DTDC_B2B_CUSTOMER_CODE!.trim() === String(env.DTDC_CUSTOMER_CODE || "").trim()) {
-    return {
-      ok: false,
-      reason:
-        "DTDC_B2B_CUSTOMER_CODE is the same as the B2C customer code. The B2B account has its own code.",
     }
   }
   const rawService = has(env.DTDC_B2B_SERVICE_TYPE)
@@ -151,7 +149,7 @@ export function dtdcB2bConfig(env: Env = process.env): DtdcB2bConfig {
   }
   return {
     ok: true,
-    customer_code: env.DTDC_B2B_CUSTOMER_CODE!.trim(),
+    customer_code: customerCode,
     api_key: env.DTDC_B2B_API_KEY!.trim(),
     service_type: service,
     // Tracking is a separate DTDC login. The B2B one wins; without it the

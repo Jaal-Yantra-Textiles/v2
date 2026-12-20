@@ -91,7 +91,8 @@ export function shipmentRefFromFulfillment(
  * #2949 — the B2B account's client for a carrier, or why there is none.
  *
  * Env only (`DTDC_B2B_*`, `DELHIVERY_B2B_*`): a B2B account is never read from
- * the B2C platform record and never borrows the B2C customer code or token.
+ * the B2C platform record and never borrows the B2C key or token. (DTDC's
+ * customer code is one code for both accounts, read from `DTDC_CUSTOMER_CODE`.)
  * `*_B2B_STUB=1` swaps in the deterministic transport, so tests and local runs
  * cannot book a real consignment.
  */

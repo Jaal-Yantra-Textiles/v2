@@ -99,19 +99,28 @@ describe("dtdcB2bConfig", () => {
     DTDC_API_KEY: "test-b2c-key",
   }
 
-  it("needs the key AND its own customer code", () => {
-    const noCode = dtdcB2bConfig({ DTDC_B2B_API_KEY: "test-b2b-key", DTDC_CUSTOMER_CODE: "TESTB2C" })
+  it("needs the B2B key and a customer code", () => {
+    const noCode = dtdcB2bConfig({ DTDC_B2B_API_KEY: "test-b2b-key" })
     expect(noCode.ok).toBe(false)
-    expect((noCode as any).reason).toContain("DTDC_B2B_CUSTOMER_CODE")
+    expect((noCode as any).reason).toContain("DTDC_CUSTOMER_CODE")
+
+    // The retail key alone is never a B2B account.
+    const noKey = dtdcB2bConfig({ DTDC_API_KEY: "test-b2c-key", DTDC_CUSTOMER_CODE: "TESTB2C" })
+    expect(noKey.ok).toBe(false)
+    expect((noKey as any).reason).toContain("DTDC_B2B_API_KEY")
 
     const nothing = dtdcB2bConfig({})
     expect((nothing as any).reason).toContain("DTDC_B2B_API_KEY")
   })
 
-  it("never borrows the B2C customer code", () => {
-    const same = dtdcB2bConfig({ ...good, DTDC_B2B_CUSTOMER_CODE: "TESTB2C" })
-    expect(same.ok).toBe(false)
-    expect((same as any).reason).toContain("same as the B2C customer code")
+  it("uses the one DTDC customer code with the B2B key; an explicit B2B code wins", () => {
+    const shared: any = dtdcB2bConfig({ DTDC_B2B_API_KEY: "test-b2b-key", DTDC_CUSTOMER_CODE: "TESTB2C" })
+    expect(shared.ok).toBe(true)
+    expect(shared.customer_code).toBe("TESTB2C")
+    expect(shared.api_key).toBe("test-b2b-key")
+
+    const own: any = dtdcB2bConfig(good)
+    expect(own.customer_code).toBe("TESTB2B")
   })
 
   it("defaults to Ground Express and uses only B2B values", () => {

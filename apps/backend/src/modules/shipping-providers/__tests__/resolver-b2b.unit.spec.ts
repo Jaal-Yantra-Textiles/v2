@@ -129,18 +129,19 @@ describe("DTDC — account by weight", () => {
     process.env.CARRIER_B2B_ROUTING = "1"
     const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
     const attempt = dtdc.createShipment(parcel(18000))
-    await expect(attempt).rejects.toThrow("missing DTDC_B2B_API_KEY, DTDC_B2B_CUSTOMER_CODE")
+    await expect(attempt).rejects.toThrow("missing DTDC_B2B_API_KEY")
     await expect(attempt).rejects.toThrow("not sent on the retail account")
     expect(dtdcB2bStubState.consignments).toHaveLength(0)
   })
 
-  it("refuses when only the B2B key is set (no B2B customer code)", async () => {
+  it("books B2B with only the B2B key set: the customer code is the shared DTDC one", async () => {
     process.env.CARRIER_B2B_ROUTING = "1"
     process.env.DTDC_B2B_API_KEY = "test-b2b-key"
     process.env.DTDC_B2B_STUB = "1"
     const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
-    await expect(dtdc.createShipment(parcel(18000))).rejects.toThrow("missing DTDC_B2B_CUSTOMER_CODE")
-    expect(dtdcB2bStubState.consignments).toHaveLength(0)
+    const result = await dtdc.createShipment(parcel(18000))
+    expect(result.provider_refs?.carrier_lane).toBe("b2b")
+    expect(dtdcB2bStubState.consignments).toHaveLength(1)
   })
 
   it("with routing off and no B2B account, hands back the plain B2C client", async () => {
