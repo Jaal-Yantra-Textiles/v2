@@ -183,6 +183,8 @@ const QuoteTemplate = ({
                 variant_id: l.variant_id,
                 quantity: l.quantity,
               }))}
+              extras={quote.extras ?? []}
+              acceptedExtras={quote.accepted_extras ?? null}
               className="mt-10 lg:mt-0"
             />
           ) : null}

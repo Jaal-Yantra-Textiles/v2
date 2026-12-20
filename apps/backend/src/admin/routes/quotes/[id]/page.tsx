@@ -7,6 +7,7 @@ import { CommonSection } from "../../../components/common/section-views"
 import { TwoColumnPage } from "../../../components/pages/two-column-pages"
 import { TwoColumnPageSkeleton } from "../../../components/table/skeleton"
 import { useQuote, useRevokeQuote } from "../../../hooks/api/quotes"
+import { QuoteExtrasList, readAdminQuoteExtras } from "../../quote-enquiries/lib/quote-extras-list"
 
 const money = (amount?: number | null, currency?: string) =>
   amount === null || amount === undefined
@@ -197,6 +198,7 @@ const QuoteDetailPage = () => {
    * buyer page was already refusing to price.
    */
   const effectiveStatus = quote.status_effective ?? quote.status
+  const quoteExtras = readAdminQuoteExtras(quote.extras)
 
   const isRevoked = effectiveStatus === "revoked"
   /**
@@ -390,6 +392,18 @@ const QuoteDetailPage = () => {
               },
             ]}
           />
+
+          {quoteExtras.offered.length ? (
+            <Container className="px-6 py-4">
+              {/* #2981 — offered at mint, picked at accept. Not in the
+                  landed total above; picked ones are their own cart lines. */}
+              <QuoteExtrasList
+                offered={quoteExtras.offered}
+                accepted={quoteExtras.accepted}
+                currency={quote.currency_code}
+              />
+            </Container>
+          ) : null}
 
           <Container className="divide-y p-0">
             <div className="px-6 py-4">

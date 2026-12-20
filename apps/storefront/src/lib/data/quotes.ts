@@ -2,6 +2,11 @@
 
 import { sdk } from "@lib/config"
 import { setCartId } from "@lib/data/cookies"
+import type {
+  QuoteExtraAccepted,
+  QuoteExtraOffer,
+  QuoteExtraPick,
+} from "@lib/util/quote-lines"
 
 /**
  * The buyer's quote (#1389 S4).
@@ -396,6 +401,14 @@ export type QuoteView = {
   provenance: Provenance | null
   expires_in_days: number | null
   live_error: string | null
+  /**
+   * Optional extras the buyer can tick before accepting (#2981). `[]` (or
+   * absent, on an older backend) when the supplier offered none. NOT inside
+   * any total above: only the picked ones are charged, as cart lines.
+   */
+  extras?: QuoteExtraOffer[]
+  /** What was picked at accept; null until accepted. */
+  accepted_extras?: QuoteExtraAccepted[] | null
 }
 
 /**
@@ -469,7 +482,13 @@ export const retrieveQuote = async (
  */
 export const acceptQuote = async (
   token: string,
-  lines?: Array<{ variant_id: string; quantity: number }>
+  lines?: Array<{ variant_id: string; quantity: number }>,
+  /**
+   * The optional extras the buyer ticked (#2981), `[{ id, count? }]`. Sent
+   * only when non-empty, so an accept without extras is byte-identical to
+   * before. The backend refuses an id the quote does not offer.
+   */
+  extras?: QuoteExtraPick[]
 ): Promise<{ cart_id: string | null; error: string | null }> => {
   try {
     const { acceptance } = await sdk.client.fetch<{
@@ -489,7 +508,10 @@ export const acceptQuote = async (
        * any variant not already on the quote — so a stale query string must
        * never be the thing that reaches the cart.
        */
-      body: lines?.length ? { lines } : {},
+      body: {
+        ...(lines?.length ? { lines } : {}),
+        ...(extras?.length ? { extras } : {}),
+      },
       cache: "no-store",
     })
 
