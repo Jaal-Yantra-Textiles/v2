@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next"
 
 import { Form } from "../../../../../components/common/form"
 import { CountrySelect } from "../../../../../components/inputs/country-select"
-import { Thumbnail } from "../../../../../components/common/thumbnail"
+import { Combobox } from "../../../../../components/inputs/combobox"
 import { RouteFocusModal } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import type { PartnerEnquiry } from "../../../../../hooks/api/partner-enquiries"
@@ -1128,11 +1128,19 @@ const LineRow = ({
                   {t("quotes.enquiryForm.product", "Product (from your store)")}
                 </Form.Label>
                 <Form.Control>
-                  <Select
-                    value={value || undefined}
-                    onValueChange={(next) => {
-                      form.setValue(`lines.${index}.product_id`, next)
-                      const picked = products.find((p) => p.id === next)
+                  <Combobox
+                    ref={ref}
+                    value={value || ""}
+                    placeholder={t("quotes.enquiryForm.searchProduct", "Search your products")}
+                    options={products.map((p) => ({
+                      value: p.id,
+                      label: p.title ?? p.id,
+                      thumbnail: p.thumbnail ?? null,
+                    }))}
+                    onChange={(next) => {
+                      const id = typeof next === "string" ? next : ""
+                      form.setValue(`lines.${index}.product_id`, id)
+                      const picked = products.find((p) => p.id === id)
                       const only = picked?.variants?.length === 1
                       form.setValue(
                         `lines.${index}.variant_id`,
@@ -1141,23 +1149,7 @@ const LineRow = ({
                       form.setValue(`lines.${index}.override`, null)
                       form.setValue(`lines.${index}.unit_weight_grams`, null)
                     }}
-                  >
-                    <Select.Trigger ref={ref}>
-                      <Select.Value
-                        placeholder={t("quotes.enquiryForm.pickProduct", "Pick a product")}
-                      />
-                    </Select.Trigger>
-                    <Select.Content>
-                      {products.map((p) => (
-                        <Select.Item key={p.id} value={p.id}>
-                          <span className="flex items-center gap-x-2">
-                            <Thumbnail src={p.thumbnail} alt={p.title ?? ""} size="small" />
-                            <span className="truncate">{p.title ?? p.id}</span>
-                          </span>
-                        </Select.Item>
-                      ))}
-                    </Select.Content>
-                  </Select>
+                  />
                 </Form.Control>
               </Form.Item>
             )}
