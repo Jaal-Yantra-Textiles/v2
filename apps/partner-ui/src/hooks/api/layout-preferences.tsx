@@ -153,11 +153,11 @@ export const useSetPartnerLayoutConfiguration = (
         `/partners/layouts/${encodeURIComponent(zone)}/configuration`,
         { method: "POST", body }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (...args) => {
       await queryClient.invalidateQueries({
         queryKey: layoutsQueryKeys.detail(zone),
       })
-      await options?.onSuccess?.(data, variables, context)
+      await options?.onSuccess?.(...args)
     },
   })
 }
@@ -175,11 +175,11 @@ export const useResetPartnerLayoutConfiguration = (
         `/partners/layouts/${encodeURIComponent(zone)}/configuration`,
         { method: "DELETE" }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (...args) => {
       await queryClient.invalidateQueries({
         queryKey: layoutsQueryKeys.detail(zone),
       })
-      await options?.onSuccess?.(data, variables, context)
+      await options?.onSuccess?.(...args)
     },
   })
 }
