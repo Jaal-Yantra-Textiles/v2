@@ -1,3 +1,11 @@
+# [13.193.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.192.0...v13.193.0) (2026-12-20)
+
+
+### Features
+
+* **design-emails:** approval button on completed runs; short welcome for returning customers ([#2954](https://github.com/Jaal-Yantra-Textiles/v2/issues/2954)) ([e7b3739](https://github.com/Jaal-Yantra-Textiles/v2/commit/e7b373956ba25ac542c05767a514d05a01bf181a)), closes [#2952](https://github.com/Jaal-Yantra-Textiles/v2/issues/2952) [#2463](https://github.com/Jaal-Yantra-Textiles/v2/issues/2463)
+* **briefs:** the hand work inside a step's price, as days at a day rate ([#2608](https://github.com/Jaal-Yantra-Textiles/v2/issues/2608)) ([#2960](https://github.com/Jaal-Yantra-Textiles/v2/issues/2960)) ([67e284b](https://github.com/Jaal-Yantra-Textiles/v2/commit/67e284b6fc502f3b0a0ffe054b5f6b63e1ac4b07))
+
 # [13.192.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.191.0...v13.192.0) (2026-12-19)
 
 
