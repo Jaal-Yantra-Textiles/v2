@@ -1,3 +1,10 @@
+## [13.194.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.194.0...v13.194.1) (2026-12-20)
+
+
+### Bug Fixes
+
+* **quotes:** quote a buyer who already belongs to another store ([#2987](https://github.com/Jaal-Yantra-Textiles/v2/issues/2987)) ([c03a7f3](https://github.com/Jaal-Yantra-Textiles/v2/commit/c03a7f33f503c70a98f87a411b5f9828466be292))
+
 # [13.194.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.193.0...v13.194.0) (2026-12-20)
 
 
