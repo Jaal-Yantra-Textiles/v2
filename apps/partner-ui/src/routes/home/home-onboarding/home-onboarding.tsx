@@ -16,6 +16,7 @@ import {
 import { LockClosedSolidMini } from "@medusajs/icons"
 import { z } from "@medusajs/framework/zod"
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
 
 import {
   RouteFocusModal,
@@ -1218,37 +1219,47 @@ const OnboardingForm = () => {
         </RouteFocusModal.Body>
 
         <RouteFocusModal.Footer>
-          <div className="flex items-center justify-end gap-x-2">
-            <Button variant="secondary" size="small" onClick={handleSkip}>
-              {isFirstStep
-                ? t("partner.onboardingModal.footer.skipShort")
-                : t("partner.onboardingModal.footer.skip")}
-            </Button>
-            {!isFirstStep && (
-              <Button variant="secondary" size="small" type="button" onClick={goBack}>
-                {t("partner.onboardingModal.footer.back")}
+          <div className="flex w-full items-center justify-between gap-x-2">
+            {/* #2940: the quick setup links here ("Prefer to set everything up
+                now?"); this is the way back to it. */}
+            <Link
+              to="/onboarding"
+              className="txt-compact-small text-ui-fg-interactive hover:text-ui-fg-interactive-hover"
+            >
+              {t("partner.onboardingModal.footer.quickSetup")}
+            </Link>
+            <div className="flex items-center gap-x-2">
+              <Button variant="secondary" size="small" onClick={handleSkip}>
+                {isFirstStep
+                  ? t("partner.onboardingModal.footer.skipShort")
+                  : t("partner.onboardingModal.footer.skip")}
               </Button>
-            )}
-            {isLastStep ? (
-              <Button
-                size="small"
-                variant="primary"
-                type="submit"
-                isLoading={isSubmitting}
-                disabled={isSubmitting}
-              >
-                {t("partner.onboardingModal.footer.complete")}
-              </Button>
-            ) : (
-              <Button
-                size="small"
-                variant="primary"
-                type="submit"
-                disabled={nextIsLocked}
-              >
-                {t("partner.onboardingModal.footer.continue")}
-              </Button>
-            )}
+              {!isFirstStep && (
+                <Button variant="secondary" size="small" type="button" onClick={goBack}>
+                  {t("partner.onboardingModal.footer.back")}
+                </Button>
+              )}
+              {isLastStep ? (
+                <Button
+                  size="small"
+                  variant="primary"
+                  type="submit"
+                  isLoading={isSubmitting}
+                  disabled={isSubmitting}
+                >
+                  {t("partner.onboardingModal.footer.complete")}
+                </Button>
+              ) : (
+                <Button
+                  size="small"
+                  variant="primary"
+                  type="submit"
+                  disabled={nextIsLocked}
+                >
+                  {t("partner.onboardingModal.footer.continue")}
+                </Button>
+              )}
+            </div>
           </div>
         </RouteFocusModal.Footer>
       </KeyboundForm>

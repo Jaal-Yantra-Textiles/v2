@@ -4020,7 +4020,8 @@
         "stepCount": "Step {{current}} of {{total}}",
         "back": "Back",
         "continue": "Continue",
-        "complete": "Complete Setup"
+        "complete": "Complete Setup",
+        "quickSetup": "Back to quick setup"
       },
       "toast": {
         "completed": "Onboarding completed"

@@ -14022,6 +14022,9 @@
                 "skipShort": {
                   "type": "string"
                 },
+                "quickSetup": {
+                  "type": "string"
+                },
                 "stepCount": {
                   "type": "string"
                 },
