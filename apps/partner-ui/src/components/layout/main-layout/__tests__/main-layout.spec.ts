@@ -10,46 +10,28 @@ import {
 // `to` paths, so a pass-through mock is enough.
 const t = ((key: string, fallback?: string) => fallback ?? key) as any
 
-const ordersItemPaths = (workspaceType: WorkspaceType | undefined) => {
-  const routes = buildCoreRoutes(workspaceType, t)
-  return routes.find((r) => r.to === "/orders")?.items?.map((i) => i.to) ?? []
-}
+const ordersEntry = (workspaceType: WorkspaceType | undefined) =>
+  buildCoreRoutes(workspaceType, t).find((r) => r.to === "/orders")
 
-describe("buildCoreRoutes — Quotes nav", () => {
-  it("includes Quotes under Orders for the designer workspace", () => {
-    expect(ordersItemPaths("designer")).toContain("/orders/quotes")
+// #2943 — the order kinds are tabs on the Orders page, not a sub-menu. Quotes
+// and Buying requests are reached through those tabs
+// (components/orders-area/orders-area-layout.tsx).
+describe("buildCoreRoutes — Orders is one entry (#2943)", () => {
+  it.each(["designer", "seller", "manufacturer", undefined] as const)(
+    "Orders has no sub-menu for %s",
+    (workspaceType) => {
+      const orders = ordersEntry(workspaceType)
+      expect(orders).toBeDefined()
+      expect(orders?.items ?? []).toEqual([])
+    }
+  )
+
+  it("individuals have no Orders entry", () => {
+    expect(ordersEntry("individual")).toBeUndefined()
   })
 
-  it("includes Quotes under Orders for the seller workspace", () => {
-    expect(ordersItemPaths("seller")).toContain("/orders/quotes")
-  })
-
-  it("includes Quotes under Orders for the manufacturer (default) workspace", () => {
-    expect(ordersItemPaths("manufacturer")).toContain("/orders/quotes")
-  })
-
-  it("includes Quotes under Orders for the legacy/unknown (default) workspace", () => {
-    expect(ordersItemPaths(undefined)).toContain("/orders/quotes")
-  })
-
-  it("omits Quotes for the individual workspace, which has no Orders group", () => {
-    const routes = buildCoreRoutes("individual", t)
-    expect(routes.find((r) => r.to === "/orders")).toBeUndefined()
-  })
-
-  it("keeps the Orders group visible for designers so Quotes stays reachable", () => {
-    // Quotes lives under /orders. If /orders were in the designer commerce-hide
-    // list (or hidden by the designer preset), the entry would be unreachable.
+  it("keeps the Orders entry visible for designers so Quotes stays reachable", () => {
     expect(DESIGNER_COMMERCE_ROUTE_IDS).not.toContain("/orders")
     expect(getSidebarPreset("designer")["/orders"]?.hidden).not.toBe(true)
   })
-})
-
-describe("buildCoreRoutes — Enquiries nav (#2856)", () => {
-  it.each(["designer", "seller", "manufacturer", undefined] as const)(
-    "includes Enquiries under Orders for %s",
-    (workspaceType) => {
-      expect(ordersItemPaths(workspaceType)).toContain("/orders/enquiries")
-    }
-  )
 })
