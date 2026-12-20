@@ -166,7 +166,7 @@ export const PaymentSubmissionList = () => {
           pageSize={PAGE_SIZE}
           pagination
           isLoading={isPending}
-          navigateTo={(row) => `/payment-submissions/${row.original.id}`}
+          navigateTo={(row) => `/settings/payment-submissions/${row.original.id}`}
           noRecords={{
             title: t("partner.paymentSubmissions.empty.title"),
             message: t("partner.paymentSubmissions.empty.message"),

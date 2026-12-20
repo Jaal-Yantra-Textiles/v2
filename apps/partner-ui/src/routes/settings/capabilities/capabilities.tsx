@@ -25,6 +25,7 @@ import {
   CapabilitySample,
   usePartnerCapabilities,
 } from "../../../hooks/api/partner-inquiries"
+import { InquiriesSection } from "./inquiries-section"
 
 /**
  * Settings › Capabilities & Rates (#2753 S2a).
@@ -294,6 +295,9 @@ export const SettingsCapabilities = () => (
         </Text>
       </div>
     </Container>
+    {/* #2944 — "What can you make?" merged in here: the asks about what you
+        make sit with your rates and samples. Each ask opens over this page. */}
+    <InquiriesSection />
     <WorkSettingsSection />
     <RateCardSection />
     <SamplesSection />

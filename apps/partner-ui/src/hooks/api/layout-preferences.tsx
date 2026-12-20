@@ -87,7 +87,8 @@ export const SIDEBAR_PERSONA_PRESETS: Record<string, SidebarPreset> = {
   designer: {
     "/designs": { order: 0 },
     "/orders": { order: 1 },
-    "/payment-submissions": { order: 2 },
+    // #2944 — Tasks took this slot when Payment submissions moved to Settings.
+    "/tasks": { order: 2 },
     "/products": { hidden: true },
     "/customers": { hidden: true },
     "/content": { hidden: true },

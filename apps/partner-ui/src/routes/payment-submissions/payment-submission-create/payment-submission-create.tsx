@@ -809,14 +809,14 @@ export const PaymentSubmissionCreate = () => {
           : undefined,
       })
       toast.success("Payment submission created successfully")
-      navigate("/payment-submissions")
+      navigate("/settings/payment-submissions")
     } catch (e: any) {
       toast.error(e?.message || "Failed to create submission")
     }
   }
 
   return (
-    <RouteFocusModal prev="/payment-submissions">
+    <RouteFocusModal prev="/settings/payment-submissions">
       <RouteFocusModal.Header>
         <div className="flex w-full items-center justify-between">
           <div>
