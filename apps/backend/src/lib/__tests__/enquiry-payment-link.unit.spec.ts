@@ -18,6 +18,11 @@ const quote = (over: Partial<QuoteSummary> = {}): QuoteSummary => ({
   lines: [],
   extras: [],
   accepted_extras: null,
+  addressed_to: "producer",
+  sent_to_name: null,
+  sent_to_email: null,
+  email_sent_at: null,
+  viewed_at: null,
   ...over,
 })
 
