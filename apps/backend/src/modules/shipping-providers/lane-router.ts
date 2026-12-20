@@ -6,7 +6,8 @@
  * wrapper decides per call:
  *
  *  - `getRates` / `createShipment`: by the parcel itself, through
- *    `laneForShipment` (the same helper for both, so quote and booking agree).
+ *    `laneForShipment` (the same helper for both, so quote and booking agree):
+ *    an inventory-order parcel is B2B, anything else is B2B above 10 kg.
  *    Only when routing is switched on (CARRIER_B2B_ROUTING=1).
  *  - `getLabel` / `track` / `cancelShipment` / `schedulePickup`: by the
  *    booking's own record. A B2B booking is stamped
@@ -29,6 +30,7 @@ import {
   RateQuery,
   SchedulePickupInput,
   SchedulePickupResult,
+  ShipmentKind,
   ShipmentRef,
   ShipmentResult,
   ShippingProviderClient,
@@ -66,16 +68,22 @@ export function withLaneRouting(
   const requireB2b = (info: ShipmentLaneInfo | null, action: string): ShippingProviderClient => {
     if (b2b) return b2b
     const why = opts.b2bUnavailableReason || `The ${label} B2B account is not set up.`
-    const weight = info
-      ? `This parcel is ${info.chargeable_kg} kg chargeable (above ${info.threshold_kg} kg), so it goes B2B. `
-      : "This booking was made on the B2B account. "
+    const weight = !info
+      ? "This booking was made on the B2B account. "
+      : info.decided_by === "inventory_order"
+        ? "Inventory orders go B2B, whatever the weight. "
+        : `This parcel is ${info.chargeable_kg} kg chargeable (above ${info.threshold_kg} kg), so it goes B2B. `
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
       `${label} cannot ${action}. ${weight}${why} It is not sent on the retail account instead.`
     )
   }
 
-  const laneFor = (input: { weight_grams?: number; dimensions_cm?: any }): ShipmentLaneInfo | null => {
+  const laneFor = (input: {
+    weight_grams?: number
+    dimensions_cm?: any
+    shipment_kind?: ShipmentKind
+  }): ShipmentLaneInfo | null => {
     if (!opts.routingEnabled) return null
     const info = laneForShipment(input, opts.env)
     return info.lane === "b2b" ? info : null

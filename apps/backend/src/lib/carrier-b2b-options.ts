@@ -22,7 +22,11 @@ import {
   laneForShipment,
   ShipmentLaneInfo,
 } from "../modules/shipping-providers/shipment-lane"
-import type { Dimensions, RateOption } from "../modules/shipping-providers/provider-interface"
+import type {
+  Dimensions,
+  RateOption,
+  ShipmentKind,
+} from "../modules/shipping-providers/provider-interface"
 import { quoteFromActiveCards } from "./carrier-rate-card-store"
 import type { CarrierQuote, ZoneAddress } from "./carrier-rates"
 
@@ -58,6 +62,8 @@ export type B2bOptionsInput = {
   weight_grams: number
   dimensions_cm?: Dimensions
   cod?: boolean
+  /** `inventory_order` puts the parcel on the B2B lane whatever it weighs. */
+  shipment_kind?: ShipmentKind
   /** City + state of both ends, for the rate-card zone. Optional. */
   from?: ZoneAddress
   to?: ZoneAddress
@@ -125,6 +131,7 @@ export async function buildShipmentLaneBlock(
             weight_grams: input.weight_grams,
             dimensions_cm: input.dimensions_cm,
             cod: input.cod,
+            shipment_kind: input.shipment_kind,
           })
           if (!option.rates.length) option.reason = "The carrier returned no price for this lane."
         } catch (e: any) {
@@ -135,6 +142,40 @@ export async function buildShipmentLaneBlock(
     block.b2b_options.push(option)
   }
   return block
+}
+
+/**
+ * PURE. The B2B options as ordinary rate rows (the shape every rate screen
+ * already decodes), plus `carrier` and `account`. Cheapest first.
+ *
+ * - Delhivery B2B: its live freight estimate.
+ * - DTDC B2B: DTDC has no rate API, so the row is our rate-card estimate
+ *   (`is_estimate: true`), and there is no row when no card is loaded.
+ * An account that is not set up gives no row; its reason is in `b2b_options`.
+ */
+export function b2bRateRows(
+  block: ShipmentLaneBlock
+): (RateOption & { carrier: string; account: "b2b"; is_estimate?: boolean })[] {
+  const rows: (RateOption & { carrier: string; account: "b2b"; is_estimate?: boolean })[] = []
+  for (const o of block.b2b_options) {
+    if (!o.available) continue
+    if (o.rates.length) {
+      for (const r of o.rates) rows.push({ ...r, carrier: o.carrier, account: "b2b" })
+    } else if (o.card_estimates.length) {
+      const est = o.card_estimates[0]
+      rows.push({
+        courier_id: `${o.carrier}_b2b`,
+        courier_name: o.label,
+        amount: est.total,
+        currency_code: String(est.currency || "inr").toLowerCase(),
+        carrier: o.carrier,
+        account: "b2b",
+        is_estimate: true,
+      })
+    }
+  }
+  rows.sort((a, b) => a.amount - b.amount)
+  return rows.map((r, i) => ({ ...r, is_recommended: i === 0 }))
 }
 
 /** `?include_lane=1` (or true). */

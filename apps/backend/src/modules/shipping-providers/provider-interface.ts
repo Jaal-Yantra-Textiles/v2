@@ -23,6 +23,9 @@
 
 export type PaymentMode = "prepaid" | "cod"
 
+/** See `shipment-lane.ts`. Only inventory orders are a special kind today. */
+export type ShipmentKind = "inventory_order"
+
 export type ShipmentAddress = {
   name: string
   phone: string
@@ -115,6 +118,12 @@ export type CreateShipmentInput = {
   /** Total chargeable weight in grams. */
   weight_grams: number
   dimensions_cm?: Dimensions
+  /**
+   * #2949: what the parcel is for, when that decides the account. An
+   * inventory order goes on the carrier's B2B account whatever it weighs.
+   * Carriers with one account ignore it.
+   */
+  shipment_kind?: ShipmentKind
   /** Order sub-total (major units). Shiprocket requires it; also the COD amount. */
   sub_total?: number
   /**
@@ -194,6 +203,12 @@ export type RateQuery = {
   weight_grams: number
   cod?: boolean
   dimensions_cm?: Dimensions
+  /**
+   * #2949: what the parcel is for, when that decides the account. An
+   * inventory order goes on the carrier's B2B account whatever it weighs.
+   * Carriers with one account ignore it.
+   */
+  shipment_kind?: ShipmentKind
 }
 
 export type RateOption = {

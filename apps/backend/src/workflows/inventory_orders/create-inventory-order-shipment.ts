@@ -18,6 +18,7 @@ import {
 } from "../../modules/shipping-providers/pickup-locations"
 import { resolvePlatformTaxIdForCountry } from "../../modules/shipping-providers/seller-tax-id"
 import { carrierPickupMetadataKey, ensureCarrierPickup } from "../../modules/shipping-providers/carrier-pickups"
+import { b2bRoutingEnabled, carrierForB2bCourierId } from "../../modules/shipping-providers/shipment-lane"
 import { DEFAULT_SHIPMENT_PICKUP_TIME } from "./lib/inventory-shipment-actions"
 import { isInlineOriginCarrier } from "./lib/manual-carriers"
 import { labelBase64, storeLabelPdf } from "./lib/store-label-pdf"
@@ -119,7 +120,14 @@ export async function createInventoryOrderShipment(
   container: MedusaContainer,
   input: CreateInventoryOrderShipmentInput
 ): Promise<ShipmentResult> {
-  const carrier = input.carrier || "shiprocket"
+  // #2949: a B2B rate row carries its own courier id (`delhivery_b2b`,
+  // `dtdc_b2b`). Booking that id books on that carrier, so a screen that only
+  // knows "list rates, book the chosen courier_id" lands on the right account.
+  const b2bCarrier = b2bRoutingEnabled()
+    ? carrierForB2bCourierId(input.preferredCourierId)
+    : null
+  const carrier = b2bCarrier || input.carrier || "shiprocket"
+  const preferredCourierId = b2bCarrier ? undefined : input.preferredCourierId
   const inventoryOrderService: any = container.resolve(ORDER_INVENTORY_MODULE)
 
   const order = await inventoryOrderService.retrieveInventoryOrder(input.orderId, {
@@ -330,7 +338,7 @@ export async function createInventoryOrderShipment(
     // DTDC: B2C SMART EXPRESS (cheapest) unless someone chose a service.
     preferredCourierId: pickDtdcService({
       carrier,
-      preferred: input.preferredCourierId,
+      preferred: preferredCourierId,
     }) as any,
     taxId,
     deliveredQuantities: input.deliveredQuantities,
@@ -345,6 +353,9 @@ export async function createInventoryOrderShipment(
   })
   // Above ₹50,000 the parcel needs an e-way bill (GST). Refuse here, before any
   // carrier booking, with the two ways through: the number, or a lower value.
+  // #2949: an inventory order goes on the carrier's B2B account whatever it
+  // weighs (once CARRIER_B2B_ROUTING is on). The rate route says the same.
+  shipmentInput.shipment_kind = "inventory_order"
   assertEwayBillForShipment(shipmentInput)
   const declaredValueForRecord = shipmentDeclaredValue(shipmentInput)
   // The ship-from address. Shiprocket and Delhivery derive the origin from the

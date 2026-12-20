@@ -9,7 +9,8 @@ import type {
   Dimensions,
   RateOption,
 } from "../../modules/shipping-providers/provider-interface"
-import { buildShipmentLaneBlock, ShipmentLaneBlock } from "../../lib/carrier-b2b-options"
+import { b2bRateRows, buildShipmentLaneBlock, ShipmentLaneBlock } from "../../lib/carrier-b2b-options"
+import { b2bRoutingEnabled } from "../../modules/shipping-providers/shipment-lane"
 import InventoryOrdersStockLocationsLink from "../../links/inventory-orders-stock-locations"
 import {
   DEFAULT_INVENTORY_SHIPMENT_WEIGHT_GRAMS,
@@ -61,10 +62,10 @@ export type InventoryOrderRatesResult = {
   weight_grams: number
   cod: boolean
   rates: RateOption[]
-  /** Only with `includeLane`. */
+  /** With `includeLane`, or always once CARRIER_B2B_ROUTING is on. */
   lane?: ShipmentLaneBlock["lane"]
   b2b_options?: ShipmentLaneBlock["b2b_options"]
-  /** Only with `includeLane`, on a B2B parcel the chosen carrier could not quote. */
+  /** Why `rates` is empty: the chosen carrier, or no B2B account, could not quote. */
   rates_error?: string
 }
 
@@ -177,11 +178,17 @@ export async function getShiprocketRatesForInventoryOrder(
       weight_grams: weightGrams,
       cod,
       dimensions_cm,
+      // Same as the booking: an inventory order is B2B on DTDC / Delhivery.
+      shipment_kind: "inventory_order",
     })
     return { originPincode, rates }
   }
 
-  if (!input.includeLane) {
+  // #2949: once routing is on, an inventory order is B2B whatever it weighs,
+  // and the B2B options are what this route lists by default.
+  const routingOn = b2bRoutingEnabled()
+
+  if (!input.includeLane && !routingOn) {
     const { originPincode, rates } = await carrierQuote()
     return {
       origin_pincode: originPincode,
@@ -192,9 +199,9 @@ export async function getShiprocketRatesForInventoryOrder(
     }
   }
 
-  // #2949, opt-in: the lane and, above the threshold, the B2B accounts. A
-  // heavy parcel the chosen carrier cannot quote must still show its B2B
-  // options, so that failure is reported beside them instead of thrown.
+  // The lane and the B2B accounts. A parcel the chosen carrier cannot quote
+  // must still show its B2B options, so that failure is reported beside them
+  // instead of thrown.
   const fromAddress = (fromLocation?.address as any) || {}
   const lane = await buildShipmentLaneBlock(container, {
     origin_pincode: String(fromAddress.postal_code || "").trim() || undefined,
@@ -202,6 +209,7 @@ export async function getShiprocketRatesForInventoryOrder(
     weight_grams: weightGrams,
     dimensions_cm,
     cod,
+    shipment_kind: "inventory_order",
     from: { city: fromAddress.city, province: fromAddress.province },
     to: {
       city: (destinationAddress as any).city,
@@ -210,12 +218,24 @@ export async function getShiprocketRatesForInventoryOrder(
   })
   let quoted: { originPincode: string; rates: RateOption[] }
   let ratesError: string | undefined
-  try {
-    quoted = await carrierQuote()
-  } catch (e: any) {
-    if (lane.lane.lane !== "b2b") throw e
-    quoted = { originPincode: String(fromAddress.postal_code || "").trim(), rates: [] }
-    ratesError = e?.message ? String(e.message) : `${carrier} did not quote`
+  if (routingOn && !input.carrier) {
+    // No carrier asked for: list the B2B options, in the same row shape.
+    // Each row's `courier_id` books on its own carrier (see the shipment flow).
+    const rows = b2bRateRows(lane)
+    quoted = { originPincode: String(fromAddress.postal_code || "").trim(), rates: rows }
+    if (!rows.length) {
+      ratesError =
+        lane.b2b_options.map((o) => `${o.label}: ${o.reason ?? "no price"}`).join(" ") ||
+        "No B2B courier is available."
+    }
+  } else {
+    try {
+      quoted = await carrierQuote()
+    } catch (e: any) {
+      if (lane.lane.lane !== "b2b") throw e
+      quoted = { originPincode: String(fromAddress.postal_code || "").trim(), rates: [] }
+      ratesError = e?.message ? String(e.message) : `${carrier} did not quote`
+    }
   }
 
   return {

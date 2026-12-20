@@ -1,9 +1,11 @@
 /**
  * #2949 — which rails a parcel goes on: retail (B2C) or B2B.
  *
- * Founder rule (2026-12-20): a shipment whose chargeable weight
- * (the higher of actual and volumetric) is ABOVE 10 kg is a B2B shipment,
- * whatever the order kind. At or below 10 kg it stays on today's B2C rails.
+ * Founder rules:
+ *  - 2026-12-20: a shipment whose chargeable weight (the higher of actual and
+ *    volumetric) is ABOVE 10 kg is a B2B shipment. At or below 10 kg it stays
+ *    on today's B2C rails.
+ *  - 2026-12-21: a shipment FOR AN INVENTORY ORDER is B2B whatever it weighs.
  *
  * This is the ONE place that decision is made. Rating and booking both call
  * `laneForShipment` with the same weight and box, so a quote and its booking
@@ -16,7 +18,7 @@
 import { resolveDtdcServiceType } from "@jytextiles/medusa-plugin-dtdc-shipping/lib/service-types"
 
 import { b2bThresholdKg, chargeableKg, shipmentLane, volumetricKg } from "../../lib/carrier-rates"
-import type { Dimensions } from "./provider-interface"
+import type { Dimensions, ShipmentKind } from "./provider-interface"
 
 export type ShipmentLane = "b2c" | "b2b"
 
@@ -39,12 +41,25 @@ export const volumetricDivisor = (env: Env = process.env): number => {
 
 export type ShipmentLaneInfo = {
   lane: ShipmentLane
+  /**
+   * What decided it. `inventory_order`: an inventory order always goes B2B,
+   * whatever it weighs. `weight`: the 10 kg rule.
+   */
+  decided_by: "weight" | "inventory_order"
   actual_kg: number
   volumetric_kg: number
-  /** max(actual, volumetric), rounded to 10 g. This is what the lane is decided on. */
+  /** max(actual, volumetric), rounded to 10 g. */
   chargeable_kg: number
   threshold_kg: number
 }
+
+/**
+ * `ShipmentKind`: what the parcel is for, when that matters to the lane. Only
+ * inventory orders are special (founder, 2026-12-21): material moving between
+ * suppliers, partners and us is B2B whatever it weighs. Everything else
+ * (order labels, retail, transfers) leaves it unset and goes by weight.
+ */
+export type { ShipmentKind }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -55,8 +70,36 @@ const round2 = (n: number) => Math.round(n * 100) / 100
  * (the lane is then decided on actual weight alone).
  */
 export function laneForShipment(
-  input: { weight_grams?: number | null; dimensions_cm?: Partial<Dimensions> | null },
+  input: {
+    weight_grams?: number | null
+    dimensions_cm?: Partial<Dimensions> | null
+    shipment_kind?: ShipmentKind | null
+  },
   env: Env = process.env
+): ShipmentLaneInfo {
+  const info = laneByWeight(input, env)
+  return input.shipment_kind === "inventory_order"
+    ? { ...info, lane: "b2b", decided_by: "inventory_order" }
+    : info
+}
+
+/**
+ * The courier ids the B2B rate rows carry, and the carrier each one books on.
+ * A screen that lists rate rows and books the chosen `courier_id` needs no
+ * other knowledge to end up on the right carrier.
+ */
+export const B2B_COURIER_IDS: Record<string, B2bLaneCarrier> = {
+  delhivery_b2b: "delhivery",
+  dtdc_b2b: "dtdc",
+}
+
+/** PURE. The carrier behind a B2B rate row's `courier_id`, or null. */
+export const carrierForB2bCourierId = (id?: string | number | null): B2bLaneCarrier | null =>
+  B2B_COURIER_IDS[String(id ?? "").trim().toLowerCase()] ?? null
+
+function laneByWeight(
+  input: { weight_grams?: number | null; dimensions_cm?: Partial<Dimensions> | null },
+  env: Env
 ): ShipmentLaneInfo {
   const actualKg = Math.max(Number(input.weight_grams) || 0, 0) / 1000
   const d = input.dimensions_cm
@@ -72,6 +115,7 @@ export function laneForShipment(
   const chargeable = chargeableKg(actualKg, boxes, divisor)
   return {
     lane: shipmentLane(chargeable, threshold),
+    decided_by: "weight",
     actual_kg: round2(actualKg),
     volumetric_kg: round2(volumetricKg(boxes, divisor)),
     chargeable_kg: chargeable,

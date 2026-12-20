@@ -1,29 +1,55 @@
-# B2B couriers above 10 kg (#2949)
+# B2B couriers: above 10 kg, and every inventory order (#2949)
 
-DTDC B2B account and Delhivery B2B (LTL), chosen by parcel weight.
+DTDC B2B account and Delhivery B2B (LTL). Chosen by parcel weight, except inventory orders, which are always B2B.
 
 ## The rule
 
 - Chargeable weight = the higher of actual weight and volumetric weight (L x B x H in cm / 5000).
 - Above 10 kg chargeable: the parcel is B2B, whatever the order kind.
+- **An inventory order is B2B whatever it weighs** (founder, 2026-12-21). A 2 kg inventory-order parcel is B2B; a 2 kg order label is B2C.
 - At or below 10 kg: today's retail (B2C) rails, unchanged. Exactly 10.00 kg is B2C; 10.01 kg is B2B.
 - Weight is rounded to 10 g before the comparison.
-- One helper decides it for both the quote and the booking: `laneForShipment` in `apps/backend/src/modules/shipping-providers/shipment-lane.ts`.
+- One helper decides it for both the quote and the booking: `laneForShipment` in `apps/backend/src/modules/shipping-providers/shipment-lane.ts`. It takes the weight, the box and `shipment_kind`. The inventory-order booking and rate flows pass `shipment_kind: "inventory_order"`; nothing else does. Its answer says what decided it (`decided_by: "weight" | "inventory_order"`).
+- Material transfers and production-run transfers are not inventory orders in the code (they have their own booking flows), so they stay on the weight rule.
 
 ## How it is wired
 
 - `resolveShippingProvider(container, "dtdc" | "delhivery")` returns the B2C client wrapped by `lane-router.ts`.
-- `getRates` and `createShipment` pick the account from the parcel's weight and box.
+- `getRates` and `createShipment` pick the account from the parcel's weight, box and kind.
 - A B2B booking is stamped `provider_refs.carrier_lane = "b2b"`. Label, tracking, cancel and pickup follow that stamp.
 - The carrier id stays `dtdc` / `delhivery` on every row. No list row changes shape, so shipped apps keep decoding them.
-- No B2B account set up → a parcel above 10 kg is refused with the reason. It is never sent on the B2C account.
+- No B2B account set up → a parcel on the B2B lane (above 10 kg, or any inventory order) is refused with the reason. It is never sent on the B2C account.
 - For Delhivery B2B the "AWB" is the LR number (9 digits).
 
 Every flow that books through the resolver gets this: inventory-order shipments, order labels (including scheduled label bookings), material transfers, production-run transfers.
 
 ## Routing is OFF until switched on
 
-`CARRIER_B2B_ROUTING=1` turns weight-based routing on. Without it, DTDC and Delhivery book exactly as they do today, at any weight. This is so the merge changes nothing in prod, and the first real B2B booking is a deliberate step.
+`CARRIER_B2B_ROUTING=1` turns routing on (the weight rule and the inventory-order rule together). Without it, DTDC and Delhivery book exactly as they do today, at any weight, for any order kind. This is so the merge changes nothing in prod, and the first real B2B booking is a deliberate step.
+
+## Inventory orders: what a caller sees
+
+Routes: `GET /admin/inventory-orders/:id/shiprocket-rates` and `GET /partners/inventory-orders/:orderId/shiprocket-rates`.
+
+| | Routing OFF | Routing ON |
+|---|---|---|
+| No `carrier`, no `include_lane` (what the screens and apps send today) | Exactly today's response: `origin_pincode`, `destination_pincode`, `weight_grams`, `cod`, `rates` (Shiprocket's rows). No new keys. | `rates` lists the **B2B options only**, in the same row shape. Shiprocket is not asked. `lane` and `b2b_options` are added beside it. |
+| `carrier=shiprocket` (asked for by name) | Shiprocket's rows. | Shiprocket's rows, plus `lane` and `b2b_options`. Shiprocket can still be booked on purpose. |
+| `carrier=delhivery` or `dtdc` | As today (these do not quote on this route). | That carrier is asked on its B2B account. |
+| `include_lane=1` | Today's rows plus `lane` and `b2b_options`. | Same as the first row. |
+
+The B2B rows, with routing on:
+
+- Same fields as every rate row (`courier_id`, `courier_name`, `amount`, `currency_code`, `estimated_days`, `is_recommended`), plus two added fields: `carrier` and `account: "b2b"`. No existing field changes type or meaning.
+- Delhivery B2B: `courier_id: "delhivery_b2b"`, the live freight estimate.
+- DTDC B2B: `courier_id: "dtdc_b2b"`, only when a B2B rate card is loaded (DTDC has no rate API); the row then also has `is_estimate: true`.
+- No B2B account can quote → `rates: []` and `rates_error` says why for each account. Retail rows are not listed instead.
+
+Booking (`POST .../inventory-orders/:id/shipment`), with routing on:
+
+- `preferred_courier_id: "delhivery_b2b"` or `"dtdc_b2b"` books on that carrier, whatever `carrier` says. So a screen that lists the rows and books the chosen `courier_id` ends up on the right carrier with no change.
+- `carrier: "delhivery"` or `"dtdc"` goes on the B2B account, at any weight.
+- `carrier: "shiprocket"` with a Shiprocket courier id still books on Shiprocket. B2B is the default listing, not a block on other carriers.
 
 ## Rate screens
 
@@ -34,10 +60,10 @@ The four rate routes accept `?include_lane=1`:
 - `GET /admin/orders/:id/shiprocket-rates` (and `/fulfillment-rates`)
 - `GET /partners/orders/:id/shiprocket-rates`
 
-Without the parameter the response is what it has always been. With it, two keys are added beside `rates`:
+For order labels, without the parameter the response is what it has always been (routing on or off). Inventory orders are described above. With it, two keys are added beside `rates`:
 
-- `lane`: `{ lane, actual_kg, volumetric_kg, chargeable_kg, threshold_kg, routing_enabled }`
-- `b2b_options`: empty at or below 10 kg. Above it, one entry per B2B account: `{ carrier, account: "b2b", label, available, reason, service?, rates[], card_estimates[] }`.
+- `lane`: `{ lane, decided_by, actual_kg, volumetric_kg, chargeable_kg, threshold_kg, routing_enabled }`
+- `b2b_options`: empty on the B2C lane. On the B2B lane, one entry per B2B account: `{ carrier, account: "b2b", label, available, reason, service?, rates[], card_estimates[] }`.
   - Delhivery B2B: `rates` holds its live freight estimate.
   - DTDC B2B: DTDC has no rate API. `card_estimates` holds our estimate from the rate cards in the DB (slice 1), when a B2B card is loaded and both addresses have a state.
   - An account that is not set up is still listed, with `available: false` and the reason.
@@ -97,6 +123,8 @@ Delhivery B2B (`https://ltl-clients-api.delhivery.com`). Its API docs sit behind
 
 DTDC B2B: same API and client as B2C, with the B2B customer code and key. Not called live at all: DTDC has no read-only call that takes the booking key. Covered by the stub only.
 
+**Sample booking not run yet.** One real sample booking with an immediate cancel per carrier is the next step for replacing the "assumed" rows above. It was not run from the dev machine: the local database holds only test locations, so there is no real ship-from address and phone of ours to book with, and prod was off limits. It needs our own registered ship-from (name, address, pincode, phone) and one booking each, cancelled straight away and read back.
+
 Not covered by this change:
 
 - A fulfilment created on a Delhivery or DTDC **carrier shipping option** books through the fulfilment provider service, not the resolver. It does not look at the lane.
@@ -115,7 +143,7 @@ Not covered by this change:
 5. No new module was added, so `medusa-config.prod.ts` needs no change. (A new module would need a line there.)
 6. Deploy. Check the server AND the worker picked up the vars (the polls run on the worker).
 7. Call a rate route with `include_lane=1` on a real order above 10 kg. Delhivery B2B should show a quote; DTDC B2B should show `available: true`.
-8. Set `CARRIER_B2B_ROUTING=1`, restart, and book ONE real inventory order above 10 kg on each carrier. Read the shipment row back: `provider_refs.carrier_lane` is `b2b`, the AWB / LR number is real, the label opens.
+8. Set `CARRIER_B2B_ROUTING=1`, restart, and book ONE real inventory order on each carrier (any weight: inventory orders are always B2B). Read the shipment row back: `provider_refs.carrier_lane` is `b2b`, the AWB / LR number is real, the label opens.
 9. Wait for the next hourly poll and check the shipment status moves. Tighten `normalizeDelhiveryB2bTracking` against the real tracking body.
 10. Cancel one test booking through the app and confirm it is cancelled on the carrier's side.
 11. Roll back at any point by removing `CARRIER_B2B_ROUTING`. Existing B2B bookings keep tracking and cancelling on the B2B account.
