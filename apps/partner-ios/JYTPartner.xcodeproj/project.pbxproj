@@ -55,6 +55,8 @@
 		5A9000000000000000000E03 /* BuyingRequestModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000E04 /* BuyingRequestModels.swift */; };
 		5A9000000000000000000F01 /* QuotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000F02 /* QuotesView.swift */; };
 		5A9000000000000000000F03 /* QuoteModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000F04 /* QuoteModels.swift */; };
+		5A9000000000000000001001 /* EnquiryQuoteFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000001002 /* EnquiryQuoteFormView.swift */; };
+		5A9000000000000000001003 /* EnquiryQuoteForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000001004 /* EnquiryQuoteForm.swift */; };
 		5A3000000000000000000302 /* AssistantModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3000000000000000000301 /* AssistantModels.swift */; };
 		5A3000000000000000000304 /* AssistantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3000000000000000000303 /* AssistantView.swift */; };
 		5A1000000000000000000063 /* PaymentModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000053 /* PaymentModels.swift */; };
@@ -122,6 +124,8 @@
 		5A9000000000000000000E04 /* BuyingRequestModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyingRequestModels.swift; sourceTree = "<group>"; };
 		5A9000000000000000000F02 /* QuotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotesView.swift; sourceTree = "<group>"; };
 		5A9000000000000000000F04 /* QuoteModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuoteModels.swift; sourceTree = "<group>"; };
+		5A9000000000000000001002 /* EnquiryQuoteFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnquiryQuoteFormView.swift; sourceTree = "<group>"; };
+		5A9000000000000000001004 /* EnquiryQuoteForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnquiryQuoteForm.swift; sourceTree = "<group>"; };
 		5A3000000000000000000301 /* AssistantModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantModels.swift; sourceTree = "<group>"; };
 		5A3000000000000000000303 /* AssistantView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistantView.swift; sourceTree = "<group>"; };
 		5A1000000000000000000053 /* PaymentModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaymentModels.swift; sourceTree = "<group>"; };
@@ -178,6 +182,7 @@
 				5A100000000000000000002A /* ProfitShareModels.swift */,
 				5A9000000000000000000E04 /* BuyingRequestModels.swift */,
 				5A9000000000000000000F04 /* QuoteModels.swift */,
+				5A9000000000000000001004 /* EnquiryQuoteForm.swift */,
 				5A100000000000000000002F /* BundleModels.swift */,
 				5A1000000000000000000051 /* TaskModels.swift */,
 				5A1000000000000000000052 /* SharedFolderModels.swift */,
@@ -234,6 +239,7 @@
 				5A2000000000000000000201 /* OrdersView.swift */,
 				5A9000000000000000000E02 /* BuyingRequestsView.swift */,
 				5A9000000000000000000F02 /* QuotesView.swift */,
+				5A9000000000000000001002 /* EnquiryQuoteFormView.swift */,
 				5A3000000000000000000303 /* AssistantView.swift */,
 				5A1000000000000000000059 /* SharedFolderDetailView.swift */,
 				5A100000000000000000005A /* PaymentsView.swift */,
@@ -373,6 +379,8 @@
 				5A9000000000000000000E03 /* BuyingRequestModels.swift in Sources */,
 				5A9000000000000000000F01 /* QuotesView.swift in Sources */,
 				5A9000000000000000000F03 /* QuoteModels.swift in Sources */,
+				5A9000000000000000001001 /* EnquiryQuoteFormView.swift in Sources */,
+				5A9000000000000000001003 /* EnquiryQuoteForm.swift in Sources */,
 				5A1000000000000000000069 /* SharedFolderDetailView.swift in Sources */,
 				5A100000000000000000006A /* PaymentsView.swift in Sources */,
 				5A10000000000000000000D2 /* DemoFixtures.swift in Sources */,
