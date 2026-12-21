@@ -17,7 +17,10 @@ import {
   registerShiprocketPickup,
 } from "../../modules/shipping-providers/pickup-locations"
 import { resolvePlatformTaxIdForCountry } from "../../modules/shipping-providers/seller-tax-id"
+import { resolvePartnerShipperName } from "../../modules/shipping-providers/shipper-name"
 import { carrierPickupMetadataKey, ensureCarrierPickup } from "../../modules/shipping-providers/carrier-pickups"
+import { b2bRoutingEnabled, carrierForB2bCourierId } from "../../modules/shipping-providers/shipment-lane"
+import { dtdcB2bServiceForCourierId } from "../../modules/shipping-providers/dtdc-b2b-services"
 import { DEFAULT_SHIPMENT_PICKUP_TIME } from "./lib/inventory-shipment-actions"
 import { isInlineOriginCarrier } from "./lib/manual-carriers"
 import { labelBase64, storeLabelPdf } from "./lib/store-label-pdf"
@@ -31,6 +34,9 @@ import {
 import type {
   Dimensions,
   ShipmentResult,
+  FreightBillingAddress,
+  FreightMode,
+  PendingBookingInfo,
 } from "../../modules/shipping-providers/provider-interface"
 import {
   assertEwayBillForShipment,
@@ -113,13 +119,73 @@ export type CreateInventoryOrderShipmentInput = {
   declaredValue?: number
   /** GST e-way bill number (12 digits). Required above ₹50,000 declared. */
   ewayBill?: string
+  /**
+   * #2949, Delhivery B2B only. All optional; left out, the parcel is prepaid,
+   * the freight comes off our account and there is no insurance. On any other
+   * carrier or account the booking is refused, not booked without them.
+   */
+  /** Collect this amount (₹) from the consignee on delivery. */
+  codAmount?: number
+  /** "fod": the consignee pays the freight on delivery. "fop": paid at pickup. */
+  freightMode?: FreightMode
+  /** Who the freight is billed to. Required, complete, with `freightMode`. */
+  billingAddress?: FreightBillingAddress
+  /** Insure the parcel in transit on its declared value. */
+  insurance?: boolean
+}
+
+/** `inventory_orders.metadata` key: a carrier booking accepted but not yet confirmed. */
+export const PENDING_CARRIER_BOOKING_KEY = "pending_carrier_booking"
+/** `stock_location.metadata` key: the location's name on Delhivery's B2B warehouse list. */
+export const DELHIVERY_B2B_WAREHOUSE_METADATA_KEY = "delhivery_b2b_warehouse_name"
+
+/** PURE. The order's metadata with the pending-booking marker removed. */
+export function withoutPendingBooking(
+  metadata: Record<string, any> | null | undefined
+): Record<string, any> {
+  const { [PENDING_CARRIER_BOOKING_KEY]: _gone, ...rest } = (metadata || {}) as Record<string, any>
+  return rest
+}
+
+/**
+ * PURE. The booking of this order that a carrier accepted earlier but had not
+ * confirmed, when it was made on THIS carrier. On another carrier it throws:
+ * the earlier booking may still go through, and a second one would be a
+ * second parcel to pay for.
+ */
+export function pendingBookingToResume(
+  metadata: Record<string, any> | null | undefined,
+  carrier: string
+): string | undefined {
+  const pending = metadata?.[PENDING_CARRIER_BOOKING_KEY]
+  const jobId = String(pending?.job_id ?? "").trim()
+  if (!jobId) return undefined
+  if (String(pending?.carrier) !== carrier) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      `A ${String(pending?.carrier)} booking for this order was accepted but not confirmed yet (job ${jobId}). ` +
+        `Book again on ${String(pending?.carrier)} first: that picks the earlier booking up, or clears it if it failed. Nothing was booked.`
+    )
+  }
+  return jobId
 }
 
 export async function createInventoryOrderShipment(
   container: MedusaContainer,
   input: CreateInventoryOrderShipmentInput
 ): Promise<ShipmentResult> {
-  const carrier = input.carrier || "shiprocket"
+  // #2949: a B2B rate row carries its own courier id (`delhivery_b2b`,
+  // `dtdc_b2b`). Booking that id books on that carrier, so a screen that only
+  // knows "list rates, book the chosen courier_id" lands on the right account.
+  const b2bCarrier = b2bRoutingEnabled()
+    ? carrierForB2bCourierId(input.preferredCourierId)
+    : null
+  const carrier = b2bCarrier || input.carrier || "shiprocket"
+  // A DTDC B2B service row (`dtdc_b2b_premium`) books that service; the plain
+  // `dtdc_b2b` / `delhivery_b2b` ids carry no service of their own.
+  const preferredCourierId = b2bCarrier
+    ? dtdcB2bServiceForCourierId(input.preferredCourierId)?.service
+    : input.preferredCourierId
   const inventoryOrderService: any = container.resolve(ORDER_INVENTORY_MODULE)
 
   const order = await inventoryOrderService.retrieveInventoryOrder(input.orderId, {
@@ -175,8 +241,24 @@ export async function createInventoryOrderShipment(
   // register Shiprocket's for every carrier, so a Delhivery shipment named a
   // warehouse Delhivery may never have heard of (it only worked where the two
   // registries happen to share a name).
+  // Freight mode and insurance exist on Delhivery B2B only. On any other
+  // courier they would be dropped without a word, so refuse instead.
+  if (carrier !== "delhivery" && (input.freightMode || input.insurance === true)) {
+    const asked = [
+      input.freightMode ? "freight paid by the consignee or at pickup" : "",
+      input.insurance === true ? "insurance" : "",
+    ].filter(Boolean)
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `${asked.join(", ")} can only be booked on Delhivery B2B, and this booking is on ${carrier}. Nothing was booked.`
+    )
+  }
   const usesShiprocketRegistry = !carrierPickupMetadataKey(carrier) || carrier === "shiprocket"
-  if (isInlineOriginCarrier(carrier)) {
+  // #2949: with B2B routing on, a Delhivery inventory order goes on the B2B
+  // account, which keeps its OWN warehouse list. The B2B adapter registers the
+  // ship-from there itself, so the retail registry is not touched.
+  const delhiveryB2b = carrier === "delhivery" && b2bRoutingEnabled()
+  if (isInlineOriginCarrier(carrier) || delhiveryB2b) {
     // DTDC / Blue Dart take the ship-from address inline (resolved below), so
     // there is no carrier-side pickup to register — and touching Shiprocket's
     // shared registry for them was a needless call that could fail the booking
@@ -330,7 +412,7 @@ export async function createInventoryOrderShipment(
     // DTDC: B2C SMART EXPRESS (cheapest) unless someone chose a service.
     preferredCourierId: pickDtdcService({
       carrier,
-      preferred: input.preferredCourierId,
+      preferred: preferredCourierId,
     }) as any,
     taxId,
     deliveredQuantities: input.deliveredQuantities,
@@ -345,6 +427,9 @@ export async function createInventoryOrderShipment(
   })
   // Above ₹50,000 the parcel needs an e-way bill (GST). Refuse here, before any
   // carrier booking, with the two ways through: the number, or a lower value.
+  // #2949: an inventory order goes on the carrier's B2B account whatever it
+  // weighs (once CARRIER_B2B_ROUTING is on). The rate route says the same.
+  shipmentInput.shipment_kind = "inventory_order"
   assertEwayBillForShipment(shipmentInput)
   const declaredValueForRecord = shipmentDeclaredValue(shipmentInput)
   // The ship-from address. Shiprocket and Delhivery derive the origin from the
@@ -358,7 +443,99 @@ export async function createInventoryOrderShipment(
   if (origin) {
     shipmentInput.from = origin
   }
-  const result = await provider.createShipment(shipmentInput)
+  // #2949: when the goods leave a partner's own place, the partner is the
+  // shipper on a Delhivery B2B booking (not the location's handle).
+  const shipperName = await resolvePartnerShipperName(
+    container,
+    input.pickupStockLocationId || fromLocation?.id
+  )
+  if (shipperName) {
+    shipmentInput.shipper_name = shipperName
+  }
+  // #2949: collect on delivery, who pays the freight, insurance. The carrier
+  // adapter checks them; an account that cannot do them refuses the booking.
+  if (input.codAmount != null) {
+    shipmentInput.payment_mode = "cod"
+    shipmentInput.cod_amount = Number(input.codAmount)
+  }
+  if (input.freightMode) shipmentInput.freight_mode = input.freightMode
+  if (input.billingAddress) shipmentInput.billing_address = input.billingAddress
+  if (input.insurance === true) shipmentInput.insurance = true
+  // The ship-from's name on Delhivery's B2B warehouse list, once recorded.
+  const sourceLocation =
+    !input.pickupStockLocationId || input.pickupStockLocationId === fromLocation?.id
+      ? fromLocation
+      : null
+  const recordedB2bWarehouse = String(
+    (sourceLocation?.metadata as any)?.[DELHIVERY_B2B_WAREHOUSE_METADATA_KEY] ?? ""
+  ).trim()
+  if (delhiveryB2b && recordedB2bWarehouse) {
+    shipmentInput.b2b_pickup_location_name = recordedB2bWarehouse
+  }
+  // 🔴 An earlier booking of this order that the carrier accepted but had not
+  // confirmed: pick THAT one up. Booking again would be a second parcel.
+  const resumeJob = pendingBookingToResume((order as any).metadata, carrier)
+  if (resumeJob) shipmentInput.pending_booking_ref = resumeJob
+
+  let result: ShipmentResult
+  try {
+    result = await provider.createShipment(shipmentInput)
+  } catch (e: any) {
+    const pending = e?.pending_booking as PendingBookingInfo | undefined
+    if (pending?.job_id) {
+      // Accepted, not confirmed in time. Remember the job on the order so the
+      // next attempt picks it up, and say so.
+      await inventoryOrderService.updateInventoryOrders({
+        id: order.id,
+        metadata: {
+          ...((order as any).metadata || {}),
+          [PENDING_CARRIER_BOOKING_KEY]: {
+            carrier,
+            account: pending.account ?? null,
+            job_id: pending.job_id,
+            reference_id: shipmentInput.reference_id,
+            created_at:
+              (order as any).metadata?.[PENDING_CARRIER_BOOKING_KEY]?.created_at ??
+              new Date().toISOString(),
+          },
+        },
+      })
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `${String(e?.message || "The carrier has not confirmed the booking yet.")} ` +
+          `The job is saved on this order: booking again on ${carrier} picks it up and does not make a second booking.`
+      )
+    }
+    if (resumeJob) {
+      // The earlier booking is settled as failed: forget it, so the next
+      // attempt books afresh.
+      await inventoryOrderService.updateInventoryOrders({
+        id: order.id,
+        metadata: withoutPendingBooking((order as any).metadata),
+      })
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `The earlier booking (job ${resumeJob}) did not go through: ${String(e?.message || "it failed")} It has been cleared. Book again to make a new one.`
+      )
+    }
+    throw e
+  }
+  // Record the B2B warehouse name on the location, so the next booking from
+  // here skips the registration call. Best-effort.
+  const bookedB2bWarehouse = String(result.provider_refs?.b2b_warehouse_name ?? "").trim()
+  if (sourceLocation?.id && bookedB2bWarehouse && bookedB2bWarehouse !== recordedB2bWarehouse) {
+    try {
+      const stockLocationService: any = container.resolve(Modules.STOCK_LOCATION)
+      await stockLocationService.updateStockLocations(sourceLocation.id, {
+        metadata: {
+          ...(sourceLocation.metadata || {}),
+          [DELHIVERY_B2B_WAREHOUSE_METADATA_KEY]: bookedB2bWarehouse,
+        },
+      })
+    } catch {
+      // the booking stands; the next one registers (or finds) the name again
+    }
+  }
 
   // Schedule the carrier pickup for the requested date (best-effort — the
   // shipment already exists; a scheduling hiccup must not fail the whole call).
@@ -510,7 +687,8 @@ export async function createInventoryOrderShipment(
   await inventoryOrderService.updateInventoryOrders({
     id: order.id,
     metadata: {
-      ...((order as any).metadata || {}),
+      // A booking that was waiting to be confirmed is confirmed now.
+      ...withoutPendingBooking((order as any).metadata),
       partner_tracking_number: result.tracking_number || result.awb,
       shipment: {
         carrier,

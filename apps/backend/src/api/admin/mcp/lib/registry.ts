@@ -2614,10 +2614,18 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "breadth",
       "height",
       "pickup_stock_location_id",
+      "include_lane",
+      "cod_amount",
+      "insurance",
+      "declared_value",
     ],
     inputSchema: obj(
       {
         id: STR("Inventory order id, e.g. 'inv_order_...'."),
+        cod_amount: { type: "number", description: "Delhivery B2B quote only: the amount (INR) to collect on delivery, so the quote matches a collect-on-delivery booking." },
+        insurance: { type: "boolean", description: "Delhivery B2B quote only: true to price the quote with Delhivery's transit insurance." },
+        declared_value: { type: "number", description: "Value (INR) the insurance is priced on. Defaults to the order total." },
+        include_lane: { type: "boolean", description: "Set true to also get `lane` (b2c or b2b, with the chargeable weight) and `b2b_options`: above 10 kg chargeable, the DTDC B2B and Delhivery B2B accounts, whether each can be used, why not, and its quote." },
         carrier: STR("Optional carrier to scope the quote to (e.g. 'shiprocket'). Omit for the configured default."),
         weight_grams: { type: "number", description: "Real parcel weight in grams." },
         length: { type: "number", description: "Box length in cm. Send all three sides or none." },
@@ -2652,6 +2660,10 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "dimensions_cm",
       "pickup_date",
       "pickup_stock_location_id",
+      "cod_amount",
+      "freight_mode",
+      "billing_address",
+      "insurance",
     ],
     inputSchema: obj(
       {
@@ -2678,6 +2690,37 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         pickup_stock_location_id: STR(
           "Ship from this location instead of the order's own source. Use the same one you quoted from."
         ),
+        cod_amount: {
+          type: "number",
+          description:
+            "Delhivery B2B only. Collect this amount (INR) from the consignee on delivery. Omit for a prepaid parcel.",
+        },
+        freight_mode: {
+          type: "string",
+          enum: ["fod", "fop"],
+          description:
+            "Delhivery B2B only. Who pays the freight: 'fod' = the consignee pays on delivery, 'fop' = paid at pickup. Omit so the freight comes off our account. Needs a complete billing_address.",
+        },
+        billing_address: {
+          type: "object",
+          description:
+            "Delhivery B2B only, required with freight_mode: who the freight is billed to. All eight fields are needed.",
+          properties: {
+            name: { type: "string" },
+            company: { type: "string" },
+            consignor: { type: "string", description: "The party sending the goods." },
+            address: { type: "string" },
+            city: { type: "string" },
+            state: { type: "string" },
+            pincode: { type: "string" },
+            phone: { type: "string" },
+          },
+        },
+        insurance: {
+          type: "boolean",
+          description:
+            "Delhivery B2B only. true = ask Delhivery to insure the parcel in transit on its declared value. Any other carrier refuses the booking rather than book it uninsured.",
+        },
       },
       ["id"]
     ),
@@ -5933,10 +5976,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "length_cm",
       "width_cm",
       "height_cm",
+      "include_lane",
     ],
     inputSchema: obj(
       {
         id: STR("Order id, e.g. 'order_...'."),
+        include_lane: { type: "boolean", description: "Set true to also get `lane` (b2c or b2b, with the chargeable weight) and `b2b_options`: above 10 kg chargeable, the DTDC B2B and Delhivery B2B accounts, whether each can be used, why not, and its quote." },
         carrier: STR("Optional carrier to scope the quote to. Omit for the configured default."),
         weight_grams: { type: "number", description: "Actual shipment weight in grams. Send the REAL weight — the default is 500 g, and a quote at the wrong weight can offer a courier that will not carry the parcel." },
         length_cm: { type: "number", description: "Parcel length in cm. Send all three sides or none — a partial box is dropped rather than guessed." },
