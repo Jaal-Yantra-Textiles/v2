@@ -1,5 +1,22 @@
 package com.jyt.partner.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import com.jyt.partner.models.SignUpFields
+import com.jyt.partner.models.SignUpStep
+import com.jyt.partner.models.firstSignUpProblem
+import com.jyt.partner.models.signUpStepProblem
+import com.jyt.partner.models.suggestHandle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -93,7 +110,14 @@ private fun BusyButton(label: String, busyLabel: String, busy: Boolean, enabled:
     }
 }
 
-/** Create a partner account. Ends signed in, or on "check your email". */
+/**
+ * Create a partner account: the web portal's /register wizard (#2939) on the
+ * phone — Your business, About you, Sign-in details, Our terms — then signed
+ * in, or "check your email" when the server still wants the email confirmed.
+ * Back / Continue sit right under each step's few fields, so a small screen
+ * with the keyboard up still reaches them.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SignUpScreen(auth: AuthViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -101,160 +125,297 @@ fun SignUpScreen(auth: AuthViewModel, onBack: () -> Unit) {
     val error by auth.loginError.collectAsState()
     val busy by auth.signingIn.collectAsState()
 
-    var business by rememberSaveable { mutableStateOf("") }
+    var stepIndex by rememberSaveable { mutableStateOf(0) }
+    val step = SignUpStep.entries[stepIndex]
+    var company by rememberSaveable { mutableStateOf("") }
+    var handle by rememberSaveable { mutableStateOf("") }
+    // The handle follows the company name until the person types their own.
+    var handleEdited by rememberSaveable { mutableStateOf(false) }
     var first by rememberSaveable { mutableStateOf("") }
     var last by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var acceptedTerms by rememberSaveable { mutableStateOf(false) }
+    var stepError by rememberSaveable { mutableStateOf<String?>(null) }
     val uriHandler = LocalUriHandler.current
+    val fields = SignUpFields(company, handle, first, last, email, password)
+    val actions = remember { BringIntoViewRequester() }
+
+    // Leaving sign-up (Log in, system Back) forgets a finished sign-up, so
+    // "Create an account" opens a fresh form instead of an old "check your email".
+    fun leave() {
+        auth.awaitingVerificationFor.value = null
+        auth.loginError.value = null
+        onBack()
+    }
 
     val waitingEmail = awaiting
     if (waitingEmail != null) {
-        CheckEmailScreen(
-            auth = auth,
-            email = waitingEmail,
-            password = password,
-            onSignIn = {
-                auth.awaitingVerificationFor.value = null
-                auth.loginError.value = null
-                onBack()
-            },
-        )
+        BackHandler { leave() }
+        CheckEmailScreen(auth = auth, email = waitingEmail, password = password, onSignIn = { leave() })
         return
     }
 
+    fun stepBack() {
+        stepError = null
+        auth.loginError.value = null
+        stepIndex -= 1
+    }
+
+    BackHandler { if (stepIndex > 0) stepBack() else leave() }
+
+    fun goNext() {
+        val problem = signUpStepProblem(step, fields)
+        stepError = problem
+        if (problem == null) stepIndex = step.next().ordinal
+    }
+
     AuthColumn {
-        Text("Create your account", style = JytText.h1, color = JytTheme.colors.fgBase)
-        Text(
-            "Sell what you make, or take work from brands on Luna.",
-            style = JytText.small,
-            color = JytTheme.colors.fgSubtle,
-        )
-        JytTextField(
-            value = business,
-            onValueChange = { business = it },
-            label = { Text("Business name") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            JytTextField(
-                value = first,
-                onValueChange = { first = it },
-                label = { Text("First name") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                modifier = Modifier.weight(1f),
-            )
-            JytTextField(
-                value = last,
-                onValueChange = { last = it },
-                label = { Text("Last name") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                modifier = Modifier.weight(1f),
-            )
-        }
-        JytTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text("Email") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        JytTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Password") },
-            supportingText = { Text("At least 8 characters") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        SellerTermsSummary()
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Checkbox(checked = acceptedTerms, onCheckedChange = { acceptedTerms = it })
-            Text(
-                "I accept the seller and maker terms",
-                style = JytText.small,
-                color = JytTheme.colors.fgBase,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        JytTextButton(onClick = { uriHandler.openUri(SELLER_TERMS_URL) }) {
-            Text("Read the full terms", color = JytTheme.colors.fgSubtle)
-        }
-        ErrorLine(error)
-        BusyButton("Create account", "Creating your account…", busy) {
-            val problem = signUpProblem(business, email, password, acceptedTerms)
-            if (problem != null) {
-                auth.loginError.value = problem
-            } else {
-                auth.signUp(context, email, password, business, first, last)
+        AuthHeader("Become a partner", "Create your partner account to get started.")
+        StepMarker(step)
+        when (step) {
+            SignUpStep.BUSINESS -> {
+                JytTextField(
+                    value = company,
+                    onValueChange = {
+                        company = it
+                        if (!handleEdited) handle = suggestHandle(it)
+                    },
+                    placeholder = { Text("Company Name") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                JytTextField(
+                    value = handle,
+                    onValueChange = {
+                        handle = it
+                        handleEdited = true
+                    },
+                    placeholder = { Text("Company Handle") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { goNext() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            SignUpStep.ABOUT_YOU -> {
+                JytTextField(
+                    value = first,
+                    onValueChange = { first = it },
+                    placeholder = { Text("First Name") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                JytTextField(
+                    value = last,
+                    onValueChange = { last = it },
+                    placeholder = { Text("Last Name") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { goNext() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            SignUpStep.SIGN_IN -> {
+                JytTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    placeholder = { Text("Email") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                JytTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    placeholder = { Text("Password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { goNext() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            SignUpStep.TERMS -> {
+                SellerTermsSummary(onOpenTerms = { uriHandler.openUri(SELLER_TERMS_URL) })
+                // The whole row ticks the box, not only the small square.
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = acceptedTerms,
+                            role = Role.Checkbox,
+                            onValueChange = { acceptedTerms = it },
+                        ),
+                ) {
+                    Checkbox(checked = acceptedTerms, onCheckedChange = null, modifier = Modifier.padding(end = 8.dp, top = 2.dp))
+                    Text(
+                        "I have read and accept the seller and maker terms, including the visit to my location for handwoven products.",
+                        style = JytText.small,
+                        color = JytTheme.colors.fgSubtle,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
-        JytTextButton(onClick = {
-            auth.loginError.value = null
-            onBack()
-        }, modifier = Modifier.fillMaxWidth()) {
-            Text("I already have an account", color = JytTheme.colors.fgSubtle)
+        // On a small screen the keyboard covers what sits under the fields:
+        // a problem (from Continue or the keyboard's Done) scrolls itself
+        // and the buttons into view.
+        val shown = stepError ?: error
+        LaunchedEffect(shown, stepIndex) {
+            if (shown != null) {
+                kotlinx.coroutines.delay(150)
+                actions.bringIntoView()
+            }
         }
+        ErrorLine(shown)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().bringIntoViewRequester(actions),
+        ) {
+            if (stepIndex > 0) {
+                JytSecondaryButton(onClick = { stepBack() }) { Text("Back") }
+            }
+            Box(Modifier.weight(1f)) {
+                if (!step.isLast) {
+                    JytPrimaryButton(onClick = { goNext() }, modifier = Modifier.fillMaxWidth()) { Text("Continue") }
+                } else {
+                    BusyButton("Create Account", "Creating your account…", busy, enabled = acceptedTerms) {
+                        val problem = firstSignUpProblem(fields)
+                        if (problem != null) {
+                            // An earlier step no longer passes: go back to it.
+                            stepIndex = problem.first.ordinal
+                            stepError = problem.second
+                        } else {
+                            stepError = null
+                            auth.signUp(context, email, password, company, first, last, handle = handle)
+                        }
+                    }
+                }
+            }
+        }
+        AuthFooter("Already have an account?", "Log in") { leave() }
     }
 }
 
-/** The client-side checks — the server still has the last word. */
-internal fun signUpProblem(
-    business: String,
-    email: String,
-    password: String,
-    acceptedTerms: Boolean = true,
-): String? = when {
-    business.isBlank() -> "Enter your business name."
-    !email.trim().matches(Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) -> "Enter a valid email."
-    password.length < 8 -> "Use a password of at least 8 characters."
-    !acceptedTerms -> "Tick \"I accept\" to agree to the seller and maker terms."
-    else -> null
+/** The login screen's head: the Luna tile, a heading, one subtle line. */
+@Composable
+private fun AuthHeader(title: String, subtitle: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        LunaTile()
+        Spacer(Modifier.height(16.dp))
+        Text(title, style = JytText.h1, color = JytTheme.colors.fgBase, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, style = JytText.small, color = JytTheme.colors.fgSubtle, textAlign = TextAlign.Center)
+    }
+}
+
+/** A bar per step, then "Step 2 of 4 · About you" (the web's StepMarker). */
+@Composable
+private fun StepMarker(step: SignUpStep) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+            SignUpStep.entries.forEach { s ->
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            if (s.ordinal <= step.ordinal) JytTheme.colors.fgInteractive
+                            else JytTheme.colors.borderBase
+                        ),
+                )
+            }
+        }
+        Text(step.marker, style = JytText.xsmall, color = JytTheme.colors.fgSubtle)
+    }
+}
+
+/** "Already have an account? Log in" — the web card's footer line. */
+@Composable
+private fun AuthFooter(lead: String, action: String, onClick: () -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(lead, style = JytText.small, color = JytTheme.colors.fgSubtle)
+        JytTextButton(onClick = onClick) { Text(action, color = JytTheme.colors.fgInteractive) }
+    }
 }
 
 /** The terms in plain words, the same points as the web portal's sign-up
- *  (partner-ui `seller-terms-summary.tsx`). The full text is on the website. */
+ *  (partner-ui `seller-terms-summary.tsx`, version SELLER_TERMS_VERSION).
+ *  The full text is on the website. */
 private val TERMS_POINTS = listOf(
-    "We check you first" to "For handwoven and handmade products, we visit your workshop. For everyone, a person on our team checks your details and products before they go live.",
-    "Be honest, be fair" to "Describe every product truthfully. Pay the people who work with you fairly and on time. No child or forced labour, ever.",
-    "Who holds the money" to "If the buyer pays through JYT, we hold it, handle refunds and tax, and pay you. If you use your own payment account, refunds, tax and paying any maker are yours.",
-    "What we charge" to "Sales we collect: 2% for payments and 15% commission, taken from your payout; when a maker ships for you, the 15% is only on your share. Your own payment account: ₹1,000 a month, plus 15% on buyers we bring and on makers we onboarded.",
+    "We check you first" to "For handwoven and handmade products, we send someone to your location to see your workshop, your looms and the people who make the work. For everyone, a person on our team checks your details and your products by hand before they go live.",
+    "Be honest, be fair" to "Describe every product truthfully (handloom or power loom, natural or synthetic dye). Pay the people who work with you fairly and on time. No child or forced labour, ever.",
+    "Who holds the money" to "If the buyer pays through JYT, we hold it, handle refunds and tax, and pay you. If you use your own payment account, refunds, tax and paying any maker are yours to handle.",
+    "What we charge" to "Sales we collect: 2% for payments and 15% commission, taken from your payout; when a maker ships for you, the 15% is only on your share. Your own payment account: ₹1,000 a month (or your dedicated instance's fee), plus 15% on buyers we bring and on work by makers we onboarded. Shipping through JYT: the courier cost per parcel; the ₹1,000 plan includes 5 parcels a month up to 1 kg each (from 1 January 2027).",
     "When you get paid" to "Sellers: 7 days after the buyer has everything. Makers: once the courier has the parcel.",
     "Returns" to "The seller carries returns. A maker who shipped as asked keeps their pay.",
 )
 
 @Composable
-private fun SellerTermsSummary() {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-        Text("Before you join: our terms in short", style = JytText.small, color = JytTheme.colors.fgBase)
+private fun SellerTermsSummary(onOpenTerms: () -> Unit) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(JytTheme.colors.bgSubtle)
+            .border(1.dp, JytTheme.colors.borderBase, RoundedCornerShape(8.dp))
+            .padding(12.dp),
+    ) {
+        Text("Before you join: our terms in short", style = JytText.compactSmallPlus, color = JytTheme.colors.fgBase)
         TERMS_POINTS.forEach { (title, body) ->
-            Text("$title. $body", style = JytText.compactSmall, color = JytTheme.colors.fgSubtle)
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    withStyle(androidx.compose.ui.text.SpanStyle(color = JytTheme.colors.fgBase, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)) {
+                        append("$title. ")
+                    }
+                    append(body)
+                },
+                style = JytText.xsmall,
+                color = JytTheme.colors.fgSubtle,
+            )
         }
+        Text(
+            "Read the full seller and maker terms",
+            style = JytText.xsmall,
+            color = JytTheme.colors.fgInteractive,
+            modifier = Modifier.clickable(onClick = onOpenTerms).padding(vertical = 4.dp),
+        )
     }
 }
 
+/** After sign-up, when the server still wants the email confirmed — the
+ *  web's "Check your email" panel. */
 @Composable
 private fun CheckEmailScreen(auth: AuthViewModel, email: String, password: String, onSignIn: () -> Unit) {
     val context = LocalContext.current
     var note by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     AuthColumn {
-        Text("Check your email", style = JytText.h1, color = JytTheme.colors.fgBase)
+        AuthHeader(
+            "Check your email",
+            "We sent a verification link to $email. Click it to activate your partner account, then sign in.",
+        )
         Text(
-            "We sent a link to $email. Open it to confirm your email, then come back and sign in.",
-            style = JytText.medium,
+            "Didn't get it? Check spam, or resend the link below. The link expires after a short while.",
+            style = JytText.compactSmall,
             color = JytTheme.colors.fgSubtle,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(JytTheme.colors.bgComponent)
+                .padding(12.dp),
         )
         if (note != null) Text(note!!, style = JytText.compactSmall, color = JytTheme.colors.fgSubtle)
-        JytPrimaryButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text("I've confirmed, sign in") }
         JytSecondaryButton(
             onClick = {
                 sending = true
@@ -265,7 +426,9 @@ private fun CheckEmailScreen(auth: AuthViewModel, email: String, password: Strin
             },
             enabled = !sending && password.isNotEmpty(),
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(if (sending) "Sending…" else "Send the email again") }
+        ) { Text(if (sending) "Sending…" else "Resend verification email") }
+        JytPrimaryButton(onClick = onSignIn, modifier = Modifier.fillMaxWidth()) { Text("Go to sign in") }
+        AuthFooter("Already verified?", "Log in", onSignIn)
     }
 }
 

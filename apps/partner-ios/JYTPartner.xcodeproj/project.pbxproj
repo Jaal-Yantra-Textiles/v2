@@ -42,6 +42,8 @@
 		5A10000000000000000000F8 /* BillingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F7 /* BillingModels.swift */; };
 		5A10000000000000000000FA /* PlanBillingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F9 /* PlanBillingView.swift */; };
 		5A10000000000000000000FC /* TermsGateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000FB /* TermsGateView.swift */; };
+		5AA3F40000000000000000A7 /* SignUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AA3F40000000000000000A8 /* SignUpView.swift */; };
+		5AA3F40000000000000000A5 /* AuthComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AA3F40000000000000000A6 /* AuthComponents.swift */; };
 		5A10000000000000000000F1 /* InventoryShipmentActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F2 /* InventoryShipmentActions.swift */; };
 		5A100000000000000000004C /* IncomingDeliveriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000002E /* IncomingDeliveriesView.swift */; };
 		5A1000000000000000000061 /* TaskModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000051 /* TaskModels.swift */; };
@@ -53,6 +55,8 @@
 		5A2000000000000000000202 /* OrdersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000201 /* OrdersView.swift */; };
 		5A9000000000000000000E01 /* BuyingRequestsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000E02 /* BuyingRequestsView.swift */; };
 		5A9000000000000000000E03 /* BuyingRequestModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000E04 /* BuyingRequestModels.swift */; };
+		5AA3F40000000000000000A3 /* SignUpAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AA3F40000000000000000A4 /* SignUpAPI.swift */; };
+		5AA3F40000000000000000A1 /* SignUpWizard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AA3F40000000000000000A2 /* SignUpWizard.swift */; };
 		5A9000000000000000000F01 /* QuotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000F02 /* QuotesView.swift */; };
 		5A9000000000000000000F03 /* QuoteModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000F04 /* QuoteModels.swift */; };
 		5A9000000000000000001001 /* EnquiryQuoteFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000001002 /* EnquiryQuoteFormView.swift */; };
@@ -106,6 +110,8 @@
 		5A10000000000000000000F7 /* BillingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillingModels.swift; sourceTree = "<group>"; };
 		5A10000000000000000000F9 /* PlanBillingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanBillingView.swift; sourceTree = "<group>"; };
 		5A10000000000000000000FB /* TermsGateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TermsGateView.swift; sourceTree = "<group>"; };
+		5AA3F40000000000000000A8 /* SignUpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpView.swift; sourceTree = "<group>"; };
+		5AA3F40000000000000000A6 /* AuthComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthComponents.swift; sourceTree = "<group>"; };
 		5A10000000000000000000F2 /* InventoryShipmentActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryShipmentActions.swift; sourceTree = "<group>"; };
 		5A100000000000000000002E /* IncomingDeliveriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingDeliveriesView.swift; sourceTree = "<group>"; };
 		5A1000000000000000000029 /* JYTPartner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JYTPartner.entitlements; sourceTree = "<group>"; };
@@ -122,6 +128,8 @@
 		5A2000000000000000000201 /* OrdersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrdersView.swift; sourceTree = "<group>"; };
 		5A9000000000000000000E02 /* BuyingRequestsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyingRequestsView.swift; sourceTree = "<group>"; };
 		5A9000000000000000000E04 /* BuyingRequestModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyingRequestModels.swift; sourceTree = "<group>"; };
+		5AA3F40000000000000000A4 /* SignUpAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpAPI.swift; sourceTree = "<group>"; };
+		5AA3F40000000000000000A2 /* SignUpWizard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpWizard.swift; sourceTree = "<group>"; };
 		5A9000000000000000000F02 /* QuotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotesView.swift; sourceTree = "<group>"; };
 		5A9000000000000000000F04 /* QuoteModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuoteModels.swift; sourceTree = "<group>"; };
 		5A9000000000000000001002 /* EnquiryQuoteFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnquiryQuoteFormView.swift; sourceTree = "<group>"; };
@@ -181,6 +189,8 @@
 				5A1000000000000000000025 /* InventoryOrderModels.swift */,
 				5A100000000000000000002A /* ProfitShareModels.swift */,
 				5A9000000000000000000E04 /* BuyingRequestModels.swift */,
+				5AA3F40000000000000000A4 /* SignUpAPI.swift */,
+				5AA3F40000000000000000A2 /* SignUpWizard.swift */,
 				5A9000000000000000000F04 /* QuoteModels.swift */,
 				5A9000000000000000001004 /* EnquiryQuoteForm.swift */,
 				5A100000000000000000002F /* BundleModels.swift */,
@@ -246,6 +256,8 @@
 				5A10000000000000000000F4 /* AddMaterialSheet.swift */,
 				5A10000000000000000000F9 /* PlanBillingView.swift */,
 				5A10000000000000000000FB /* TermsGateView.swift */,
+				5AA3F40000000000000000A8 /* SignUpView.swift */,
+				5AA3F40000000000000000A6 /* AuthComponents.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -358,6 +370,8 @@
 				5A10000000000000000000F8 /* BillingModels.swift in Sources */,
 				5A10000000000000000000FA /* PlanBillingView.swift in Sources */,
 				5A10000000000000000000FC /* TermsGateView.swift in Sources */,
+				5AA3F40000000000000000A7 /* SignUpView.swift in Sources */,
+				5AA3F40000000000000000A5 /* AuthComponents.swift in Sources */,
 				5A10000000000000000000F1 /* InventoryShipmentActions.swift in Sources */,
 				5A100000000000000000004C /* IncomingDeliveriesView.swift in Sources */,
 				5A1000000000000000000061 /* TaskModels.swift in Sources */,
@@ -377,6 +391,8 @@
 				5A2000000000000000000202 /* OrdersView.swift in Sources */,
 				5A9000000000000000000E01 /* BuyingRequestsView.swift in Sources */,
 				5A9000000000000000000E03 /* BuyingRequestModels.swift in Sources */,
+				5AA3F40000000000000000A3 /* SignUpAPI.swift in Sources */,
+				5AA3F40000000000000000A1 /* SignUpWizard.swift in Sources */,
 				5A9000000000000000000F01 /* QuotesView.swift in Sources */,
 				5A9000000000000000000F03 /* QuoteModels.swift in Sources */,
 				5A9000000000000000001001 /* EnquiryQuoteFormView.swift in Sources */,

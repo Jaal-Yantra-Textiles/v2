@@ -3,7 +3,6 @@ package com.jyt.partner.api
 import com.jyt.partner.models.PartnerException
 import com.jyt.partner.models.StoreMarket
 import com.jyt.partner.models.WorkspaceChoice
-import com.jyt.partner.ui.signUpProblem
 import com.jyt.partner.ui.storeBody
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -61,6 +60,7 @@ class SignUpOnboardingApiTest {
         json("""{"token":"reg"}""")                                     // register
         json("""{"token":"interim","verification_required":true}""")   // login
         json("""{"partner":{"id":"p1"}}""")                            // POST /partners
+        json("""{"token":"interim2","verification_required":true}""")  // login again: still unverified
         json("""{}""")                                                 // verification request
 
         val out = api.signUp("w@example.com", "password1", "Loom House", "Asha", null)
@@ -84,9 +84,10 @@ class SignUpOnboardingApiTest {
         // explicitNulls=false: an empty last name is left out, not sent as null
         assertFalse(body["admin"]!!.jsonObject.containsKey("last_name"))
         // the terms the person ticked "I accept" for
-        assertEquals("2026-12-07", body["terms"]!!.jsonObject["version"]!!.jsonPrimitive.content)
+        assertEquals("2026-12-11", body["terms"]!!.jsonObject["version"]!!.jsonPrimitive.content)
         assertEquals("true", body["terms"]!!.jsonObject["accepted"]!!.jsonPrimitive.content)
 
+        assertEquals("/auth/partner/emailpass", server.takeRequest().path)
         val verify = server.takeRequest()
         assertEquals("/auth/verification/request", verify.path)
         assertEquals("Bearer interim", verify.getHeader("Authorization"))
@@ -114,15 +115,36 @@ class SignUpOnboardingApiTest {
     }
 
     @Test
+    fun `sign-up signs straight in when creating the partner verified the email`() = runBlocking {
+        // The backend marks a self-serve sign-up's email verified when it
+        // creates the partner, so the login after it carries a session.
+        json("""{"token":"reg"}""")
+        json("""{"token":"interim","verification_required":true}""")
+        json("""{"partner":{"id":"p1"}}""")
+        json("""{"token":"session-with-partner"}""")
+
+        val out = api.signUp("w@example.com", "password1", "Loom House", "Asha", "Rao", handle = "loom-house")
+
+        assertFalse(out.verificationRequired)
+        server.takeRequest(); server.takeRequest()
+        val create = bodyOf(server.takeRequest())
+        assertEquals("loom-house", create["handle"]!!.jsonPrimitive.content)
+        assertEquals("/auth/partner/emailpass", server.takeRequest().path)
+        assertEquals(4, server.requestCount) // no verification email asked for
+        assertEquals("session-with-partner", tokens.value)
+    }
+
+    @Test
     fun `a retry after a half-finished sign-up carries on`() = runBlocking {
         json("""{"message":"Identity with email already exists"}""", 401)
         json("""{"token":"interim","verification_required":true}""")
         json("""{"type":"invalid_data","message":"Request already authenticated as a partner."}""", 400)
+        json("""{"token":"interim2","verification_required":true}""")
         json("""{}""")
 
         val out = api.signUp("w@example.com", "password1", "Loom House", null, null)
         assertTrue(out.verificationRequired)
-        assertEquals(4, server.requestCount)
+        assertEquals(5, server.requestCount)
     }
 
     @Test
@@ -189,15 +211,4 @@ class SignUpOnboardingApiTest {
         assertFalse(address.containsKey("postal_code"))
     }
 
-    @Test
-    fun `sign-up form checks`() {
-        assertEquals("Enter your business name.", signUpProblem(" ", "a@b.co", "password1"))
-        assertEquals("Enter a valid email.", signUpProblem("X", "not-an-email", "password1"))
-        assertEquals("Use a password of at least 8 characters.", signUpProblem("X", "a@b.co", "short"))
-        assertNull(signUpProblem("X", "a@b.co", "password1"))
-        assertEquals(
-            "Tick \"I accept\" to agree to the seller and maker terms.",
-            signUpProblem("X", "a@b.co", "password1", acceptedTerms = false),
-        )
-    }
 }

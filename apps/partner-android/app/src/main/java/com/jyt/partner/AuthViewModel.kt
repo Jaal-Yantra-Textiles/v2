@@ -156,6 +156,7 @@ class AuthViewModel : ViewModel() {
         businessName: String,
         firstName: String,
         lastName: String,
+        handle: String? = null,
     ) {
         if (signingIn.value) return
         signingIn.value = true
@@ -169,6 +170,7 @@ class AuthViewModel : ViewModel() {
                     businessName = businessName.trim(),
                     firstName = firstName.trim().ifEmpty { null },
                     lastName = lastName.trim().ifEmpty { null },
+                    handle = handle,
                 )
                 if (outcome.verificationRequired) {
                     awaitingVerificationFor.value = email.trim()
@@ -177,7 +179,7 @@ class AuthViewModel : ViewModel() {
                 }
             } catch (e: PartnerException.Http) {
                 loginError.value = when {
-                    e.status == 401 -> "That email already has an account with a different password. Sign in instead."
+                    e.status == 401 -> "That email already has an account with a different password. Log in instead."
                     else -> e.message ?: "Sign up failed."
                 }
             } catch (e: Exception) {
