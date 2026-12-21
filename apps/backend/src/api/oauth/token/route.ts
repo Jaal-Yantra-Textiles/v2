@@ -24,16 +24,21 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import {
   MCP_OAUTH_ACCESS_TTL_SEC,
+  MCP_OAUTH_PARTNER_SCOPE,
   MCP_OAUTH_REFRESH_TTL_SEC,
+  asResourceKind,
   asScopeLevel,
   levelToScopeString,
   mintAccessToken,
+  mintPartnerAccessToken,
   randomSecret,
   resolveJwtSecret,
+  resourceKindFromIndicator,
   secretsMatch,
   sha256,
   verifyPkce,
 } from "../../../lib/mcp-oauth"
+import { partnerAuthorizationStillValid } from "../../../lib/mcp-oauth-partner"
 import { MCP_ACCESS_MODULE } from "../../../modules/mcp_access"
 import type McpAccessService from "../../../modules/mcp_access/service"
 import { MCP_OAUTH_MODULE } from "../../../modules/mcp_oauth"
@@ -116,8 +121,41 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     )
   }
 
+  /**
+   * 🔑 The resource is a property of the authorization, fixed at consent
+   * (#2937). A request may name the resource it expects (RFC 8707); if it
+   * names the OTHER one it is refused. It can never choose: an admin code
+   * becomes an admin token and a partner code a partner token, whatever is
+   * asked for here.
+   */
+  const wrongResource = (stored: unknown): boolean => {
+    const asked = resourceKindFromIndicator(body.resource)
+    return !!asked && asked !== asResourceKind(stored)
+  }
+
   /** Mint an access token for an existing authorization row. */
   const issue = async (token: any, refreshToken: string) => {
+    if (asResourceKind(token.resource) === "partner") {
+      // No partner on the row means there is nobody to act as. Never fall
+      // through to the admin branch below with a partner authorization.
+      if (!token.partner_id) {
+        return fail(res, 400, "invalid_grant", "This authorization names no partner.")
+      }
+      const partnerAccessToken = mintPartnerAccessToken({
+        secret,
+        partnerId: token.partner_id,
+        authIdentityId: token.auth_identity_id,
+        tokenId: token.id,
+      })
+      res.setHeader("cache-control", "no-store")
+      return res.json({
+        access_token: partnerAccessToken,
+        token_type: "Bearer",
+        expires_in: MCP_OAUTH_ACCESS_TTL_SEC,
+        refresh_token: refreshToken,
+        scope: MCP_OAUTH_PARTNER_SCOPE,
+      })
+    }
     const level = asScopeLevel(token.level)
     const accessToken = mintAccessToken({
       secret,
@@ -184,10 +222,55 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     ) {
       return fail(res, 400, "invalid_grant", "PKCE verification failed.")
     }
+    if (wrongResource(grant.resource)) {
+      return fail(
+        res,
+        400,
+        "invalid_target",
+        "This authorization code was issued for a different resource."
+      )
+    }
 
-    const level = asScopeLevel(grant.level)
     const refreshToken = randomSecret(32)
     const now = Date.now()
+
+    if (asResourceKind(grant.resource) === "partner") {
+      if (!grant.partner_id) {
+        return fail(res, 400, "invalid_grant", "This authorization names no partner.")
+      }
+      // No `mcp_access_scope` row: that ladder is the admin surface's. A
+      // partner token is scoped by being a partner actor — every /partners/*
+      // route already limits it to that partner's own data.
+      const createdPartner = await oauth.createMcpOauthTokens({
+        client_id: clientId,
+        user_id: grant.user_id,
+        auth_identity_id: grant.auth_identity_id || null,
+        level: "partner",
+        resource: "partner",
+        partner_id: grant.partner_id,
+        refresh_token_hash: sha256(refreshToken),
+        access_expires_at: new Date(now + MCP_OAUTH_ACCESS_TTL_SEC * 1000),
+        refresh_expires_at: new Date(now + MCP_OAUTH_REFRESH_TTL_SEC * 1000),
+        metadata: {
+          grant_id: grant.id,
+          client_name: client.client_name,
+          approved_by_email: (grant.metadata as any)?.approved_by_email ?? null,
+        },
+      })
+      const partnerToken = Array.isArray(createdPartner)
+        ? createdPartner[0]
+        : createdPartner
+      await oauth.updateMcpOauthGrants([
+        {
+          id: grant.id,
+          consumed_at: new Date(),
+          metadata: { ...(grant.metadata || {}), token_id: partnerToken.id },
+        },
+      ])
+      return issue(partnerToken, refreshToken)
+    }
+
+    const level = asScopeLevel(grant.level)
 
     const created = await oauth.createMcpOauthTokens({
       client_id: clientId,
@@ -241,6 +324,29 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       new Date(token.refresh_expires_at).getTime() <= Date.now()
     ) {
       return fail(res, 400, "invalid_grant", "Refresh token expired.")
+    }
+    if (wrongResource(token.resource)) {
+      return fail(
+        res,
+        400,
+        "invalid_target",
+        "This refresh token was issued for a different resource."
+      )
+    }
+    // A partner connection lasts only while the person who made it is still an
+    // active admin of an active partner. Checked here, once an hour at most,
+    // and the authorization is revoked so the list shows why it stopped.
+    if (
+      asResourceKind(token.resource) === "partner" &&
+      !(await partnerAuthorizationStillValid(req.scope, token))
+    ) {
+      await oauth.revokeToken(token.id)
+      return fail(
+        res,
+        400,
+        "invalid_grant",
+        "This partner account can no longer be used. Connect again."
+      )
     }
 
     // Rotate the refresh token, keep the authorization id. The scope row hangs

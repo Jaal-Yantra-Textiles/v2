@@ -940,6 +940,134 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     inputSchema: obj({ id: STR("Production-run id.") }, ["id"]),
   },
 
+  // ===== Stages of a producer's quote job (#2935, tools #2937) ==============
+  // A job bought from an estimate can run in stages: one maker stitches, the
+  // next embroiders. These five are the whole hand-on: see where a stage
+  // stands, send the pieces on, count them in, and the same for material the
+  // producer lends. The four writes message or ship, so each is `sensitive`
+  // (asks for `confirm: true`). Both ends of every movement are worked out by
+  // the route — a tool cannot ship anywhere but the next maker's warehouse.
+  {
+    name: "get_run_stage",
+    description:
+      "Where one stage of a staged job stands: what it is waiting on, the pieces and material coming in (each with its transfer id and courier tracking), the pieces already sent on, and the next stage and its maker. Works for the maker of the job or the producer who bought it. Only jobs that came from an accepted estimate have stages.",
+    method: "GET",
+    path: "/partners/production-runs/:id/stage",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Production-run id of the stage.") }, ["id"]),
+    nextSteps: ["send_pieces_to_next_stage", "confirm_pieces_received", "confirm_material_received"],
+  },
+  {
+    name: "send_pieces_to_next_stage",
+    description:
+      "Send this stage's finished pieces to the next stage's maker. The destination is always the next maker's own warehouse. Give `carrier` to book our courier, or leave it out to record a hand delivery. Sensitive: it can book a courier and tells the next maker.",
+    method: "POST",
+    path: "/partners/production-runs/:id/stage/handover",
+    pathParams: ["id"],
+    bodyParams: ["to_run_id", "carrier", "quantity", "weight_grams", "dimensions_cm", "notes"],
+    write: true,
+    sensitive: true,
+    previewPath: "/partners/production-runs/:id/stage",
+    inputSchema: obj(
+      {
+        id: STR("Production-run id of the stage sending the pieces."),
+        to_run_id: STR("Run id of the later stage. Only needed when this job hands on to more than one stage (see get_run_stage next_stages)."),
+        carrier: STR("Courier to book, e.g. 'delhivery'. Leave out for a hand delivery."),
+        quantity: NUM("How many pieces are going. Leave out to send the whole job."),
+        weight_grams: NUM("Parcel weight in grams (for the courier)."),
+        dimensions_cm: {
+          type: "object",
+          description: "Parcel size in centimetres (for the courier).",
+          properties: {
+            length: NUM("Length in cm."),
+            width: NUM("Width in cm."),
+            height: NUM("Height in cm."),
+          },
+          additionalProperties: false,
+        },
+        notes: STR("A note for the next maker."),
+      },
+      ["id"]
+    ),
+    sideEffects:
+      "Creates a transfer of the pieces; with a carrier it books a real pickup. Only one live hand-on per next stage: a second is refused until the first is cancelled.",
+    nextSteps: ["get_run_stage"],
+  },
+  {
+    name: "confirm_pieces_received",
+    description:
+      "Confirm that the pieces sent from the earlier stage have arrived at this stage, by count. If the earlier stage is also finished, this stage's job starts. Sensitive: a count cannot be taken back and it can start the job.",
+    method: "POST",
+    path: "/partners/production-runs/:id/stage/receive",
+    pathParams: ["id"],
+    bodyParams: ["transfer_id", "received_quantity", "notes"],
+    write: true,
+    sensitive: true,
+    previewPath: "/partners/production-runs/:id/stage",
+    inputSchema: obj(
+      {
+        id: STR("Production-run id of the stage RECEIVING the pieces."),
+        transfer_id: STR("The incoming transfer, from get_run_stage `incoming`."),
+        received_quantity: NUM("What was counted. Leave out when everything that was sent arrived."),
+        notes: STR("A note about the count, e.g. damage or a shortfall."),
+      },
+      ["id", "transfer_id"]
+    ),
+    sideEffects:
+      "Records the receipt. A courier 'Delivered' scan is not a count; this is.",
+    nextSteps: ["get_run_stage"],
+  },
+  {
+    name: "confirm_material_received",
+    description:
+      "Confirm that material the producer sent for this job has arrived, by count. The stock moves into the maker's warehouse and is set aside for this job. Sensitive: it moves stock.",
+    method: "POST",
+    path: "/partners/production-runs/:id/stage/receive-material",
+    pathParams: ["id"],
+    bodyParams: ["transfer_id", "received_quantity", "notes"],
+    write: true,
+    sensitive: true,
+    previewPath: "/partners/production-runs/:id/stage",
+    inputSchema: obj(
+      {
+        id: STR("Production-run id of the job the material is for."),
+        transfer_id: STR("The incoming material transfer, from get_run_stage `materials_incoming`."),
+        received_quantity: NUM("What was counted. Leave out when everything that was sent arrived."),
+        notes: STR("A note about the count."),
+      },
+      ["id", "transfer_id"]
+    ),
+    sideEffects: "Posts stock at the maker's warehouse and reserves it for this job.",
+    nextSteps: ["get_run_stage"],
+  },
+  {
+    name: "send_material_to_maker",
+    description:
+      "As the producer who owns a design, send one of that design's materials from your own warehouse to a maker working a job on it. The material is lent to that job. Give `carrier` to book our courier, or leave it out for a hand delivery. Sensitive: it moves your stock and can book a courier.",
+    method: "POST",
+    path: "/partners/designs/:designId/material-handoffs",
+    pathParams: ["designId"],
+    bodyParams: ["run_id", "inventory_item_id", "quantity", "carrier", "weight_grams", "return_leftovers", "notes"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design the job is for."),
+        run_id: STR("The maker's production-run id (a job from an accepted estimate on this design)."),
+        inventory_item_id: STR("The material to send. It must already be on the design."),
+        quantity: NUM("How much to send, in the material's own unit. Not more than is free in your warehouse."),
+        carrier: STR("Courier to book, e.g. 'delhivery'. Leave out for a hand delivery."),
+        weight_grams: NUM("Parcel weight in grams (for the courier)."),
+        return_leftovers: BOOL("Bring back what the maker does not use once their job is done."),
+        notes: STR("A note for the maker."),
+      },
+      ["designId", "run_id", "inventory_item_id", "quantity"]
+    ),
+    sideEffects:
+      "Creates the material transfer even if the courier cannot be booked; the answer then carries `courier_error` and the material can be hand delivered.",
+    nextSteps: ["get_run_stage"],
+  },
+
   // ===== Media upload =======================================================
   // `initiate_media_upload` / `complete_media_upload` used to live here and are
   // deliberately GONE. They could never have worked:

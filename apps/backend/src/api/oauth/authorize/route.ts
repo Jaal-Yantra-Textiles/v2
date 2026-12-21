@@ -1,47 +1,51 @@
 /**
- * GET /oauth/authorize — the consent screen (#1306 Track B).
+ * GET /oauth/authorize — the consent screen (#1306 Track B, partners #2937).
  *
  * This is the only place a third party can acquire authority, and the whole
  * design leans on it: dynamic registration hands out nothing, and every token
- * is traceable to an admin who typed their password here and chose a rung on
- * the scope ladder.
+ * is traceable to a human who typed their password here.
  *
- * The page is self-contained HTML with no build step and no framework. It does
- * three fetches in order:
+ * One endpoint serves both protected resources. Which one is being asked for
+ * comes from the RFC 8707 `resource` parameter (or the scope, for a client
+ * that sends none) — see `resolveRequestedResourceKind`:
  *
- *   1. `POST /auth/user/emailpass`  — reuse Medusa's own password check rather
- *      than reimplementing one. We never see a password server-side here.
- *   2. `POST /oauth/authorize/consent` with that bearer — mints the code.
+ *   admin    an admin signs in and picks a rung on the scope ladder.
+ *   partner  a partner admin signs in and allows the app onto ONE partner.
+ *
+ * The page is self-contained HTML with no build step and no framework (see
+ * `./page.ts` for the look). It does its fetches in order:
+ *
+ *   1. `POST /auth/{user|partner}/emailpass` — reuse Medusa's own password
+ *      check rather than reimplementing one. We never see a password
+ *      server-side here. If the account has two-step sign-in, core's
+ *      `POST /auth/mfa/challenges/:id/verify` runs next.
+ *   2. `POST /oauth/authorize/consent` (admin) or `…/partner-consent`
+ *      (partner) with that bearer — mints the code.
  *   3. redirect to the client's `redirect_uri`.
  *
- * Because step 2 needs a bearer the admin just obtained, the flow carries no
+ * Because step 2 needs a bearer the human just obtained, the flow carries no
  * ambient authority and therefore no CSRF surface.
  *
  * ⚠️ Every parameter below is attacker-controlled, including `client_name`
- * chosen at registration. Everything interpolated into the page goes through
- * `esc`, and the request parameters are re-validated at the consent endpoint —
- * this page's copy of them is a convenience, not a trust boundary.
+ * chosen at registration. Everything interpolated into the page is escaped,
+ * and the request parameters are re-validated at the consent endpoint — this
+ * page's copy of them is a convenience, not a trust boundary.
  */
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MCP_SCOPE_LEVELS, mcpScopeAllows } from "../../../lib/mcp-core/tiers"
 import type { McpScopeLevel } from "../../../lib/mcp-core/tiers"
-import { levelFromScopeString } from "../../../lib/mcp-oauth"
+import {
+  levelFromScopeString,
+  redirectUriRegistered,
+  resolveRequestedResourceKind,
+} from "../../../lib/mcp-oauth"
 import {
   adminMcpCeiling,
   adminToolCountsByLevel,
 } from "../../admin/mcp/lib/handler"
 import { MCP_OAUTH_MODULE } from "../../../modules/mcp_oauth"
 import type McpOauthService from "../../../modules/mcp_oauth/service"
-import { redirectUriRegistered } from "../../../lib/mcp-oauth"
-import { loginOutcome } from "./login-outcome"
-
-const esc = (value: unknown): string =>
-  String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;")
+import { esc, renderAuthorizePage, renderErrorPage } from "./page"
 
 /** What each rung actually lets the client do, in the admin's language. */
 const LEVEL_BLURB: Record<McpScopeLevel, string> = {
@@ -69,20 +73,20 @@ const errorPage = (
 ) => {
   res.status(status)
   res.setHeader("content-type", "text/html; charset=utf-8")
-  res.send(
-    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">` +
-      `<title>${esc(title)}</title>` +
-      `<style>body{font:16px/1.5 system-ui,sans-serif;max-width:34rem;margin:15vh auto;padding:0 1.5rem;color:#111}` +
-      `h1{font-size:1.25rem}code{background:#f4f4f5;padding:.1em .35em;border-radius:.25rem}</style>` +
-      `<h1>${esc(title)}</h1><p>${esc(detail)}</p>`
-  )
+  res.send(renderErrorPage(title, detail))
 }
 
-export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
-  const q = req.query as Record<string, string | undefined>
+/** A query value as one string. `?state=a&state=b` arrives as an array. */
+const one = (value: unknown): string =>
+  typeof value === "string" ? value : Array.isArray(value) ? String(value[0] ?? "") : ""
 
-  const clientId = q.client_id || ""
-  const redirectUri = q.redirect_uri || ""
+export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
+  const q = req.query as Record<string, unknown>
+
+  const clientId = one(q.client_id)
+  const redirectUri = one(q.redirect_uri)
+  const state = one(q.state)
+  const codeChallenge = one(q.code_challenge)
 
   if (!clientId || !redirectUri) {
     return errorPage(
@@ -118,58 +122,54 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     const url = new URL(redirectUri)
     url.searchParams.set("error", error)
     url.searchParams.set("error_description", description)
-    if (q.state) url.searchParams.set("state", q.state)
+    if (state) url.searchParams.set("state", state)
     return res.redirect(302, url.toString())
   }
 
-  if ((q.response_type || "") !== "code") {
+  if (one(q.response_type) !== "code") {
     return bounce(
       "unsupported_response_type",
       "Only the authorization code flow is supported."
     )
   }
-  if (!q.code_challenge) {
+  if (!codeChallenge) {
     return bounce(
       "invalid_request",
       "PKCE is required: send code_challenge with code_challenge_method=S256."
     )
   }
-  if ((q.code_challenge_method || "").toUpperCase() !== "S256") {
+  if (one(q.code_challenge_method).toUpperCase() !== "S256") {
     return bounce(
       "invalid_request",
       "code_challenge_method must be S256; 'plain' is not accepted."
     )
   }
 
-  const ceiling = adminMcpCeiling()
-  const requested = levelFromScopeString(q.scope)
-  const offerable = MCP_SCOPE_LEVELS.filter((l) => mcpScopeAllows(ceiling, l))
-  // Default the selection to the narrowest of {what was asked for, the
-  // ceiling}, and fall back to `read` when the client asked for nothing. The
-  // default a tired admin accepts should be the least powerful one that works.
-  const preselected: McpScopeLevel =
-    requested && mcpScopeAllows(ceiling, requested) ? requested : "read"
-  const counts = adminToolCountsByLevel()
+  const kind = resolveRequestedResourceKind(one(q.resource), one(q.scope))
 
-  const options = offerable
-    .map(
-      (level) =>
-        `<label class="opt${level === preselected ? " sel" : ""}">` +
-        `<input type="radio" name="level" value="${esc(level)}"${
-          level === preselected ? " checked" : ""
-        }>` +
-        `<span><strong>${esc(level)}</strong> — ${esc(counts[level])} tools` +
-        `<br><small>${esc(LEVEL_BLURB[level])}</small></span></label>`
-    )
-    .join("")
+  let levelOptionsHtml: string | undefined
+  if (kind === "admin") {
+    const ceiling = adminMcpCeiling()
+    const requested = levelFromScopeString(one(q.scope))
+    const offerable = MCP_SCOPE_LEVELS.filter((l) => mcpScopeAllows(ceiling, l))
+    // Default the selection to the narrowest of {what was asked for, the
+    // ceiling}, and fall back to `read` when the client asked for nothing. The
+    // default a tired admin accepts should be the least powerful one that works.
+    const preselected: McpScopeLevel =
+      requested && mcpScopeAllows(ceiling, requested) ? requested : "read"
+    const counts = adminToolCountsByLevel()
 
-  const params = {
-    client_id: clientId,
-    redirect_uri: redirectUri,
-    code_challenge: q.code_challenge,
-    code_challenge_method: "S256",
-    state: q.state ?? "",
-    resource: q.resource ?? "",
+    levelOptionsHtml = offerable
+      .map(
+        (level) =>
+          `<label class="opt${level === preselected ? " sel" : ""}">` +
+          `<input type="radio" name="level" value="${esc(level)}"${
+            level === preselected ? " checked" : ""
+          }>` +
+          `<span><strong>${esc(level)}</strong> — ${esc(counts[level])} tools` +
+          `<small>${esc(LEVEL_BLURB[level])}</small></span></label>`
+      )
+      .join("")
   }
 
   res.setHeader("content-type", "text/html; charset=utf-8")
@@ -178,215 +178,20 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   res.setHeader("x-frame-options", "DENY")
   res.setHeader("referrer-policy", "no-referrer")
   res.setHeader("cache-control", "no-store")
-  return res.send(`<!doctype html>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Connect ${esc(client.client_name)} — JYT Admin MCP</title>
-<style>
-  :root{color-scheme:light dark}
-  body{font:16px/1.5 system-ui,-apple-system,sans-serif;max-width:32rem;margin:8vh auto;padding:0 1.5rem;color:#111;background:#fff}
-  @media(prefers-color-scheme:dark){body{color:#eee;background:#111}}
-  h1{font-size:1.35rem;margin-bottom:.25rem}
-  .sub{color:#666;margin-top:0}
-  .app{border:1px solid #d4d4d8;border-radius:.6rem;padding:.9rem 1rem;margin:1.25rem 0}
-  .app b{display:block}
-  label.opt{display:flex;gap:.6rem;align-items:flex-start;border:1px solid #d4d4d8;border-radius:.5rem;padding:.6rem .75rem;margin:.4rem 0;cursor:pointer}
-  label.opt.sel{border-color:#111}
-  label.opt small{color:#666}
-  select,input[type=email],input[type=password],input#mfaCode{width:100%;box-sizing:border-box;padding:.55rem .6rem;border:1px solid #d4d4d8;border-radius:.4rem;font-size:1rem;background:transparent;color:inherit}
-  .field{margin:.6rem 0}
-  button{width:100%;padding:.7rem;border:0;border-radius:.45rem;background:#111;color:#fff;font-size:1rem;cursor:pointer;margin-top:1rem}
-  @media(prefers-color-scheme:dark){button{background:#eee;color:#111}}
-  button[disabled]{opacity:.55;cursor:default}
-  .err{color:#b91c1c;margin-top:.75rem;min-height:1.25rem}
-  .cancel{display:block;text-align:center;margin-top:.75rem;color:#666;font-size:.9rem}
-  .warn{font-size:.85rem;color:#666;margin-top:1rem}
-</style>
-<h1>Authorize an MCP client</h1>
-<p class="sub">It will act on the JYT platform as you.</p>
-
-<div class="app">
-  <b>${esc(client.client_name)}</b>
-  <small>redirects to <code>${esc(redirectUri)}</code></small>
-</div>
-
-<form id="f">
-  <div id="credentials">
-    <div class="field"><input type="email" id="email" placeholder="Admin email" autocomplete="username" required></div>
-    <div class="field"><input type="password" id="password" placeholder="Password" autocomplete="current-password" required></div>
-
-    <p style="margin:1.25rem 0 .25rem"><strong>Access level</strong></p>
-    ${options}
-  </div>
-
-  <!-- Second factor. Hidden until the sign-in response asks for one; the access
-       level chosen above is kept and re-sent after verification. -->
-  <div id="mfa" hidden>
-    <p class="sub" id="mfaHint">Enter the 6-digit code from your authenticator app.</p>
-    <div class="field" id="mfaMethodField" hidden>
-      <select id="mfaMethod"></select>
-    </div>
-    <div class="field">
-      <input id="mfaCode" placeholder="Verification code" inputmode="numeric"
-             autocomplete="one-time-code" autocapitalize="off" spellcheck="false">
-    </div>
-  </div>
-
-  <button type="submit" id="go">Approve</button>
-  <div class="err" id="err"></div>
-  <a class="cancel" href="#" id="deny">Cancel</a>
-  <p class="warn">You can revoke this at any time from Settings &rsaquo; MCP access. The level you pick is enforced per request, on the tool surface and on the underlying admin routes alike.</p>
-</form>
-
-<script>
-  var P = ${JSON.stringify(params)};
-  // Embedded verbatim from src/api/oauth/authorize/login-outcome.ts so the rule
-  // the unit tests exercise is the rule the browser runs — see that file.
-  ${loginOutcome.toString()}
-  var f = document.getElementById('f'), err = document.getElementById('err'), go = document.getElementById('go');
-  document.addEventListener('change', function (e) {
-    if (e.target.name !== 'level') return;
-    Array.prototype.forEach.call(document.querySelectorAll('label.opt'), function (l) {
-      l.classList.toggle('sel', l.contains(e.target));
-    });
-  });
-  document.getElementById('deny').addEventListener('click', function (e) {
-    e.preventDefault();
-    var u = new URL(P.redirect_uri);
-    u.searchParams.set('error', 'access_denied');
-    if (P.state) u.searchParams.set('state', P.state);
-    location.href = u.toString();
-  });
-  // Set once the first factor passes and a second is required. Its 'token' is
-  // ACTORLESS token from the sign-in response: it carries no actor_id, so it is
-  // useless to /oauth/authorize/consent (which runs authenticate("user")) and is
-  // good for exactly one thing — authorizing the challenge verification.
-  var pending = null;
-
-  var mfaBox = document.getElementById('mfa');
-  var mfaCode = document.getElementById('mfaCode');
-  var mfaMethod = document.getElementById('mfaMethod');
-  var mfaMethodField = document.getElementById('mfaMethodField');
-  var mfaHint = document.getElementById('mfaHint');
-  var credentials = document.getElementById('credentials');
-
-  var METHOD_LABEL = { totp: 'Authenticator app', recovery_code: 'Recovery code' };
-  var label = function (m) { return METHOD_LABEL[m] || m; };
-
-  var hintFor = function (m) {
-    return m === 'recovery_code'
-      ? 'Enter one of your unused recovery codes.'
-      : 'Enter the 6-digit code from your authenticator app.';
-  };
-
-  // Show the second-factor step. The access-level radios are hidden but NOT
-  // removed, so the choice made before the code prompt is still what gets sent.
-  function enterMfa(challenge, token) {
-    pending = { challenge: challenge, token: token };
-    var methods = (challenge && challenge.methods) || [];
-    credentials.hidden = true;
-    mfaBox.hidden = false;
-
-    mfaMethod.innerHTML = '';
-    methods.forEach(function (m) {
-      var o = document.createElement('option');
-      o.value = m; o.textContent = label(m);
-      mfaMethod.appendChild(o);
-    });
-    // Only worth a control when there is a genuine choice to make.
-    mfaMethodField.hidden = methods.length < 2;
-    mfaHint.textContent = hintFor(methods[0]);
-    go.textContent = 'Verify';
-    mfaCode.value = '';
-    mfaCode.focus();
-  }
-
-  // Drop back to the credential step: a challenge is single-use and time-boxed,
-  // so once it is spent or expired the only way forward is a fresh sign-in.
-  function resetToCredentials(message) {
-    pending = null;
-    mfaBox.hidden = true;
-    credentials.hidden = false;
-    go.textContent = 'Approve';
-    err.textContent = message || '';
-  }
-
-  mfaMethod.addEventListener('change', function () {
-    mfaHint.textContent = hintFor(mfaMethod.value);
-    mfaCode.value = '';
-    mfaCode.focus();
-  });
-
-  f.addEventListener('submit', async function (e) {
-    e.preventDefault();
-    err.textContent = ''; go.disabled = true;
-    go.textContent = pending ? 'Verifying…' : 'Authorizing…';
-    try {
-      var token;
-
-      if (pending) {
-        // Second factor. 'method' is required by the API even when the challenge
-        // offers only one.
-        var code = (mfaCode.value || '').trim();
-        if (!code) throw new Error('Enter your verification code.');
-        var method = mfaMethodField.hidden
-          ? ((pending.challenge.methods || [])[0] || 'totp')
-          : mfaMethod.value;
-
-        var verify = await fetch('/auth/mfa/challenges/' + encodeURIComponent(pending.challenge.id) + '/verify', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pending.token },
-          body: JSON.stringify({ method: method, code: code })
-        });
-        var verifyBody = await verify.json().catch(function () { return {}; });
-        if (!verify.ok || !verifyBody.token) {
-          var msg = verifyBody.message || 'That code was not accepted.';
-          // A spent or expired challenge cannot be retried in place.
-          if (verify.status === 404 || /expired|not found/i.test(msg)) {
-            resetToCredentials(msg + ' Please sign in again.');
-            go.disabled = false;
-            return;
-          }
-          throw new Error(msg);
-        }
-        token = verifyBody.token;
-      } else {
-        var login = await fetch('/auth/user/emailpass', {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            email: document.getElementById('email').value,
-            password: document.getElementById('password').value
-          })
-        });
-        var loginBody = await login.json().catch(function () { return {}; });
-        var outcome = loginOutcome(login.ok, loginBody);
-        if (outcome.kind === 'error') throw new Error(outcome.message);
-        if (outcome.kind === 'mfa') {
-          enterMfa(outcome.challenge, outcome.token);
-          go.disabled = false;
-          return;
-        }
-        token = outcome.token;
-      }
-
-      var level = (document.querySelector('input[name=level]:checked') || {}).value || 'read';
-      var consent = await fetch('/oauth/authorize/consent', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-        body: JSON.stringify({
-          client_id: P.client_id, redirect_uri: P.redirect_uri,
-          code_challenge: P.code_challenge, code_challenge_method: P.code_challenge_method,
-          state: P.state, resource: P.resource, level: level
-        })
-      });
-      var out = await consent.json().catch(function () { return {}; });
-      if (!consent.ok || !out.redirect_to) throw new Error(out.error_description || out.message || 'Could not authorize.');
-      location.href = out.redirect_to;
-    } catch (e2) {
-      err.textContent = e2.message || String(e2);
-      go.disabled = false;
-      go.textContent = pending ? 'Verify' : 'Approve';
-    }
-  });
-</script>`)
+  return res.send(
+    renderAuthorizePage({
+      kind,
+      clientName: String(client.client_name ?? ""),
+      redirectUri,
+      params: {
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        code_challenge: codeChallenge,
+        code_challenge_method: "S256",
+        state,
+        resource: one(q.resource),
+      },
+      levelOptionsHtml,
+    })
+  )
 }
