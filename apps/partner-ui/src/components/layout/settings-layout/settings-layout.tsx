@@ -47,6 +47,8 @@ const useSettingRoutes = (): INavItem[] => {
       { label: t("partner.settingsSidebar.planBilling"), to: "/settings/plan" },
       // #2732 — linked from the terms email.
       { label: "Terms", to: "/settings/terms" },
+      // #2937 — AI apps (ChatGPT, Claude) connected to this account.
+      { label: "Connected apps", to: "/settings/connected-apps" },
     ],
     [t]
   )

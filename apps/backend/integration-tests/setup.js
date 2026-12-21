@@ -34,6 +34,14 @@ process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN =
 process.env.CRM_HYPERBEE = process.env.CRM_HYPERBEE || "true"
 process.env.CRM_HYPERBEE_STORE = process.env.CRM_HYPERBEE_STORE || ":memory:"
 
+// Two-step sign-in (#2937). The auth module stores authenticator secrets under
+// this key and reads it when the app boots; without it `POST /auth/mfa/factors`
+// answers 400 and nothing about two-step sign-in can be tested. A throwaway
+// value made fresh for each run: it is not a secret and guards only test rows.
+process.env.AUTH_MFA_ENCRYPTION_KEY =
+  process.env.AUTH_MFA_ENCRYPTION_KEY ||
+  require("crypto").randomBytes(32).toString("hex")
+
 // Opt-in HTTP error tracing: `DEBUG_HTTP_ERRORS=1 pnpm test:integration:http:shared ...`
 //
 // An AxiosError prints its status and nothing else, so a spec that fails with

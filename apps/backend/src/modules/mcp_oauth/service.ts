@@ -70,6 +70,21 @@ class McpOauthService extends MedusaService({
   }
 
   /**
+   * Every authorization that acts as one partner (#2937) — the partner's
+   * "Connected apps" list. Partner-wide on purpose: any admin of the partner
+   * can see and cut off a connection a colleague made.
+   */
+  async listTokensForPartner(partnerId: string): Promise<any[]> {
+    if (!partnerId) return []
+    return (
+      (await this.listMcpOauthTokens(
+        { partner_id: partnerId, resource: "partner" },
+        { order: { created_at: "DESC" } }
+      )) ?? []
+    )
+  }
+
+  /**
    * Mark a token revoked. Idempotent — revoking twice is a no-op rather than
    * an error, because a client that retries `POST /oauth/revoke` after a
    * timeout is doing the right thing (RFC 7009 requires a 200 either way).

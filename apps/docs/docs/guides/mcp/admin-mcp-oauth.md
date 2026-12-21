@@ -266,3 +266,44 @@ is not seeing the row — that read is the entire enforcement mechanism.
 - **Removing a scope row widens, it does not revoke.** See §4.
 - **The tool counts in §6 have never run on prod.** They are the numbers from a
   local server. Treat them as the shape of the ladder, not as an inventory.
+
+---
+
+## 10. The partner door (#2937)
+
+Partners have their own resource on the same authorization server:
+
+```
+https://v3.jaalyantra.com/mcp/partner
+```
+
+A partner pastes that address into ChatGPT or Claude as a custom connector. The
+client discovers `/.well-known/oauth-protected-resource/mcp/partner`, registers
+itself, and opens the same `/oauth/authorize` page, which shows the **partner**
+sign-in (partner email and password, then the two-step code if the account has
+one) and names the partner before "Allow". There are no levels to pick: the
+token reaches the same tools as the in-app partner assistant, with the same
+confirm rule for anything that changes data.
+
+What is different from the admin door, and tested over HTTP in
+`integration-tests/http/partner-mcp-oauth.spec.ts` (not yet run on prod):
+
+- **The token is a `partner` JWT** with the `mcp_oauth` claim, one hour long,
+  with a rotating refresh token. `/admin/*`, `/admin/mcp` and `/mcp/admin`
+  refuse it; `/mcp/partner` and `/partners/*` refuse an admin token.
+- **A code is for one resource.** The grant and token rows carry `resource`
+  (`admin` or `partner`) and, for a partner, `partner_id`. Asking the token
+  endpoint for the other resource is `invalid_target`.
+- **`/mcp/partner` takes only tokens issued here.** A pasted partner sign-in
+  token gets the 401 challenge.
+- **A connected app cannot get a longer-lived credential.** With an OAuth token,
+  `/auth/*`, `/partners/auth/*`, `/partners/api-keys`, `/partners/me/pin`,
+  `/partners/connected-apps` and changes to `/partners/admins` are refused.
+  The `/auth/*` refusal applies to admin OAuth tokens as well.
+- **Partners list and disconnect their own apps** in the partner app under
+  Settings → Connected apps (`GET /partners/connected-apps`,
+  `DELETE /partners/connected-apps/:id`). A disconnected app stops on its next
+  request. The admin list in §3 shows admin authorizations only.
+- **Two-step sign-in is checked in the database at consent**, for both doors: no
+  code is issued while a second step is owed, even on a token minted before the
+  factor was turned on.

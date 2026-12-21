@@ -106,6 +106,11 @@ object Routes {
     const val INVENTORY_ORDERS = "inventory-orders"
     const val PRODUCTS = "products"
     const val ADD_PRODUCT = "products/add"
+    // #2992 steps on the phone, beside the quick form.
+    const val ADD_PRODUCT_ADVANCED = "products/add-advanced"
+    // Open an existing product and edit it; one variant of it.
+    const val PRODUCT = "products/{productId}"
+    const val PRODUCT_VARIANT = "products/{productId}/variants/{variantId}"
     const val CREATE_STORE = "store/create"
     const val ASSISTANT = "assistant"
     // #2856 — one buying request, from Orders → Requests.
@@ -115,6 +120,8 @@ object Routes {
     // #1389 — one of my quotes, from Orders → Quotes & requests.
     const val QUOTE = "quote/{quoteId}"
 
+    fun product(id: String) = "products/$id"
+    fun productVariant(productId: String, variantId: String) = "products/$productId/variants/$variantId"
     fun order(id: String) = "order/$id"
     fun sale(id: String) = "sale/$id"
     fun run(id: String) = "run/$id"
@@ -269,6 +276,33 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                             onBack = { navController.popBackStack() },
                             onAddProduct = { navController.navigate(Routes.ADD_PRODUCT) },
                             onCreateStore = { navController.navigate(Routes.CREATE_STORE) },
+                            onAddAdvanced = { navController.navigate(Routes.ADD_PRODUCT_ADVANCED) },
+                            onOpenProduct = { id -> navController.navigate(Routes.product(id)) },
+                        )
+                    }
+                    composable(Routes.ADD_PRODUCT_ADVANCED) {
+                        AdvancedProductCreateScreen(
+                            onBack = { navController.popBackStack() },
+                            onCreated = {
+                                navController.navigate(Routes.PRODUCTS) {
+                                    popUpTo(Routes.MAIN)
+                                }
+                            },
+                        )
+                    }
+                    composable(Routes.PRODUCT) { entry ->
+                        val productId = entry.arguments?.getString("productId").orEmpty()
+                        ProductEditScreen(
+                            productId = productId,
+                            onBack = { navController.popBackStack() },
+                            onOpenVariant = { variantId -> navController.navigate(Routes.productVariant(productId, variantId)) },
+                        )
+                    }
+                    composable(Routes.PRODUCT_VARIANT) { entry ->
+                        VariantEditScreen(
+                            productId = entry.arguments?.getString("productId").orEmpty(),
+                            variantId = entry.arguments?.getString("variantId").orEmpty(),
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable(Routes.ADD_PRODUCT) {

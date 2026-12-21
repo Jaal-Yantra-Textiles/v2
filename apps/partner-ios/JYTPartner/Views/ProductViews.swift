@@ -12,6 +12,7 @@ struct ProductsView: View {
   @State private var products: [StoreProduct] = []
   @State private var loading = true
   @State private var errorText: String?
+  @State private var showAdvanced = false
 
   var body: some View {
     List {
@@ -40,10 +41,18 @@ struct ProductsView: View {
       } else {
         Section {
           ForEach(products) { product in
-            ProductRow(product: product, currencyCode: store?.defaultCurrency)
+            if let storeID = store?.id {
+              NavigationLink {
+                ProductEditView(storeID: storeID, productID: product.id, currencyCode: store?.defaultCurrency)
+              } label: {
+                ProductRow(product: product, currencyCode: store?.defaultCurrency)
+              }
+            } else {
+              ProductRow(product: product, currencyCode: store?.defaultCurrency)
+            }
           }
         } footer: {
-          Text("Edit prices, stock and photos on the web portal.")
+          Text("Tap a product to change its photos, prices or stock.")
         }
       }
     }
@@ -52,8 +61,13 @@ struct ProductsView: View {
     .toolbar {
       if !noStore {
         ToolbarItem(placement: .primaryAction) {
-          Button(action: onAddProduct) { Image(systemName: "plus") }
-            .accessibilityLabel("Add a product")
+          Menu {
+            Button(action: onAddProduct) { Label("Quick add", systemImage: "bolt") }
+            Button { showAdvanced = true } label: { Label("Add with all steps", systemImage: "list.number") }
+          } label: {
+            Image(systemName: "plus")
+          }
+          .accessibilityLabel("Add a product")
         }
       }
     }
@@ -61,6 +75,10 @@ struct ProductsView: View {
     .task { await load() }
     .onReceive(NotificationCenter.default.publisher(for: .productDidChange)) { _ in
       Task { await load() }
+    }
+    .sheet(isPresented: $showAdvanced) {
+      AdvancedProductCreateView()
+        .interactiveDismissDisabled()
     }
   }
 
@@ -309,7 +327,7 @@ struct AddProductView: View {
   }
 }
 
-private struct PhotoTile: View {
+struct PhotoTile: View {
   let pick: MediaFilePick
   let onRemove: () -> Void
 

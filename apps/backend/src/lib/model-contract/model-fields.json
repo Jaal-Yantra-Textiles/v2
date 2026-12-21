@@ -2888,7 +2888,9 @@
       "id",
       "level",
       "metadata",
+      "partner_id",
       "redirect_uri",
+      "resource",
       "state",
       "updated_at",
       "user_id"
@@ -2906,8 +2908,10 @@
       "last_used_at",
       "level",
       "metadata",
+      "partner_id",
       "refresh_expires_at",
       "refresh_token_hash",
+      "resource",
       "revoked_at",
       "updated_at",
       "user_id"

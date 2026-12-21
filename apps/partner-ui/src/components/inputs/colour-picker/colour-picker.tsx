@@ -12,6 +12,12 @@ type ColourPickerProps = {
   value?: ColourEntry[]
   onChange: (value: ColourEntry[]) => void
   disabled?: boolean
+  /**
+   * Offer "add another colour". Off in the product create form: a colour of
+   * the partner's own is minted through the product's option route, which
+   * needs a product to exist first.
+   */
+  allowCustom?: boolean
 }
 
 const nameOf = (entry: ColourEntry) =>
@@ -33,6 +39,7 @@ export const ColourPicker = ({
   value = [],
   onChange,
   disabled,
+  allowCustom = true,
 }: ColourPickerProps) => {
   const { t } = useTranslation()
   const [customName, setCustomName] = useState("")
@@ -115,6 +122,7 @@ export const ColourPicker = ({
         </Text>
       )}
 
+      {allowCustom && (
       <div className="flex items-center gap-x-2">
         <Input
           size="small"
@@ -151,6 +159,7 @@ export const ColourPicker = ({
           {t("actions.add", "Add")}
         </Button>
       </div>
+      )}
     </div>
   )
 }

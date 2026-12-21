@@ -86,24 +86,7 @@ fun LoginScreen(auth: AuthViewModel, onCreateAccount: () -> Unit = {}) {
         modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
       ) {
-        // AvatarBox: the mark on its own dark tile with the card shadow.
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .shadow(2.dp, JytShape.modal)
-                .clip(JytShape.modal),
-        ) {
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_background),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-            )
-            Image(
-                painter = painterResource(R.drawable.ic_launcher_foreground),
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        LunaTile()
         Spacer(Modifier.height(16.dp))
         Text(text = "Luna", style = JytText.h1, color = JytTheme.colors.fgBase)
         Spacer(Modifier.height(4.dp))
@@ -227,6 +210,29 @@ fun LoginScreen(auth: AuthViewModel, onCreateAccount: () -> Unit = {}) {
             }
         }
       }
+    }
+}
+
+/** AvatarBox: the Luna mark on its own dark tile with the card shadow —
+ *  the head of every signed-out screen (sign in, sign up, check your email). */
+@Composable
+internal fun LunaTile() {
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .shadow(2.dp, JytShape.modal)
+            .clip(JytShape.modal),
+    ) {
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_background),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

@@ -90,6 +90,14 @@ export function verifyPartnerRefreshToken(
   if (decoded.actor_type !== "partner") {
     return { ok: false, message: "Not a partner token" }
   }
+  // 🔴 #2937: an OAuth-issued access token (ChatGPT / Claude connector) is a
+  // partner JWT too. Refreshing one here would hand back an ordinary sign-in
+  // token with no `mcp_oauth` claim — one that a disconnect can no longer
+  // reach, and that this route would keep renewing for 30 days past expiry.
+  // Those tokens renew at POST /oauth/token, and nowhere else.
+  if (decoded.mcp_oauth) {
+    return { ok: false, message: "This token cannot be refreshed here" }
+  }
   if (!decoded.actor_id || typeof decoded.actor_id !== "string") {
     return { ok: false, message: "Token has no partner" }
   }

@@ -6,6 +6,26 @@ import com.jyt.partner.BuildConfig
 import com.jyt.partner.TokenStore
 import com.jyt.partner.models.AddDesignMaterialResponse
 import com.jyt.partner.models.CreateProductResponse
+import com.jyt.partner.models.DropshipEnableResponse
+import com.jyt.partner.models.DropshipMakersResponse
+import com.jyt.partner.models.DropshipRead
+import com.jyt.partner.models.DropshipStateResponse
+import com.jyt.partner.models.AdvancedProductBody
+import com.jyt.partner.models.InventoryLevelsResponse
+import com.jyt.partner.models.OptionPalettesResponse
+import com.jyt.partner.models.PartnerInventoryItemsResponse
+import com.jyt.partner.models.ProductCategoriesResponse
+import com.jyt.partner.models.ProductCollectionsResponse
+import com.jyt.partner.models.ProductDetail
+import com.jyt.partner.models.ProductDetailResponse
+import com.jyt.partner.models.ProductTagsResponse
+import com.jyt.partner.models.ProductTypesResponse
+import com.jyt.partner.models.ProductUpdateBody
+import com.jyt.partner.models.ProductVariantDetail
+import com.jyt.partner.models.ShippingProfilesPreviewResponse
+import com.jyt.partner.models.VariantDetailResponse
+import com.jyt.partner.models.VariantUpdateBody
+import com.jyt.partner.models.createLevelBody
 import com.jyt.partner.models.OptionsProductBody
 import com.jyt.partner.models.QuickProductBody
 import com.jyt.partner.models.StoreProduct
@@ -259,8 +279,10 @@ class PartnerApi private constructor(
      * Create a partner account — partner-ui's useRegisterPartner, in order:
      * 1. POST /auth/partner/emailpass/register (the login identity)
      * 2. POST /auth/partner/emailpass for a token with no partner yet
-     * 3. POST /partners with that token (handle derived server-side)
-     * 4. email verification on → request the code; else log in for real.
+     * 3. POST /partners with that token ([handle] null = derived server-side)
+     * 4. log in again: creating the partner marks a self-serve email verified,
+     *    so this usually signs straight in. Only if the server still asks for
+     *    verification is the email requested ("check your email").
      * The interim token is never stored: it carries no partner.
      */
     suspend fun signUp(
@@ -270,6 +292,7 @@ class PartnerApi private constructor(
         firstName: String?,
         lastName: String?,
         termsVersion: String = com.jyt.partner.models.SELLER_TERMS_VERSION,
+        handle: String? = null,
     ): SignUpOutcome {
         val creds = json.encodeToString(LoginBody.serializer(), LoginBody(email, password))
         try {
@@ -283,8 +306,6 @@ class PartnerApi private constructor(
         val login = postObjectWith(null, "auth/partner/emailpass", creds)
         val interim = login["token"] as? String ?: login["access_token"] as? String
             ?: throw PartnerException.InvalidResponse
-        val verificationRequired = login["verification_required"] as? Boolean == true
-
         try {
             postObjectWith(
                 interim,
@@ -293,6 +314,7 @@ class PartnerApi private constructor(
                     CreatePartnerBody.serializer(),
                     CreatePartnerBody(
                         name = businessName,
+                        handle = handle?.trim()?.ifEmpty { null },
                         admin = CreatePartnerBody.Admin(email, firstName, lastName),
                         // The screen only calls this once "I accept" is ticked.
                         terms = CreatePartnerBody.Terms(termsVersion),
@@ -304,13 +326,13 @@ class PartnerApi private constructor(
             if (!e.serverMessage.contains("already authenticated as a partner", ignoreCase = true)) throw e
         }
 
-        if (verificationRequired) {
+        // The next login's token carries the partner — unless the server
+        // still wants the email confirmed first.
+        if (login(email, password).verificationRequired) {
             // Non-fatal: the "check your email" screen has a resend.
             runCatching { requestVerification(interim, email) }
             return SignUpOutcome(verificationRequired = true)
         }
-        // No verification gate: the next login's token carries the partner.
-        login(email, password)
         return SignUpOutcome(verificationRequired = false)
     }
 
@@ -408,6 +430,98 @@ class PartnerApi private constructor(
             "partners/stores/$storeId/products",
             json.encodeToString(OptionsProductBody.serializer(), body),
         ).product
+
+    // ── Open + edit a product; advanced create (#2992 steps) ────────────
+
+    suspend fun storeProduct(storeId: String, productId: String): ProductDetail =
+        get<ProductDetailResponse>("partners/stores/$storeId/products/$productId").product
+
+    suspend fun storeVariant(storeId: String, productId: String, variantId: String): ProductVariantDetail =
+        get<VariantDetailResponse>(
+            "partners/stores/$storeId/products/$productId/variants/$variantId"
+        ).variant
+
+    suspend fun updateStoreProduct(storeId: String, productId: String, body: ProductUpdateBody) {
+        post(
+            "partners/stores/$storeId/products/$productId",
+            json.encodeToString(ProductUpdateBody.serializer(), body),
+        )
+    }
+
+    /** 🔴 [body] must carry EVERY price on the variant: the save replaces them all. */
+    suspend fun updateStoreVariant(storeId: String, productId: String, variantId: String, body: VariantUpdateBody) {
+        post("partners/stores/$storeId/products/$productId/variants/$variantId", body.toJson().toString())
+    }
+
+    /** Hand an auto-converted price to the partner: the daily FX re-rate then
+     *  leaves it alone. Best effort, as partner web does it. */
+    suspend fun detachPriceFxMeta(storeId: String, priceId: String) {
+        execute(baseRequest("partners/stores/$storeId/prices/$priceId/fx-meta").delete().build())
+    }
+
+    /** Levels at the partner's own location only (the server filters). */
+    suspend fun inventoryLevels(itemId: String): List<InventoryLevelsResponse.Level> =
+        get<InventoryLevelsResponse>("partners/inventory-items/$itemId/levels")
+            .inventoryLevels.orEmpty()
+
+    suspend fun setInventoryLevel(itemId: String, locationId: String, stocked: Int) {
+        post("partners/inventory-items/$itemId/levels/$locationId", """{"stocked_quantity":$stocked}""")
+    }
+
+    /** No level yet: the server puts it at the partner's own location. */
+    suspend fun createInventoryLevel(itemId: String, stocked: Int) {
+        post("partners/inventory-items/$itemId/levels/batch", createLevelBody(stocked).toString())
+    }
+
+    /** Set (not add) the stock of [itemId] at the partner's own warehouse. */
+    suspend fun writeOwnStock(itemId: String, stocked: Int) {
+        val level = inventoryLevels(itemId).firstOrNull()
+        if (level != null) setInventoryLevel(itemId, level.locationId, stocked) else createInventoryLevel(itemId, stocked)
+    }
+
+    suspend fun optionPalettes(): List<OptionPalettesResponse.Palette> =
+        get<OptionPalettesResponse>("partners/option-palettes").palettes.orEmpty()
+
+    /** Null on a backend without #2992 (the field is new there). */
+    suspend fun newProductShippingProfile(): ShippingProfilesPreviewResponse.Preview? =
+        get<ShippingProfilesPreviewResponse>("partners/shipping-profiles").newProductShippingProfile
+
+    suspend fun productTypes() = get<ProductTypesResponse>("partners/product-types?limit=100").choices
+    suspend fun productCollections() = get<ProductCollectionsResponse>("partners/product-collections?limit=100").choices
+    suspend fun productCategories() = get<ProductCategoriesResponse>("partners/product-categories?limit=100").choices
+    suspend fun productTags() = get<ProductTagsResponse>("partners/product-tags?limit=100").choices
+
+    /** Materials AND finished products: a kit can be another product's stock. */
+    suspend fun partnerInventoryItems(): PartnerInventoryItemsResponse =
+        get("partners/inventory-items?limit=1000&include_products=true")
+
+    suspend fun createAdvancedProduct(storeId: String, body: AdvancedProductBody): StoreProduct =
+        postDecoding<CreateProductResponse>("partners/stores/$storeId/products", body.toJson().toString()).product
+
+    // ── Drop-ship (#2745): the product ships from a maker's warehouse ───
+
+    /** [DropshipRead.RouteMissing] on a 404: an older server has no route. */
+    suspend fun dropshipState(productId: String): DropshipRead = try {
+        DropshipRead.State(get<DropshipStateResponse>("partners/products/$productId/dropship").dropship)
+    } catch (e: PartnerException.Http) {
+        if (e.status == 404) DropshipRead.RouteMissing else throw e
+    }
+
+    suspend fun dropshipMakers(q: String = ""): DropshipMakersResponse =
+        get("partners/dropship-makers?q=${java.net.URLEncoder.encode(q, "UTF-8")}")
+
+    /** No `supplier_pay`: the server keeps its own rule (a 20% cut by default). */
+    suspend fun enableDropship(productId: String, supplierId: String): DropshipEnableResponse =
+        postDecoding(
+            "partners/products/$productId/dropship",
+            kotlinx.serialization.json.buildJsonObject {
+                put("supplier_partner_id", kotlinx.serialization.json.JsonPrimitive(supplierId))
+            }.toString(),
+        )
+
+    suspend fun disableDropship(productId: String) {
+        execute(baseRequest("partners/products/$productId/dropship").delete().build())
+    }
 
     /** POST with an explicit token (or none) instead of the stored session —
      *  sign-up's interim token must never become the session, and a 401
