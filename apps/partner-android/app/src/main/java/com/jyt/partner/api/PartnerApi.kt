@@ -259,8 +259,10 @@ class PartnerApi private constructor(
      * Create a partner account — partner-ui's useRegisterPartner, in order:
      * 1. POST /auth/partner/emailpass/register (the login identity)
      * 2. POST /auth/partner/emailpass for a token with no partner yet
-     * 3. POST /partners with that token (handle derived server-side)
-     * 4. email verification on → request the code; else log in for real.
+     * 3. POST /partners with that token ([handle] null = derived server-side)
+     * 4. log in again: creating the partner marks a self-serve email verified,
+     *    so this usually signs straight in. Only if the server still asks for
+     *    verification is the email requested ("check your email").
      * The interim token is never stored: it carries no partner.
      */
     suspend fun signUp(
@@ -270,6 +272,7 @@ class PartnerApi private constructor(
         firstName: String?,
         lastName: String?,
         termsVersion: String = com.jyt.partner.models.SELLER_TERMS_VERSION,
+        handle: String? = null,
     ): SignUpOutcome {
         val creds = json.encodeToString(LoginBody.serializer(), LoginBody(email, password))
         try {
@@ -283,8 +286,6 @@ class PartnerApi private constructor(
         val login = postObjectWith(null, "auth/partner/emailpass", creds)
         val interim = login["token"] as? String ?: login["access_token"] as? String
             ?: throw PartnerException.InvalidResponse
-        val verificationRequired = login["verification_required"] as? Boolean == true
-
         try {
             postObjectWith(
                 interim,
@@ -293,6 +294,7 @@ class PartnerApi private constructor(
                     CreatePartnerBody.serializer(),
                     CreatePartnerBody(
                         name = businessName,
+                        handle = handle?.trim()?.ifEmpty { null },
                         admin = CreatePartnerBody.Admin(email, firstName, lastName),
                         // The screen only calls this once "I accept" is ticked.
                         terms = CreatePartnerBody.Terms(termsVersion),
@@ -304,13 +306,13 @@ class PartnerApi private constructor(
             if (!e.serverMessage.contains("already authenticated as a partner", ignoreCase = true)) throw e
         }
 
-        if (verificationRequired) {
+        // The next login's token carries the partner — unless the server
+        // still wants the email confirmed first.
+        if (login(email, password).verificationRequired) {
             // Non-fatal: the "check your email" screen has a resend.
             runCatching { requestVerification(interim, email) }
             return SignUpOutcome(verificationRequired = true)
         }
-        // No verification gate: the next login's token carries the partner.
-        login(email, password)
         return SignUpOutcome(verificationRequired = false)
     }
 

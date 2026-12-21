@@ -146,6 +146,18 @@ final class AuthStore: ObservableObject {
     state = .signedIn(me)
   }
 
+  /// Create a partner account (#2717, the web's /register). Returns true
+  /// when the account waits on its emailed verification link; otherwise the
+  /// new partner is signed in.
+  func signUp(_ fields: SignUpFields) async throws -> Bool {
+    let outcome = try await PartnerAPI.shared.signUp(fields)
+    if outcome.verificationRequired { return true }
+    let me = try await PartnerAPI.shared.me()
+    sessionNotice = nil
+    state = .signedIn(me)
+    return false
+  }
+
   /// Phone number + PIN (#2320). A 401 is a wrong number/PIN or a locked
   /// number; the generic "Invalid email or password." would mislead here.
   func loginWithPhone(phone: String, pin: String) async throws {
