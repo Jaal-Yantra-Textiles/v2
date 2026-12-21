@@ -25,8 +25,14 @@ import { Form } from "../../../../../../../components/common/form"
 import { SortableList } from "../../../../../../../components/common/sortable-list"
 import { SwitchBox } from "../../../../../../../components/common/switch-box"
 import { ChipInput } from "../../../../../../../components/inputs/chip-input"
+import {
+  useOptionPalettes,
+  type OptionPalette,
+} from "../../../../../../../hooks/api/products"
+import { findSharedOption } from "../../../../../../../lib/link-shared-options"
 import { ProductCreateSchemaType } from "../../../../types"
 import { decorateVariantsWithDefaultValues } from "../../../../utils"
+import { SharedOptionsPanel, SharedValuesPicker } from "./shared-options"
 
 type ProductCreateVariantsSectionProps = {
   form: UseFormReturn<ProductCreateSchemaType>
@@ -92,6 +98,31 @@ export const ProductCreateVariantsSection = ({
     name: "variants",
     defaultValue: [],
   })
+
+  const { palettes = [], isPending: isPalettesPending } = useOptionPalettes()
+
+  /**
+   * Use a shared option: switch variants on if they are off, fill the empty
+   * first row if there is one, else add a row. Its values are picked in the row.
+   */
+  const handleUseSharedOption = (palette: OptionPalette) => {
+    if (!watchedAreVariantsEnabled) {
+      form.setValue("enable_variants", true)
+      form.setValue("options", [{ title: palette.title, values: [] }])
+      form.setValue("variants", [])
+      return
+    }
+
+    const current = form.getValues("options") ?? []
+    const blank = current.findIndex(
+      (o) => !o.title?.trim() && !(o.values ?? []).length
+    )
+    if (blank >= 0) {
+      form.setValue(`options.${blank}.title`, palette.title)
+      return
+    }
+    options.append({ title: palette.title, values: [] })
+  }
 
   const showInvalidOptionsMessage = !!form.formState.errors.options?.length
   const showInvalidVariantsMessage =
@@ -291,6 +322,16 @@ export const ProductCreateVariantsSection = ({
             }
           }}
         />
+        <SharedOptionsPanel
+          palettes={palettes}
+          isPending={isPalettesPending}
+          usedTitles={
+            watchedAreVariantsEnabled
+              ? watchedOptions.map((o) => o.title)
+              : []
+          }
+          onUse={handleUseSharedOption}
+        />
       </div>
       {watchedAreVariantsEnabled && (
         <>
@@ -386,6 +427,24 @@ export const ProductCreateVariantsSection = ({
                                     ) => {
                                       handleOptionValueUpdate(index, value)
                                       onChange(value)
+                                    }
+
+                                    // A shared option's values are picked from
+                                    // its list, so the product LINKS it on save.
+                                    const shared = findSharedOption(
+                                      watchedOptions[index]?.title,
+                                      palettes
+                                    )
+                                    if (shared) {
+                                      return (
+                                        <div className="py-1.5">
+                                          <SharedValuesPicker
+                                            palette={shared}
+                                            value={field.value ?? []}
+                                            onChange={handleValueChange}
+                                          />
+                                        </div>
+                                      )
                                     }
 
                                     return (

@@ -81,6 +81,12 @@ export const ProductCreateVariantsForm = ({
   )
 }
 
+/** Stock can be typed only for a counted variant that is not a kit. */
+const stockEditable = (v: {
+  manage_inventory?: boolean
+  inventory_kit?: boolean
+}) => !!v.manage_inventory && !v.inventory_kit
+
 const columnHelper = createDataGridHelper<
   ProductCreateVariantSchema & { originalIndex: number },
   ProductCreateSchemaType
@@ -178,6 +184,40 @@ const useColumns = ({
             <DataGrid.BooleanCell
               context={context}
               disabled={!context.row.original.manage_inventory}
+            />
+          )
+        },
+      }),
+
+      // #2992 — stock typed at create, saved at the partner's own warehouse.
+      // Only for a counted variant of its own: a kit takes its stock from its
+      // items, and an uncounted variant has none.
+      columnHelper.column({
+        id: "stock_quantity",
+        name: t("products.create.stock.header"),
+        header: t("products.create.stock.header"),
+        field: (context) =>
+          stockEditable(context.row.original)
+            ? `variants.${context.row.original.originalIndex}.stock_quantity`
+            : null,
+        type: "number",
+        cell: (context) => {
+          const row = context.row.original
+          if (!stockEditable(row)) {
+            return (
+              <DataGrid.ReadonlyCell context={context}>
+                {row.manage_inventory
+                  ? t("products.create.stock.fromKit")
+                  : t("products.create.stock.notCounted")}
+              </DataGrid.ReadonlyCell>
+            )
+          }
+          return (
+            <DataGrid.NumberCell
+              context={context}
+              min={0}
+              step={1}
+              placeholder="0"
             />
           )
         },

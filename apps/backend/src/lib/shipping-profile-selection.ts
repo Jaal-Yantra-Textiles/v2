@@ -200,3 +200,28 @@ export function partnerCanSeeProfile(profile: any, partnerId: string): boolean {
 export function partnerOwnsProfile(profile: any, partnerId: string): boolean {
   return !!profile && !!partnerId && (profile.metadata || {})[PROFILE_OWNER_KEY] === partnerId
 }
+
+/**
+ * PURE: which profile a NEW product will land on, so the create form can show
+ * it BEFORE the product exists. Read-only twin of
+ * `resolveShippingProfileIdForSide`: it never creates a profile, so a GET can
+ * call it without writing.
+ *
+ * `null` means "not there yet" (the partner profile is made on the first
+ * product save) or "ambiguous" (the create would then refuse too). The form
+ * says so in words rather than guessing an id.
+ */
+export function previewNewProductProfileId(
+  profiles: any[],
+  side: ShippingSide
+): string | null {
+  let partnerProfileId: string | null = null
+  try {
+    partnerProfileId = pickPartnerProfileId(profiles)
+  } catch {
+    // Duplicate partner profiles: the create itself would refuse.
+    return null
+  }
+  if (side === "partner") return partnerProfileId
+  return pickTargetProfileId(profiles.filter((p) => p?.id !== partnerProfileId))
+}

@@ -30,12 +30,12 @@ export const useCreateShippingProfile = (
         `/partners/shipping-profiles`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: shippingProfileQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -92,6 +92,38 @@ export const useShippingProfiles = (
   return { ...data, ...rest }
 }
 
+/**
+ * The shipping profile a product created NOW will land on.
+ *
+ * The server picks it at create time (#1983: partner products ship on the
+ * partner profile, so the partner's shipping options apply); this is the same
+ * answer read in advance, for the create form to show pre-selected.
+ * `id: null` + `side: "partner"` = the profile is made on the first save.
+ */
+export type NewProductShippingProfile = {
+  id: string | null
+  name: string | null
+  side: "partner" | "house"
+  visible: boolean
+}
+
+export const useNewProductShippingProfile = () => {
+  const { data, ...rest } = useQuery({
+    queryFn: () =>
+      sdk.client.fetch<
+        HttpTypes.AdminShippingProfileListResponse & {
+          new_product_shipping_profile?: NewProductShippingProfile
+        }
+      >(`/partners/shipping-profiles`, { method: "GET" }),
+    queryKey: shippingProfileQueryKeys.list({ new_product: true }),
+  })
+
+  return {
+    profile: data?.new_product_shipping_profile ?? null,
+    ...rest,
+  }
+}
+
 export const useUpdateShippingProfile = (
   id: string,
   options?: UseMutationOptions<
@@ -106,7 +138,7 @@ export const useUpdateShippingProfile = (
         `/partners/shipping-profiles/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: shippingProfileQueryKeys.detail(id),
       })
@@ -114,7 +146,7 @@ export const useUpdateShippingProfile = (
         queryKey: shippingProfileQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })
@@ -136,7 +168,7 @@ export const useDeleteShippingProfile = (
         `/partners/shipping-profiles/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: shippingProfileQueryKeys.detail(id),
       })
@@ -144,7 +176,7 @@ export const useDeleteShippingProfile = (
         queryKey: shippingProfileQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
     ...options,
   })

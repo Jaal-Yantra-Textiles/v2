@@ -92,9 +92,17 @@ function VariantInventoryItemRow({
     defaultValueKey: "id",
     defaultValue: inventoryItem.inventory_item_id,
     selectedValue: selectedInventoryItemId,
-    queryFn: (params) => sdk.client.fetch<any>("/partners/inventory-items", { method: "GET", query: params }),
+    // Products included: an item already sold as a product (a 1 m length) is
+    // exactly what a kit (a 12 m pack) is made of. The list hides those by
+    // default (#2935), so once a stock item was in any product it vanished
+    // from this picker. Still only the partner's own warehouse (#2992).
+    queryFn: (params) =>
+      sdk.client.fetch<any>("/partners/inventory-items", {
+        method: "GET",
+        query: { ...params, include_products: true },
+      }),
     getOptions: (data) =>
-      data.inventory_items.map((item) => ({
+      data.inventory_items.map((item: any) => ({
         label: `${item.title} ${item.sku ? `(${item.sku})` : ""}`,
         value: item.id!,
       })),
