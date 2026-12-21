@@ -432,7 +432,8 @@ setupSharedTestSuite(() => {
       let closed: any = null
       for (let i = 0; i < 40; i++) {
         closed = await svc.retrievePurchaseBillMaterial(res.data.material.id)
-        if (closed.status === "closed") break
+        // The line closes first and the JYT hold on the leftover is written a moment later: wait for both.
+        if (closed.status === "closed" && closed.leftover_earmark_id) break
         await new Promise((r) => setTimeout(r, 250))
       }
       expect(closed.status).toBe("closed")
