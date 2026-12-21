@@ -16,7 +16,11 @@ export const day = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"
 
 /** One badge for where the line stands, in the words the founder uses. */
-export const LineStatusBadge = ({ line }: { line: Pick<AdminJytMaterialLine, "status" | "terms" | "replaces_line_id"> }) => {
+export const LineStatusBadge = ({ line }: { line: Pick<AdminJytMaterialLine, "status" | "terms" | "replaces_line_id" | "cut_settlement"> }) => {
+  // Cancelled work settled to the cut metres (or released whole when nothing was cut).
+  if (line.cut_settlement && (line.status === "closed" || line.status === "cancelled")) {
+    return <StatusBadge color="grey">Work cancelled</StatusBadge>
+  }
   switch (line.status) {
     case "awaiting_payment":
       return <StatusBadge color="orange">Waiting for payment</StatusBadge>
@@ -48,13 +52,18 @@ export const needsLookText = (line: AdminJytMaterialLine): string => {
     return `The run finished but ${line.leftover_review?.reason ?? "nothing was logged as used"}. Nothing went back to JYT. Check what is left at the maker, then close it.`
   }
   if (line.needs_look === "cancel") {
-    return `${line.cancel_review?.why ?? "The work was called off"}, but ${line.cancel_review?.reason ?? "some fabric was cut"}. The hold and the bill were left as they are: the founder's rules do not say what the producer owes for part-cut fabric on cancelled work, so no button settles it. Decide, then credit or move the fabric by hand.`
+    const notAuto = line.cancel_review?.settle_reason ? ` It was not settled by itself because ${line.cancel_review.settle_reason}.` : ""
+    return `${line.cancel_review?.why ?? "The work was called off"}, but ${line.cancel_review?.reason ?? "some fabric was cut"}.${notAuto} The hold and the bill were left as they are. Ask the maker how much was cut, then settle it: the producer pays for the cut metres only and the rest goes back to JYT.`
   }
   if (line.needs_look === "shortfall") {
     return `${qty(line.shortfall_quantity, line.unit)} arrived short or damaged. It already came off the producer's bill. Settle it with the supplier or the courier, then mark it settled.`
   }
   return ""
 }
+
+/** Cut fabric on cancelled work is settled once, on a line still flagged for it. */
+export const canSettleCut = (line: AdminJytMaterialLine) =>
+  (line.status === "active" || line.status === "awaiting_payment") && !!line.cancel_review && !line.cut_settlement
 
 /** Bad fabric can be claimed once, on an original line the maker has counted in. */
 export const canClaimBadFabric = (line: AdminJytMaterialLine) =>

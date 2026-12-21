@@ -4,6 +4,7 @@ import { UseMutationOptions, useMutation, useQuery } from "@tanstack/react-query
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import type { JytCutSettlement } from "../../lib/jyt-material-line"
 import { inventoryItemsQueryKeys } from "./inventory"
 
 /**
@@ -85,6 +86,10 @@ export type JytMaterialLine = {
   maker: { id: string; name: string | null } | null
   shortfall_quantity?: number | null
   pay_link?: string | null
+  /** What `pay_link` asks for. */
+  pay_amount?: number | null
+  /** The work was cancelled after some fabric was cut: only the cut metres are paid for. */
+  cut_settlement?: JytCutSettlement | null
 }
 
 export const useJytMaterials = (options?: { enabled?: boolean }) => {

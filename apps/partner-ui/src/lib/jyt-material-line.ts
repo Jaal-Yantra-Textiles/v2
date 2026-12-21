@@ -14,6 +14,44 @@ export type JytLineLike = {
   maker?: { id: string; name: string | null } | null
   shortfall_quantity?: number | null
   replaces_line_id?: string | null
+  unit?: string | null
+  freight_amount?: number | null
+  /** The work was cancelled after some fabric was cut: only the cut metres are paid for. */
+  cut_settlement?: JytCutSettlement | null
+}
+
+export type JytCutSettlement = {
+  cut_quantity: number
+  released_quantity: number
+  old_amount: number
+  new_amount: number
+  credit: number
+  payment_case: "unpaid" | "paid" | "on_account" | string
+}
+
+const rupees = (v: number) => `₹${Math.round(Number(v) || 0).toLocaleString("en-IN")}`
+const UNIT: Record<string, string> = { Meter: "m", Yard: "yd", Kilogram: "kg", Gram: "g", Piece: "pc", Roll: "roll" }
+const amountOf = (n: number, unit?: string | null) =>
+  `${Math.round((Number(n) || 0) * 1000) / 1000} ${unit ? UNIT[unit] ?? unit.toLowerCase() : ""}`.trim()
+
+/**
+ * Cancelled work, said plainly: what was cut, what is paid for it, and what
+ * went back to JYT or came off the bill. The server's figures, never re-worked here.
+ */
+export const describeCutSettlement = (s: JytCutSettlement, l: Pick<JytLineLike, "unit" | "freight_amount">): string => {
+  const money =
+    s.credit <= 0
+      ? ""
+      : s.payment_case === "paid"
+      ? ` ${rupees(s.credit)} is now a credit on your bill, not money back.`
+      : s.payment_case === "on_account"
+      ? ` ${rupees(s.credit)} came off what you owe JYT.`
+      : ` Your bill for it dropped from ${rupees(s.old_amount)} to ${rupees(s.new_amount)}.`
+  const freight = Number(l.freight_amount ?? 0) > 0 ? " Freight already spent stays billed." : ""
+  if (!(s.cut_quantity > 0)) {
+    return `The work was cancelled before any of it was cut. All ${amountOf(s.released_quantity, l.unit)} went back to JYT.${money}${freight}`
+  }
+  return `The work was cancelled after ${amountOf(s.cut_quantity, l.unit)} was cut. You pay for the ${amountOf(s.cut_quantity, l.unit)} that was cut: ${rupees(s.new_amount)}. The other ${amountOf(s.released_quantity, l.unit)} went back to JYT.${money}${freight}`
 }
 
 export type JytLineDescription = {
@@ -38,6 +76,17 @@ export const describeJytLine = (l: JytLineLike): JytLineDescription => {
     : l.where === "on_the_way"
     ? `On the way to ${l.maker?.name ?? "your maker"}`
     : "At JYT"
+
+  // Cancelled work: settled to the cut metres (closed) or, with nothing cut, taken back whole.
+  if (l.cut_settlement && !live) {
+    return {
+      status: "Work cancelled",
+      color: "grey",
+      where: null,
+      note: describeCutSettlement(l.cut_settlement, l),
+      canTakeBack: false,
+    }
+  }
 
   if (l.status === "awaiting_payment") {
     return {

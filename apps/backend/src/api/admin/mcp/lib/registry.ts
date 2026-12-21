@@ -2481,19 +2481,43 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_jyt_material_lines",
     description:
-      "List JYT's own material lines on producers' bills (#2990): fabric a producer attached to a design. Each row: status (awaiting_payment · active · lapsed · cancelled · closed), terms (prepaid · on_account), quantity / accepted / consumed / leftover, cost, fee and GST apart, freight billed (half) next to the actual freight and what JYT absorbed, a leftover_review flag and any quality_failure. Read.",
+      "List JYT's own material lines on producers' bills (#2990): fabric a producer attached to a design. Each row: status (awaiting_payment · active · lapsed · cancelled · closed), terms (prepaid · on_account), quantity / accepted / consumed / leftover, cost, fee and GST apart, freight billed (half) next to the actual freight and what JYT absorbed, a leftover_review flag, a cancel_review flag (cut fabric on cancelled work, not settled yet), any cut_settlement (cut metres paid for, the rest back to JYT) and any quality_failure. needs_look 'true' = only lines waiting for a person. Read.",
     method: "GET",
     path: "/admin/purchase-bill-materials",
-    queryParams: ["design_id", "producer_partner_id", "maker_partner_id", "status", "limit", "offset"],
+    queryParams: ["design_id", "producer_partner_id", "maker_partner_id", "status", "needs_look", "limit", "offset"],
     inputSchema: obj({
       design_id: STR("Design id."),
       producer_partner_id: STR("The producer (buyer)."),
       maker_partner_id: STR("The maker the fabric went to."),
       status: STR("awaiting_payment | active | lapsed | cancelled | closed"),
+      needs_look: STR("'true' = only lines waiting for a person: leftover not closed, cut fabric on cancelled work, an open short count."),
       limit: NUM("Rows, max 200."),
       offset: NUM("Skip."),
     }),
-    nextSteps: ["record_jyt_material_quality_failure", "close_jyt_material_leftover"],
+    nextSteps: ["record_jyt_material_quality_failure", "close_jyt_material_leftover", "settle_jyt_material_cut_fabric"],
+  },
+  {
+    name: "settle_jyt_material_cut_fabric",
+    description:
+      "Work was cancelled after some of a producer's JYT fabric was already cut (#2990, founder 2026-12-21): the producer pays for the CUT metres only, at the line's own unit cost + JYT fee + GST; the uncut rest goes back to JYT (held at the maker as JYT's, for nobody). Sensitive: requires confirm:true. ALWAYS call with preview:true first and show the admin: metres cut, metres released, old amount, new amount, credit. " +
+      "Unpaid line — the bill drops to the cut metres and the open pay link is replaced. Paid line — the difference is a CREDIT on the bill, never a refund (a refund is only recorded after someone sends it: record_purchase_bill_refund). On account — what is owed drops. Freight already billed stays. " +
+      "Runs by itself when a run is cancelled and the consumption logs say plainly what was cut; use this for a line FLAGGED with cancel_review (list_jyt_material_lines needs_look:'true'). cut_quantity = what the maker really cut; omit it to use what consumption took off the line; 0 = nothing was cut (released like an untouched cancel). Cut never logged comes off the maker's stock count. Refused while another run of the design is open at that maker. Settling twice changes nothing.",
+    method: "POST",
+    path: "/admin/purchase-bill-materials/:lineId/settle-cut",
+    pathParams: ["lineId"],
+    bodyParams: ["cut_quantity", "notes", "preview"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        lineId: STR("JYT material line id, pbmat_...."),
+        cut_quantity: NUM("How much was cut, in the material's own unit (metres). Omit = what consumption logged; 0 = nothing was cut."),
+        notes: STR("Why this figure (who confirmed the cut), optional."),
+        preview: { type: "boolean", description: "true = say what would happen, write nothing. Use first." },
+      },
+      ["lineId"]
+    ),
+    nextSteps: ["list_jyt_material_lines", "get_purchase_bill"],
   },
   {
     name: "record_jyt_material_quality_failure",

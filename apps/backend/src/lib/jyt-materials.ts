@@ -9,6 +9,8 @@ import {
   availableToAttach,
   cancelReleaseDecision,
   claimRefusal,
+  cutSettlementDecision,
+  cutSettlementPaymentCase,
   earmarkedKeysByRun,
   holdLapsed,
   isLiveLine,
@@ -21,6 +23,7 @@ import {
   minimumAttachQuantity,
   minimumRefusal,
   onAccountRefusal,
+  planCutSettlement,
   planHoldDrawdown,
   planQualityFailure,
   producerFreightShare,
@@ -28,6 +31,7 @@ import {
   receiptOutcome,
   whyNotOffered,
   withdrawRefusal,
+  type CutSettlementPaymentCase,
   type MaterialJobHold,
   type QualityRemedy,
 } from "../modules/inventory_orders/lib/jyt-material"
@@ -927,6 +931,8 @@ export async function lapseExpiredMaterialHolds(container: any, now: Date = new 
   const lapsed: string[] = []
   for (const line of waiting.filter((l) => holdLapsed(l, now))) {
     try {
+      // Flagged as cut on cancelled work: never let go on a guess. An admin settles it.
+      if (line.metadata?.cancel_review) continue
       // Money on the bill means the webhook is late, not that the hold lapsed.
       const payments: any[] = await svc.listPurchaseBillPayments({ bill_id: line.bill_id })
       if (billPaidSoFar(payments) > 0) {
@@ -1230,7 +1236,25 @@ export function toMaterialLineView(line: any, extra: { bill?: any; maker_name?: 
     leftover_quantity: line.leftover_quantity == null ? null : Number(line.leftover_quantity),
     /** A free replacement of fabric that failed JYT's check: the line it replaces. */
     replaces_line_id: line.replaces_line_id ?? null,
+    /** Work was cancelled after some fabric was cut: what was cut, what is paid for it, what went back. */
+    cut_settlement: cutSettlementView(line),
     created_at: line.created_at,
+  }
+}
+
+/** The settled figures of a part-cut line, without who did it. Null when the line was never settled this way. */
+export function cutSettlementView(line: any) {
+  const s = line?.metadata?.cut_settlement
+  if (!s) return null
+  return {
+    cut_quantity: Number(s.cut_quantity ?? 0),
+    released_quantity: Number(s.released_quantity ?? 0),
+    old_amount: Number(s.old_amount ?? 0),
+    new_amount: Number(s.new_amount ?? 0),
+    credit: Number(s.credit ?? 0),
+    payment_case: (s.payment_case ?? "paid") as CutSettlementPaymentCase,
+    source: (s.source ?? "admin") as "logged" | "admin",
+    at: (s.at ?? null) as string | null,
   }
 }
 
@@ -1418,9 +1442,10 @@ export async function closeRunLeftoversSafely(container: any, runId: string, sou
 
 export type CancelReleaseOutcome = {
   line_id: string
-  action: "release" | "flag" | "skip"
+  /** `settle`: some of it was cut and what was cut is known, so the producer pays for the cut metres only. */
+  action: "release" | "settle" | "flag" | "skip"
   reason: string | null
-  /** What the release did to the line: `cancelled`, with any credit booked on its bill. */
+  /** What the release did to the line: `cancelled` (or `closed` when settled to the cut metres), with any credit booked on its bill. */
   status: string | null
   credited: number
   bill_id: string | null
@@ -1437,8 +1462,10 @@ const OPEN_RUN = (r: any) => r.status !== "completed" && r.status !== "cancelled
  * withdrawn and its bill cancelled; a PAID line becomes a credit on its bill,
  * never a refund; freight already spent stays billed. Fabric that already
  * stands at a maker stays under JYT's hold there (that function tells an
- * admin). A line some of which was cut is NOT released: it is flagged
- * (`metadata.cancel_review` + a feed note) for a person to decide.
+ * admin). A line some of which was cut is settled to the cut metres
+ * (`settleCutMaterialLine`) when the consumption logs say plainly what was
+ * cut; otherwise it is flagged (`metadata.cancel_review` + a feed note) and an
+ * admin states the cut metres.
  *
  * `maker_partner_id` narrows to one maker's lines (a cancelled run); lines
  * with no maker named yet belong to whichever run is called off. Omitted =
@@ -1481,6 +1508,11 @@ export async function releaseDesignMaterialsOnCancel(
       )
     : []
   const makerOfRun = new Map<string, string | null>(runs.map((r) => [r.id, r.partner_id ?? null]))
+  // Every line of these materials, whatever its status: what was cut from the design in all.
+  const everyLine: any[] = await svc.listPurchaseBillMaterials(
+    { design_id: input.design_id, inventory_item_id: Array.from(new Set(lines.map((l) => l.inventory_item_id))) },
+    { take: null }
+  )
 
   const out: CancelReleaseOutcome[] = []
   for (const line of lines) {
@@ -1496,16 +1528,59 @@ export async function releaseDesignMaterialsOnCancel(
       continue
     }
     if (decision.action === "flag") {
+      // Founder 2026-12-21: the producer pays for the cut metres only. Done by
+      // itself when the consumption logs and the line agree on what was cut.
+      const auto = cutSettlementDecision({
+        line,
+        logs: logs.filter((l) => l.inventory_item_id === line.inventory_item_id && sameMaker(makerOfRun.get(l.production_run_id))),
+        consumed_on_design: everyLine
+          .filter((l) => l.inventory_item_id === line.inventory_item_id && l.location_id === line.location_id)
+          .reduce((t, l) => t + Number(l.consumed_quantity ?? 0), 0),
+      })
+      let settleFailure: string | null = null
+      if (auto.action === "settle") {
+        try {
+          const done = await settleCutMaterialLine(container, {
+            line_id: line.id,
+            cut_quantity: auto.cut_quantity,
+            by: input.by ?? "system",
+            auto: { why: input.why },
+          })
+          out.push({ ...base, action: "settle", reason: null, status: "closed", credited: done.credit, bill_id: done.bill_id })
+          continue
+        } catch (e: any) {
+          // Never forced: a person looks instead.
+          settleFailure = e?.message ?? String(e)
+        }
+      }
+      const settleReason = settleFailure ?? (auto.action === "flag" ? auto.reason : null)
+      // Read again: the line may have been settled or taken back while we looked
+      // (the cancel and a late consumption log can both land here), and the
+      // flag below must never be written over someone else's settlement.
+      const current: any = settleFailure ? await svc.retrievePurchaseBillMaterial(line.id) : line
+      if (!isLiveLine(current)) {
+        out.push({ ...base, action: "skip", reason: "the material was settled or taken back meanwhile", status: null, credited: 0 })
+        continue
+      }
       out.push({ ...base, action: "flag", reason: decision.reason, status: null, credited: 0 })
-      if (!line.metadata?.cancel_review) {
+      if (!current.metadata?.cancel_review) {
         await svc.updatePurchaseBillMaterials({
           id: line.id,
-          metadata: { ...(line.metadata ?? {}), cancel_review: { why: input.why, reason: decision.reason, at: new Date().toISOString() } },
+          metadata: {
+            ...(current.metadata ?? {}),
+            cancel_review: {
+              why: input.why,
+              reason: decision.reason,
+              settle_reason: settleReason,
+              design_removed: input.design_removed === true,
+              at: new Date().toISOString(),
+            },
+          },
         })
         await feedNote(
           container,
           "JYT fabric on cancelled work needs a look",
-          `${input.why} (design ${input.design_id}), but ${decision.reason} for bill line ${line.id}. The hold and the bill were left as they are. Decide what the producer owes, then close the leftover or credit the line by hand.`
+          `${input.why} (design ${input.design_id}), but ${decision.reason} for bill line ${line.id}${settleReason ? ` (${settleReason})` : ""}. The hold and the bill were left as they are. Check with the maker how much was cut, then use "Settle cut fabric" on the JYT materials page: the producer pays for the cut metres only and the rest goes back to JYT.`
         )
       }
       continue
@@ -1519,7 +1594,8 @@ export async function releaseDesignMaterialsOnCancel(
     }
   }
 
-  const credited = out.filter((o) => o.credited > 0)
+  // A settled line tells the admin itself (see `settleCutMaterialLine`).
+  const credited = out.filter((o) => o.action === "release" && o.credited > 0)
   if (credited.length) {
     await feedNote(
       container,
@@ -1577,6 +1653,455 @@ export async function releaseOnCancelSafely(
     logger?.warn?.(`[jyt-material] ${label} (${source}) JYT material not released after cancel: ${e?.message ?? e}`)
     return []
   }
+}
+
+// ───────────────────────── part-cut fabric on cancelled work ─────────────────────────
+
+export type CutSettlementResult = {
+  preview: boolean
+  /** True when the line was settled before: nothing was written this time. */
+  already_settled: boolean
+  line_id: string
+  bill_id: string
+  design_id: string
+  payment_case: CutSettlementPaymentCase
+  /** `logged`: taken from consumption. `admin`: a person stated the cut metres. */
+  source: "logged" | "admin"
+  cut_quantity: number
+  /** Of the cut, what consumption had already taken off stock. */
+  logged_cut_quantity: number
+  /** Of the cut, what was never logged: taken off the maker's stock count now. */
+  unlogged_cut_quantity: number
+  /** What was not cut: the producer does not pay for it and it goes back to JYT. */
+  released_quantity: number
+  /** Of that, what really became JYT's hold at the maker (never more than stands there). */
+  returned_quantity: number
+  old_amount: number
+  new_amount: number
+  credit: number
+  /** Freight already billed on the line. It stays. */
+  freight_amount: number
+  stock_before: number | null
+  stock_after: number | null
+  /** Consumption logs for this material not yet off stock: they will no longer draw on this line. */
+  pending_logs: number
+  /** The JYT hold made at the maker for the released fabric. */
+  released_earmark_id: string | null
+}
+
+const unitOf = (line: any) => String(line.unit ?? "").toLowerCase()
+const rupees = (n: number) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`
+
+/** What the producer is told, in their words, for each way of paying. */
+export function cutSettlementProducerText(
+  line: { title?: string | null; unit?: string | null },
+  s: { cut_quantity: number; released_quantity: number; old_amount: number; new_amount: number; credit: number; payment_case: CutSettlementPaymentCase }
+): string {
+  const unit = unitOf(line)
+  const q = (n: number) => `${n} ${unit}`.trim()
+  const money =
+    s.credit <= 0
+      ? "Nothing more comes off your bill."
+      : s.payment_case === "paid"
+      ? `${rupees(s.credit)} is now a credit on your bill, not money back.`
+      : s.payment_case === "on_account"
+      ? `${rupees(s.credit)} came off what you owe JYT.`
+      : `Your bill for it dropped from ${rupees(s.old_amount)} to ${rupees(s.new_amount)}.`
+  return `The work was cancelled after ${q(s.cut_quantity)} of ${line.title ?? "the fabric"} was cut. You pay for the ${q(s.cut_quantity)} that was cut: ${rupees(s.new_amount)}. The other ${q(s.released_quantity)} went back to JYT. ${money}`
+}
+
+const numericJson = (v: number) => JSON.stringify({ value: String(v), precision: 20 })
+
+/**
+ * Founder 2026-12-21: work was cancelled and some of the JYT fabric was
+ * already cut. The producer pays for the CUT metres only, at the line's own
+ * unit cost, fee and GST; the uncut rest goes back to JYT as on an untouched
+ * cancel. Freight already billed stays.
+ *
+ * - unpaid line: a credit lowers the bill to the cut metres and the open pay
+ *   link is switched off (the next link asks for the new amount);
+ * - paid line: the difference is a CREDIT on the bill, never a refund;
+ * - on account: the same credit lowers what is owed.
+ *
+ * The fabric: the producer's hold ends and what was not cut becomes a JYT
+ * hold at the maker, for nobody (as a finished run's leftover does). Cut the
+ * admin states beyond what consumption logged comes off the maker's stock
+ * count, never below zero. The line, the stock and the figures are fixed in
+ * ONE transaction that first locks the stock level (the lock an attach takes),
+ * so a cut landing at the same moment cannot be lost.
+ *
+ * Runs by itself from the cancel path when the logs say what was cut
+ * (`auto`); otherwise an admin calls it on a flagged line, preview first.
+ * Settling twice changes nothing. `cut_quantity` 0 = nothing was cut after
+ * all: the line is released like any untouched cancel.
+ */
+export async function settleCutMaterialLine(
+  container: any,
+  input: {
+    line_id: string
+    /** Omitted = what consumption took off this line. */
+    cut_quantity?: number | null
+    notes?: string | null
+    by: string | null
+    preview?: boolean
+    /** The cancel path decided this itself: the line needs no flag. */
+    auto?: { why: string }
+  }
+): Promise<CutSettlementResult> {
+  const svc = bills(container)
+  const line: any = await svc.retrievePurchaseBillMaterial(input.line_id)
+  const recorded = line.metadata?.cut_settlement
+  if (recorded) {
+    // Settled before. A crash half-way is finished here; nothing is done twice.
+    const earmarkId = input.preview || recorded.completed_at ? line.leftover_earmark_id ?? null : await finishCutSettlement(container, line.id)
+    return {
+      preview: input.preview === true,
+      already_settled: true,
+      line_id: line.id,
+      bill_id: line.bill_id,
+      design_id: line.design_id,
+      payment_case: recorded.payment_case,
+      source: recorded.source,
+      cut_quantity: Number(recorded.cut_quantity),
+      logged_cut_quantity: Number(recorded.logged_cut_quantity ?? 0),
+      unlogged_cut_quantity: Number(recorded.unlogged_cut_quantity ?? 0),
+      released_quantity: Number(recorded.released_quantity),
+      returned_quantity: Number(recorded.returned_quantity ?? recorded.released_quantity),
+      old_amount: Number(recorded.old_amount),
+      new_amount: Number(recorded.new_amount),
+      credit: Number(recorded.credit),
+      freight_amount: Number(line.freight_amount ?? 0),
+      stock_before: recorded.stock_before ?? null,
+      stock_after: recorded.stock_after ?? null,
+      pending_logs: 0,
+      released_earmark_id: earmarkId,
+    }
+  }
+
+  const refuse = (message: string) => new MedusaError(MedusaError.Types.NOT_ALLOWED, message)
+  if (!isLiveLine(line)) throw refuse("This material is no longer attached, so there is nothing to settle.")
+  const review = line.metadata?.cancel_review
+  if (!input.auto && !review) {
+    throw refuse("The work on this material has not been called off. Cut fabric is settled only on cancelled work; after a finished run, close the leftover instead.")
+  }
+  const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const runs: any[] = await runService.listProductionRuns({ design_id: line.design_id }, { select: ["id", "status", "partner_id"], take: null })
+  const ofThisMaker = (partnerId: string | null | undefined) => !line.maker_partner_id || !partnerId || partnerId === line.maker_partner_id
+  if (!input.auto && !review?.design_removed && runs.some((r) => OPEN_RUN(r) && ofThisMaker(r.partner_id))) {
+    throw refuse("Another run of this design is open at this maker, so the fabric is still wanted. There is nothing to settle.")
+  }
+
+  const consumedBefore = q6(Math.max(0, Number(line.consumed_quantity ?? 0)))
+  if ((input.cut_quantity === null || input.cut_quantity === undefined) && !(consumedBefore > 0)) {
+    throw refuse("Nothing came off stock as cut on this line. Enter how much was cut (0 if none).")
+  }
+  const wanted = input.cut_quantity === null || input.cut_quantity === undefined ? consumedBefore : Number(input.cut_quantity)
+  const atMaker = !!line.received_at || line.source === "earmark"
+  if (wanted > 0 && !atMaker) {
+    throw refuse("This fabric has not been counted in at the maker, so none of it can have been cut. Enter 0 to release it, or count it in first.")
+  }
+
+  const bill = await svc.retrievePurchaseBill(line.bill_id, { relations: ["payments", "adjustments"] })
+  if (bill.status === "cancelled") throw refuse("This bill is cancelled.")
+  const creditedSoFar = (bill.adjustments ?? [])
+    .filter((a: any) => a.purchase_bill_material_id === line.id && a.kind === "credit" && a.status !== "cancelled")
+    .reduce((t: number, a: any) => t + Number(a.amount), 0)
+  const plan = planCutSettlement({ line, cut_quantity: wanted, credited_so_far: creditedSoFar })
+  if (plan.refusal !== null) throw refuse(plan.refusal)
+  const paymentCase = cutSettlementPaymentCase(line, billPaidSoFar(bill.payments ?? []))
+  const source: "logged" | "admin" = input.auto ? "logged" : "admin"
+
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data: levels } = await query.graph({
+    entity: "inventory_level",
+    fields: ["stocked_quantity"],
+    filters: { inventory_item_id: line.inventory_item_id, location_id: line.location_id },
+  })
+  const stockBefore = levels?.[0] ? q6(Number(levels[0].stocked_quantity ?? 0)) : null
+  const figures = (stocked: number | null) => {
+    const deduct = q6(Math.min(plan.unlogged_cut_quantity, Math.max(0, stocked ?? 0)))
+    const after = stocked === null ? null : q6(Math.max(0, stocked - deduct))
+    // Never more than stands there. Fabric still on a JYT shelf (cut 0) is simply released.
+    const released = plan.cut_quantity > 0 ? q6(Math.min(plan.released_quantity, after ?? 0)) : plan.released_quantity
+    return { deduct, after, released }
+  }
+
+  const logService: any = container.resolve(CONSUMPTION_LOG_MODULE)
+  const logs: any[] = runs.length
+    ? await logService.listConsumptionLogs(
+        { production_run_id: runs.filter((r) => ofThisMaker(r.partner_id)).map((r) => r.id), inventory_item_id: line.inventory_item_id },
+        { take: null }
+      )
+    : []
+  const base = {
+    line_id: line.id as string,
+    bill_id: line.bill_id as string,
+    design_id: line.design_id as string,
+    payment_case: paymentCase,
+    source,
+    cut_quantity: plan.cut_quantity,
+    logged_cut_quantity: consumedBefore,
+    unlogged_cut_quantity: plan.unlogged_cut_quantity,
+    old_amount: plan.old_amount,
+    new_amount: plan.new_amount,
+    credit: plan.credit,
+    freight_amount: Number(line.freight_amount ?? 0),
+    stock_before: stockBefore,
+    pending_logs: logs.filter((l) => !l.is_committed || !l.inventory_applied_at).length,
+  }
+  if (input.preview) {
+    const f = figures(stockBefore)
+    return { preview: true, already_settled: false, ...base, released_quantity: plan.released_quantity, returned_quantity: f.released, stock_after: f.after, released_earmark_id: null }
+  }
+
+  const why = input.auto?.why ?? review?.why ?? "The work was called off"
+  const stamp = { why, notes: input.notes ?? null, by: input.by, at: new Date().toISOString() }
+
+  // Nothing was cut after all: the same door as an untouched cancel.
+  if (!(plan.cut_quantity > 0)) {
+    const done = await withdrawMaterialLine(container, { line_id: line.id, by: input.by, reason: `${why}: nothing was cut` })
+    const fresh: any = await svc.retrievePurchaseBillMaterial(line.id)
+    const record = {
+      ...stamp,
+      cut_quantity: 0,
+      logged_cut_quantity: 0,
+      unlogged_cut_quantity: 0,
+      released_quantity: plan.released_quantity,
+      returned_quantity: plan.released_quantity,
+      old_amount: plan.old_amount,
+      new_amount: 0,
+      credit: done.credited,
+      payment_case: paymentCase,
+      source,
+      stock_before: stockBefore,
+      stock_after: stockBefore,
+      completed_at: new Date().toISOString(),
+    }
+    await svc.updatePurchaseBillMaterials({ id: line.id, metadata: { ...(fresh.metadata ?? {}), cut_settlement: record } })
+    return {
+      preview: false,
+      already_settled: false,
+      ...base,
+      new_amount: 0,
+      credit: done.credited,
+      released_quantity: plan.released_quantity,
+      returned_quantity: plan.released_quantity,
+      stock_after: stockBefore,
+      released_earmark_id: null,
+    }
+  }
+
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const changed = "This material was just changed. Reload and try again."
+  const fixed = await pg.transaction(async (trx: any) => {
+    // The stock level first: the row an attach locks, so nothing can be
+    // claimed or cut from under the numbers below.
+    const lockedLevel = await trx.raw(
+      `select id, stocked_quantity from inventory_level
+        where inventory_item_id = ? and location_id = ? and deleted_at is null for update`,
+      [line.inventory_item_id, line.location_id]
+    )
+    const level = lockedLevel?.rows?.[0]
+    if (!level) throw refuse("This material has no stock on record at the maker's warehouse, so the cut cannot be settled. Correct the stock first.")
+    if (line.source === "earmark" && line.earmark_id) {
+      await trx.raw(`select id from inventory_material_earmark where id = ? and deleted_at is null for update`, [line.earmark_id])
+    }
+    const lockedLine = await trx.raw(
+      `select status, consumed_quantity, metadata from inventory_purchase_bill_material where id = ? and deleted_at is null for update`,
+      [line.id]
+    )
+    const now = lockedLine?.rows?.[0]
+    if (!now || !isLiveLine(now) || now.metadata?.cut_settlement) throw refuse(changed)
+    // More was cut since we read the line: the figures are stale.
+    if (Math.abs(Number(now.consumed_quantity ?? 0) - consumedBefore) > 1e-9) throw refuse(changed)
+
+    const stocked = q6(Number(level.stocked_quantity ?? 0))
+    const f = figures(stocked)
+    if (f.deduct > 0) {
+      await trx.raw(`update inventory_level set stocked_quantity = ?, raw_stocked_quantity = ?::jsonb, updated_at = now() where id = ?`, [
+        f.after,
+        numericJson(f.after as number),
+        level.id,
+      ])
+    }
+    const record = {
+      ...stamp,
+      cut_quantity: plan.cut_quantity,
+      logged_cut_quantity: consumedBefore,
+      unlogged_cut_quantity: plan.unlogged_cut_quantity,
+      stock_deducted: f.deduct,
+      released_quantity: plan.released_quantity,
+      returned_quantity: f.released,
+      held_before: lineHeldQuantity(line),
+      old_amount: plan.old_amount,
+      new_amount: plan.new_amount,
+      credit: plan.credit,
+      payment_case: paymentCase,
+      source,
+      stock_before: stocked,
+      stock_after: f.after,
+      completed_at: null,
+    }
+    const won = await trx.raw(
+      `update inventory_purchase_bill_material
+          set status = 'closed', closed_at = now(), expires_at = null,
+              consumed_quantity = ?, raw_consumed_quantity = ?::jsonb,
+              leftover_quantity = ?, raw_leftover_quantity = ?::jsonb,
+              metadata = coalesce(metadata, '{}'::jsonb) || ?::jsonb, updated_at = now()
+        where id = ? and status in ('awaiting_payment', 'active') and deleted_at is null returning id`,
+      [
+        plan.cut_quantity,
+        numericJson(plan.cut_quantity),
+        f.released,
+        numericJson(f.released),
+        JSON.stringify({ cut_settlement: record }),
+        line.id,
+      ]
+    )
+    if (!(won?.rows ?? []).length) throw refuse(changed)
+    return { stock_before: stocked, stock_after: f.after, released: f.released }
+  })
+
+  const earmarkId = await finishCutSettlement(container, line.id)
+  return {
+    preview: false,
+    already_settled: false,
+    ...base,
+    stock_before: fixed.stock_before,
+    stock_after: fixed.stock_after,
+    released_quantity: plan.released_quantity,
+    returned_quantity: fixed.released,
+    released_earmark_id: earmarkId,
+  }
+}
+
+/**
+ * The second half of a cut settlement, after the line and the stock are
+ * fixed: the hold, JYT's hold on what was released, the credit, the pay link
+ * and the notes. Every step checks what is already there, so running it again
+ * (after a crash half-way) does nothing twice.
+ */
+async function finishCutSettlement(container: any, lineId: string): Promise<string | null> {
+  const svc = bills(container)
+  const line: any = await svc.retrievePurchaseBillMaterial(lineId)
+  const record = line.metadata?.cut_settlement
+  if (!record || line.status !== "closed") return line.leftover_earmark_id ?? null
+  const released = q6(Number(record.returned_quantity ?? record.released_quantity ?? 0))
+  let holderPartnerId: string | null = line.maker_partner_id ?? null
+
+  // The producer's hold ends.
+  if (line.source === "earmark" && line.earmark_id) {
+    const earmark: any = await svc.retrieveMaterialEarmark(line.earmark_id).catch(() => null)
+    holderPartnerId = holderPartnerId ?? earmark?.holder_partner_id ?? null
+    if (earmark && !record.earmark_drawn_down) {
+      // As when a run finishes: the whole attached quantity leaves the producer's earmark.
+      const left = q6(Math.max(0, Number(earmark.quantity) - Number(line.quantity)))
+      let reservationId: string | null = earmark.reservation_id ?? null
+      if (reservationId) {
+        const inventory: any = container.resolve(Modules.INVENTORY)
+        const [res] = await inventory.listReservationItems({ id: reservationId }, { take: 1 })
+        reservationId = res
+          ? await resizeReservation(container, res.id, left > 0 ? q6(Math.max(0, Number(res.quantity) - Number(record.held_before ?? 0))) : 0)
+          : null
+      }
+      await svc.updateMaterialEarmarks({
+        id: earmark.id,
+        quantity: left,
+        reservation_id: reservationId,
+        ...(left > 0 ? {} : { status: "released", released_at: new Date() }),
+      })
+      await svc.updatePurchaseBillMaterials({
+        id: line.id,
+        metadata: { ...(line.metadata ?? {}), cut_settlement: { ...record, earmark_drawn_down: true } },
+      })
+      record.earmark_drawn_down = true
+    }
+  } else if (line.reservation_id) {
+    await dropReservation(container, line.reservation_id)
+    await svc.updatePurchaseBillMaterials({ id: line.id, reservation_id: null })
+  }
+
+  // What was not cut is JYT's again, held at the maker for nobody.
+  let earmarkId: string | null = line.leftover_earmark_id ?? null
+  if (released > 0 && !earmarkId) {
+    try {
+      if (!holderPartnerId) throw new Error("no maker is named on the line")
+      const earmark: any = await createMaterialEarmark(container, {
+        inventory_item_id: line.inventory_item_id,
+        holder_partner_id: holderPartnerId,
+        held_for_partner_id: null,
+        quantity: released,
+        unit_cost: Number(line.unit_cost),
+        note: `Not cut when the work on design ${line.design_id} was cancelled: JYT's again.`,
+        created_by: record.by ?? "system",
+      })
+      earmarkId = earmark.id
+      await svc.updatePurchaseBillMaterials({ id: line.id, leftover_earmark_id: earmarkId })
+    } catch (e: any) {
+      await feedNote(
+        container,
+        "Uncut JYT fabric could not be held",
+        `Bill line ${line.id}: ${released} was not cut when the work was cancelled, but it could not be held as JYT's at the maker (${e?.message ?? e}). It may read as the maker's own stock until someone earmarks it.`
+      )
+    }
+  }
+
+  // The money: the bill comes down to the cut metres. A credit, never a refund.
+  const credit = Math.round(Number(record.credit ?? 0))
+  const adjustments: any[] = await svc.listPurchaseBillAdjustments({ bill_id: line.bill_id, purchase_bill_material_id: line.id })
+  const booked = adjustments.some((a) => a.status !== "cancelled" && a.metadata?.cut_settlement === true)
+  const unit = unitOf(line)
+  if (credit > 0 && !booked) {
+    await svc.createPurchaseBillAdjustments({
+      bill_id: line.bill_id,
+      kind: "credit",
+      reason: "material_withdrawn",
+      amount: credit,
+      purchase_bill_material_id: line.id,
+      notes: `Work cancelled: ${Number(record.cut_quantity)} ${unit} cut and paid for, ${Number(record.released_quantity ?? 0)} ${unit} not cut and credited`.replace(/  +/g, " "),
+      created_by: record.by ?? null,
+      metadata: { cut_settlement: true },
+    })
+  }
+  const bill = await svc.retrievePurchaseBill(line.bill_id, { relations: ["payments", "adjustments"] })
+  if (bill.status !== "cancelled") {
+    await svc.updatePurchaseBills({ id: bill.id, status: nextBillStatus(bill, bill.payments ?? [], bill.adjustments ?? []) })
+  }
+  // An open pay link still asks for the old amount: switched off, so the next one asks for what is due now.
+  if (credit > 0) await cancelOpenBillPayment(container, bill.id, "JYT material settled to the cut metres").catch(() => null)
+
+  const text = cutSettlementProducerText(line, {
+    cut_quantity: Number(record.cut_quantity),
+    released_quantity: Number(record.released_quantity ?? 0),
+    old_amount: Number(record.old_amount),
+    new_amount: Number(record.new_amount),
+    credit,
+    payment_case: record.payment_case,
+  })
+  await feedNote(
+    container,
+    record.source === "logged" ? "Cut JYT fabric settled by itself" : "Cut JYT fabric settled",
+    `${record.why} (design ${line.design_id}), bill line ${line.id}: ${Number(record.cut_quantity)} ${unit} cut, ${released} ${unit} back to JYT at the maker. The producer's line went from ${rupees(record.old_amount)} to ${rupees(record.new_amount)}${credit > 0 ? ` (credit ${rupees(credit)} on bill ${line.bill_id}, not a refund)` : ""}.${
+      Number(record.stock_deducted ?? 0) > 0 ? ` ${Number(record.stock_deducted)} ${unit} cut but never logged came off the maker's stock count.` : ""
+    }`.replace(/  +/g, " ")
+  )
+  await createPartnerNotification(container, {
+    partner_id: line.producer_partner_id,
+    title: "Cancelled work: you pay only for the fabric that was cut",
+    description: text,
+    url: `/designs/${line.design_id}`,
+    resource_type: "purchase_bill_material",
+    resource_id: line.id,
+    trigger_type: "jyt_material_cut_settled",
+    idempotency_key: `jyt_material_cut_settled:${line.id}`,
+  } as any).catch(() => false)
+
+  const fresh: any = await svc.retrievePurchaseBillMaterial(line.id)
+  await svc.updatePurchaseBillMaterials({
+    id: line.id,
+    metadata: { ...(fresh.metadata ?? {}), cut_settlement: { ...(fresh.metadata?.cut_settlement ?? record), completed_at: new Date().toISOString() } },
+  })
+  return earmarkId
 }
 
 // ───────────────────────── bad fabric after the incoming check ─────────────────────────

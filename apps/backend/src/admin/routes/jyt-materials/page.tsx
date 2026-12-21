@@ -30,7 +30,8 @@ import {
 } from "../../hooks/api/jyt-materials"
 import { BadFabricDrawer } from "./_components/bad-fabric-drawer"
 import { FreightDrawer, LeftoverDrawer, ShortfallDrawer } from "./_components/line-action-drawers"
-import { LineStatusBadge, canClaimBadFabric, day, inr, needsLookText, qty, whereLabel } from "./_components/line-labels"
+import { LineStatusBadge, canClaimBadFabric, canSettleCut, day, inr, needsLookText, qty, whereLabel } from "./_components/line-labels"
+import { SettleCutDrawer } from "./_components/settle-cut-drawer"
 
 /**
  * /jyt-materials (#2990) — JYT's own fabric attached to producers' designs.
@@ -45,7 +46,7 @@ import { LineStatusBadge, canClaimBadFabric, day, inr, needsLookText, qty, where
  *
  * Reached from the Production hub; no sidebar entry of its own.
  */
-type Action = { kind: "bad-fabric" | "freight" | "leftover" | "shortfall"; line: AdminJytMaterialLine }
+type Action = { kind: "bad-fabric" | "freight" | "leftover" | "shortfall" | "settle-cut"; line: AdminJytMaterialLine }
 
 const PAGE_SIZE = 20
 
@@ -68,6 +69,7 @@ const Sub = ({ children }: { children: React.ReactNode }) => (
 const LineActions = ({ line, onAction }: { line: AdminJytMaterialLine; onAction: (a: Action) => void }) => {
   const items: { label: string; kind: Action["kind"] }[] = []
   if (line.leftover_review && line.status === "active") items.push({ label: "Close leftover", kind: "leftover" })
+  if (canSettleCut(line)) items.push({ label: "Settle cut fabric", kind: "settle-cut" })
   if (canClaimBadFabric(line)) items.push({ label: "Bad fabric: replace or credit", kind: "bad-fabric" })
   if (line.status === "active") items.push({ label: line.freight_actual_amount != null ? "Change freight" : "Bill freight", kind: "freight" })
   if (line.shortfall_status === "open") items.push({ label: "Mark shortfall settled", kind: "shortfall" })
@@ -153,6 +155,12 @@ const useLineColumns = (onAction: (a: Action) => void) =>
                 bad fabric: {row.original.quality_failure.remedy === "credit" ? `credited ${inr(row.original.quality_failure.credit)}` : "replaced"}
               </Sub>
             ) : null}
+            {row.original.cut_settlement ? (
+              <Sub>
+                {qty(row.original.cut_settlement.cut_quantity, row.original.unit)} cut, pays {inr(row.original.cut_settlement.new_amount)}
+                {row.original.cut_settlement.credit > 0 ? ` · ${inr(row.original.cut_settlement.credit)} credited` : ""}
+              </Sub>
+            ) : null}
             {row.original.status === "closed" ? <Sub>{qty(row.original.leftover_quantity, row.original.unit)} back to JYT</Sub> : null}
           </div>
         ),
@@ -220,6 +228,9 @@ const NeedsLook = ({ onAction }: { onAction: (a: Action) => void }) => {
           <div className="flex shrink-0 gap-x-2">
             {line.needs_look === "leftover" ? (
               <Button size="small" variant="secondary" onClick={() => onAction({ kind: "leftover", line })}>Close leftover</Button>
+            ) : null}
+            {line.needs_look === "cancel" ? (
+              <Button size="small" variant="secondary" onClick={() => onAction({ kind: "settle-cut", line })}>Settle cut fabric</Button>
             ) : null}
             {line.needs_look === "shortfall" ? (
               <Button size="small" variant="secondary" onClick={() => onAction({ kind: "shortfall", line })}>Mark settled</Button>
@@ -449,6 +460,7 @@ const JytMaterialsPage = () => {
       </Container>
       <BadFabricDrawer line={lineFor("bad-fabric")} onClose={close} />
       <LeftoverDrawer line={lineFor("leftover")} onClose={close} />
+      <SettleCutDrawer line={lineFor("settle-cut")} onClose={close} />
       <FreightDrawer line={lineFor("freight")} onClose={close} />
       <ShortfallDrawer line={lineFor("shortfall")} onClose={close} />
     </>

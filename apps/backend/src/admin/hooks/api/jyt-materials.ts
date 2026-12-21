@@ -44,7 +44,18 @@ export type AdminJytMaterialLine = {
   leftover_earmark_id: string | null
   replaces_line_id: string | null
   leftover_review: { run_id: string; reason: string; at: string } | null
-  cancel_review: { why: string; reason: string; at: string } | null
+  cancel_review: { why: string; reason: string; settle_reason?: string | null; at: string } | null
+  /** Cancelled work settled to the cut metres: what was cut, what is paid, what went back. */
+  cut_settlement: {
+    cut_quantity: number
+    released_quantity: number
+    old_amount: number
+    new_amount: number
+    credit: number
+    payment_case: "unpaid" | "paid" | "on_account"
+    source: "logged" | "admin"
+    at: string | null
+  } | null
   quality_failure: { failed_quantity: number; remedy: "replace" | "credit"; credit: number; notes: string; at: string } | null
   needs_look: "leftover" | "cancel" | "shortfall" | null
   expires_at: string | null
@@ -141,6 +152,43 @@ export const useCloseMaterialLeftover = () => {
     mutationFn: (body) => sdk.client.fetch(`/admin/purchase-bill-materials/leftover`, { method: "POST", body }),
     onSuccess: (_out, vars) => {
       if (!vars.preview) invalidate()
+    },
+  })
+}
+
+export type SettleCutResult = {
+  preview: boolean
+  already_settled: boolean
+  line_id: string
+  bill_id: string
+  payment_case: "unpaid" | "paid" | "on_account"
+  source: "logged" | "admin"
+  cut_quantity: number
+  logged_cut_quantity: number
+  unlogged_cut_quantity: number
+  released_quantity: number
+  returned_quantity: number
+  old_amount: number
+  new_amount: number
+  credit: number
+  freight_amount: number
+  stock_before: number | null
+  stock_after: number | null
+  pending_logs: number
+  released_earmark_id: string | null
+  pay_link_replaced?: boolean
+}
+
+/**
+ * Cancelled work with part-cut fabric: the producer pays for the cut metres
+ * only, the rest goes back to JYT. `preview` writes nothing.
+ */
+export const useSettleCutFabric = (lineId: string) => {
+  const invalidate = useInvalidate()
+  return useMutation<SettleCutResult, FetchError, { cut_quantity?: number; notes?: string; preview?: boolean }>({
+    mutationFn: (body) => sdk.client.fetch(`/admin/purchase-bill-materials/${lineId}/settle-cut`, { method: "POST", body }),
+    onSuccess: (out) => {
+      if (!out.preview) invalidate()
     },
   })
 }

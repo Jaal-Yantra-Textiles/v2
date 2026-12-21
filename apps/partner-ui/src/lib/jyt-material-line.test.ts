@@ -102,4 +102,50 @@ describe("describeJytLine (the producer's design page)", () => {
     expect(d.canTakeBack).toBe(false)
     expect(d.note).toContain("no credit")
   })
+
+  describe("cancelled work with part-cut fabric (only the cut metres are paid for)", () => {
+    const settled = { ...base, quantity: 10, status: "closed", unit: "Meter", leftover_quantity: 6 }
+    const figures = { cut_quantity: 4, released_quantity: 6, old_amount: 2310, new_amount: 924, credit: 1386 }
+
+    it("paid: says what was cut, what is paid, and that the rest is a credit, not money back", () => {
+      const d = describeJytLine({ ...settled, cut_settlement: { ...figures, payment_case: "paid" } })
+      expect(d).toMatchObject({ status: "Work cancelled", canTakeBack: false, where: null })
+      expect(d.note).toBe(
+        "The work was cancelled after 4 m was cut. You pay for the 4 m that was cut: ₹924. The other 6 m went back to JYT. ₹1,386 is now a credit on your bill, not money back."
+      )
+    })
+
+    it("on account: it comes off what is owed", () => {
+      const d = describeJytLine({ ...settled, terms: "on_account", cut_settlement: { ...figures, payment_case: "on_account" } })
+      expect(d.note).toContain("₹1,386 came off what you owe JYT.")
+      expect(d.note).not.toContain("credit on your bill")
+    })
+
+    it("not paid yet: the bill drops to the cut metres", () => {
+      const d = describeJytLine({ ...settled, cut_settlement: { ...figures, payment_case: "unpaid" } })
+      expect(d.note).toContain("Your bill for it dropped from ₹2,310 to ₹924.")
+    })
+
+    it("freight already spent stays billed, and is said", () => {
+      const d = describeJytLine({ ...settled, freight_amount: 150.5, cut_settlement: { ...figures, payment_case: "paid" } })
+      expect(d.note).toContain("Freight already spent stays billed.")
+    })
+
+    it("is not mistaken for a finished run (no 'no credit for unused fabric')", () => {
+      const d = describeJytLine({ ...settled, cut_settlement: { ...figures, payment_case: "paid" } })
+      expect(d.status).not.toBe("Run finished")
+      expect(d.note).not.toContain("no credit")
+    })
+
+    it("nothing was cut after all: all of it went back", () => {
+      const d = describeJytLine({
+        ...settled,
+        status: "cancelled",
+        cut_settlement: { cut_quantity: 0, released_quantity: 10, old_amount: 2310, new_amount: 0, credit: 2310, payment_case: "paid" },
+      })
+      expect(d.status).toBe("Work cancelled")
+      expect(d.note).toContain("before any of it was cut")
+      expect(d.note).toContain("All 10 m went back to JYT.")
+    })
+  })
 })

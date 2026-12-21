@@ -241,7 +241,7 @@ import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/rep
 import { returnPurchaseMoneySchema } from "./admin/inventory-orders/[id]/return-to-producer/validators";
 import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/validators";
 import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema } from "./admin/estimate-jobs/validators";
-import { adminMaterialLeftoverSchema, adminMaterialQualityFailureSchema } from "./admin/material-earmarks/validators";
+import { adminMaterialLeftoverSchema, adminMaterialQualityFailureSchema, adminMaterialSettleCutSchema } from "./admin/material-earmarks/validators";
 import { AdminCreateDyeJobReq, AdminCreateDyeJobDraftReq, AdminDyeJobCheckReq, AdminDyeJobSettleReq, AdminSendDyeJobReq } from "./admin/dye-jobs/validators";
 import { partnerEstimateJobCheckSchema } from "./partners/estimate-jobs/validators";
 import { partnerAttachJytMaterialSchema, partnerJytMaterialMakerSchema } from "./partners/designs/[designId]/jyt-materials/validators";
@@ -5848,6 +5848,12 @@ export default defineMiddlewares({
       matcher: "/admin/purchase-bill-materials/leftover",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(adminMaterialLeftoverSchema))],
+    },
+    // #2990 — cancelled work with part-cut JYT fabric: the producer pays for the cut metres only.
+    {
+      matcher: "/admin/purchase-bill-materials/:id/settle-cut",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminMaterialSettleCutSchema))],
     },
     // #2753 QC — JYT decides a maker job's check; switch off an unpaid bill link.
     {

@@ -57,3 +57,15 @@ export const adminMaterialLeftoverSchema = z.object({
   /** The admin looked at a run with NO consumption logged and confirms what is left. */
   admin_confirmed: z.boolean().optional(),
 })
+
+/**
+ * #2990 — work was cancelled after some JYT fabric was cut: the producer pays
+ * for the cut metres only, the rest goes back to JYT. Preview first.
+ */
+export const adminMaterialSettleCutSchema = z.object({
+  /** How much was cut, in the material's own unit. Omitted = what consumption took off the line. 0 = nothing was cut. */
+  cut_quantity: z.number().nonnegative().optional(),
+  notes: z.string().max(2000).optional(),
+  /** true = say what would happen, write nothing. */
+  preview: z.boolean().optional(),
+})
