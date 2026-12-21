@@ -37,8 +37,9 @@ import { PARTNER_MODULE } from "../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { resolveCoreLocationIds } from "../workflows/consumption-logs/lib/apply-to-inventory"
 import { findEarlierStage } from "../workflows/design-inquiries/earlier-stage"
-// A cycle (purchase-bill → purchase-bill-payu → here), safe: only used inside functions.
-import { cancelOpenBillPayment } from "../workflows/inventory_orders/purchase-bill"
+// From lib/payments, NOT workflows/inventory_orders/purchase-bill: that file
+// loads the send-to-partner workflow, and this file sits on the consumption path.
+import { cancelOpenBillPayment } from "./payments/cancel-open-bill-payment"
 import { cancelMaterialTransfer, createMaterialTransfer, receiveMaterialTransfer } from "../workflows/inventory-transfers/material-transfer"
 import { resolvePartnerLocation } from "../workflows/production-runs/lib/partner-location"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
