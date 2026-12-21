@@ -381,12 +381,39 @@ setupSharedTestSuite(() => {
       await new Promise((r) => setTimeout(r, 1500))
       expect((await svc().retrievePurchaseBillMaterial(line.id)).status).toBe("awaiting_payment")
       expect(await reservedAt(silk, jytWh)).toBeCloseTo(5)
+      // A run that is NOT cancelled releases nothing, whoever asks.
+      expect(await releaseRunMaterialsOnCancel(getContainer(), second)).toEqual([])
+      expect((await svc().retrievePurchaseBillMaterial(line.id)).status).toBe("awaiting_payment")
 
       // The last run goes too: now the hold is released.
       await cancelRun(second)
       const after = await waitForLine(line.id, (l) => l.status !== "awaiting_payment")
       expect(after.status).toBe("cancelled")
       expect(await reservedAt(silk, jytWh)).toBe(0)
+    })
+
+    it("one maker's cancelled run leaves the fabric meant for the design's other maker alone", async () => {
+      const jytWh = await makeLocation("JYT WH", true)
+      const silk = await makeMaterial("Stage silk", 200)
+      const lining = await makeMaterial("Stage lining", 100)
+      await stockItemAt(silk, jytWh, 20)
+      await stockItemAt(lining, jytWh, 20)
+      const stitcher = await makeMaker("stitcher")
+      const embroiderer = await makeMaker("embroiderer")
+      const p = await makeProducer("stages")
+
+      const forStitcher = (await attach(p, { inventory_item_id: silk, quantity: 5, maker_partner_id: stitcher.id })).data.material
+      const forEmbroiderer = (await attach(p, { inventory_item_id: lining, quantity: 4, maker_partner_id: embroiderer.id })).data.material
+      // The embroiderer's stage has not started: there is no run of theirs yet.
+      const stitchRun = await makeRun(p.design, stitcher.id)
+
+      await cancelRun(stitchRun)
+      const after = await waitForLine(forStitcher.id, (l) => l.status !== "awaiting_payment")
+      expect(after.status).toBe("cancelled")
+      expect(await reservedAt(silk, jytWh)).toBe(0)
+      // The embroiderer's fabric was not this run's to let go: still held.
+      expect((await svc().retrievePurchaseBillMaterial(forEmbroiderer.id)).status).toBe("awaiting_payment")
+      expect(await reservedAt(lining, jytWh)).toBeCloseTo(4)
     })
 
     it("removing the design releases its JYT material: unpaid withdrawn, paid credited", async () => {
