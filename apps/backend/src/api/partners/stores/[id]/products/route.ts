@@ -1,5 +1,9 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  Modules,
+} from "@medusajs/framework/utils"
 import {
   logWorkflowPhases,
   validatePartnerOwnsEntities,
@@ -8,6 +12,7 @@ import {
 import listStoreProductsWorkflow from "../../../../../workflows/partner/list-store-products"
 import { createPartnerProductWorkflow } from "../../../../../workflows/partner/create-partner-product"
 import { productBodyEntityIds } from "./body-entity-ids"
+import { linkedOptionProblems, linkedOptionsInBody } from "./linked-options"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -68,6 +73,21 @@ export const POST = async (
       req.scope,
       req.params.id
     )
+  }
+
+  // A shared option (Colour, Size…) linked by id: core would link whatever it
+  // is given, so the partner rules are checked here first.
+  const linked = linkedOptionsInBody(req.body as Record<string, any>)
+  if (linked.length) {
+    const productService: any = req.scope.resolve(Modules.PRODUCT)
+    const rows = await productService.listProductOptions(
+      { id: linked.map((l) => l.id) },
+      { relations: ["values"] }
+    )
+    const problems = linkedOptionProblems(linked, rows ?? [], partner.id)
+    if (problems.length) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, problems.join(" "))
+    }
   }
 
   // Everything past auth — sales-channel injection, the #859 artisan proposal

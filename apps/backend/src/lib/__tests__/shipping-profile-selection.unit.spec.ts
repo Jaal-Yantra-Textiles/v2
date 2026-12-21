@@ -12,6 +12,7 @@ import {
   describeAmbiguousProfilePick,
   pickPartnerProfileId,
   pickTargetProfileId,
+  previewNewProductProfileId,
   productsMissingShippingProfile,
   shippingSideForLocation,
   shippingSideForProduct,
@@ -183,5 +184,28 @@ describe("what a partner may see and change (cross-partner leak, 2026-12-11)", (
     expect(partnerOwnsProfile(shared, "pt_me")).toBe(false)
     expect(partnerOwnsProfile(wovenDropship, "pt_woven")).toBe(false)
     expect(partnerOwnsProfile(theirs, "pt_me")).toBe(false)
+  })
+})
+
+describe("previewNewProductProfileId (create form preview, never writes)", () => {
+  const OWN = { id: "sp_own", type: "custom", name: "My courier", metadata: { partner_id: "pt_me" } }
+
+  it("partner side: the shared partner profile, even when the partner made their own", () => {
+    expect(previewNewProductProfileId([DEFAULT, PARTNER, OWN], "partner")).toBe("sp_partner")
+  })
+
+  it("partner side with no partner profile yet: null (it is made on first save)", () => {
+    expect(previewNewProductProfileId([DEFAULT], "partner")).toBeNull()
+  })
+
+  it("house side: the default profile, never the partner one", () => {
+    expect(previewNewProductProfileId([PARTNER, DEFAULT], "house")).toBe("sp_default")
+    expect(previewNewProductProfileId([PARTNER], "house")).toBeNull()
+  })
+
+  it("duplicate partner profiles: null rather than a guess", () => {
+    expect(
+      previewNewProductProfileId([PARTNER, { ...PARTNER, id: "sp_partner_2" }], "partner")
+    ).toBeNull()
   })
 })

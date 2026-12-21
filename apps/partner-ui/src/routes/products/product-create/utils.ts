@@ -1,13 +1,24 @@
 import { HttpTypes } from "@medusajs/types"
 import { castNumber } from "../../../lib/cast-number"
+import {
+  linkSharedOptions,
+  type SharedOption,
+} from "../../../lib/link-shared-options"
 import { ProductCreateSchemaType } from "./types"
 
 export const normalizeProductFormValues = (
   values: ProductCreateSchemaType & {
     status: HttpTypes.AdminProductStatus
     regionsCurrencyMap: Record<string, string>
+    /** Shared options from `/partners/option-palettes`; matched ones are linked. */
+    sharedOptions?: SharedOption[]
   }
 ): HttpTypes.AdminCreateProduct => {
+  const linked = linkSharedOptions(
+    values.options,
+    values.variants.filter((variant) => variant.should_create),
+    values.sharedOptions ?? []
+  )
   const thumbnail = values.media?.find((media) => media.isThumbnail)?.url
   const images = values.media
     ?.filter((media) => !media.isThumbnail)
@@ -43,9 +54,10 @@ export const normalizeProductFormValues = (
     length: values.length ? parseFloat(values.length) : undefined,
     height: values.height ? parseFloat(values.height) : undefined,
     weight: values.weight ? parseFloat(values.weight) : undefined,
-    options: values.options.filter((o) => o.title), // clean temp. values
+    // Untitled rows dropped; shared options linked by id (see link-shared-options).
+    options: linked.options as HttpTypes.AdminCreateProduct["options"],
     variants: normalizeVariants(
-      values.variants.filter((variant) => variant.should_create),
+      linked.variants,
       values.regionsCurrencyMap,
       productTitle
     ),

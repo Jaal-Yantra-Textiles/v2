@@ -11,6 +11,7 @@ import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useExtendableForm } from "../../../../../dashboard-app/forms/hooks"
 import {
   useCreateProduct,
+  useOptionPalettes,
   useUpsertProductSpecFor,
   useWeaveCatalog,
   type ProductSpecPayload,
@@ -26,6 +27,7 @@ import {
 import { normalizeProductFormValues } from "../../utils"
 import { ProductCreateDetailsForm } from "../product-create-details-form"
 import { ProductCreateInventoryKitForm } from "../product-create-inventory-kit-form"
+import { ProductCreateOptionsForm } from "../product-create-options-form"
 import { ProductCreateOrganizeForm } from "../product-create-organize-form"
 import { ProductCreateVariantsForm } from "../product-create-variants-form"
 import { useDocumentDirection } from "../../../../../hooks/use-document-direction"
@@ -33,6 +35,7 @@ import { useDocumentDirection } from "../../../../../hooks/use-document-directio
 enum Tab {
   DETAILS = "details",
   ORGANIZE = "organize",
+  OPTIONS = "options",
   VARIANTS = "variants",
   INVENTORY = "inventory",
   SPEC = "spec",
@@ -69,6 +72,7 @@ export const ProductCreateForm = ({
   const [tabState, setTabState] = useState<TabState>({
     [Tab.DETAILS]: "in-progress",
     [Tab.ORGANIZE]: "not-started",
+    [Tab.OPTIONS]: "not-started",
     [Tab.VARIANTS]: "not-started",
     [Tab.INVENTORY]: "not-started",
     [Tab.SPEC]: "not-started",
@@ -91,6 +95,9 @@ export const ProductCreateForm = ({
   })
 
   const { mutateAsync, isPending } = useCreateProduct()
+  // Shared options (Colour, Size…): an option whose title matches one is
+  // LINKED on save, not re-created as a private copy without swatches.
+  const { palettes } = useOptionPalettes()
   const { mutateAsync: uploadFiles } = usePartnerUpload()
 
   // #1342: the production spec is authored here but SAVED AFTER the product
@@ -179,9 +186,16 @@ export const ProductCreateForm = ({
     await mutateAsync(
       normalizeProductFormValues({
         ...payload,
-        media: uploadedMedia,
+        // Uploaded files: only `url` and `isThumbnail` are read from here on.
+        media: uploadedMedia.map((f) => ({
+          id: f.id,
+          url: f.url,
+          isThumbnail: f.isThumbnail,
+          file: null,
+        })),
         status: (isDraftSubmission ? "draft" : "published") as any,
         regionsCurrencyMap,
+        sharedOptions: palettes ?? [],
       }),
       {
         onSuccess: async (data) => {
@@ -239,6 +253,10 @@ export const ProductCreateForm = ({
     }
 
     if (currentTab === Tab.ORGANIZE) {
+      setTab(Tab.OPTIONS)
+    }
+
+    if (currentTab === Tab.OPTIONS) {
       setTab(Tab.VARIANTS)
     }
 
@@ -260,20 +278,28 @@ export const ProductCreateForm = ({
       currentState[Tab.DETAILS] = "completed"
       currentState[Tab.ORGANIZE] = "in-progress"
     }
+    if (tab === Tab.OPTIONS) {
+      currentState[Tab.DETAILS] = "completed"
+      currentState[Tab.ORGANIZE] = "completed"
+      currentState[Tab.OPTIONS] = "in-progress"
+    }
     if (tab === Tab.VARIANTS) {
       currentState[Tab.DETAILS] = "completed"
       currentState[Tab.ORGANIZE] = "completed"
+      currentState[Tab.OPTIONS] = "completed"
       currentState[Tab.VARIANTS] = "in-progress"
     }
     if (tab === Tab.INVENTORY) {
       currentState[Tab.DETAILS] = "completed"
       currentState[Tab.ORGANIZE] = "completed"
+      currentState[Tab.OPTIONS] = "completed"
       currentState[Tab.VARIANTS] = "completed"
       currentState[Tab.INVENTORY] = "in-progress"
     }
     if (tab === Tab.SPEC) {
       currentState[Tab.DETAILS] = "completed"
       currentState[Tab.ORGANIZE] = "completed"
+      currentState[Tab.OPTIONS] = "completed"
       currentState[Tab.VARIANTS] = "completed"
       if (showInventoryTab) {
         currentState[Tab.INVENTORY] = "completed"
@@ -351,6 +377,13 @@ export const ProductCreateForm = ({
                   {t("products.create.tabs.organize")}
                 </ProgressTabs.Trigger>
                 <ProgressTabs.Trigger
+                  status={tabState[Tab.OPTIONS]}
+                  value={Tab.OPTIONS}
+                  className="max-w-[200px] truncate"
+                >
+                  Options
+                </ProgressTabs.Trigger>
+                <ProgressTabs.Trigger
                   status={tabState[Tab.VARIANTS]}
                   value={Tab.VARIANTS}
                   className="max-w-[200px] truncate"
@@ -388,6 +421,12 @@ export const ProductCreateForm = ({
               value={Tab.ORGANIZE}
             >
               <ProductCreateOrganizeForm form={form} />
+            </ProgressTabs.Content>
+            <ProgressTabs.Content
+              className="size-full overflow-y-auto"
+              value={Tab.OPTIONS}
+            >
+              <ProductCreateOptionsForm form={form} />
             </ProgressTabs.Content>
             <ProgressTabs.Content
               className="size-full overflow-y-auto"
