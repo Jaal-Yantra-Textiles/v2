@@ -42,6 +42,8 @@
 		5A10000000000000000000F8 /* BillingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F7 /* BillingModels.swift */; };
 		5A10000000000000000000FA /* PlanBillingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F9 /* PlanBillingView.swift */; };
 		5A10000000000000000000FC /* TermsGateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000FB /* TermsGateView.swift */; };
+		5AA3F40000000000000000A7 /* SignUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AA3F40000000000000000A8 /* SignUpView.swift */; };
+		5AA3F40000000000000000A5 /* AuthComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AA3F40000000000000000A6 /* AuthComponents.swift */; };
 		5A10000000000000000000F1 /* InventoryShipmentActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F2 /* InventoryShipmentActions.swift */; };
 		5A100000000000000000004C /* IncomingDeliveriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000002E /* IncomingDeliveriesView.swift */; };
 		5A1000000000000000000061 /* TaskModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000051 /* TaskModels.swift */; };
@@ -53,6 +55,8 @@
 		5A2000000000000000000202 /* OrdersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2000000000000000000201 /* OrdersView.swift */; };
 		5A9000000000000000000E01 /* BuyingRequestsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000E02 /* BuyingRequestsView.swift */; };
 		5A9000000000000000000E03 /* BuyingRequestModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000E04 /* BuyingRequestModels.swift */; };
+		5AA3F40000000000000000A3 /* SignUpAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AA3F40000000000000000A4 /* SignUpAPI.swift */; };
+		5AA3F40000000000000000A1 /* SignUpWizard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AA3F40000000000000000A2 /* SignUpWizard.swift */; };
 		5A9000000000000000000F01 /* QuotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000F02 /* QuotesView.swift */; };
 		5A9000000000000000000F03 /* QuoteModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000000F04 /* QuoteModels.swift */; };
 		5A9000000000000000001001 /* EnquiryQuoteFormView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A9000000000000000001002 /* EnquiryQuoteFormView.swift */; };
@@ -70,7 +74,27 @@
 		5A10000000000000000000E1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000E2 /* Assets.xcassets */; };
 		5A10000000000000000000E3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000E4 /* PrivacyInfo.xcprivacy */; };
 		5A10000000000000000000D2 /* DemoFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000D1 /* DemoFixtures.swift */; };
+		5A29920000000000000101 /* HowItWillSell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000001 /* HowItWillSell.swift */; };
+		5A29920000000000000102 /* ProductEditModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000002 /* ProductEditModels.swift */; };
+		5A29920000000000000103 /* AdvancedProductForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000003 /* AdvancedProductForm.swift */; };
+		5A29920000000000000104 /* ProductEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000004 /* ProductEditView.swift */; };
+		5A29920000000000000105 /* AdvancedProductCreateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000005 /* AdvancedProductCreateView.swift */; };
+		5A29920000000000000106 /* HowItWillSellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000006 /* HowItWillSellTests.swift */; };
+		5A29920000000000000107 /* ProductEditModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000007 /* ProductEditModelsTests.swift */; };
+		5A29920000000000000108 /* AdvancedProductFormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000008 /* AdvancedProductFormTests.swift */; };
+		5A2992000000000000010A /* DropshipModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2992000000000000000A /* DropshipModels.swift */; };
+		5A2992000000000000010B /* DropshipModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2992000000000000000B /* DropshipModelsTests.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5A2992000000000000020B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A1000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A1000000000000000000006;
+			remoteInfo = JYTPartner;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		5A100000000000000000000A /* JYTPartner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JYTPartner.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -106,6 +130,8 @@
 		5A10000000000000000000F7 /* BillingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillingModels.swift; sourceTree = "<group>"; };
 		5A10000000000000000000F9 /* PlanBillingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanBillingView.swift; sourceTree = "<group>"; };
 		5A10000000000000000000FB /* TermsGateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TermsGateView.swift; sourceTree = "<group>"; };
+		5AA3F40000000000000000A8 /* SignUpView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpView.swift; sourceTree = "<group>"; };
+		5AA3F40000000000000000A6 /* AuthComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthComponents.swift; sourceTree = "<group>"; };
 		5A10000000000000000000F2 /* InventoryShipmentActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryShipmentActions.swift; sourceTree = "<group>"; };
 		5A100000000000000000002E /* IncomingDeliveriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IncomingDeliveriesView.swift; sourceTree = "<group>"; };
 		5A1000000000000000000029 /* JYTPartner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JYTPartner.entitlements; sourceTree = "<group>"; };
@@ -122,6 +148,8 @@
 		5A2000000000000000000201 /* OrdersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrdersView.swift; sourceTree = "<group>"; };
 		5A9000000000000000000E02 /* BuyingRequestsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyingRequestsView.swift; sourceTree = "<group>"; };
 		5A9000000000000000000E04 /* BuyingRequestModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuyingRequestModels.swift; sourceTree = "<group>"; };
+		5AA3F40000000000000000A4 /* SignUpAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpAPI.swift; sourceTree = "<group>"; };
+		5AA3F40000000000000000A2 /* SignUpWizard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignUpWizard.swift; sourceTree = "<group>"; };
 		5A9000000000000000000F02 /* QuotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuotesView.swift; sourceTree = "<group>"; };
 		5A9000000000000000000F04 /* QuoteModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuoteModels.swift; sourceTree = "<group>"; };
 		5A9000000000000000001002 /* EnquiryQuoteFormView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnquiryQuoteFormView.swift; sourceTree = "<group>"; };
@@ -140,10 +168,28 @@
 		5A10000000000000000000E4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		5A10000000000000000000E5 /* JYTPartnerRelease.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JYTPartnerRelease.entitlements; sourceTree = "<group>"; };
 		5A10000000000000000000D1 /* DemoFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoFixtures.swift; sourceTree = "<group>"; };
+		5A29920000000000000001 /* HowItWillSell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HowItWillSell.swift; sourceTree = "<group>"; };
+		5A29920000000000000002 /* ProductEditModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductEditModels.swift; sourceTree = "<group>"; };
+		5A29920000000000000003 /* AdvancedProductForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedProductForm.swift; sourceTree = "<group>"; };
+		5A29920000000000000004 /* ProductEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductEditView.swift; sourceTree = "<group>"; };
+		5A29920000000000000005 /* AdvancedProductCreateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedProductCreateView.swift; sourceTree = "<group>"; };
+		5A29920000000000000006 /* HowItWillSellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HowItWillSellTests.swift; sourceTree = "<group>"; };
+		5A29920000000000000007 /* ProductEditModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductEditModelsTests.swift; sourceTree = "<group>"; };
+		5A29920000000000000008 /* AdvancedProductFormTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedProductFormTests.swift; sourceTree = "<group>"; };
+		5A29920000000000000205 /* JYTPartnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JYTPartnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A2992000000000000000A /* DropshipModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropshipModels.swift; sourceTree = "<group>"; };
+		5A2992000000000000000B /* DropshipModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropshipModelsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		5A1000000000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A29920000000000000203 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -157,6 +203,7 @@
 			isa = PBXGroup;
 			children = (
 				5A1000000000000000000004 /* JYTPartner */,
+				5A29920000000000000206 /* JYTPartnerTests */,
 				5A1000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -165,6 +212,7 @@
 			isa = PBXGroup;
 			children = (
 				5A100000000000000000000A /* JYTPartner.app */,
+				5A29920000000000000205 /* JYTPartnerTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -181,8 +229,14 @@
 				5A1000000000000000000025 /* InventoryOrderModels.swift */,
 				5A100000000000000000002A /* ProfitShareModels.swift */,
 				5A9000000000000000000E04 /* BuyingRequestModels.swift */,
+				5AA3F40000000000000000A4 /* SignUpAPI.swift */,
+				5AA3F40000000000000000A2 /* SignUpWizard.swift */,
 				5A9000000000000000000F04 /* QuoteModels.swift */,
 				5A9000000000000000001004 /* EnquiryQuoteForm.swift */,
+				5A29920000000000000001 /* HowItWillSell.swift */,
+				5A29920000000000000002 /* ProductEditModels.swift */,
+				5A29920000000000000003 /* AdvancedProductForm.swift */,
+				5A2992000000000000000A /* DropshipModels.swift */,
 				5A100000000000000000002F /* BundleModels.swift */,
 				5A1000000000000000000051 /* TaskModels.swift */,
 				5A1000000000000000000052 /* SharedFolderModels.swift */,
@@ -240,14 +294,29 @@
 				5A9000000000000000000E02 /* BuyingRequestsView.swift */,
 				5A9000000000000000000F02 /* QuotesView.swift */,
 				5A9000000000000000001002 /* EnquiryQuoteFormView.swift */,
+				5A29920000000000000004 /* ProductEditView.swift */,
+				5A29920000000000000005 /* AdvancedProductCreateView.swift */,
 				5A3000000000000000000303 /* AssistantView.swift */,
 				5A1000000000000000000059 /* SharedFolderDetailView.swift */,
 				5A100000000000000000005A /* PaymentsView.swift */,
 				5A10000000000000000000F4 /* AddMaterialSheet.swift */,
 				5A10000000000000000000F9 /* PlanBillingView.swift */,
 				5A10000000000000000000FB /* TermsGateView.swift */,
+				5AA3F40000000000000000A8 /* SignUpView.swift */,
+				5AA3F40000000000000000A6 /* AuthComponents.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		5A29920000000000000206 /* JYTPartnerTests */ = {
+			isa = PBXGroup;
+			children = (
+				5A29920000000000000006 /* HowItWillSellTests.swift */,
+				5A29920000000000000007 /* ProductEditModelsTests.swift */,
+				5A29920000000000000008 /* AdvancedProductFormTests.swift */,
+				5A2992000000000000000B /* DropshipModelsTests.swift */,
+			);
+			path = JYTPartnerTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -272,6 +341,24 @@
 			productReference = 5A100000000000000000000A /* JYTPartner.app */;
 			productType = "com.apple.product-type.application";
 		};
+		5A29920000000000000201 /* JYTPartnerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A29920000000000000207 /* Build configuration list for PBXNativeTarget "JYTPartnerTests" */;
+			buildPhases = (
+				5A29920000000000000202 /* Sources */,
+				5A29920000000000000203 /* Frameworks */,
+				5A29920000000000000204 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5A2992000000000000020A /* PBXTargetDependency */,
+			);
+			name = JYTPartnerTests;
+			productName = JYTPartnerTests;
+			productReference = 5A29920000000000000205 /* JYTPartnerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -284,6 +371,10 @@
 				TargetAttributes = {
 					5A1000000000000000000006 = {
 						CreatedOnToolsVersion = 16.0;
+					};
+					5A29920000000000000201 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 5A1000000000000000000006;
 					};
 				};
 			};
@@ -302,6 +393,7 @@
 			projectRoot = "";
 			targets = (
 				5A1000000000000000000006 /* JYTPartner */,
+				5A29920000000000000201 /* JYTPartnerTests */,
 			);
 		};
 /* End PBXProject section */
@@ -313,6 +405,13 @@
 			files = (
 				5A10000000000000000000E1 /* Assets.xcassets in Resources */,
 				5A10000000000000000000E3 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A29920000000000000204 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -358,6 +457,8 @@
 				5A10000000000000000000F8 /* BillingModels.swift in Sources */,
 				5A10000000000000000000FA /* PlanBillingView.swift in Sources */,
 				5A10000000000000000000FC /* TermsGateView.swift in Sources */,
+				5AA3F40000000000000000A7 /* SignUpView.swift in Sources */,
+				5AA3F40000000000000000A5 /* AuthComponents.swift in Sources */,
 				5A10000000000000000000F1 /* InventoryShipmentActions.swift in Sources */,
 				5A100000000000000000004C /* IncomingDeliveriesView.swift in Sources */,
 				5A1000000000000000000061 /* TaskModels.swift in Sources */,
@@ -377,17 +478,44 @@
 				5A2000000000000000000202 /* OrdersView.swift in Sources */,
 				5A9000000000000000000E01 /* BuyingRequestsView.swift in Sources */,
 				5A9000000000000000000E03 /* BuyingRequestModels.swift in Sources */,
+				5AA3F40000000000000000A3 /* SignUpAPI.swift in Sources */,
+				5AA3F40000000000000000A1 /* SignUpWizard.swift in Sources */,
 				5A9000000000000000000F01 /* QuotesView.swift in Sources */,
 				5A9000000000000000000F03 /* QuoteModels.swift in Sources */,
 				5A9000000000000000001001 /* EnquiryQuoteFormView.swift in Sources */,
 				5A9000000000000000001003 /* EnquiryQuoteForm.swift in Sources */,
+				5A29920000000000000101 /* HowItWillSell.swift in Sources */,
+				5A29920000000000000102 /* ProductEditModels.swift in Sources */,
+				5A29920000000000000103 /* AdvancedProductForm.swift in Sources */,
+				5A29920000000000000104 /* ProductEditView.swift in Sources */,
+				5A29920000000000000105 /* AdvancedProductCreateView.swift in Sources */,
+				5A2992000000000000010A /* DropshipModels.swift in Sources */,
 				5A1000000000000000000069 /* SharedFolderDetailView.swift in Sources */,
 				5A100000000000000000006A /* PaymentsView.swift in Sources */,
 				5A10000000000000000000D2 /* DemoFixtures.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5A29920000000000000202 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A29920000000000000106 /* HowItWillSellTests.swift in Sources */,
+				5A29920000000000000107 /* ProductEditModelsTests.swift in Sources */,
+				5A29920000000000000108 /* AdvancedProductFormTests.swift in Sources */,
+				5A2992000000000000010B /* DropshipModelsTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5A2992000000000000020A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A1000000000000000000006 /* JYTPartner */;
+			targetProxy = 5A2992000000000000020B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		5A100000000000000000000C /* Debug */ = {
@@ -495,6 +623,44 @@
 			};
 			name = Release;
 		};
+		5A29920000000000000208 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jyt.partner.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/JYTPartner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/JYTPartner";
+			};
+			name = Debug;
+		};
+		5A29920000000000000209 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.jyt.partner.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/JYTPartner.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/JYTPartner";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -512,6 +678,15 @@
 			buildConfigurations = (
 				5A100000000000000000000F /* Debug */,
 				5A1000000000000000000010 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5A29920000000000000207 /* Build configuration list for PBXNativeTarget "JYTPartnerTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5A29920000000000000208 /* Debug */,
+				5A29920000000000000209 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

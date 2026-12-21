@@ -11,6 +11,7 @@ import { useComboboxData } from "../../../../../../../hooks/use-combobox-data"
 import { sdk } from "../../../../../../../lib/client"
 import { CategoryCombobox } from "../../../../../common/components/category-combobox"
 import { ProductCreateSchemaType } from "../../../../types"
+import { ProductCreateShippingProfileField } from "./product-create-shipping-profile-field"
 
 type ProductCreateOrganizationSectionProps = {
   form: UseFormReturn<ProductCreateSchemaType>
@@ -25,7 +26,7 @@ export const ProductCreateOrganizationSection = ({
     queryKey: ["product_collections"],
     queryFn: (params) => sdk.client.fetch<any>("/partners/product-collections", { method: "GET", query: params }),
     getOptions: (data) =>
-      data.collections.map((collection) => ({
+      data.collections.map((collection: any) => ({
         label: collection.title!,
         value: collection.id!,
       })),
@@ -35,7 +36,7 @@ export const ProductCreateOrganizationSection = ({
     queryKey: ["product_types"],
     queryFn: (params) => sdk.client.fetch<any>("/partners/product-types", { method: "GET", query: params }),
     getOptions: (data) =>
-      data.product_types.map((type) => ({
+      data.product_types.map((type: any) => ({
         label: type.value,
         value: type.id,
       })),
@@ -45,19 +46,9 @@ export const ProductCreateOrganizationSection = ({
     queryKey: ["product_tags"],
     queryFn: (params) => sdk.client.fetch<any>("/partners/product-tags", { method: "GET", query: params }),
     getOptions: (data) =>
-      data.product_tags.map((tag) => ({
+      data.product_tags.map((tag: any) => ({
         label: tag.value,
         value: tag.id,
-      })),
-  })
-
-  const shippingProfiles = useComboboxData({
-    queryKey: ["shipping_profiles"],
-    queryFn: (params) => sdk.client.fetch<any>("/partners/shipping-profiles", { method: "GET", query: params }),
-    getOptions: (data) =>
-      data.shipping_profiles.map((shippingProfile) => ({
-        label: shippingProfile.name,
-        value: shippingProfile.id,
       })),
   })
 
@@ -171,36 +162,7 @@ export const ProductCreateOrganizationSection = ({
           }}
         />
       </div>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div>
-          <Form.Label optional>
-            {t("products.fields.shipping_profile.label")}
-          </Form.Label>
-          <Form.Hint>
-            <Trans i18nKey={"products.fields.shipping_profile.hint"} />
-          </Form.Hint>
-        </div>
-        <Form.Field
-          control={form.control}
-          name="shipping_profile_id"
-          render={({ field }) => {
-            return (
-              <Form.Item>
-                <Form.Control>
-                  <Combobox
-                    {...field}
-                    options={shippingProfiles.options}
-                    searchValue={shippingProfiles.searchValue}
-                    onSearchValueChange={shippingProfiles.onSearchValueChange}
-                    fetchNextPage={shippingProfiles.fetchNextPage}
-                  />
-                </Form.Control>
-                <Form.ErrorMessage />
-              </Form.Item>
-            )
-          }}
-        />
-      </div>
+      <ProductCreateShippingProfileField form={form} />
       <div className="grid grid-cols-1 gap-y-4">
         <Form.Field
           control={form.control}

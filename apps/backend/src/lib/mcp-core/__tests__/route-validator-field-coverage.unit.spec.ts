@@ -255,6 +255,17 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    * and `partner-quote-revoke.spec.ts` proves another partner's id 404s.
    */
   "partner:revoke_quote",
+  /**
+   * #2937 — the four stage writes (#2935 routes). Each handler `safeParse`s its
+   * own inline zod schema (`HandoverSchema`, `ReceiveSchema`,
+   * `ReceiveMaterialSchema`, `MaterialHandoffSchema`); no matcher binds a
+   * validator. The tools' `bodyParams` were written from those schemas, and
+   * `partner-mcp-oauth.spec.ts` calls each tool through to its route.
+   */
+  "partner:send_pieces_to_next_stage",
+  "partner:confirm_pieces_received",
+  "partner:confirm_material_received",
+  "partner:send_material_to_maker",
   // Core routes: core registers its own validator, so it never appears in this
   // repo's middlewares config. The product/variant/option ones are contract-
   // checked against core's imported validators in the sibling spec

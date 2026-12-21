@@ -44,6 +44,16 @@ const McpOauthGrant = model
     // The MCP scope ladder rung the admin approved: read|write|sensitive|dangerous.
     level: model.text().default("read"),
 
+    // Which protected resource this code is for: "admin" (/mcp/admin) or
+    // "partner" (/mcp/partner). Decided at consent and never changed: the token
+    // endpoint mints the kind of token the code says, whatever it is asked for.
+    resource: model.text().default("admin"),
+
+    // Partner codes only (#2937): the partner the human chose at consent. It
+    // becomes `actor_id` on the token. For these rows `user_id` holds the
+    // partner admin who approved.
+    partner_id: model.text().nullable(),
+
     // Echoed back on the redirect for the client's CSRF check.
     state: model.text().nullable(),
 

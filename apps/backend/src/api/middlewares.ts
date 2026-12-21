@@ -10,7 +10,9 @@ import {
   MedusaResponse,
   MedusaNextFunction,
   allowFields,
+  getAuthContextFromJwtToken,
 } from "@medusajs/framework/http";
+import jwt from "jsonwebtoken";
 import multer from "multer";
 import os from "os";
 import path from "path";
@@ -51,6 +53,10 @@ import {
 } from "../lib/mcp-scope";
 import { adminRouteTier } from "./admin/mcp/lib/route-tier";
 import { mcpOauthTokenIdFromRequest } from "../lib/mcp-oauth";
+import {
+  partnerOauthMayNotUse,
+  verifyPartnerOauthClaims,
+} from "../lib/mcp-oauth-partner";
 import { MCP_OAUTH_MODULE } from "../modules/mcp_oauth";
 import type McpOauthService from "../modules/mcp_oauth/service";
 import { GET as oauthProtectedResourceDoc } from "./well-known/oauth-protected-resource/route";
@@ -993,6 +999,100 @@ const enforceMcpOauthRevocation = async (
   }
 };
 
+/**
+ * Hold an OAuth-issued PARTNER token to its authorization on every
+ * `/partners/*` request (#2937).
+ *
+ * A partner access token from the OAuth front door is a real partner JWT, so
+ * `authenticate("partner")` accepts it on its signature alone for the rest of
+ * its hour. This is what makes "Disconnect" mean now, on the routes the MCP
+ * tools call and on a direct call alike.
+ *
+ * Unlike the admin guard above it cannot read `req.auth_context`: partner
+ * routes are authenticated per route, after this runs. So it verifies the
+ * bearer itself, with the framework's own function. A bearer that does not
+ * verify as a partner token is left alone — `authenticate` will refuse it —
+ * and so is one without the `mcp_oauth` claim, so an ordinary partner sign-in
+ * costs one JWT verify and no database read.
+ *
+ * It also keeps a connected app off the handful of routes that mint
+ * credentials or change how people sign in (`partnerOauthMayNotUse`).
+ */
+const enforcePartnerOauthToken = async (
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction
+) => {
+  const header = req.headers.authorization;
+  if (!header || !/^bearer\s/i.test(header)) {
+    return next();
+  }
+  const { projectConfig } = req.scope.resolve(
+    ContainerRegistrationKeys.CONFIG_MODULE
+  ) as any;
+  const http = projectConfig?.http ?? {};
+  const claims = getAuthContextFromJwtToken(
+    header,
+    http.jwtSecret,
+    ["bearer"],
+    ["partner"],
+    http.jwtPublicKey,
+    http.jwtVerifyOptions ?? http.jwtOptions
+  ) as any;
+  if (!claims?.mcp_oauth) {
+    return next();
+  }
+  const verdict = await verifyPartnerOauthClaims(req.scope, claims);
+  if (!verdict.ok) {
+    return res.status(verdict.status).json({ message: verdict.message });
+  }
+  const path = (req.originalUrl || "").split("?")[0];
+  if (partnerOauthMayNotUse(req.method || "GET", path)) {
+    return res.status(403).json({
+      message:
+        "A connected app cannot use this. Sign in to the partner app to do it yourself.",
+    });
+  }
+  return next();
+};
+
+/**
+ * Keep OAuth-issued tokens off the sign-in routes (#2937).
+ *
+ * `/auth/*` is where a token becomes a session cookie, a fresh token, or a
+ * change to someone's second factor. An OAuth access token is a narrow,
+ * revocable credential for an MCP client; none of those routes are its
+ * business, and several would turn it into something that outlives a revoke.
+ *
+ * Decodes without verifying on purpose: a forged token is refused by the
+ * route's own `authenticate` anyway, and refusing a token that merely CLAIMS
+ * to be OAuth-issued can only ever narrow access.
+ */
+const refuseOauthTokenOnAuthRoutes = (
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction
+) => {
+  const header = req.headers.authorization;
+  const match = header ? /^bearer\s+(\S+)/i.exec(header) : null;
+  if (!match) {
+    return next();
+  }
+  let claims: any = null;
+  try {
+    claims = jwt.decode(match[1]);
+  } catch {
+    claims = null;
+  }
+  if (claims && typeof claims === "object" && claims.mcp_oauth) {
+    return res.status(403).json({
+      message:
+        "An OAuth-issued token cannot be used on sign-in routes. Sign in with your password.",
+    });
+  }
+  return next();
+};
+
 /** Public, credential-free endpoints — safe to allow any origin. */
 const publicCors = cors({ origin: "*", credentials: false });
 
@@ -1145,6 +1245,57 @@ export default defineMiddlewares({
     {
       matcher: "/mcp/admin",
       middlewares: [publicCors],
+    },
+
+    // =====================================================
+    // Partner MCP over OAuth (#2937)
+    // =====================================================
+
+    // Method-less = global, so it runs ahead of every /partners route's own
+    // `authenticate`. `/partners*` (not `/partners/*`) so the bare `/partners`
+    // route is covered too.
+    {
+      matcher: "/partners*",
+      middlewares: [enforcePartnerOauthToken],
+    },
+    // Admin and partner OAuth tokens alike: no sign-in routes.
+    {
+      matcher: "/auth/*",
+      middlewares: [refuseOauthTokenOnAuthRoutes],
+    },
+    // The consent page's two calls. Bearer only: the page holds the token the
+    // partner just signed in for, and a cookie would be ambient authority.
+    {
+      matcher: "/oauth/authorize/partner",
+      method: "GET",
+      middlewares: [authenticate("partner", ["bearer"])],
+    },
+    {
+      matcher: "/oauth/authorize/partner-consent",
+      method: "POST",
+      middlewares: [authenticate("partner", ["bearer"])],
+    },
+    // Like /mcp/admin: authenticates itself so it can send the challenge.
+    {
+      matcher: "/mcp/partner",
+      middlewares: [publicCors],
+    },
+    // Settings → Connected apps in the partner app.
+    {
+      matcher: "/partners/connected-apps",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/connected-apps/:id",
+      method: "DELETE",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
     },
     // ─── Store collection & category validation (replicate framework middleware) ───
     {

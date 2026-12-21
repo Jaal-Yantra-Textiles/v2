@@ -1,13 +1,24 @@
 import { HttpTypes } from "@medusajs/types"
 import { castNumber } from "../../../lib/cast-number"
+import {
+  linkSharedOptions,
+  type SharedOption,
+} from "../../../lib/link-shared-options"
 import { ProductCreateSchemaType } from "./types"
 
 export const normalizeProductFormValues = (
   values: ProductCreateSchemaType & {
     status: HttpTypes.AdminProductStatus
     regionsCurrencyMap: Record<string, string>
+    /** Shared options from `/partners/option-palettes`; matched ones are linked. */
+    sharedOptions?: SharedOption[]
   }
 ): HttpTypes.AdminCreateProduct => {
+  const linked = linkSharedOptions(
+    values.options,
+    values.variants.filter((variant) => variant.should_create),
+    values.sharedOptions ?? []
+  )
   const thumbnail = values.media?.find((media) => media.isThumbnail)?.url
   const images = values.media
     ?.filter((media) => !media.isThumbnail)
@@ -43,13 +54,31 @@ export const normalizeProductFormValues = (
     length: values.length ? parseFloat(values.length) : undefined,
     height: values.height ? parseFloat(values.height) : undefined,
     weight: values.weight ? parseFloat(values.weight) : undefined,
-    options: values.options.filter((o) => o.title), // clean temp. values
+    // Untitled rows dropped; shared options linked by id (see link-shared-options).
+    options: linked.options as HttpTypes.AdminCreateProduct["options"],
     variants: normalizeVariants(
-      values.variants.filter((variant) => variant.should_create),
+      linked.variants,
       values.regionsCurrencyMap,
       productTitle
     ),
   }
+}
+
+/** The stock to save for a variant: 0 unless counted, not a kit, and typed. */
+export const initialStock = (variant: {
+  manage_inventory?: boolean
+  inventory_kit?: boolean
+  stock_quantity?: string | number
+}): number => {
+  if (!variant.manage_inventory || variant.inventory_kit) {
+    return 0
+  }
+  const raw = variant.stock_quantity
+  if (raw === "" || raw === undefined || raw === null) {
+    return 0
+  }
+  const n = castNumber(raw)
+  return Number.isInteger(n) && n > 0 ? n : 0
 }
 
 export const normalizeVariants = (
@@ -96,6 +125,11 @@ export const normalizeVariants = (
     // Only send inventory_items when the user explicitly configured kit items.
     // When empty, omit so Medusa auto-creates inventory items for managed variants.
     ...(inventoryItems.length > 0 ? { inventory_items: inventoryItems } : {}),
+    // #2992 — stock typed at create; the server writes it at the partner's
+    // own warehouse. Only a counted variant that is not a kit sends it.
+    ...(initialStock(variant) > 0
+      ? { stock_quantity: initialStock(variant) }
+      : {}),
     prices: Object.entries(variant.prices || {})
       .map(([key, value]: any) => {
         if (value === "" || value === undefined) {

@@ -13,14 +13,15 @@ import kotlinx.serialization.json.booleanOrNull
 /** The seller and maker terms a new account accepts. Bump [SELLER_TERMS_VERSION]
  *  with the backend's `SELLER_TERMS_VERSION` and the web portal's. */
 const val SELLER_TERMS_URL = "https://www.jaalyantra.com/seller-terms"
-const val SELLER_TERMS_VERSION = "2026-12-07"
+const val SELLER_TERMS_VERSION = "2026-12-11"
 
 /** POST /partners — the partner record a new account creates. The backend
- *  derives a unique handle from [name] when none is sent, and stamps when and
- *  from where the [terms] were accepted. */
+ *  derives a unique handle from [name] when none is sent (and rejects a taken
+ *  one), and stamps when and from where the [terms] were accepted. */
 @Serializable
 data class CreatePartnerBody(
     val name: String,
+    val handle: String? = null,
     val admin: Admin,
     val terms: Terms? = null,
 ) {

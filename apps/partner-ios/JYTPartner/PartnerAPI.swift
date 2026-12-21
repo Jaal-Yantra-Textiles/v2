@@ -562,6 +562,143 @@ actor PartnerAPI {
     return r.product
   }
 
+  // MARK: Open + edit a product, advanced create (#2992 steps)
+
+  func storeProduct(storeID: String, productID: String) async throws -> ProductDetail {
+    let r: ProductDetailResponse = try await get(path: "partners/stores/\(storeID)/products/\(productID)")
+    return r.product
+  }
+
+  /// One variant, read fresh: a price save must start from what is on file.
+  func storeVariant(storeID: String, productID: String, variantID: String) async throws -> ProductVariantDetail {
+    let r: VariantDetailResponse = try await get(
+      path: "partners/stores/\(storeID)/products/\(productID)/variants/\(variantID)")
+    return r.variant
+  }
+
+  func updateStoreProduct(storeID: String, productID: String, body: ProductUpdateBody) async throws {
+    try await post(path: "partners/stores/\(storeID)/products/\(productID)", json: try JSONEncoder().encode(body))
+  }
+
+  /// 🔴 `body.prices` must be the variant's FULL price set (see VariantPriceSave).
+  func updateStoreVariant(storeID: String, productID: String, variantID: String, body: VariantUpdateBody) async throws {
+    try await post(
+      path: "partners/stores/\(storeID)/products/\(productID)/variants/\(variantID)",
+      json: try JSONEncoder().encode(body))
+  }
+
+  /// A price the partner set by hand stops following the daily FX re-rate.
+  func detachPriceFxMeta(storeID: String, priceID: String) async throws {
+    var request = URLRequest(url: Self.makeURL("partners/stores/\(storeID)/prices/\(priceID)/fx-meta"))
+    request.httpMethod = "DELETE"
+    _ = try await authorizedData(request)
+  }
+
+  /// Levels at the partner's own location only (the route scopes it).
+  func inventoryLevels(itemID: String) async throws -> [InventoryLevelsResponse.Level] {
+    let r: InventoryLevelsResponse = try await get(path: "partners/inventory-items/\(itemID)/levels")
+    return r.inventory_levels ?? []
+  }
+
+  /// Set the stock of an item at a level the partner already has.
+  func setInventoryLevel(itemID: String, locationID: String, stocked: Int) async throws {
+    struct Body: Encodable { let stocked_quantity: Int }
+    try await post(
+      path: "partners/inventory-items/\(itemID)/levels/\(locationID)",
+      json: try JSONEncoder().encode(Body(stocked_quantity: stocked)))
+  }
+
+  /// No level yet: the batch route puts it at the partner's own location.
+  func createInventoryLevel(itemID: String, stocked: Int) async throws {
+    struct Row: Encodable { let stocked_quantity: Int }
+    struct Body: Encodable { let create: [Row] }
+    try await post(
+      path: "partners/inventory-items/\(itemID)/levels/batch",
+      json: try JSONEncoder().encode(Body(create: [Row(stocked_quantity: stocked)])))
+  }
+
+  /// Stock level of one item at the partner's warehouse: update if it has a
+  /// level there, else create it.
+  func writeStock(itemID: String, stocked: Int) async throws {
+    if let level = try await inventoryLevels(itemID: itemID).first {
+      try await setInventoryLevel(itemID: itemID, locationID: level.location_id, stocked: stocked)
+    } else {
+      try await createInventoryLevel(itemID: itemID, stocked: stocked)
+    }
+  }
+
+  func optionPalettes() async throws -> [OptionPalettesResponse.Palette] {
+    let r: OptionPalettesResponse = try await get(path: "partners/option-palettes")
+    return r.palettes ?? []
+  }
+
+  /// nil on a backend without #2992: the shipping box then hides.
+  func newProductShippingProfile() async throws -> ShippingProfilesPreviewResponse.Preview? {
+    let r: ShippingProfilesPreviewResponse = try await get(path: "partners/shipping-profiles")
+    return r.new_product_shipping_profile
+  }
+
+  func productTypes() async throws -> [OrganizeChoice] {
+    let r: ProductTypesResponse = try await get(path: "partners/product-types?limit=100")
+    return r.choices
+  }
+
+  func productCollections() async throws -> [OrganizeChoice] {
+    let r: ProductCollectionsResponse = try await get(path: "partners/product-collections?limit=100")
+    return r.choices
+  }
+
+  func productCategories() async throws -> [OrganizeChoice] {
+    let r: ProductCategoriesResponse = try await get(path: "partners/product-categories?limit=100")
+    return r.choices
+  }
+
+  func productTags() async throws -> [OrganizeChoice] {
+    let r: ProductTagsResponse = try await get(path: "partners/product-tags?limit=100")
+    return r.choices
+  }
+
+  /// The partner's stock items, products included: a kit can be made of
+  /// another product's stock.
+  func partnerInventoryItems() async throws -> PartnerInventoryItemsResponse {
+    try await get(path: "partners/inventory-items?limit=1000&include_products=true")
+  }
+
+  /// nil = the server has no drop-ship route (an older backend): hide it.
+  func dropshipState(productID: String) async throws -> DropshipStateResponse? {
+    do {
+      let r: DropshipStateResponse = try await get(path: "partners/products/\(productID)/dropship")
+      return r
+    } catch PartnerError.http(let status, _) where status == 404 {
+      return nil
+    }
+  }
+
+  func dropshipMakers(query: String = "") async throws -> DropshipMakersResponse {
+    let q = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+    return try await get(path: "partners/dropship-makers?q=\(q)")
+  }
+
+  /// No `supplier_pay`: the server keeps the current rule (default 20% cut).
+  func enableDropship(productID: String, supplierID: String) async throws -> DropshipEnableResponse {
+    struct Body: Encodable { let supplier_partner_id: String }
+    return try await post(
+      path: "partners/products/\(productID)/dropship",
+      json: try JSONEncoder().encode(Body(supplier_partner_id: supplierID)))
+  }
+
+  func disableDropship(productID: String) async throws {
+    var request = URLRequest(url: Self.makeURL("partners/products/\(productID)/dropship"))
+    request.httpMethod = "DELETE"
+    _ = try await authorizedData(request)
+  }
+
+  func createAdvancedProduct(storeID: String, body: AdvancedProductBody) async throws -> StoreProduct {
+    let r: CreateProductResponse = try await post(
+      path: "partners/stores/\(storeID)/products", json: try JSONEncoder().encode(body))
+    return r.product
+  }
+
   /// Upload ONE file straight to storage through presigned URLs — the
   /// initiate → presigned parts → PUT → complete flow the shared folders use
   /// on Android and the web. Returns the file's public URL. Only small JSON
