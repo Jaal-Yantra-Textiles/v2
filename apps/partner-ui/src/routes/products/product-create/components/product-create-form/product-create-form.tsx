@@ -27,6 +27,8 @@ import {
 import { normalizeProductFormValues } from "../../utils"
 import { ProductCreateDetailsForm } from "../product-create-details-form"
 import { ProductCreateInventoryKitForm } from "../product-create-inventory-kit-form"
+import type { HowItSellsStep } from "../../../../../lib/how-it-will-sell"
+import { ProductCreateHowItSells } from "../product-create-how-it-sells"
 import { ProductCreateOptionsForm } from "../product-create-options-form"
 import { ProductCreateOrganizeForm } from "../product-create-organize-form"
 import { ProductCreateVariantsForm } from "../product-create-variants-form"
@@ -39,6 +41,16 @@ enum Tab {
   VARIANTS = "variants",
   INVENTORY = "inventory",
   SPEC = "spec",
+  HOW_IT_SELLS = "how-it-sells",
+}
+
+/** Steps the "How it will sell" warnings link back to. */
+const WARNING_STEP_TAB: Record<HowItSellsStep, Tab> = {
+  details: Tab.DETAILS,
+  organize: Tab.ORGANIZE,
+  options: Tab.OPTIONS,
+  variants: Tab.VARIANTS,
+  inventory: Tab.INVENTORY,
 }
 
 type TabState = Record<Tab, ProgressStatus>
@@ -76,6 +88,7 @@ export const ProductCreateForm = ({
     [Tab.VARIANTS]: "not-started",
     [Tab.INVENTORY]: "not-started",
     [Tab.SPEC]: "not-started",
+    [Tab.HOW_IT_SELLS]: "not-started",
   })
 
   const { t } = useTranslation()
@@ -267,6 +280,10 @@ export const ProductCreateForm = ({
     if (currentTab === Tab.INVENTORY) {
       setTab(Tab.SPEC)
     }
+
+    if (currentTab === Tab.SPEC) {
+      setTab(Tab.HOW_IT_SELLS)
+    }
   }
 
   useEffect(() => {
@@ -306,6 +323,17 @@ export const ProductCreateForm = ({
       }
       currentState[Tab.SPEC] = "in-progress"
     }
+    if (tab === Tab.HOW_IT_SELLS) {
+      currentState[Tab.DETAILS] = "completed"
+      currentState[Tab.ORGANIZE] = "completed"
+      currentState[Tab.OPTIONS] = "completed"
+      currentState[Tab.VARIANTS] = "completed"
+      if (showInventoryTab) {
+        currentState[Tab.INVENTORY] = "completed"
+      }
+      currentState[Tab.SPEC] = "completed"
+      currentState[Tab.HOW_IT_SELLS] = "in-progress"
+    }
 
     setTabState({ ...currentState })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- we only want this effect to run when the tab changes
@@ -328,9 +356,9 @@ export const ProductCreateForm = ({
 
             if (e.metaKey || e.ctrlKey) {
               // ⌘/Ctrl+Enter advances until the LAST tab, where it submits.
-              // Spec is now that tab (#1342) — keyed off VARIANTS it would have
-              // published from the middle of the wizard.
-              if (tab !== Tab.SPEC) {
+              // "How it will sell" is now that tab (#2992); keyed off an earlier
+              // tab it would publish before the partner has seen the summary.
+              if (tab !== Tab.HOW_IT_SELLS) {
                 e.preventDefault()
                 e.stopPropagation()
                 onNext(tab)
@@ -381,7 +409,7 @@ export const ProductCreateForm = ({
                   value={Tab.OPTIONS}
                   className="max-w-[200px] truncate"
                 >
-                  Options
+                  {t("products.create.tabs.options")}
                 </ProgressTabs.Trigger>
                 <ProgressTabs.Trigger
                   status={tabState[Tab.VARIANTS]}
@@ -405,6 +433,13 @@ export const ProductCreateForm = ({
                   className="max-w-[200px] truncate"
                 >
                   Spec
+                </ProgressTabs.Trigger>
+                <ProgressTabs.Trigger
+                  status={tabState[Tab.HOW_IT_SELLS]}
+                  value={Tab.HOW_IT_SELLS}
+                  className="max-w-[200px] truncate"
+                >
+                  {t("products.create.tabs.howItSells")}
                 </ProgressTabs.Trigger>
               </ProgressTabs.List>
             </div>
@@ -471,6 +506,22 @@ export const ProductCreateForm = ({
                 />
               </div>
             </ProgressTabs.Content>
+            <ProgressTabs.Content
+              className="size-full overflow-y-auto"
+              value={Tab.HOW_IT_SELLS}
+            >
+              <ProductCreateHowItSells
+                form={form}
+                store={store}
+                onGoTo={(step) =>
+                  setTab(
+                    step === "inventory" && !showInventoryTab
+                      ? Tab.VARIANTS
+                      : WARNING_STEP_TAB[step]
+                  )
+                }
+              />
+            </ProgressTabs.Content>
           </RouteFocusModal.Body>
         </ProgressTabs>
         <RouteFocusModal.Footer>
@@ -506,7 +557,7 @@ type PrimaryButtonProps = {
 const PrimaryButton = ({ tab, next, isLoading }: PrimaryButtonProps) => {
   const { t } = useTranslation()
 
-  if (tab === Tab.SPEC) {
+  if (tab === Tab.HOW_IT_SELLS) {
     return (
       <Button
         data-name="publish-button"

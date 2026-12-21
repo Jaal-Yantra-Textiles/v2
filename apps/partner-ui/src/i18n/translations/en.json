@@ -474,7 +474,9 @@
         "details": "Details",
         "organize": "Organize",
         "variants": "Variants",
-        "inventory": "Inventory kits"
+        "inventory": "Inventory kits",
+        "options": "Options",
+        "howItSells": "How it will sell"
       },
       "errors": {
         "variants": "Please select at least one variant.",
@@ -509,7 +511,53 @@
         },
         "selectValuesHint": "Select which values to use for each option"
       },
-      "successToast": "Product {{title}} was successfully created."
+      "successToast": "Product {{title}} was successfully created.",
+      "howItSells": {
+        "header": "How it will sell",
+        "intro": "This is what a buyer will see and be able to do. Nothing to fill in here: go back to any step to change it.",
+        "previewHeader": "Shop preview",
+        "previewNote": "A simple preview. Your shop's real page looks a little different.",
+        "addToCart": "Add to cart",
+        "soldOut": "Sold out",
+        "noPriceShort": "No price",
+        "noPhoto": "No photo",
+        "variantsHeader": "Each variant",
+        "warningsHeader": "Check before you save",
+        "allGood": "Nothing to fix. Each variant can be sold as it is.",
+        "fixIt": "Fix in {{step}}",
+        "whereHeader": "Where it sells",
+        "channels": "Sold in: {{channels}}",
+        "noChannels": "Sold in: your store's default sales channel",
+        "shipping": "Ships with: {{profile}}",
+        "shippingPending": "Ships with: your partner shipping profile (made when you save)",
+        "draftOrPublish": "Save as draft: buyers cannot see it yet. Publish: it shows in your store straight away.",
+        "stock": {
+          "notTracked": "Always available: stock is not tracked.",
+          "startsAtZero": "Sold out when stock is 0. It starts at 0, so add stock after saving.",
+          "backorder": "Can be ordered when stock is 0 (made to order). Stock can go below 0.",
+          "kit": "Each sale uses {{uses}}. You can sell {{count}} with what you hold now.",
+          "kitUnknown": "Each sale uses {{uses}}.",
+          "kitBackorder": "Each sale uses {{uses}}. Can still be ordered when that runs out (made to order).",
+          "kitEmpty": "Kit ticked but no items picked: it gets its own stock item at 0, so it is sold out until you add stock.",
+          "kitEmptyBackorder": "Kit ticked but no items picked: it gets its own stock item. Can be ordered at 0 stock."
+        },
+        "warnings": {
+          "soldOutAtStart": "{{names}} will show Sold out: stock is tracked and starts at 0. After saving, open the product, go to Variants, click the ⋯ menu and Edit stock levels. Made to order? Tick Allow backorder instead.",
+          "kitTooLittleStock": "{{names}}: you do not hold enough of the kit item for one sale, so it shows Sold out.",
+          "noPrice": "{{names}} has no {{currency}} price. Buyers in your store cannot add it to the cart without one.",
+          "kitNothingPicked": "{{names}}: Has inventory kit is ticked but no item is picked. It will get its own stock item at 0 instead.",
+          "kitNoQuantity": "{{names}}: a kit item has no quantity. An item without a quantity is left out when you save.",
+          "sharedKitBackorder": "{{backorder}} and {{others}} use the same {{item}}. {{backorder}} can be ordered past your stock, which can leave {{others}} sold out.",
+          "noPhoto": "No photo yet. Products with a photo sell much better."
+        },
+        "steps": {
+          "details": "Details",
+          "organize": "Organize",
+          "options": "Options",
+          "variants": "Variants",
+          "inventory": "Inventory kits"
+        }
+      }
     },
     "export": {
       "header": "Export Product List",

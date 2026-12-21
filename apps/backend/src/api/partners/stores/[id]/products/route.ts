@@ -6,6 +6,7 @@ import {
 } from "@medusajs/framework/utils"
 import {
   logWorkflowPhases,
+  partnerStoreLocationIds,
   validatePartnerOwnsEntities,
   validatePartnerStoreAccess,
 } from "../../../helpers"
@@ -13,6 +14,8 @@ import listStoreProductsWorkflow from "../../../../../workflows/partner/list-sto
 import { createPartnerProductWorkflow } from "../../../../../workflows/partner/create-partner-product"
 import { productBodyEntityIds } from "./body-entity-ids"
 import { linkedOptionProblems, linkedOptionsInBody } from "./linked-options"
+import { foreignKitItemIds, kitItemIdsInBody } from "./kit-items"
+import { resolvePartnerHomeLocation } from "../../../lib/partner-home-location"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -87,6 +90,31 @@ export const POST = async (
     const problems = linkedOptionProblems(linked, rows ?? [], partner.id)
     if (problems.length) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, problems.join(" "))
+    }
+  }
+
+  // Kit items must be the partner's own stock (see kit-items.ts).
+  const kitItemIds = kitItemIdsInBody(req.body as Record<string, any>)
+  if (kitItemIds.length) {
+    const inventoryService: any = req.scope.resolve(Modules.INVENTORY)
+    const levels = await inventoryService.listInventoryLevels(
+      { inventory_item_id: kitItemIds },
+      { select: ["inventory_item_id", "location_id"] }
+    )
+    const locationIds = await partnerStoreLocationIds(store, req.scope)
+    const { location_id: homeLocationId } = await resolvePartnerHomeLocation(
+      req.auth_context,
+      req.scope
+    )
+    if (homeLocationId) {
+      locationIds.add(homeLocationId)
+    }
+    const foreign = foreignKitItemIds(kitItemIds, levels ?? [], locationIds)
+    if (foreign.length) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_FOUND,
+        `Stock item ${foreign.join(", ")} is not in your warehouse. Pick a kit item from your own stock.`
+      )
     }
   }
 
