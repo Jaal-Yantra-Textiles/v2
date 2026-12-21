@@ -1,0 +1,219 @@
+import {
+  JYT_MATERIAL_FEE_BPS,
+  availableToAttach,
+  claimRefusal,
+  earmarkedKeysByRun,
+  holdLapsed,
+  jytMaterialConfig,
+  lineHeldQuantity,
+  materialHoldsJob,
+  onAccountRefusal,
+  planHoldDrawdown,
+  priceJytMaterial,
+  producerCurrency,
+  receiptOutcome,
+  whyNotOffered,
+  withdrawRefusal,
+} from "../jyt-material"
+
+/**
+ * #2990 — JYT's own material on a producer's bill. The founder's rules, as
+ * arithmetic: what is offered, what it costs, when the limit refuses, what a
+ * short count takes off, and what licenses a deduction at a maker's warehouse.
+ */
+describe("JYT material rules (#2990)", () => {
+  describe("price", () => {
+    it("is cost + 10% fee on the cost + GST on both, each kept apart", () => {
+      expect(JYT_MATERIAL_FEE_BPS).toBe(1000)
+      // 12.5 m at ₹400: cost 5000, fee 500, GST 5% of 5500 = 275.
+      expect(priceJytMaterial({ unit_cost: 400, quantity: 12.5, fee_bps: 1000, gst_bps: 500 })).toEqual({
+        cost_amount: 5000,
+        fee_amount: 500,
+        gst_amount: 275,
+        amount: 5775,
+      })
+    })
+
+    it("rounds the total to whole rupees but keeps paise on the parts", () => {
+      const p = priceJytMaterial({ unit_cost: 333.33, quantity: 1.5, fee_bps: 1000, gst_bps: 500 })
+      expect(p.cost_amount).toBe(500)
+      expect(p.fee_amount).toBe(50)
+      expect(p.gst_amount).toBe(27.5)
+      expect(p.amount).toBe(578)
+    })
+
+    it("reads the fee from the env only within bounds", () => {
+      expect(jytMaterialConfig({}).fee_bps).toBe(1000)
+      expect(jytMaterialConfig({ JYT_MATERIAL_FEE_BPS: "1200" }).fee_bps).toBe(1200)
+      expect(jytMaterialConfig({ JYT_MATERIAL_FEE_BPS: "-5" }).fee_bps).toBe(1000)
+      expect(jytMaterialConfig({ JYT_MATERIAL_HOLD_DAYS: "abc" }).hold_days).toBe(7)
+    })
+  })
+
+  describe("what is offered (fails closed)", () => {
+    it("offers only a raw material with a positive unit cost in INR", () => {
+      expect(whyNotOffered({ unit_cost: 450, cost_currency: "INR" })).toBeNull()
+      expect(whyNotOffered({ unit_cost: 450 })).toBeNull()
+      expect(whyNotOffered(null)).toMatch(/not a raw material/)
+      expect(whyNotOffered({ unit_cost: null })).toMatch(/no unit cost/)
+      expect(whyNotOffered({ unit_cost: 0 })).toMatch(/no unit cost/)
+      expect(whyNotOffered({ unit_cost: "abc" })).toMatch(/no unit cost/)
+      expect(whyNotOffered({ unit_cost: 10, cost_currency: "usd" })).toMatch(/USD/)
+    })
+
+    it("bills an Indian or unrecorded partner in INR, anyone else is refused", () => {
+      expect(producerCurrency({ currency_code: "INR" })).toBe("inr")
+      expect(producerCurrency({})).toBe("inr")
+      expect(producerCurrency({ country_code: "in" })).toBe("inr")
+      expect(producerCurrency({ currency_code: "aud" })).toBe("aud")
+      expect(producerCurrency({ country_code: "AU" })).toBe("other")
+    })
+  })
+
+  describe("never more than stocked minus reserved", () => {
+    it("counts reservations and claims not yet reserved", () => {
+      expect(availableToAttach({ stocked: 20, reserved: 5 })).toBe(15)
+      expect(availableToAttach({ stocked: 20, reserved: 5, pending: 12 })).toBe(3)
+      expect(availableToAttach({ stocked: 2, reserved: 5 })).toBe(0)
+    })
+
+    it("refuses more than is free, in plain words", () => {
+      expect(claimRefusal({ available: 3, wanted: 3 })).toBeNull()
+      expect(claimRefusal({ available: 3, wanted: 3.5, unit: "Meter" })).toBe(
+        "Only 3 meter is available now. Lower the quantity and try again."
+      )
+      expect(claimRefusal({ available: 0, wanted: 1 })).toMatch(/taken by someone else/)
+      expect(claimRefusal({ available: 3, wanted: 0 })).toMatch(/above zero/)
+    })
+  })
+
+  describe("on account (trusted partner)", () => {
+    const base = { enabled: true, limit: 10000, outstanding: 0, amount: 5000 }
+
+    it("allows an attach that stays within the limit", () => {
+      expect(onAccountRefusal(base)).toBeNull()
+      expect(onAccountRefusal({ ...base, outstanding: 5000 })).toBeNull()
+    })
+
+    it("refuses a partner the switch is not on for", () => {
+      expect(onAccountRefusal({ ...base, enabled: false })).toMatch(/pays for materials before/)
+    })
+
+    it("has NO default limit: with none set, on account is refused", () => {
+      expect(onAccountRefusal({ ...base, limit: null })).toMatch(/has not set your limit/)
+      expect(onAccountRefusal({ ...base, limit: undefined })).toMatch(/has not set your limit/)
+      expect(onAccountRefusal({ ...base, limit: "" })).toMatch(/has not set your limit/)
+    })
+
+    it("refuses going over the limit and says how much is left", () => {
+      const msg = onAccountRefusal({ ...base, outstanding: 7000 })
+      expect(msg).toMatch(/over your limit of ₹10,000/)
+      expect(msg).toMatch(/₹3,000 more on account/)
+    })
+
+    it("a limit of 0 refuses everything (never free)", () => {
+      expect(onAccountRefusal({ ...base, limit: 0, amount: 1 })).toMatch(/over your limit/)
+    })
+  })
+
+  describe("the maker's job waits for the fabric", () => {
+    const job = { maker_partner_id: "maker_a", maker_location_id: "loc_a" }
+
+    it("holds the job while any line is unpaid", () => {
+      expect(materialHoldsJob([{ status: "awaiting_payment", quantity: 1 }], job)).toBe("material_unpaid")
+      expect(materialHoldsJob([{ status: "awaiting_payment", quantity: 1 }], { ...job, later_stage: true })).toBe("material_unpaid")
+    })
+
+    it("holds a first-stage job until the fabric is at THIS maker's warehouse", () => {
+      expect(materialHoldsJob([{ status: "active", quantity: 1, location_id: "jyt_wh" }], job)).toBe("material_not_at_maker")
+      expect(materialHoldsJob([{ status: "active", quantity: 1, location_id: "loc_a", maker_partner_id: "maker_a" }], job)).toBeNull()
+    })
+
+    it("ignores lapsed and withdrawn lines, and lines meant for another maker", () => {
+      expect(materialHoldsJob([{ status: "lapsed", quantity: 1 }, { status: "cancelled", quantity: 1 }], job)).toBeNull()
+      expect(
+        materialHoldsJob([{ status: "active", quantity: 1, location_id: "jyt_wh", maker_partner_id: "maker_b" }], job)
+      ).toBeNull()
+    })
+
+    it("does not wait on fabric for a later stage (it gets pieces, not cloth)", () => {
+      expect(materialHoldsJob([{ status: "active", quantity: 1, location_id: "jyt_wh" }], { ...job, later_stage: true })).toBeNull()
+    })
+
+    it("no lines, no hold", () => {
+      expect(materialHoldsJob([], job)).toBeNull()
+      expect(materialHoldsJob(null, job)).toBeNull()
+    })
+  })
+
+  describe("the maker's incoming check", () => {
+    const line = { quantity: 10, unit_cost: 400, fee_bps: 1000, gst_bps: 500, amount: 4620 }
+
+    it("a full count takes nothing off", () => {
+      expect(receiptOutcome(line, 10)).toEqual({ accepted_quantity: 10, shortfall_quantity: 0, new_amount: 4620, credit: 0 })
+      // More than was sent is still only what was billed.
+      expect(receiptOutcome(line, 11).accepted_quantity).toBe(10)
+    })
+
+    it("short fabric lowers the line to what was accepted", () => {
+      // 8 m: cost 3200 + fee 320 + GST 176 = 3696.
+      expect(receiptOutcome(line, 8)).toEqual({ accepted_quantity: 8, shortfall_quantity: 2, new_amount: 3696, credit: 924 })
+    })
+
+    it("damaged fabric is counted but not accepted", () => {
+      expect(receiptOutcome(line, 10, 1.5)).toMatchObject({ accepted_quantity: 8.5, shortfall_quantity: 1.5 })
+    })
+
+    it("an empty parcel credits the whole line", () => {
+      expect(receiptOutcome(line, 0)).toMatchObject({ accepted_quantity: 0, new_amount: 0, credit: 4620 })
+    })
+  })
+
+  describe("consumption", () => {
+    it("draws the cut down from the oldest line first", () => {
+      const lines = [
+        { id: "a", quantity: 5, accepted_quantity: 4, consumed_quantity: 1 },
+        { id: "b", quantity: 6, accepted_quantity: null, consumed_quantity: null },
+      ]
+      expect(lineHeldQuantity(lines[0])).toBe(3)
+      expect(planHoldDrawdown(lines, 4.5)).toEqual([
+        { line_id: "a", take: 3, consumed_after: 4, held_after: 0 },
+        { line_id: "b", take: 1.5, consumed_after: 1.5, held_after: 4.5 },
+      ])
+      expect(planHoldDrawdown(lines, 0)).toEqual([])
+    })
+
+    it("licenses a deduction only for a PAID line of the run's design at the run's maker's warehouse", () => {
+      const runs = [
+        { id: "run_1", design_id: "d1", location_id: "maker_wh" },
+        { id: "run_2", design_id: "d2", location_id: "maker_wh" },
+        { id: "run_3", design_id: "d1", location_id: null },
+      ]
+      const lines = [
+        { design_id: "d1", inventory_item_id: "silk", location_id: "maker_wh", status: "active" },
+        { design_id: "d1", inventory_item_id: "cotton", location_id: "jyt_wh", status: "active" },
+        { design_id: "d2", inventory_item_id: "silk", location_id: "maker_wh", status: "awaiting_payment" },
+      ]
+      const keys = earmarkedKeysByRun(runs, lines)
+      expect(Array.from(keys.run_1 ?? [])).toEqual(["silk@maker_wh"])
+      expect(keys.run_2).toBeUndefined()
+      expect(keys.run_3).toBeUndefined()
+    })
+  })
+
+  describe("withdraw and lapse", () => {
+    it("refuses a withdraw once any of it is cut, or when it is no longer attached", () => {
+      expect(withdrawRefusal({ status: "active", quantity: 5, consumed_quantity: 0 })).toBeNull()
+      expect(withdrawRefusal({ status: "active", quantity: 5, consumed_quantity: 0.5 })).toMatch(/already been cut/)
+      expect(withdrawRefusal({ status: "lapsed", quantity: 5 })).toMatch(/no longer attached/)
+    })
+
+    it("lapses only an unpaid hold past its date", () => {
+      const now = new Date("2026-12-21T10:00:00Z")
+      expect(holdLapsed({ status: "awaiting_payment", expires_at: "2026-12-21T09:59:59Z" }, now)).toBe(true)
+      expect(holdLapsed({ status: "awaiting_payment", expires_at: "2026-12-21T10:00:01Z" }, now)).toBe(false)
+      expect(holdLapsed({ status: "active", expires_at: "2026-12-01T00:00:00Z" }, now)).toBe(false)
+      expect(holdLapsed({ status: "awaiting_payment", expires_at: null }, now)).toBe(false)
+    })
+  })
+})

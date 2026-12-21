@@ -3,6 +3,7 @@ import InventoryOrder from "./order";
 import PurchaseBillPayment from "./purchase-bill-payment";
 import PurchaseBillAdjustment from "./purchase-bill-adjustment";
 import PurchaseBillJob from "./purchase-bill-job";
+import PurchaseBillMaterial from "./purchase-bill-material";
 
 /**
  * #2732 S1b — what a producer partner pays US for one or more purchases.
@@ -42,6 +43,8 @@ const PurchaseBill = model.define("inventory_purchase_bill", {
   adjustments: model.hasMany(() => PurchaseBillAdjustment, { mappedBy: "bill" }),
   /** #2753 S2e — makers' jobs (accepted estimates) billed here. */
   jobs: model.hasMany(() => PurchaseBillJob, { mappedBy: "bill" }),
+  /** #2990 — JYT's own materials attached to a design, billed here. */
+  materials: model.hasMany(() => PurchaseBillMaterial, { mappedBy: "bill" }),
   metadata: model.json().nullable(),
 });
 

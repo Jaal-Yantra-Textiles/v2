@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import RawMaterialInventoryLink from "../links/raw-material-data-inventory"
+import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { PARTNER_MODULE } from "../modules/partner"
 import { classifyInventoryItem, InventoryItemKind, isBuyableByPartners } from "../workflows/inventory/lib/inventory-item-kind"
 
@@ -135,5 +136,34 @@ export async function buyableItemIds(
   labels?: Map<string, string>
 ): Promise<Set<string>> {
   const kinds = await classifyPartnerStock(scope, supplierId, itemIds, { labels })
-  return new Set(itemIds.filter((id) => isBuyableByPartners(kinds.get(id) ?? "product")))
+  const jyts = await jytEarmarkedItemIds(scope, supplierId, itemIds)
+  return new Set(itemIds.filter((id) => !jyts.has(id) && isBuyableByPartners(kinds.get(id) ?? "product")))
+}
+
+/**
+ * #2990 — of the items in a partner's warehouse, the ones where JYT's stock
+ * stands for a producer: an active earmark there, or a live JYT material line
+ * sent to this partner as the maker. It is not the partner's to sell, so the
+ * item never appears in their "Sell to other partners" (even when they also
+ * hold some of their own: fail closed). When the read fails, every item counts
+ * as held.
+ */
+export async function jytEarmarkedItemIds(scope: any, holderPartnerId: string, itemIds: string[]): Promise<Set<string>> {
+  if (!itemIds.length) return new Set()
+  try {
+    const svc: any = scope.resolve(ORDER_INVENTORY_MODULE)
+    const [earmarks, lines] = await Promise.all([
+      svc.listMaterialEarmarks(
+        { holder_partner_id: holderPartnerId, inventory_item_id: itemIds, status: "active" },
+        { select: ["inventory_item_id"], take: null }
+      ),
+      svc.listPurchaseBillMaterials(
+        { maker_partner_id: holderPartnerId, inventory_item_id: itemIds, status: ["awaiting_payment", "active"] },
+        { select: ["inventory_item_id"], take: null }
+      ),
+    ])
+    return new Set([...(earmarks ?? []), ...(lines ?? [])].map((r: any) => r.inventory_item_id))
+  } catch {
+    return new Set(itemIds)
+  }
 }

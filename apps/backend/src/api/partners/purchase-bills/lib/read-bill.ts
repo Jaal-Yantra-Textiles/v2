@@ -11,6 +11,8 @@ import {
   nextBillStep,
 } from "../../../../modules/inventory_orders/lib/purchase-bill"
 import { balanceHeldForQualityCheck, estimateJobState } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
+import { materialHoldForJob, toMaterialLineView } from "../../../../lib/jyt-materials"
+import { MATERIAL_HOLD_MESSAGE } from "../../../../modules/inventory_orders/lib/jyt-material"
 
 /**
  * #2732 S1b — a producer's bill as their portal shows it: the purchases on it,
@@ -28,16 +30,19 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
   // `PurchaseBill`, so query would look for `listInventoryPurchaseBills`.
   const [bill] = await svc.listPurchaseBills(
     buyerPartnerId ? { id: billId, buyer_partner_id: buyerPartnerId } : { id: billId },
-    { relations: ["orders", "payments", "adjustments", "jobs"] }
+    { relations: ["orders", "payments", "adjustments", "jobs", "materials"] }
   )
   if (!bill) return null
 
   const jobs = (bill.jobs ?? []).filter(Boolean)
+  // #2990 — JYT's own materials on this bill. A `claiming` row never won its stock.
+  const materials = (bill.materials ?? []).filter((m: any) => m && m.status !== "claiming")
   const supplierIds = Array.from(
     new Set(
       [
         ...(bill.orders ?? []).map((o: any) => o.supplier_partner_id),
         ...jobs.map((j: any) => j.maker_partner_id),
+        ...materials.map((m: any) => m.maker_partner_id),
       ].filter(Boolean)
     )
   )
@@ -48,6 +53,14 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
   }
 
   const payments = (bill.payments ?? []).filter(Boolean)
+  // #2990 — a paid job that has not gone out because of JYT fabric on its design.
+  const materialHolds = new Map<string, string>()
+  if (billPaidSoFar(payments as any) > 0) {
+    for (const j of jobs.filter((x: any) => x.status === "awaiting_payment")) {
+      const hold = await materialHoldForJob(container, j, { assign: false }).catch(() => null)
+      if (hold) materialHolds.set(j.id, hold)
+    }
+  }
   const open = payments.find((p: any) => p.status === "pending") ?? null
   const adjustments = (bill.adjustments ?? []).filter(Boolean)
   const due = nextBillStep(bill as any, payments as any, adjustments as any)
@@ -94,7 +107,17 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
       quality_check_task_id: j.quality_check_task_id && j.quality_check_task_id !== "claiming" ? j.quality_check_task_id : null,
       quality_checked_at: j.quality_checked_at ?? null,
       maker: { id: j.maker_partner_id, name: names.get(j.maker_partner_id) ?? null },
+      /** #2990 — paid, but waiting on JYT fabric: `material_unpaid` | `material_not_at_maker` | null. */
+      material_hold: materialHolds.get(j.id) ?? null,
+      material_hold_message: materialHolds.has(j.id)
+        ? `Waiting: ${MATERIAL_HOLD_MESSAGE[materialHolds.get(j.id) as keyof typeof MATERIAL_HOLD_MESSAGE]}.`
+        : null,
     })),
+    /**
+     * #2990 — JYT's own materials attached to a design: cost, fee and GST
+     * apart. `terms: on_account` = taken without paying first; still owed.
+     */
+    materials: materials.map((m: any) => toMaterialLineView({ ...m, bill_id: bill.id }, { maker_name: names.get(m.maker_partner_id) ?? null })),
     payments: payments
       .filter((p: any) => p.status !== "cancelled")
       .map((p: any) => ({ id: p.id, kind: p.kind, amount: Number(p.amount), status: p.status, paid_at: p.paid_at ?? null })),
@@ -106,6 +129,7 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
         reason: a.reason,
         amount: Number(a.amount),
         inventory_order_id: a.inventory_order_id ?? null,
+        purchase_bill_material_id: a.purchase_bill_material_id ?? null,
         method: a.method ?? null,
         reference: a.reference ?? null,
         notes: a.notes ?? null,

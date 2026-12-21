@@ -9,10 +9,12 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import partnerOrderLink from "../../links/partner-order"
 import { PARTNER_MODULE } from "../../modules/partner"
 
+import { materialHoldForJob } from "../../lib/jyt-materials"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { billHasAnyPayment } from "../../modules/inventory_orders/lib/purchase-bill"
+import { MATERIAL_HOLD_MESSAGE } from "../../modules/inventory_orders/lib/jyt-material"
 import { makerOwedForJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import type ProductionRunService from "../../modules/production_runs/service"
@@ -391,6 +393,14 @@ export async function startBillJobs(container: any, billId: string): Promise<str
   const started: string[] = []
   for (const job of jobs) {
     try {
+      // #2990 — JYT fabric on this design: the job waits until it is paid for
+      // and counted in at this maker. The job stays `awaiting_payment`; paying
+      // the material or the maker's count calls this again.
+      const hold = await materialHoldForJob(container, job)
+      if (hold) {
+        logger?.info?.(`[estimate-job] bill=${billId} job=${job.id} waits: ${MATERIAL_HOLD_MESSAGE[hold]}`)
+        continue
+      }
       await startEstimateJobWorkflow(container).run({ input: { job_id: job.id } })
       started.push(job.id)
       // The maker now works this design: a full design link, not the prospect

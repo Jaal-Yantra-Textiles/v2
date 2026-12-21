@@ -5207,6 +5207,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "accepts_partner_work",
       "dropship_listed",
       "onboarded_by_jyt",
+      "materials_on_account",
+      "materials_on_account_limit",
       "tax_id",
       "tax_id_type",
       "country_code",
@@ -5225,6 +5227,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         accepts_partner_work: { type: "boolean", description: "Maker: producers can find them and send estimate requests (#2753). false = explicitly off." },
         dropship_listed: { type: "boolean", description: "Maker: sellers can find them in the drop-ship maker directory (defaults to true). false hides them." },
         onboarded_by_jyt: { type: "boolean", description: "JYT brought this partner onto the platform (defaults to true — founder 2026-12-08: every current partner is). Set false only for a partner who joined on their own. Recorded for the seller terms' 15% on JYT-onboarded makers; changes no fee by itself (#2732)." },
+        materials_on_account: { type: "boolean", description: "TRUSTED partner (#2990): may attach JYT's own material to a design at once, without paying first. The bill line is still made ('on account'); it is never free. Off by default. Does nothing until materials_on_account_limit is also set." },
+        materials_on_account_limit: { type: "number", description: "The most this partner may owe on account for JYT materials at one time, in INR (#2990). null = no limit decided, and on-account attaches are refused until one is set." },
         workspace_type: STR("New workspace type: 'seller' | 'manufacturer' | 'individual' | 'designer'. 🔑 Do NOT 'correct' this to describe what a partner does — the enum conflates 'sells direct' with 'handles physical goods', which are independent (#2061/#2067)."),
         tax_id: STR(
           "The partner's own tax registration number — a GSTIN in India. 🔴 Load-bearing for compliance, NOT decoration: while it is null, invoice and label generation falls back to the PLATFORM's tax ID (#348), so every document raised for this partner silently carries OUR registration instead of theirs. Send tax_id_type with it."

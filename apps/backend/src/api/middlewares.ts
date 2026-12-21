@@ -225,6 +225,8 @@ import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/vali
 import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema } from "./admin/estimate-jobs/validators";
 import { AdminCreateDyeJobReq, AdminCreateDyeJobDraftReq, AdminDyeJobCheckReq, AdminDyeJobSettleReq, AdminSendDyeJobReq } from "./admin/dye-jobs/validators";
 import { partnerEstimateJobCheckSchema } from "./partners/estimate-jobs/validators";
+import { partnerAttachJytMaterialSchema, partnerJytMaterialMakerSchema } from "./partners/designs/[designId]/jyt-materials/validators";
+import { partnerReceiveIncomingMaterialSchema } from "./partners/incoming-materials/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
 import { AdminGetPartnersParamsSchema } from "./admin/persons/partner/validators";
 import { createInventoryOrdersSchema, listInventoryOrdersQuerySchema, ReadSingleInventoryOrderQuerySchema, updateInventoryOrdersSchema, updateInventoryOrderLinesSchema, createInventoryOrderChargeSchema, updateInventoryOrderChargeSchema, assignInventoryOrderPartnerSchema, rejectInventoryOrderChangeSchema, reviseProposedNewLineSchema } from "./admin/inventory-orders/validators";
@@ -4215,6 +4217,72 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2990 — what JYT itself offers this producer in "Buy materials".
+      matcher: "/partners/purchases/jyt-materials",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2990 — JYT materials attached to a design.
+      matcher: "/partners/designs/:designId/jyt-materials",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2990 — attach JYT's material: design line + hold + bill line.
+      matcher: "/partners/designs/:designId/jyt-materials",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerAttachJytMaterialSchema)),
+      ],
+    },
+    {
+      // #2990 — take a JYT material back before it is cut.
+      matcher: "/partners/designs/:designId/jyt-materials/:lineId",
+      method: "DELETE",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2990 — name the maker the fabric goes to.
+      matcher: "/partners/designs/:designId/jyt-materials/:lineId/maker",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerJytMaterialMakerSchema)),
+      ],
+    },
+    {
+      // #2990 — JYT fabric on its way to this maker.
+      matcher: "/partners/incoming-materials",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #2990 — the maker's incoming check: count + photo.
+      matcher: "/partners/incoming-materials/:lineId/receive",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerReceiveIncomingMaterialSchema)),
       ],
     },
     {
