@@ -4,6 +4,7 @@ import { UseMutationOptions, useMutation, useQuery } from "@tanstack/react-query
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { inventoryItemsQueryKeys } from "./inventory"
 
 /**
  * #2990 — JYT's own material for a producer's design.
@@ -65,7 +66,11 @@ export type JytMaterialLine = {
   bill_id: string | null
   title: string | null
   unit: string | null
-  status: "awaiting_payment" | "active" | "lapsed" | "cancelled"
+  status: "awaiting_payment" | "active" | "lapsed" | "cancelled" | "closed"
+  /** Cut so far: once any is cut the line cannot be taken back. */
+  held_quantity?: number
+  leftover_quantity?: number | null
+  replaces_line_id?: string | null
   terms: "prepaid" | "on_account"
   quantity: number
   accepted_quantity: number | null
@@ -78,6 +83,7 @@ export type JytMaterialLine = {
   expires_at: string | null
   where: "at_jyt" | "on_the_way" | "at_maker"
   maker: { id: string; name: string | null } | null
+  shortfall_quantity?: number | null
   pay_link?: string | null
 }
 
@@ -96,6 +102,8 @@ export type AttachJytMaterialPayload = {
   quantity: number
   location_id?: string
   earmark_id?: string
+  /** Sent as `prepaid` when a trusted account's attach does not fit on account. */
+  terms?: "prepaid" | "on_account"
 }
 
 export const useAttachJytMaterial = (
@@ -125,3 +133,105 @@ export const previewJytPrice = (unitCost: number, quantity: number, feeBps: numb
   const gst = r2(((cost + fee) * gstBps) / 10000)
   return { cost, fee, gst, total: Math.round(cost + fee + gst) }
 }
+
+export { howJytAttachIsPaid, previewIncomingCount } from "../../lib/jyt-material-line"
+export type { JytAttachPayment } from "../../lib/jyt-material-line"
+
+// ───────────────────────── the producer's lines on a design ─────────────────────────
+
+export const useWithdrawJytMaterial = (
+  designId: string,
+  options?: UseMutationOptions<{ withdrawn: { status: string; credited: number }; materials: JytMaterialLine[] }, FetchError, string>
+) =>
+  useMutation({
+    mutationFn: async (lineId) =>
+      sdk.client.fetch<{ withdrawn: { status: string; credited: number }; materials: JytMaterialLine[] }>(
+        `/partners/designs/${designId}/jyt-materials/${lineId}`,
+        { method: "DELETE" }
+      ),
+    onSuccess: (data, variables, onMutateResult, context) => {
+      queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+      options?.onSuccess?.(data, variables, onMutateResult, context)
+    },
+    ...options,
+  })
+
+export const useDesignJytMaterials = (designId: string, options?: { enabled?: boolean }) => {
+  const { data, ...rest } = useQuery({
+    queryKey: jytMaterialsQueryKeys.list({ design: designId }),
+    queryFn: async () =>
+      sdk.client.fetch<{ materials: JytMaterialLine[] }>(`/partners/designs/${designId}/jyt-materials`, { method: "GET" }),
+    ...options,
+  })
+  return { ...rest, materials: data?.materials ?? [] }
+}
+
+// ───────────────────────── the maker's side ─────────────────────────
+
+/**
+ * JYT fabric on its way to this maker's warehouse for a producer's design.
+ * No prices on purpose: what the producer pays JYT is not the maker's business.
+ */
+export type IncomingJytMaterial = {
+  id: string
+  title: string | null
+  unit: string | null
+  inventory_item_id: string
+  /** What JYT sent. */
+  quantity: number
+  design: { id: string; name: string | null }
+  transfer_id: string
+  received_at: string | null
+  accepted_quantity: number | null
+  created_at: string
+}
+
+export type IncomingJytMaterialsResponse = { incoming_materials: IncomingJytMaterial[]; count: number }
+
+export const useIncomingJytMaterials = (params?: { all?: boolean }, options?: { enabled?: boolean }) => {
+  const { data, ...rest } = useQuery({
+    queryKey: jytMaterialsQueryKeys.list({ incoming: true, all: !!params?.all }),
+    queryFn: async () =>
+      sdk.client.fetch<IncomingJytMaterialsResponse>(
+        `/partners/incoming-materials${params?.all ? "?all=true" : ""}`,
+        { method: "GET" }
+      ),
+    ...options,
+  })
+  return { ...rest, incoming_materials: data?.incoming_materials ?? [], count: data?.count ?? 0 }
+}
+
+export type ReceiveIncomingJytMaterialPayload = {
+  /** Everything that arrived, usable or not, in the material's own unit. */
+  counted: number
+  /** The part of it that cannot be used. */
+  damaged?: number
+  photos: string[]
+  notes?: string
+}
+
+export type ReceiveIncomingJytMaterialResponse = {
+  line_id: string
+  accepted_quantity: number
+  shortfall_quantity: number
+  started_job_ids: string[]
+}
+
+export const useReceiveIncomingJytMaterial = (
+  lineId: string,
+  options?: UseMutationOptions<ReceiveIncomingJytMaterialResponse, FetchError, ReceiveIncomingJytMaterialPayload>
+) =>
+  useMutation({
+    mutationFn: async (body) =>
+      sdk.client.fetch<ReceiveIncomingJytMaterialResponse>(`/partners/incoming-materials/${lineId}/receive`, {
+        method: "POST",
+        body,
+      }),
+    onSuccess: (data, variables, onMutateResult, context) => {
+      queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+      // The count is stock at the maker's warehouse: the inventory screen must re-read.
+      queryClient.invalidateQueries({ queryKey: inventoryItemsQueryKeys.all })
+      options?.onSuccess?.(data, variables, onMutateResult, context)
+    },
+    ...options,
+  })

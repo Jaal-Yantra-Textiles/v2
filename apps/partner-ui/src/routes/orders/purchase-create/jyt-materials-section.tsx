@@ -5,6 +5,8 @@ import { useState } from "react"
 import { usePartnerDesigns } from "../../../hooks/api/partner-designs"
 import {
   JytMaterial,
+  JytMaterialsResponse,
+  howJytAttachIsPaid,
   previewJytPrice,
   useAttachJytMaterial,
   useJytMaterials,
@@ -70,6 +72,8 @@ export const JytMaterialsSection = () => {
             designs={designs}
             feeBps={data.fee_bps}
             gstBps={data.gst_bps}
+            onAccount={data.on_account}
+            holdDays={data.hold_days}
           />
         ))}
       </div>
@@ -88,11 +92,15 @@ const JytMaterialCard = ({
   designs,
   feeBps,
   gstBps,
+  onAccount,
+  holdDays,
 }: {
   m: JytMaterial
   designs: { id: string; name: string }[]
   feeBps: number
   gstBps: number
+  onAccount: JytMaterialsResponse["on_account"]
+  holdDays: number
 }) => {
   const unit = unitLabel(m.unit)
   const [open, setOpen] = useState(false)
@@ -101,6 +109,8 @@ const JytMaterialCard = ({
   const [payLink, setPayLink] = useState<string | null>(null)
   const { mutateAsync, isPending } = useAttachJytMaterial()
   const price = previewJytPrice(m.unit_price, quantity, feeBps, gstBps)
+  // Said before confirming: on account, or paid now.
+  const payment = howJytAttachIsPaid(onAccount, price.total)
   const minimum = m.jyt.minimum_quantity ?? null
   // Under 3 m left: only the whole remainder may go.
   const wholeOnly = minimum !== null && minimum >= m.jyt.available_quantity
@@ -119,6 +129,9 @@ const JytMaterialCard = ({
         inventory_item_id: m.id,
         quantity,
         ...(m.jyt.earmark_id ? { earmark_id: m.jyt.earmark_id } : m.jyt.location_id ? { location_id: m.jyt.location_id } : {}),
+        // A trusted account whose attach does not fit on account pays now;
+        // unsaid, the server would refuse it.
+        ...(onAccount?.enabled && payment.terms === "prepaid" ? { terms: "prepaid" as const } : {}),
       },
       {
         onSuccess: ({ material }) => {
@@ -228,6 +241,33 @@ const JytMaterialCard = ({
                   <span className="text-ui-fg-base font-medium">Total {formatMoney(price.total, "inr")}</span>
                 </div>
               ) : null}
+              {quantity > 0 ? (
+                <div className="bg-ui-bg-subtle rounded-md px-2 py-1.5">
+                  {payment.terms === "on_account" ? (
+                    <>
+                      <Text size="xsmall" weight="plus">On account: nothing to pay now</Text>
+                      <Text size="xsmall" className="text-ui-fg-subtle">
+                        {formatMoney(price.total, "inr")} is added to what you owe JYT. You will owe{" "}
+                        {formatMoney(payment.owed_after, "inr")}
+                        {payment.limit !== null ? ` of your ${formatMoney(payment.limit, "inr")} limit` : ""}.
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <Text size="xsmall" weight="plus">You pay {formatMoney(price.total, "inr")} now</Text>
+                      <Text size="xsmall" className="text-ui-fg-subtle">
+                        {payment.why === "over_limit"
+                          ? `This is more than the ${formatMoney(payment.room ?? 0, "inr")} left on your account, so it is paid now. `
+                          : payment.why === "limit_not_set"
+                          ? "JYT has not set your account limit yet, so it is paid now. "
+                          : ""}
+                        You get a pay link. It is set aside for {holdDays} days; unpaid, it goes back to JYT. Your maker
+                        starts once it is paid.
+                      </Text>
+                    </>
+                  )}
+                </div>
+              ) : null}
               <div className="flex gap-x-2">
                 <Button
                   size="small"
@@ -236,7 +276,7 @@ const JytMaterialCard = ({
                   disabled={!designs.length || !(quantity > 0) || belowMinimum || tooMuch}
                   onClick={attach}
                 >
-                  Attach
+                  {payment.terms === "on_account" ? "Attach on account" : "Attach and pay"}
                 </Button>
                 <Button size="small" variant="transparent" onClick={() => setOpen(false)}>
                   Close

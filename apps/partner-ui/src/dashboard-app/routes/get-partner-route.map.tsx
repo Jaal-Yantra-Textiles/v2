@@ -704,6 +704,13 @@ export function getPartnerRouteMap(): RouteObject[] {
                           lazy: () =>
                             import("../../routes/orders/incoming-delivery-receive"),
                         },
+                        // #2990 — JYT fabric for a producer's design: the
+                        // maker counts it in.
+                        {
+                          path: "materials/:lineId/receive",
+                          lazy: () =>
+                            import("../../routes/orders/incoming-material-receive"),
+                        },
                       ],
                     },
                     // #2732 — drop-ship orders this partner ships for other sellers.
