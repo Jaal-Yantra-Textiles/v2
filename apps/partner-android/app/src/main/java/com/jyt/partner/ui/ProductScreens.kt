@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -63,13 +65,20 @@ import kotlinx.coroutines.launch
 // #2717 — the seller's catalogue and "Add a product".
 
 @Composable
-fun ProductsScreen(onBack: () -> Unit, onAddProduct: () -> Unit, onCreateStore: () -> Unit) {
+fun ProductsScreen(
+    onBack: () -> Unit,
+    onAddProduct: () -> Unit,
+    onCreateStore: () -> Unit,
+    onAddAdvanced: () -> Unit = onAddProduct,
+    onOpenProduct: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var store by remember { mutableStateOf<PartnerStoresResponse.StoreSummary?>(null) }
     var products by remember { mutableStateOf<List<StoreProduct>?>(null) }
     var noStore by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var addMenu by remember { mutableStateOf(false) }
 
     suspend fun load() {
         try {
@@ -95,7 +104,20 @@ fun ProductsScreen(onBack: () -> Unit, onAddProduct: () -> Unit, onCreateStore: 
             },
             actions = {
                 if (store != null) {
-                    IconButton(onClick = onAddProduct) { Icon(Icons.Filled.Add, contentDescription = "Add a product") }
+                    Box {
+                        IconButton(onClick = { addMenu = true }) { Icon(Icons.Filled.Add, contentDescription = "Add a product") }
+                        // Quick add stays; "all steps" is the web's full create form.
+                        DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Quick add") },
+                                onClick = { addMenu = false; onAddProduct() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Add with all steps") },
+                                onClick = { addMenu = false; onAddAdvanced() },
+                            )
+                        }
+                    }
                 }
             },
         )
@@ -117,8 +139,16 @@ fun ProductsScreen(onBack: () -> Unit, onAddProduct: () -> Unit, onCreateStore: 
             }
             else -> LazyColumn(Modifier.fillMaxSize()) {
                 items(list, key = { it.id }) { p ->
-                    ProductRow(p, store?.defaultCurrency)
+                    ProductRow(p, store?.defaultCurrency, onClick = { onOpenProduct(p.id) })
                     JytDivider()
+                }
+                item {
+                    Text(
+                        "Tap a product to edit its name, photos, prices and stock.",
+                        style = JytText.xsmall,
+                        color = JytTheme.colors.fgSubtle,
+                        modifier = Modifier.padding(JytSpacing.gutter),
+                    )
                 }
             }
         }
