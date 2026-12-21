@@ -15,6 +15,7 @@ import { createPartnerAdminWithRegistrationWorkflow } from "../../../../../workf
 import { seedDesignMoodboardIfEmpty } from "../../../../../workflows/designs/moodboard/seed-design-moodboard"
 import { DESIGN_MODULE } from "../../../../../modules/designs"
 import { PARTNER_MODULE } from "../../../../../modules/partner"
+import { identityHasTwoStep } from "../../../../../lib/auth/partner-two-step"
 import designPartnerLink from "../../../../../links/design-partners-link"
 import { Modules } from "@medusajs/framework/utils"
 import type { IAuthModuleService } from "@medusajs/types"
@@ -93,6 +94,9 @@ export const POST = async (
   let partnerId: string
   let authIdentityId: string
   let existingPartner = false
+  // Set when the accepting account has two-step sign-in on: the invite is
+  // still accepted, but no session is handed out on a password alone.
+  let owesTwoStep = false
 
   if (existingAdmin) {
     /**
@@ -130,6 +134,15 @@ export const POST = async (
     partnerId = String(resolvedPartnerId)
     authIdentityId = String(auth.authIdentity.id)
     existingPartner = true
+    /**
+     * 🔴 `authenticate` answers `success: true` for a correct password even
+     * when the account has two-step sign-in on; the second step it still owes
+     * rides along as `mfaChallenge`. Minting a session here would make this
+     * form a way to sign in with the password alone. Asked of the database too
+     * (fails closed), so it does not hang on that one field.
+     */
+    owesTwoStep =
+      !!(auth as any).mfaChallenge || (await identityHasTwoStep(req.scope, authIdentityId))
   } else {
     // Mint the designer partner (registers emailpass auth + verifies email).
     const handle = `${slugify(name)}-${crypto.randomBytes(3).toString("hex")}`
@@ -217,19 +230,27 @@ export const POST = async (
       "JWT secret not configured (projectConfig.http.jwtSecret)."
     )
   }
-  const sessionToken = jwt.sign(
-    {
-      actor_id: partnerId,
-      actor_type: "partner",
-      auth_identity_id: authIdentityId,
-      app_metadata: { partner_id: partnerId },
-    },
-    secret,
-    { expiresIn: httpConfig.jwtExpiresIn ?? "24h" }
-  )
+  const sessionToken = owesTwoStep
+    ? null
+    : jwt.sign(
+        {
+          actor_id: partnerId,
+          actor_type: "partner",
+          auth_identity_id: authIdentityId,
+          app_metadata: { partner_id: partnerId },
+        },
+        secret,
+        { expiresIn: httpConfig.jwtExpiresIn ?? "24h" }
+      )
 
   res.status(201).json({
     token: sessionToken,
+    /**
+     * True when the invite was accepted but the account has two-step sign-in
+     * on: there is no `token`, and the client sends the person to the login
+     * page (password, then code) and on to `redirect`.
+     */
+    sign_in_required: owesTwoStep,
     partner_id: partnerId,
     design_id: invite.design_id,
     redirect: `/designs/${invite.design_id}/moodboard`,

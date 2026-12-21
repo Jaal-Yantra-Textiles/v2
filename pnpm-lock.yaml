@@ -981,6 +981,9 @@ importers:
       motion:
         specifier: ^11.15.0
         version: 11.18.2(@emotion/is-prop-valid@1.4.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      qrcode:
+        specifier: ^1.5.4
+        version: 1.5.4
       qs:
         specifier: ^6.15.2
         version: 6.17.1
@@ -1036,6 +1039,9 @@ importers:
       '@medusajs/ui-preset':
         specifier: 2.18.0
         version: 2.18.0(tailwindcss@3.4.19(tsx@4.21.0)(yaml@2.9.1))
+      '@types/qrcode':
+        specifier: ^1.5.5
+        version: 1.5.6
       '@types/qs':
         specifier: ^6.9.15
         version: 6.14.0

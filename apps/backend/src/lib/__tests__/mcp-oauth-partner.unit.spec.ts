@@ -128,6 +128,8 @@ describe("routes a connected app may never call", () => {
       ["POST", "/partners/api-keys"],
       ["DELETE", "/partners/api-keys/key_1"],
       ["POST", "/partners/me/pin"],
+      ["GET", "/partners/me/two-step"],
+      ["POST", "/partners/me/two-step/confirm"],
       ["POST", "/partners/auth/refresh"],
       ["GET", "/partners/connected-apps"],
       ["DELETE", "/partners/connected-apps/mcpt_1"],

@@ -3,6 +3,11 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import type { ConfigModule } from "@medusajs/framework/types"
 import { generateJwtTokenForAuthIdentity } from "@medusajs/medusa/api/auth/utils/generate-jwt-token"
 
+import {
+  partnerSessionOwesTwoStep,
+  TWO_STEP_REQUIRED_CODE,
+  TWO_STEP_REQUIRED_MESSAGE,
+} from "../../../../lib/auth/partner-two-step"
 import { PHONE_PIN_AUTH_PROVIDER } from "../../../../modules/phone-pin-auth"
 import { bearerFrom, verifyPartnerRefreshToken } from "./verify-refresh-token"
 
@@ -95,6 +100,21 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   }
   if (admin.is_active === false) {
     return unauthorized("Partner admin is inactive")
+  }
+
+  /**
+   * 2b. Two-step sign-in: never renew a session that has not done it.
+   *
+   * 🔴 The mint below copies `mfa_challenge_completed_at` from the old token
+   * and works out `mfa_enabled` from the database. For a token with no
+   * finished second step on an account that has two-step on (a WhatsApp-link
+   * session, or one from before it was turned on) that used to hand back a
+   * token every route then refused: the app saw "refreshed", refetched, got
+   * 401 again and sat there broken. Refuse here so the client ends the session
+   * and shows the login page. Fails closed (see `partnerSessionOwesTwoStep`).
+   */
+  if (await partnerSessionOwesTwoStep(req.scope, claims)) {
+    return res.status(401).json({ message: TWO_STEP_REQUIRED_MESSAGE, code: TWO_STEP_REQUIRED_CODE })
   }
 
   // 3. Mint with Medusa's own helper and lifetime. A wa-auth token carries no

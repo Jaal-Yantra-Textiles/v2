@@ -6,6 +6,7 @@ import {
   partnerDeeplinkPath,
   verifyPartnerDeeplink,
 } from "../../../modules/social-provider/whatsapp-deeplink"
+import { partnerHasTwoStep, TWO_STEP_REQUIRED_CODE } from "../../../lib/auth/partner-two-step"
 import { PARTNER_MODULE } from "../../../modules/partner"
 
 /**
@@ -83,6 +84,25 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       MedusaError.Types.NOT_FOUND,
       "No active auth identity found for this partner. Ask an admin to invite a user."
     )
+  }
+
+  /**
+   * 2b. Two-step sign-in closes this door.
+   *
+   * 🔴 This link signs a partner in with no password and no code, as "an"
+   * identity of the partner rather than a named person. If anyone on the
+   * partner's team turned two-step sign-in on, a forwarded or stolen WhatsApp
+   * message must not open the same account. No session is minted: the app
+   * sends them to the login page and on to the page the link pointed at.
+   * Fails closed (see `partnerHasTwoStep`).
+   */
+  if (await partnerHasTwoStep(req.scope, partner.id)) {
+    return res.status(401).json({
+      message:
+        "Two-step sign-in is on for this account, so this link cannot sign you in by itself. Sign in with your password and your code.",
+      code: TWO_STEP_REQUIRED_CODE,
+      redirect: partnerDeeplinkPath(payload.type, stripDedupSuffix(payload.runId)),
+    })
   }
 
   // 3. Sign a Medusa-shaped session bearer with the same secret + payload

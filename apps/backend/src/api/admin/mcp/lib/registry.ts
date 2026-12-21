@@ -5444,6 +5444,26 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj({ id: STR("Partner id, e.g. 'partner_...'.") }, ["id"]),
     sideEffects: "Marks the partner admin's email verified so they can log in without clicking the email link.",
   },
+  {
+    name: "reset_partner_two_step",
+    description:
+      "Turn two-step sign-in (authenticator-app codes) OFF for ONE team member of a partner, named by their sign-in email. Use only when that person has lost BOTH their phone and their recovery codes and cannot sign in: afterwards their password alone signs them in and they can set two-step up again from Settings, Security. This removes a security step, so first make sure the person asking really is that team member (call the number already on file). Idempotent: answers was_on:false if it was not on. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/partners/:id/two-step/reset",
+    pathParams: ["id"],
+    bodyParams: ["email"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Partner id, e.g. 'partner_...'."),
+        email: STR("The team member's sign-in email. Two-step sign-in belongs to a person, not to the partner."),
+      },
+      ["id", "email"]
+    ),
+    sideEffects:
+      "Turns off that person's authenticator app and deletes their recovery codes. Their password alone signs them in until they set two-step up again.",
+  },
 
   // ---- Capability library + onboarding questionnaire: the admin half of the
   // partner surfaces (#1531 / #648). Until these existed, "what can this
