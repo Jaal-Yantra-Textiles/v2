@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 
-import { fitWithin, jpegName, shouldShrink, shrinkPhoto } from "./compress-image"
+import {
+  fitWithin,
+  jpegName,
+  pickLimitFor,
+  prepareForUpload,
+  shouldShrink,
+  shrinkPhoto,
+} from "./compress-image"
 
 describe("fitWithin", () => {
   it("brings a phone photo down to 2400 on its longest edge, keeping its shape", () => {
@@ -45,5 +52,32 @@ describe("shrinkPhoto", () => {
     // No createImageBitmap / canvas in this test run: the photo must still go.
     const file = new File([new Uint8Array(1024 * 1024)], "big.jpg", { type: "image/jpeg" })
     await expect(shrinkPhoto(file)).resolves.toBe(file)
+  })
+})
+
+describe("prepareForUpload", () => {
+  it("refuses a file the server would refuse, in plain words that name the file", async () => {
+    // A PNG is not redrawn, so an 11 MB one is still 11 MB.
+    const file = new File([new Uint8Array(11 * 1024 * 1024)], "poster.png", { type: "image/png" })
+    await expect(prepareForUpload(file)).rejects.toThrow(
+      '"poster.png" is larger than 10 MB, so it cannot be uploaded.'
+    )
+  })
+
+  it("passes a file under the limit through", async () => {
+    const file = new File([new Uint8Array(2 * 1024 * 1024)], "ok.png", { type: "image/png" })
+    await expect(prepareForUpload(file)).resolves.toBe(file)
+  })
+})
+
+describe("pickLimitFor", () => {
+  it("lets a big phone JPEG be picked, because it will be shrunk", () => {
+    expect(pickLimitFor({ type: "image/jpeg" })).toBe(40 * 1024 * 1024)
+    expect(pickLimitFor({ type: "image/webp" })).toBe(40 * 1024 * 1024)
+  })
+
+  it("keeps the 10 MB limit for files that are sent as they are", () => {
+    expect(pickLimitFor({ type: "image/png" })).toBe(10 * 1024 * 1024)
+    expect(pickLimitFor({ type: "image/gif" })).toBe(10 * 1024 * 1024)
   })
 })
