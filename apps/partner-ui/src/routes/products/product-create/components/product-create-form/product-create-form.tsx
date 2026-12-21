@@ -1,6 +1,6 @@
 import { HttpTypes } from "@medusajs/types"
 import { Button, Heading, ProgressStatus, ProgressTabs, Text, toast } from "@medusajs/ui"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useWatch } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import {
@@ -18,7 +18,19 @@ import {
 } from "../../../../../hooks/api/products"
 import { ProductSpecForm } from "../../../../../components/forms/product-spec-form"
 import { usePartnerUpload } from "../../../../../hooks/api/uploads"
+import { shrinkPhoto } from "../../../../../lib/compress-image"
 import { extractErrorMessage } from "../../../../../lib/extract-error-message"
+import {
+  listFormProblems,
+  problemLine,
+  type FormProblem,
+} from "../../../../../lib/product-create-problems"
+import {
+  createSingleFlight,
+  runCreateSubmit,
+  uploadOneByOne,
+  type SubmitStage,
+} from "../../../../../lib/product-create-submit"
 import { useExtension } from "../../../../../providers/extension-provider"
 import {
   PRODUCT_CREATE_FORM_DEFAULTS,
@@ -53,7 +65,21 @@ const WARNING_STEP_TAB: Record<HowItSellsStep, Tab> = {
   inventory: Tab.INVENTORY,
 }
 
+/** Step order, to tell a step back from a step forward. */
+const TAB_ORDER: Tab[] = [
+  Tab.DETAILS,
+  Tab.ORGANIZE,
+  Tab.OPTIONS,
+  Tab.VARIANTS,
+  Tab.INVENTORY,
+  Tab.SPEC,
+  Tab.HOW_IT_SELLS,
+]
+
 type TabState = Record<Tab, ProgressStatus>
+
+/** Photos sent so far, for the footer line while they upload. */
+type UploadProgress = { done: number; total: number }
 
 const SAVE_DRAFT_BUTTON = "save-draft-button"
 
@@ -157,107 +183,180 @@ export const ProductCreateForm = ({
     [watchedVariants]
   )
 
-  const handleSubmit = form.handleSubmit(async (values, e) => {
-    let isDraftSubmission = false
-    if (e?.nativeEvent instanceof SubmitEvent) {
-      const submitter = e?.nativeEvent?.submitter as HTMLButtonElement
-      isDraftSubmission = submitter.dataset.name === SAVE_DRAFT_BUTTON
+  // What is stopping Continue / Publish, named by field and step. Shown in
+  // the footer: a step only draws the errors of its own fields, so without
+  // this an invalid field on another step was a dead button with no message.
+  const [problems, setProblems] = useState<FormProblem[]>([])
+  // The save stage now running. The photo upload comes BEFORE the create
+  // call, so `isPending` alone left Publish idle, enabled and silent for the
+  // whole upload: minutes for a phone photo on a slow line, and every further
+  // press started another full upload beside it.
+  const [stage, setStage] = useState<SubmitStage | null>(null)
+  const [progress, setProgress] = useState<UploadProgress | null>(null)
+  const singleFlight = useRef(createSingleFlight()).current
+  const isSaving = isPending || stage !== null
+
+  const stepTab = (step: HowItSellsStep) =>
+    step === "inventory" && !showInventoryTab
+      ? Tab.VARIANTS
+      : WARNING_STEP_TAB[step]
+
+  /** Shows what failed the form check. Returns true when nothing did. */
+  const reportProblems = (errors: unknown) => {
+    const found = listFormProblems(errors)
+    setProblems(found)
+    if (!found.length) {
+      return true
     }
-
-    const media = values.media || []
-    const payload = { ...values, media: undefined }
-
-    let uploadedMedia: (HttpTypes.AdminFile & { isThumbnail: boolean })[] = []
-    if (media.length) {
-      try {
-        const thumbnailReq = media.find((m) => m.isThumbnail)
-        const otherMediaReq = media.filter((m) => !m.isThumbnail)
-
-        const fileReqs = []
-        if (thumbnailReq) {
-          fileReqs.push(
-            uploadFiles([thumbnailReq.file]).then((r) =>
-              r.files.map((f) => ({ ...f, isThumbnail: true }))
-            )
-          )
-        }
-        if (otherMediaReq?.length) {
-          fileReqs.push(
-            uploadFiles(otherMediaReq.map((m) => m.file)).then((r) =>
-              r.files.map((f) => ({ ...f, isThumbnail: false }))
-            )
-          )
-        }
-
-        uploadedMedia = (await Promise.all(fileReqs)).flat()
-      } catch (error) {
-        toast.error(extractErrorMessage(error, t("products.media.failedToUpload")))
-        return // Stop — don't create the product without images
-      }
-    }
-
-    await mutateAsync(
-      normalizeProductFormValues({
-        ...payload,
-        // Uploaded files: only `url` and `isThumbnail` are read from here on.
-        media: uploadedMedia.map((f) => ({
-          id: f.id,
-          url: f.url,
-          isThumbnail: f.isThumbnail,
-          file: null,
-        })),
-        status: (isDraftSubmission ? "draft" : "published") as any,
-        regionsCurrencyMap,
-        sharedOptions: palettes ?? [],
+    const first = found[0]
+    console.warn("[product-create] the form is not valid", found)
+    toast.error(
+      t("products.create.problems.toast", {
+        step: t(`products.create.howItSells.steps.${first.step}`),
       }),
-      {
-        onSuccess: async (data) => {
-          toast.success(
-            t("products.create.successToast", {
-              title: data.product.title,
-            })
-          )
-
-          // The product is already created at this point, so a failing spec
-          // save must not read as a failed create. Report it and continue to
-          // the product, where the spec panel can be filled in again — losing
-          // the typed spec is bad, but stranding the partner on a wizard whose
-          // product HAS been created would be worse.
-          if (specHasContent) {
-            try {
-              await saveSpec({
-                product_id: data.product.id,
-                payload: {
-                  ...spec,
-                  colors: (spec.colors ?? []).filter((c) => c.name.trim()),
-                  fields: (spec.fields ?? []).filter((f) =>
-                    (f.label ?? f.key).trim()
-                  ),
-                },
-              })
-            } catch (error) {
-              toast.error(
-                extractErrorMessage(
-                  error,
-                  "The product was created, but its spec could not be saved. Add it from the product page."
-                )
-              )
-            }
-          }
-
-          handleSuccess(`../${data.product.id}`)
-        },
-        onError: (error) => {
-          toast.error(extractErrorMessage(error))
-        },
-      }
+      { description: problemLine(first) }
     )
-  })
+    return false
+  }
+
+  /** Invalid, yet no field error to name: say so instead of doing nothing. */
+  const reportUnknownProblem = () => {
+    console.warn("[product-create] invalid form with no field error")
+    toast.error(t("products.create.problems.unknown"))
+  }
+
+  /** The full form check behind Continue and the step tabs. */
+  const checkForm = async () => {
+    const valid = await form.trigger()
+    if (valid) {
+      setProblems([])
+      return true
+    }
+    if (reportProblems(form.formState.errors)) {
+      reportUnknownProblem()
+    }
+    return false
+  }
+
+  const handleSubmit = form.handleSubmit(
+    async (values, e) => {
+      let isDraftSubmission = false
+      if (e?.nativeEvent instanceof SubmitEvent) {
+        const submitter = e?.nativeEvent?.submitter as HTMLButtonElement | null
+        isDraftSubmission = submitter?.dataset?.name === SAVE_DRAFT_BUTTON
+      }
+
+      setProblems([])
+      const media = values.media || []
+      const payload = { ...values, media: undefined }
+
+      // One save at a time: a second press while this one runs does nothing.
+      await singleFlight(() =>
+        runCreateSubmit({
+          upload: media.length
+            ? () =>
+                // One photo per request, the thumbnail first: each request is
+                // small once the photo is shrunk, and the footer can count.
+                uploadOneByOne(
+                  [...media].sort(
+                    (a, b) => Number(b.isThumbnail) - Number(a.isThumbnail)
+                  ),
+                  async (m) => {
+                    const file = await shrinkPhoto(m.file)
+                    const r = await uploadFiles([file])
+                    return r.files.map((f) => ({
+                      ...f,
+                      isThumbnail: m.isThumbnail,
+                    }))
+                  },
+                  (done, total) => setProgress({ done, total })
+                )
+            : undefined,
+          build: (
+            uploadedMedia: (HttpTypes.AdminFile & { isThumbnail: boolean })[]
+          ) =>
+            normalizeProductFormValues({
+              ...payload,
+              // Uploaded files: only `url` and `isThumbnail` are read from here on.
+              media: uploadedMedia.map((f) => ({
+                id: f.id,
+                url: f.url,
+                isThumbnail: f.isThumbnail,
+                file: null,
+              })),
+              status: (isDraftSubmission ? "draft" : "published") as any,
+              regionsCurrencyMap,
+              sharedOptions: palettes ?? [],
+            }),
+          create: (body) => mutateAsync(body),
+          finish: async (data) => {
+            toast.success(
+              t("products.create.successToast", {
+                title: data.product.title,
+              })
+            )
+
+            // The product is already created at this point, so a failing spec
+            // save must not read as a failed create. Report it and continue to
+            // the product, where the spec panel can be filled in again — losing
+            // the typed spec is bad, but stranding the partner on a wizard whose
+            // product HAS been created would be worse.
+            if (specHasContent) {
+              try {
+                await saveSpec({
+                  product_id: data.product.id,
+                  payload: {
+                    ...spec,
+                    colors: (spec.colors ?? []).filter((c) => c.name.trim()),
+                    fields: (spec.fields ?? []).filter((f) =>
+                      (f.label ?? f.key).trim()
+                    ),
+                  },
+                })
+              } catch (error) {
+                toast.error(
+                  extractErrorMessage(
+                    error,
+                    "The product was created, but its spec could not be saved. Add it from the product page."
+                  )
+                )
+              }
+            }
+
+            handleSuccess(`../${data.product.id}`)
+          },
+          onStage: (next) => {
+            setStage(next)
+            if (next !== "upload") {
+              setProgress(null)
+            }
+          },
+          // Every failure is said out loud and logged. Nothing is created
+          // without its photos: a failed upload stops the save.
+          onError: (failedAt, error) => {
+            console.error(`[product-create] save failed at "${failedAt}"`, error)
+            toast.error(
+              extractErrorMessage(
+                error,
+                failedAt === "upload"
+                  ? t("products.media.failedToUpload")
+                  : t(`products.create.problems.failed.${failedAt}`)
+              )
+            )
+          },
+        })
+      )
+    },
+    // The form check failed on save: name the field and the step.
+    (errors) => {
+      if (reportProblems(errors)) {
+        reportUnknownProblem()
+      }
+    }
+  )
 
   const onNext = async (currentTab: Tab) => {
-    const valid = await form.trigger()
-
-    if (!valid) {
+    if (!(await checkForm())) {
       return
     }
 
@@ -376,14 +475,17 @@ export const ProductCreateForm = ({
         <ProgressTabs
           dir={direction}
           value={tab}
-          onValueChange={async (tab) => {
-            const valid = await form.trigger()
+          onValueChange={async (next) => {
+            // Going BACK is always allowed: the field to fix may be on an
+            // earlier step, and a blocked tab was a second dead button.
+            const goingBack =
+              TAB_ORDER.indexOf(next as Tab) < TAB_ORDER.indexOf(tab)
 
-            if (!valid) {
+            if (!goingBack && !(await checkForm())) {
               return
             }
 
-            setTab(tab as Tab)
+            setTab(next as Tab)
           }}
           className="flex h-full flex-col overflow-hidden"
         >
@@ -513,38 +615,111 @@ export const ProductCreateForm = ({
               <ProductCreateHowItSells
                 form={form}
                 store={store}
-                onGoTo={(step) =>
-                  setTab(
-                    step === "inventory" && !showInventoryTab
-                      ? Tab.VARIANTS
-                      : WARNING_STEP_TAB[step]
-                  )
-                }
+                onGoTo={(step) => setTab(stepTab(step))}
               />
             </ProgressTabs.Content>
           </RouteFocusModal.Body>
         </ProgressTabs>
         <RouteFocusModal.Footer>
-          <div className="flex items-center justify-end gap-x-2">
-            <RouteFocusModal.Close asChild>
-              <Button variant="secondary" size="small">
-                {t("actions.cancel")}
+          <div className="flex w-full items-center justify-between gap-x-4">
+            <SaveStatus
+              problems={problems}
+              stage={stage}
+              progress={progress}
+              onGoTo={(step) => setTab(stepTab(step))}
+            />
+            <div className="flex shrink-0 items-center justify-end gap-x-2">
+              <RouteFocusModal.Close asChild>
+                <Button variant="secondary" size="small">
+                  {t("actions.cancel")}
+                </Button>
+              </RouteFocusModal.Close>
+              <Button
+                data-name={SAVE_DRAFT_BUTTON}
+                size="small"
+                type="submit"
+                isLoading={isSaving}
+                disabled={isSaving}
+                className="whitespace-nowrap"
+              >
+                {t("actions.saveAsDraft")}
               </Button>
-            </RouteFocusModal.Close>
-            <Button
-              data-name={SAVE_DRAFT_BUTTON}
-              size="small"
-              type="submit"
-              isLoading={isPending}
-              className="whitespace-nowrap"
-            >
-              {t("actions.saveAsDraft")}
-            </Button>
-            <PrimaryButton tab={tab} next={onNext} isLoading={isPending} />
+              <PrimaryButton tab={tab} next={onNext} isLoading={isSaving} />
+            </div>
           </div>
         </RouteFocusModal.Footer>
       </KeyboundForm>
     </RouteFocusModal.Form>
+  )
+}
+
+/**
+ * Footer, left side: why Continue / Publish did nothing (field + step, with a
+ * button to that step), or that the photos are uploading. Never empty while
+ * something is wrong or running.
+ */
+const SaveStatus = ({
+  problems,
+  stage,
+  progress,
+  onGoTo,
+}: {
+  problems: FormProblem[]
+  stage: SubmitStage | null
+  progress: UploadProgress | null
+  onGoTo: (step: HowItSellsStep) => void
+}) => {
+  const { t } = useTranslation()
+
+  if (stage) {
+    return (
+      <Text
+        size="small"
+        className="text-ui-fg-subtle"
+        role="status"
+        data-testid="product-create-save-status"
+      >
+        {stage === "upload"
+          ? t("products.create.problems.uploading", {
+              current: Math.min((progress?.done ?? 0) + 1, progress?.total ?? 1),
+              total: progress?.total ?? 1,
+            })
+          : t("products.create.problems.saving")}
+      </Text>
+    )
+  }
+
+  const first = problems[0]
+  if (!first) {
+    return <span />
+  }
+
+  const step = t(`products.create.howItSells.steps.${first.step}`)
+
+  return (
+    <div
+      className="flex min-w-0 items-center gap-x-3"
+      role="alert"
+      data-testid="product-create-problems"
+    >
+      <Text size="small" className="text-ui-fg-error min-w-0 truncate">
+        {t("products.create.problems.inline", { step })} {problemLine(first)}
+        {problems.length > 1
+          ? ` ${t("products.create.problems.more", {
+              count: problems.length - 1,
+            })}`
+          : ""}
+      </Text>
+      <Button
+        size="small"
+        variant="secondary"
+        type="button"
+        className="shrink-0"
+        onClick={() => onGoTo(first.step)}
+      >
+        {t("products.create.howItSells.fixIt", { step })}
+      </Button>
+    </div>
   )
 }
 
@@ -566,6 +741,7 @@ const PrimaryButton = ({ tab, next, isLoading }: PrimaryButtonProps) => {
         variant="primary"
         size="small"
         isLoading={isLoading}
+        disabled={isLoading}
       >
         {t("actions.publish")}
       </Button>
@@ -578,6 +754,7 @@ const PrimaryButton = ({ tab, next, isLoading }: PrimaryButtonProps) => {
       type="button"
       variant="primary"
       size="small"
+      disabled={isLoading}
       onClick={() => next(tab)}
     >
       {t("actions.continue")}
