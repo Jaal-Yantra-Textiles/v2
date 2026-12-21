@@ -415,6 +415,129 @@ export function cancelReleaseDecision(input: {
   return { action: "release" }
 }
 
+// ───────────────────────── part-cut fabric on cancelled work (founder 2026-12-21) ─────────────────────────
+
+/**
+ * Founder 2026-12-21: when work is cancelled and some of the JYT fabric was
+ * already cut, the producer pays for the CUT metres only; the uncut rest is
+ * released exactly as for an untouched cancel.
+ */
+export type CutSettlementDecision =
+  /** What was cut is known from consumption that came off this line's stock: settle by itself. */
+  | { action: "settle"; cut_quantity: number }
+  /** Not known for sure: an admin states the cut metres. */
+  | { action: "flag"; reason: string }
+
+/**
+ * Is what was cut known well enough to settle a cancelled line with nobody
+ * looking? Only when the consumption logs and the line tell the same story:
+ *
+ * - the line is the producer's (paid, or on account) and some of it came off
+ *   stock as cut;
+ * - every log for this material on the maker's runs is committed AND off stock;
+ * - what those logs took off at the line's warehouse equals what was drawn
+ *   down from the design's lines there.
+ *
+ * Anything else stays flagged; the admin enters the cut metres.
+ */
+export function cutSettlementDecision(input: {
+  line: Pick<MaterialLineLike, "status" | "consumed_quantity">
+  /** Logs for this material on the design's runs at this maker. */
+  logs: Array<{ is_committed?: boolean | null; inventory_applied_at?: unknown; inventory_applied_quantity?: unknown }>
+  /** What came off ALL the design's lines of this material at this warehouse. */
+  consumed_on_design: number
+}): CutSettlementDecision {
+  const cut = q6(num(input.line.consumed_quantity))
+  if (input.line.status !== "active") {
+    return { action: "flag", reason: "fabric use was logged, but this material was never paid for" }
+  }
+  if (!input.logs.length) {
+    return { action: "flag", reason: cut > 0 ? "the cut on this line is not backed by any consumption log" : "nothing was logged as cut" }
+  }
+  if (input.logs.some((l) => !l.is_committed || !l.inventory_applied_at)) {
+    return { action: "flag", reason: "fabric use logged for this material has not come off stock yet" }
+  }
+  if (!(cut > 0)) return { action: "flag", reason: "fabric use was logged, but none of it came off this line" }
+  const logged = q6(input.logs.reduce((t, l) => t + Math.max(0, num(l.inventory_applied_quantity)), 0))
+  if (Math.abs(logged - q6(num(input.consumed_on_design))) > 1e-6) {
+    return {
+      action: "flag",
+      reason: `the consumption logs took ${logged} off stock, but ${q6(num(input.consumed_on_design))} came off the design's material`,
+    }
+  }
+  return { action: "settle", cut_quantity: cut }
+}
+
+export type CutSettlementPlan =
+  | { refusal: string }
+  | {
+      refusal: null
+      /** What the producer pays for. */
+      cut_quantity: number
+      /** What goes back to JYT: accepted (or attached) less the cut. */
+      released_quantity: number
+      /** Cut the admin stated beyond what consumption already took off stock. */
+      unlogged_cut_quantity: number
+      /** What the line's material puts on the bill now (its amount less credits already on it). */
+      old_amount: number
+      /** The cut metres at the line's own unit cost, fee and GST. Never above `old_amount`. */
+      new_amount: number
+      credit: number
+    }
+
+/**
+ * The money and the metres of settling a part-cut line. The cut metres are
+ * priced with the line's own frozen unit cost, fee and GST (`priceJytMaterial`,
+ * the same sum as the attach and the short count); the difference comes off
+ * the bill. Never a higher bill, never more credit than is left on the line.
+ * Freight is not part of `amount` and stays billed.
+ *
+ * `cut_quantity` 0 = nothing was cut after all: everything is released.
+ */
+export function planCutSettlement(input: {
+  line: Pick<MaterialLineLike, "status" | "quantity" | "accepted_quantity" | "consumed_quantity" | "unit_cost" | "fee_bps" | "gst_bps" | "amount">
+  cut_quantity: number
+  /** Active credits already on this line (short count, bad fabric). */
+  credited_so_far: number
+}): CutSettlementPlan {
+  const { line } = input
+  if (!isLiveLine(line)) return { refusal: "This material is no longer attached, so there is nothing to settle." }
+  const base = q6(line.accepted_quantity === null || line.accepted_quantity === undefined ? num(line.quantity) : num(line.accepted_quantity))
+  const consumed = q6(Math.max(0, num(line.consumed_quantity)))
+  const raw = Number(input.cut_quantity)
+  if (!Number.isFinite(raw) || raw < 0) return { refusal: "Enter how much was cut. Enter 0 if nothing was cut." }
+  const cut = q6(raw)
+  if (cut + 1e-9 < consumed) {
+    return { refusal: `${consumed} already came off stock as cut on this line. The cut cannot be less than that.` }
+  }
+  if (cut > base + 1e-9) return { refusal: `Only ${base} was accepted on this line; no more than that can have been cut.` }
+  const oldAmount = Math.max(0, Math.round(num(line.amount)) - Math.round(num(input.credited_so_far)))
+  const priced = priceJytMaterial({
+    unit_cost: line.unit_cost ?? 0,
+    quantity: cut,
+    fee_bps: line.fee_bps ?? 0,
+    gst_bps: line.gst_bps ?? 0,
+  })
+  const newAmount = Math.min(oldAmount, priced.amount)
+  return {
+    refusal: null,
+    cut_quantity: cut,
+    released_quantity: q6(Math.max(0, base - cut)),
+    unlogged_cut_quantity: q6(Math.max(0, cut - consumed)),
+    old_amount: oldAmount,
+    new_amount: newAmount,
+    credit: Math.max(0, oldAmount - newAmount),
+  }
+}
+
+/** How the producer was paying when a cut line was settled: decides the words, not the sum. */
+export type CutSettlementPaymentCase = "unpaid" | "paid" | "on_account"
+
+export function cutSettlementPaymentCase(line: { status: string; terms?: string | null }, billPaid: number): CutSettlementPaymentCase {
+  if (num(billPaid) > 0) return "paid"
+  return line.terms === "on_account" && line.status !== "awaiting_payment" ? "on_account" : "unpaid"
+}
+
 // ───────────────────────── bad fabric after the incoming check (founder 2026-12-21) ─────────────────────────
 
 export type QualityRemedy = "replace" | "credit"

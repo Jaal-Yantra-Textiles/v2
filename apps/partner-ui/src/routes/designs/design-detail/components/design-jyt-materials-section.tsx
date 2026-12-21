@@ -72,7 +72,7 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
             <Text size="small" className="text-ui-fg-subtle">
               {line.replaces_line_id
                 ? "Free replacement for fabric that failed JYT's check."
-                : `Material ${money(line.cost_amount)} + JYT fee ${money(line.fee_amount)} + GST ${money(line.gst_amount)}${
+                : `${line.cut_settlement ? "As attached: material" : "Material"} ${money(line.cost_amount)} + JYT fee ${money(line.fee_amount)} + GST ${money(line.gst_amount)}${
                     line.freight_amount ? ` + freight ${money(line.freight_amount)} (your half)` : ""
                   } = ${money(line.amount + Math.floor(Number(line.freight_amount ?? 0)))}`}
             </Text>
@@ -80,7 +80,10 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
             <div className="flex flex-wrap gap-2">
               {line.pay_link ? (
                 <Button size="small" asChild>
-                  <a href={line.pay_link} target="_blank" rel="noreferrer">Pay {money(line.amount)}</a>
+                  <a href={line.pay_link} target="_blank" rel="noreferrer">
+                    {/* Settled to the cut metres: the link asks for the lowered amount. */}
+                    Pay {money(line.cut_settlement ? line.pay_amount ?? line.cut_settlement.new_amount : line.amount)}
+                  </a>
                 </Button>
               ) : null}
               {d.canTakeBack ? (

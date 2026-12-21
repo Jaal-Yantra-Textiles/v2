@@ -4,6 +4,8 @@ import {
   availableToAttach,
   cancelReleaseDecision,
   claimRefusal,
+  cutSettlementDecision,
+  cutSettlementPaymentCase,
   earmarkedKeysByRun,
   holdLapsed,
   JYT_MATERIAL_MIN_LENGTH,
@@ -15,6 +17,7 @@ import {
   minimumAttachQuantity,
   minimumRefusal,
   onAccountRefusal,
+  planCutSettlement,
   planHoldDrawdown,
   planQualityFailure,
   priceJytMaterial,
@@ -312,6 +315,118 @@ describe("JYT material rules (#2990)", () => {
       for (const status of ["closed", "lapsed", "cancelled"]) {
         expect(cancelReleaseDecision({ line: { status, consumed_quantity: 0 }, logged: 0, other_open_runs: 0 })).toMatchObject({ action: "skip" })
       }
+    })
+  })
+
+  describe("part-cut fabric on cancelled work (founder: the producer pays for the cut metres only)", () => {
+    // 10 m at ₹200: 2000 + 200 fee + 110 GST = ₹2,310.
+    const line = { status: "active", quantity: 10, accepted_quantity: 10, consumed_quantity: 4, unit_cost: 200, fee_bps: 1000, gst_bps: 500, amount: 2310 }
+    const applied = (q: number) => ({ is_committed: true, inventory_applied_at: "2030-01-01T00:00:00.000Z", inventory_applied_quantity: q })
+
+    it("4 m cut of 10: the producer pays for 4 m at the line's own price, 6 m is released", () => {
+      // 4 m: 800 + 80 + 44 = ₹924.
+      expect(planCutSettlement({ line, cut_quantity: 4, credited_so_far: 0 })).toEqual({
+        refusal: null,
+        cut_quantity: 4,
+        released_quantity: 6,
+        unlogged_cut_quantity: 0,
+        old_amount: 2310,
+        new_amount: 924,
+        credit: 1386,
+      })
+    })
+
+    it("is the same sum as the attach price for those metres (no new formula)", () => {
+      for (const cut of [0.5, 3, 4.25, 9.999]) {
+        const plan: any = planCutSettlement({ line: { ...line, consumed_quantity: 0 }, cut_quantity: cut, credited_so_far: 0 })
+        expect(plan.new_amount).toBe(priceJytMaterial({ unit_cost: 200, quantity: cut, fee_bps: 1000, gst_bps: 500 }).amount)
+        expect(plan.new_amount + plan.credit).toBe(2310)
+      }
+    })
+
+    it("uses the line's frozen fee and GST, not today's", () => {
+      const old = { ...line, fee_bps: 500, gst_bps: 1200, amount: 2352 }
+      // 4 m: 800 + 40 + 100.8 = 940.8 -> ₹941.
+      expect(planCutSettlement({ line: old, cut_quantity: 4, credited_so_far: 0 })).toMatchObject({ new_amount: 941, credit: 1411 })
+    })
+
+    it("counts a short-count credit already on the line: never credited twice", () => {
+      // 8 m accepted (₹462 already came off), 3 m cut: 600 + 60 + 33 = ₹693.
+      const short = { ...line, accepted_quantity: 8, consumed_quantity: 3 }
+      expect(planCutSettlement({ line: short, cut_quantity: 3, credited_so_far: 462 })).toMatchObject({
+        released_quantity: 5,
+        old_amount: 1848,
+        new_amount: 693,
+        credit: 1155,
+      })
+    })
+
+    it("never raises the bill and never credits more than is left on the line", () => {
+      // Everything cut: nothing to release, nothing to credit.
+      expect(planCutSettlement({ line: { ...line, consumed_quantity: 10 }, cut_quantity: 10, credited_so_far: 0 })).toMatchObject({
+        released_quantity: 0,
+        new_amount: 2310,
+        credit: 0,
+      })
+      // A bad-fabric credit already took the line below the price of the cut metres.
+      expect(planCutSettlement({ line, cut_quantity: 4, credited_so_far: 2000 })).toMatchObject({ old_amount: 310, new_amount: 310, credit: 0 })
+      // A free replacement stays free.
+      expect(planCutSettlement({ line: { ...line, amount: 0 }, cut_quantity: 4, credited_so_far: 0 })).toMatchObject({ new_amount: 0, credit: 0 })
+    })
+
+    it("an admin may state more than was logged, never less, never more than was accepted", () => {
+      expect(planCutSettlement({ line, cut_quantity: 6, credited_so_far: 0 })).toMatchObject({ cut_quantity: 6, unlogged_cut_quantity: 2, released_quantity: 4 })
+      expect(planCutSettlement({ line, cut_quantity: 3, credited_so_far: 0 })).toMatchObject({ refusal: expect.stringMatching(/cannot be less/) })
+      expect(planCutSettlement({ line, cut_quantity: 10.5, credited_so_far: 0 })).toMatchObject({ refusal: expect.stringMatching(/no more than that/) })
+      expect(planCutSettlement({ line, cut_quantity: -1, credited_so_far: 0 })).toMatchObject({ refusal: expect.any(String) })
+      expect(planCutSettlement({ line, cut_quantity: Number.NaN, credited_so_far: 0 })).toMatchObject({ refusal: expect.any(String) })
+    })
+
+    it("nothing cut after all: everything is released and nothing stays billed", () => {
+      expect(planCutSettlement({ line: { ...line, consumed_quantity: 0 }, cut_quantity: 0, credited_so_far: 0 })).toMatchObject({
+        cut_quantity: 0,
+        released_quantity: 10,
+        new_amount: 0,
+        credit: 2310,
+      })
+    })
+
+    it("a line already settled, taken back or lapsed is refused", () => {
+      for (const status of ["closed", "cancelled", "lapsed"]) {
+        expect(planCutSettlement({ line: { ...line, status }, cut_quantity: 4, credited_so_far: 0 })).toMatchObject({ refusal: expect.any(String) })
+      }
+    })
+
+    it("settles by itself only when the logs and the line agree on what was cut", () => {
+      expect(cutSettlementDecision({ line, logs: [applied(4)], consumed_on_design: 4 })).toEqual({ action: "settle", cut_quantity: 4 })
+      // Two logs, two lines of the same fabric: the totals agree.
+      expect(cutSettlementDecision({ line, logs: [applied(4), applied(1.5)], consumed_on_design: 5.5 })).toEqual({ action: "settle", cut_quantity: 4 })
+    })
+
+    it("stays flagged when nothing reliable is logged", () => {
+      // The line says cut, no log backs it.
+      expect(cutSettlementDecision({ line, logs: [], consumed_on_design: 4 })).toMatchObject({ action: "flag" })
+      // Logged but not committed, or committed but not off stock yet.
+      expect(cutSettlementDecision({ line, logs: [{ is_committed: false }], consumed_on_design: 4 })).toMatchObject({ action: "flag" })
+      expect(cutSettlementDecision({ line, logs: [applied(4), { is_committed: true, inventory_applied_at: null }], consumed_on_design: 4 })).toMatchObject({
+        action: "flag",
+      })
+      // The logs took off more (or less) than came off the line.
+      expect(cutSettlementDecision({ line, logs: [applied(6)], consumed_on_design: 4 })).toMatchObject({ action: "flag" })
+      // Logged, but nothing came off this line.
+      expect(cutSettlementDecision({ line: { ...line, consumed_quantity: 0 }, logs: [applied(4)], consumed_on_design: 0 })).toMatchObject({ action: "flag" })
+      // An unpaid line is never settled on logs alone.
+      expect(cutSettlementDecision({ line: { ...line, status: "awaiting_payment" }, logs: [applied(4)], consumed_on_design: 4 })).toMatchObject({
+        action: "flag",
+      })
+    })
+
+    it("names how the producer was paying", () => {
+      expect(cutSettlementPaymentCase({ status: "active", terms: "prepaid" }, 2310)).toBe("paid")
+      expect(cutSettlementPaymentCase({ status: "active", terms: "on_account" }, 0)).toBe("on_account")
+      expect(cutSettlementPaymentCase({ status: "awaiting_payment", terms: "prepaid" }, 0)).toBe("unpaid")
+      // On account but money has come in on the bill: it is a credit against what was paid.
+      expect(cutSettlementPaymentCase({ status: "active", terms: "on_account" }, 500)).toBe("paid")
     })
   })
 

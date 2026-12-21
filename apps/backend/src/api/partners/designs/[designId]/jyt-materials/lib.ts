@@ -21,10 +21,16 @@ export async function readDesignJytMaterials(container: any, producerPartnerId: 
   }
   return lines.map((l) => {
     const open = (l.bill?.payments ?? []).find((p: any) => p?.status === "pending") ?? null
+    // A line settled to its cut metres while unpaid is still to be paid: its
+    // bill's open link (for the lowered amount) is shown like any unpaid line's.
+    const settledUnpaid = l.status === "closed" && l.metadata?.cut_settlement?.payment_case === "unpaid" && l.bill?.status === "awaiting_payment"
+    const payLink = l.status === "awaiting_payment" || settledUnpaid ? open?.payu_link ?? null : null
     return {
       ...toMaterialLineView(l, { maker_name: names.get(l.maker_partner_id) ?? null }),
       bill_status: l.bill?.status ?? null,
-      pay_link: l.status === "awaiting_payment" ? open?.payu_link ?? null : null,
+      pay_link: payLink,
+      /** What that link asks for (the whole bill's next payment). */
+      pay_amount: payLink && open ? Number(open.amount) : null,
     }
   })
 }
