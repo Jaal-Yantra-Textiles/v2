@@ -120,7 +120,12 @@ export const ProductCreateMediaSection = ({
 
   return (
     <div id="media" className="flex flex-col gap-y-2">
-      <UploadMediaFormItem form={form} append={append} showHint={false} />
+      <UploadMediaFormItem
+        form={form}
+        append={append}
+        showHint={false}
+        shrinksPhotos
+      />
       <DndContext
         sensors={sensors}
         onDragEnd={handleDragEnd}

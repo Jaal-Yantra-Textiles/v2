@@ -91,3 +91,36 @@ export const shrinkPhoto = async (file: File): Promise<File> => {
     return file
   }
 }
+
+/** The server refuses any single file above this (`/partners/uploads`). */
+export const UPLOAD_LIMIT_BYTES = 10 * 1024 * 1024
+/**
+ * A photo that will be shrunk may be picked up to this size: newer phones
+ * save 12 to 20 MB photos, which end up far below the upload limit.
+ */
+export const SHRINKABLE_PICK_LIMIT_BYTES = 40 * 1024 * 1024
+
+/** PURE: whether a picked file can be made smaller before upload. */
+export const canShrink = (file: { type?: string }): boolean =>
+  SHRINKABLE.has((file.type || "").toLowerCase())
+
+/** PURE: the largest size a file of this type may be when it is picked. */
+export const pickLimitFor = (file: { type?: string }): number =>
+  canShrink(file) ? SHRINKABLE_PICK_LIMIT_BYTES : UPLOAD_LIMIT_BYTES
+
+/** PURE: the plain message for a file the server would refuse, by name. */
+export const tooLargeMessage = (name: string): string =>
+  `"${name}" is larger than 10 MB, so it cannot be uploaded. Please choose a smaller photo, or save it as a JPEG first.`
+
+/**
+ * The file to send: shrunk when it can be, and refused HERE with a message
+ * naming the file when it is still over the server's limit, instead of a bare
+ * server error after a long upload.
+ */
+export const prepareForUpload = async (file: File): Promise<File> => {
+  const ready = await shrinkPhoto(file)
+  if (ready.size > UPLOAD_LIMIT_BYTES) {
+    throw new Error(tooLargeMessage(file.name))
+  }
+  return ready
+}

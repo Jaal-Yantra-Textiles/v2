@@ -24,6 +24,9 @@ import { useCreateQuickProduct } from "../../../hooks/api/products"
 import { usePartnerStores } from "../../../hooks/api/partner-stores"
 import { usePartnerUpload } from "../../../hooks/api/uploads"
 import { castNumber } from "../../../lib/cast-number"
+import { prepareForUpload } from "../../../lib/compress-image"
+import { extractErrorMessage } from "../../../lib/extract-error-message"
+import { uploadOneByOne } from "../../../lib/product-create-submit"
 
 const QuickProductSchema = z.object({
   title: z.string().min(1, "Title is required"),
@@ -75,7 +78,14 @@ const ProductQuickCreateForm = () => {
   >(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  const { mutateAsync: upload, isPending: isUploading } = usePartnerUpload()
+  const { mutateAsync: upload } = usePartnerUpload()
+  // Photos upload when they are picked. Each is made smaller first and sent
+  // on its own, so the line under the photos can count them.
+  const [uploading, setUploading] = useState<{
+    done: number
+    total: number
+  } | null>(null)
+  const isUploading = uploading !== null
   const { mutateAsync: createProduct, isPending: isCreating } =
     useCreateQuickProduct()
   const { mutateAsync: describeImage, isPending: isDescribing } =
@@ -93,19 +103,40 @@ const ProductQuickCreateForm = () => {
   })
 
   const onPickFiles = async (files: FileList | null) => {
-    if (!files || !files.length) return
+    if (!files || !files.length || isUploading) return
+    const picked = Array.from(files)
+    setUploading({ done: 0, total: picked.length })
     try {
-      const res = await upload(Array.from(files))
-      const urls = (res.files || []).map((f: any) => f.url).filter(Boolean)
-      setImages((prev) => [...prev, ...urls])
+      await uploadOneByOne(
+        picked,
+        async (file) => {
+          const res = await upload([await prepareForUpload(file)])
+          const urls = (res.files || []).map((f: any) => f.url).filter(Boolean)
+          // Each photo shows as soon as it is up; one that fails later does
+          // not lose the ones before it.
+          setImages((prev) => [...prev, ...urls])
+          return urls
+        },
+        (done, total) => setUploading({ done, total })
+      )
     } catch (e: any) {
-      toast.error(e?.message || "Upload failed")
+      console.error("[product-quick-create] photo upload failed", e)
+      toast.error(
+        extractErrorMessage(e, "The photo could not be uploaded. Please try again.")
+      )
     } finally {
+      setUploading(null)
       if (fileInputRef.current) fileInputRef.current.value = ""
     }
   }
 
   const onSubmit = form.handleSubmit(async (values) => {
+    // A product saved while its photos are still going up would have none.
+    if (isUploading) {
+      toast.info("Photos are still uploading. Please wait a moment.")
+      return
+    }
+
     const price = castNumber(values.price)
     const stockRaw = (values.stock_quantity || "").trim()
     const stock_quantity = stockRaw === "" ? undefined : castNumber(stockRaw)
@@ -134,9 +165,19 @@ const ProductQuickCreateForm = () => {
           handleSuccess("/products")
         },
         onError: (err: any) => {
-          toast.error(err?.message || "Could not create product")
+          console.error("[product-quick-create] create failed", err)
+          toast.error(extractErrorMessage(err, "Could not create product"))
         },
       }
+    ).catch(() => {
+      // Already reported by onError above; do not leave an unhandled rejection.
+    })
+  },
+  // A field that failed the check may be scrolled out of view: say which.
+  (errors) => {
+    const first = Object.values(errors)[0]
+    toast.error(
+      (first?.message as string) || "Please check the form and try again."
     )
   })
 
@@ -252,7 +293,9 @@ const ProductQuickCreateForm = () => {
                 </div>
                 {isUploading && (
                   <Text size="xsmall" className="text-ui-fg-muted">
-                    Uploading…
+                    Uploading photo{" "}
+                    {Math.min((uploading?.done ?? 0) + 1, uploading?.total ?? 1)}{" "}
+                    of {uploading?.total ?? 1}. Keep this page open.
                   </Text>
                 )}
               </div>
@@ -435,6 +478,7 @@ const ProductQuickCreateForm = () => {
                 variant="primary"
                 size="small"
                 isLoading={isCreating}
+                disabled={isCreating || isUploading}
               >
                 <PencilSquare />
                 Create

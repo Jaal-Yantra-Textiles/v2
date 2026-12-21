@@ -18,7 +18,7 @@ import {
 } from "../../../../../hooks/api/products"
 import { ProductSpecForm } from "../../../../../components/forms/product-spec-form"
 import { usePartnerUpload } from "../../../../../hooks/api/uploads"
-import { shrinkPhoto } from "../../../../../lib/compress-image"
+import { prepareForUpload } from "../../../../../lib/compress-image"
 import { extractErrorMessage } from "../../../../../lib/extract-error-message"
 import {
   listFormProblems,
@@ -210,6 +210,8 @@ export const ProductCreateForm = ({
     }
     const first = found[0]
     console.warn("[product-create] the form is not valid", found)
+    // Take the partner to the step that holds the field.
+    setTab(stepTab(first.step))
     toast.error(
       t("products.create.problems.toast", {
         step: t(`products.create.howItSells.steps.${first.step}`),
@@ -262,7 +264,7 @@ export const ProductCreateForm = ({
                     (a, b) => Number(b.isThumbnail) - Number(a.isThumbnail)
                   ),
                   async (m) => {
-                    const file = await shrinkPhoto(m.file)
+                    const file = await prepareForUpload(m.file)
                     const r = await uploadFiles([file])
                     return r.files.map((f) => ({
                       ...f,
