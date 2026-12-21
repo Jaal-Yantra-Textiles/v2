@@ -3,15 +3,23 @@ import { HttpTypes } from "@medusajs/types"
 import { UseMutationOptions, useMutation } from "@tanstack/react-query"
 import { sdk } from "../../lib/client"
 import { markSessionRefreshed } from "../../lib/client/session-refresh"
-import {
-  getTokenFromResponse,
-  isVerificationRequired,
-  resendPartnerVerification,
-} from "../../lib/partner-verification"
+import { resendPartnerVerification } from "../../lib/partner-verification"
+import { signInOutcome, type TwoStepChallenge } from "../../lib/two-step"
+
+/**
+ * The first step passed and a code is owed. `interimToken` only lets the code
+ * be checked; it is held in memory by the login screen and never stored.
+ */
+export type TwoStepPending = {
+  challenge: TwoStepChallenge
+  interimToken: string
+}
 
 export type SignInResult = {
   /** True when the partner's email isn't verified — login is gated (2.16+). */
   verificationRequired: boolean
+  /** Set when two-step sign-in is on: NOT signed in until the code is checked. */
+  twoStep: TwoStepPending | null
   /** Echoed back so the UI can show "we emailed <email>" / resend. */
   email: string
 }
@@ -33,15 +41,26 @@ export const useSignInWithEmailPass = (
         method: "POST",
         body: payload,
       })
-      if (isVerificationRequired(res)) {
-        return { verificationRequired: true, email: (payload as any).email }
+      const email = (payload as any).email
+      const outcome = signInOutcome(res)
+      if (outcome.kind === "verify-email") {
+        return { verificationRequired: true, twoStep: null, email }
       }
-      const token = getTokenFromResponse(res)
-      if (token) {
-        await sdk.client.setToken(token)
-        markSessionRefreshed()
+      // 🔴 A two-step answer carries a token too. It is not a session: it goes
+      // to the code screen and is never stored.
+      if (outcome.kind === "two-step") {
+        return {
+          verificationRequired: false,
+          twoStep: { challenge: outcome.challenge, interimToken: outcome.token },
+          email,
+        }
       }
-      return { verificationRequired: false, email: (payload as any).email }
+      if (outcome.kind !== "signed-in") {
+        throw new Error("Sign-in did not return a session")
+      }
+      await sdk.client.setToken(outcome.token)
+      markSessionRefreshed()
+      return { verificationRequired: false, twoStep: null, email }
     },
     onSuccess: (...args) => {
       options?.onSuccess?.(...args)
@@ -55,7 +74,11 @@ export const useSignInWithEmailPass = (
  * backend refuses numbers with no PIN set and locks a number after 5 wrong PINs.
  */
 export const useSignInWithPhonePin = (
-  options?: UseMutationOptions<void, FetchError, { phone: string; pin: string }>
+  options?: UseMutationOptions<
+    { twoStep: TwoStepPending | null },
+    FetchError,
+    { phone: string; pin: string }
+  >
 ) => {
   return useMutation({
     mutationFn: async (payload) => {
@@ -63,12 +86,18 @@ export const useSignInWithPhonePin = (
         method: "POST",
         body: payload,
       })
-      const token = getTokenFromResponse(res)
-      if (!token) {
+      const outcome = signInOutcome(res)
+      // 🔴 Phone + PIN is the same person as email + password, so two-step
+      // sign-in applies here too. The token in that answer is not a session.
+      if (outcome.kind === "two-step") {
+        return { twoStep: { challenge: outcome.challenge, interimToken: outcome.token } }
+      }
+      if (outcome.kind !== "signed-in") {
         throw new Error("Phone login did not return a session")
       }
-      await sdk.client.setToken(token)
+      await sdk.client.setToken(outcome.token)
       markSessionRefreshed()
+      return { twoStep: null }
     },
     ...options,
   })

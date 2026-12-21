@@ -18,6 +18,21 @@ export function authModuleConfig() {
     resolve: "@medusajs/medusa/auth",
     key: Modules.AUTH,
     options: {
+      /**
+       * Two-step sign-in. `encryption_key` is NOT set here: Medusa reads
+       * `AUTH_MFA_ENCRYPTION_KEY` and merges it into this object
+       * (`applyDefaultAuthMfaOptions`), keeping whatever else is listed.
+       *
+       * `disable_policy: "challenge"`: turning two-step OFF needs a current
+       * code (authenticator or recovery). The default, "session", lets anyone
+       * holding an open session switch it off with one click, which is the
+       * exact moment the second step is meant to matter. Applies to admins
+       * and partners alike; the admin dashboard already asks for the code
+       * when the server demands one.
+       */
+      mfa: {
+        disable_policy: "challenge",
+      },
       providers: [
         {
           resolve: "@medusajs/medusa/auth-emailpass",

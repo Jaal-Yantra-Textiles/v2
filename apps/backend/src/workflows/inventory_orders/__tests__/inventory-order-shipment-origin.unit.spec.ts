@@ -43,9 +43,16 @@ const TO = {
 
 const STOP = new Error("stop after createShipment")
 
-function container() {
-  const graph = jest.fn(async ({ entity }: any) => {
+function container(opts: { partnerName?: string } = {}) {
+  const graph = jest.fn(async ({ entity, filters }: any) => {
     if (entity === "inventory_orders") return { data: [] }
+    // #2949: who the ship-from location belongs to (made-up partner).
+    if (entity === "partners") {
+      return { data: opts.partnerName ? [{ id: "partner_1", name: opts.partnerName }] : [] }
+    }
+    if (filters?.stock_location_id) {
+      return { data: opts.partnerName ? [{ partner_id: "partner_1" }] : [] }
+    }
     return {
       data: [
         { from_location: true, to_location: false, stock_location: FROM },
@@ -100,6 +107,32 @@ describe("inventory order shipment ship-from address", () => {
     // record names the source location itself, and Shiprocket is not involved.
     expect(sent.pickup_location_name).toBe(FROM.name)
     expect(sent.pickup_location_name).not.toBe("warehouse-AATFMF00")
+  })
+})
+
+describe("inventory order shipment shipper (#2949)", () => {
+  beforeEach(() => {
+    createShipment.mockReset().mockRejectedValue(STOP)
+  })
+  const book = (c: any) =>
+    createInventoryOrderShipment(c, {
+      orderId: "inv_order_1",
+      carrier: "dtdc",
+      weightGrams: 26000,
+      ewayBill: "123456789012",
+    } as any)
+
+  it("names the partner who owns the ship-from location as the shipper", async () => {
+    await expect(book(container({ partnerName: "Made-Up Weavers" }))).rejects.toBe(STOP)
+    const sent = createShipment.mock.calls[0][0]
+    expect(sent.shipper_name).toBe("Made-Up Weavers")
+    // The address itself is still the location's.
+    expect(sent.from.pincode).toBe("370020")
+  })
+
+  it("sets no shipper when no partner owns the location (ours)", async () => {
+    await expect(book(container())).rejects.toBe(STOP)
+    expect(createShipment.mock.calls[0][0]).not.toHaveProperty("shipper_name")
   })
 })
 

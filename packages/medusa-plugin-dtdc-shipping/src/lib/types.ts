@@ -4,7 +4,7 @@
  * here so existing imports keep working.
  */
 export type { DtdcServiceType } from "./service-types"
-import type { DtdcServiceType } from "./service-types"
+import type { DtdcServiceType, DTDC_GROUND_EXPRESS_LIVE_WIRE } from "./service-types"
 
 export type DtdcLoadType = "NON-DOCUMENT" | "DOCUMENT"
 
@@ -53,7 +53,8 @@ export type DtdcAddress = {
 
 export type DtdcConsignmentInput = {
   customer_code: string
-  service_type_id: DtdcServiceType
+  /** The wire value: a service type, or Ground Express in its live spelling. */
+  service_type_id: DtdcServiceType | typeof DTDC_GROUND_EXPRESS_LIVE_WIRE
   load_type: DtdcLoadType
   consignment_type: DtdcConsignmentType
   dimension_unit: string

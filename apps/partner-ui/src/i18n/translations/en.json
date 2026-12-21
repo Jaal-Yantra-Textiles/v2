@@ -564,6 +564,19 @@
         "header": "Stock",
         "fromKit": "From kit items",
         "notCounted": "Not counted"
+      },
+      "problems": {
+        "toast": "Not saved yet. Something needs fixing in {{step}}.",
+        "inline": "Fix in {{step}}:",
+        "more": "(+{{count}} more)",
+        "unknown": "Not saved: the form has a problem we could not name. Please check each step, or send us a screenshot.",
+        "uploading": "Uploading photo {{current}} of {{total}}. Keep this page open.",
+        "saving": "Saving the product. Keep this page open.",
+        "failed": {
+          "prepare": "The product could not be saved because of a problem on our side. Nothing was saved. Please send us a screenshot.",
+          "create": "The product could not be saved. Please try again.",
+          "finish": "The product was saved, but this page could not open it. Find it in your product list."
+        }
       }
     },
     "export": {
@@ -628,6 +641,7 @@
       "uploadImagesHint": "Drag and drop images here or click to upload.",
       "invalidFileType": "'{{name}}' is not a supported file type. Supported file types are: {{types}}.",
       "fileTooLarge": "One or more files exceed the maximum file size of {{size}}: {{name}}",
+      "heicNotSupported": "'{{name}}' is an iPhone HEIC photo, which most browsers cannot show. Please choose a JPEG or PNG photo instead.",
       "failedToUpload": "Failed to upload the added media. Please try again.",
       "deleteWarning_one": "You are about to delete {{count}} image. This action cannot be undone.",
       "deleteWarning_other": "You are about to delete {{count}} images. This action cannot be undone.",

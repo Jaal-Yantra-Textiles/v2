@@ -8,6 +8,10 @@ import {
   RejectedFile,
 } from "../../../../../components/common/file-upload"
 import { Form } from "../../../../../components/common/form"
+import {
+  SHRINKABLE_PICK_LIMIT_BYTES,
+  pickLimitFor,
+} from "../../../../../lib/compress-image"
 import { MediaSchema } from "../../../product-create/constants"
 import {
   EditProductMediaSchemaType,
@@ -21,16 +25,24 @@ const SUPPORTED_FORMATS = [
   "image/png",
   "image/gif",
   "image/webp",
-  "image/heic",
   "image/svg+xml",
 ]
+
+/**
+ * An iPhone HEIC photo. Only Safari can show one, so a shop page would show a
+ * broken picture to most buyers. It is refused when it is picked, in plain
+ * words, not accepted and then broken in the shop. (With HEIC off the accept
+ * list, an iPhone hands the browser a JPEG instead.)
+ */
+const isHeic = (file?: File) =>
+  /^image\/hei[cf]/i.test(file?.type ?? "") ||
+  /\.hei[cf]$/i.test(file?.name ?? "")
 
 const SUPPORTED_FORMATS_FILE_EXTENSIONS = [
   ".jpeg",
   ".png",
   ".gif",
   ".webp",
-  ".heic",
   ".svg",
 ]
 
@@ -38,12 +50,18 @@ export const UploadMediaFormItem = ({
   form,
   append,
   showHint = true,
+  shrinksPhotos = false,
 }: {
   form:
     | UseFormReturn<ProductCreateSchemaType>
     | UseFormReturn<EditProductMediaSchemaType>
   append: (value: Media) => void
   showHint?: boolean
+  /**
+   * The form makes photos smaller before it uploads them (product create).
+   * A big phone JPEG may then be picked: it ends up far under the 10 MB limit.
+   */
+  shrinksPhotos?: boolean
 }) => {
   const { t } = useTranslation()
 
@@ -54,6 +72,18 @@ export const UploadMediaFormItem = ({
       )
 
       let hasInvalidFile = false;
+
+      const heic = fileList.find((f) => isHeic(f?.file))
+      if (heic) {
+        form.setError("media", {
+          type: "invalid_file",
+          message: t("products.media.heicNotSupported", {
+            name: heic.file.name,
+          }),
+        })
+
+        return true
+      }
 
       if (invalidFile) {
         form.setError("media", {
@@ -67,7 +97,17 @@ export const UploadMediaFormItem = ({
         hasInvalidFile = true;
       }
 
-      const fileSizeRejections = rejectedFiles.filter((f) => f?.reason === "size")
+      // With shrinking on, the picker lets files through up to the larger
+      // limit; a file that will NOT be shrunk still has to fit in 10 MB.
+      const tooLargeUnshrunk = shrinksPhotos
+        ? fileList
+            .filter((f) => f.file.size > pickLimitFor(f.file))
+            .map((f) => ({ file: f.file, reason: "size" as const }))
+        : []
+      const fileSizeRejections = [
+        ...rejectedFiles.filter((f) => f?.reason === "size"),
+        ...tooLargeUnshrunk,
+      ]
 
       if (fileSizeRejections.length) {
         const fileNames = "\n" + fileSizeRejections.slice(0, 5).map((f) => f.file.name).join("\n")
@@ -84,7 +124,7 @@ export const UploadMediaFormItem = ({
 
       return hasInvalidFile;
     },
-    [form, t]
+    [form, t, shrinksPhotos]
   )
 
   const onUploaded = useCallback(
@@ -121,6 +161,9 @@ export const UploadMediaFormItem = ({
                   hint={t("products.media.uploadImagesHint")}
                   hasError={!!form.formState.errors.media}
                   formats={SUPPORTED_FORMATS}
+                  maxFileSize={
+                    shrinksPhotos ? SHRINKABLE_PICK_LIMIT_BYTES : undefined
+                  }
                   onUploaded={onUploaded}
                 />
               </Form.Control>

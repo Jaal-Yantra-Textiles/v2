@@ -22,6 +22,7 @@ import {
 import {
   DTDC_DEFAULT_SERVICE_TYPE,
   resolveDtdcServiceType,
+  dtdcServiceWireValue,
 } from "./service-types"
 
 const SANDBOX_BOOKING_BASE = "https://alphademodashboardapi.shipsy.io"
@@ -164,6 +165,8 @@ export function assertDtdcBookingSucceeded(body: any): void {
 
 export class DtdcClient {
   private bookingBase: string
+  /** Sandbox and live spell Ground Express differently on the wire. */
+  private sandbox: boolean
   private trackingAuthBase: string
   private trackingBase: string
   private customerCode: string
@@ -200,6 +203,7 @@ export class DtdcClient {
       resolveDtdcCommodityId(options.default_commodity_id) ??
       DTDC_DEFAULT_COMMODITY_ID
 
+    this.sandbox = !!options.sandbox
     if (options.sandbox) {
       this.bookingBase = SANDBOX_BOOKING_BASE
       this.trackingAuthBase = SANDBOX_TRACKING_AUTH_BASE
@@ -287,8 +291,11 @@ export class DtdcClient {
   }): Promise<DtdcBookingResponse> {
     const consignment: DtdcConsignmentInput = {
       customer_code: this.customerCode,
-      service_type_id:
+      // Live wants "GROUND EXPRESS" (space); the sandbox the underscore.
+      service_type_id: dtdcServiceWireValue(
         resolveDtdcServiceType(params.service_type_id) ?? this.defaultServiceType,
+        { sandbox: this.sandbox }
+      ) as DtdcConsignmentInput["service_type_id"],
       load_type: params.load_type ?? "NON-DOCUMENT",
       consignment_type: params.consignment_type ?? "Forward",
       dimension_unit: "cm",

@@ -45,7 +45,9 @@ type InvitePreview = {
 }
 
 type AcceptResponse = {
-  token: string
+  /** Null when the account has two-step sign-in on: accepted, but not signed in. */
+  token: string | null
+  sign_in_required?: boolean
   partner_id: string
   design_id: string
   redirect: string
@@ -147,12 +149,20 @@ export const DesignerInvite = () => {
   const handleSubmit = form.handleSubmit(async (values) => {
     try {
       const res = await acceptMutation.mutateAsync(values)
+      const destination = res.redirect || `/designs/${res.design_id}/moodboard`
+      if (!res.token) {
+        // Two-step sign-in is on for this account: the invite is accepted, and
+        // the login page (password, then code) sends them on to the design.
+        toast.success("Invite accepted. Sign in to open the design.")
+        navigate("/login?two_step=1", { replace: true, state: { from: { pathname: destination } } })
+        return
+      }
       // Store the returned partner bearer, then hard-navigate into the app so
       // the SDK picks it up from localStorage on the very next request.
       window.localStorage.setItem(JWT_TOKEN_STORAGE_KEY, res.token)
       await queryClient.invalidateQueries({ queryKey: ["users", "me"] })
       toast.success("Welcome! Taking you to the moodboard…")
-      navigate(res.redirect || `/designs/${res.design_id}/moodboard`, { replace: true })
+      navigate(destination, { replace: true })
     } catch (error) {
       if (isFetchError(error)) {
         form.setError("root", {

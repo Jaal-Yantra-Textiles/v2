@@ -221,6 +221,7 @@ describe("admin-mcp registry + dispatch", () => {
         ["update_partner_admin", "PATCH", "/admin/partners/:id/admins/:adminId"],
         ["connect_partner_whatsapp", "POST", "/admin/partners/:id/whatsapp-verify"],
         ["bypass_partner_email_verification", "POST", "/admin/partners/:id/bypass-email-verification"],
+        ["reset_partner_two_step", "POST", "/admin/partners/:id/two-step/reset"],
         ["approve_partner_product", "POST", "/admin/partners/products/:id/approve"],
         ["reject_partner_product", "POST", "/admin/partners/products/:id/reject"],
       ] as const

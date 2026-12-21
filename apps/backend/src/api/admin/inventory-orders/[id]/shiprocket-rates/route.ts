@@ -11,6 +11,7 @@
  */
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { getShiprocketRatesForInventoryOrder } from "../../../../../workflows/inventory_orders/shiprocket-rates";
+import { wantsLaneBlock } from "../../../../../lib/carrier-b2b-options";
 
 const num = (v: unknown): number | undefined => {
   const n = v != null ? Number(v) : NaN;
@@ -42,6 +43,12 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     pickupStockLocationId,
     weightGrams: num(req.query.weight_grams),
     dimensionsCm,
+    // #2949, opt-in: `?include_lane=1` adds the lane and the B2B options.
+    includeLane: wantsLaneBlock(req.query.include_lane),
+    // #2949, optional: quote Delhivery B2B with the booking's own choices.
+    codAmount: num(req.query.cod_amount),
+    insurance: wantsLaneBlock(req.query.insurance),
+    declaredValue: num(req.query.declared_value),
   });
 
   res.status(200).json(result);

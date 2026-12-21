@@ -57,6 +57,14 @@ import {
   partnerOauthMayNotUse,
   verifyPartnerOauthClaims,
 } from "../lib/mcp-oauth-partner";
+import {
+  identityHasTwoStep,
+  isPhoneAppRequest,
+  needsTwoStepLookup,
+  TWO_STEP_APP_MESSAGE,
+  TWO_STEP_REQUIRED_CODE,
+  TWO_STEP_REQUIRED_MESSAGE,
+} from "../lib/auth/partner-two-step";
 import { MCP_OAUTH_MODULE } from "../modules/mcp_oauth";
 import type McpOauthService from "../modules/mcp_oauth/service";
 import { GET as oauthProtectedResourceDoc } from "./well-known/oauth-protected-resource/route";
@@ -216,7 +224,11 @@ import { AdminCarrierQuoteReq, AdminSaveCarrierRateCardsReq } from "./admin/carr
 import { partnerSchema, partnerUpdateSchema } from "./partners/validators";
 import { investorSchema, investorUpdateSchema, capTableSchema, capTableUpdateSchema, shareClassSchema, stakeSchema, fundingRoundSchema, pipelineSchema, callForSharesSchema, paymentSchema, documentSchema, companySchema, companyUpdateSchema, investorAdminSchema } from "./investors/validators";
 import { partnerPeopleSchema } from "./partners/[id]/validators";
-import { setPartnerMePinSchema, updatePartnerMeSchema } from "./partners/me/validators";
+import {
+  confirmPartnerTwoStepSchema,
+  setPartnerMePinSchema,
+  updatePartnerMeSchema,
+} from "./partners/me/validators";
 import { onboardingProfileUpdateSchema } from "./partners/onboarding-profile/validators";
 import { partnerTermsAcceptSchema } from "./partners/terms/validators";
 import { partnerUpdateOrderLinesSchema, partnerAddOrderChargeSchema } from "./partners/inventory-orders/change-schemas";
@@ -325,6 +337,7 @@ import {
 } from "./admin/work-notes/validators";
 import { CreatePartnerCreditSchema } from "./admin/partners/[id]/credits/validators";
 import { GrantPartnerBillingOfferSchema } from "./admin/partners/[id]/billing-offers/validators";
+import { AdminResetPartnerTwoStepSchema } from "./admin/partners/[id]/two-step/reset/validators";
 import { ApplyPartnerCreditSchema } from "./admin/partners/[id]/credits/[creditId]/apply/validators";
 import { ListPaymentsByPersonQuerySchema } from "./admin/payments/persons/[id]/validators";
 import { ListPaymentsByPartnerQuerySchema } from "./admin/payments/partners/[id]/validators";
@@ -1060,6 +1073,111 @@ const enforcePartnerOauthToken = async (
 };
 
 /**
+ * `/partners/*` paths that need no login: the link's own token is the
+ * permission. A stale sign-in left in the browser must not break them, so the
+ * two-step guard leaves them alone. The first two apply the rule themselves.
+ */
+const TWO_STEP_GUARD_SKIPS = [
+  "/partners/wa-auth",
+  "/partners/auth/refresh",
+  "/partners/designer-invites",
+  "/partners/album-reviews",
+  "/partners/design-previews",
+];
+
+/**
+ * Refuse a PARTNER session that still owes its second step.
+ *
+ * The framework's `authenticate` already refuses a token that says
+ * `mfa_enabled` without a completed challenge. That is not enough here: this
+ * codebase mints partner tokens of its own (WhatsApp link, designer invite,
+ * refresh), and a token from before two-step was turned on says nothing about
+ * it. So for a partner session with no finished second step on record, this
+ * asks the database whether that sign-in has an authenticator app on, and
+ * answers 401 if it does.
+ *
+ * Runs ahead of each route's own `authenticate`, so it verifies the session
+ * itself, in the order `authenticate` would: cookie session, then bearer. A
+ * token that does not verify is left for `authenticate` to refuse.
+ *
+ * Cost: one indexed read of `auth_mfa_factor` per partner request whose token
+ * has no finished second step. Tokens that do have one, OAuth-issued tokens
+ * and non-partner traffic return before any read.
+ */
+const enforcePartnerTwoStep = async (
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction
+) => {
+  const path = (req.originalUrl || "").split("?")[0].replace(/\/+$/, "");
+  if (TWO_STEP_GUARD_SKIPS.some((p) => path === p || path.startsWith(`${p}/`))) {
+    return next();
+  }
+  let claims: any = null;
+  const sessionContext = (req as any).session?.auth_context;
+  if (sessionContext?.actor_type === "partner") {
+    claims = sessionContext;
+  } else {
+    const header = req.headers.authorization;
+    if (header && /^bearer\s/i.test(header)) {
+      const { projectConfig } = req.scope.resolve(
+        ContainerRegistrationKeys.CONFIG_MODULE
+      ) as any;
+      const http = projectConfig?.http ?? {};
+      claims = getAuthContextFromJwtToken(
+        header,
+        http.jwtSecret,
+        ["bearer"],
+        ["partner"],
+        http.jwtPublicKey,
+        http.jwtVerifyOptions ?? http.jwtOptions
+      );
+    }
+  }
+  if (!needsTwoStepLookup(claims)) {
+    return next();
+  }
+  if (await identityHasTwoStep(req.scope, claims.auth_identity_id)) {
+    return res
+      .status(401)
+      .json({ message: TWO_STEP_REQUIRED_MESSAGE, code: TWO_STEP_REQUIRED_CODE });
+  }
+  return next();
+};
+
+/**
+ * Tell the PHONE APPS plainly when two-step sign-in stops them.
+ *
+ * A password (or phone PIN) on an account with two-step on is answered with
+ * HTTP 200, `mfa_required` and a token that opens nothing. The shipped apps
+ * read that as a sign-in, open, and are thrown back to the login screen by the
+ * first 401 with no reason given. They cannot ask for a code yet, so for a
+ * request from an app this turns that answer into a 403 whose message both
+ * apps already show on the login screen as it is.
+ *
+ * Nothing is weakened: no usable session was ever in that answer. The website
+ * and the OAuth sign-in pages are browsers and pass through untouched.
+ */
+const explainTwoStepToPhoneApps = (
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction
+) => {
+  if (!isPhoneAppRequest(req.headers as any)) {
+    return next();
+  }
+  const json = res.json.bind(res);
+  (res as any).json = (body: any) => {
+    if (body && typeof body === "object" && body.mfa_required === true) {
+      res.status(403);
+      return json({ message: TWO_STEP_APP_MESSAGE, code: TWO_STEP_REQUIRED_CODE });
+    }
+    return json(body);
+  };
+  return next();
+};
+
+/**
  * Keep OAuth-issued tokens off the sign-in routes (#2937).
  *
  * `/auth/*` is where a token becomes a session cookie, a fresh token, or a
@@ -1260,6 +1378,18 @@ export default defineMiddlewares({
     {
       matcher: "/partners*",
       middlewares: [enforcePartnerOauthToken],
+    },
+    // Two-step sign-in: a partner session that still owes its code opens
+    // nothing, whichever door minted it.
+    {
+      matcher: "/partners*",
+      middlewares: [enforcePartnerTwoStep],
+    },
+    // The phone apps cannot ask for the code yet: say so on their login screen.
+    {
+      matcher: "/auth/partner/:auth_provider",
+      method: "POST",
+      middlewares: [explainTwoStepToPhoneApps],
     },
     // Admin and partner OAuth tokens alike: no sign-in routes.
     {
@@ -1561,6 +1691,25 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // Two-step sign-in status for Settings → Security.
+      matcher: "/partners/me/two-step",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // Two-step sign-in: the code that finishes turning it on.
+      matcher: "/partners/me/two-step/confirm",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(confirmPartnerTwoStepSchema)),
       ],
     },
     {
@@ -6021,6 +6170,12 @@ export default defineMiddlewares({
     {
       matcher: "/admin/partners/:id/bypass-email-verification",
       method: "POST",
+    },
+    // Two-step sign-in reset for a team member who lost phone AND recovery codes.
+    {
+      matcher: "/admin/partners/:id/two-step/reset",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminResetPartnerTwoStepSchema))],
     },
     // Admin Partner Capabilities (#1531) — the partner's capability library,
     // surfaced for an operator. POST is validated; DELETE carries no body.
