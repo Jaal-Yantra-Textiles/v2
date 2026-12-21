@@ -2479,6 +2479,69 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_estimate_job", "get_purchase_bill", "record_purchase_bill_refund"],
   },
   {
+    name: "list_jyt_material_lines",
+    description:
+      "List JYT's own material lines on producers' bills (#2990): fabric a producer attached to a design. Each row: status (awaiting_payment · active · lapsed · cancelled · closed), terms (prepaid · on_account), quantity / accepted / consumed / leftover, cost, fee and GST apart, freight billed (half) next to the actual freight and what JYT absorbed, a leftover_review flag and any quality_failure. Read.",
+    method: "GET",
+    path: "/admin/purchase-bill-materials",
+    queryParams: ["design_id", "producer_partner_id", "maker_partner_id", "status", "limit", "offset"],
+    inputSchema: obj({
+      design_id: STR("Design id."),
+      producer_partner_id: STR("The producer (buyer)."),
+      maker_partner_id: STR("The maker the fabric went to."),
+      status: STR("awaiting_payment | active | lapsed | cancelled | closed"),
+      limit: NUM("Rows, max 200."),
+      offset: NUM("Skip."),
+    }),
+    nextSteps: ["record_jyt_material_quality_failure", "close_jyt_material_leftover"],
+  },
+  {
+    name: "record_jyt_material_quality_failure",
+    description:
+      "JYT's quality check found JYT fabric bad AFTER the maker counted it in (#2990). Sensitive: requires confirm:true. ALWAYS call with preview:true first and show the admin the outcome. " +
+      "remedy replace — ONE free replacement of the failed metres from a JYT shelf (new hold, zero-priced line marked as a replacement, sent to the maker). " +
+      "remedy credit — the failed metres credited in full (cost + 10% fee + GST in proportion) on the producer's bill; on account it lowers what is owed. Moves no money: a refund is only recorded after someone sends it (record_purchase_bill_refund). " +
+      "Once per original line; never more credit than the line was billed (with the short-count credit); nothing for the maker's labour; pieces failing on the maker's work are NOT this tool.",
+    method: "POST",
+    path: "/admin/purchase-bill-materials/:lineId/quality-failure",
+    pathParams: ["lineId"],
+    bodyParams: ["failed_quantity", "remedy", "notes", "photos", "location_id", "preview"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        lineId: STR("JYT material line id, pbmat_...."),
+        failed_quantity: NUM("How much failed, in the material's own unit (metres)."),
+        remedy: { type: "string", enum: ["replace", "credit"], description: "replace = one free replacement; credit = the failed metres credited in full." },
+        notes: STR("What is wrong — the producer reads it."),
+        photos: { type: "array", items: { type: "string" }, description: "Photo URLs, optional." },
+        location_id: STR("replace only: the JYT shelf to take it from (default: the fullest with enough)."),
+        preview: { type: "boolean", description: "true = say what would happen, write nothing. Use first." },
+      },
+      ["lineId", "failed_quantity", "remedy", "notes"]
+    ),
+    nextSteps: ["list_jyt_material_lines", "get_purchase_bill"],
+  },
+  {
+    name: "close_jyt_material_leftover",
+    description:
+      "Close a finished production run's JYT fabric (#2990): what the run did not cut goes back to JYT (held at the maker as JYT's, for nobody). The producer pays for what was attached — NO credit for leftover. Runs by itself when a run completes; use this for a run FLAGGED because nothing was logged as used: look first, then admin_confirmed:true. Sensitive: requires confirm:true. ALWAYS call with preview:true first.",
+    method: "POST",
+    path: "/admin/purchase-bill-materials/leftover",
+    bodyParams: ["run_id", "preview", "admin_confirmed"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        run_id: STR("Production run id (completed)."),
+        preview: { type: "boolean", description: "true = say what would happen, write nothing. Use first." },
+        admin_confirmed: { type: "boolean", description: "The admin checked a run with no consumption logged and confirms what is left." },
+      },
+      ["run_id"]
+    ),
+    nextSteps: ["list_jyt_material_lines"],
+  },
+  {
     name: "list_dye_jobs",
     description:
       "List dye jobs (#2766): fabric sent to a dyer to be dyed a colour. Each row: the dyer's run id, status, pay (rate × metres SENT + batch fee), whether the stock swap happened (settled_at / settle_problem) and the check status (awaiting · passed · failed). Read.",
@@ -5209,6 +5272,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "onboarded_by_jyt",
       "materials_on_account",
       "materials_on_account_limit",
+      "materials_on_account_unlimited",
       "tax_id",
       "tax_id_type",
       "country_code",
@@ -5227,8 +5291,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         accepts_partner_work: { type: "boolean", description: "Maker: producers can find them and send estimate requests (#2753). false = explicitly off." },
         dropship_listed: { type: "boolean", description: "Maker: sellers can find them in the drop-ship maker directory (defaults to true). false hides them." },
         onboarded_by_jyt: { type: "boolean", description: "JYT brought this partner onto the platform (defaults to true — founder 2026-12-08: every current partner is). Set false only for a partner who joined on their own. Recorded for the seller terms' 15% on JYT-onboarded makers; changes no fee by itself (#2732)." },
-        materials_on_account: { type: "boolean", description: "TRUSTED partner (#2990): may attach JYT's own material to a design at once, without paying first. The bill line is still made ('on account'); it is never free. Off by default. Does nothing until materials_on_account_limit is also set." },
-        materials_on_account_limit: { type: "number", description: "The most this partner may owe on account for JYT materials at one time, in INR (#2990). null = no limit decided, and on-account attaches are refused until one is set." },
+        materials_on_account: { type: "boolean", description: "TRUSTED partner (#2990): may attach JYT's own material to a design at once, without paying first. The bill line is still made ('on account'); it is never free. Off by default. Does nothing until materials_on_account_limit is set or materials_on_account_unlimited is true." },
+        materials_on_account_limit: { type: "number", description: "The most this partner may owe on account for JYT materials at one time, in INR (#2990). null = no limit decided, and on-account attaches are refused until one is set (or materials_on_account_unlimited is true)." },
+        materials_on_account_unlimited: { type: "boolean", description: "Staff's explicit choice that this partner has NO on-account limit for JYT materials (#2990). Off by default. Not the same as a null limit, which is refused. Only set when the founder asks; the bill line is still made, never free." },
         workspace_type: STR("New workspace type: 'seller' | 'manufacturer' | 'individual' | 'designer'. 🔑 Do NOT 'correct' this to describe what a partner does — the enum conflates 'sells direct' with 'handles physical goods', which are independent (#2061/#2067)."),
         tax_id: STR(
           "The partner's own tax registration number — a GSTIN in India. 🔴 Load-bearing for compliance, NOT decoration: while it is null, invoice and label generation falls back to the PLATFORM's tax ID (#348), so every document raised for this partner silently carries OUR registration instead of theirs. Send tax_id_type with it."

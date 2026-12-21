@@ -25,6 +25,7 @@ import {
   NOT_INR_MESSAGE,
   claimRefusal,
   jytMaterialConfig,
+  minimumRefusal,
   onAccountRefusal,
   priceJytMaterial,
   producerCurrency,
@@ -89,7 +90,7 @@ const validateAttachStep = createStep(
     }
     const partners: any = container.resolve(PARTNER_MODULE)
     const partner = await partners.retrievePartner(input.producer_partner_id, {
-      select: ["id", "currency_code", "country_code", "materials_on_account", "materials_on_account_limit"],
+      select: ["id", "currency_code", "country_code", "materials_on_account", "materials_on_account_limit", "materials_on_account_unlimited"],
     })
     // v1: India and INR only.
     if (producerCurrency(partner) !== JYT_MATERIAL_CURRENCY) {
@@ -98,7 +99,9 @@ const validateAttachStep = createStep(
 
     const quantity = q6(Number(input.quantity))
     const offer = await resolveJytOffer(container, input)
-    const short = claimRefusal({ available: offer.available_quantity, wanted: quantity, unit: offer.unit })
+    const short =
+      claimRefusal({ available: offer.available_quantity, wanted: quantity, unit: offer.unit }) ??
+      minimumRefusal({ unit: offer.unit, available: offer.available_quantity, wanted: quantity })
     if (short) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, short)
 
     // Where it goes. Fabric already at a maker's warehouse is for that maker.
@@ -130,6 +133,7 @@ const validateAttachStep = createStep(
     if (terms === "on_account") {
       const refusal = onAccountRefusal({
         enabled: trusted,
+        unlimited: partner.materials_on_account_unlimited === true,
         limit: partner.materials_on_account_limit,
         outstanding: await onAccountOutstanding(container, input.producer_partner_id),
         amount: price.amount,

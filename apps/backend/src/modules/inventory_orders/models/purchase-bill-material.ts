@@ -42,13 +42,15 @@ const PurchaseBillMaterial = model.define("inventory_purchase_bill_material", {
   cost_amount: model.bigNumber(),
   fee_amount: model.bigNumber(),
   gst_amount: model.bigNumber(),
-  /** Freight to the maker at actual cost, no fee. Added by an admin. */
+  /** Freight to the maker: the producer's share of it (half, founder 2026-12-21), no fee. Added by an admin. */
   freight_amount: model.bigNumber().nullable(),
+  /** The full freight JYT actually paid. `freight_actual_amount - freight_amount` is what JYT absorbed. */
+  freight_actual_amount: model.bigNumber().nullable(),
   /** cost + fee + GST in whole rupees: what this line put on the bill. */
   amount: model.bigNumber(),
   terms: model.enum(["prepaid", "on_account"]),
   status: model
-    .enum(["claiming", "awaiting_payment", "active", "lapsed", "cancelled"])
+    .enum(["claiming", "awaiting_payment", "active", "lapsed", "cancelled", "closed"])
     .default("claiming"),
   /** Our hold on the stock (a Medusa reservation). Null for an earmark line: the earmark holds it. */
   reservation_id: model.text().nullable(),
@@ -62,6 +64,16 @@ const PurchaseBillMaterial = model.define("inventory_purchase_bill_material", {
   /** Billed quantity the maker did not accept; for JYT to resolve. */
   shortfall_quantity: model.bigNumber().nullable(),
   shortfall_status: model.enum(["open", "resolved"]).nullable(),
+  /**
+   * `closed` after the run: what was not cut went back to JYT
+   * (`leftover_quantity`, now held as JYT's under `leftover_earmark_id`).
+   * The producer still pays for what was attached: no credit for leftover.
+   */
+  leftover_quantity: model.bigNumber().nullable(),
+  leftover_earmark_id: model.text().nullable(),
+  closed_at: model.dateTime().nullable(),
+  /** A free replacement of fabric that failed JYT's quality check: the line it replaces. */
+  replaces_line_id: model.text().nullable(),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "materials" }),
   metadata: model.json().nullable(),
 });

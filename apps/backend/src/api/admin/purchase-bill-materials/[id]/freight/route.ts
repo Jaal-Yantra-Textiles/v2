@@ -1,9 +1,10 @@
 /**
- * @route POST /admin/purchase-bill-materials/:id/freight — put the freight to the maker on the producer's bill (#2990)
+ * @route POST /admin/purchase-bill-materials/:id/freight — bill half the freight to the maker on the producer's bill (#2990)
  * @scope admin
  *
- * At actual cost, with no fee and no GST added here. Stating it again replaces
- * the earlier figure. Refused on a withdrawn or lapsed line.
+ * Send the ACTUAL freight; the producer is billed half of it (founder
+ * 2026-12-21), rounded down to the paisa, with no fee. JYT absorbs the rest;
+ * both figures are kept. Stating it again replaces the earlier figure. Refused on a withdrawn or lapsed line.
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"

@@ -1,16 +1,24 @@
 import {
+  JYT_FREIGHT_PRODUCER_SHARE,
   JYT_MATERIAL_FEE_BPS,
   availableToAttach,
   claimRefusal,
   earmarkedKeysByRun,
   holdLapsed,
+  JYT_MATERIAL_MIN_LENGTH,
   jytMaterialConfig,
+  leftoverDecision,
+  leftoverQuantity,
   lineHeldQuantity,
   materialHoldsJob,
+  minimumAttachQuantity,
+  minimumRefusal,
   onAccountRefusal,
   planHoldDrawdown,
+  planQualityFailure,
   priceJytMaterial,
   producerCurrency,
+  producerFreightShare,
   receiptOutcome,
   whyNotOffered,
   withdrawRefusal,
@@ -87,6 +95,31 @@ describe("JYT material rules (#2990)", () => {
     })
   })
 
+  describe("minimum attach (founder: 3 m)", () => {
+    it("is 3 metres for a material sold by the metre", () => {
+      expect(JYT_MATERIAL_MIN_LENGTH).toBe(3)
+      expect(minimumAttachQuantity({ unit: "Meter", available: 20 })).toBe(3)
+      expect(minimumRefusal({ unit: "Meter", available: 20, wanted: 2.9 })).toBe(
+        "The smallest amount of this material you can take is 3 metre."
+      )
+      expect(minimumRefusal({ unit: "Meter", available: 20, wanted: 3 })).toBeNull()
+      expect(minimumRefusal({ unit: "Meter", available: 20, wanted: 12.5 })).toBeNull()
+    })
+
+    it("when less than 3 m is left, only the whole remainder may be taken", () => {
+      expect(minimumAttachQuantity({ unit: "Meter", available: 2.5 })).toBe(2.5)
+      expect(minimumRefusal({ unit: "Meter", available: 2.5, wanted: 2 })).toMatch(/Take all 2\.5 metre/)
+      expect(minimumRefusal({ unit: "Meter", available: 2.5, wanted: 2.5 })).toBeNull()
+    })
+
+    it("has no minimum for materials not sold by the metre", () => {
+      for (const unit of ["Kilogram", "Gram", "Piece", "Roll", "Yard", "Other", null]) {
+        expect(minimumAttachQuantity({ unit, available: 20 })).toBeNull()
+        expect(minimumRefusal({ unit, available: 20, wanted: 0.5 })).toBeNull()
+      }
+    })
+  })
+
   describe("on account (trusted partner)", () => {
     const base = { enabled: true, limit: 10000, outstanding: 0, amount: 5000 }
 
@@ -103,6 +136,14 @@ describe("JYT material rules (#2990)", () => {
       expect(onAccountRefusal({ ...base, limit: null })).toMatch(/has not set your limit/)
       expect(onAccountRefusal({ ...base, limit: undefined })).toMatch(/has not set your limit/)
       expect(onAccountRefusal({ ...base, limit: "" })).toMatch(/has not set your limit/)
+    })
+
+    it("an explicit 'unlimited' choice takes any amount; a missing limit is still refused", () => {
+      expect(onAccountRefusal({ ...base, limit: null, unlimited: true, outstanding: 9_000_000, amount: 500_000 })).toBeNull()
+      expect(onAccountRefusal({ ...base, limit: null, unlimited: false })).toMatch(/has not set your limit/)
+      expect(onAccountRefusal({ ...base, limit: null, unlimited: null })).toMatch(/has not set your limit/)
+      // The switch still rules: unlimited does nothing for a partner who is not trusted.
+      expect(onAccountRefusal({ ...base, enabled: false, unlimited: true })).toMatch(/pays for materials before/)
     })
 
     it("refuses going over the limit and says how much is left", () => {
@@ -214,6 +255,82 @@ describe("JYT material rules (#2990)", () => {
       expect(holdLapsed({ status: "awaiting_payment", expires_at: "2026-12-21T10:00:01Z" }, now)).toBe(false)
       expect(holdLapsed({ status: "active", expires_at: "2026-12-01T00:00:00Z" }, now)).toBe(false)
       expect(holdLapsed({ status: "awaiting_payment", expires_at: null }, now)).toBe(false)
+    })
+  })
+
+  describe("freight (founder: half to the producer)", () => {
+    it("bills the producer half the actual freight, rounded down to the paisa, no fee", () => {
+      expect(JYT_FREIGHT_PRODUCER_SHARE).toBe(0.5)
+      expect(producerFreightShare(300)).toBe(150)
+      expect(producerFreightShare(301)).toBe(150.5)
+      // ₹101.01 → half is ₹50.505: the producer pays ₹50.50.
+      expect(producerFreightShare(101.01)).toBe(50.5)
+      expect(producerFreightShare(0)).toBe(0)
+    })
+  })
+
+  describe("leftover after the run (founder: JYT owns the fabric)", () => {
+    it("returns only what is really left: attached less cut, never more than held or than stands there", () => {
+      expect(leftoverQuantity({ quantity: 6, accepted_quantity: 6, consumed_quantity: 4 }, 6)).toBe(2)
+      expect(leftoverQuantity({ quantity: 10, accepted_quantity: 9, consumed_quantity: 0 }, 20)).toBe(9)
+      expect(leftoverQuantity({ quantity: 10, accepted_quantity: 9, consumed_quantity: 3 }, 4)).toBe(4)
+      expect(leftoverQuantity({ quantity: 5, accepted_quantity: 5, consumed_quantity: 7 }, 3)).toBe(0)
+    })
+
+    it("waits for consumption to come off stock, and FLAGS a run with nothing logged", () => {
+      expect(leftoverDecision({ logged: 1, unapplied: 1 })).toMatchObject({ action: "wait" })
+      expect(leftoverDecision({ logged: 0, unapplied: 0 })).toMatchObject({ action: "flag" })
+      expect(leftoverDecision({ logged: 0, unapplied: 0, admin_confirmed: true })).toEqual({ action: "close" })
+      expect(leftoverDecision({ logged: 2, unapplied: 0 })).toEqual({ action: "close" })
+    })
+  })
+
+  describe("bad fabric after the incoming check", () => {
+    const line = {
+      status: "active",
+      quantity: 10,
+      accepted_quantity: 9,
+      unit_cost: 400,
+      fee_bps: 1000,
+      gst_bps: 500,
+      amount: 4620,
+      received_at: "2026-12-21T00:00:00Z",
+    }
+
+    it("credits the failed metres in full: cost + fee + GST in proportion", () => {
+      // 4 m: 1600 + 160 + 88.
+      expect(planQualityFailure({ line, failed_quantity: 4, remedy: "credit", credited_so_far: 462 })).toMatchObject({
+        refusal: null,
+        credit: 1848,
+        replacement_quantity: 0,
+      })
+    })
+
+    it("never credits more than the line was billed, counting the short-count credit", () => {
+      const p = planQualityFailure({ line, failed_quantity: 9, remedy: "credit", credited_so_far: 3000 })
+      expect(p).toMatchObject({ refusal: null, credit: 1620 })
+      expect(planQualityFailure({ line, failed_quantity: 1, remedy: "credit", credited_so_far: 4620 }).refusal).toMatch(/already been credited/)
+    })
+
+    it("a replacement is the failed quantity, at no charge, once per line, never for a replacement", () => {
+      expect(planQualityFailure({ line, failed_quantity: 3, remedy: "replace", credited_so_far: 0 })).toMatchObject({
+        refusal: null,
+        credit: 0,
+        replacement_quantity: 3,
+      })
+      expect(
+        planQualityFailure({ line: { ...line, quality_failure_recorded: true }, failed_quantity: 3, remedy: "replace", credited_so_far: 0 }).refusal
+      ).toMatch(/once per line/)
+      expect(
+        planQualityFailure({ line: { ...line, replaces_line_id: "pbmat_x" }, failed_quantity: 3, remedy: "credit", credited_so_far: 0 }).refusal
+      ).toMatch(/already a free replacement/)
+    })
+
+    it("only after the maker's count, and never more than was accepted", () => {
+      expect(planQualityFailure({ line: { ...line, received_at: null }, failed_quantity: 1, remedy: "credit", credited_so_far: 0 }).refusal).toMatch(
+        /not been counted in/
+      )
+      expect(planQualityFailure({ line, failed_quantity: 9.5, remedy: "credit", credited_so_far: 0 }).refusal).toMatch(/Only 9 was accepted/)
     })
   })
 })

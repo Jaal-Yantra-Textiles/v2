@@ -52,6 +52,8 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     on_account: enabled
       ? {
           enabled: true,
+          /** Staff chose no limit on purpose. `limit: null` without it = not set yet (refused). */
+          unlimited: (partner as any).materials_on_account_unlimited === true,
           limit: limit == null ? null : Number(limit),
           outstanding: await onAccountOutstanding(req.scope, partner.id),
         }

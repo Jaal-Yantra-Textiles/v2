@@ -19,6 +19,38 @@ export const JYT_MATERIAL_HOLD_DAYS = 7
 /** v1: India only. */
 export const JYT_MATERIAL_CURRENCY = "inr"
 
+/**
+ * Founder 2026-12-21: "JYT owns the fabric a designer can use minimum 3 m".
+ * The smallest attach of a material sold by length, in its own unit (metres).
+ * Materials sold by any other unit (kg, piece, roll, yard...) have no minimum.
+ */
+export const JYT_MATERIAL_MIN_LENGTH = 3
+/** The units the length minimum applies to. */
+export const JYT_MATERIAL_LENGTH_UNITS = ["Meter"]
+
+/**
+ * The smallest quantity of this material that may be attached now, or null
+ * when there is no minimum. When less than the minimum is left, the remainder
+ * may be taken whole and nothing smaller.
+ */
+export function minimumAttachQuantity(input: { unit?: string | null; available: number }): number | null {
+  if (!input.unit || !JYT_MATERIAL_LENGTH_UNITS.includes(String(input.unit))) return null
+  const available = q6(Math.max(0, num(input.available)))
+  return available > 0 && available < JYT_MATERIAL_MIN_LENGTH ? available : JYT_MATERIAL_MIN_LENGTH
+}
+
+/** Refuse an attach below the minimum, in plain words; null when it may go on. */
+export function minimumRefusal(input: { unit?: string | null; available: number; wanted: number }): string | null {
+  const min = minimumAttachQuantity(input)
+  if (min === null) return null
+  const wanted = q6(num(input.wanted))
+  if (wanted + 1e-9 >= min) return null
+  if (min < JYT_MATERIAL_MIN_LENGTH) {
+    return `Only ${min} metre is left of this material, and JYT sells it whole. Take all ${min} metre, or choose another material.`
+  }
+  return `The smallest amount of this material you can take is ${JYT_MATERIAL_MIN_LENGTH} metre.`
+}
+
 export type JytMaterialConfig = { fee_bps: number; gst_bps: number; hold_days: number }
 
 const envInt = (v: unknown, fallback: number, min: number, max: number) => {
@@ -118,7 +150,12 @@ export function claimRefusal(input: { available: number; wanted: number; unit?: 
 
 export type OnAccountInput = {
   enabled: boolean | null | undefined
-  /** Null/undefined = no limit decided. */
+  /**
+   * Staff chose "no limit" for this partner, on purpose (founder 2026-12-21:
+   * "my own account is unlimited"). NOT the same as `limit` being null.
+   */
+  unlimited?: boolean | null
+  /** Null/undefined = no limit decided (refused, unless `unlimited`). */
   limit: number | string | null | undefined
   /** What the partner already owes on account. */
   outstanding: number
@@ -132,6 +169,7 @@ export type OnAccountInput = {
  */
 export function onAccountRefusal(input: OnAccountInput): string | null {
   if (!input.enabled) return "Your account pays for materials before they are set aside."
+  if (input.unlimited === true) return null
   if (input.limit === null || input.limit === undefined || String(input.limit).trim() === "") {
     return "Your account can take materials on account, but JYT has not set your limit yet. Ask JYT to set it, or pay for this material now."
   }
@@ -292,4 +330,103 @@ export function earmarkedKeysByRun(
     }
   }
   return out
+}
+
+// ───────────────────────── freight (founder 2026-12-21) ─────────────────────────
+
+/** "Freight is billed half to producer": the producer's share of the actual freight. JYT absorbs the rest. */
+export const JYT_FREIGHT_PRODUCER_SHARE = 0.5
+
+/** The producer's share of an actual freight cost: no fee, rounded DOWN to the paisa (in the producer's favour). */
+export function producerFreightShare(actual: number | string, share: number = JYT_FREIGHT_PRODUCER_SHARE): number {
+  const paise = Math.floor(Math.round(num(actual) * 100) * share + 1e-9)
+  return Math.max(0, paise) / 100
+}
+
+// ───────────────────────── leftover after the run (founder 2026-12-21) ─────────────────────────
+
+/** Lines still owed for on the bill: live ones, and closed ones (paid for what was attached). */
+export const OWED_LINE_STATUSES = ["awaiting_payment", "active", "closed"]
+
+export type LeftoverDecision =
+  | { action: "close" }
+  /** Consumption is committed but not yet taken off stock: decide once it is. */
+  | { action: "wait"; reason: string }
+  /** Nothing logged as used: never return everything blindly. An admin looks. */
+  | { action: "flag"; reason: string }
+
+/**
+ * May a finished run's JYT fabric be closed off now? Only once what was cut is
+ * known: every committed log applied to stock. A run with NO consumption
+ * logged for the material is flagged for an admin (unless the admin closes
+ * it themselves), never returned as all "unused".
+ */
+export function leftoverDecision(input: { logged: number; unapplied: number; admin_confirmed?: boolean }): LeftoverDecision {
+  if (input.unapplied > 0) return { action: "wait", reason: "consumption logged for this run has not come off stock yet" }
+  if (input.logged === 0 && !input.admin_confirmed) {
+    return { action: "flag", reason: "no consumption was logged for this material on the run" }
+  }
+  return { action: "close" }
+}
+
+/**
+ * What really goes back to JYT: attached (or accepted) less what was cut,
+ * never more than the line held, and never more than physically stands there.
+ */
+export function leftoverQuantity(
+  line: Pick<MaterialLineLike, "quantity" | "accepted_quantity" | "consumed_quantity">,
+  stockedAtLocation: number
+): number {
+  return q6(Math.max(0, Math.min(lineHeldQuantity(line), num(stockedAtLocation))))
+}
+
+// ───────────────────────── bad fabric after the incoming check (founder 2026-12-21) ─────────────────────────
+
+export type QualityRemedy = "replace" | "credit"
+
+export type QualityPlan =
+  | { refusal: string }
+  | { refusal: null; remedy: QualityRemedy; failed_quantity: number; credit: number; replacement_quantity: number }
+
+/**
+ * JYT's quality check found bad fabric after the maker counted it in. Either
+ * ONE free replacement of the failed metres, or a credit for them in full
+ * (cost + fee + GST in proportion). Never a money refund, never labour, and
+ * never more credit than the line was billed, counting the short-count credit.
+ */
+export function planQualityFailure(input: {
+  line: {
+    status: string
+    quantity: number | string
+    accepted_quantity?: number | string | null
+    unit_cost: number | string
+    fee_bps: number
+    gst_bps: number
+    amount: number | string
+    received_at?: string | Date | null
+    replaces_line_id?: string | null
+    quality_failure_recorded?: boolean
+  }
+  failed_quantity: number
+  remedy: QualityRemedy
+  /** Credits already on this line (short count, earlier quality), active only. */
+  credited_so_far: number
+}): QualityPlan {
+  const { line } = input
+  if (line.status !== "active" && line.status !== "closed") return { refusal: "This material is not attached and paid for (or on account), so there is nothing to check." }
+  if (!line.received_at) return { refusal: "This fabric has not been counted in at the maker yet. Use the incoming check for what arrived short or damaged." }
+  if (line.replaces_line_id) return { refusal: "This line is already a free replacement. A replacement is given once per original line." }
+  if (line.quality_failure_recorded) return { refusal: "A quality failure is already recorded on this line. A replacement or credit is given once per line." }
+  const accepted = line.accepted_quantity == null ? num(line.quantity) : num(line.accepted_quantity)
+  const failed = q6(num(input.failed_quantity))
+  if (!(failed > 0)) return { refusal: "Enter how much fabric failed the check." }
+  if (failed > accepted + 1e-9) return { refusal: `Only ${accepted} was accepted at the maker; no more than that can fail.` }
+  if (input.remedy === "replace") {
+    return { refusal: null, remedy: "replace", failed_quantity: failed, credit: 0, replacement_quantity: failed }
+  }
+  const priced = priceJytMaterial({ unit_cost: line.unit_cost, quantity: failed, fee_bps: line.fee_bps, gst_bps: line.gst_bps })
+  const room = Math.max(0, Math.round(num(line.amount)) - Math.round(num(input.credited_so_far)))
+  const credit = Math.min(priced.amount, room)
+  if (!(credit > 0)) return { refusal: "Everything billed on this line has already been credited." }
+  return { refusal: null, remedy: "credit", failed_quantity: failed, credit, replacement_quantity: 0 }
 }

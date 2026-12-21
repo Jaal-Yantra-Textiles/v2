@@ -29,6 +29,8 @@ const PurchaseBillAdjustment = model.define("inventory_purchase_bill_adjustment"
     "material_short",
     // #2990 — a paid JYT material line was withdrawn before the fabric was cut.
     "material_withdrawn",
+    // #2990 — JYT's quality check failed fabric after the maker's count.
+    "material_quality",
   ]),
   amount: model.bigNumber(),
   status: model.enum(["active", "cancelled"]).default("active"),

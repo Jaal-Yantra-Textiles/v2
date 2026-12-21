@@ -54,7 +54,9 @@ export const JytMaterialsSection = () => {
           JYT's own material, attached straight to your design. Price = JYT's cost + {pct(data.fee_bps)} fee on the
           material + GST. The price is fixed when you attach.{" "}
           {data.on_account
-            ? data.on_account.limit == null
+            ? data.on_account.unlimited
+              ? `On account, no limit: ${formatMoney(data.on_account.outstanding, "inr")} owed now.`
+              : data.on_account.limit == null
               ? "Your account can take material on account once JYT sets your limit; until then, pay to set it aside."
               : `On account: ${formatMoney(data.on_account.outstanding, "inr")} of ${formatMoney(data.on_account.limit, "inr")} used.`
             : `Pay within ${data.hold_days} days, or the material goes back to JYT. Your maker starts once it is paid.`}
@@ -99,14 +101,18 @@ const JytMaterialCard = ({
   const [payLink, setPayLink] = useState<string | null>(null)
   const { mutateAsync, isPending } = useAttachJytMaterial()
   const price = previewJytPrice(m.unit_price, quantity, feeBps, gstBps)
+  const minimum = m.jyt.minimum_quantity ?? null
+  // Under 3 m left: only the whole remainder may go.
+  const wholeOnly = minimum !== null && minimum >= m.jyt.available_quantity
+  const belowMinimum = minimum !== null && quantity > 0 && quantity + 1e-9 < minimum
+  const tooMuch = quantity > m.jyt.available_quantity + 1e-9
   const details = [m.color, m.composition, m.width ? `${m.width}" wide` : null].filter(Boolean).join(" · ")
 
   const attach = async () => {
     if (!designId) return toast.error("Choose the design this material is for.")
     if (!(quantity > 0)) return toast.error(`Enter how many ${unit}s you need.`)
-    if (quantity > m.jyt.available_quantity) {
-      return toast.error(`Only ${m.jyt.available_quantity} ${unit} is available.`)
-    }
+    if (tooMuch) return toast.error(`Only ${m.jyt.available_quantity} ${unit} is available.`)
+    if (belowMinimum) return toast.error(`The smallest amount you can take is ${minimum} ${unit}.`)
     await mutateAsync(
       {
         design_id: designId,
@@ -153,6 +159,9 @@ const JytMaterialCard = ({
         </Text>
         <div className="flex flex-wrap gap-1">
           <Badge size="2xsmall">{m.jyt.available_quantity} {unit} available</Badge>
+          {minimum !== null ? (
+            <Badge size="2xsmall">{wholeOnly ? `Whole ${minimum} ${unit} only` : `Min ${minimum} ${unit}`}</Badge>
+          ) : null}
           {m.jyt.at_maker ? <Badge size="2xsmall" color="green">Already at your maker</Badge> : null}
         </div>
 
@@ -163,7 +172,16 @@ const JytMaterialCard = ({
             </Button>
           ) : null}
           {!open ? (
-            <Button size="small" variant="secondary" className="w-full" onClick={() => setOpen(true)}>
+            <Button
+              size="small"
+              variant="secondary"
+              className="w-full"
+              onClick={() => {
+                setOpen(true)
+                // Start at the smallest amount allowed.
+                if (!quantity && minimum !== null) setQuantity(minimum)
+              }}
+            >
               Add to a design
             </Button>
           ) : (
@@ -195,6 +213,13 @@ const JytMaterialCard = ({
                 />
                 <Text size="xsmall" className="text-ui-fg-subtle">{unit}</Text>
               </div>
+              {belowMinimum ? (
+                <Text size="xsmall" className="text-ui-fg-error">
+                  {wholeOnly
+                    ? `Only ${minimum} ${unit} is left. Take all of it, or choose another material.`
+                    : `The smallest amount you can take is ${minimum} ${unit}.`}
+                </Text>
+              ) : null}
               {quantity > 0 ? (
                 <div className="text-ui-fg-subtle flex flex-col text-xs">
                   <span>Material {formatMoney(price.cost, "inr")}</span>
@@ -204,7 +229,13 @@ const JytMaterialCard = ({
                 </div>
               ) : null}
               <div className="flex gap-x-2">
-                <Button size="small" className="flex-1" isLoading={isPending} disabled={!designs.length} onClick={attach}>
+                <Button
+                  size="small"
+                  className="flex-1"
+                  isLoading={isPending}
+                  disabled={!designs.length || !(quantity > 0) || belowMinimum || tooMuch}
+                  onClick={attach}
+                >
                   Attach
                 </Button>
                 <Button size="small" variant="transparent" onClick={() => setOpen(false)}>

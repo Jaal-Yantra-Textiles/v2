@@ -110,6 +110,9 @@ const Partner = model.define("partner", {
     // Typed columns, not metadata — they decide money.
     materials_on_account: model.boolean().default(false),
     materials_on_account_limit: model.bigNumber().nullable(),
+    // Staff's explicit "no limit" choice. Kept apart from a NULL limit, which
+    // means nobody has decided and stays refused. Never a magic big number.
+    materials_on_account_unlimited: model.boolean().default(false),
 
     // Relationships
     admins: model.hasMany(() => PartnerAdmin),

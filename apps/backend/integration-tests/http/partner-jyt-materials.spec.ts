@@ -72,7 +72,7 @@ setupSharedTestSuite(() => {
     }
 
     /** An inventory item with its raw material; `unit_cost` omitted = no cost recorded. */
-    const makeMaterial = async (title: string, unitCost?: number) => {
+    const makeMaterial = async (title: string, unitCost?: number, unit = "Meter") => {
       const id = (await post("/admin/inventory-items", { title, sku: `${title}-${unique}`.replace(/\s+/g, "-") }, adminHeaders)).data
         .inventory_item.id as string
       await post(
@@ -81,7 +81,7 @@ setupSharedTestSuite(() => {
           rawMaterialData: {
             name: title,
             composition: "100% test fibre",
-            unit_of_measure: "Meter",
+            unit_of_measure: unit,
             ...(unitCost ? { unit_cost: unitCost, cost_currency: "inr" } : {}),
           },
         },
@@ -240,13 +240,13 @@ setupSharedTestSuite(() => {
       const p = await makeProducer("trusted")
 
       // Not trusted: asking for on account is refused in plain words.
-      const notTrusted = await attach(p, { inventory_item_id: silk, quantity: 1, terms: "on_account" })
+      const notTrusted = await attach(p, { inventory_item_id: silk, quantity: 3, terms: "on_account" })
       expect(notTrusted.status).toBe(400)
       expect(notTrusted.data.message).toMatch(/pays for materials before/)
 
       // Trusted, but NO limit set: refused.
       await setOnAccount(p.id, { materials_on_account: true })
-      const noLimit = await attach(p, { inventory_item_id: silk, quantity: 1 })
+      const noLimit = await attach(p, { inventory_item_id: silk, quantity: 3 })
       expect(noLimit.status).toBe(400)
       expect(noLimit.data.message).toMatch(/has not set your limit/)
 
@@ -270,13 +270,63 @@ setupSharedTestSuite(() => {
 
       // The listing says what is owed.
       const offers = (await api.get("/partners/purchases/jyt-materials", p.headers)).data
-      expect(offers.on_account).toEqual({ enabled: true, limit: 10000, outstanding: 5775 })
+      expect(offers.on_account).toEqual({ enabled: true, unlimited: false, limit: 10000, outstanding: 5775 })
 
       // Withdrawn before anything was cut: the unpaid on-account bill is closed.
       const del = await attempt(api.delete(`/partners/designs/${p.design}/jyt-materials/${won.id}`, p.headers))
       expect(del.status).toBe(200)
       expect((await svc.retrievePurchaseBill(won.bill_id)).status).toBe("cancelled")
       expect(await reservedAt(silk, jytWh) + (await reservedAt(linen, jytWh))).toBe(0)
+
+      // "Unlimited" is its own explicit choice: a null limit with it on takes
+      // any amount; switched back off, the null limit is refused again.
+      const bad = await attempt(api.put(`/admin/partners/${p.id}`, { materials_on_account_unlimited: "yes" }, adminHeaders))
+      expect(bad.status).toBe(400)
+      await setOnAccount(p.id, { materials_on_account_limit: null, materials_on_account_unlimited: true })
+      const partners: any = getContainer().resolve(PARTNER_MODULE)
+      const saved = await partners.retrievePartner(p.id)
+      expect(saved.materials_on_account_unlimited).toBe(true)
+      expect(saved.materials_on_account_limit).toBeNull()
+      const big = await attach(p, { inventory_item_id: silk, quantity: 50 })
+      expect(big.status).toBe(201)
+      expect(big.data.material).toMatchObject({ terms: "on_account", status: "active", amount: 23100 })
+      const listed = (await api.get("/partners/purchases/jyt-materials", p.headers)).data.on_account
+      expect(listed).toMatchObject({ enabled: true, unlimited: true, limit: null })
+
+      await setOnAccount(p.id, { materials_on_account_unlimited: false })
+      const again = await attach(p, { inventory_item_id: silk, quantity: 3 })
+      expect(again.status).toBe(400)
+      expect(again.data.message).toMatch(/has not set your limit/)
+    })
+
+    it("JYT fabric sold by the metre: at least 3 m; under 3 m left, only the whole remainder; other units have no minimum", async () => {
+      const jytWh = await makeLocation("JYT WH", true)
+      const silk = await makeMaterial("Ahimsa silk", 400)
+      const yarn = await makeMaterial("Wool yarn", 900, "Kilogram")
+      await stockItemAt(silk, jytWh, 5.5)
+      await stockItemAt(yarn, jytWh, 10)
+      const p = await makeProducer("minimum")
+
+      const offers = (await api.get("/partners/purchases/jyt-materials", p.headers)).data.materials
+      expect(offers.find((m: any) => m.id === silk).jyt.minimum_quantity).toBe(3)
+      expect(offers.find((m: any) => m.id === yarn).jyt.minimum_quantity).toBeNull()
+
+      const small = await attach(p, { inventory_item_id: silk, quantity: 2 })
+      expect(small.status).toBe(400)
+      expect(small.data.message).toBe("The smallest amount of this material you can take is 3 metre.")
+
+      expect((await attach(p, { inventory_item_id: silk, quantity: 3 })).status).toBe(201)
+
+      // 2.5 m left: the listing says so, a part is refused, the whole remainder goes.
+      const after = (await api.get("/partners/purchases/jyt-materials", p.headers)).data.materials
+      expect(after.find((m: any) => m.id === silk).jyt).toMatchObject({ available_quantity: 2.5, minimum_quantity: 2.5 })
+      const part = await attach(p, { inventory_item_id: silk, quantity: 2 })
+      expect(part.status).toBe(400)
+      expect(part.data.message).toMatch(/Take all 2\.5 metre/)
+      expect((await attach(p, { inventory_item_id: silk, quantity: 2.5 })).status).toBe(201)
+
+      // Sold by the kilogram: no minimum.
+      expect((await attach(p, { inventory_item_id: yarn, quantity: 0.5 })).status).toBe(201)
     })
 
     it("an unpaid hold lapses and frees the stock; a paid line withdrawn becomes a credit", async () => {
@@ -299,7 +349,7 @@ setupSharedTestSuite(() => {
       expect(await reservedAt(silk, jytWh)).toBe(0)
 
       // Paid (recorded as the PayU settle would), then withdrawn: credit, never a refund.
-      const second = (await attach(p, { inventory_item_id: silk, quantity: 2 })).data.material
+      const second = (await attach(p, { inventory_item_id: silk, quantity: 3 })).data.material
       const [pending] = await svc.listPurchaseBillPayments({ bill_id: second.bill_id, status: "pending" })
       await svc.updatePurchaseBillPayments({ id: pending.id, status: "paid", paid_at: new Date() })
       await activateBillMaterials(getContainer(), second.bill_id)
@@ -378,9 +428,27 @@ setupSharedTestSuite(() => {
       }
       expect(stocked).toBeCloseTo(6, 6)
       const svc: any = getContainer().resolve(ORDER_INVENTORY_MODULE)
-      expect(Number((await svc.retrievePurchaseBillMaterial(res.data.material.id)).consumed_quantity)).toBeCloseTo(4)
-      // The hold shrank with the cloth: nothing reads as reserved that is not there.
+      // After the run: the 2 m not cut go back to JYT; the producer still pays for 6 (no credit).
+      let closed: any = null
+      for (let i = 0; i < 40; i++) {
+        closed = await svc.retrievePurchaseBillMaterial(res.data.material.id)
+        if (closed.status === "closed") break
+        await new Promise((r) => setTimeout(r, 250))
+      }
+      expect(closed.status).toBe("closed")
+      expect(Number(closed.consumed_quantity)).toBeCloseTo(4)
+      expect(Number(closed.leftover_quantity)).toBeCloseTo(2)
+      const jytAgain = await svc.retrieveMaterialEarmark(closed.leftover_earmark_id)
+      expect(jytAgain).toMatchObject({ held_for_partner_id: null, holder_partner_id: maker.id, status: "active" })
+      expect(Number(jytAgain.quantity)).toBeCloseTo(2)
+      // The producer's earmark lost the whole 6 attached: 4 left, still theirs to attach.
+      expect(Number((await svc.retrieveMaterialEarmark(earmark.id)).quantity)).toBeCloseTo(4)
+      // Holds match the cloth: 4 (producer's earmark) + 2 (JYT's again) = the 6 m standing there.
       expect(await reservedAt(silk, makerWh)).toBeCloseTo(6)
+      expect(await svc.listPurchaseBillAdjustments({ bill_id: closed.bill_id })).toHaveLength(0)
+      // JYT's leftover is offered to nobody.
+      const listed = (await api.get("/partners/purchases/jyt-materials", p.headers)).data.materials
+      expect(listed.filter((m: any) => m.id === silk).map((m: any) => m.jyt.earmark_id)).toEqual([earmark.id])
     })
 
     it("fabric sent from a JYT shelf: the maker counts it in with a photo; short lowers the producer's bill", async () => {
@@ -440,6 +508,105 @@ setupSharedTestSuite(() => {
 
       // The fabric is held for the producer at the maker: not on the maker's sale list.
       expect((await buyableItemIds(getContainer(), maker.id, [silk])).has(silk)).toBe(false)
+
+      // Freight: JYT paid ₹301; the producer is billed half, no fee; JYT absorbs the rest.
+      const freight = await post(`/admin/purchase-bill-materials/${line.id}/freight`, { amount: 301 }, adminHeaders)
+      expect(freight.data).toMatchObject({ freight_actual_amount: 301, freight_amount: 150.5, freight_absorbed_by_jyt: 150.5 })
+      const withFreight = await svc.retrievePurchaseBillMaterial(line.id)
+      expect(Number(withFreight.freight_actual_amount)).toBe(301)
+      expect(Number(withFreight.freight_amount)).toBe(150.5)
+      // Bills are paid in whole rupees: the bill carries ₹150 (rounded down, in the producer's favour).
+      expect(Number((await svc.retrievePurchaseBill(line.bill_id)).total)).toBe(4770)
+
+      // JYT's quality check fails 4 m after the count. Preview writes nothing.
+      const qc = (body: any) => attempt(api.post(`/admin/purchase-bill-materials/${line.id}/quality-failure`, body, adminHeaders))
+      const preview = await qc({ failed_quantity: 4, remedy: "credit", notes: "uneven weave", preview: true })
+      expect(preview.data).toMatchObject({ preview: true, credit: 1848 })
+      expect(await svc.listPurchaseBillAdjustments({ bill_id: line.bill_id, reason: "material_quality" })).toHaveLength(0)
+      // 4 m: 1600 + 160 + 88. Credit on the bill, never a refund.
+      const credited = await qc({ failed_quantity: 4, remedy: "credit", notes: "uneven weave" })
+      expect(credited.status).toBe(200)
+      const quality: any[] = await svc.listPurchaseBillAdjustments({ bill_id: line.bill_id, reason: "material_quality" })
+      expect(quality).toEqual([expect.objectContaining({ kind: "credit", purchase_bill_material_id: line.id })])
+      expect(Number(quality[0].amount)).toBe(1848)
+      // On account: it lowers what is owed (4620 + 150 freight - 462 short - 1848).
+      const owed = (await api.get("/partners/purchases/jyt-materials", p.headers)).data.on_account.outstanding
+      expect(owed).toBe(2460)
+      // Once per line.
+      const again = await qc({ failed_quantity: 1, remedy: "credit", notes: "more" })
+      expect(again.status).toBe(400)
+      expect(again.data.message).toMatch(/once per line/)
+
+      // A run at the maker finishes with NO consumption logged: flagged, nothing returned blindly.
+      const run = await post("/admin/production-runs", { design_id: p.design, partner_id: maker.id, quantity: 1 }, adminHeaders)
+      const runId = run.data.production_run.id as string
+      const runService: any = getContainer().resolve("production_runs")
+      await runService.updateProductionRuns({ id: runId, status: "completed" })
+      const flagged = await post("/admin/purchase-bill-materials/leftover", { run_id: runId }, adminHeaders)
+      expect(flagged.data.lines).toEqual([expect.objectContaining({ line_id: line.id, action: "flag" })])
+      const stillActive = await svc.retrievePurchaseBillMaterial(line.id)
+      expect(stillActive.status).toBe("active")
+      expect(stillActive.metadata.leftover_review).toMatchObject({ run_id: runId })
+      expect(await reservedAt(silk, makerWh)).toBeCloseTo(9)
+
+      // The admin looks, previews, then confirms: the 9 m go back to JYT, no credit.
+      const look = await post("/admin/purchase-bill-materials/leftover", { run_id: runId, preview: true, admin_confirmed: true }, adminHeaders)
+      expect(look.data.lines).toEqual([expect.objectContaining({ action: "close", leftover_quantity: 9 })])
+      expect((await svc.retrievePurchaseBillMaterial(line.id)).status).toBe("active")
+      const done = await post("/admin/purchase-bill-materials/leftover", { run_id: runId, admin_confirmed: true }, adminHeaders)
+      expect(done.data.lines[0]).toMatchObject({ action: "close", leftover_quantity: 9 })
+      const closed = await svc.retrievePurchaseBillMaterial(line.id)
+      expect(closed.status).toBe("closed")
+      expect(await svc.retrieveMaterialEarmark(closed.leftover_earmark_id)).toMatchObject({ held_for_partner_id: null })
+      expect(await reservedAt(silk, makerWh)).toBeCloseTo(9)
+      // Still owed: closed lines count, and no leftover credit was booked.
+      expect((await api.get("/partners/purchases/jyt-materials", p.headers)).data.on_account.outstanding).toBe(2460)
+    })
+
+    it("bad fabric after the count: ONE free replacement of the failed metres, zero-priced and marked", async () => {
+      const jytWh = await makeLocation("JYT WH", true)
+      const makerWh = await makeLocation("Maker WH", false)
+      const silk = await makeMaterial("Bhagalpuri", 400)
+      await stockItemAt(silk, jytWh, 20)
+      const maker = await makePartner("embroider")
+      await linkWarehouse(maker.id, makerWh)
+      const p = await makeProducer("replace")
+      await setOnAccount(p.id, { materials_on_account: true, materials_on_account_limit: 50000 })
+
+      const line = (await attach(p, { inventory_item_id: silk, quantity: 10, maker_partner_id: maker.id })).data.material
+      await post(`/partners/incoming-materials/${line.id}/receive`, { counted: 10, photos: ["https://example.com/c.jpg"] }, maker.headers)
+      const svc: any = getContainer().resolve(ORDER_INVENTORY_MODULE)
+      const totalBefore = Number((await svc.retrievePurchaseBill(line.bill_id)).total)
+
+      const out = await post(
+        `/admin/purchase-bill-materials/${line.id}/quality-failure`,
+        { failed_quantity: 1.5, remedy: "replace", notes: "holes in 1.5 m" },
+        adminHeaders
+      )
+      // 1.5 m: a replacement is the failed metres, below the 3 m attach minimum or not.
+      expect(out.data).toMatchObject({ remedy: "replace", credit: 0, replacement_quantity: 1.5, replacement_location_id: jytWh })
+      const repl = await svc.retrievePurchaseBillMaterial(out.data.replacement_line_id)
+      expect(repl).toMatchObject({ replaces_line_id: line.id, status: "active", bill_id: line.bill_id, maker_partner_id: maker.id })
+      expect(Number(repl.amount)).toBe(0)
+      expect(Number(repl.cost_amount) + Number(repl.fee_amount) + Number(repl.gst_amount)).toBe(0)
+      expect(repl.transfer_id).toBeTruthy()
+      expect(await reservedAt(silk, jytWh)).toBeCloseTo(1.5)
+      // Nothing more on the bill, no credit, no refund.
+      expect(Number((await svc.retrievePurchaseBill(line.bill_id)).total)).toBe(totalBefore)
+      expect(await svc.listPurchaseBillAdjustments({ bill_id: line.bill_id })).toHaveLength(0)
+
+      // Once per original line, and never for the replacement itself.
+      const twice = await attempt(
+        api.post(`/admin/purchase-bill-materials/${line.id}/quality-failure`, { failed_quantity: 1, remedy: "replace", notes: "x" }, adminHeaders)
+      )
+      expect(twice.status).toBe(400)
+      expect(twice.data.message).toMatch(/once per line/)
+      await post(`/partners/incoming-materials/${repl.id}/receive`, { counted: 1.5, photos: ["https://example.com/r.jpg"] }, maker.headers)
+      const ofReplacement = await attempt(
+        api.post(`/admin/purchase-bill-materials/${repl.id}/quality-failure`, { failed_quantity: 1, remedy: "credit", notes: "x" }, adminHeaders)
+      )
+      expect(ofReplacement.status).toBe(400)
+      expect(ofReplacement.data.message).toMatch(/already a free replacement/)
     })
   })
 })

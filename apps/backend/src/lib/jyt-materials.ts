@@ -13,16 +13,25 @@ import {
   isLiveLine,
   jytMaterialConfig,
   lineHeldQuantity,
+  OWED_LINE_STATUSES,
+  leftoverDecision,
+  leftoverQuantity,
   materialHoldsJob,
+  minimumAttachQuantity,
+  minimumRefusal,
   onAccountRefusal,
   planHoldDrawdown,
+  planQualityFailure,
+  producerFreightShare,
   q6,
   receiptOutcome,
   whyNotOffered,
   withdrawRefusal,
   type MaterialJobHold,
+  type QualityRemedy,
 } from "../modules/inventory_orders/lib/jyt-material"
 import { billEffectiveTotal, billPaidSoFar, billRefundedTotal, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
+import { CONSUMPTION_LOG_MODULE } from "../modules/consumption_log"
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
 import { PARTNER_MODULE } from "../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
@@ -219,6 +228,8 @@ export async function listJytMaterials(container: any, producerPartnerId: string
         /** Already at a maker's warehouse, held for you. */
         at_maker: o.source === "earmark",
         available_quantity: o.available_quantity,
+        /** The smallest attach allowed now (3 m, or the whole remainder when less is left); null = no minimum. */
+        minimum_quantity: minimumAttachQuantity({ unit: o.unit, available: o.available_quantity }),
         fee_bps: cfg.fee_bps,
         gst_bps: cfg.gst_bps,
       },
@@ -253,7 +264,8 @@ export async function resolveJytOffer(
 export async function onAccountOutstanding(container: any, producerPartnerId: string): Promise<number> {
   const svc = bills(container)
   const lines: any[] = await svc.listPurchaseBillMaterials(
-    { producer_partner_id: producerPartnerId, terms: "on_account", status: ["awaiting_payment", "active"] },
+    // Closed lines are still owed for: the producer pays for what was attached.
+    { producer_partner_id: producerPartnerId, terms: "on_account", status: OWED_LINE_STATUSES },
     { take: null }
   )
   const billIds = Array.from(new Set(lines.map((l) => l.bill_id).filter(Boolean)))
@@ -297,7 +309,7 @@ export async function claimMaterialLine(
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   await pg.transaction(async (trx: any) => {
     const found = await trx.raw(
-      `select id, source, earmark_id, inventory_item_id, location_id, quantity, unit, amount
+      `select id, source, earmark_id, inventory_item_id, location_id, quantity, unit, amount, replaces_line_id
          from inventory_purchase_bill_material where id = ? and status = 'claiming' and deleted_at is null`,
       [input.line_id]
     )
@@ -310,10 +322,11 @@ export async function claimMaterialLine(
       await trx.raw(`select pg_advisory_xact_lock(hashtext(?))`, [`jyt-material-on-account:${input.on_account_for}`])
       const partners: any = container.resolve(PARTNER_MODULE)
       const partner = await partners.retrievePartner(input.on_account_for, {
-        select: ["id", "materials_on_account", "materials_on_account_limit"],
+        select: ["id", "materials_on_account", "materials_on_account_limit", "materials_on_account_unlimited"],
       })
       const refusal = onAccountRefusal({
         enabled: !!partner?.materials_on_account,
+        unlimited: partner?.materials_on_account_unlimited === true,
         limit: partner?.materials_on_account_limit,
         outstanding: await onAccountOutstanding(container, input.on_account_for),
         amount: Number(line.amount),
@@ -357,7 +370,12 @@ export async function claimMaterialLine(
       })
     }
 
-    const refusal = claimRefusal({ available, wanted: Number(line.quantity), unit: line.unit })
+    const refusal =
+      claimRefusal({ available, wanted: Number(line.quantity), unit: line.unit }) ??
+      // Checked again here: what is left may have dropped under the minimum
+      // since the producer looked (then only the whole remainder may go).
+      // A free replacement is the failed metres, whatever they come to: no minimum.
+      (line.replaces_line_id ? null : minimumRefusal({ unit: line.unit, available, wanted: Number(line.quantity) }))
     if (refusal) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
 
     await trx.raw(
@@ -639,6 +657,15 @@ async function settleLineCredit(container: any, line: any, credit: number, notes
   })
   // A row is never edited: a changed count cancels the old credit and books a new one.
   for (const a of old) await svc.updatePurchaseBillAdjustments({ id: a.id, status: "cancelled" })
+  // Never more than the line was billed, together with a quality credit on it.
+  const quality: any[] = await svc.listPurchaseBillAdjustments({
+    bill_id: line.bill_id,
+    purchase_bill_material_id: line.id,
+    reason: "material_quality",
+    status: "active",
+  })
+  const qualityCredited = quality.reduce((t, a) => t + Number(a.amount), 0)
+  credit = Math.max(0, Math.min(credit, Math.round(Number(line.amount)) - Math.round(qualityCredited)))
   if (credit > 0) {
     await svc.createPurchaseBillAdjustments({
       bill_id: line.bill_id,
@@ -843,8 +870,10 @@ export async function withdrawMaterialLine(
 }
 
 /**
- * Freight to the maker goes on the producer's bill at actual cost: no fee, and
- * the bill's total moves by the difference from the figure stated before.
+ * Freight to the maker: the producer is billed HALF the actual cost (founder
+ * 2026-12-21, `JYT_FREIGHT_PRODUCER_SHARE`), rounded down to the paisa; JYT
+ * absorbs the rest. No fee on freight. Both figures are kept on the line so
+ * the absorbed half is visible. Stating it again replaces the earlier figure.
  */
 export async function setMaterialFreight(
   container: any,
@@ -858,14 +887,19 @@ export async function setMaterialFreight(
   if (line.status !== "active") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Freight is billed once the material is paid for (or on account) and on its way.")
   }
-  const amount = Math.round(Number(input.amount))
-  const before = Math.round(Number(line.freight_amount ?? 0))
+  const actual = Math.round(Number(input.amount) * 100) / 100
+  const billed = producerFreightShare(actual)
+  const before = Number(line.freight_amount ?? 0)
   const bill = await svc.retrievePurchaseBill(line.bill_id, { relations: ["payments", "adjustments"] })
   if (bill.status === "cancelled") throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This bill is cancelled.")
-  const total = Math.max(0, Math.round(Number(bill.total)) + amount - before)
+  // The line keeps the share to the paisa. Bills are paid in whole rupees
+  // (PayU, and every bill total rounds), so the bill carries it rounded DOWN
+  // to the rupee: a rounding never goes against the producer.
+  const total = Math.max(0, Math.round(Number(bill.total)) + Math.floor(billed) - Math.floor(before))
   await svc.updatePurchaseBillMaterials({
     id: line.id,
-    freight_amount: amount,
+    freight_amount: billed,
+    freight_actual_amount: actual,
     metadata: { ...(line.metadata ?? {}), freight: { notes: input.notes ?? null, by: input.by, at: new Date().toISOString() } },
   })
   await svc.updatePurchaseBills({
@@ -873,7 +907,14 @@ export async function setMaterialFreight(
     total,
     status: nextBillStatus({ ...bill, total }, bill.payments ?? [], bill.adjustments ?? []),
   })
-  return { line_id: line.id as string, bill_id: bill.id as string, freight_amount: amount, bill_total: total }
+  return {
+    line_id: line.id as string,
+    bill_id: bill.id as string,
+    freight_actual_amount: actual,
+    freight_amount: billed,
+    freight_absorbed_by_jyt: Math.round((actual - billed) * 100) / 100,
+    bill_total: total,
+  }
 }
 
 /** Unpaid holds past their date: the line lapses and the stock is free again. */
@@ -976,7 +1017,8 @@ export async function createMaterialEarmark(
     inventory_item_id: string
     /** The partner whose warehouse the stock stands in (their single warehouse). */
     holder_partner_id: string
-    held_for_partner_id: string
+    /** Null = JYT's own, held for nobody (leftover after a run). */
+    held_for_partner_id: string | null
     held_for_design_id?: string | null
     quantity: number
     unit_cost?: number | null
@@ -988,7 +1030,7 @@ export async function createMaterialEarmark(
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const svc = bills(container)
   if (!(input.quantity > 0)) throw new MedusaError(MedusaError.Types.INVALID_DATA, "Quantity must be above zero.")
-  if (input.holder_partner_id === input.held_for_partner_id) {
+  if (input.held_for_partner_id && input.holder_partner_id === input.held_for_partner_id) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "The producer and the warehouse's partner are the same. Stock in a producer's own warehouse needs no earmark.")
   }
   const locationId = await resolveMakerWarehouse(container, input.holder_partner_id)
@@ -1010,7 +1052,7 @@ export async function createMaterialEarmark(
     inventory_item_id: input.inventory_item_id,
     location_id: locationId,
     holder_partner_id: input.holder_partner_id,
-    held_for_partner_id: input.held_for_partner_id,
+    held_for_partner_id: input.held_for_partner_id ?? null,
     held_for_design_id: input.held_for_design_id ?? null,
     quantity: input.quantity,
     unit_cost: input.unit_cost ?? null,
@@ -1026,7 +1068,7 @@ export async function createMaterialEarmark(
         location_id: locationId,
         quantity: input.quantity,
         external_id: `${JYT_EARMARK_RESERVATION_SOURCE}:${earmark.id}`,
-        description: "JYT stock held for a producer",
+        description: input.held_for_partner_id ? "JYT stock held for a producer" : "JYT stock at a partner's warehouse",
         created_by: "system",
         metadata: { source: JYT_EARMARK_RESERVATION_SOURCE, earmark_id: earmark.id, held_for_partner_id: input.held_for_partner_id },
       },
@@ -1182,6 +1224,345 @@ export function toMaterialLineView(line: any, extra: { bill?: any; maker_name?: 
     received_at: line.received_at ?? null,
     shortfall_quantity: line.shortfall_quantity == null ? null : Number(line.shortfall_quantity),
     shortfall_status: line.shortfall_status ?? null,
+    /** After the run: what went back to JYT (no credit for it). */
+    leftover_quantity: line.leftover_quantity == null ? null : Number(line.leftover_quantity),
+    /** A free replacement of fabric that failed JYT's check: the line it replaces. */
+    replaces_line_id: line.replaces_line_id ?? null,
     created_at: line.created_at,
   }
+}
+
+// ───────────────────────── leftover after the run ─────────────────────────
+
+export type LeftoverLineOutcome = {
+  line_id: string
+  inventory_item_id: string
+  action: "close" | "wait" | "flag"
+  reason: string | null
+  /** What goes (or went) back to JYT. */
+  leftover_quantity: number | null
+  earmark_id: string | null
+}
+
+async function feedNote(container: any, title: string, description: string) {
+  const notifications: any = container.resolve(Modules.NOTIFICATION)
+  await notifications
+    .createNotifications([{ to: "", channel: "feed", template: "admin-ui", data: { title, description } }])
+    .catch(() => null)
+}
+
+/**
+ * Founder 2026-12-21: JYT owns the fabric. After the run, what was not cut goes
+ * back to JYT; the producer pays for what was attached, with NO credit for
+ * unused metres or offcuts.
+ *
+ * "Back to JYT" for cloth standing at the maker's warehouse: the producer's
+ * hold ends and the leftover becomes a JYT earmark held for NOBODY there. It
+ * stays reserved (never the maker's own stock to sell, offered to no
+ * producer) until an admin moves it or releases it.
+ *
+ * Decided per line, only when it is safe:
+ *  - the run must be completed, with no other open run of this design at this maker;
+ *  - every committed consumption log must already be off stock (else "wait":
+ *    the consumption handler calls this again once it is);
+ *  - NOTHING logged as used → "flag" for an admin, never returned blindly.
+ *    The admin closes it with `admin_confirmed` after looking.
+ */
+export async function closeRunLeftovers(
+  container: any,
+  runId: string,
+  opts: { preview?: boolean; admin_confirmed?: boolean; by?: string | null } = {}
+): Promise<{ run_id: string; status: string; lines: LeftoverLineOutcome[] }> {
+  const svc = bills(container)
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const [run] = await runs.listProductionRuns({ id: runId }, { select: ["id", "design_id", "partner_id", "status"], take: 1 })
+  if (!run) throw new MedusaError(MedusaError.Types.NOT_FOUND, `Production run ${runId} not found`)
+  if (run.status !== "completed") return { run_id: runId, status: "run_not_completed", lines: [] }
+  if (!run.design_id || !run.partner_id) return { run_id: runId, status: "no_design_or_maker", lines: [] }
+  const siblings: any[] = await runs.listProductionRuns(
+    { design_id: run.design_id, partner_id: run.partner_id },
+    { select: ["id", "status"], take: null }
+  )
+  if (siblings.some((r) => r.id !== runId && r.status !== "completed" && r.status !== "cancelled")) {
+    return { run_id: runId, status: "another_run_open_at_this_maker", lines: [] }
+  }
+  const lines: any[] = await svc.listPurchaseBillMaterials(
+    { design_id: run.design_id, maker_partner_id: run.partner_id, status: "active" },
+    { take: null, order: { created_at: "ASC" } }
+  )
+  if (!lines.length) return { run_id: runId, status: "no_jyt_material", lines: [] }
+
+  const logService: any = container.resolve(CONSUMPTION_LOG_MODULE)
+  const logs: any[] = await logService.listConsumptionLogs(
+    { production_run_id: runId, inventory_item_id: Array.from(new Set(lines.map((l) => l.inventory_item_id))), is_committed: true },
+    { take: null }
+  )
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const out: LeftoverLineOutcome[] = []
+
+  for (const line of lines) {
+    const mine = logs.filter((l) => l.inventory_item_id === line.inventory_item_id)
+    let decision = leftoverDecision({
+      logged: mine.length,
+      unapplied: mine.filter((l) => !l.inventory_applied_at).length,
+      admin_confirmed: opts.admin_confirmed,
+    })
+    if (decision.action === "close" && !line.received_at) {
+      decision = { action: "flag", reason: "the fabric was never counted in at the maker" }
+    }
+    const base = { line_id: line.id as string, inventory_item_id: line.inventory_item_id as string, earmark_id: null as string | null }
+    if (decision.action !== "close") {
+      out.push({ ...base, action: decision.action, reason: decision.reason, leftover_quantity: null })
+      if (decision.action === "flag" && !opts.preview && !line.metadata?.leftover_review) {
+        await svc.updatePurchaseBillMaterials({
+          id: line.id,
+          metadata: { ...(line.metadata ?? {}), leftover_review: { run_id: runId, reason: decision.reason, at: new Date().toISOString() } },
+        })
+        await feedNote(
+          container,
+          "JYT fabric after a run needs a look",
+          `Run ${runId} (design ${run.design_id}) finished, but ${decision.reason} for bill line ${line.id}. Nothing was returned to JYT. Check what is left at the maker, then close it with "close leftover" (admin confirmed).`
+        )
+      }
+      continue
+    }
+
+    const { data: levels } = await query.graph({
+      entity: "inventory_level",
+      fields: ["stocked_quantity"],
+      filters: { inventory_item_id: line.inventory_item_id, location_id: line.location_id },
+    })
+    const quantity = leftoverQuantity(line, Number(levels?.[0]?.stocked_quantity ?? 0))
+    if (opts.preview) {
+      out.push({ ...base, action: "close", reason: null, leftover_quantity: quantity })
+      continue
+    }
+
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    const won = await pg.raw(
+      `update inventory_purchase_bill_material set status = 'closed', closed_at = now(), leftover_quantity = ?, raw_leftover_quantity = ?, updated_at = now()
+        where id = ? and status = 'active' and deleted_at is null returning id`,
+      [quantity, JSON.stringify({ value: String(quantity), precision: 20 }), line.id]
+    )
+    if (!(won?.rows ?? []).length) continue
+
+    // The producer's hold ends.
+    if (line.source === "earmark" && line.earmark_id) {
+      const earmark: any = await svc.retrieveMaterialEarmark(line.earmark_id).catch(() => null)
+      if (earmark) {
+        // The whole attached quantity leaves the producer's earmark: what was cut is gone, the rest moves to JYT's.
+        const left = q6(Math.max(0, Number(earmark.quantity) - Number(line.quantity)))
+        let reservationId: string | null = earmark.reservation_id ?? null
+        if (reservationId) {
+          const inventory: any = container.resolve(Modules.INVENTORY)
+          const [res] = await inventory.listReservationItems({ id: reservationId }, { take: 1 })
+          reservationId = res ? await resizeReservation(container, res.id, left > 0 ? q6(Math.max(0, Number(res.quantity) - quantity)) : 0) : null
+        }
+        await svc.updateMaterialEarmarks({
+          id: earmark.id,
+          quantity: left,
+          reservation_id: reservationId,
+          ...(left > 0 ? {} : { status: "released", released_at: new Date() }),
+        })
+      }
+    } else {
+      await dropReservation(container, line.reservation_id)
+      await svc.updatePurchaseBillMaterials({ id: line.id, reservation_id: null })
+    }
+
+    let earmarkId: string | null = null
+    if (quantity > 0) {
+      try {
+        const earmark: any = await createMaterialEarmark(container, {
+          inventory_item_id: line.inventory_item_id,
+          holder_partner_id: run.partner_id,
+          held_for_partner_id: null,
+          quantity,
+          unit_cost: Number(line.unit_cost),
+          note: `Left over after run ${runId} (design ${run.design_id}): JYT's again.`,
+          created_by: opts.by ?? "system",
+        })
+        earmarkId = earmark.id
+        await svc.updatePurchaseBillMaterials({ id: line.id, leftover_earmark_id: earmarkId })
+      } catch (e: any) {
+        await feedNote(
+          container,
+          "JYT leftover could not be held",
+          `Bill line ${line.id}: ${quantity} left at the maker after run ${runId}, but it could not be held as JYT's (${e?.message ?? e}). It may read as the maker's own stock until someone earmarks it.`
+        )
+      }
+    }
+    out.push({ ...base, action: "close", reason: null, leftover_quantity: quantity, earmark_id: earmarkId })
+  }
+  return { run_id: runId, status: opts.preview ? "preview" : "done", lines: out }
+}
+
+/** Never throws: the run's leftover is a follow-up, not part of completing it. */
+export async function closeRunLeftoversSafely(container: any, runId: string, source: string) {
+  try {
+    const out = await closeRunLeftovers(container, runId)
+    const closed = out.lines.filter((l) => l.action === "close")
+    if (closed.length) {
+      container.resolve(ContainerRegistrationKeys.LOGGER)?.info?.(
+        `[jyt-material] run=${runId} (${source}) leftover back to JYT: ${closed.map((l) => `${l.line_id}=${l.leftover_quantity}`).join(", ")}`
+      )
+    }
+  } catch (e: any) {
+    container.resolve(ContainerRegistrationKeys.LOGGER)?.warn?.(`[jyt-material] run=${runId} leftover not closed: ${e?.message ?? e}`)
+  }
+}
+
+// ───────────────────────── bad fabric after the incoming check ─────────────────────────
+
+/** A JYT shelf that can give `quantity` of this item now, or null. */
+async function jytShelfFor(container: any, itemId: string, quantity: number, preferred?: string | null) {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { coreLocationIds } = await resolveCoreLocationIds(container)
+  const core = Array.from(coreLocationIds).filter(Boolean)
+  if (!core.length) return null
+  const { data } = await query.graph({
+    entity: "inventory_level",
+    fields: ["location_id", "stocked_quantity", "reserved_quantity"],
+    filters: { inventory_item_id: itemId, location_id: core },
+  })
+  const shelves = (data ?? [])
+    .map((l: any) => ({ location_id: l.location_id as string, available: availableToAttach({ stocked: l.stocked_quantity, reserved: l.reserved_quantity }) }))
+    .filter((l: any) => l.available + 1e-9 >= quantity && (!preferred || l.location_id === preferred))
+    .sort((a: any, b: any) => b.available - a.available)
+  return shelves[0] ?? null
+}
+
+/**
+ * JYT's quality check found fabric bad AFTER the maker counted it in. Admin
+ * only; preview first. One free replacement of the failed metres (a new hold,
+ * a zero-priced line marked as a replacement), or a credit for them in full on
+ * the producer's bill (cost + fee + GST in proportion) — never a money refund,
+ * never more than the line was billed, never anything for the maker's labour.
+ */
+export async function recordMaterialQualityFailure(
+  container: any,
+  input: {
+    line_id: string
+    failed_quantity: number
+    remedy: QualityRemedy
+    notes: string
+    photos?: string[]
+    location_id?: string | null
+    by: string | null
+    preview?: boolean
+  }
+) {
+  const svc = bills(container)
+  const line: any = await svc.retrievePurchaseBillMaterial(input.line_id)
+  const credits: any[] = await svc.listPurchaseBillAdjustments({
+    bill_id: line.bill_id,
+    purchase_bill_material_id: line.id,
+    kind: "credit",
+    status: "active",
+  })
+  const plan = planQualityFailure({
+    line: { ...line, quality_failure_recorded: !!line.metadata?.quality_failure },
+    failed_quantity: input.failed_quantity,
+    remedy: input.remedy,
+    credited_so_far: credits.reduce((t, a) => t + Number(a.amount), 0),
+  })
+  if (plan.refusal !== null) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, plan.refusal)
+
+  let shelf: { location_id: string; available: number } | null = null
+  if (plan.remedy === "replace") {
+    shelf = await jytShelfFor(container, line.inventory_item_id, plan.replacement_quantity, input.location_id)
+    if (!shelf) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `JYT has no ${plan.replacement_quantity} ${String(line.unit ?? "").toLowerCase()} of this material free on a JYT shelf to replace it. Give a credit instead, or restock first.`.replace("  ", " ")
+      )
+    }
+  }
+  const summary = {
+    line_id: line.id as string,
+    bill_id: line.bill_id as string,
+    remedy: plan.remedy,
+    failed_quantity: plan.failed_quantity,
+    credit: plan.credit,
+    replacement_quantity: plan.replacement_quantity,
+    replacement_location_id: shelf?.location_id ?? null,
+  }
+  if (input.preview) return { preview: true, ...summary, replacement_line_id: null as string | null }
+
+  // Recorded first: a replacement or credit is given once per line.
+  const record = {
+    failed_quantity: plan.failed_quantity,
+    remedy: plan.remedy,
+    credit: plan.credit,
+    notes: input.notes,
+    photos: input.photos ?? [],
+    by: input.by,
+    at: new Date().toISOString(),
+  }
+  await svc.updatePurchaseBillMaterials({ id: line.id, metadata: { ...(line.metadata ?? {}), quality_failure: record } })
+
+  let replacementId: string | null = null
+  if (plan.remedy === "credit") {
+    await svc.createPurchaseBillAdjustments({
+      bill_id: line.bill_id,
+      kind: "credit",
+      reason: "material_quality",
+      amount: plan.credit,
+      purchase_bill_material_id: line.id,
+      notes: `Failed JYT's quality check: ${plan.failed_quantity} ${String(line.unit ?? "").toLowerCase()}. ${input.notes}`.replace("  ", " "),
+      created_by: input.by,
+    })
+    const bill = await svc.retrievePurchaseBill(line.bill_id, { relations: ["payments", "adjustments"] })
+    await svc.updatePurchaseBills({ id: bill.id, status: nextBillStatus(bill, bill.payments ?? [], bill.adjustments ?? []) })
+  } else {
+    const created: any = await svc.createPurchaseBillMaterials({
+      bill_id: line.bill_id,
+      design_id: line.design_id,
+      producer_partner_id: line.producer_partner_id,
+      inventory_item_id: line.inventory_item_id,
+      raw_material_id: line.raw_material_id ?? null,
+      title: line.title ?? null,
+      unit: line.unit ?? null,
+      source: "jyt_location",
+      earmark_id: null,
+      location_id: shelf!.location_id,
+      maker_partner_id: line.maker_partner_id ?? null,
+      quantity: plan.replacement_quantity,
+      unit_cost: Number(line.unit_cost),
+      fee_bps: line.fee_bps,
+      gst_bps: line.gst_bps,
+      // Free: nothing more on the bill.
+      cost_amount: 0,
+      fee_amount: 0,
+      gst_amount: 0,
+      amount: 0,
+      terms: line.terms,
+      status: "claiming",
+      replaces_line_id: line.id,
+      metadata: { replacement: { of_line_id: line.id, reason: "quality_check" } },
+    })
+    replacementId = created.id
+    try {
+      await claimMaterialLine(container, { line_id: created.id, next_status: "active" })
+      const reservationId = await createLineReservation(container, created, shelf!.location_id, plan.replacement_quantity)
+      await svc.updatePurchaseBillMaterials({ id: created.id, reservation_id: reservationId })
+      await addLineToDesign(container, {
+        id: created.id,
+        design_id: line.design_id,
+        inventory_item_id: line.inventory_item_id,
+        quantity: plan.replacement_quantity,
+        location_id: shelf!.location_id,
+      })
+    } catch (e) {
+      await svc.deletePurchaseBillMaterials(created.id).catch(() => null)
+      await svc.updatePurchaseBillMaterials({ id: line.id, metadata: line.metadata ?? null })
+      throw e
+    }
+    await svc.updatePurchaseBillMaterials({
+      id: line.id,
+      metadata: { ...(line.metadata ?? {}), quality_failure: { ...record, replacement_line_id: replacementId } },
+    })
+    await ensureLineTransfer(container, created.id).catch(() => null)
+  }
+  return { preview: false, ...summary, replacement_line_id: replacementId }
 }

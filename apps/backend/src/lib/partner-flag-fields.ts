@@ -15,6 +15,8 @@ const BOOLEAN_FLAGS: Record<string, { nullable: boolean }> = {
   accepts_partner_work: { nullable: true },
   // #2990 — trusted partner: JYT materials on account.
   materials_on_account: { nullable: false },
+  // Staff chose "no limit" on purpose; separate from a null limit (refused).
+  materials_on_account_unlimited: { nullable: false },
 }
 
 export const normalizePartnerFlags = (

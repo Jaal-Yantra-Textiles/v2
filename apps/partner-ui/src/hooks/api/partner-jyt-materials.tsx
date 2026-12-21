@@ -36,6 +36,12 @@ export type JytMaterial = {
     /** Already at a maker's warehouse, held for you. */
     at_maker: boolean
     available_quantity: number
+    /**
+     * The smallest attach allowed now: 3 m for material sold by the metre, or
+     * the whole remainder when less than that is left. null = no minimum.
+     * Optional: older servers do not send it.
+     */
+    minimum_quantity?: number | null
     fee_bps: number
     gst_bps: number
   }
@@ -49,7 +55,8 @@ export type JytMaterialsResponse = {
   fee_bps: number
   gst_bps: number
   hold_days: number
-  on_account: { enabled: true; limit: number | null; outstanding: number } | null
+  /** `unlimited`: JYT chose no limit for you. `limit: null` without it = not set yet. */
+  on_account: { enabled: true; unlimited?: boolean; limit: number | null; outstanding: number } | null
 }
 
 export type JytMaterialLine = {

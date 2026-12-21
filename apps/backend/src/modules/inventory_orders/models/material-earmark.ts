@@ -18,8 +18,12 @@ const MaterialEarmark = model.define("inventory_material_earmark", {
   location_id: model.text(),
   /** The partner whose warehouse it stands in. */
   holder_partner_id: model.text().nullable(),
-  /** The producer it is held for. */
-  held_for_partner_id: model.text(),
+  /**
+   * The producer it is held for. NULL = held for nobody: JYT's own stock at
+   * a partner's warehouse (leftover after a run). Offered to no producer,
+   * not the partner's to sell; an admin moves it or releases it.
+   */
+  held_for_partner_id: model.text().nullable(),
   /** Optional: only for this design. */
   held_for_design_id: model.text().nullable(),
   quantity: model.bigNumber(),
