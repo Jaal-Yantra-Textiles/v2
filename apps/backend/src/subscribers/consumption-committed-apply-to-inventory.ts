@@ -2,6 +2,7 @@ import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { Logger } from "@medusajs/types"
 
+import { closeRunLeftoversSafely } from "../lib/jyt-materials"
 import { syncLoanReturnsSafely } from "../lib/material-loans"
 import { syncRunMaterialReservationsSafely } from "../lib/run-material-reservations"
 import { applyCommittedConsumptionJob } from "../api/admin/ops/maintenance-jobs/apply-committed-consumption-job"
@@ -58,6 +59,9 @@ export default async function consumptionCommittedApplyToInventoryHandler({
         await syncRunMaterialReservationsSafely(container, runId, "consumption-applied")
         // Use can land after the completion event; resize the return draft.
         await syncLoanReturnsSafely(container, runId, "consumption-applied")
+        // #2990 — a finished run's unused JYT fabric goes back to JYT, now
+        // that what was cut is known.
+        await closeRunLeftoversSafely(container, runId, "consumption-applied")
       }
     } catch (e: any) {
       logger.error(

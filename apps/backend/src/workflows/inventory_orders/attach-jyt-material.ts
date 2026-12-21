@@ -1,0 +1,308 @@
+import { MedusaError, Modules } from "@medusajs/framework/utils"
+import {
+  StepResponse,
+  WorkflowResponse,
+  createStep,
+  createWorkflow,
+  transform,
+  when,
+} from "@medusajs/framework/workflows-sdk"
+
+import {
+  addLineToDesign,
+  claimMaterialLine,
+  createLineReservation,
+  ensureLineTransfer,
+  onAccountOutstanding,
+  resolveJytOffer,
+  resolveMakerWarehouse,
+  restoreDesignLink,
+} from "../../lib/jyt-materials"
+import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
+import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import {
+  JYT_MATERIAL_CURRENCY,
+  NOT_INR_MESSAGE,
+  claimRefusal,
+  jytMaterialConfig,
+  minimumRefusal,
+  onAccountRefusal,
+  priceJytMaterial,
+  producerCurrency,
+  q6,
+} from "../../modules/inventory_orders/lib/jyt-material"
+import { PARTNER_MODULE } from "../../modules/partner"
+import { openPurchaseBillPaymentStep } from "./purchase-bill"
+
+/**
+ * #2990 — a producer attaches JYT's own material to their design.
+ *
+ * One call makes three things that must agree: the design's material line, a
+ * hold on the stock so nobody else can take it, and a line on the producer's
+ * bill (cost, fee, GST apart; price frozen now).
+ *
+ * An ordinary producer pays first: the line waits at `awaiting_payment`, the
+ * hold lapses after 7 days, and the maker's job is not sent until it is paid.
+ * A trusted partner (staff set the switch and a limit) gets it at once, "on
+ * account" — the bill line is still made; it is never free.
+ */
+
+export type AttachJytMaterialInput = {
+  producer_partner_id: string
+  design_id: string
+  inventory_item_id: string
+  quantity: number
+  location_id?: string | null
+  earmark_id?: string | null
+  maker_partner_id?: string | null
+  /** Omit to use the account's default: on account for a trusted partner, else pay first. */
+  terms?: "prepaid" | "on_account"
+}
+
+type AttachPlan = {
+  producer_partner_id: string
+  design_id: string
+  inventory_item_id: string
+  raw_material_id: string | null
+  title: string
+  unit: string | null
+  source: "jyt_location" | "earmark"
+  earmark_id: string | null
+  location_id: string
+  maker_partner_id: string | null
+  quantity: number
+  unit_cost: number
+  fee_bps: number
+  gst_bps: number
+  cost_amount: number
+  fee_amount: number
+  gst_amount: number
+  amount: number
+  terms: "prepaid" | "on_account"
+  expires_at: string | null
+}
+
+const validateAttachStep = createStep(
+  "validate-attach-jyt-material",
+  async (input: AttachJytMaterialInput, { container }) => {
+    if (!(await partnerHasPlanFeature(container as any, input.producer_partner_id, PLAN_FEATURE_PRODUCER))) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Buying materials from JYT is part of the producer plan.")
+    }
+    const partners: any = container.resolve(PARTNER_MODULE)
+    const partner = await partners.retrievePartner(input.producer_partner_id, {
+      select: ["id", "currency_code", "country_code", "materials_on_account", "materials_on_account_limit", "materials_on_account_unlimited"],
+    })
+    // v1: India and INR only.
+    if (producerCurrency(partner) !== JYT_MATERIAL_CURRENCY) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_INR_MESSAGE)
+    }
+
+    const quantity = q6(Number(input.quantity))
+    const offer = await resolveJytOffer(container, input)
+    const short =
+      claimRefusal({ available: offer.available_quantity, wanted: quantity, unit: offer.unit }) ??
+      minimumRefusal({ unit: offer.unit, available: offer.available_quantity, wanted: quantity })
+    if (short) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, short)
+
+    // Where it goes. Fabric already at a maker's warehouse is for that maker.
+    let makerId = input.maker_partner_id ?? null
+    if (offer.source === "earmark") {
+      const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+      const earmark = await svc.retrieveMaterialEarmark(offer.earmark_id)
+      // Fabric held at one maker's warehouse is used by THAT maker. Sending it
+      // on to another maker moves real cloth: JYT proposes that transfer, it
+      // never happens by itself (founder rule 11).
+      if (makerId && earmark.holder_partner_id && makerId !== earmark.holder_partner_id) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "This fabric is already at another maker's warehouse. Choose that maker, or ask JYT to move the fabric to the new maker first."
+        )
+      }
+      makerId = makerId ?? earmark.holder_partner_id ?? null
+    }
+    if (makerId) await resolveMakerWarehouse(container, makerId)
+
+    const cfg = jytMaterialConfig()
+    const price = priceJytMaterial({ unit_cost: offer.unit_cost, quantity, fee_bps: cfg.fee_bps, gst_bps: cfg.gst_bps })
+    if (!(price.amount > 0)) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This quantity comes to nothing to pay. Enter a larger quantity.")
+    }
+
+    const trusted = !!partner.materials_on_account
+    let terms: "prepaid" | "on_account" = input.terms ?? (trusted ? "on_account" : "prepaid")
+    if (terms === "on_account") {
+      const refusal = onAccountRefusal({
+        enabled: trusted,
+        unlimited: partner.materials_on_account_unlimited === true,
+        limit: partner.materials_on_account_limit,
+        outstanding: await onAccountOutstanding(container, input.producer_partner_id),
+        amount: price.amount,
+      })
+      if (refusal) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
+    } else {
+      terms = "prepaid"
+    }
+
+    const plan: AttachPlan = {
+      producer_partner_id: input.producer_partner_id,
+      design_id: input.design_id,
+      inventory_item_id: offer.inventory_item_id,
+      raw_material_id: offer.raw_material_id,
+      title: offer.title,
+      unit: offer.unit,
+      source: offer.source,
+      earmark_id: offer.earmark_id,
+      location_id: offer.location_id,
+      maker_partner_id: makerId,
+      quantity,
+      unit_cost: offer.unit_cost,
+      fee_bps: cfg.fee_bps,
+      gst_bps: cfg.gst_bps,
+      ...price,
+      terms,
+      expires_at: terms === "prepaid" ? new Date(Date.now() + cfg.hold_days * 86400000).toISOString() : null,
+    }
+    return new StepResponse(plan)
+  }
+)
+
+/** The bill and its line, the line still `claiming` (it holds nothing yet). */
+const billMaterialStep = createStep(
+  "bill-jyt-material",
+  async (plan: AttachPlan, { container }) => {
+    const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const bill = await svc.createPurchaseBills({
+      buyer_partner_id: plan.producer_partner_id,
+      currency_code: JYT_MATERIAL_CURRENCY,
+      total: plan.amount,
+      payment_mode: "full",
+      deposit_pct: null,
+      metadata: { source: "jyt_material", terms: plan.terms },
+    })
+    const line = await svc.createPurchaseBillMaterials({
+      bill_id: bill.id,
+      design_id: plan.design_id,
+      producer_partner_id: plan.producer_partner_id,
+      inventory_item_id: plan.inventory_item_id,
+      raw_material_id: plan.raw_material_id,
+      title: plan.title,
+      unit: plan.unit,
+      source: plan.source,
+      earmark_id: plan.earmark_id,
+      location_id: plan.location_id,
+      maker_partner_id: plan.maker_partner_id,
+      quantity: plan.quantity,
+      unit_cost: plan.unit_cost,
+      fee_bps: plan.fee_bps,
+      gst_bps: plan.gst_bps,
+      cost_amount: plan.cost_amount,
+      fee_amount: plan.fee_amount,
+      gst_amount: plan.gst_amount,
+      amount: plan.amount,
+      terms: plan.terms,
+      status: "claiming",
+      expires_at: plan.expires_at ? new Date(plan.expires_at) : null,
+    })
+    const out = { bill_id: bill.id as string, line_id: line.id as string }
+    return new StepResponse(out, out)
+  },
+  async (comp, { container }) => {
+    if (!comp) return
+    const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+    try {
+      await svc.deletePurchaseBillMaterials(comp.line_id)
+      await svc.deletePurchaseBills(comp.bill_id)
+    } catch {
+      /* best-effort rollback */
+    }
+  }
+)
+
+/** Win the stock under the row lock, or stop here (the bill and line above are then removed). */
+const claimMaterialStep = createStep(
+  "claim-jyt-material",
+  async (input: { line_id: string; terms: "prepaid" | "on_account"; producer_partner_id: string }, { container }) => {
+    await claimMaterialLine(container, {
+      line_id: input.line_id,
+      next_status: input.terms === "on_account" ? "active" : "awaiting_payment",
+      on_account_for: input.terms === "on_account" ? input.producer_partner_id : null,
+    })
+    return new StepResponse(true)
+  }
+)
+
+const holdMaterialStep = createStep(
+  "hold-jyt-material",
+  async (input: { line_id: string; plan: AttachPlan }, { container }) => {
+    // Fabric drawn from an earmark is already held by the earmark's own reservation.
+    if (input.plan.source === "earmark") return new StepResponse<string | null, string | null>(null, null)
+    const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const reservationId = await createLineReservation(
+      container,
+      { id: input.line_id, inventory_item_id: input.plan.inventory_item_id, design_id: input.plan.design_id, producer_partner_id: input.plan.producer_partner_id },
+      input.plan.location_id,
+      input.plan.quantity
+    )
+    await svc.updatePurchaseBillMaterials({ id: input.line_id, reservation_id: reservationId })
+    return new StepResponse<string | null, string | null>(reservationId, reservationId)
+  },
+  async (reservationId, { container }) => {
+    if (!reservationId) return
+    const inventory: any = container.resolve(Modules.INVENTORY)
+    await inventory.deleteReservationItems([reservationId]).catch(() => null)
+  }
+)
+
+const addToDesignStep = createStep(
+  "add-jyt-material-to-design",
+  async (input: { line_id: string; plan: AttachPlan }, { container }) => {
+    const { previous } = await addLineToDesign(container, {
+      id: input.line_id,
+      design_id: input.plan.design_id,
+      inventory_item_id: input.plan.inventory_item_id,
+      quantity: input.plan.quantity,
+      location_id: input.plan.location_id,
+    })
+    return new StepResponse(true, { design_id: input.plan.design_id, inventory_item_id: input.plan.inventory_item_id, previous })
+  },
+  async (comp, { container }) => {
+    if (!comp) return
+    await restoreDesignLink(container, comp.design_id, comp.inventory_item_id, comp.previous).catch(() => null)
+  }
+)
+
+/** On account: the fabric is the producer's now, so it can start for the maker at once. */
+const startOnAccountMaterialStep = createStep(
+  "start-on-account-jyt-material",
+  async (input: { line_id: string }, { container }) => {
+    const out = await ensureLineTransfer(container, input.line_id).catch(() => ({ transfer_id: null, reason: "failed" }))
+    return new StepResponse(out)
+  }
+)
+
+export const attachJytMaterialWorkflow = createWorkflow(
+  "attach-jyt-material",
+  function (input: AttachJytMaterialInput) {
+    const plan = validateAttachStep(input)
+    const billed = billMaterialStep(plan)
+    claimMaterialStep(transform({ billed, plan }, ({ billed, plan }) => ({
+        line_id: billed.line_id,
+        terms: plan.terms,
+        producer_partner_id: plan.producer_partner_id,
+      })))
+    const linePlan = transform({ billed, plan }, ({ billed, plan }) => ({ line_id: billed.line_id, plan }))
+    holdMaterialStep(linePlan)
+    addToDesignStep(linePlan)
+
+    when({ plan }, ({ plan }) => plan.terms === "prepaid").then(() => {
+      openPurchaseBillPaymentStep(
+        transform({ billed, input }, ({ billed, input }) => ({ bill_id: billed.bill_id, buyer_partner_id: input.producer_partner_id }))
+      )
+    })
+    when({ plan }, ({ plan }) => plan.terms === "on_account").then(() => {
+      startOnAccountMaterialStep(transform({ billed }, ({ billed }) => ({ line_id: billed.line_id })))
+    })
+
+    return new WorkflowResponse({ bill_id: billed.bill_id, line_id: billed.line_id, terms: plan.terms })
+  }
+)

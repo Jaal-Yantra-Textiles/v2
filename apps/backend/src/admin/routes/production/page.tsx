@@ -59,6 +59,11 @@ export default function ProductionHub() {
             description="Fabric sent to a dyer and back as a dyed colour; check it, then pay the dyer."
             to="/dye-jobs"
           />
+          <QuickLinkCard
+            title="JYT materials"
+            description="JYT's own fabric on producers' designs: bill lines, holds at makers, bad fabric and leftover."
+            to="/jyt-materials"
+          />
         </div>
       </div>
     </Container>

@@ -103,6 +103,17 @@ const Partner = model.define("partner", {
     // decide money.
     onboarded_by_jyt: model.boolean().default(true),
 
+    // #2990 — a TRUSTED partner attaches JYT's material to a design at once,
+    // without paying first: the bill line is made "on account". Set by staff
+    // only, never by a plan. The limit is the most they may owe on account at
+    // one time, in INR; NULL = no limit decided, so on-account is refused.
+    // Typed columns, not metadata — they decide money.
+    materials_on_account: model.boolean().default(false),
+    materials_on_account_limit: model.bigNumber().nullable(),
+    // Staff's explicit "no limit" choice. Kept apart from a NULL limit, which
+    // means nobody has decided and stays refused. Never a magic big number.
+    materials_on_account_unlimited: model.boolean().default(false),
+
     // Relationships
     admins: model.hasMany(() => PartnerAdmin),
 

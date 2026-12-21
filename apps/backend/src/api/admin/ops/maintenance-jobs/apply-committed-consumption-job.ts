@@ -29,6 +29,7 @@ import {
   mergeIssuedKeys,
   readTransferredMaterialKeysByRun,
 } from "../../../../workflows/consumption-logs/lib/transferred-material"
+import { drawDownJytMaterialHolds, readJytMaterialKeysByRun } from "../../../../lib/jyt-materials"
 import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./registry"
 
 /**
@@ -254,6 +255,13 @@ export const applyCommittedConsumptionJob: MaintenanceJob = {
         issuedLocationKeysByRun,
         await readTransferredMaterialKeysByRun(container, runIds, itemIds)
       )
+      // #2990 — JYT fabric bought straight into the maker's warehouse and
+      // billed to a producer: a paid bill line for the run's design at the
+      // run's partner's warehouse says it is that run's cloth to cut.
+      issuedLocationKeysByRun = mergeIssuedKeys(
+        issuedLocationKeysByRun,
+        await readJytMaterialKeysByRun(container, runIds, itemIds)
+      )
     }
 
     // Where each log draws from, most specific first:
@@ -422,6 +430,17 @@ export const applyCommittedConsumptionJob: MaintenanceJob = {
       }
 
       await writeConsumedOnDesignLinks(container, query, applies, logById, appliedAt)
+
+      // #2990 — the hold on a producer's JYT fabric shrinks by what was cut.
+      await drawDownJytMaterialHolds(
+        container,
+        applies.map((d) => ({
+          production_run_id: logById.get(d.log_id)?.production_run_id ?? null,
+          inventory_item_id: d.inventory_item_id,
+          location_id: d.location_id,
+          quantity: Math.max(0, Number(d.before) - Number(d.after)),
+        }))
+      )
     }
 
     const skipReasons = decisions

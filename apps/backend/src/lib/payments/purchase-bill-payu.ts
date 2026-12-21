@@ -5,6 +5,7 @@ import { verifyPayuTransaction, type VerifyResult } from "../../api/store/payu/l
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import { startBillJobs } from "../../workflows/design-inquiries/start-estimate-job"
+import { activateBillMaterials, billsWithWaitingJobs } from "../jyt-materials"
 import { sendInventoryOrderToPartnerWorkflow } from "../../workflows/inventory_orders/send-to-partner"
 import { verifyBalanceLinkViaOneApi } from "./payu-balance"
 
@@ -142,6 +143,25 @@ export async function sendBillOrdersToSuppliers(container: any, billId: string):
   return sent
 }
 
+/**
+ * #2990 — money on a bill makes its JYT material lines the producer's. A maker
+ * job on the same design that was waiting for that payment is looked at again
+ * (it may still wait for the maker to count the fabric in).
+ */
+export async function activatePaidBillMaterials(container: any, billId: string): Promise<void> {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  try {
+    const designs = await activateBillMaterials(container, billId)
+    for (const designId of designs) {
+      for (const otherBill of await billsWithWaitingJobs(container, designId)) {
+        await startBillJobs(container, otherBill)
+      }
+    }
+  } catch (e: any) {
+    logger?.error?.(`[purchase-bill] bill=${billId} paid but its JYT material lines could not be released: ${e?.message ?? e}`)
+  }
+}
+
 export async function settlePurchaseBillPayment(
   container: any,
   paymentId: string,
@@ -162,6 +182,7 @@ export async function settlePurchaseBillPayment(
     // PayU sends the webhook twice. Recording again would double the money;
     // re-trying the send is harmless and heals an order whose first send failed.
     const sent = await sendBillOrdersToSuppliers(container, billId)
+    await activatePaidBillMaterials(container, billId)
     const started = await startBillJobs(container, billId)
     return { settled: true, payment_id: paymentId, bill_id: billId, reason: "already_paid", sent_order_ids: sent, started_job_ids: started }
   }
@@ -243,6 +264,8 @@ export async function settlePurchaseBillPayment(
   logger?.info?.(`[purchase-bill] payment=${paymentId} bill=${billId} PAID over PayU — txn ${txnid}, ${expected}`)
 
   const sent = await sendBillOrdersToSuppliers(container, billId)
+  // #2990 — JYT material on the bill is the producer's now.
+  await activatePaidBillMaterials(container, billId)
   // #2753 S2e — a maker's job on the bill goes out on the first money too.
   const started = await startBillJobs(container, billId)
   return { settled: true, payment_id: paymentId, bill_id: billId, reason: "paid", sent_order_ids: sent, started_job_ids: started }

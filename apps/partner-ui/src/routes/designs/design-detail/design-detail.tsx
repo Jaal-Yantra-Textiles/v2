@@ -25,6 +25,7 @@ import { DesignConsumptionLogsSection } from "./components/design-consumption-lo
 import { DesignProductionSection } from "./components/design-production-section"
 import { DesignOwnerActionsSection } from "./components/design-owner-actions-section"
 import { DesignInventoryBomSection } from "./components/design-inventory-bom-section"
+import { DesignJytMaterialsSection } from "./components/design-jyt-materials-section"
 import { DesignCostSection } from "./components/design-cost-section"
 import { DesignEstimatesSection } from "./components/design-estimates-section"
 
@@ -445,6 +446,10 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
 
         {/* Production & Material Usage — highest priority for partners */}
         {design && <DesignInventoryBomSection design={design} />}
+
+        {/* #2990 — JYT's own fabric attached to this design: owner only (a
+            maker's fetch would be refused), and it carries the owner's prices. */}
+        {design && design.is_owner && <DesignJytMaterialsSection design={design} />}
 
         {/* Cost estimate (incl. the JYT platform fee) is owner-only — hidden
             for partners merely assigned to the design, whose cost fetch would

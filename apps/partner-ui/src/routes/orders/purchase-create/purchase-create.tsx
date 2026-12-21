@@ -12,6 +12,7 @@ import {
 } from "../../../hooks/api/partner-purchases"
 import { DeliveryAddressForm } from "../common/delivery-address-form"
 import { formatMoney } from "../common/purchase-format"
+import { JytMaterialsSection } from "./jyt-materials-section"
 
 /**
  * New purchase (#2732).
@@ -201,6 +202,9 @@ const PurchaseForm = () => {
                   </Select>
                 </div>
               </div>
+
+              {/* #2990 — JYT's own material: attached to a design, not bought in a purchase. */}
+              <JytMaterialsSection />
 
               {supplierId ? (
                 <div className="bg-ui-bg-subtle flex items-center justify-between rounded-lg px-4 py-2">

@@ -13,6 +13,10 @@ const BOOLEAN_FLAGS: Record<string, { nullable: boolean }> = {
   is_public: { nullable: false },
   dropship_listed: { nullable: false },
   accepts_partner_work: { nullable: true },
+  // #2990 — trusted partner: JYT materials on account.
+  materials_on_account: { nullable: false },
+  // Staff chose "no limit" on purpose; separate from a null limit (refused).
+  materials_on_account_unlimited: { nullable: false },
 }
 
 export const normalizePartnerFlags = (
@@ -28,6 +32,18 @@ export const normalizePartnerFlags = (
       continue
     }
     return { ok: false, error: `${key} must be true or false${nullable ? " (or null)" : ""}` }
+  }
+  // #2990 — the on-account limit: a number of rupees at or above 0, or null
+  // (no limit decided: on-account attaches are refused).
+  if ("materials_on_account_limit" in data) {
+    const v = data.materials_on_account_limit
+    if (v !== null) {
+      const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v
+      if (typeof n !== "number" || !Number.isFinite(n) || n < 0) {
+        return { ok: false, error: "materials_on_account_limit must be a number of rupees at or above 0 (or null)" }
+      }
+      data.materials_on_account_limit = n
+    }
   }
   return { ok: true }
 }

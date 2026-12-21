@@ -130,6 +130,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   ["/admin/inventory-orders", "inventory"],
   // #2732 S1c-b — a producer's purchase bill (credits, refunds).
   ["/admin/purchase-bills", "inventory"],
+  // #2990 — JYT material lines on producers' bills.
+  ["/admin/purchase-bill-materials", "inventory"],
   // #2753 QC — makers' estimate jobs: billed like purchases, made like runs.
   ["/admin/estimate-jobs", "production"],
   ["/admin/dye-jobs", "production"],

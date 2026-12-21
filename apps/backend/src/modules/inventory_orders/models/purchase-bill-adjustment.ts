@@ -25,6 +25,12 @@ const PurchaseBillAdjustment = model.define("inventory_purchase_bill_adjustment"
     "refund",
     // #2753 S2e — the maker turned down a paid job; its amount comes off.
     "maker_declined",
+    // #2990 — the maker counted in less JYT material than was billed.
+    "material_short",
+    // #2990 — a paid JYT material line was withdrawn before the fabric was cut.
+    "material_withdrawn",
+    // #2990 — JYT's quality check failed fabric after the maker's count.
+    "material_quality",
   ]),
   amount: model.bigNumber(),
   status: model.enum(["active", "cancelled"]).default("active"),
@@ -36,6 +42,8 @@ const PurchaseBillAdjustment = model.define("inventory_purchase_bill_adjustment"
   reference: model.text().nullable(),
   /** #2753 S2e — the job a `maker_declined` credit is for. */
   purchase_bill_job_id: model.text().nullable(),
+  /** #2990 — the JYT material line a `material_*` credit is for. */
+  purchase_bill_material_id: model.text().nullable(),
   notes: model.text().nullable(),
   created_by: model.text().nullable(),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "adjustments" }),

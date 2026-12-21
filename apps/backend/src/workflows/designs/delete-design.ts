@@ -14,6 +14,7 @@ import DesignService from "../../modules/designs/service";
 import { DESIGN_MODULE } from "../../modules/designs";
 import { PARTNER_MODULE } from "../../modules/partner";
 import designPartnersLink from "../../links/design-partners-link";
+import { releaseOnCancelSafely } from "../../lib/jyt-materials";
 
 type DeleteDesignStepInput = {
   id: string;
@@ -87,6 +88,23 @@ const dismissDesignLinksStep = createStep(
   },
 );
 
+/**
+ * #2990 — the design is gone: JYT fabric held for it is let go. Unpaid lines
+ * are withdrawn, paid lines become a credit on the producer's bill (never a
+ * refund), and a line some of which was cut is flagged for an admin.
+ *
+ * Runs AFTER the delete (a delete that fails releases nothing) and has no
+ * compensation: a credit already booked is not un-booked by a later step
+ * failing. Never throws.
+ */
+const releaseDesignJytMaterialsStep = createStep(
+  "release-design-jyt-materials",
+  async (input: { id: string }, { container }) => {
+    const out = await releaseOnCancelSafely(container, { design_id: input.id }, "design-deleted");
+    return new StepResponse(out.filter((o) => o.action !== "skip").map((o) => ({ line_id: o.line_id, action: o.action })));
+  }
+);
+
 export const deleteDesignWorkflow = createWorkflow(
   "delete-design",
   (input: DeleteDesignWorkFlowInput) => {
@@ -110,6 +128,9 @@ export const deleteDesignWorkflow = createWorkflow(
     });
 
     const result = deleteDesignStep(input);
+
+    // Before the links are swept: the design's material line is one of them.
+    releaseDesignJytMaterialsStep({ id: input.id });
 
     /*
      * 🔴 The partner link above was dismissed BY NAME, and a design sits in
