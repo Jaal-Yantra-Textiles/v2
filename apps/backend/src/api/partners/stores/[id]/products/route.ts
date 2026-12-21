@@ -14,6 +14,7 @@ import listStoreProductsWorkflow from "../../../../../workflows/partner/list-sto
 import { createPartnerProductWorkflow } from "../../../../../workflows/partner/create-partner-product"
 import { productBodyEntityIds } from "./body-entity-ids"
 import { linkedOptionProblems, linkedOptionsInBody } from "./linked-options"
+import { initialStockInBody } from "./initial-stock"
 import { foreignKitItemIds, kitItemIdsInBody } from "./kit-items"
 import { resolvePartnerHomeLocation } from "../../../lib/partner-home-location"
 
@@ -118,6 +119,33 @@ export const POST = async (
     }
   }
 
+  // Stock typed at create (#2992): checked and its warehouse resolved BEFORE
+  // anything is created, then written inside the workflow (undone with it).
+  const stockIn = initialStockInBody(req.body as Record<string, any>)
+  if (stockIn.problems.length) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      stockIn.problems.join(" ")
+    )
+  }
+  let initialStock: { locationId: string; entries: typeof stockIn.entries } | null =
+    null
+  if (stockIn.entries.length) {
+    // The partner's own warehouse only: this store's default location, else
+    // their home warehouse. Never a location picked from the body.
+    const locationId =
+      store.default_location_id ||
+      (await resolvePartnerHomeLocation(req.auth_context, req.scope))
+        .location_id
+    if (!locationId) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "You have no warehouse yet, so stock cannot be saved. Leave stock at 0, or add a warehouse first, then add stock from the product page."
+      )
+    }
+    initialStock = { locationId, entries: stockIn.entries }
+  }
+
   // Everything past auth — sales-channel injection, the #859 artisan proposal
   // gate, inventory-level seeding and the FX fanout — lives in
   // `create-partner-product` so this route and the legacy
@@ -126,9 +154,11 @@ export const POST = async (
     input: {
       partnerId: partner.id,
       storeId: store.id,
-      product: req.body as Record<string, any>,
+      // `stock_quantity` stripped: core createProducts does not know it.
+      product: stockIn.body,
       // This route has always tolerated a store with no default sales channel.
       requireSalesChannel: false,
+      initialStock,
     },
   })
 

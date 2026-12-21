@@ -533,16 +533,18 @@
         "draftOrPublish": "Save as draft: buyers cannot see it yet. Publish: it shows in your store straight away.",
         "stock": {
           "notTracked": "Always available: stock is not tracked.",
-          "startsAtZero": "Sold out when stock is 0. It starts at 0, so add stock after saving.",
+          "startsAtZero": "Sold out: stock is 0. Type how many you have in the Stock column, or add stock after saving.",
           "backorder": "Can be ordered when stock is 0 (made to order). Stock can go below 0.",
           "kit": "Each sale uses {{uses}}. You can sell {{count}} with what you hold now.",
           "kitUnknown": "Each sale uses {{uses}}.",
           "kitBackorder": "Each sale uses {{uses}}. Can still be ordered when that runs out (made to order).",
           "kitEmpty": "Kit ticked but no items picked: it gets its own stock item at 0, so it is sold out until you add stock.",
-          "kitEmptyBackorder": "Kit ticked but no items picked: it gets its own stock item. Can be ordered at 0 stock."
+          "kitEmptyBackorder": "Kit ticked but no items picked: it gets its own stock item. Can be ordered at 0 stock.",
+          "inStock": "{{count}} in stock. Sold out when it reaches 0.",
+          "backorderInStock": "{{count}} in stock. Can still be ordered at 0 (made to order); stock can go below 0."
         },
         "warnings": {
-          "soldOutAtStart": "{{names}} will show Sold out: stock is tracked and starts at 0. After saving, open the product, go to Variants, click the ⋯ menu and Edit stock levels. Made to order? Tick Allow backorder instead.",
+          "soldOutAtStart": "{{names}} will show Sold out: stock is counted and is 0. Type how many you have in the Stock column on Variants. Made to order? Tick Allow backorder instead.",
           "kitTooLittleStock": "{{names}}: you do not hold enough of the kit item for one sale, so it shows Sold out.",
           "noPrice": "{{names}} has no {{currency}} price. Buyers in your store cannot add it to the cart without one.",
           "kitNothingPicked": "{{names}}: Has inventory kit is ticked but no item is picked. It will get its own stock item at 0 instead.",
@@ -557,6 +559,11 @@
           "variants": "Variants",
           "inventory": "Inventory kits"
         }
+      },
+      "stock": {
+        "header": "Stock",
+        "fromKit": "From kit items",
+        "notCounted": "Not counted"
       }
     },
     "export": {

@@ -27,9 +27,17 @@ import {
   when,
   transform,
 } from "@medusajs/framework/workflows-sdk"
-import { MedusaError, Modules } from "@medusajs/framework/utils"
+import {
+  ContainerRegistrationKeys,
+  MedusaError,
+  Modules,
+} from "@medusajs/framework/utils"
 import { createProductsWorkflow } from "@medusajs/medusa/core-flows"
 import { ensureInventoryLevelsForVariants } from "../../api/partners/helpers"
+import {
+  stockWrites,
+  type InitialStockEntry,
+} from "../../api/partners/stores/[id]/products/initial-stock"
 import { requestVariantPriceFanout } from "../fx/fanout-variant-prices"
 import { resolveProductShippingProfileId } from "../../lib/partner-shipping-profile"
 import {
@@ -73,6 +81,13 @@ export type CreatePartnerProductInput = {
    * same (item, location) pair.
    */
   seedInventoryLevels?: boolean
+  /**
+   * #2992 — stock typed at create, written at the partner's OWN warehouse in
+   * this workflow, so a failure here undoes the product too. The caller
+   * resolves `locationId` (store default location, else home warehouse) and
+   * refuses before the run when there is none.
+   */
+  initialStock?: { locationId: string; entries: InitialStockEntry[] } | null
 }
 
 type StoreCtx = {
@@ -181,6 +196,106 @@ export const ensurePartnerInventoryLevelsStep = createStep(
       input.variantIds
     )
     return new StepResponse({ ms: Date.now() - t0 })
+  }
+)
+
+type StockUndo = {
+  created: string[]
+  updated: Array<{
+    inventory_item_id: string
+    location_id: string
+    stocked_quantity: number
+  }>
+}
+
+/**
+ * Write the stock typed at create as the stocked quantity of each variant's
+ * own item at the partner's location. Touches only items of the product just
+ * created. Compensation removes the levels it made and restores the rest.
+ */
+export const setPartnerInitialStockStep = createStep(
+  "set-partner-initial-stock",
+  async (
+    input: {
+      productId: string
+      locationId: string
+      entries: InitialStockEntry[]
+    },
+    { container }
+  ) => {
+    const t0 = Date.now()
+    const undo: StockUndo = { created: [], updated: [] }
+    const query = container.resolve(ContainerRegistrationKeys.QUERY) as any
+    const inventoryService = container.resolve(Modules.INVENTORY) as any
+
+    const { data: products } = await query.graph({
+      entity: "products",
+      fields: [
+        "variants.title",
+        "variants.manage_inventory",
+        "variants.inventory_items.inventory_item_id",
+        "variants.inventory_items.required_quantity",
+      ],
+      filters: { id: input.productId },
+    })
+    const writes = stockWrites(input.entries, products?.[0]?.variants ?? [])
+    if (!writes.length) {
+      return new StepResponse({ ms: Date.now() - t0, written: 0 }, undo)
+    }
+
+    const existing = await inventoryService.listInventoryLevels({
+      inventory_item_id: writes.map((w) => w.inventory_item_id),
+      location_id: input.locationId,
+    })
+    const byItem = new Map<string, any>(
+      (existing ?? []).map((l: any) => [l.inventory_item_id, l])
+    )
+
+    const toUpdate = writes.filter((w) => byItem.has(w.inventory_item_id))
+    const toCreate = writes.filter((w) => !byItem.has(w.inventory_item_id))
+
+    if (toUpdate.length) {
+      undo.updated = toUpdate.map((w) => ({
+        inventory_item_id: w.inventory_item_id,
+        location_id: input.locationId,
+        stocked_quantity:
+          Number(byItem.get(w.inventory_item_id).stocked_quantity) || 0,
+      }))
+      await inventoryService.updateInventoryLevels(
+        toUpdate.map((w) => ({
+          inventory_item_id: w.inventory_item_id,
+          location_id: input.locationId,
+          stocked_quantity: w.quantity,
+        }))
+      )
+    }
+    if (toCreate.length) {
+      const made = await inventoryService.createInventoryLevels(
+        toCreate.map((w) => ({
+          inventory_item_id: w.inventory_item_id,
+          location_id: input.locationId,
+          stocked_quantity: w.quantity,
+        }))
+      )
+      undo.created = (made ?? []).map((l: any) => l.id)
+    }
+
+    return new StepResponse(
+      { ms: Date.now() - t0, written: writes.length },
+      undo
+    )
+  },
+  async (undo: StockUndo | undefined, { container }) => {
+    if (!undo) {
+      return
+    }
+    const inventoryService = container.resolve(Modules.INVENTORY) as any
+    if (undo.created.length) {
+      await inventoryService.deleteInventoryLevels(undo.created)
+    }
+    if (undo.updated.length) {
+      await inventoryService.updateInventoryLevels(undo.updated)
+    }
   }
 )
 
@@ -306,6 +421,11 @@ export const createPartnerProductWorkflow = createWorkflow(
       store: ctx.store,
       variantIds: facts.variantIds,
     }))
+    const stockInput = transform({ input, facts }, ({ input, facts }) => ({
+      productId: (facts.productId || "") as string,
+      locationId: (input.initialStock?.locationId || "") as string,
+      entries: input.initialStock?.entries ?? [],
+    }))
     const fanoutInput = transform({ ctx, facts }, ({ ctx, facts }) => ({
       storeId: ctx.store.id,
       variantIds: facts.variantIds,
@@ -329,6 +449,18 @@ export const createPartnerProductWorkflow = createWorkflow(
       return ensurePartnerInventoryLevelsStep(inventoryInput)
     })
 
+    // Stock typed at create (#2992). After the 0-level seeding above, so it
+    // updates the level seeding made rather than racing it.
+    const stock = when(
+      { input, facts },
+      ({ input, facts }) =>
+        Boolean(facts.productId) &&
+        Boolean(input.initialStock?.locationId) &&
+        (input.initialStock?.entries?.length ?? 0) > 0
+    ).then(function () {
+      return setPartnerInitialStockStep(stockInput)
+    })
+
     // Nothing to convert if the product came in without variants.
     const fanout = when(
       { facts },
@@ -342,8 +474,8 @@ export const createPartnerProductWorkflow = createWorkflow(
     // investigation once by reading as "the N+1 fix ran and was free" when it
     // meant "the helper ran and did nothing".
     const result = transform(
-      { input, ctx, created, facts, proposal, inventory, fanout },
-      ({ input, ctx, created, facts, proposal, inventory, fanout }) => ({
+      { input, ctx, created, facts, proposal, inventory, stock, fanout },
+      ({ input, ctx, created, facts, proposal, inventory, stock, fanout }) => ({
         product: (created as any)?.[0] ?? null,
         partnerId: input.partnerId,
         storeId: ctx.store.id,
@@ -352,6 +484,7 @@ export const createPartnerProductWorkflow = createWorkflow(
           context: ctx.ms,
           proposalRecord: proposal ? (proposal as any).ms : "skipped",
           inventoryLevels: inventory ? (inventory as any).ms : "skipped",
+          initialStock: stock ? (stock as any).ms : "skipped",
           fanoutEmit: fanout ? (fanout as any).ms : "skipped",
           variants: facts.variantIds.length,
           managed: facts.hasManagedVariants,

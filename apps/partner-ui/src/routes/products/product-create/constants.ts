@@ -29,6 +29,8 @@ const ProductCreateVariantSchema = z.object({
   manage_inventory: z.boolean().optional(),
   allow_backorder: z.boolean().optional(),
   inventory_kit: z.boolean().optional(),
+  // #2992 — whole number, 0 or more; blank = 0.
+  stock_quantity: optionalInt,
   options: z.record(z.string(), z.string()),
   variant_rank: z.number(),
   prices: z.record(z.string(), optionalFloat).optional(),

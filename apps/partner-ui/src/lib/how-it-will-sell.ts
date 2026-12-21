@@ -5,9 +5,10 @@
  * Every sentence here was checked against a real local run (store API add to
  * cart + completed orders, #2992), not assumed:
  * - stock not tracked: always orderable, nothing reserved;
- * - tracked, no backorder: the variant is created with 0 stock, so add to cart
- *   is refused ("Some variant does not have the required inventory") until
- *   stock is added, and again once stock reaches 0;
+ * - tracked, no backorder: created with the stock typed in the Stock column
+ *   (blank = 0) at the partner's warehouse. At 0 add to cart is refused ("Some
+ *   variant does not have the required inventory"); with N, N sell and the
+ *   next is refused;
  * - tracked + backorder: orderable at 0; stock goes below 0;
  * - kit: one sale reserves `required_quantity` of each item; the store shows
  *   floor(available / required) for sale;
@@ -34,6 +35,8 @@ export type SellVariantInput = {
   manage_inventory?: boolean
   allow_backorder?: boolean
   inventory_kit?: boolean
+  /** Stock typed at create (#2992); blank = 0. Ignored for a kit. */
+  stock_quantity?: number | string | null
   inventory?: Array<{
     inventory_item_id?: string | null
     required_quantity?: number | string | null
@@ -123,8 +126,26 @@ export const describeVariantSale = (
     }
   }
 
+  const qty = num(v.stock_quantity)
+  const held = qty !== null && Number.isInteger(qty) && qty > 0 ? qty : 0
+
   if (backorder) {
-    return { ...base, stock: { key: "backorder" }, available: null, canBuy: true }
+    return {
+      ...base,
+      stock: held
+        ? { key: "backorderInStock", params: { count: held } }
+        : { key: "backorder" },
+      available: null,
+      canBuy: true,
+    }
+  }
+  if (held) {
+    return {
+      ...base,
+      stock: { key: "inStock", params: { count: held } },
+      available: held,
+      canBuy: true,
+    }
   }
   return { ...base, stock: { key: "startsAtZero" }, available: 0, canBuy: false }
 }

@@ -64,6 +64,23 @@ export const normalizeProductFormValues = (
   }
 }
 
+/** The stock to save for a variant: 0 unless counted, not a kit, and typed. */
+export const initialStock = (variant: {
+  manage_inventory?: boolean
+  inventory_kit?: boolean
+  stock_quantity?: string | number
+}): number => {
+  if (!variant.manage_inventory || variant.inventory_kit) {
+    return 0
+  }
+  const raw = variant.stock_quantity
+  if (raw === "" || raw === undefined || raw === null) {
+    return 0
+  }
+  const n = castNumber(raw)
+  return Number.isInteger(n) && n > 0 ? n : 0
+}
+
 export const normalizeVariants = (
   variants: ProductCreateSchemaType["variants"],
   regionsCurrencyMap: Record<string, string>,
@@ -108,6 +125,11 @@ export const normalizeVariants = (
     // Only send inventory_items when the user explicitly configured kit items.
     // When empty, omit so Medusa auto-creates inventory items for managed variants.
     ...(inventoryItems.length > 0 ? { inventory_items: inventoryItems } : {}),
+    // #2992 — stock typed at create; the server writes it at the partner's
+    // own warehouse. Only a counted variant that is not a kit sends it.
+    ...(initialStock(variant) > 0
+      ? { stock_quantity: initialStock(variant) }
+      : {}),
     prices: Object.entries(variant.prices || {})
       .map(([key, value]: any) => {
         if (value === "" || value === undefined) {

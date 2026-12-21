@@ -19,6 +19,41 @@ describe("describeVariantSale (cases proved in the local run)", () => {
     expect(s).toMatchObject({ stock: { key: "startsAtZero" }, canBuy: false, available: 0 })
   })
 
+  it("tracked with stock typed at create: N in stock, buyable, limit N", () => {
+    const s = describeVariantSale({ title: "C", manage_inventory: true, stock_quantity: "3" }, ctx)
+    expect(s).toMatchObject({ stock: { key: "inStock", params: { count: 3 } }, canBuy: true, available: 3 })
+  })
+
+  it("stock typed as 0 or blank still starts sold out", () => {
+    for (const q of [0, "", "0", null]) {
+      expect(describeVariantSale({ title: "C", manage_inventory: true, stock_quantity: q }, ctx).stock.key).toBe(
+        "startsAtZero"
+      )
+    }
+  })
+
+  it("stock typed on a kit is ignored: the kit's items decide", () => {
+    const s = describeVariantSale(
+      {
+        title: "E",
+        manage_inventory: true,
+        inventory_kit: true,
+        stock_quantity: 50,
+        inventory: [{ inventory_item_id: "iitem_cone", required_quantity: 12 }],
+      },
+      ctx
+    )
+    expect(s).toMatchObject({ stock: { key: "kit" }, available: 2 })
+  })
+
+  it("backorder with stock: says how many are held", () => {
+    const s = describeVariantSale(
+      { title: "D", manage_inventory: true, allow_backorder: true, stock_quantity: 2 },
+      ctx
+    )
+    expect(s).toMatchObject({ stock: { key: "backorderInStock", params: { count: 2 } }, canBuy: true })
+  })
+
   it("d. tracked + backorder: buyable at 0", () => {
     const s = describeVariantSale({ title: "D", manage_inventory: true, allow_backorder: true }, ctx)
     expect(s).toMatchObject({ stock: { key: "backorder" }, canBuy: true, available: null })
@@ -101,6 +136,21 @@ describe("productSaleWarnings", () => {
       ["soldOutAtStart", "variants"],
       ["noPrice", "variants"],
       ["noPhoto", "details"],
+    ])
+  })
+
+  it("warns about 0 stock only for variants left at 0", () => {
+    const w = productSaleWarnings({
+      variants: [
+        { title: "Ivory", manage_inventory: true, stock_quantity: 4, ...priced },
+        { title: "Rust", manage_inventory: true, ...priced },
+      ],
+      currency: "inr",
+      items: {},
+      hasPhoto: true,
+    })
+    expect(w).toEqual([
+      expect.objectContaining({ key: "soldOutAtStart", params: { names: "Rust", count: 1 } }),
     ])
   })
 
