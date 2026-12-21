@@ -73,7 +73,10 @@ struct ProductEditView: View {
           if let savedNote { Text(savedNote).foregroundStyle(.secondary) }
         }
 
-        DropshipSection(productID: product.id, metadata: product.metadata)
+        DropshipSection(
+          productID: product.id, metadata: product.metadata,
+          examplePrice: MakerPay.examplePrice(
+            (product.variants ?? []).map { $0.prices ?? [] }, storeCurrency: currencyCode))
 
         Section {
           ForEach(product.variants ?? []) { variant in
@@ -471,6 +474,7 @@ struct VariantEditSheet: View {
 private struct DropshipSection: View {
   let productID: String
   let metadata: [String: JSONValue]?
+  var examplePrice: VariantPrice?
 
   @State private var loaded = false
   @State private var routeExists = false
@@ -479,6 +483,7 @@ private struct DropshipSection: View {
   @State private var makers: [DropshipMakersResponse.Maker] = []
   @State private var showPicker = false
   @State private var confirmOff = false
+  @State private var showPay = false
   @State private var busy = false
   @State private var note: String?
   @State private var errorText: String?
@@ -494,9 +499,53 @@ private struct DropshipSection: View {
               .font(.caption.weight(.semibold))
               .foregroundStyle(DropshipRules.isOn(state) ? .green : .secondary)
           }
+          // The sheets hang on this row, not on the Group: on the simulator
+          // a sheet set on the Group did not open when its flag was set.
+          .sheet(isPresented: $showPicker) {
+            DropshipMakerPicker(
+              makers: makers, preselected: DropshipRules.preselect(makers: makers, metadata: metadata)
+            ) { maker in
+              showPicker = false
+              Task { await enable(maker) }
+            }
+          }
+          .sheet(isPresented: $showPay) {
+            if let state {
+              MakerPaySheet(productID: productID, state: state, examplePrice: examplePrice) { back in
+                // Only called once the server's own state holds the new rule.
+                self.state = back
+                showPay = false
+                note = MakerPay.saved
+              }
+            }
+          }
+          .confirmationDialog("Ship from your own warehouse again?", isPresented: $confirmOff, titleVisibility: .visible) {
+            Button("Ship from my warehouse") { Task { await disable() } }
+          } message: {
+            Text("Checkout will quote the courier from your warehouse again, and you ship the orders yourself.")
+          }
           if let state, DropshipRules.isOn(state) {
             Text(DropshipRules.onDetail(state)).font(.footnote).foregroundStyle(.secondary)
-            Text(DropshipRules.payLine(state.supplier_pay)).font(.footnote).foregroundStyle(.secondary)
+            Button {
+              note = nil
+              errorText = nil
+              showPay = true
+            } label: {
+              HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(MakerPay.title)
+                  Text(MakerPay.describe(MakerPay.current(state.supplier_pay)))
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                }
+                Spacer()
+                Text("Change").font(.footnote.weight(.semibold)).foregroundStyle(Color.accentColor)
+              }
+              .contentShape(Rectangle())
+            }
+            .disabled(busy)
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("maker-pay-row")
             Button("Ship from my warehouse instead") { confirmOff = true }.disabled(busy)
           } else {
             Text(DropshipRules.offDetail).font(.footnote).foregroundStyle(.secondary)
@@ -511,21 +560,16 @@ private struct DropshipSection: View {
         } header: {
           Text("Shipping")
         }
+      } else if !loaded {
+        // A row that exists while loading: `.task` on a Group with nothing
+        // in it never runs, so the card never loaded and never showed.
+        Color.clear
+          .frame(height: 0)
+          .listRowInsets(EdgeInsets())
+          .listRowBackground(Color.clear)
+          .listRowSeparator(.hidden)
+          .task { await load() }
       }
-    }
-    .task { if !loaded { await load() } }
-    .sheet(isPresented: $showPicker) {
-      DropshipMakerPicker(
-        makers: makers, preselected: DropshipRules.preselect(makers: makers, metadata: metadata)
-      ) { maker in
-        showPicker = false
-        Task { await enable(maker) }
-      }
-    }
-    .confirmationDialog("Ship from your own warehouse again?", isPresented: $confirmOff, titleVisibility: .visible) {
-      Button("Ship from my warehouse") { Task { await disable() } }
-    } message: {
-      Text("Checkout will quote the courier from your warehouse again, and you ship the orders yourself.")
     }
   }
 
@@ -594,6 +638,161 @@ private struct DropshipSection: View {
       }
     } catch {
       errorText = message(error)
+    }
+  }
+}
+
+/// Change what the maker is paid: the seller's cut (15–20%) or a fixed rupee
+/// price per piece, with a worked example in the product's own price, a
+/// confirm step, a fresh read before the save and a read-back after it.
+private struct MakerPaySheet: View {
+  @Environment(\.dismiss) private var dismiss
+  let productID: String
+  let state: DropshipState
+  let examplePrice: VariantPrice?
+  let onSaved: (DropshipState?) -> Void
+
+  @State private var fixed: Bool
+  @State private var cutText: String
+  @State private var amountText: String
+  @State private var confirming = false
+  @State private var busy = false
+  @State private var errorText: String?
+  @FocusState private var focused: Bool
+
+  init(productID: String, state: DropshipState, examplePrice: VariantPrice?, onSaved: @escaping (DropshipState?) -> Void) {
+    self.productID = productID
+    self.state = state
+    self.examplePrice = examplePrice
+    self.onSaved = onSaved
+    let current = MakerPay.current(state.supplier_pay)
+    switch current {
+    case .fixed(let amount):
+      _fixed = State(initialValue: true)
+      _cutText = State(initialValue: HowItWillSell.plain(MakerPay.defaultCut))
+      _amountText = State(initialValue: HowItWillSell.plain(amount))
+    case .cut(let percent):
+      _fixed = State(initialValue: false)
+      _cutText = State(initialValue: HowItWillSell.plain(percent))
+      _amountText = State(initialValue: "")
+    }
+  }
+
+  private var current: MakerPayRule { MakerPay.current(state.supplier_pay) }
+  private var read: MakerPay.Read { MakerPay.read(fixed: fixed, cutText: cutText, amountText: amountText) }
+  private var rule: MakerPayRule? { if case .ok(let r) = read { return r } else { return nil } }
+  private var maker: String { state.supplier_name ?? "The maker" }
+
+  var body: some View {
+    NavigationStack {
+      Form {
+        Section {
+          Picker(MakerPay.title, selection: $fixed) {
+            Text(MakerPay.modeCut).tag(false)
+            Text(MakerPay.modeFixed).tag(true)
+          }
+          .pickerStyle(.inline)
+          .labelsHidden()
+          .disabled(busy)
+          if fixed {
+            HStack {
+              Text("₹")
+              TextField(MakerPay.fixedPlaceholder, text: $amountText)
+                .keyboardType(.decimalPad)
+                .focused($focused)
+                .accessibilityIdentifier("maker-pay-amount")
+            }
+            .disabled(busy)
+          } else {
+            HStack {
+              TextField("Your cut, 15–20", text: $cutText)
+                .keyboardType(.decimalPad)
+                .focused($focused)
+                .accessibilityIdentifier("maker-pay-cut")
+              Text("%")
+            }
+            .disabled(busy)
+          }
+        } footer: {
+          switch read {
+          case .bad(let message):
+            Text(message).foregroundStyle(.red)
+          case .ok(let rule):
+            Text("\(MakerPay.describe(rule)) \(MakerPay.paidWhen)")
+          }
+        }
+
+        if let rule {
+          Section {
+            Text(MakerPay.example(rule, price: examplePrice?.amount, currencyCode: examplePrice?.currency_code)
+              ?? "Give a variant a price to see an example here.")
+              .font(.callout)
+          } header: {
+            Text("Example")
+          }
+        }
+
+        Section {
+          Button {
+            focused = false
+            confirming = true
+          } label: {
+            HStack {
+              Text(MakerPay.save).fontWeight(.semibold)
+              Spacer()
+              if busy { ProgressView() }
+            }
+          }
+          .disabled(busy || rule == nil || rule.map { MakerPay.same($0, current) } == true)
+          if let errorText { Text(errorText).font(.footnote).foregroundStyle(.red) }
+        }
+      }
+      .navigationTitle(MakerPay.title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(busy) }
+      }
+      .onChange(of: fixed) { _ in errorText = nil }
+      .alert(MakerPay.confirmTitle, isPresented: $confirming, presenting: rule) { rule in
+        Button("Confirm") { Task { await save(rule) } }
+        Button("Cancel", role: .cancel) {}
+      } message: { rule in
+        Text(MakerPay.confirmText(maker: maker, rule: rule))
+      }
+    }
+    .interactiveDismissDisabled(busy)
+  }
+
+  @MainActor
+  private func save(_ rule: MakerPayRule) async {
+    busy = true
+    errorText = nil
+    defer { busy = false }
+    do {
+      // Read fresh: the product may have changed since the sheet opened.
+      let fresh = try await PartnerAPI.shared.dropshipState(productID: productID)?.dropship
+      if let stale = MakerPay.freshProblem(shownSupplierID: state.supplier_partner_id, fresh: fresh) {
+        errorText = stale
+        return
+      }
+      guard let supplierID = fresh?.supplier_partner_id else {
+        errorText = "Couldn't read the product. Nothing was saved."
+        return
+      }
+      _ = try await PartnerAPI.shared.saveMakerPay(productID: productID, supplierID: supplierID, pay: rule)
+      // Success is the server's own state, never the 200.
+      guard let back = try? await PartnerAPI.shared.dropshipState(productID: productID) else {
+        errorText = "Sent, but the app couldn't read it back to check. Open the product again to see the maker's pay."
+        return
+      }
+      if let problem = MakerPay.readBackProblem(sent: rule, back: back.dropship) {
+        errorText = problem
+      } else {
+        onSaved(back.dropship)
+      }
+    } catch {
+      // The server's own words when it refuses.
+      errorText = (error as? LocalizedError)?.errorDescription ?? "Couldn't save the maker's pay. Please try again."
     }
   }
 }

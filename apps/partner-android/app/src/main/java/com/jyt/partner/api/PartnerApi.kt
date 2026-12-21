@@ -519,6 +519,18 @@ class PartnerApi private constructor(
             }.toString(),
         )
 
+    /** Change what the maker is paid: the web's own call, the same maker with
+     *  a new `supplier_pay`. The server validates the rule and answers with
+     *  the state it stored. */
+    suspend fun saveMakerPay(productId: String, supplierId: String, pay: com.jyt.partner.models.MakerPayRule): DropshipEnableResponse =
+        postDecoding(
+            "partners/products/$productId/dropship",
+            kotlinx.serialization.json.buildJsonObject {
+                put("supplier_partner_id", kotlinx.serialization.json.JsonPrimitive(supplierId))
+                put("supplier_pay", pay.toJson())
+            }.toString(),
+        )
+
     suspend fun disableDropship(productId: String) {
         execute(baseRequest("partners/products/$productId/dropship").delete().build())
     }
