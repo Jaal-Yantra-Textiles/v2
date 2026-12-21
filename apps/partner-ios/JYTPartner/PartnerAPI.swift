@@ -687,6 +687,19 @@ actor PartnerAPI {
       json: try JSONEncoder().encode(Body(supplier_partner_id: supplierID)))
   }
 
+  /// Change what the maker is paid: the web's own call, the same maker with
+  /// a new `supplier_pay`. The server validates the rule and answers with
+  /// the state it stored.
+  func saveMakerPay(productID: String, supplierID: String, pay: MakerPayRule) async throws -> DropshipEnableResponse {
+    struct Body: Encodable {
+      let supplier_partner_id: String
+      let supplier_pay: MakerPayRule
+    }
+    return try await post(
+      path: "partners/products/\(productID)/dropship",
+      json: try JSONEncoder().encode(Body(supplier_partner_id: supplierID, supplier_pay: pay)))
+  }
+
   func disableDropship(productID: String) async throws {
     var request = URLRequest(url: Self.makeURL("partners/products/\(productID)/dropship"))
     request.httpMethod = "DELETE"

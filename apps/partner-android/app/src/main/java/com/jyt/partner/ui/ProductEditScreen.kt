@@ -49,6 +49,7 @@ import coil.compose.AsyncImage
 import com.jyt.partner.api.PartnerApi
 import com.jyt.partner.models.HowItWillSell
 import com.jyt.partner.models.InventoryLevelsResponse
+import com.jyt.partner.models.MakerPay
 import com.jyt.partner.models.PartnerException
 import com.jyt.partner.models.PartnerStoresResponse
 import com.jyt.partner.models.ProductDetail
@@ -254,7 +255,10 @@ fun ProductEditScreen(productId: String, onBack: () -> Unit, onOpenVariant: (Str
                 }
 
                 Spacer(Modifier.height(JytSpacing.sm))
-                DropshipSection(productId, p.metadata)
+                DropshipSection(
+                    productId, p.metadata,
+                    examplePrice = MakerPay.examplePrice(p.variants.orEmpty(), store?.defaultCurrency),
+                )
                 Spacer(Modifier.height(JytSpacing.sm))
                 JytSectionHeading("Variants")
                 Text("Tap one to change its price, SKU or stock.", style = JytText.xsmall, color = JytTheme.colors.fgSubtle)
