@@ -49,6 +49,8 @@ const useSettingRoutes = (): INavItem[] => {
       { label: "Terms", to: "/settings/terms" },
       // #2937 — AI apps (ChatGPT, Claude) connected to this account.
       { label: "Connected apps", to: "/settings/connected-apps" },
+      // Two-step sign-in (authenticator-app codes) for the person signed in.
+      { label: t("partner.settingsSidebar.security", "Security"), to: "/settings/security" },
     ],
     [t]
   )

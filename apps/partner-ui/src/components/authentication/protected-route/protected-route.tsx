@@ -9,6 +9,7 @@ import {
   markSessionRefreshed,
   refreshPartnerSession,
 } from "../../../lib/client/session-refresh"
+import { isTwoStepRequired } from "../../../lib/two-step"
 import { SearchProvider } from "../../../providers/search-provider/search-provider"
 import { SidebarProvider } from "../../../providers/sidebar-provider"
 
@@ -30,27 +31,45 @@ type WaAuthResponse = {
   run_id: string | null
 }
 
+type WaExchange =
+  /** Signed in: go to `redirect`. */
+  | { kind: "signed-in"; redirect: string }
+  /**
+   * The account has two-step sign-in on, so the link alone signs nobody in.
+   * `redirect` is where the link pointed: the login page sends them on there.
+   */
+  | { kind: "two-step"; redirect: string | null }
+  | { kind: "failed" }
+
 /**
  * Exchange a WhatsApp deep-link token for a Medusa partner session bearer.
  * Stores the bearer in localStorage (same key the SDK reads from) so
  * subsequent useMe() / useQuery() calls are authenticated.
  *
- * Returns the redirect path on success, or null on failure (caller falls
- * through to the normal /login redirect).
+ * On failure the caller falls through to the normal /login redirect.
  */
-async function exchangeWaToken(waToken: string): Promise<string | null> {
+async function exchangeWaToken(waToken: string): Promise<WaExchange> {
   try {
     const url = new URL(`${backendUrl.replace(/\/$/, "")}/partners/wa-auth`)
     url.searchParams.set("wa_token", waToken)
     const resp = await fetch(url.toString(), { credentials: "include" })
-    if (!resp.ok) return null
+    if (!resp.ok) {
+      const refusal = await resp.json().catch(() => null)
+      if (isTwoStepRequired(refusal)) {
+        return {
+          kind: "two-step",
+          redirect: typeof refusal?.redirect === "string" ? refusal.redirect : null,
+        }
+      }
+      return { kind: "failed" }
+    }
     const data = (await resp.json()) as WaAuthResponse
-    if (!data?.token) return null
+    if (!data?.token) return { kind: "failed" }
     window.localStorage.setItem(JWT_TOKEN_STORAGE_KEY, data.token)
     markSessionRefreshed()
-    return data.redirect || "/"
+    return { kind: "signed-in", redirect: data.redirect || "/" }
   } catch {
-    return null
+    return { kind: "failed" }
   }
 }
 
@@ -64,15 +83,34 @@ export const ProtectedRoute = () => {
   // ProtectedRoute doesn't flicker through the /login redirect on the
   // first paint. State is null when there's nothing to exchange.
   const [waExchangeState, setWaExchangeState] = useState<
-    "pending" | "done" | "failed" | null
+    "pending" | "done" | "failed" | "two-step" | null
   >(waToken ? "pending" : null)
+  // Where a WhatsApp link pointed, for an account that must sign in first.
+  const [twoStepDestination, setTwoStepDestination] = useState<string | null>(null)
 
   useEffect(() => {
     if (!waToken) return
     let cancelled = false
     ;(async () => {
-      const redirect = await exchangeWaToken(waToken)
+      const outcome = await exchangeWaToken(waToken)
       if (cancelled) return
+      if (outcome.kind === "two-step") {
+        const destination = outcome.redirect || location.pathname
+        // Already signed in on this browser (with their code)? Then the link
+        // is just a link: go where it points and let `me` vouch for the session.
+        if (window.localStorage.getItem(JWT_TOKEN_STORAGE_KEY)) {
+          setWaExchangeState("done")
+          navigate(destination, { replace: true })
+          return
+        }
+        // Otherwise say why they are on the login page, and remember where
+        // they were going. Rendered below as ONE redirect: asking `me` first
+        // would 401 and send them to a login page that explains nothing.
+        setTwoStepDestination(destination)
+        setWaExchangeState("two-step")
+        return
+      }
+      const redirect = outcome.kind === "signed-in" ? outcome.redirect : null
       if (redirect) {
         // Strip the wa_token from the URL so it doesn't leak via shares
         // and so a refresh doesn't re-run the exchange. Use replace so
@@ -130,8 +168,19 @@ export const ProtectedRoute = () => {
     // Skip the `me` query while we're still exchanging the wa_token or
     // renewing the bearer — it would 401 on the first paint and trigger the
     // login redirect.
-    enabled: waExchangeState !== "pending" && !refreshing,
+    enabled: waExchangeState !== "pending" && waExchangeState !== "two-step" && !refreshing,
   })
+
+  if (waExchangeState === "two-step") {
+    // The wa_token is dropped from the address on the way.
+    return (
+      <Navigate
+        to="/login?two_step=1"
+        state={{ from: { pathname: twoStepDestination || "/" } }}
+        replace
+      />
+    )
+  }
 
   if (waExchangeState === "pending" || refreshing || isLoading) {
     return (

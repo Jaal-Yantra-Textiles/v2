@@ -13,11 +13,13 @@ import {
   useResendPartnerVerification,
   useSignInWithEmailPass,
 } from "../../hooks/api"
+import type { TwoStepPending } from "../../hooks/api/auth"
 import { i18n } from "../../components/utilities/i18n"
 import { languages } from "../../i18n/languages"
 import { isFetchError } from "../../lib/is-fetch-error"
 import { useExtension } from "../../providers/extension-provider"
 import { PhoneLogin } from "./components/phone-login"
+import { TwoStepChallenge } from "./components/two-step-challenge"
 
 const LoginSchema = z.object({
   email: z.string().email(),
@@ -34,6 +36,10 @@ export const Login = () => {
   // Set by endPartnerSession when the server refused to renew the token.
   const sessionExpired =
     new URLSearchParams(location.search).get("session_expired") === "1"
+  // Set when a WhatsApp link or an invite could not sign the partner in by
+  // itself because their account has two-step sign-in on.
+  const twoStepNotice =
+    new URLSearchParams(location.search).get("two_step") === "1"
 
   const form = useForm<z.infer<typeof LoginSchema>>({
     resolver: zodResolver(LoginSchema),
@@ -57,6 +63,12 @@ export const Login = () => {
 
   // Phone + PIN login (#2320).
   const [method, setMethod] = useState<"email" | "phone">("email")
+
+  // Two-step sign-in: the password (or PIN) was right and a code is owed.
+  // While this is set the code screen replaces the form; nothing is stored
+  // and the partner is NOT signed in.
+  const [twoStep, setTwoStep] = useState<TwoStepPending | null>(null)
+  const [startAgain, setStartAgain] = useState(false)
 
   const handleSubmit = form.handleSubmit(async ({ email, password }) => {
     await mutateAsync(
@@ -85,6 +97,11 @@ export const Login = () => {
         onSuccess: (data) => {
           if (data.verificationRequired) {
             setUnverified({ email, password })
+            return
+          }
+          if (data.twoStep) {
+            setStartAgain(false)
+            setTwoStep(data.twoStep)
             return
           }
           navigate(from, { replace: true })
@@ -152,12 +169,42 @@ export const Login = () => {
         </div>
       }
     >
-      {sessionExpired && !unverified && (
+      {sessionExpired && !unverified && !twoStep && (
         <Alert variant="warning" className="mb-4 w-full p-3">
           <Text size="small">{t("login.sessionExpired")}</Text>
         </Alert>
       )}
-      {unverified ? (
+      {twoStepNotice && !unverified && !twoStep && (
+        <Alert variant="info" className="mb-4 w-full p-3" data-testid="two-step-notice">
+          <Text size="small">
+            {t(
+              "partner.twoStep.login.required",
+              "This account has two-step sign-in on. Sign in with your password, then your code."
+            )}
+          </Text>
+        </Alert>
+      )}
+      {startAgain && !unverified && !twoStep && (
+        <Alert variant="warning" className="mb-4 w-full p-3" data-testid="two-step-start-again">
+          <Text size="small">
+            {t(
+              "partner.twoStep.login.errors.startAgain",
+              "That took too long, or there were too many wrong codes. Sign in again."
+            )}
+          </Text>
+        </Alert>
+      )}
+      {twoStep ? (
+        <TwoStepChallenge
+          pending={twoStep}
+          onSignedIn={() => navigate(from, { replace: true })}
+          onBack={(reason) => {
+            setTwoStep(null)
+            setStartAgain(reason === "start-again")
+            form.resetField("password")
+          }}
+        />
+      ) : unverified ? (
         <div className="flex w-full flex-col gap-y-4">
           <Alert variant="warning" className="items-start p-3">
             <div className="flex flex-col gap-y-1">
@@ -201,7 +248,13 @@ export const Login = () => {
               </Tabs.Trigger>
             </Tabs.List>
             <Tabs.Content value="phone" className="mt-4">
-              <PhoneLogin onSignedIn={() => navigate(from, { replace: true })} />
+              <PhoneLogin
+                onSignedIn={() => navigate(from, { replace: true })}
+                onTwoStep={(pending) => {
+                  setStartAgain(false)
+                  setTwoStep(pending)
+                }}
+              />
             </Tabs.Content>
             <Tabs.Content value="email" className="mt-4">
               <Form {...form}>

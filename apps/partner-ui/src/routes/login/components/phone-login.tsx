@@ -3,17 +3,20 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { useSignInWithPhonePin } from "../../../hooks/api"
+import type { TwoStepPending } from "../../../hooks/api/auth"
 import { isFetchError } from "../../../lib/is-fetch-error"
 
 type Props = {
   onSignedIn: () => void
+  /** The PIN was right but the account has two-step sign-in on: a code is owed. */
+  onTwoStep: (pending: TwoStepPending) => void
 }
 
 /**
  * Phone number + 6-digit PIN login (#2320). The backend reads the number in
  * any format ("98765 43210", "+91 98765 43210"), so it is sent as typed.
  */
-export const PhoneLogin = ({ onSignedIn }: Props) => {
+export const PhoneLogin = ({ onSignedIn, onTwoStep }: Props) => {
   const { t } = useTranslation()
   const [phone, setPhone] = useState("")
   const [pin, setPin] = useState("")
@@ -24,7 +27,12 @@ export const PhoneLogin = ({ onSignedIn }: Props) => {
   const submit = async () => {
     setError(null)
     try {
-      await mutateAsync({ phone: phone.trim(), pin })
+      const result = await mutateAsync({ phone: phone.trim(), pin })
+      if (result.twoStep) {
+        setPin("")
+        onTwoStep(result.twoStep)
+        return
+      }
       onSignedIn()
     } catch (e) {
       const message = isFetchError(e) ? e.message : null

@@ -211,6 +211,7 @@ export const verifyPartnerOauthClaims = async (
  *   /partners/api-keys          long-lived keys that would outlive a disconnect
  *   /partners/admins (writes)   adds another login to the partner
  *   /partners/me/pin            the person's phone sign-in PIN
+ *   /partners/me/two-step       the person's two-step sign-in (it mints a token)
  *   /partners/auth              session refresh (also refused in the route)
  *   /partners/connected-apps    the list of connections itself
  */
@@ -221,6 +222,7 @@ export const partnerOauthMayNotUse = (method: string, path: string): boolean => 
   if (p === "/partners") return m !== "GET" && m !== "HEAD" && m !== "OPTIONS"
   if (under("/partners/api-keys")) return true
   if (under("/partners/me/pin")) return true
+  if (under("/partners/me/two-step")) return true
   if (under("/partners/auth")) return true
   if (under("/partners/connected-apps")) return true
   if (under("/partners/admins")) {
