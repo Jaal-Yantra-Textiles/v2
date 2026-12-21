@@ -23,7 +23,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { ThumbnailBadge } from "@medusajs/icons"
 import { HttpTypes } from "@medusajs/types"
 import { Button, Checkbox, clx, CommandBar, toast, Tooltip } from "@medusajs/ui"
-import { Fragment, useCallback, useState } from "react"
+import { Fragment, useCallback, useRef, useState } from "react"
 import { useFieldArray, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
@@ -36,6 +36,9 @@ import {
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useUpdateProduct } from "../../../../../hooks/api/products"
 import { usePartnerUpload } from "../../../../../hooks/api/uploads"
+import { prepareForUpload } from "../../../../../lib/compress-image"
+import { extractErrorMessage } from "../../../../../lib/extract-error-message"
+import { uploadPendingMedia } from "../../../../../lib/product-media-upload"
 import { UploadMediaFormItem } from "../../../common/components/upload-media-form-item"
 import {
   EditProductMediaSchema,
@@ -102,35 +105,38 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
   const { mutateAsync, isPending } = useUpdateProduct(product.id!)
   const { mutateAsync: uploadFiles } = usePartnerUpload()
 
+  // New photos are made smaller, then sent one at a time, so the footer can
+  // count them. Full-size phone photos in one request took minutes (#2998).
+  const [uploading, setUploading] = useState<{
+    done: number
+    total: number
+  } | null>(null)
+  // Photos an earlier try of this form already sent: not sent twice.
+  const sentRef = useRef(new WeakMap<File, string>())
+
   const handleSubmit = form.handleSubmit(async ({ media }) => {
-    const filesToUpload = media
-      .map((m, i) => ({ file: m.file, index: i }))
-      .filter((m) => !!m.file)
-
-    let uploaded: HttpTypes.AdminFile[] = []
-
-    if (filesToUpload.length) {
-      try {
-        const { files } = await uploadFiles(
-          filesToUpload.map((m) => m.file)
-        )
-        uploaded = files
-      } catch {
-        form.setError("media", {
-          type: "invalid_file",
-          message: t("products.media.failedToUpload"),
-        })
-        return // Stop — don't update product with broken URLs
-      }
+    if (uploading) {
+      return
     }
+    let withUpdatedUrls: typeof media
 
-    const withUpdatedUrls = media.map((entry, i) => {
-      const toUploadIndex = filesToUpload.findIndex((m) => m.index === i)
-      if (toUploadIndex > -1) {
-        return { ...entry, url: uploaded[toUploadIndex]?.url }
-      }
-      return entry
-    })
+    try {
+      withUpdatedUrls = await uploadPendingMedia(media, {
+        prepare: prepareForUpload,
+        send: async (file) => (await uploadFiles([file])).files,
+        sent: sentRef.current,
+        onProgress: (done, total) => setUploading({ done, total }),
+      })
+    } catch (error) {
+      console.error("[product-media] photo upload failed", error)
+      form.setError("media", {
+        type: "invalid_file",
+        message: extractErrorMessage(error, t("products.media.failedToUpload")),
+      })
+      return // Stop — don't update product with broken URLs
+    } finally {
+      setUploading(null)
+    }
 
     const thumbnail = withUpdatedUrls.find((m) => m.isThumbnail)?.url
 
@@ -257,7 +263,11 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
               </div>
             </DndContext>
             <div className="bg-ui-bg-base overflow-auto border-b px-6 py-4 lg:border-b-0 lg:border-l">
-              <UploadMediaFormItem form={form} append={append} />
+              <UploadMediaFormItem
+                form={form}
+                append={append}
+                shrinksPhotos
+              />
             </div>
           </div>
         </RouteFocusModal.Body>
@@ -293,7 +303,23 @@ export const EditProductMediaForm = ({ product }: ProductMediaViewProps) => {
                 {t("actions.cancel")}
               </Button>
             </RouteFocusModal.Close>
-            <Button size="small" type="submit" isLoading={isPending}>
+            {uploading && (
+              <span
+                className="txt-small text-ui-fg-subtle"
+                role="status"
+                data-testid="product-media-uploading"
+              >
+                {t("products.create.problems.uploading", {
+                  current: Math.min(uploading.done + 1, uploading.total),
+                  total: uploading.total,
+                })}
+              </span>
+            )}
+            <Button
+              size="small"
+              type="submit"
+              isLoading={isPending || !!uploading}
+            >
               {t("actions.save")}
             </Button>
           </div>
