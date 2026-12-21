@@ -412,17 +412,31 @@ export async function applyHsCodes(
   }
 }
 
-/** One write, routed to the module/workflow that owns the level. */
-async function writeHsCode(
+/**
+ * One write, routed to the module/workflow that owns the level.
+ *
+ * Exported so the product-customs flow (`product-customs-facts.ts`) writes
+ * through the SAME door as the bulk tool. `hs_code` is optional for that
+ * caller: it may fill only the origin or material of a product that already
+ * has a code. `metadata` is honoured at product level only, and carries that
+ * flow's audit stamp / review proposal in the same update.
+ */
+export async function writeHsCode(
   container: MedusaContainer,
   level: HsCodeLevel,
   id: string,
-  fields: { hs_code: string; origin_country?: string; material?: string }
+  fields: {
+    hs_code?: string
+    origin_country?: string
+    material?: string
+    metadata?: Record<string, unknown>
+  }
 ): Promise<void> {
   const payload = {
-    hs_code: fields.hs_code,
+    ...(fields.hs_code ? { hs_code: fields.hs_code } : {}),
     ...(fields.origin_country ? { origin_country: fields.origin_country } : {}),
     ...(fields.material ? { material: fields.material } : {}),
+    ...(level === "product" && fields.metadata ? { metadata: fields.metadata } : {}),
   }
 
   if (level === "variant") {
