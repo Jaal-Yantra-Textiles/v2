@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jyt.partner.api.PartnerApi
+import com.jyt.partner.api.TwoStep
+import com.jyt.partner.api.TwoStepMethod
+import com.jyt.partner.api.TwoStepPending
 import com.jyt.partner.push.PushManager
 import com.jyt.partner.models.PartnerException
 import com.jyt.partner.models.PartnerMe
@@ -44,6 +47,13 @@ class AuthViewModel : ViewModel() {
     /** A sign-in request is in flight — the form shows a spinner and
      *  ignores further taps so a slow network can't fire it twice. */
     val signingIn = MutableStateFlow(false)
+
+    /** Two-step sign-in: the password (or PIN) was right and a code is owed.
+     *  NOT signed in. Held in memory only; the token inside is never stored. */
+    val twoStep = MutableStateFlow<TwoStepPending?>(null)
+
+    /** The last error a code check produced, shown on the code step. */
+    val twoStepError = MutableStateFlow<String?>(null)
 
     init {
         viewModelScope.launch {
@@ -125,6 +135,10 @@ class AuthViewModel : ViewModel() {
                         "Your email isn't verified yet. Check your inbox for the verification code, then sign in again."
                     return@launch
                 }
+                if (outcome.twoStep != null) {
+                    askForCode(outcome.twoStep)
+                    return@launch
+                }
                 _state.value = State.SignedIn(api.me())
             } catch (e: Exception) {
                 loginError.value = e.message ?: "Sign in failed."
@@ -132,6 +146,54 @@ class AuthViewModel : ViewModel() {
                 signingIn.value = false
             }
         }
+    }
+
+    private fun askForCode(pending: TwoStepPending) {
+        twoStepError.value = null
+        twoStep.value = pending
+    }
+
+    /** The second step: check the code. Signed in only when the server says so. */
+    fun verifyTwoStep(context: Context, method: TwoStepMethod, code: String) {
+        val pending = twoStep.value ?: return
+        if (signingIn.value || !TwoStep.isCodeReady(method, code)) return
+        signingIn.value = true
+        viewModelScope.launch {
+            twoStepError.value = null
+            val api = PartnerApi.get(context)
+            try {
+                api.verifyTwoStep(pending, method, code)
+            } catch (e: Exception) {
+                val http = e as? PartnerException.Http
+                when (TwoStep.verifyFailure(http?.status, http?.serverMessage.orEmpty())) {
+                    // The challenge is spent: only the password opens a new one.
+                    TwoStep.VerifyFailure.START_AGAIN -> {
+                        twoStep.value = null
+                        loginError.value = TwoStep.START_AGAIN_MESSAGE
+                    }
+                    TwoStep.VerifyFailure.WRONG_CODE -> twoStepError.value = TwoStep.WRONG_CODE_MESSAGE
+                    TwoStep.VerifyFailure.FAILED -> twoStepError.value = TwoStep.FAILED_MESSAGE
+                }
+                signingIn.value = false
+                return@launch
+            }
+            // The code was right and the session is stored. A failing /me from
+            // here is a network matter, not a sign-in one.
+            twoStep.value = null
+            try {
+                _state.value = State.SignedIn(api.me())
+            } catch (e: Exception) {
+                _state.value = State.RestoreFailed
+            } finally {
+                signingIn.value = false
+            }
+        }
+    }
+
+    /** Back to the password step: drops the half-finished sign-in. */
+    fun cancelTwoStep() {
+        twoStep.value = null
+        twoStepError.value = null
     }
 
     /** Re-read /partners/me (#2717): the essentials step changes the
@@ -214,7 +276,11 @@ class AuthViewModel : ViewModel() {
             loginError.value = null
             val api = PartnerApi.get(context)
             try {
-                api.loginWithPhone(phone.trim(), pin)
+                val pending = api.loginWithPhone(phone.trim(), pin)
+                if (pending != null) {
+                    askForCode(pending)
+                    return@launch
+                }
                 _state.value = State.SignedIn(api.me())
             } catch (e: PartnerException.Http) {
                 loginError.value = when {

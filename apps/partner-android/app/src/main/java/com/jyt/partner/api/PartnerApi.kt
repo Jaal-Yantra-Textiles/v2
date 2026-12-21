@@ -213,40 +213,82 @@ class PartnerApi private constructor(
     // ── Auth ────────────────────────────────────────────────────────────
 
     /** POST /auth/partner/emailpass — raw login so an unverified email
-     *  surfaces as verificationRequired instead of an opaque 401. */
-    data class LoginOutcome(val verificationRequired: Boolean, val email: String)
+     *  surfaces as verificationRequired instead of an opaque 401.
+     *  [twoStep] is set when a code is owed: NOT signed in, nothing stored. */
+    data class LoginOutcome(
+        val verificationRequired: Boolean,
+        val email: String,
+        val twoStep: TwoStepPending? = null,
+    )
 
     @Serializable
     private data class LoginBody(val email: String, val password: String)
 
     suspend fun login(email: String, password: String): LoginOutcome {
-        val map = postObject(
+        val answer = postSignIn(
             "auth/partner/emailpass",
             json.encodeToString(LoginBody.serializer(), LoginBody(email, password)),
-            retryOn401 = false,
         )
-        if (map["verification_required"] as? Boolean == true) {
-            return LoginOutcome(verificationRequired = true, email = email)
+        return when (val outcome = TwoStep.signInOutcome(answer)) {
+            is TwoStep.Outcome.VerifyEmail -> LoginOutcome(verificationRequired = true, email = email)
+            is TwoStep.Outcome.CodeOwed ->
+                LoginOutcome(verificationRequired = false, email = email, twoStep = outcome.pending)
+            is TwoStep.Outcome.SignedIn -> {
+                storeFreshToken(outcome.token)
+                LoginOutcome(verificationRequired = false, email = email)
+            }
+            TwoStep.Outcome.Unusable -> throw PartnerException.InvalidResponse
         }
-        val token = map["token"] as? String ?: map["access_token"] as? String
-            ?: throw PartnerException.InvalidResponse
-        storeFreshToken(token)
-        return LoginOutcome(verificationRequired = false, email = email)
     }
 
     /** POST /auth/partner/phone-pin — phone number + 6-digit PIN (#2320).
-     *  The backend reads the number in any format and locks it after 5 wrong PINs. */
+     *  The backend reads the number in any format and locks it after 5 wrong PINs.
+     *  Returns the pending second step when two-step sign-in is on (the same
+     *  person as email + password, so the same rule), else null = signed in. */
     @Serializable
     private data class PhonePinBody(val phone: String, val pin: String)
 
-    suspend fun loginWithPhone(phone: String, pin: String) {
-        val map = postObject(
+    suspend fun loginWithPhone(phone: String, pin: String): TwoStepPending? {
+        val answer = postSignIn(
             "auth/partner/phone-pin",
             json.encodeToString(PhonePinBody.serializer(), PhonePinBody(phone, pin)),
-            retryOn401 = false,
         )
-        val token = map["token"] as? String ?: map["access_token"] as? String
-            ?: throw PartnerException.InvalidResponse
+        return when (val outcome = TwoStep.signInOutcome(answer)) {
+            is TwoStep.Outcome.CodeOwed -> outcome.pending
+            is TwoStep.Outcome.SignedIn -> {
+                storeFreshToken(outcome.token)
+                null
+            }
+            else -> throw PartnerException.InvalidResponse
+        }
+    }
+
+    /** A sign-in POST. Sends `x-jyt-two-step: 1`: this build can ask for the
+     *  code, so the server answers with the challenge instead of the "use the
+     *  website" refusal it gives older builds. No stored token is sent. */
+    private suspend fun postSignIn(path: String, body: String): JsonObject? {
+        val request = Request.Builder().url(url(path))
+            .header(TwoStep.CAPABLE_HEADER, "1")
+            .post(body.toRequestBody("application/json".toMediaType()))
+            .build()
+        val data = execute(request, retryOn401 = false)
+        return runCatching { Json.parseToJsonElement(String(data)) }.getOrNull() as? JsonObject
+    }
+
+    @Serializable
+    private data class TwoStepVerifyBody(val method: String, val code: String)
+
+    /** POST /auth/mfa/challenges/:id/verify — the second step. The interim
+     *  token rides on this one request only; a session is stored only when
+     *  the server accepts the code. Throws [PartnerException.Http] otherwise. */
+    suspend fun verifyTwoStep(pending: TwoStepPending, method: TwoStepMethod, code: String) {
+        val answer = postObjectWith(
+            pending.interimToken,
+            "auth/mfa/challenges/${pending.challengeId}/verify",
+            json.encodeToString(TwoStepVerifyBody.serializer(), TwoStepVerifyBody(method.wire, code.trim())),
+        )
+        val token = answer["token"] as? String
+        if (token.isNullOrEmpty()) throw PartnerException.InvalidResponse
         storeFreshToken(token)
     }
 

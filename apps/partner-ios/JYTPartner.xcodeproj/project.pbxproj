@@ -84,6 +84,8 @@
 		5A29920000000000000108 /* AdvancedProductFormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000008 /* AdvancedProductFormTests.swift */; };
 		5A2992000000000000010A /* DropshipModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2992000000000000000A /* DropshipModels.swift */; };
 		5A2992000000000000010B /* DropshipModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2992000000000000000B /* DropshipModelsTests.swift */; };
+		5A2717000000000000021A /* TwoStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000020A /* TwoStep.swift */; };
+		5A2717000000000000021B /* TwoStepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000020B /* TwoStepTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -179,6 +181,8 @@
 		5A29920000000000000205 /* JYTPartnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JYTPartnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A2992000000000000000A /* DropshipModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropshipModels.swift; sourceTree = "<group>"; };
 		5A2992000000000000000B /* DropshipModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropshipModelsTests.swift; sourceTree = "<group>"; };
+		5A2717000000000000020A /* TwoStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoStep.swift; sourceTree = "<group>"; };
+		5A2717000000000000020B /* TwoStepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoStepTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -237,6 +241,7 @@
 				5A29920000000000000002 /* ProductEditModels.swift */,
 				5A29920000000000000003 /* AdvancedProductForm.swift */,
 				5A2992000000000000000A /* DropshipModels.swift */,
+				5A2717000000000000020A /* TwoStep.swift */,
 				5A100000000000000000002F /* BundleModels.swift */,
 				5A1000000000000000000051 /* TaskModels.swift */,
 				5A1000000000000000000052 /* SharedFolderModels.swift */,
@@ -315,6 +320,7 @@
 				5A29920000000000000007 /* ProductEditModelsTests.swift */,
 				5A29920000000000000008 /* AdvancedProductFormTests.swift */,
 				5A2992000000000000000B /* DropshipModelsTests.swift */,
+				5A2717000000000000020B /* TwoStepTests.swift */,
 			);
 			path = JYTPartnerTests;
 			sourceTree = "<group>";
@@ -490,6 +496,7 @@
 				5A29920000000000000104 /* ProductEditView.swift in Sources */,
 				5A29920000000000000105 /* AdvancedProductCreateView.swift in Sources */,
 				5A2992000000000000010A /* DropshipModels.swift in Sources */,
+				5A2717000000000000021A /* TwoStep.swift in Sources */,
 				5A1000000000000000000069 /* SharedFolderDetailView.swift in Sources */,
 				5A100000000000000000006A /* PaymentsView.swift in Sources */,
 				5A10000000000000000000D2 /* DemoFixtures.swift in Sources */,
@@ -504,6 +511,7 @@
 				5A29920000000000000107 /* ProductEditModelsTests.swift in Sources */,
 				5A29920000000000000108 /* AdvancedProductFormTests.swift in Sources */,
 				5A2992000000000000010B /* DropshipModelsTests.swift in Sources */,
+				5A2717000000000000021B /* TwoStepTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

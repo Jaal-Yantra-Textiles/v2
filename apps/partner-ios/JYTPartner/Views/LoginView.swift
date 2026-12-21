@@ -16,6 +16,17 @@ struct LoginView: View {
   @State private var showSignUp = false
 
   var body: some View {
+    // Two-step sign-in: the first step passed and a code is owed.
+    if let pending = auth.twoStep {
+      TwoStepStepView(pending: pending) { startAgainText in
+        errorText = startAgainText
+      }
+    } else {
+      signInForm
+    }
+  }
+
+  private var signInForm: some View {
     AuthColumn {
       AuthHeader(
         title: AppName.display,
@@ -166,6 +177,157 @@ struct LoginView: View {
       } catch {
         errorText = (error as? LocalizedError)?.errorDescription
           ?? "Could not sign in. Check your connection and try again."
+      }
+    }
+  }
+}
+
+/// The second step of signing in: the 6-digit code from the authenticator
+/// app, or a recovery code when the phone with the authenticator is lost.
+///
+/// Nothing is stored until the server accepts the code. Until then the
+/// partner is not signed in, and going back simply drops the half-finished
+/// sign-in.
+struct TwoStepStepView: View {
+  @EnvironmentObject private var auth: AuthStore
+  let pending: TwoStepPending
+  /// The challenge is spent: back on the password step, with this line shown.
+  let onStartAgain: (String) -> Void
+
+  @State private var method: TwoStepMethod
+  @State private var code = ""
+  @State private var checking = false
+  @State private var errorText: String?
+  @FocusState private var codeFocused: Bool
+
+  init(pending: TwoStepPending, onStartAgain: @escaping (String) -> Void) {
+    self.pending = pending
+    self.onStartAgain = onStartAgain
+    _method = State(initialValue: pending.methods.contains(.totp) ? .totp : .recoveryCode)
+  }
+
+  private var isRecovery: Bool { method == .recoveryCode }
+  private var canSwitch: Bool { pending.methods.contains(.totp) && pending.methods.contains(.recoveryCode) }
+  private var ready: Bool { TwoStep.isCodeReady(method, code) }
+
+  var body: some View {
+    AuthColumn {
+      AuthHeader(
+        title: "Enter your code",
+        subtitle: isRecovery
+          ? "Type one of your recovery codes. Each code works once."
+          : "Open your authenticator app and type the 6-digit code it shows for JYT.")
+        .padding(.bottom, 4)
+
+      if isRecovery {
+        TextField("Recovery code", text: $code)
+          .textInputAutocapitalization(.never)
+          .autocorrectionDisabled()
+          .font(.body.monospaced())
+          .submitLabel(.go)
+          .onSubmit { submit() }
+          .focused($codeFocused)
+          .authField()
+          .accessibilityIdentifier("two-step-recovery-input")
+      } else {
+        TextField("6-digit code", text: $code)
+          .keyboardType(.numberPad)
+          .textContentType(.oneTimeCode)
+          .font(.title3.monospacedDigit())
+          .onChange(of: code) { value in
+            let digits = String(value.filter { ("0"..."9").contains($0) }.prefix(6))
+            if digits != value {
+              code = digits
+              return
+            }
+            // Six digits typed (or filled in by the keyboard): send it, as the website does.
+            if digits.count == 6 { submit() }
+          }
+          .focused($codeFocused)
+          .authField()
+          .accessibilityIdentifier("two-step-code-input")
+      }
+
+      if let errorText {
+        Text(errorText)
+          .font(.footnote)
+          .foregroundStyle(.red)
+          .frame(maxWidth: .infinity, alignment: .leading)
+      }
+
+      Button {
+        submit()
+      } label: {
+        HStack(spacing: 8) {
+          if checking {
+            ProgressView().tint(Color(.systemBackground))
+            Text("Checking…")
+          } else {
+            Text("Sign in")
+          }
+        }
+        .frame(maxWidth: .infinity)
+      }
+      .authPrimary()
+      .disabled(checking || !ready)
+
+      if canSwitch {
+        Button {
+          method = isRecovery ? .totp : .recoveryCode
+          code = ""
+          errorText = nil
+          codeFocused = true
+        } label: {
+          Text(isRecovery
+            ? "Have your authenticator app? Use a code from it"
+            : "Lost your authenticator? Use a recovery code")
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+        .disabled(checking)
+      }
+
+      Text("No authenticator and no recovery codes? Ask JYT support to reset two-step sign-in for you.")
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+
+      Button {
+        auth.cancelTwoStep()
+      } label: {
+        Text("Back to sign in")
+          .foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity)
+      }
+      .buttonStyle(.plain)
+      .disabled(checking)
+    }
+    .animation(.easeOut(duration: 0.15), value: errorText)
+    .onAppear { codeFocused = true }
+  }
+
+  private func submit() {
+    guard !checking, ready else { return }
+    let method = method
+    let code = code
+    checking = true
+    errorText = nil
+    Task {
+      let failure = await auth.verifyTwoStep(method: method, code: code)
+      checking = false
+      switch failure {
+      case .none:
+        break
+      case .startAgain:
+        // AuthStore dropped the pending step; the password form says why.
+        onStartAgain(TwoStep.startAgainMessage)
+      case .wrongCode:
+        self.code = ""
+        errorText = TwoStep.wrongCodeMessage
+        codeFocused = true
+      case .failed:
+        errorText = TwoStep.failedMessage
       }
     }
   }

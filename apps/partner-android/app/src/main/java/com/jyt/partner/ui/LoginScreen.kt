@@ -50,7 +50,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.testTag
 import com.jyt.partner.AuthViewModel
+import com.jyt.partner.api.TwoStep
+import com.jyt.partner.api.TwoStepMethod
+import com.jyt.partner.api.TwoStepPending
 import com.jyt.partner.R
 
 /** Sign-in — the LoginView counterpart. */
@@ -64,6 +68,8 @@ fun LoginScreen(auth: AuthViewModel, onCreateAccount: () -> Unit = {}) {
     var pin by rememberSaveable { mutableStateOf("") }
     val error by auth.loginError.collectAsState()
     val signingIn by auth.signingIn.collectAsState()
+    // Two-step sign-in: the first step passed and a code is owed.
+    val twoStep by auth.twoStep.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
 
     Column(
@@ -88,6 +94,10 @@ fun LoginScreen(auth: AuthViewModel, onCreateAccount: () -> Unit = {}) {
       ) {
         LunaTile()
         Spacer(Modifier.height(16.dp))
+        val pending = twoStep
+        if (pending != null) {
+            TwoStepStep(auth = auth, pending = pending, checking = signingIn)
+        } else {
         Text(text = "Luna", style = JytText.h1, color = JytTheme.colors.fgBase)
         Spacer(Modifier.height(4.dp))
         Text(
@@ -209,7 +219,130 @@ fun LoginScreen(auth: AuthViewModel, onCreateAccount: () -> Unit = {}) {
                 }
             }
         }
+        }
       }
+    }
+}
+
+/**
+ * The second step of signing in: the 6-digit code from the authenticator app,
+ * or a recovery code when the phone with the authenticator is lost.
+ *
+ * Nothing is stored until the server accepts the code. Until then the person
+ * is not signed in, and going back simply drops the half-finished sign-in.
+ * The code is plain `remember` state: it must not outlive the screen.
+ */
+@Composable
+private fun TwoStepStep(auth: AuthViewModel, pending: TwoStepPending, checking: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val canUseApp = TwoStepMethod.TOTP in pending.methods
+    val canUseRecovery = TwoStepMethod.RECOVERY_CODE in pending.methods
+    var method by remember(pending.challengeId) {
+        mutableStateOf(if (canUseApp) TwoStepMethod.TOTP else TwoStepMethod.RECOVERY_CODE)
+    }
+    var code by remember(pending.challengeId) { mutableStateOf("") }
+    val error by auth.twoStepError.collectAsState()
+    val isRecovery = method == TwoStepMethod.RECOVERY_CODE
+    val ready = TwoStep.isCodeReady(method, code)
+
+    // A refused code is cleared so the next one starts from an empty field.
+    androidx.compose.runtime.LaunchedEffect(error) { if (error != null) code = "" }
+
+    val submit = {
+        if (!checking && ready) auth.verifyTwoStep(context, method, code)
+    }
+
+    Text(text = "Enter your code", style = JytText.h1, color = JytTheme.colors.fgBase)
+    Spacer(Modifier.height(4.dp))
+    Text(
+        text = if (isRecovery) "Type one of your recovery codes. Each code works once."
+        else "Open your authenticator app and type the 6-digit code it shows for JYT.",
+        style = JytText.small,
+        color = JytTheme.colors.fgSubtle,
+        textAlign = TextAlign.Center,
+    )
+    Spacer(Modifier.height(16.dp))
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (isRecovery) {
+            JytTextField(
+                value = code,
+                onValueChange = { code = it.trim() },
+                placeholder = { Text("Recovery code") },
+                singleLine = true,
+                enabled = !checking,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    autoCorrectEnabled = false,
+                ),
+                modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus().testTag("two-step-recovery-input"),
+            )
+        } else {
+            JytTextField(
+                value = code,
+                onValueChange = { v ->
+                    val digits = v.filter(Char::isDigit).take(6)
+                    val completed = digits.length == 6 && code.length < 6
+                    code = digits
+                    // Six digits typed (or pasted): send it, as the website does.
+                    if (completed && !checking) auth.verifyTwoStep(context, method, digits)
+                },
+                placeholder = { Text("6-digit code") },
+                singleLine = true,
+                enabled = !checking,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth().bringIntoViewOnFocus().testTag("two-step-code-input"),
+            )
+        }
+        if (error != null) {
+            Text(text = error ?: "", style = JytText.compactSmall, color = JytTheme.colors.fgError)
+        }
+        JytPrimaryButton(
+            onClick = submit,
+            enabled = ready && !checking,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (checking) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = JytTheme.colors.contrastFgPrimary,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(text = "Checking…")
+            } else {
+                Text(text = "Sign in")
+            }
+        }
+        if (canUseApp && canUseRecovery) {
+            JytTextButton(
+                onClick = {
+                    method = if (isRecovery) TwoStepMethod.TOTP else TwoStepMethod.RECOVERY_CODE
+                    code = ""
+                    auth.twoStepError.value = null
+                },
+                enabled = !checking,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    if (isRecovery) "Have your authenticator app? Use a code from it"
+                    else "Lost your authenticator? Use a recovery code",
+                    color = JytTheme.colors.fgSubtle,
+                )
+            }
+        }
+        Text(
+            text = "No authenticator and no recovery codes? Ask JYT support to reset two-step sign-in for you.",
+            style = JytText.xsmall,
+            color = JytTheme.colors.fgMuted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        JytTextButton(onClick = { auth.cancelTwoStep() }, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+            Text("Back to sign in", color = JytTheme.colors.fgSubtle)
+        }
     }
 }
 
