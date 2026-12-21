@@ -23,8 +23,10 @@ import {
   asScopeLevel,
   randomSecret,
   redirectUriRegistered,
+  resourceKindFromIndicator,
   sha256,
 } from "../../../../lib/mcp-oauth"
+import { secondFactorStillOwed } from "../../../../lib/mcp-oauth-partner"
 import { adminMcpCeiling } from "../../../admin/mcp/lib/handler"
 import { MCP_OAUTH_MODULE } from "../../../../modules/mcp_oauth"
 import type McpOauthService from "../../../../modules/mcp_oauth/service"
@@ -56,7 +58,29 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     )
   }
 
+  // Two-step sign-in (#2937). Asked of the database, not just of the token:
+  // no code is issued on a password alone when the account has a second step.
+  if (await secondFactorStillOwed(req.scope, auth)) {
+    return fail(
+      res,
+      403,
+      "access_denied",
+      "Finish two-step sign-in before approving."
+    )
+  }
+
   const body = (req.body ?? {}) as Record<string, any>
+  // This endpoint only ever issues ADMIN codes. A request for the partner
+  // resource belongs at /oauth/authorize/partner-consent, behind a partner
+  // sign-in; an admin's approval must never be turned into a partner code.
+  if (resourceKindFromIndicator(body.resource) === "partner") {
+    return fail(
+      res,
+      400,
+      "invalid_target",
+      "That resource is the Partner MCP. Sign in as a partner to authorize it."
+    )
+  }
   const clientId = String(body.client_id || "")
   const redirectUri = String(body.redirect_uri || "")
   const codeChallenge = String(body.code_challenge || "")
@@ -107,6 +131,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     user_id: userId,
     auth_identity_id: auth?.auth_identity_id || null,
     level,
+    resource: "admin",
     state: typeof body.state === "string" && body.state ? body.state : null,
     expires_at: new Date(Date.now() + MCP_OAUTH_CODE_TTL_SEC * 1000),
   })

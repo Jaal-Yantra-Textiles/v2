@@ -36,8 +36,11 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   if (refuseNonHumanAdmin(req, res)) return
 
   const service = req.scope.resolve(MCP_OAUTH_MODULE) as McpOauthService
+  // Admin authorizations only. Partner connections (#2937) share the table
+  // but act as a partner, have no access level, and are managed by the
+  // partner under Settings → Connected apps.
   const rows = (await service.listMcpOauthTokens(
-    {},
+    { resource: "admin" },
     { order: { created_at: "DESC" } }
   )) as any[]
 

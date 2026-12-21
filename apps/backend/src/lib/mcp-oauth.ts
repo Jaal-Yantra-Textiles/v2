@@ -58,6 +58,83 @@ import type { McpScopeLevel } from "./mcp-core/tiers"
  */
 export const MCP_OAUTH_RESOURCE_PATH = "/mcp/admin"
 
+/**
+ * The second resource this authorization server protects: the Partner MCP
+ * (#2937). Outside `/partners/*` for the same reason the admin one is outside
+ * `/admin/*` — it must answer its own 401 so it can attach the challenge.
+ *
+ * `/partners/mcp` stays as it is for the in-app assistant and pasted-JWT use.
+ */
+export const MCP_OAUTH_PARTNER_RESOURCE_PATH = "/mcp/partner"
+
+/** The one scope a partner token carries. Partners have no ladder: a partner
+ *  token can do what the partner MCP lets that partner do, no more. */
+export const MCP_OAUTH_PARTNER_SCOPE = "mcp:partner"
+
+/**
+ * Which protected resource an authorization is FOR.
+ *
+ * 🔑 Stored on the grant and on the token row, and decided once, at consent.
+ * Nothing presented later (a `resource` on the token request, a different
+ * endpoint) can move an authorization from one resource to the other: an admin
+ * code only ever becomes an admin token, a partner code a partner token.
+ */
+export type McpOauthResourceKind = "admin" | "partner"
+
+/** Narrow a stored value. Rows written before #2937 carry the column default,
+ *  and they were all admin. */
+export const asResourceKind = (value: unknown): McpOauthResourceKind =>
+  value === "partner" ? "partner" : "admin"
+
+/**
+ * The resource an RFC 8707 `resource` indicator names, or null when it names
+ * neither of ours. Matched on the path only: the host a client reached us on
+ * can differ from the configured issuer behind a proxy, and the path is what
+ * tells the two resources apart.
+ */
+export const resourceKindFromIndicator = (
+  resource: unknown
+): McpOauthResourceKind | null => {
+  if (typeof resource !== "string" || !resource.trim()) return null
+  let path = resource.trim()
+  try {
+    path = new URL(path).pathname
+  } catch {
+    // Not absolute: treat it as a path.
+    path = path.split("?")[0].split("#")[0]
+  }
+  path = path.replace(/\/+$/, "")
+  if (path === MCP_OAUTH_PARTNER_RESOURCE_PATH) return "partner"
+  if (path === MCP_OAUTH_RESOURCE_PATH) return "admin"
+  return null
+}
+
+/**
+ * Which resource an authorization request is asking for.
+ *
+ * The `resource` indicator decides when it names one of ours. A client that
+ * sends none is recognised by scope: `mcp:partner` with no admin rung beside
+ * it means the partner resource. Everything else is the admin resource, which
+ * is what this server did for every request before the partner one existed.
+ */
+export const resolveRequestedResourceKind = (
+  resource: unknown,
+  scope: unknown
+): McpOauthResourceKind => {
+  const named = resourceKindFromIndicator(resource)
+  if (named) return named
+  const asked = String(scope ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+  if (
+    asked.includes(MCP_OAUTH_PARTNER_SCOPE) &&
+    !asked.some((s) => MCP_OAUTH_SCOPES.includes(s))
+  ) {
+    return "partner"
+  }
+  return "admin"
+}
+
 /** Access-token lifetime. Short: revocation is a DB read on every request, but
  *  a short window limits the damage if that check is ever bypassed. */
 export const MCP_OAUTH_ACCESS_TTL_SEC = 60 * 60
@@ -262,6 +339,47 @@ export const mintAccessToken = ({
     { expiresIn: expiresInSec }
   )
 
+export type MintPartnerAccessTokenInput = {
+  secret: string
+  partnerId: string
+  authIdentityId?: string | null
+  tokenId: string
+  expiresInSec?: number
+}
+
+/**
+ * Sign a PARTNER access token (#2937).
+ *
+ * The same idea as the admin one: a real partner-actor JWT — `actor_type:
+ * "partner"`, `actor_id` = the partner the human chose at consent — so every
+ * `/partners/*` route scopes it exactly as it scopes a partner login, plus the
+ * `mcp_oauth` claim that makes it revocable.
+ *
+ * Deliberately NOT carried: `auth_provider` and `mfa_enabled`. Without
+ * `auth_provider` core's `POST /auth/token/refresh` refuses the token, so it
+ * cannot be traded for an ordinary login token that would outlive a revoke.
+ *
+ * Signed with its own `expiresIn`, never the global `jwtExpiresIn`.
+ */
+export const mintPartnerAccessToken = ({
+  secret,
+  partnerId,
+  authIdentityId,
+  tokenId,
+  expiresInSec = MCP_OAUTH_ACCESS_TTL_SEC,
+}: MintPartnerAccessTokenInput): string =>
+  jwt.sign(
+    {
+      actor_id: partnerId,
+      actor_type: "partner",
+      auth_identity_id: authIdentityId ?? "",
+      app_metadata: { partner_id: partnerId },
+      mcp_oauth: { token_id: tokenId, resource: "partner" },
+    },
+    secret,
+    { expiresIn: expiresInSec }
+  )
+
 /**
  * The `mcp_oauth.token_id` claim on an authenticated request, or null.
  *
@@ -290,6 +408,15 @@ export const protectedResourceMetadata = (issuer: string) => ({
   resource_documentation: `${issuer}/oauth/authorize`,
 })
 
+/** RFC 9728 metadata for the Partner MCP resource (#2937). */
+export const partnerProtectedResourceMetadata = (issuer: string) => ({
+  resource: `${issuer}${MCP_OAUTH_PARTNER_RESOURCE_PATH}`,
+  authorization_servers: [issuer],
+  scopes_supported: [MCP_OAUTH_PARTNER_SCOPE],
+  bearer_methods_supported: ["header"],
+  resource_documentation: `${issuer}/oauth/authorize`,
+})
+
 /** RFC 8414 authorization-server metadata. */
 export const authorizationServerMetadata = (issuer: string) => ({
   issuer,
@@ -297,7 +424,7 @@ export const authorizationServerMetadata = (issuer: string) => ({
   token_endpoint: `${issuer}/oauth/token`,
   registration_endpoint: `${issuer}/oauth/register`,
   revocation_endpoint: `${issuer}/oauth/revoke`,
-  scopes_supported: MCP_OAUTH_SCOPES,
+  scopes_supported: [...MCP_OAUTH_SCOPES, MCP_OAUTH_PARTNER_SCOPE],
   response_types_supported: ["code"],
   grant_types_supported: ["authorization_code", "refresh_token"],
   // S256 only. `plain` offers no protection against a code intercepted on the
@@ -323,6 +450,27 @@ export const bearerChallenge = (
   const parts = [
     `Bearer realm="jyt-admin-mcp"`,
     `resource_metadata="${issuer}/.well-known/oauth-protected-resource"`,
+  ]
+  if (error) {
+    parts.push(`error="${error.code}"`)
+    parts.push(`error_description="${error.description.replace(/"/g, "'")}"`)
+  }
+  return parts.join(", ")
+}
+
+/**
+ * The challenge for the Partner MCP resource (#2937). Points at the
+ * path-suffixed metadata document, because the bare one describes the admin
+ * resource, and names the scope so a client asks for the right one.
+ */
+export const partnerBearerChallenge = (
+  issuer: string,
+  error?: { code: string; description: string }
+): string => {
+  const parts = [
+    `Bearer realm="jyt-partner-mcp"`,
+    `resource_metadata="${issuer}/.well-known/oauth-protected-resource${MCP_OAUTH_PARTNER_RESOURCE_PATH}"`,
+    `scope="${MCP_OAUTH_PARTNER_SCOPE}"`,
   ]
   if (error) {
     parts.push(`error="${error.code}"`)

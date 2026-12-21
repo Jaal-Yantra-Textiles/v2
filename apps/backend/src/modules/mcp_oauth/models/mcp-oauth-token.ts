@@ -38,6 +38,15 @@ const McpOauthToken = model
     // truth for permissions, and it is the one Track C already reads.
     level: model.text().default("read"),
 
+    // "admin" or "partner" (#2937) — copied from the grant, never changed. A
+    // resource endpoint refuses a token whose row names the other resource.
+    resource: model.text().default("admin"),
+
+    // Partner tokens only: the partner this authorization acts as. For these
+    // rows `user_id` holds the partner admin who approved, and `level` is
+    // "partner" (partners have no scope ladder).
+    partner_id: model.text().nullable(),
+
     // sha256 of the current refresh token. Null once refresh is exhausted or
     // the client never received one.
     refresh_token_hash: model.text().nullable(),
@@ -64,6 +73,10 @@ const McpOauthToken = model
     },
     {
       on: ["user_id"],
+    },
+    {
+      on: ["partner_id"],
+      where: "partner_id IS NOT NULL AND deleted_at IS NULL",
     },
   ])
 
