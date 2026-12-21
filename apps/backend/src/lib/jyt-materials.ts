@@ -7,6 +7,7 @@ import {
   JYT_SUPPLIER_ID,
   JYT_SUPPLIER_NAME,
   availableToAttach,
+  cancelReleaseDecision,
   claimRefusal,
   earmarkedKeysByRun,
   holdLapsed,
@@ -1410,6 +1411,171 @@ export async function closeRunLeftoversSafely(container: any, runId: string, sou
     }
   } catch (e: any) {
     container.resolve(ContainerRegistrationKeys.LOGGER)?.warn?.(`[jyt-material] run=${runId} leftover not closed: ${e?.message ?? e}`)
+  }
+}
+
+// ───────────────────────── the design or the run is called off ─────────────────────────
+
+export type CancelReleaseOutcome = {
+  line_id: string
+  action: "release" | "flag" | "skip"
+  reason: string | null
+  /** What the release did to the line: `cancelled`, with any credit booked on its bill. */
+  status: string | null
+  credited: number
+  bill_id: string | null
+}
+
+const OPEN_RUN = (r: any) => r.status !== "completed" && r.status !== "cancelled"
+
+/**
+ * A design's live JYT lines are let go because the work was called off
+ * (founder 2026-12-21: cancel before cutting releases the hold).
+ *
+ * Per line, see `cancelReleaseDecision`. A released line goes through
+ * `withdrawMaterialLine`, the same door the producer uses: an unpaid line is
+ * withdrawn and its bill cancelled; a PAID line becomes a credit on its bill,
+ * never a refund; freight already spent stays billed. Fabric that already
+ * stands at a maker stays under JYT's hold there (that function tells an
+ * admin). A line some of which was cut is NOT released: it is flagged
+ * (`metadata.cancel_review` + a feed note) for a person to decide.
+ *
+ * `maker_partner_id` narrows to one maker's lines (a cancelled run); lines
+ * with no maker named yet belong to whichever run is called off. Omitted =
+ * every line of the design (the design itself is gone).
+ */
+export async function releaseDesignMaterialsOnCancel(
+  container: any,
+  input: {
+    design_id: string
+    why: string
+    maker_partner_id?: string | null
+    /** The run being cancelled, never counted as "another open run". */
+    run_id?: string | null
+    /** The design is gone: no run of it can still want the fabric. */
+    design_removed?: boolean
+    by?: string | null
+  }
+): Promise<CancelReleaseOutcome[]> {
+  const svc = bills(container)
+  const all: any[] = await svc.listPurchaseBillMaterials(
+    { design_id: input.design_id, status: ["awaiting_payment", "active"] },
+    { take: null, order: { created_at: "ASC" } }
+  )
+  const lines = all.filter(
+    (l) => input.design_removed || !l.maker_partner_id || !input.maker_partner_id || l.maker_partner_id === input.maker_partner_id
+  )
+  if (!lines.length) return []
+
+  const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const runs: any[] = await runService.listProductionRuns(
+    { design_id: input.design_id },
+    { select: ["id", "status", "partner_id"], take: null }
+  )
+  const others = runs.filter((r) => r.id !== input.run_id && OPEN_RUN(r))
+  const logService: any = container.resolve(CONSUMPTION_LOG_MODULE)
+  const logs: any[] = runs.length
+    ? await logService.listConsumptionLogs(
+        { production_run_id: runs.map((r) => r.id), inventory_item_id: Array.from(new Set(lines.map((l) => l.inventory_item_id))) },
+        { take: null }
+      )
+    : []
+  const makerOfRun = new Map<string, string | null>(runs.map((r) => [r.id, r.partner_id ?? null]))
+
+  const out: CancelReleaseOutcome[] = []
+  for (const line of lines) {
+    const sameMaker = (partnerId: string | null | undefined) => !line.maker_partner_id || !partnerId || partnerId === line.maker_partner_id
+    const decision = cancelReleaseDecision({
+      line,
+      logged: logs.filter((l) => l.inventory_item_id === line.inventory_item_id && sameMaker(makerOfRun.get(l.production_run_id))).length,
+      other_open_runs: input.design_removed ? 0 : others.filter((r) => sameMaker(r.partner_id)).length,
+    })
+    const base = { line_id: line.id as string, bill_id: (line.bill_id ?? null) as string | null }
+    if (decision.action === "skip") {
+      out.push({ ...base, action: "skip", reason: decision.reason, status: null, credited: 0 })
+      continue
+    }
+    if (decision.action === "flag") {
+      out.push({ ...base, action: "flag", reason: decision.reason, status: null, credited: 0 })
+      if (!line.metadata?.cancel_review) {
+        await svc.updatePurchaseBillMaterials({
+          id: line.id,
+          metadata: { ...(line.metadata ?? {}), cancel_review: { why: input.why, reason: decision.reason, at: new Date().toISOString() } },
+        })
+        await feedNote(
+          container,
+          "JYT fabric on cancelled work needs a look",
+          `${input.why} (design ${input.design_id}), but ${decision.reason} for bill line ${line.id}. The hold and the bill were left as they are. Decide what the producer owes, then close the leftover or credit the line by hand.`
+        )
+      }
+      continue
+    }
+    try {
+      const done = await withdrawMaterialLine(container, { line_id: line.id, by: input.by ?? "system", reason: input.why })
+      out.push({ ...base, action: "release", reason: null, status: done.status, credited: done.credited, bill_id: done.bill_id })
+    } catch (e: any) {
+      // Lost a race (just cut, just withdrawn): never forced.
+      out.push({ ...base, action: "flag", reason: e?.message ?? String(e), status: null, credited: 0 })
+    }
+  }
+
+  const credited = out.filter((o) => o.credited > 0)
+  if (credited.length) {
+    await feedNote(
+      container,
+      "JYT material credited after a cancel",
+      `${input.why} (design ${input.design_id}). Paid JYT material was released and credited on the producer's bill, not refunded: ${credited
+        .map((o) => `line ${o.line_id} ₹${o.credited} on bill ${o.bill_id}`)
+        .join("; ")}. Send money back by hand only if the producer asks.`
+    )
+  }
+  return out
+}
+
+/** A run was cancelled: let go of its design's JYT fabric at that maker, if no other run still wants it. */
+export async function releaseRunMaterialsOnCancel(container: any, runId: string, by?: string | null): Promise<CancelReleaseOutcome[]> {
+  const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const [run] = await runService.listProductionRuns({ id: runId }, { select: ["id", "design_id", "partner_id", "status"], take: 1 })
+  // Only a run that really is cancelled: the event alone proves nothing.
+  if (!run || run.status !== "cancelled" || !run.design_id) return []
+  return releaseDesignMaterialsOnCancel(container, {
+    design_id: run.design_id,
+    maker_partner_id: run.partner_id ?? null,
+    run_id: run.id,
+    why: `Run ${run.id} was cancelled`,
+    by,
+  })
+}
+
+/** Never throws: letting fabric go is a follow-up to the cancel, not part of it. */
+export async function releaseOnCancelSafely(
+  container: any,
+  target: { run_id: string } | { design_id: string },
+  source: string
+): Promise<CancelReleaseOutcome[]> {
+  const logger: any = container.resolve?.(ContainerRegistrationKeys.LOGGER)
+  const label = "run_id" in target ? `run=${target.run_id}` : `design=${target.design_id}`
+  try {
+    const out =
+      "run_id" in target
+        ? await releaseRunMaterialsOnCancel(container, target.run_id)
+        : await releaseDesignMaterialsOnCancel(container, {
+            design_id: target.design_id,
+            design_removed: true,
+            why: `Design ${target.design_id} was removed`,
+          })
+    const acted = out.filter((o) => o.action !== "skip")
+    if (acted.length) {
+      logger?.info?.(
+        `[jyt-material] ${label} (${source}) cancel: ${acted
+          .map((o) => `${o.line_id}=${o.action}${o.credited ? `(credit ${o.credited})` : ""}`)
+          .join(", ")}`
+      )
+    }
+    return out
+  } catch (e: any) {
+    logger?.warn?.(`[jyt-material] ${label} (${source}) JYT material not released after cancel: ${e?.message ?? e}`)
+    return []
   }
 }
 

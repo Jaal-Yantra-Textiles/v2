@@ -2,6 +2,7 @@ import {
   JYT_FREIGHT_PRODUCER_SHARE,
   JYT_MATERIAL_FEE_BPS,
   availableToAttach,
+  cancelReleaseDecision,
   claimRefusal,
   earmarkedKeysByRun,
   holdLapsed,
@@ -282,6 +283,35 @@ describe("JYT material rules (#2990)", () => {
       expect(leftoverDecision({ logged: 0, unapplied: 0 })).toMatchObject({ action: "flag" })
       expect(leftoverDecision({ logged: 0, unapplied: 0, admin_confirmed: true })).toEqual({ action: "close" })
       expect(leftoverDecision({ logged: 2, unapplied: 0 })).toEqual({ action: "close" })
+    })
+  })
+
+  describe("the design or the run is called off (founder: cancel before cutting releases the hold)", () => {
+    const untouched = { status: "active", consumed_quantity: 0 }
+
+    it("releases a line nothing was cut from, paid or not", () => {
+      expect(cancelReleaseDecision({ line: untouched, logged: 0, other_open_runs: 0 })).toEqual({ action: "release" })
+      expect(cancelReleaseDecision({ line: { status: "awaiting_payment", consumed_quantity: null }, logged: 0, other_open_runs: 0 })).toEqual({
+        action: "release",
+      })
+    })
+
+    it("never releases cut fabric on a guess: it is flagged for an admin", () => {
+      expect(cancelReleaseDecision({ line: { status: "active", consumed_quantity: 0.5 }, logged: 0, other_open_runs: 0 })).toMatchObject({
+        action: "flag",
+      })
+      // Logged but not yet off stock: the line's own count still reads 0.
+      expect(cancelReleaseDecision({ line: untouched, logged: 1, other_open_runs: 0 })).toMatchObject({ action: "flag" })
+    })
+
+    it("leaves the fabric alone while another run of the design is open", () => {
+      expect(cancelReleaseDecision({ line: untouched, logged: 0, other_open_runs: 1 })).toMatchObject({ action: "skip" })
+    })
+
+    it("does nothing to a line that is already closed, lapsed or taken back", () => {
+      for (const status of ["closed", "lapsed", "cancelled"]) {
+        expect(cancelReleaseDecision({ line: { status, consumed_quantity: 0 }, logged: 0, other_open_runs: 0 })).toMatchObject({ action: "skip" })
+      }
     })
   })
 

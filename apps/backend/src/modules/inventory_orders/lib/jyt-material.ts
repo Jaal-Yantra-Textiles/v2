@@ -380,6 +380,41 @@ export function leftoverQuantity(
   return q6(Math.max(0, Math.min(lineHeldQuantity(line), num(stockedAtLocation))))
 }
 
+// ───────────────────────── the design or the run is called off ─────────────────────────
+
+export type CancelReleaseDecision =
+  /** Nothing cut: take the line back (unpaid = withdrawn, paid = a credit, on account = off what is owed). */
+  | { action: "release" }
+  /** Some of it was cut, or logged as cut: a person decides what the producer owes. */
+  | { action: "flag"; reason: string }
+  /** Not ours to touch now. */
+  | { action: "skip"; reason: string }
+
+/**
+ * A run was cancelled or the design was removed: may this line's hold be let
+ * go by itself? Founder 2026-12-21: cancel before cutting releases the hold; a
+ * paid line becomes a credit, never an automatic refund.
+ *
+ * - another run of the design is still open (same maker): the fabric is still
+ *   wanted, leave it;
+ * - anything cut (the line's own count, or a consumption log that has not come
+ *   off stock yet): never released on a guess, flagged for an admin;
+ * - otherwise released.
+ */
+export function cancelReleaseDecision(input: {
+  line: Pick<MaterialLineLike, "status" | "consumed_quantity">
+  /** Consumption logs for this material on the design's runs, applied or not. */
+  logged: number
+  /** Other runs of this design that are neither completed nor cancelled. */
+  other_open_runs: number
+}): CancelReleaseDecision {
+  if (!isLiveLine(input.line)) return { action: "skip", reason: "the material is no longer attached" }
+  if (input.other_open_runs > 0) return { action: "skip", reason: "another run of this design is still open" }
+  if (num(input.line.consumed_quantity) > 0) return { action: "flag", reason: "some of this fabric was already cut" }
+  if (input.logged > 0) return { action: "flag", reason: "fabric use was logged for this material" }
+  return { action: "release" }
+}
+
 // ───────────────────────── bad fabric after the incoming check (founder 2026-12-21) ─────────────────────────
 
 export type QualityRemedy = "replace" | "credit"

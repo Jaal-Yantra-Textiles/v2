@@ -12,6 +12,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 
 import { createMaterialEarmark } from "../../../lib/jyt-materials"
 import { ORDER_INVENTORY_MODULE } from "../../../modules/inventory_orders"
+import { readMaterialNames } from "../purchase-bill-materials/lib"
 import { adminCreateMaterialEarmarkSchema } from "./validators"
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
@@ -26,8 +27,22 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     skip: Number(q.offset) || 0,
     order: { created_at: "DESC" },
   })
+  const names = await readMaterialNames(req.scope, {
+    partner_ids: rows.flatMap((e: any) => [e.holder_partner_id, e.held_for_partner_id]),
+    design_ids: rows.map((e: any) => e.held_for_design_id),
+    item_ids: rows.map((e: any) => e.inventory_item_id),
+  })
   res.json({
-    earmarks: rows.map((e: any) => ({ ...e, quantity: Number(e.quantity), unit_cost: e.unit_cost == null ? null : Number(e.unit_cost) })),
+    earmarks: rows.map((e: any) => ({
+      ...e,
+      quantity: Number(e.quantity),
+      unit_cost: e.unit_cost == null ? null : Number(e.unit_cost),
+      item_title: names.items.get(e.inventory_item_id) ?? null,
+      holder_name: names.partners.get(e.holder_partner_id) ?? null,
+      /** null with no `held_for_partner_id` = JYT's own (leftover after a run): held for nobody. */
+      held_for_name: names.partners.get(e.held_for_partner_id) ?? null,
+      held_for_design_name: names.designs.get(e.held_for_design_id) ?? null,
+    })),
     count,
   })
 }
