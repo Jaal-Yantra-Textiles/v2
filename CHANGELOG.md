@@ -1,3 +1,10 @@
+# [13.195.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.194.2...v13.195.0) (2026-12-21)
+
+
+### Features
+
+* **partner-ui:** product create shows shared options and the set shipping profile ([#2992](https://github.com/Jaal-Yantra-Textiles/v2/issues/2992)) ([3c42871](https://github.com/Jaal-Yantra-Textiles/v2/commit/3c4287106ca31f2ea9338724f4f3814ec4b673d8)), closes [#1983](https://github.com/Jaal-Yantra-Textiles/v2/issues/1983) [#2935](https://github.com/Jaal-Yantra-Textiles/v2/issues/2935)
+
 ## [13.194.2](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.194.1...v13.194.2) (2026-12-20)
 
 
