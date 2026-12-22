@@ -621,6 +621,9 @@ describe("admin-mcp registry + dispatch", () => {
         ],
         ["update_production_run_task", "POST", "/admin/production-runs/:id/tasks/:taskId"],
         ["update_production_run_policy", "PUT", "/admin/production-run-policy"],
+        // Acting for a partner who agreed off the app.
+        ["accept_production_run", "POST", "/admin/production-runs/:id/accept"],
+        ["start_production_run", "POST", "/admin/production-runs/:id/start"],
       ] as const
       for (const [name, method, path] of writes) {
         const def = ADMIN_MCP_TOOLS.find((t) => t.name === name)
@@ -631,6 +634,20 @@ describe("admin-mcp registry + dispatch", () => {
         expect(isSensitive(def!)).toBe(true)
         expect(isDangerous(def!)).toBe(false)
       }
+    })
+
+    it("accepting or starting for a partner takes only the run id, and says it locks the rate and messages nobody", () => {
+      for (const name of ["accept_production_run", "start_production_run"]) {
+        const def = ADMIN_MCP_TOOLS.find((t) => t.name === name)!
+        expect(def.pathParams).toEqual(["id"])
+        expect(def.bodyParams).toEqual([])
+        expect(def.previewPath).toBe("/admin/production-runs/:id")
+        expect(def.sideEffects).toContain("Sends the partner no message")
+      }
+      const accept = ADMIN_MCP_TOOLS.find((t) => t.name === "accept_production_run")!
+      expect(accept.description).toContain("LOCKS the agreed rate")
+      // Two tools one word apart: the start tool must say which it is not.
+      expect(ADMIN_MCP_TOOLS.find((t) => t.name === "start_production_run")!.description).toContain("start_production_run_dispatch")
     })
 
     it("cancel_production_run is dangerous and forwards the audited reason as the cancel reason", async () => {

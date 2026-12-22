@@ -7606,6 +7606,34 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ),
   },
   {
+    name: "accept_production_run",
+    description:
+      "Accept a production run ON THE PARTNER'S BEHALF, when they agreed by phone or in person and will not press Accept themselves. Sensitive: requires confirm:true. Only a run that has been sent to its partner (status sent_to_partner) can be accepted. Accepting LOCKS the agreed rate, so check partner_cost_estimate with get_production_run first. It moves the run to in_progress but does not stamp the start of work: follow with start_production_run.",
+    method: "POST",
+    path: "/admin/production-runs/:id/accept",
+    pathParams: ["id"],
+    previewPath: "/admin/production-runs/:id",
+    write: true,
+    sensitive: true,
+    bodyParams: [],
+    inputSchema: obj({ id: STR("Production run id (the partner's run, not the parent).") }, ["id"]),
+    sideEffects: "Sets status in_progress, stamps accepted_at and records that an admin accepted for the partner. Holds the run's issued materials. Posts a notice to the admin feed. Sends the partner no message. Usually followed by: start_production_run.",
+  },
+  {
+    name: "start_production_run",
+    description:
+      "Start work on a production run ON THE PARTNER'S BEHALF: stamps when work began on an accepted run. Sensitive: requires confirm:true. The run must be accepted first (accept_production_run, or the partner's own Accept). Not the same as start_production_run_dispatch, which only prepares the task-template choice before a run is sent.",
+    method: "POST",
+    path: "/admin/production-runs/:id/start",
+    pathParams: ["id"],
+    previewPath: "/admin/production-runs/:id",
+    write: true,
+    sensitive: true,
+    bodyParams: [],
+    inputSchema: obj({ id: STR("Production run id (the partner's run, not the parent).") }, ["id"]),
+    sideEffects: "Stamps started_at and moves the design to In_Development (Sample_Production for a sample run). Posts a notice to the admin feed. Sends the partner no message.",
+  },
+  {
     name: "cancel_production_run",
     description:
       "Cancel a production run, its open tasks and all of its child runs. PLATFORM-DESTRUCTIVE: requires confirm:true AND a human reason, and is only available when ADMIN_MCP_ENABLE_DANGEROUS is enabled. Cascades to the parent run when every sibling is terminal. Always dry_run first.",
