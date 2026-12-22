@@ -87,6 +87,7 @@ const ProductionRunDetailPage = () => {
 
   const run = liveData?.production_run || initialData?.production_run
   const tasks = liveData?.tasks || initialData?.tasks || []
+  const materialShortage = (liveData as any)?.material_shortage ?? (initialData as any)?.material_shortage ?? null
   const cancelRun = useCancelProductionRun(id || "")
   const updateRun = useUpdateProductionRun(id || "")
   const acceptRun = useAdminAcceptRun(id || "")
@@ -477,6 +478,35 @@ const ProductionRunDetailPage = () => {
             </div>
           </div>
         </Container>
+
+        {materialShortage?.message && (
+          <Container className="border-ui-tag-orange-border bg-ui-tag-orange-bg p-0">
+            <div className="flex flex-col gap-y-2 px-6 py-4">
+              <Text size="small" weight="plus" className="text-ui-tag-orange-text">
+                Cloth not counted in
+              </Text>
+              <Text size="small" className="text-ui-fg-base">
+                {materialShortage.message}
+              </Text>
+              {(materialShortage.uncounted_parcels || []).map((p: any) => (
+                <Link
+                  key={p.id}
+                  to={`/orders/inventory/${p.id}`}
+                  className="text-ui-fg-interactive text-sm"
+                >
+                  {[
+                    p.from || "Inventory order",
+                    `${p.awaiting_quantity} to count`,
+                    p.delivered_by_courier ? "courier says delivered" : "sent",
+                    p.days != null ? `${p.days} day${p.days === 1 ? "" : "s"} ago` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Link>
+              ))}
+            </div>
+          </Container>
+        )}
 
         {/* Overview */}
         <Container className="divide-y p-0">

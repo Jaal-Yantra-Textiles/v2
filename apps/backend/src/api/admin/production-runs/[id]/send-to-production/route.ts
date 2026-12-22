@@ -56,6 +56,7 @@
  */
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
+import { readRunMaterialShortage, type RunMaterialShortage } from "../../../../../lib/run-material-shortage"
 import { sendProductionRunToProductionWorkflow } from "../../../../../workflows/production-runs/send-production-run-to-production"
 import type { AdminSendProductionRunToProductionReq } from "../../validators"
 
@@ -76,5 +77,21 @@ export const POST = async (
     },
   })
 
-  return res.status(200).json({ result })
+  // The run has gone to the maker either way; say so plainly when the books
+  // hold less of its cloth than was issued (a parcel nobody counted in).
+  let materialShortage: RunMaterialShortage | null = null
+  try {
+    const sent: any = (result as any)?.run
+    materialShortage = await readRunMaterialShortage(req.scope, {
+      id,
+      status: sent?.status === "approved" ? "sent_to_partner" : sent?.status ?? "sent_to_partner",
+    })
+  } catch {
+    materialShortage = null
+  }
+
+  return res.status(200).json({
+    result,
+    ...(materialShortage?.message ? { material_shortage: materialShortage } : {}),
+  })
 }
