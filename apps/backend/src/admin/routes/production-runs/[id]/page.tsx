@@ -13,6 +13,7 @@ import {
 import {
   ArrowPath,
   CheckCircle,
+  DocumentText,
   EllipsisHorizontal,
   LockClosedSolid,
   PencilSquare,
@@ -51,6 +52,7 @@ import {
   useProductionRuns,
   useUpdateProductionRun,
 } from "../../../hooks/api/production-runs"
+import { API_BASE_URL } from "../../../lib/config"
 import { productionRunStatusColor as statusColor } from "../../../lib/status-colors"
 
 const formatStatus = (s: string) => s.replace(/_/g, " ")
@@ -383,6 +385,16 @@ const ProductionRunDetailPage = () => {
                   </IconButton>
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Content>
+                  {run.design_id && (
+                    <DropdownMenu.Item
+                      onClick={() =>
+                        window.open(`${API_BASE_URL}/admin/production-runs/${run.id}/size-sheet`, "_blank")
+                      }
+                    >
+                      <DocumentText className="mr-2" />
+                      Size sheet (PDF)
+                    </DropdownMenu.Item>
+                  )}
                   {canEdit && (
                     <DropdownMenu.Item onClick={() => navigate("edit")}>
                       <PencilSquare className="mr-2" />

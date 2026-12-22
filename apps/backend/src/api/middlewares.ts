@@ -4215,6 +4215,16 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
       ],
     },
+    // The maker's size sheet for their own run (PDF). Without this matcher the
+    // route would have no signed-in partner and answer 401 to everyone.
+    {
+      matcher: "/partners/production-runs/:id/size-sheet",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
     {
       matcher: "/partners/production-runs/:id/accept",
       method: "POST",
