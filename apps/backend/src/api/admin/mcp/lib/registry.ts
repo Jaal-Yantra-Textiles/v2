@@ -11378,7 +11378,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "add_work_note",
     description:
-      "File a note or follow-up on the Pending work board; the reply carries its reference (N-12) — tell the founder that reference. Write. Use it for work you are leaving undone, a customer to chase, or anything the founder asks you to 'note down'. A due_at makes it a follow-up. Pin it to a board box with node_key (partners-to-pay, runs-without-price, products-awaiting, runs-awaiting-dispatch, runs-rejected, goods-to-count, runs-with-partner, design-orders-unpaid, quotes-waiting, balances-due) and link the record with entity_name/entity_id and href (admin path, e.g. '/orders/order_01…').",
+      "File a note or follow-up on the Pending work board; the reply carries its reference (N-12) — tell the founder that reference. Write. Use it for work you are leaving undone, a customer to chase, or anything the founder asks you to 'note down'. A due_at makes it a follow-up. Pin it to a board box with node_key (partners-to-pay, runs-without-price, products-awaiting, runs-awaiting-dispatch, runs-rejected, goods-to-count, parcels-to-confirm, runs-with-partner, design-orders-unpaid, quotes-waiting, balances-due) and link the record with entity_name/entity_id and href (admin path, e.g. '/orders/order_01…').",
     method: "POST",
     path: "/admin/work-notes",
     write: true,
