@@ -1,3 +1,26 @@
+# [13.196.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.195.0...v13.196.0) (2026-12-22)
+
+
+### Bug Fixes
+
+* **partner-ui:** product create shrinks photos and shows the upload, so Publish is never a dead button ([#2998](https://github.com/Jaal-Yantra-Textiles/v2/issues/2998)) ([5d34403](https://github.com/Jaal-Yantra-Textiles/v2/commit/5d34403d4216dbe9927ff7dd536e4422b646544c))
+* **partner-ui:** product forms name what is wrong, refuse files that cannot work, Quick add shrinks photos ([#2999](https://github.com/Jaal-Yantra-Textiles/v2/issues/2999)) ([71d5ad2](https://github.com/Jaal-Yantra-Textiles/v2/commit/71d5ad2c0fd68ad207d10a5e78a8205fd3451eea))
+* **partner-apps:** sign-up wizard like the web, iOS sign-up and login in the Android look ([#2993](https://github.com/Jaal-Yantra-Textiles/v2/issues/2993)) ([0aabd00](https://github.com/Jaal-Yantra-Textiles/v2/commit/0aabd0014f723507060a2490fcf8e9c591e28c52))
+* **partner-ui:** the product page's Edit media form shrinks photos and counts the upload ([#2948](https://github.com/Jaal-Yantra-Textiles/v2/issues/2948)) ([#3003](https://github.com/Jaal-Yantra-Textiles/v2/issues/3003)) ([34cb3bc](https://github.com/Jaal-Yantra-Textiles/v2/commit/34cb3bc94d0c35e4b02540f0b3120af6a588e4f5)), closes [#2998](https://github.com/Jaal-Yantra-Textiles/v2/issues/2998) [#2999](https://github.com/Jaal-Yantra-Textiles/v2/issues/2999)
+
+
+### Features
+
+* **partner-apps:** ask for the two-step code when signing in (iOS + Android) ([#2717](https://github.com/Jaal-Yantra-Textiles/v2/issues/2717)) ([#3002](https://github.com/Jaal-Yantra-Textiles/v2/issues/3002)) ([d2377dc](https://github.com/Jaal-Yantra-Textiles/v2/commit/d2377dccc1aa633288ece52ff9b83d5fd7df9284))
+* **jyt-materials:** cancelled work with part-cut fabric, the producer pays for the cut metres only ([#2990](https://github.com/Jaal-Yantra-Textiles/v2/issues/2990)) ([#3001](https://github.com/Jaal-Yantra-Textiles/v2/issues/3001)) ([31e65d1](https://github.com/Jaal-Yantra-Textiles/v2/commit/31e65d121603730a94dd3980f1e27f845fe23ce6))
+* **partner-apps:** change the maker's pay on a drop-ship product (iOS + Android) ([#3000](https://github.com/Jaal-Yantra-Textiles/v2/issues/3000)) ([b02e4fe](https://github.com/Jaal-Yantra-Textiles/v2/commit/b02e4fe1b0aba70f2b9e933d614edb6ba6bd8120)), closes [#2995](https://github.com/Jaal-Yantra-Textiles/v2/issues/2995)
+* **#2990:** JYT materials for producers (attach to a design, on account, maker count, consumption) ([#2991](https://github.com/Jaal-Yantra-Textiles/v2/issues/2991)) ([cbf5c32](https://github.com/Jaal-Yantra-Textiles/v2/commit/cbf5c321b946c41f618ec7c8e0e79a4f4da771e2)), closes [#2990](https://github.com/Jaal-Yantra-Textiles/v2/issues/2990) [#2990](https://github.com/Jaal-Yantra-Textiles/v2/issues/2990) [#2990](https://github.com/Jaal-Yantra-Textiles/v2/issues/2990) [#2990](https://github.com/Jaal-Yantra-Textiles/v2/issues/2990) [#2990](https://github.com/Jaal-Yantra-Textiles/v2/issues/2990) [#2990](https://github.com/Jaal-Yantra-Textiles/v2/issues/2990) [#2990](https://github.com/Jaal-Yantra-Textiles/v2/issues/2990) [#2990](https://github.com/Jaal-Yantra-Textiles/v2/issues/2990)
+* **partner-apps:** open and edit products, add with all steps, ship from a maker (iOS + Android) ([#2995](https://github.com/Jaal-Yantra-Textiles/v2/issues/2995)) ([8f6405f](https://github.com/Jaal-Yantra-Textiles/v2/commit/8f6405f64935b4a308d803ed4b9162cd9cad6823)), closes [#2745](https://github.com/Jaal-Yantra-Textiles/v2/issues/2745) [#2992](https://github.com/Jaal-Yantra-Textiles/v2/issues/2992)
+* **partner-mcp:** partner MCP over OAuth for ChatGPT and Claude connectors, plus stage tools ([#2937](https://github.com/Jaal-Yantra-Textiles/v2/issues/2937)) ([#2994](https://github.com/Jaal-Yantra-Textiles/v2/issues/2994)) ([d60fc70](https://github.com/Jaal-Yantra-Textiles/v2/commit/d60fc70015ef9865c60ecfd7226c6cbf229728bc))
+* **dropship:** samples a maker ships go abroad by letter post, added by itself ([#3004](https://github.com/Jaal-Yantra-Textiles/v2/issues/3004)) ([#3005](https://github.com/Jaal-Yantra-Textiles/v2/issues/3005)) ([e469a77](https://github.com/Jaal-Yantra-Textiles/v2/commit/e469a77d68815ae6f65e1743577cc27301e6ce5b)), closes [#196](https://github.com/Jaal-Yantra-Textiles/v2/issues/196)
+* **partners:** two-step sign-in with an authenticator app for the partner web app ([#2997](https://github.com/Jaal-Yantra-Textiles/v2/issues/2997)) ([0db5b64](https://github.com/Jaal-Yantra-Textiles/v2/commit/0db5b6440005859679ec89fea3bc73f4538d2b6f))
+* **customs:** visual flow fills HSN code, origin and material on products ([#2989](https://github.com/Jaal-Yantra-Textiles/v2/issues/2989)) ([0fc1c21](https://github.com/Jaal-Yantra-Textiles/v2/commit/0fc1c21338a32efa6fb13d3655fe14d304ca2bfb))
+
 # [13.195.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.194.2...v13.195.0) (2026-12-21)
 
 
