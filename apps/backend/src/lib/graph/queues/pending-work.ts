@@ -11,6 +11,7 @@ import { readPartnerLedger } from "../../../api/admin/payments/partners/[id]/led
 import { listOrdersAwaitingCount } from "../../../workflows/inventory_orders/lib/awaiting-count"
 import { GraphBuilder, asArray, money } from "../builder"
 import type { Graph, GraphNode, NodeItem, SpineContext } from "../types"
+import { resolveParcelsToConfirm } from "./parcels-to-confirm"
 import { resolveProductsAwaiting } from "./products-awaiting"
 import { resolveRunsRejected } from "./runs-rejected"
 import { resolveRunsAwaitingDispatch } from "./runs-awaiting-dispatch"
@@ -432,6 +433,7 @@ export const PENDING_WORK_BUCKETS: Bucket[] = [
   { key: "runs-awaiting-dispatch", label: "Runs awaiting dispatch", side: "us", href: "/queues/runs-awaiting-dispatch", load: (c) => fromQueue(c, resolveRunsAwaitingDispatch) },
   { key: "runs-rejected", label: "Rejected production runs", side: "us", href: "/queues/runs-rejected", load: (c) => fromQueue(c, resolveRunsRejected) },
   { key: "goods-to-count", label: "Goods waiting to be counted", side: "us", href: null, load: goodsToCount },
+  { key: "parcels-to-confirm", label: "Parcels to mark delivered", side: "us", href: "/orders", load: resolveParcelsToConfirm },
   { key: "runs-with-partner", label: "Runs with a partner", side: "partner", href: "/production-runs", load: runsWithPartner },
   { key: "design-orders-unpaid", label: "Design orders not paid", side: "customer", href: "/design-orders", load: designOrdersAwaitingBuyer },
   { key: "quotes-waiting", label: "Quotes & briefs with buyers", side: "customer", href: "/quotes", load: quotesAwaitingBuyer },
