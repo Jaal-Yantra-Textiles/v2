@@ -50,6 +50,9 @@ final class AuthStore: ObservableObject {
   /// Why the partner is looking at the login screen, when it wasn't their
   /// choice ("Your session expired…"). Cleared on the next sign-in.
   @Published var sessionNotice: String?
+  /// Two-step sign-in: the password (or PIN) was right and a code is owed.
+  /// NOT signed in. Held in memory only; the token inside is never stored.
+  @Published var twoStep: TwoStepPending?
 
   private var refreshingOnForeground = false
 
@@ -141,6 +144,10 @@ final class AuthStore: ObservableObject {
       throw LoginError(
         message: "Your email isn't verified yet. Check your inbox for the verification code, then sign in again.")
     }
+    if let pending = outcome.twoStep {
+      twoStep = pending
+      return
+    }
     let me = try await PartnerAPI.shared.me()
     sessionNotice = nil
     state = .signedIn(me)
@@ -161,17 +168,57 @@ final class AuthStore: ObservableObject {
   /// Phone number + PIN (#2320). A 401 is a wrong number/PIN or a locked
   /// number; the generic "Invalid email or password." would mislead here.
   func loginWithPhone(phone: String, pin: String) async throws {
+    let pending: TwoStepPending?
     do {
-      try await PartnerAPI.shared.loginWithPhone(phone: phone, pin: pin)
+      pending = try await PartnerAPI.shared.loginWithPhone(phone: phone, pin: pin)
     } catch PartnerError.http(let status, let message) where status == 401 {
       throw LoginError(
         message: message.contains("Too many wrong PINs")
           ? "Too many wrong PINs. Wait 15 minutes, or sign in with your email."
           : "Wrong phone number or PIN.")
     }
+    if let pending {
+      twoStep = pending
+      return
+    }
     let me = try await PartnerAPI.shared.me()
     sessionNotice = nil
     state = .signedIn(me)
+  }
+
+  /// The second step: check the code. Signed in only when the server says
+  /// so. Returns nil on success, else what the screen should do about it;
+  /// a spent challenge also drops the pending step (password again).
+  func verifyTwoStep(method: TwoStepMethod, code: String) async -> TwoStep.VerifyFailure? {
+    guard let pending = twoStep else { return .startAgain }
+    do {
+      try await PartnerAPI.shared.verifyTwoStep(pending, method: method, code: code)
+    } catch {
+      var status: Int?
+      var message = ""
+      if case PartnerError.http(let s, let m) = error {
+        status = s
+        message = m
+      }
+      let failure = TwoStep.verifyFailure(status: status, message: message)
+      if failure == .startAgain { twoStep = nil }
+      return failure
+    }
+    // The code was right and the session is stored. A failing /me from here
+    // is a network matter, not a sign-in one: park on Retry with the token.
+    twoStep = nil
+    sessionNotice = nil
+    do {
+      state = .signedIn(try await PartnerAPI.shared.me())
+    } catch {
+      state = .restoreFailed
+    }
+    return nil
+  }
+
+  /// Back to the password step: drops the half-finished sign-in.
+  func cancelTwoStep() {
+    twoStep = nil
   }
 
   func logout() {

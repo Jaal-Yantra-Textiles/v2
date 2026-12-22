@@ -65,9 +65,11 @@ actor PartnerAPI {
 
   /// POST /auth/partner/emailpass — raw login so an unverified email
   /// surfaces as `verificationRequired` instead of an opaque 401.
+  /// `twoStep` is set when a code is owed: NOT signed in, nothing stored.
   struct LoginOutcome {
     let verificationRequired: Bool
     let email: String
+    var twoStep: TwoStepPending? = nil
   }
 
   func login(email: String, password: String) async throws -> LoginOutcome {
@@ -76,59 +78,98 @@ actor PartnerAPI {
     SessionClock.markRefreshed()
     return LoginOutcome(verificationRequired: false, email: email)
     #else
-    let body: [String: String] = ["email": email, "password": password]
-    var request = URLRequest(url: Self.makeURL("auth/partner/emailpass"))
-    request.httpMethod = "POST"
-    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    request.httpBody = try JSONSerialization.data(withJSONObject: body)
-
-    let (data, response) = try await session.data(for: request)
+    let parsed: [String: Any]?
     do {
-      try Self.check(response, data: data)
+      parsed = try await postSignIn("auth/partner/emailpass", body: ["email": email, "password": password])
     } catch let error as PartnerError where error.isUnauthorized {
       // Only here does a 401 mean the credentials were wrong.
       throw PartnerError.invalidCredentials
     }
 
-    let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    if parsed?["verification_required"] as? Bool == true {
+    switch TwoStep.signInOutcome(parsed) {
+    case .verifyEmail:
       return LoginOutcome(verificationRequired: true, email: email)
-    }
-
-    guard let token = parsed?["token"] as? String
-            ?? (parsed?["access_token"] as? String) else {
+    case .codeOwed(let pending):
+      return LoginOutcome(verificationRequired: false, email: email, twoStep: pending)
+    case .signedIn(let token):
+      Keychain.saveToken(token)
+      SessionClock.markRefreshed()
+      return LoginOutcome(verificationRequired: false, email: email)
+    case .unusable:
       throw PartnerError.invalidResponse
     }
-    Keychain.saveToken(token)
-    SessionClock.markRefreshed()
-    return LoginOutcome(verificationRequired: false, email: email)
     #endif
   }
 
   /// POST /auth/partner/phone-pin — phone number + 6-digit PIN (#2320).
   /// The backend reads the number in any format and locks it after 5 wrong PINs.
-  func loginWithPhone(phone: String, pin: String) async throws {
+  /// Returns the pending second step when two-step sign-in is on (the same
+  /// person as email + password, so the same rule), else nil = signed in.
+  @discardableResult
+  func loginWithPhone(phone: String, pin: String) async throws -> TwoStepPending? {
     #if DEBUG && DEMO_SCREENSHOTS
     Keychain.saveToken("demo-screenshot-token")
     SessionClock.markRefreshed()
+    return nil
     #else
-    let body: [String: String] = ["phone": phone, "pin": pin]
-    var request = URLRequest(url: Self.makeURL("auth/partner/phone-pin"))
+    let parsed = try await postSignIn("auth/partner/phone-pin", body: ["phone": phone, "pin": pin])
+    switch TwoStep.signInOutcome(parsed) {
+    case .codeOwed(let pending):
+      return pending
+    case .signedIn(let token):
+      Keychain.saveToken(token)
+      SessionClock.markRefreshed()
+      return nil
+    case .verifyEmail, .unusable:
+      throw PartnerError.invalidResponse
+    }
+    #endif
+  }
+
+  /// A sign-in request. Sends `x-jyt-two-step: 1`: this build can ask for the
+  /// code, so the server answers with the challenge instead of the "use the
+  /// website" refusal it gives older builds. No stored token is sent.
+  static func signInRequest(_ path: String, body: [String: String]) throws -> URLRequest {
+    var request = URLRequest(url: makeURL(path))
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("1", forHTTPHeaderField: TwoStep.capableHeader)
     request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    return request
+  }
 
+  private func postSignIn(_ path: String, body: [String: String]) async throws -> [String: Any]? {
+    let (data, response) = try await session.data(for: try Self.signInRequest(path, body: body))
+    try Self.check(response, data: data)
+    return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+  }
+
+  /// The second step's request: the interim token rides on this one request only.
+  static func twoStepVerifyRequest(_ pending: TwoStepPending, method: TwoStepMethod, code: String) throws -> URLRequest {
+    var request = URLRequest(url: makeURL("auth/mfa/challenges/\(pending.challengeId)/verify"))
+    request.httpMethod = "POST"
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.setValue("Bearer \(pending.interimToken)", forHTTPHeaderField: "Authorization")
+    request.httpBody = try JSONSerialization.data(withJSONObject: [
+      "method": method.rawValue,
+      "code": code.trimmingCharacters(in: .whitespacesAndNewlines),
+    ])
+    return request
+  }
+
+  /// POST /auth/mfa/challenges/:id/verify — the second step. A session is
+  /// stored only when the server accepts the code; a refusal throws
+  /// `PartnerError.http` with the server's reason and stores nothing.
+  func verifyTwoStep(_ pending: TwoStepPending, method: TwoStepMethod, code: String) async throws {
+    let request = try Self.twoStepVerifyRequest(pending, method: method, code: code)
     let (data, response) = try await session.data(for: request)
     try Self.check(response, data: data)
-
     let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    guard let token = parsed?["token"] as? String
-            ?? (parsed?["access_token"] as? String) else {
+    guard let token = parsed?["token"] as? String, !token.isEmpty else {
       throw PartnerError.invalidResponse
     }
     Keychain.saveToken(token)
     SessionClock.markRefreshed()
-    #endif
   }
 
   nonisolated func logout() {
