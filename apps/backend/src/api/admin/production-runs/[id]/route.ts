@@ -88,6 +88,7 @@
  *   ]
  * }
  */
+import { readRunMaterialShortage, type RunMaterialShortage } from "../../../../lib/run-material-shortage"
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
@@ -165,9 +166,19 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
 
   const allocation = await readRunAllocation(req.scope, id)
 
+  // Is the cloth issued to this run counted in where it is issued from? A hint
+  // for the page; a failure to read it must not fail the run.
+  let materialShortage: RunMaterialShortage | null = null
+  try {
+    materialShortage = await readRunMaterialShortage(req.scope, run as any)
+  } catch {
+    materialShortage = null
+  }
+
   return res.status(200).json({
     production_run: run,
     tasks,
+    material_shortage: materialShortage,
     // What this run was actually assigned, as opposed to what its design can be
     // made of. Empty = no selection was made; the run is unconstrained.
     materials: allocation,
