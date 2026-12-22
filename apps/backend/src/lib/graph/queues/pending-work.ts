@@ -9,6 +9,7 @@ import { countByBox, dueLabel, formatRef, isOverdue, sortOpenNotes } from "../..
 import { effectiveQuoteStatus } from "../../../modules/partner-quote/lib/token"
 import { readPartnerLedger } from "../../../api/admin/payments/partners/[id]/ledger/read-ledger"
 import { listOrdersAwaitingCount } from "../../../workflows/inventory_orders/lib/awaiting-count"
+import { listDeliveredUncounted } from "../../../workflows/inventory_orders/lib/delivered-uncounted"
 import { GraphBuilder, asArray, money } from "../builder"
 import type { Graph, GraphNode, NodeItem, SpineContext } from "../types"
 import { resolveParcelsToConfirm } from "./parcels-to-confirm"
@@ -280,20 +281,40 @@ const balancesDue = async ({ scope }: SpineContext): Promise<BucketResult> => {
 
 const goodsToCount = async ({ scope }: SpineContext): Promise<BucketResult> => {
   const orders = await listOrdersAwaitingCount(scope)
+  // Parcels the courier delivered with no dispatch row behind them: invisible
+  // to the dispatch ledger above, and just as uncounted.
+  const delivered = await listDeliveredUncounted(scope, { excludeOrderIds: orders.map((o: any) => o.id) })
+  const count = orders.length + delivered.length
   return {
-    count: orders.length,
-    summary: `dispatched, not yet counted in`,
-    items: orders.map((o: any) => ({
-      id: o.id,
-      label: [o.partner_name, "→", o.destination_name].filter(Boolean).join(" "),
-      sublabel: [`${o.awaiting_quantity} to count`, o.days_since_dispatch != null ? `sent ${o.days_since_dispatch} days ago` : null, o.carrier_delivered ? "carrier says delivered" : null]
-        .filter(Boolean)
-        .join(" · "),
-      status: o.status ?? null,
-      href: `/orders/inventory/${o.id}`,
-      props: [],
-      remove: null,
-    })),
+    count,
+    summary: delivered.length
+      ? `${delivered.length} delivered by the courier, ${orders.length} dispatched; not yet counted in`
+      : `dispatched, not yet counted in`,
+    items: [
+      ...delivered.map((o) => ({
+        id: o.id,
+        label: [o.partner_name, "→", o.destination_name].filter(Boolean).join(" "),
+        sublabel: [
+          `${o.awaiting_quantity} to count`,
+          o.days_since_delivered != null ? `courier delivered ${o.days_since_delivered === 0 ? "today" : `${o.days_since_delivered} day${o.days_since_delivered === 1 ? "" : "s"} ago`}` : "courier says delivered",
+        ].join(" · "),
+        status: o.status ?? null,
+        href: `/orders/inventory/${o.id}`,
+        props: [{ key: "why", value: "delivered is the courier's word; stock moves only when it is counted in" }],
+        remove: null,
+      })),
+      ...orders.map((o: any) => ({
+        id: o.id,
+        label: [o.partner_name, "→", o.destination_name].filter(Boolean).join(" "),
+        sublabel: [`${o.awaiting_quantity} to count`, o.days_since_dispatch != null ? `sent ${o.days_since_dispatch} days ago` : null, o.carrier_delivered ? "carrier says delivered" : null]
+          .filter(Boolean)
+          .join(" · "),
+        status: o.status ?? null,
+        href: `/orders/inventory/${o.id}`,
+        props: [],
+        remove: null,
+      })),
+    ],
   }
 }
 
