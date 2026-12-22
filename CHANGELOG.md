@@ -1,3 +1,21 @@
+# [13.197.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.196.0...v13.197.0) (2026-12-22)
+
+
+### Bug Fixes
+
+* **partner-ui:** a product in review reads 'Waiting for review', not 'Proposed' ([#3013](https://github.com/Jaal-Yantra-Textiles/v2/issues/3013)) ([127f82c](https://github.com/Jaal-Yantra-Textiles/v2/commit/127f82c6c7ba491db986cdc142ac4727a32d2ebe))
+* **pending-work:** parcels the courier delivered but nobody counted show on the board ([#3010](https://github.com/Jaal-Yantra-Textiles/v2/issues/3010)) ([51c2509](https://github.com/Jaal-Yantra-Textiles/v2/commit/51c2509e9770bd0edc2c380ec4bd40e02c8fe4ea))
+
+
+### Features
+
+* **size-sheet:** a run's size sheet as a PDF the server makes ([#3008](https://github.com/Jaal-Yantra-Textiles/v2/issues/3008)) ([#3009](https://github.com/Jaal-Yantra-Textiles/v2/issues/3009)) ([adb2ed5](https://github.com/Jaal-Yantra-Textiles/v2/commit/adb2ed5dde50e74638fa92b2c5ca04154185875f))
+* **admin-mcp:** accept and start a production run for a partner ([#3011](https://github.com/Jaal-Yantra-Textiles/v2/issues/3011)) ([cf9f98e](https://github.com/Jaal-Yantra-Textiles/v2/commit/cf9f98e2bcf38c44f23076a8ef7b1cbdffd88620))
+* **partner-coupons:** JYT coupons work in a partner's store only if the partner switches it on ([#3014](https://github.com/Jaal-Yantra-Textiles/v2/issues/3014)) ([#3019](https://github.com/Jaal-Yantra-Textiles/v2/issues/3019)) ([1390a42](https://github.com/Jaal-Yantra-Textiles/v2/commit/1390a42487338a99ae2699656ff9491786e11f48))
+* **pending-work:** parcels nothing tracks wait on the board to be marked delivered ([#2858](https://github.com/Jaal-Yantra-Textiles/v2/issues/2858)) ([#3007](https://github.com/Jaal-Yantra-Textiles/v2/issues/3007)) ([1efa500](https://github.com/Jaal-Yantra-Textiles/v2/commit/1efa5005745ff33fe66e5f7d7f2bdd70a8b2865f)), closes [#176](https://github.com/Jaal-Yantra-Textiles/v2/issues/176) [#196](https://github.com/Jaal-Yantra-Textiles/v2/issues/196)
+* **partner-coupons:** partners make coupons that work only in their own store ([#3014](https://github.com/Jaal-Yantra-Textiles/v2/issues/3014)) ([#3015](https://github.com/Jaal-Yantra-Textiles/v2/issues/3015)) ([d59f09a](https://github.com/Jaal-Yantra-Textiles/v2/commit/d59f09a829d007cbddace3f4cf5dfb66e06001fe))
+* **production-runs:** the run page says when its cloth is not counted in ([#3012](https://github.com/Jaal-Yantra-Textiles/v2/issues/3012)) ([568e7fd](https://github.com/Jaal-Yantra-Textiles/v2/commit/568e7fd12cd02cc35bf0a11746ff73892ace0764))
+
 # [13.196.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.195.0...v13.196.0) (2026-12-22)
 
 
