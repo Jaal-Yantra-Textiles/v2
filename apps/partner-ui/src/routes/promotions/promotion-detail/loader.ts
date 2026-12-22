@@ -1,11 +1,11 @@
 import { LoaderFunctionArgs } from "react-router-dom"
 import { promotionsQueryKeys } from "../../../hooks/api/promotions"
-import { sdk } from "../../../lib/client"
+import { partnerPromotion } from "../../../lib/client/partner-promotion"
 import { queryClient } from "../../../lib/query-client"
 
 const promotionDetailQuery = (id: string) => ({
   queryKey: promotionsQueryKeys.detail(id),
-  queryFn: async () => sdk.admin.promotion.retrieve(id),
+  queryFn: async () => partnerPromotion.retrieve(id),
 })
 
 export const promotionLoader = async ({ params }: LoaderFunctionArgs) => {

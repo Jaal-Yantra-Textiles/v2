@@ -987,6 +987,58 @@ export function getPartnerRouteMap(): RouteObject[] {
                 },
               ],
             },
+            // Coupons — the partner's own, limited by the server to their own
+            // store. Campaigns are not open to partners, so no add-to-campaign.
+            {
+              path: "/promotions",
+              errorElement: <ErrorBoundary />,
+              handle: {
+                breadcrumb: () => "Coupons",
+              },
+              children: [
+                {
+                  path: "",
+                  lazy: () => import("../../routes/promotions/promotion-list"),
+                },
+                {
+                  path: "create",
+                  lazy: () =>
+                    import("../../routes/promotions/promotion-create"),
+                },
+                {
+                  path: ":id",
+                  lazy: async () => {
+                    const { Component, Breadcrumb, loader } = await import(
+                      "../../routes/promotions/promotion-detail"
+                    )
+
+                    return {
+                      Component,
+                      loader,
+                      handle: {
+                        breadcrumb: (match: UIMatch<any>) => (
+                          <Breadcrumb {...match} />
+                        ),
+                      },
+                    }
+                  },
+                  children: [
+                    {
+                      path: "edit",
+                      lazy: () =>
+                        import(
+                          "../../routes/promotions/promotion-edit-details"
+                        ),
+                    },
+                    {
+                      path: ":ruleType/edit",
+                      lazy: () =>
+                        import("../../routes/promotions/common/edit-rules"),
+                    },
+                  ],
+                },
+              ],
+            },
             // Categories
             {
               path: "/categories",

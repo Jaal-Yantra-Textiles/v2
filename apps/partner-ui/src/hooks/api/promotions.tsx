@@ -7,7 +7,7 @@ import {
   useQuery,
   UseQueryOptions,
 } from "@tanstack/react-query"
-import { sdk } from "../../lib/client"
+import { partnerPromotion } from "../../lib/client/partner-promotion"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import { campaignsQueryKeys } from "./campaigns"
@@ -52,7 +52,7 @@ export const usePromotion = (
 ) => {
   const { data, ...rest } = useQuery({
     queryKey: promotionsQueryKeys.detail(id),
-    queryFn: async () => sdk.admin.promotion.retrieve(id),
+    queryFn: async () => partnerPromotion.retrieve(id),
     ...options,
   })
 
@@ -75,7 +75,7 @@ export const usePromotionRules = (
 ) => {
   const { data, ...rest } = useQuery({
     queryKey: promotionsQueryKeys.listRules(id, ruleType, query),
-    queryFn: async () => sdk.admin.promotion.listRules(id, ruleType, query),
+    queryFn: async () => partnerPromotion.listRules(id, ruleType, query),
     ...options,
   })
 
@@ -96,7 +96,7 @@ export const usePromotions = (
 ) => {
   const { data, ...rest } = useQuery({
     queryKey: promotionsQueryKeys.list(query),
-    queryFn: async () => sdk.admin.promotion.list(query),
+    queryFn: async () => partnerPromotion.list(query),
     ...options,
   })
 
@@ -124,7 +124,7 @@ export const usePromotionRuleAttributes = (
       applicationMethodTargetType
     ),
     queryFn: async () =>
-      sdk.admin.promotion.listRuleAttributes(
+      partnerPromotion.listRuleAttributes(
         ruleType,
         promotionType,
         applicationMethodTargetType
@@ -156,7 +156,7 @@ export const usePromotionRuleValues = (
       query || {}
     ),
     queryFn: async () =>
-      sdk.admin.promotion.listRuleValues(ruleType, ruleValue, query),
+      partnerPromotion.listRuleValues(ruleType, ruleValue, query),
     ...options,
   })
 
@@ -172,14 +172,14 @@ export const useDeletePromotion = (
   >
 ) => {
   return useMutation({
-    mutationFn: () => sdk.admin.promotion.delete(id),
-    onSuccess: (data, variables, context) => {
+    mutationFn: () => partnerPromotion.delete(id),
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: promotionsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: promotionsQueryKeys.detail(id),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      ;(options?.onSuccess as any)?.(...args)
     },
     ...options,
   })
@@ -193,11 +193,11 @@ export const useCreatePromotion = (
   >
 ) => {
   return useMutation({
-    mutationFn: (payload) => sdk.admin.promotion.create(payload),
-    onSuccess: (data, variables, context) => {
+    mutationFn: (payload) => partnerPromotion.create(payload),
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: promotionsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: campaignsQueryKeys.lists() })
-      options?.onSuccess?.(data, variables, context)
+      ;(options?.onSuccess as any)?.(...args)
     },
     ...options,
   })
@@ -212,11 +212,11 @@ export const useUpdatePromotion = (
   >
 ) => {
   return useMutation({
-    mutationFn: (payload) => sdk.admin.promotion.update(id, payload),
-    onSuccess: (data, variables, context) => {
+    mutationFn: (payload) => partnerPromotion.update(id, payload),
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: promotionsQueryKeys.all })
 
-      options?.onSuccess?.(data, variables, context)
+      ;(options?.onSuccess as any)?.(...args)
     },
     ...options,
   })
@@ -233,11 +233,11 @@ export const usePromotionAddRules = (
 ) => {
   return useMutation({
     mutationFn: (payload) =>
-      sdk.admin.promotion.addRules(id, ruleType, payload),
-    onSuccess: (data, variables, context) => {
+      partnerPromotion.addRules(id, ruleType, payload),
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: promotionsQueryKeys.all })
 
-      options?.onSuccess?.(data, variables, context)
+      ;(options?.onSuccess as any)?.(...args)
     },
     ...options,
   })
@@ -254,11 +254,11 @@ export const usePromotionRemoveRules = (
 ) => {
   return useMutation({
     mutationFn: (payload) =>
-      sdk.admin.promotion.removeRules(id, ruleType, payload),
-    onSuccess: (data, variables, context) => {
+      partnerPromotion.removeRules(id, ruleType, payload),
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: promotionsQueryKeys.all })
 
-      options?.onSuccess?.(data, variables, context)
+      ;(options?.onSuccess as any)?.(...args)
     },
     ...options,
   })
@@ -275,11 +275,11 @@ export const usePromotionUpdateRules = (
 ) => {
   return useMutation({
     mutationFn: (payload) =>
-      sdk.admin.promotion.updateRules(id, ruleType, payload),
-    onSuccess: (data, variables, context) => {
+      partnerPromotion.updateRules(id, ruleType, payload),
+    onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: promotionsQueryKeys.all })
 
-      options?.onSuccess?.(data, variables, context)
+      ;(options?.onSuccess as any)?.(...args)
     },
     ...options,
   })

@@ -67,6 +67,7 @@ export const HOME_ZONE = "home"
 export const DESIGNER_COMMERCE_ROUTE_IDS = [
   "/products",
   "/customers",
+  "/promotions",
   "/content",
 ] as const
 
