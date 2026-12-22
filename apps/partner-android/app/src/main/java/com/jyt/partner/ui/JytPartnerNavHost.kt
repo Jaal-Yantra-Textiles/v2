@@ -101,6 +101,7 @@ object Routes {
     const val FOLDER = "folder/{folderId}"
     const val ALBUM_REVIEW = "album-review/{linkId}"
     const val PLAN = "plan"
+    const val TWO_STEP = "two-step"
     // #2717 — reached from Home and the (+) action sheet.
     const val DESIGNS = "designs"
     const val INVENTORY_ORDERS = "inventory-orders"
@@ -326,6 +327,9 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                     }
                     composable(Routes.PLAN) {
                         PlanBillingScreen(onBack = { navController.popBackStack() })
+                    }
+                    composable(Routes.TWO_STEP) {
+                        TwoStepSetupScreen(auth = auth, onBack = { navController.popBackStack() })
                     }
                     composable(Routes.INCOMING) {
                         IncomingDeliveriesScreen(
@@ -659,6 +663,7 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                     onOpenIncoming = { navController.navigate(Routes.INCOMING) },
                     onOpenPayments = { navController.navigate(Routes.payments()) },
                     onOpenPlan = { navController.navigate(Routes.PLAN) },
+                    onOpenTwoStep = { navController.navigate(Routes.TWO_STEP) },
                 )
             }
         }
