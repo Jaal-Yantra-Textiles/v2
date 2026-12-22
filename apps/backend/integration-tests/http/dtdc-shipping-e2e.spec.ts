@@ -77,18 +77,37 @@ const RAW_DEST = {
   state: "Tamil Nadu",
 }
 
-/** PURE — DTDC's own server failing (5xx), as the plugin reports it: "DTDC tracking failed (502)". */
+/**
+ * PURE — DTDC's own host failing, not our code:
+ *   - a 5xx, as the plugin reports it: "DTDC tracking failed (502)";
+ *   - the host not answering at all: Node's "fetch failed" whose cause is a
+ *     refused / reset / unresolvable / timed-out connection (CI saw
+ *     `connect ECONNREFUSED 1.6.182.18:443` on 2026-12-22).
+ */
+const UNREACHABLE = /^(ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT|UND_ERR_SOCKET)$/
 export function isCarrierOutage(error: unknown): boolean {
-  return /\bfailed \((5\d\d)\)/i.test(String((error as any)?.message ?? ""))
+  const e = error as any
+  if (/\bfailed \((5\d\d)\)/i.test(String(e?.message ?? ""))) return true
+  const cause = e?.cause
+  return e?.message === "fetch failed" && UNREACHABLE.test(String(cause?.code ?? ""))
 }
 
 describe("DTDC carrier-outage rule", () => {
-  it("only a 5xx from DTDC counts as their outage", () => {
+  const fetchFailed = (code?: string) => Object.assign(new TypeError("fetch failed"), { cause: code ? { code } : undefined })
+
+  it("a 5xx from DTDC counts as their outage; a 4xx is ours", () => {
     expect(isCarrierOutage(new Error("DTDC tracking failed (502)"))).toBe(true)
     expect(isCarrierOutage(new Error("DTDC tracking failed (503)"))).toBe(true)
     expect(isCarrierOutage(new Error("DTDC tracking failed (401)"))).toBe(false)
     expect(isCarrierOutage(new Error("DTDC tracking failed (404)"))).toBe(false)
-    expect(isCarrierOutage(new Error("timeout of 8000ms exceeded"))).toBe(false)
+  })
+
+  it("their host not answering counts; any other error does not", () => {
+    expect(isCarrierOutage(fetchFailed("ECONNREFUSED"))).toBe(true)
+    expect(isCarrierOutage(fetchFailed("ENOTFOUND"))).toBe(true)
+    expect(isCarrierOutage(fetchFailed("UND_ERR_CONNECT_TIMEOUT"))).toBe(true)
+    expect(isCarrierOutage(fetchFailed())).toBe(false)
+    expect(isCarrierOutage(fetchFailed("ERR_INVALID_URL"))).toBe(false)
     expect(isCarrierOutage(new TypeError("Cannot read properties of undefined"))).toBe(false)
     expect(isCarrierOutage(null)).toBe(false)
   })
@@ -183,9 +202,9 @@ describe("DTDC shipping end-to-end (real test environment)", () => {
        * down for days: it answered 502 on every main run from 2026-12-19 to
        * 2026-12-22, which kept "Test and Release" red and hid whatever else
        * might have failed beside it. A 5xx from their host says nothing about
-       * our code, so those two live calls are skipped (loudly) while it is
-       * down. Anything else still fails: a 4xx (our request is wrong), a
-       * timeout, a wrong shape. Scan parsing is pinned by the fixture test
+       * our code, nor does their host refusing the connection, so those two
+       * live calls are skipped (loudly) while it is down. Anything else still
+       * fails: a 4xx (our request is wrong), a wrong shape. Scan parsing is pinned by the fixture test
        * below, which needs no network.
        */
       const liveTrack = async () => {
@@ -193,7 +212,7 @@ describe("DTDC shipping end-to-end (real test environment)", () => {
           return await adapter.track({ awb })
         } catch (e: any) {
           if (isCarrierOutage(e)) {
-            console.warn(`[dtdc-e2e] staging tracker is down, live tracking not checked: ${e.message}`)
+            console.warn(`[dtdc-e2e] staging tracker is down, live tracking not checked: ${e.message} ${e?.cause?.code ?? ""}`)
             return null
           }
           throw e
