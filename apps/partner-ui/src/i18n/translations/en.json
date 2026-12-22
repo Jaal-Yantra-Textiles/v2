@@ -2268,7 +2268,7 @@
     }
   },
   "promotions": {
-    "domain": "Promotions",
+    "domain": "Coupons",
     "sections": {
       "details": "Promotion Details"
     },
