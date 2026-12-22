@@ -3136,6 +3136,7 @@
     "file": "modules/partner/models/partner.ts",
     "fields": [
       "accepts_partner_work",
+      "accepts_platform_coupons",
       "admins",
       "auto_accept_production_runs",
       "country_code",

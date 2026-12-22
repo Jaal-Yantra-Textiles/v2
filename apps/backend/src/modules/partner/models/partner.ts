@@ -19,6 +19,11 @@ const Partner = model.define("partner", {
     // it decides what strangers can read.
     is_public: model.boolean().default(false),
 
+    // #3014 — the partner lets JYT's own coupons work in their store. Off by
+    // default: a discount comes out of the partner's sale, so it is their yes
+    // to give (Settings > Store). Typed column NOT metadata: it decides money.
+    accepts_platform_coupons: model.boolean().default(false),
+
     // Workspace type — controls sidebar navigation and available features.
     // `designer` (#338/#958): a designer-persona partner who authors designs
     // (sketches → moodboard → fabric spec) and routes them to a producing
