@@ -12,7 +12,7 @@ import { Form } from "../../../../../../components/common/form"
 import { Combobox } from "../../../../../../components/inputs/combobox"
 import { useStore } from "../../../../../../hooks/api"
 import { useComboboxData } from "../../../../../../hooks/use-combobox-data"
-import { sdk } from "../../../../../../lib/client"
+import { partnerPromotion } from "../../../../../../lib/client/partner-promotion"
 
 type RuleValueFormFieldType = {
   form: any
@@ -68,7 +68,7 @@ export const RuleValueFormField = ({
 
   const comboboxData = useComboboxData({
     queryFn: async (params) => {
-      return await sdk.admin.promotion.listRuleValues(
+      return await partnerPromotion.listRuleValues(
         ruleType,
         attribute?.id!,
         {

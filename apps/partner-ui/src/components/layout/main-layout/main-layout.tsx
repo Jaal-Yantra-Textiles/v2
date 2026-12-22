@@ -12,6 +12,7 @@ import {
   OpenRectArrowOut,
   ShoppingCart,
   Sparkles,
+  ReceiptPercent,
   Tag,
   TimelineVertical,
   Users,
@@ -273,6 +274,8 @@ export const buildCoreRoutes = (
         ],
       },
       { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
+      // Coupons for the partner's own store (server-fenced to it).
+      { icon: <ReceiptPercent />, label: t("app.nav.main.coupons", "Coupons"), to: "/promotions" },
       {
         icon: <DocumentSeries />,
         label: t("app.nav.main.webStore"),
@@ -310,6 +313,8 @@ export const buildCoreRoutes = (
       },
       ordersNavItem(t),
       { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
+      // Coupons for the partner's own store (server-fenced to it).
+      { icon: <ReceiptPercent />, label: t("app.nav.main.coupons", "Coupons"), to: "/promotions" },
       {
         icon: <DocumentSeries />,
         label: t("app.nav.main.webStore"),
@@ -358,6 +363,8 @@ export const buildCoreRoutes = (
       ],
     },
     { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
+      // Coupons for the partner's own store (server-fenced to it).
+      { icon: <ReceiptPercent />, label: t("app.nav.main.coupons", "Coupons"), to: "/promotions" },
     {
       icon: <DocumentSeries />,
       label: t("app.nav.main.webStore"),

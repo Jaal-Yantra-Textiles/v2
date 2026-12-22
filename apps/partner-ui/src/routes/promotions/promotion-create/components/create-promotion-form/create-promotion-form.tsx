@@ -41,7 +41,6 @@ import {
 } from "../../../../../lib/data/currencies"
 import { DEFAULT_CAMPAIGN_VALUES } from "../../../../campaigns/common/constants"
 import { RulesFormField } from "../../../common/edit-rules/components/rules-form-field"
-import { AddCampaignPromotionFields } from "../../../promotion-add-campaign/components/add-campaign-promotion-form"
 import { Tab } from "./constants"
 import { CreatePromotionSchema } from "./form-schema"
 import { templates } from "./templates"
@@ -1031,7 +1030,16 @@ export const CreatePromotionForm = () => {
             >
               <div className="flex flex-col items-center">
                 <div className="flex w-full max-w-[720px] flex-col gap-y-8 py-16">
-                  <AddCampaignPromotionFields form={form} />
+                  {/* Campaigns (shared budgets and dates) are not open to
+                      partners yet; the server refuses them. The step stays
+                      so the copied form's flow is unchanged. */}
+                  <div className="flex flex-col gap-y-2">
+                    <Heading level="h2">Campaign</Heading>
+                    <Text size="small" className="text-ui-fg-subtle">
+                      Campaigns are not available yet. This coupon works on
+                      its own, in your store only. Press Save to create it.
+                    </Text>
+                  </div>
                 </div>
               </div>
             </ProgressTabs.Content>

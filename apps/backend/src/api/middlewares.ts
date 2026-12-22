@@ -436,6 +436,19 @@ import { PartnerCreateStoreReq } from "./partners/stores/validators";
 import { CreatePartnerWarehouseReq } from "./partners/warehouses/validators";
 import { PartnerCreateProductReq, PartnerArtisanProductDetailReq, PartnerProductSpecReq, PartnerStoreCreateProductReq, PartnerQuickCreateProductReq } from "./partners/products/validators";
 import { PartnerCreatePriceListReq, PartnerUpdatePriceListReq } from "./partners/price-lists/validators";
+import {
+  AdminCreatePromotion,
+  AdminCreatePromotionRule,
+  AdminGetPromotionParams,
+  AdminGetPromotionRuleParams,
+  AdminGetPromotionRuleTypeParams,
+  AdminGetPromotionsParams,
+  AdminGetPromotionsRuleValueParams,
+  AdminUpdatePromotion,
+  AdminUpdatePromotionRule,
+} from "@medusajs/medusa/api/admin/promotions/validators";
+import * as PromotionQueryConfig from "@medusajs/medusa/api/admin/promotions/query-config";
+import { createBatchBody } from "@medusajs/medusa/api/utils/validators";
 import { AdjustQuoteReq, MintDesignVariantReq, PartnerMintQuoteReq, QuoteReadinessReq } from "./partners/quotes/validators";
 import {
   PartnerCreateDraftOrderReq,
@@ -8515,6 +8528,111 @@ export default defineMiddlewares({
     // Partner price list endpoints (#1405). Unlike customer-groups above,
     // every write body is validated — a price list carries money and the rule
     // that decides whose money it is.
+    // Partner coupons. Mirrors the admin promotion routes so the same screens
+    // work; every handler scopes to the partner's own coupons and every coupon
+    // is fenced to the partner's own store (lib/partner-promotions.ts).
+    {
+      matcher: "/partners/promotions",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(AdminGetPromotionsParams, PromotionQueryConfig.listTransformQueryConfig),
+      ],
+    },
+    {
+      matcher: "/partners/promotions",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(AdminCreatePromotion),
+        validateAndTransformQuery(AdminGetPromotionParams, PromotionQueryConfig.retrieveTransformQueryConfig),
+      ],
+    },
+    {
+      matcher: "/partners/promotions/rule-value-options/:rule_type/:rule_attribute_id",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(AdminGetPromotionsRuleValueParams, PromotionQueryConfig.listRuleValueTransformQueryConfig),
+      ],
+    },
+    {
+      matcher: "/partners/promotions/rule-attribute-options/:rule_type",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/promotions/:id",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(AdminGetPromotionParams, PromotionQueryConfig.retrieveTransformQueryConfig),
+      ],
+    },
+    {
+      matcher: "/partners/promotions/:id",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(AdminUpdatePromotion),
+        validateAndTransformQuery(AdminGetPromotionParams, PromotionQueryConfig.retrieveTransformQueryConfig),
+      ],
+    },
+    {
+      matcher: "/partners/promotions/:id",
+      method: "DELETE",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/promotions/:id/:rule_type",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(AdminGetPromotionRuleTypeParams, PromotionQueryConfig.retrieveTransformQueryConfig),
+      ],
+    },
+    {
+      matcher: "/partners/promotions/:id/rules/batch",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(createBatchBody(AdminCreatePromotionRule, AdminUpdatePromotionRule)),
+        validateAndTransformQuery(AdminGetPromotionRuleParams, PromotionQueryConfig.retrieveRuleTransformQueryConfig),
+      ],
+    },
+    {
+      matcher: "/partners/promotions/:id/target-rules/batch",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(createBatchBody(AdminCreatePromotionRule, AdminUpdatePromotionRule)),
+        validateAndTransformQuery(AdminGetPromotionRuleParams, PromotionQueryConfig.retrieveRuleTransformQueryConfig),
+      ],
+    },
+    {
+      matcher: "/partners/promotions/:id/buy-rules/batch",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(createBatchBody(AdminCreatePromotionRule, AdminUpdatePromotionRule)),
+        validateAndTransformQuery(AdminGetPromotionRuleParams, PromotionQueryConfig.retrieveRuleTransformQueryConfig),
+      ],
+    },
     {
       matcher: "/partners/price-lists",
       method: "GET",

@@ -1,7 +1,7 @@
 import { HttpTypes } from "@medusajs/types"
 import { QueryClient } from "@tanstack/react-query"
 import { promotionsQueryKeys } from "../../../hooks/api/promotions"
-import { sdk } from "../../../lib/client"
+import { partnerPromotion } from "../../../lib/client/partner-promotion"
 import { queryClient } from "../../../lib/query-client"
 
 const params = {
@@ -11,7 +11,7 @@ const params = {
 
 const promotionsListQuery = () => ({
   queryKey: promotionsQueryKeys.list(params),
-  queryFn: async () => sdk.admin.promotion.list(params),
+  queryFn: async () => partnerPromotion.list(params),
 })
 
 export const promotionsLoader = (client: QueryClient) => {
