@@ -683,8 +683,8 @@
     "productStatus": {
       "draft": "Draft",
       "published": "Published",
-      "proposed": "Proposed",
-      "rejected": "Rejected"
+      "proposed": "Waiting for review",
+      "rejected": "Not approved"
     },
     "columns": {
       "product_display": "Product",

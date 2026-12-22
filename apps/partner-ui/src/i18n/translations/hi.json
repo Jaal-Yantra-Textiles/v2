@@ -573,8 +573,8 @@
     "productStatus": {
       "draft": "ड्राफ़्ट",
       "published": "प्रकाशित",
-      "proposed": "प्रस्तावित",
-      "rejected": "अस्वीकृत"
+      "proposed": "समीक्षा की प्रतीक्षा में",
+      "rejected": "स्वीकृत नहीं"
     },
     "columns": {
       "product_display": "उत्पाद",
