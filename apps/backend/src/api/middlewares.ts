@@ -449,6 +449,7 @@ import {
 } from "@medusajs/medusa/api/admin/promotions/validators";
 import * as PromotionQueryConfig from "@medusajs/medusa/api/admin/promotions/query-config";
 import { createBatchBody } from "@medusajs/medusa/api/utils/validators";
+import { UpdatePartnerCouponSettings } from "./partners/coupon-settings/route";
 import { AdjustQuoteReq, MintDesignVariantReq, PartnerMintQuoteReq, QuoteReadinessReq } from "./partners/quotes/validators";
 import {
   PartnerCreateDraftOrderReq,
@@ -8531,6 +8532,21 @@ export default defineMiddlewares({
     // Partner coupons. Mirrors the admin promotion routes so the same screens
     // work; every handler scopes to the partner's own coupons and every coupon
     // is fenced to the partner's own store (lib/partner-promotions.ts).
+    // #3014 — the partner's own yes/no to JYT's coupons working in their store.
+    {
+      matcher: "/partners/coupon-settings",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/coupon-settings",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(UpdatePartnerCouponSettings)),
+      ],
+    },
     {
       matcher: "/partners/promotions",
       method: "GET",

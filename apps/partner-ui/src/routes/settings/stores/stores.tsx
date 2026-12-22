@@ -15,9 +15,9 @@ import { Link } from "react-router-dom"
 
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { GeneralSectionSkeleton, Skeleton } from "../../../components/common/skeleton"
-import { SectionRow } from "../../../components/common/section"
 import { ActionMenu } from "../../../components/common/action-menu"
 import { usePartnerStores } from "../../../hooks/api/partner-stores"
+import { CouponSettingsSection } from "./coupon-settings-section"
 import {
   useStorefrontStatus,
   useProvisionStorefront,
@@ -821,6 +821,9 @@ export const SettingsStores = () => {
           </>
         )}
       </Container>
+
+      {/* #3014 — the partner's own yes/no to JYT's coupons. */}
+      {store && <CouponSettingsSection />}
 
       {/* Currencies Section */}
       {store && currencies.length > 0 && (
