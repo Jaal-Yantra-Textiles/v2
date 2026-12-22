@@ -12,8 +12,15 @@ import {
 import { resolvePartnerHomeLocationById } from "../api/partners/lib/partner-home-location"
 import { ensureCarrierPickup } from "../modules/shipping-providers/carrier-pickups"
 import { DELHIVERY_WAREHOUSE_METADATA_KEY } from "../modules/shipping-providers/delhivery/warehouse-name"
+import {
+  dropshipSampleProfileName,
+  ensureSamplePostOption,
+  pickHomeZone,
+  type SamplePostResult,
+} from "./dropship-sample-post"
 import { DEFAULT_SUPPLIER_PAY, normalizeSupplierPayRule, type SupplierPayRule } from "./dropship-supplier-pay-rule"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "./partner-plan-features"
+import { isSampleProductType } from "./sample-next-steps"
 
 /**
  * #2745 — a producer partner's store sells a SUPPLIER partner's item and the
@@ -63,11 +70,19 @@ export function isDropshipPoint(location: { metadata?: any } | null | undefined)
   return !!(location?.metadata as any)?.[DROPSHIP_POINT_KEY]
 }
 
-/** The profile already made for this supplier, if any. */
-export function pickDropshipProfile(profiles: any[], supplierId: string): any | null {
+/**
+ * The profile already made for this supplier, if any. A supplier has up to
+ * two: one for goods (courier) and, since #3004, one for samples (letter post
+ * abroad, see `lib/dropship-sample-post`). They are never mixed up: a flat
+ * letter rate must not be offered on a roll of fabric.
+ */
+export function pickDropshipProfile(profiles: any[], supplierId: string, kind: "goods" | "samples" = "goods"): any | null {
   return (
     (profiles || []).find(
-      (p) => p?.type === DROPSHIP_PROFILE_TYPE && (p?.metadata as any)?.supplier_partner_id === supplierId
+      (p) =>
+        p?.type === DROPSHIP_PROFILE_TYPE &&
+        (p?.metadata as any)?.supplier_partner_id === supplierId &&
+        ((p?.metadata as any)?.samples === true) === (kind === "samples")
     ) ?? null
   )
 }
@@ -150,6 +165,7 @@ async function readProduct(container: any, productId: string) {
       "id",
       "metadata",
       "shipping_profile.id",
+      "type.value",
       "sales_channels.id",
       "variants.id",
       "variants.inventory_items.inventory_item_id",
@@ -161,15 +177,53 @@ async function readProduct(container: any, productId: string) {
   return product
 }
 
-export async function ensureProfile(container: any, supplier: { id: string; name: string }): Promise<string> {
+/**
+ * The products on these shipping profiles.
+ *
+ * 🔴 `shipping_profile` → `products` does NOT resolve through the graph: it
+ * returns every profile with no products and no error (seen 2026-12-22).
+ * `disableDropship` asked it "does another product of this store still ship
+ * from this maker?", always heard no, and unlinked the maker's point from the
+ * store on the first product switched off — leaving the store's other
+ * drop-shipped products with no shipping option at checkout. The link table
+ * is the working direction.
+ */
+export async function productsOnProfiles(container: any, profileIds: string[], fields: string[]): Promise<any[]> {
+  if (!profileIds.length) return []
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data: links } = await query.graph({
+    entity: "product_shipping_profile",
+    fields: ["product_id", "shipping_profile_id"],
+    filters: { shipping_profile_id: profileIds },
+  })
+  const profileOf = new Map<string, string>(
+    (links || []).filter((l: any) => l?.product_id).map((l: any) => [l.product_id, l.shipping_profile_id])
+  )
+  if (!profileOf.size) return []
+  const { data: products } = await query.graph({
+    entity: "product",
+    fields: Array.from(new Set(["id", ...fields])),
+    filters: { id: Array.from(profileOf.keys()) },
+  })
+  return (products || []).map((p: any) => ({ ...p, shipping_profile_id: profileOf.get(p.id) ?? null }))
+}
+
+export async function ensureProfile(
+  container: any,
+  supplier: { id: string; name: string },
+  kind: "goods" | "samples" = "goods"
+): Promise<string> {
   const fulfillment: any = container.resolve(Modules.FULFILLMENT)
   const profiles = await fulfillment.listShippingProfiles({ type: DROPSHIP_PROFILE_TYPE })
-  const existing = pickDropshipProfile(profiles, supplier.id)
+  const existing = pickDropshipProfile(profiles, supplier.id, kind)
   if (existing) return existing.id
   const created = await fulfillment.createShippingProfiles({
-    name: dropshipProfileName(supplier.name, supplier.id),
+    name:
+      kind === "samples"
+        ? dropshipSampleProfileName(supplier.name, supplier.id)
+        : dropshipProfileName(supplier.name, supplier.id),
     type: DROPSHIP_PROFILE_TYPE,
-    metadata: { supplier_partner_id: supplier.id },
+    metadata: { supplier_partner_id: supplier.id, ...(kind === "samples" ? { samples: true } : {}) },
   })
   return (Array.isArray(created) ? created[0] : created).id
 }
@@ -237,7 +291,9 @@ async function ensureOption(container: any, pointId: string, countryCode: string
       "fulfillment_sets.id",
       "fulfillment_sets.type",
       "fulfillment_sets.service_zones.id",
+      "fulfillment_sets.service_zones.name",
       "fulfillment_sets.service_zones.shipping_options.id",
+      "fulfillment_sets.service_zones.shipping_options.provider_id",
       "fulfillment_sets.service_zones.shipping_options.shipping_profile_id",
     ],
     filters: { id: pointId },
@@ -266,10 +322,15 @@ async function ensureOption(container: any, pointId: string, countryCode: string
     const sets = await fulfillment.listFulfillmentSets({ id: set.id }, { relations: ["service_zones"] })
     set = sets?.[0] ?? set
   }
-  const zone = (set.service_zones || [])[0]
+  // The home zone, by name: a point that posts samples has a letter zone too.
+  const zone: any = pickHomeZone(set.service_zones)
   if (!zone?.id) throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, `Drop-ship point ${pointId} has no service zone`)
 
-  const has = (zone.shipping_options || []).some((o: any) => o?.shipping_profile_id === profileId)
+  // The courier option specifically: the internal manual option of another
+  // profile must not count as "this profile is already served".
+  const has = (zone.shipping_options || []).some(
+    (o: any) => o?.shipping_profile_id === profileId && (o?.provider_id ?? DROPSHIP_PROVIDER) === DROPSHIP_PROVIDER
+  )
   if (!has) {
     await createShippingOptionsWorkflow(container).run({
       input: [
@@ -322,13 +383,14 @@ export async function ensureDropshipManualOption(container: any, pointId: string
       "fulfillment_providers.id",
       "fulfillment_sets.type",
       "fulfillment_sets.service_zones.id",
+      "fulfillment_sets.service_zones.name",
       "fulfillment_sets.service_zones.shipping_options.provider_id",
       "fulfillment_sets.service_zones.shipping_options.shipping_profile_id",
     ],
     filters: { id: pointId },
   })
   const loc = data?.[0]
-  const zone = (loc?.fulfillment_sets || []).find((s: any) => s?.type === "shipping")?.service_zones?.[0]
+  const zone: any = pickHomeZone((loc?.fulfillment_sets || []).find((s: any) => s?.type === "shipping")?.service_zones)
   if (!zone?.id) return
   const opts: any[] = zone.shipping_options || []
   const profiles = Array.from(
@@ -395,6 +457,8 @@ export async function enableDropship(
 ): Promise<{
   dropship: DropshipState
   pickup: { registered: boolean; name: string | null; error: string | null }
+  /** #3004 — set for a sample: whether buyers abroad get a letter-post option. Null for goods. */
+  sample_post: SamplePostResult | null
 }> {
   const { container, producer_partner_id, product_id, supplier_partner_id } = ctx
   // Validated before anything is created, so a bad cut changes nothing.
@@ -436,12 +500,45 @@ export async function enableDropship(
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "This product is not listed in your store.")
   }
 
-  const profileId = await ensureProfile(container, supplier)
+  // #3004 — a sample goes onto the maker's SAMPLES profile, which also carries
+  // a letter-post option for buyers abroad, copied from the seller's own.
+  const isSample = isSampleProductType(product.type?.value)
+  const profileId = await ensureProfile(container, supplier, isSample ? "samples" : "goods")
   const { point, warehouse, country_code } = await ensurePoint(container, supplier)
   await ensureOption(container, point.id, country_code, profileId)
   await linkSalesChannelsToStockLocationWorkflow(container).run({
     input: { id: point.id, add: [channelId], remove: [] },
   })
+  const earlier = readDropshipState(product.metadata)
+  // The profile the product was on in the seller's own store: where their
+  // letter option lives. A product already drop-shipped remembers it.
+  const ownProfileId =
+    earlier?.previous_shipping_profile_id ??
+    (product.shipping_profile?.id &&
+    product.shipping_profile.id !== profileId &&
+    product.shipping_profile.id !== earlier?.shipping_profile_id
+      ? product.shipping_profile.id
+      : null)
+  let sample_post: SamplePostResult | null = null
+  if (isSample) {
+    try {
+      sample_post = await ensureSamplePostOption(container, {
+        point_id: point.id,
+        sample_profile_id: profileId,
+        seller_channel_id: channelId,
+        previous_profile_id: ownProfileId,
+        home_country: country_code,
+      })
+    } catch (e: any) {
+      // Not fatal: the sample still sells in the maker's country by courier.
+      sample_post = {
+        status: "none",
+        reason: `The letter-post option could not be added: ${String(e?.message ?? e)}`,
+        option_name: null,
+        countries: 0,
+      }
+    }
+  }
   const itemIds = (product.variants || []).flatMap((v: any) =>
     (v.inventory_items || []).map((i: any) => i.inventory_item_id).filter(Boolean)
   )
@@ -468,15 +565,13 @@ export async function enableDropship(
     pickup.error = String(e?.message ?? e)
   }
 
-  const previous = readDropshipState(product.metadata)
+  const previous = earlier
   const state: DropshipState = {
     supplier_partner_id: supplier.id,
     supplier_name: supplier.name,
     location_id: point.id,
     shipping_profile_id: profileId,
-    previous_shipping_profile_id:
-      previous?.previous_shipping_profile_id ??
-      (product.shipping_profile?.id && product.shipping_profile.id !== profileId ? product.shipping_profile.id : null),
+    previous_shipping_profile_id: ownProfileId,
     enabled_at: previous?.enabled_at ?? new Date().toISOString(),
     // Kept when the seller re-saves without stating it; the default otherwise.
     supplier_pay: requestedPay ?? previous?.supplier_pay ?? DEFAULT_SUPPLIER_PAY,
@@ -487,7 +582,7 @@ export async function enableDropship(
       update: { shipping_profile_id: profileId, metadata: { ...(product.metadata || {}), dropship: state } },
     } as any,
   })
-  return { dropship: state, pickup }
+  return { dropship: state, pickup, sample_post }
 }
 
 export async function disableDropship(ctx: Ctx): Promise<{ restored_shipping_profile_id: string | null }> {
@@ -512,13 +607,18 @@ export async function disableDropship(ctx: Ctx): Promise<{ restored_shipping_pro
   // Unlink the point from this store only when no other product of the store
   // still ships from this supplier.
   const channelId = await producerChannelId(container, producer_partner_id)
-  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
-  const { data } = await query.graph({
-    entity: "shipping_profile",
-    fields: ["id", "products.id", "products.sales_channels.id"],
-    filters: { id: state.shipping_profile_id },
-  })
-  const stillUsed = (data?.[0]?.products || []).some(
+  // Both of the supplier's profiles (goods and samples, #3004) ship from the
+  // one point, so a product on either keeps the link.
+  const fulfillment: any = container.resolve(Modules.FULFILLMENT)
+  const profiles = await fulfillment.listShippingProfiles({ type: DROPSHIP_PROFILE_TYPE })
+  const profileIds = (profiles || [])
+    .filter(
+      (sp: any) =>
+        sp?.id === state.shipping_profile_id || (sp?.metadata as any)?.supplier_partner_id === state.supplier_partner_id
+    )
+    .map((sp: any) => sp.id)
+  const others = await productsOnProfiles(container, profileIds, ["id", "sales_channels.id"])
+  const stillUsed = others.some(
     (p: any) => p?.id !== product_id && (p.sales_channels || []).some((c: any) => c?.id === channelId)
   )
   if (!stillUsed) {

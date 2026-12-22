@@ -217,7 +217,7 @@ export async function listArtisanOnMainStore(
   const fulfillment: any = container.resolve(Modules.FULFILLMENT)
   const existingProfiles = await fulfillment.listShippingProfiles({ type: "dropship" })
   let profileId: string | null =
-    existingProfiles.find((p: any) => p?.metadata?.supplier_partner_id === partner.id)?.id ?? null
+    existingProfiles.find((p: any) => p?.metadata?.supplier_partner_id === partner.id && p?.metadata?.samples !== true)?.id ?? null
   if (!profileId) {
     if (!dry) profileId = await ensureProfile(container, { id: partner.id, name: partner.name })
     note("shipping profile", profileId ? `created ${profileId}` : `would create "Drop-ship · ${partner.name}"`)
