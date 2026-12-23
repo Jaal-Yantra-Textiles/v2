@@ -1,3 +1,14 @@
+# [13.199.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.198.0...v13.199.0) (2026-12-23)
+
+
+### Features
+
+* **album-review:** fabric review links, drafts into the partner's store, app notification, move photos between folders ([#3023](https://github.com/Jaal-Yantra-Textiles/v2/issues/3023)) ([7449dc7](https://github.com/Jaal-Yantra-Textiles/v2/commit/7449dc795011e437df321b5ae1e0f222938ab4e7))
+* **partner-mcp:** production plan + JYT fabric tools, amend a sent estimate request, and recipes ([#2947](https://github.com/Jaal-Yantra-Textiles/v2/issues/2947), [#2956](https://github.com/Jaal-Yantra-Textiles/v2/issues/2956)) ([#3022](https://github.com/Jaal-Yantra-Textiles/v2/issues/3022)) ([4e6e58d](https://github.com/Jaal-Yantra-Textiles/v2/commit/4e6e58dadf12fa80382581bd7d37024cc401de17))
+* **partners:** record when each partner login last signed in and was last active, and show it to staff ([#3024](https://github.com/Jaal-Yantra-Textiles/v2/issues/3024)) ([74556f8](https://github.com/Jaal-Yantra-Textiles/v2/commit/74556f85d99c0f3a4e586c4ccc64ff170ff79795))
+* **album-review:** staff club photos and prefill answers before the partner answers ([#2909](https://github.com/Jaal-Yantra-Textiles/v2/issues/2909)) ([#3026](https://github.com/Jaal-Yantra-Textiles/v2/issues/3026)) ([3fe333c](https://github.com/Jaal-Yantra-Textiles/v2/commit/3fe333c4011e46a69595854e23b1a9937430b805))
+* **production-runs:** staff set where a run's goods go; makers send them onwards from the phone apps ([#3025](https://github.com/Jaal-Yantra-Textiles/v2/issues/3025)) ([008b240](https://github.com/Jaal-Yantra-Textiles/v2/commit/008b2402beeacd02994f64a5b98266d812330e4d))
+
 # [13.198.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.197.0...v13.198.0) (2026-12-23)
 
 
