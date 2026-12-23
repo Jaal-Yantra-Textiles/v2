@@ -34,6 +34,12 @@ const AlbumReviewAnswer = model
     /** Smallest length the partner will sell, in metres. */
     min_length_m: model.float().nullable(),
     currency_code: model.text().default("inr"),
+    /**
+     * Set when STAFF filled this answer in (from numbers on the photos) for
+     * the partner to check; null once the partner saves the card. While set,
+     * the card is not answered.
+     */
+    prefilled_at: model.dateTime().nullable(),
     note: model.text().nullable(),
     metadata: model.json().nullable(),
   })
