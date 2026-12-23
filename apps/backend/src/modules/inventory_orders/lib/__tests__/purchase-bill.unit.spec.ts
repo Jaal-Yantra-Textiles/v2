@@ -1,6 +1,10 @@
 import {
   billHasAnyPayment,
   billPaidSoFar,
+  billRefundDue,
+  billRemainingOwed,
+  billSettledSoFar,
+  billWaivedSoFar,
   billTotalFromCeilings,
   nextBillStatus,
   nextBillStep,
@@ -88,5 +92,68 @@ describe("#2732 purchase-bill link reference", () => {
     expect(billPaymentIdFromLinkRef("balance:ps_1")).toBeNull()
     expect(billPaymentIdFromLinkRef("cart_1")).toBeNull()
     expect(billPaymentIdFromLinkRef("pbill:")).toBeNull()
+  })
+})
+
+describe("a waived bill step (founder 2026-12-23)", () => {
+  const bill = { total: 9600, payment_mode: "deposit" as const, deposit_pct: 50 }
+  const waivedDeposit = { kind: "deposit", amount: 4800, status: "waived" }
+
+  it("is not money, but it is settled", () => {
+    expect(billPaidSoFar([waivedDeposit])).toBe(0)
+    expect(billWaivedSoFar([waivedDeposit])).toBe(4800)
+    expect(billSettledSoFar([waivedDeposit, { kind: "balance", amount: 100, status: "paid" }])).toBe(4900)
+  })
+
+  it("moves a deposit bill along like a payment: work goes out, then the balance is asked", () => {
+    expect(billHasAnyPayment([waivedDeposit])).toBe(true)
+    expect(nextBillStatus(bill, [waivedDeposit])).toBe("deposit_paid")
+    expect(nextBillStep(bill, [waivedDeposit])).toEqual({ kind: "balance", amount: 4800 })
+  })
+
+  it("a bill waived in full is done and asks for nothing", () => {
+    const all = [waivedDeposit, { kind: "balance", amount: 4800, status: "waived" }]
+    expect(nextBillStep(bill, all)).toBeNull()
+    expect(nextBillStatus(bill, all)).toBe("paid")
+    const full = { total: 5400, payment_mode: "full" as const }
+    expect(nextBillStatus(full, [{ kind: "full", amount: 5400, status: "waived" }])).toBe("paid")
+  })
+
+  it("is NEVER refunded: a job credited back after a waiver owes the producer nothing", () => {
+    const credit = [{ kind: "credit", amount: 9600, status: "active" }]
+    expect(billRefundDue(bill, [waivedDeposit], credit)).toBe(0)
+    expect(billRefundDue(bill, [waivedDeposit, { kind: "balance", amount: 4800, status: "waived" }], credit)).toBe(0)
+  })
+
+  it("refunds only the money that really came in", () => {
+    const paidBalance = { kind: "balance", amount: 4800, status: "paid" }
+    // Everything credited back: the 4,800 they paid returns, the waived 4,800 does not.
+    expect(billRefundDue(bill, [waivedDeposit, paidBalance], [{ kind: "credit", amount: 9600, status: "active" }])).toBe(4800)
+    // A 3,000 credit: 6,600 owed, 4,800 of it waived, so 1,800 had to be money; they paid 4,800.
+    expect(billRefundDue(bill, [waivedDeposit, paidBalance], [{ kind: "credit", amount: 3000, status: "active" }])).toBe(3000)
+    // With no waiver the old answer is unchanged.
+    expect(billRefundDue(bill, [{ kind: "deposit", amount: 4800, status: "paid" }], [{ kind: "credit", amount: 9600, status: "active" }])).toBe(4800)
+  })
+
+  it("a credit after a waived deposit lowers the balance, never below nothing", () => {
+    expect(nextBillStep(bill, [waivedDeposit], [{ kind: "credit", amount: 3000, status: "active" }])).toEqual({ kind: "balance", amount: 1800 })
+    expect(nextBillStep(bill, [waivedDeposit], [{ kind: "credit", amount: 6000, status: "active" }])).toBeNull()
+  })
+
+  it("the whole bill waived at the start in one row: settled, nothing asked, nothing owed back", () => {
+    expect(billRemainingOwed(bill, [])).toBe(9600)
+    const whole = [{ kind: "full", amount: 9600, status: "waived" }]
+    expect(billRemainingOwed(bill, whole)).toBe(0)
+    expect(nextBillStep(bill, whole)).toBeNull()
+    expect(nextBillStatus(bill, whole)).toBe("paid")
+    expect(billHasAnyPayment(whole)).toBe(true)
+    expect(billRefundDue(bill, whole, [{ kind: "credit", amount: 9600, status: "active" }])).toBe(0)
+    // What is left after a paid deposit and a credit.
+    expect(billRemainingOwed(bill, [{ kind: "deposit", amount: 4800, status: "paid" }], [{ kind: "credit", amount: 1000, status: "active" }])).toBe(3800)
+    expect(billRemainingOwed({ ...bill, status: "cancelled" }, [])).toBe(0)
+  })
+
+  it("a cancelled or pending row waives nothing", () => {
+    expect(billWaivedSoFar([{ kind: "deposit", amount: 4800, status: "cancelled" }, { kind: "deposit", amount: 4800, status: "pending" }])).toBe(0)
   })
 })

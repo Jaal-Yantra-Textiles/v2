@@ -2687,6 +2687,32 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_purchase_bill"],
   },
   {
+    name: "waive_purchase_bill_step",
+    description:
+      "Let the step a producer's purchase bill (pbill_...) is asking for go WITHOUT money: the deposit, the balance, or the full amount, whichever is due next. Sensitive: requires confirm:true. " +
+      "The bill, its lines and its total stay; the step is recorded as `waived` with who and why, and the bill then moves exactly as if it was paid: purchases go to their suppliers and a maker's job goes out. " +
+      "🔴 This SENDS WORK: a maker whose job starts gets a WhatsApp and a notification that cannot be recalled, and JYT still pays that maker in full. Call with preview:true first and show the step and amount. " +
+      "One call waives ONE step; a deposit bill needs a second call for the balance, which is refused until the producer's quality check is done. " +
+      "Pass whole:true to waive EVERYTHING still owed in one row at the start (the bill is then settled and nothing is asked later; the maker's payout still waits for the producer's quality check). " +
+      "An open PayU link is switched off. A waived amount is never refunded.",
+    method: "POST",
+    path: "/admin/purchase-bills/:id/waive",
+    pathParams: ["id"],
+    bodyParams: ["reason", "preview", "whole"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Bill id, pbill_...."),
+        reason: STR("Why it is waived, in plain words. Kept on the bill."),
+        whole: BOOL("true = waive everything still owed in one go, not only the step due next."),
+        preview: BOOL("true = show the step that would be waived and change nothing."),
+      },
+      ["id", "reason"]
+    ),
+    nextSteps: ["get_purchase_bill", "get_estimate_job"],
+  },
+  {
     name: "list_inventory_order_shipping_rates",
     description:
       "List the courier options (rate, ETA, recommended flag) for moving an inventory order's goods from its source to its destination location. Read. Call this before create_inventory_order_shipment to pick a preferred_courier_id. " +

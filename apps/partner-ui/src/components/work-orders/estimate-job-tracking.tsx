@@ -31,6 +31,8 @@ export type ProducerEstimateJob = {
     id: string
     total: number
     paid: number
+    /** Steps JYT waived: on the bill, no money asked. */
+    waived?: number
     due_now: { kind: string; amount: number } | null
     balance_on_hold: boolean
     refund_due: number
@@ -87,6 +89,7 @@ export const EstimateJobTracking = ({ job }: { job: ProducerEstimateJob }) => {
         {bill ? (
           <>
             <Row label="Paid so far" value={money(bill.paid, cur)} />
+            {(bill.waived ?? 0) > 0 ? <Row label="Waived by JYT" value={money(bill.waived ?? 0, cur)} /> : null}
             {bill.due_now ? (
               <Row
                 label={bill.balance_on_hold ? "Balance, after your check" : "Due now"}

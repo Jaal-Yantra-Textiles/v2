@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
 import {
   billPaidSoFar,
+  billWaivedSoFar,
   billRefundDue,
   nextBillStep,
 } from "../../../../modules/inventory_orders/lib/purchase-bill"
@@ -114,6 +115,7 @@ async function shape(container: any, jobs: any[]) {
             payment_mode: bill.payment_mode,
             total: Number(bill.total),
             paid: billPaidSoFar(payments),
+            waived: billWaivedSoFar(payments),
             due_now: due,
             balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck([j]),
             refund_due: billRefundDue(bill, payments, adjustments),

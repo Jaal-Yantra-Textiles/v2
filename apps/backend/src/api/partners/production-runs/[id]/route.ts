@@ -143,6 +143,7 @@ async function producerEstimateJob(scope: any, service: ProductionRunService, ru
           id: job.bill.id,
           total: job.bill.total,
           paid: job.bill.paid,
+          waived: job.bill.waived ?? 0,
           due_now: job.bill.due_now,
           balance_on_hold: job.bill.balance_on_hold,
           refund_due: job.bill.refund_due,

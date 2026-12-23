@@ -592,6 +592,218 @@ setupSharedTestSuite(() => {
     return { container, producer, maker, designId, billId, jobId: job.id as string, runId, bills, readJob, firstTask: opened.quality_check_task_id as string }
   }
 
+  it("waived (founder 2026-12-23): JYT waives the deposit and the balance; the bill stays, no money, the job still runs and the maker is still paid", async () => {
+    const container = getContainer()
+    await ensureHouseStoreRegion(container)
+    await createAdminUser(container)
+    const adminHeaders = await getAuthHeaders(api)
+
+    const producer = await login("producer-waive")
+    await makeProducer(producer.id)
+    const maker = await login("maker-waive")
+    await rate(maker.id, { price_low: 800, setup_fee: 0 })
+    const designId = await design(producer, "Waived shawl")
+
+    const created = await api.post(
+      `/partners/designs/${designId}/estimate-requests`,
+      { maker_ids: [maker.id], facets: FACETS },
+      producer.headers
+    )
+    const request = created.data.estimate_request
+    await api.post(`/partners/inquiries/${request.id}/submit`, { verdict: "can_make", unit_price: 800 }, maker.headers)
+    const took = await api.post(
+      `/partners/designs/${designId}/estimate-requests/${request.id}/accept`,
+      { response_id: request.estimates[0].response_id },
+      producer.headers
+    )
+    const billId = took.data.bill.id as string
+    const openLinkPayment = await pendingPaymentId(billId)
+
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const runs: any = container.resolve("production_runs")
+    const readBill = async () => (await api.get(`/partners/purchase-bills/${billId}`, producer.headers)).data.bill
+    const waive = (body: Record<string, unknown>, headers: any = adminHeaders) =>
+      api.post(`/admin/purchase-bills/${billId}/waive`, body, headers).catch((e) => e.response)
+
+    // A partner cannot waive their own bill; a reason is required; nothing else is accepted.
+    expect((await waive({ reason: "let me off" }, producer.headers)).status).toBe(401)
+    expect((await waive({})).status).toBe(400)
+    expect((await waive({ reason: "test", amount: 1 })).status).toBe(400)
+
+    // Preview: says what would be waived and changes nothing.
+    const preview = await waive({ reason: "workflow test", preview: true })
+    expect(preview.status).toBe(200)
+    expect(preview.data.waived).toMatchObject({ preview: true, step: { kind: "deposit", amount: 4800 }, payment_id: null })
+    expect((await readBill()).status).toBe("awaiting_payment")
+    expect((await bills.listPurchaseBillJobs({ bill_id: billId }))[0].status).toBe("awaiting_payment")
+
+    // Waive the deposit: recorded, the open link is switched off, the maker gets the job.
+    const first = await waive({ reason: "workflow test" })
+    expect(first.status).toBe(200)
+    expect(first.data.waived).toMatchObject({ preview: false, step: { kind: "deposit", amount: 4800 } })
+    expect(first.data.waived.cancelled_link.payment_id).toBe(openLinkPayment)
+    expect(first.data.waived.started_job_ids).toHaveLength(1)
+    const rows = await bills.listPurchaseBillPayments({ bill_id: billId })
+    expect(rows.find((p: any) => p.id === openLinkPayment).status).toBe("cancelled")
+    const waivedRow = rows.find((p: any) => p.status === "waived")
+    expect(waivedRow).toMatchObject({ kind: "deposit", waived_reason: "workflow test", paid_at: null, payu_txnid: null })
+    expect(Number(waivedRow.amount)).toBe(4800)
+    expect(waivedRow.waived_by).toBeTruthy()
+    expect(waivedRow.waived_at).toBeTruthy()
+
+    let bill = await readBill()
+    expect(bill).toMatchObject({
+      status: "deposit_paid",
+      total: 9600,
+      paid: 0,
+      waived: 4800,
+      refund_due: 0,
+      due_now: { kind: "balance", amount: 4800 },
+      balance_on_hold: true,
+    })
+    const [job] = await bills.listPurchaseBillJobs({ bill_id: billId })
+    expect(job.status).toBe("sent")
+    const makerRun = await runs.retrieveProductionRun(job.production_run_id)
+    expect(makerRun).toMatchObject({ partner_id: maker.id, status: "sent_to_partner" })
+
+    // The balance waits for the producer's check, waived or paid.
+    const early = await waive({ reason: "workflow test" })
+    expect(early.status).toBe(400)
+    expect(early.data.message).toMatch(/quality check/)
+    expect((await bills.listPurchaseBillPayments({ bill_id: billId })).filter((p: any) => p.status === "waived")).toHaveLength(1)
+
+    await api.post(`/partners/production-runs/${makerRun.id}/accept`, {}, maker.headers)
+    await api.post(`/partners/production-runs/${makerRun.id}/start`, {}, maker.headers)
+    await api.post(`/partners/production-runs/${makerRun.id}/finish`, {}, maker.headers)
+    await api.post(`/partners/production-runs/${makerRun.id}/complete`, { produced_quantity: 12 }, maker.headers)
+    const opened = await until(
+      async () => (await bills.listPurchaseBillJobs({ id: job.id }))[0],
+      (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming"
+    )
+    await api.post(`/partners/assigned-tasks/${opened.quality_check_task_id}/finish`, {}, producer.headers)
+
+    const submissions: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
+    const drafted = await until(
+      () => submissions.listPaymentSubmissions({ partner_id: maker.id }) as Promise<any[]>,
+      (r) => r.length > 0
+    )
+    const submissionId = drafted[0].id as string
+    await submissions.updatePaymentSubmissions({ id: submissionId, status: "Pending" })
+    await api.post(
+      `/admin/payments/partners/${maker.id}/methods`,
+      { type: "bank_account", account_name: "Maker", account_number: "123456789", bank_name: "Test Bank", ifsc_code: "TEST0001234" },
+      adminHeaders
+    )
+    const approve = () =>
+      reviewPaymentSubmissionWorkflow(container)
+        .run({ input: { submission_id: submissionId, action: "approve", reviewed_by: "test-admin" } })
+        .then(() => null)
+        .catch((e: any) => String(e?.message ?? e))
+    expect(await approve()).toMatch(/has not paid the balance/)
+
+    // Waive the balance: the bill is done with no money on it, and nothing is owed back.
+    const second = await waive({ reason: "workflow test, balance" })
+    expect(second.status).toBe(200)
+    expect(second.data.waived.step).toEqual({ kind: "balance", amount: 4800 })
+    bill = await readBill()
+    expect(bill).toMatchObject({ status: "paid", paid: 0, waived: 9600, refund_due: 0, due_now: null })
+    expect(bill.payments.filter((p: any) => p.status === "waived")).toHaveLength(2)
+
+    // Nothing left to waive.
+    const third = await waive({ reason: "again" })
+    expect(third.status).toBe(400)
+    expect(third.data.message).toMatch(/nothing to waive/i)
+
+    // The maker did the work: their payout goes ahead, in full less JYT's share.
+    expect(await approve()).toBeNull()
+    expect((await submissions.retrievePaymentSubmission(submissionId)).status).toBe("Approved")
+  })
+
+  it("waived whole (founder 2026-12-23): the whole bill is waived at the start; the maker works, and is paid after the producer's check", async () => {
+    const container = getContainer()
+    await ensureHouseStoreRegion(container)
+    await createAdminUser(container)
+    const adminHeaders = await getAuthHeaders(api)
+
+    const producer = await login("producer-waive-all")
+    await makeProducer(producer.id)
+    const maker = await login("maker-waive-all")
+    await rate(maker.id, { price_low: 800, setup_fee: 0 })
+    const designId = await design(producer, "Fully waived shawl")
+    const created = await api.post(
+      `/partners/designs/${designId}/estimate-requests`,
+      { maker_ids: [maker.id], facets: FACETS },
+      producer.headers
+    )
+    const request = created.data.estimate_request
+    await api.post(`/partners/inquiries/${request.id}/submit`, { verdict: "can_make", unit_price: 800 }, maker.headers)
+    const took = await api.post(
+      `/partners/designs/${designId}/estimate-requests/${request.id}/accept`,
+      { response_id: request.estimates[0].response_id },
+      producer.headers
+    )
+    const billId = took.data.bill.id as string
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const runs: any = container.resolve("production_runs")
+    const readBill = async () => (await api.get(`/partners/purchase-bills/${billId}`, producer.headers)).data.bill
+
+    const preview = await api.post(`/admin/purchase-bills/${billId}/waive`, { reason: "our own job", whole: true, preview: true }, adminHeaders)
+    expect(preview.data.waived).toMatchObject({ preview: true, step: { kind: "full", amount: 9600 } })
+    expect((await readBill()).status).toBe("awaiting_payment")
+
+    const done = await api.post(`/admin/purchase-bills/${billId}/waive`, { reason: "our own job", whole: true }, adminHeaders)
+    expect(done.status).toBe(200)
+    expect(done.data.waived).toMatchObject({ step: { kind: "full", amount: 9600 } })
+    expect(done.data.waived.started_job_ids).toHaveLength(1)
+    const waivedRows = (await bills.listPurchaseBillPayments({ bill_id: billId })).filter((p: any) => p.status === "waived")
+    expect(waivedRows).toHaveLength(1)
+    expect(Number(waivedRows[0].amount)).toBe(9600)
+    let bill = await readBill()
+    expect(bill).toMatchObject({ status: "paid", total: 9600, paid: 0, waived: 9600, refund_due: 0, due_now: null, pay_link: null })
+    // The producer cannot be asked to pay it, and it cannot be waived twice.
+    expect((await api.post(`/partners/purchase-bills/${billId}/pay`, {}, producer.headers).catch((e) => e.response)).status).toBe(400)
+    expect((await api.post(`/admin/purchase-bills/${billId}/waive`, { reason: "again", whole: true }, adminHeaders).catch((e) => e.response)).status).toBe(400)
+
+    const [job] = await bills.listPurchaseBillJobs({ bill_id: billId })
+    expect(job.status).toBe("sent")
+    const makerRun = await runs.retrieveProductionRun(job.production_run_id)
+    await api.post(`/partners/production-runs/${makerRun.id}/accept`, {}, maker.headers)
+    await api.post(`/partners/production-runs/${makerRun.id}/start`, {}, maker.headers)
+    await api.post(`/partners/production-runs/${makerRun.id}/finish`, {}, maker.headers)
+    await api.post(`/partners/production-runs/${makerRun.id}/complete`, { produced_quantity: 12 }, maker.headers)
+
+    // The maker's bill comes at the end; JYT pays it, but only after the producer's check.
+    const submissions: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
+    const drafted = await until(
+      () => submissions.listPaymentSubmissions({ partner_id: maker.id }) as Promise<any[]>,
+      (r) => r.length > 0
+    )
+    const submissionId = drafted[0].id as string
+    // 12 pieces at 800 = 9,600, less JYT's 15%.
+    expect(Number(drafted[0].total_amount)).toBe(8160)
+    await submissions.updatePaymentSubmissions({ id: submissionId, status: "Pending" })
+    await api.post(
+      `/admin/payments/partners/${maker.id}/methods`,
+      { type: "bank_account", account_name: "Maker", account_number: "123456789", bank_name: "Test Bank", ifsc_code: "TEST0001234" },
+      adminHeaders
+    )
+    const approve = () =>
+      reviewPaymentSubmissionWorkflow(container)
+        .run({ input: { submission_id: submissionId, action: "approve", reviewed_by: "test-admin" } })
+        .then(() => null)
+        .catch((e: any) => String(e?.message ?? e))
+    expect(await approve()).toMatch(/has not finished checking/)
+
+    const opened = await until(
+      async () => (await bills.listPurchaseBillJobs({ id: job.id }))[0],
+      (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming"
+    )
+    await api.post(`/partners/assigned-tasks/${opened.quality_check_task_id}/finish`, {}, producer.headers)
+    expect(await approve()).toBeNull()
+    bill = await readBill()
+    expect(bill).toMatchObject({ status: "paid", paid: 0, waived: 9600, refund_due: 0 })
+  })
+
   it("QC failed: the maker reworks twice; the third failure returns the money and the maker is not paid", async () => {
     const t = await jobAwaitingCheck("fail")
     await createAdminUser(t.container)

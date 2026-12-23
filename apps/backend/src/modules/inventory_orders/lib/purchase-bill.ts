@@ -24,7 +24,7 @@ export type BillLike = {
 export type BillPaymentLike = {
   kind: BillPaymentKind | string
   amount: number | string
-  status: "pending" | "paid" | "cancelled" | string
+  status: "pending" | "paid" | "waived" | "cancelled" | string
 }
 
 const n = (v: unknown) => {
@@ -37,9 +37,28 @@ export function billTotalFromCeilings(ceilings: number[]): number {
   return Math.round(ceilings.reduce((s, c) => s + n(c), 0))
 }
 
+/** MONEY received. A waived step is not money: see `billSettledSoFar`. */
 export function billPaidSoFar(payments: BillPaymentLike[] | null | undefined): number {
   return (payments ?? []).filter((p) => p?.status === "paid").reduce((s, p) => s + n(p.amount), 0)
 }
+
+/**
+ * Steps JYT waived (founder 2026-12-23): the bill and its lines stay, the
+ * step is recorded as `waived` with who and why, and no money came in. It
+ * moves the bill along like a payment, and is never money we hold: it can
+ * never be refunded.
+ */
+export function billWaivedSoFar(payments: BillPaymentLike[] | null | undefined): number {
+  return (payments ?? []).filter((p) => p?.status === "waived").reduce((s, p) => s + n(p.amount), 0)
+}
+
+/** What no longer has to be asked for: money received plus what was waived. */
+export function billSettledSoFar(payments: BillPaymentLike[] | null | undefined): number {
+  return billPaidSoFar(payments) + billWaivedSoFar(payments)
+}
+
+/** A step is done when it was paid or waived. */
+const stepDone = (p: BillPaymentLike) => p?.status === "paid" || p?.status === "waived"
 
 export type BillAdjustmentLike = {
   kind: "credit" | "refund" | string
@@ -76,7 +95,22 @@ export function billRefundDue(
   payments: BillPaymentLike[] | null | undefined,
   adjustments?: BillAdjustmentLike[] | null
 ): number {
-  return r2(Math.max(0, netPaid(payments, adjustments) - billEffectiveTotal(bill, adjustments)))
+  // What had to come in as money: the total less credits, less what was waived.
+  const owedInMoney = Math.max(0, billEffectiveTotal(bill, adjustments) - billWaivedSoFar(payments))
+  return r2(Math.max(0, netPaid(payments, adjustments) - owedInMoney))
+}
+
+/** Everything still owed on the bill, in whole rupees: the total less credits, money in and waivers. */
+export function billRemainingOwed(
+  bill: BillLike,
+  payments: BillPaymentLike[] | null | undefined,
+  adjustments?: BillAdjustmentLike[] | null
+): number {
+  if (bill.status === "cancelled") return 0
+  return Math.max(
+    0,
+    Math.round(billEffectiveTotal(bill, adjustments) - netPaid(payments, adjustments) - billWaivedSoFar(payments))
+  )
 }
 
 /**
@@ -98,12 +132,14 @@ export function nextBillStep(
 ): { kind: BillPaymentKind; amount: number } | null {
   if (bill.status === "cancelled") return null
   const total = Math.round(n(bill.total))
-  const paid = billPaidSoFar(payments)
-  const remaining = Math.round(billEffectiveTotal(bill, adjustments) - netPaid(payments, adjustments))
+  const paid = billSettledSoFar(payments)
+  const remaining = Math.round(
+    billEffectiveTotal(bill, adjustments) - netPaid(payments, adjustments) - billWaivedSoFar(payments)
+  )
   if (remaining <= 0) return null
 
   if (bill.payment_mode === "deposit") {
-    const depositPaid = (payments ?? []).some((p) => p.kind === "deposit" && p.status === "paid")
+    const depositPaid = (payments ?? []).some((p) => p.kind === "deposit" && stepDone(p))
     if (!depositPaid) {
       const pct = n(bill.deposit_pct) || DEFAULT_DEPOSIT_PCT
       const deposit = Math.min(remaining, Math.max(1, Math.round((total * pct) / 100)))
@@ -121,13 +157,13 @@ export function nextBillStatus(
   adjustments?: BillAdjustmentLike[] | null
 ): BillStatus {
   if (bill.status === "cancelled") return "cancelled"
-  const paid = billPaidSoFar(payments)
+  const paid = billSettledSoFar(payments)
   if (paid > 0 && nextBillStep({ ...bill, status: undefined }, payments, adjustments) === null) return "paid"
-  if ((payments ?? []).some((p) => p.kind === "deposit" && p.status === "paid")) return "deposit_paid"
+  if ((payments ?? []).some((p) => p.kind === "deposit" && stepDone(p))) return "deposit_paid"
   return "awaiting_payment"
 }
 
-/** True once any money has been received — the point at which orders go to suppliers. */
+/** True once a step was paid or waived — the point at which orders go to suppliers and jobs to makers. */
 export function billHasAnyPayment(payments: BillPaymentLike[] | null | undefined): boolean {
-  return billPaidSoFar(payments) > 0
+  return billSettledSoFar(payments) > 0
 }

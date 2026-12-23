@@ -11,7 +11,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { DESIGN_INQUIRY_MODULE } from "../../../../../modules/design_inquiry"
 import { estimateState } from "../../../../../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../../../../../modules/inventory_orders"
-import { billPaidSoFar, nextBillStep } from "../../../../../modules/inventory_orders/lib/purchase-bill"
+import { billPaidSoFar, billWaivedSoFar, nextBillStep } from "../../../../../modules/inventory_orders/lib/purchase-bill"
 import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, estimateJobState, reworkCount } from "../../../../../modules/inventory_orders/lib/purchase-bill-job"
 import { createEstimateRequestWorkflow } from "../../../../../workflows/design-inquiries/create-estimate-request"
 import { assertPartnerOwnsDesign } from "../../helpers"
@@ -114,6 +114,7 @@ async function listEstimateRequests(scope: any, designId: string, producerId: st
         job_state: estimateJobState(job),
         total: Number(bill.total),
         paid: billPaidSoFar(payments),
+        waived: billWaivedSoFar(payments),
         payment_mode: bill.payment_mode,
         deposit_pct: bill.deposit_pct ?? null,
         due_now: due,
