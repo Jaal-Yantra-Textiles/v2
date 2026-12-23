@@ -467,7 +467,7 @@ import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partner
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
-import { PartnerAcceptEstimateReq, PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
+import { PartnerAcceptEstimateReq, PartnerAmendEstimateRequestReq, PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteReq,
@@ -7666,6 +7666,15 @@ export default defineMiddlewares({
       method: "GET",
       middlewares: [authenticate("partner", ["session", "bearer"])],
     },
+    // #2947 — fill in what a sent request left out (before any maker prices it).
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerAmendEstimateRequestReq)),
+      ],
+    },
     {
       matcher: "/partners/designs/:designId/estimate-requests/:requestId/accept",
       method: "POST",
@@ -7698,6 +7707,22 @@ export default defineMiddlewares({
       ],
     },
     // #2753 S2b — a producer finds a maker (producer plan; opt-in makers only).
+    // Recipes: ordered chains of partner MCP tool calls an assistant follows.
+    // Static reads, the same for every partner.
+    {
+      matcher: "/partners/recipes",
+      method: "GET",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/recipes/:name",
+      method: "GET",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
     {
       matcher: "/partners/makers",
       method: "GET",

@@ -83,6 +83,10 @@ describe("partner-mcp per-ask tool slicing", () => {
       expect(domainOf("get_partner_profile")).toBe("core")
       expect(domainOf("describe_image")).toBe("core")
       expect(domainOf("list_currencies")).toBe("core")
+      // Recipes are always on: the model reads one BEFORE it knows the domain.
+      // Core families need no entry in the vocabulary table below.
+      expect(domainOf("list_recipes")).toBe("core")
+      expect(domainOf("get_recipe")).toBe("core")
     })
 
     it("every selectable domain actually owns tools", () => {
@@ -412,6 +416,7 @@ describe("partner-mcp per-ask tool slicing", () => {
       "/partners/inquiries": "they asked if I can make this — what are the questions",
       "/partners/capabilities": "show the photos of what I have made before",
       "/partners/makers": "find a maker who can do kantha embroidery on my quilt design",
+      "/partners/purchases/jyt-materials": "what fabric from JYT can I set aside for my design",
       /**
        * Batch ID extraction (#1816). The founder's own words for this were
        * "if we upload like 10 photos can it handle this" — no partner says

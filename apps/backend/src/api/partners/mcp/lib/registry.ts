@@ -392,6 +392,27 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     sideEffects:
       "Creates one person per approved draft, links each to YOUR partner (taken from the session, never the body), and best-effort creates their address. Records the source photo and the reader's confidence on the person so a wrong name can be traced back to the card.",
   },
+  // ===== Recipes: ordered chains of tool calls for a whole job ==============
+  // A tool row says what one call does; a recipe says which calls a job takes
+  // and in what order (lib/partner-recipes). Both are reads and always loaded.
+  {
+    name: "list_recipes",
+    description:
+      "List the recipes: step-by-step chains of tool calls for jobs that take several steps (for example getting a design made by other makers, or changing a fabric amount). BEFORE starting any job that needs more than one write, call this and look for a recipe that fits; if one does, read it with get_recipe and follow it. Returns each recipe's name, title and when to use it. Read.",
+    method: "GET",
+    path: "/partners/recipes",
+    inputSchema: obj({}),
+    nextSteps: ["get_recipe"],
+  },
+  {
+    name: "get_recipe",
+    description:
+      "One recipe in full. Follow its `steps` IN ORDER, one tool call per step. Before a step, ask the partner for anything in its `needs` that you do not already know; never guess it. Skip a step whose `only_if` is not true. Where a step has `confirm_with_partner`, show the partner what it says and get a clear yes before calling the tool. Read `before_you_start` first, and stop when `done_when` is true. A recipe is guidance only: each tool still applies its own checks. Read.",
+    method: "GET",
+    path: "/partners/recipes/:name",
+    pathParams: ["name"],
+    inputSchema: obj({ name: STR("Recipe name from list_recipes, e.g. 'get_a_design_made'.") }, ["name"]),
+  },
   {
     name: "get_partner_profile",
     description:
@@ -4119,6 +4140,205 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     path: "/partners/makers/:maker_id",
     pathParams: ["maker_id"],
     inputSchema: obj({ maker_id: STR("Partner id from search_makers.") }, ["maker_id"]),
+  },
+
+  // ===== #2753 / #2935 — the producer's production plan ===================
+  // A producer asks makers to price a design, stage by stage. Sending or
+  // changing a request MESSAGES the makers and cannot be taken back: say what
+  // will go and to whom, and get the partner's yes first.
+  {
+    name: "list_estimate_requests",
+    description:
+      "The production plan of one of your own designs: every estimate request (stage) you sent, what was asked (technique, pieces, material, size, look), which makers were asked, their prices and whether one was accepted, the bill and the job. Read.",
+    method: "GET",
+    path: "/partners/designs/:designId/estimate-requests",
+    pathParams: ["designId"],
+    inputSchema: obj({ designId: STR("Your design id.") }, ["designId"]),
+    nextSteps: ["create_estimate_request", "amend_estimate_request", "accept_estimate"],
+  },
+  {
+    name: "create_estimate_request",
+    description:
+      "Ask up to 5 makers what it would cost to make your design: one stage of the production plan (e.g. stitching, then hand embroidery). Producer plan only. For a LATER stage, give `after_request_id` = the earlier stage's request id; that maker's job then waits for the earlier maker's pieces. Sensitive: each maker gets a notification and a WhatsApp message at once, and that cannot be recalled.",
+    method: "POST",
+    path: "/partners/designs/:designId/estimate-requests",
+    pathParams: ["designId"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        maker_ids: { type: "array", items: { type: "string" }, description: "1 to 5 maker partner ids (from search_makers)." },
+        facets: {
+          type: "object",
+          description: "What is being asked. Fill in as much as is known: a bare ask gets a guessed price.",
+          properties: {
+            technique: STR("Technique slug as on rate cards, e.g. 'stitching', 'hand_embroidery', 'block_print'."),
+            quantity: INT("How many pieces."),
+            material: STR("The material, e.g. 'Matka silk'."),
+            size: STR("Size or sizes, e.g. '3 Medium, 3 Large'."),
+            style_text: STR("The look, in words: what the maker should make."),
+            complexity: { type: "string", enum: ["simple", "moderate", "complex"], description: "How intricate." },
+            finishes: { type: "array", items: { type: "string" }, description: "Finishes, e.g. 'side slits'." },
+          },
+          required: ["technique", "quantity"],
+          additionalProperties: false,
+        },
+        note: STR("A note to the makers."),
+        reference_media_ids: { type: "array", items: { type: "string" }, description: "Up to 10 of THIS design's own photo ids to show the makers." },
+        after_request_id: STR("For a later stage: the earlier estimate request on this design it comes after."),
+      },
+      ["designId", "maker_ids", "facets"]
+    ),
+    sideEffects:
+      "Messages every maker named (in-app + WhatsApp) immediately. Gives each maker access to see the design.",
+    nextSteps: ["list_estimate_requests", "amend_estimate_request"],
+  },
+  {
+    name: "amend_estimate_request",
+    description:
+      "Fill in what a sent estimate request left out: the look, material, size, how intricate, finishes, a note, this design's photos. Works only while NO maker has sent a price. The technique and the number of pieces cannot change (send a new request for that). A field left out is untouched; null clears it. Sensitive: each maker asked gets an in-app notice that the ask changed (no WhatsApp).",
+    method: "POST",
+    path: "/partners/designs/:designId/estimate-requests/:requestId",
+    pathParams: ["designId", "requestId"],
+    bodyParams: ["style_text", "material", "size", "complexity", "finishes", "note", "reference_media_ids"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        requestId: STR("The estimate request id (dinq_...) from list_estimate_requests."),
+        style_text: STR("The look, in words."),
+        material: STR("The material."),
+        size: STR("Size or sizes."),
+        complexity: { type: "string", enum: ["simple", "moderate", "complex"], description: "How intricate." },
+        finishes: { type: "array", items: { type: "string" }, description: "Finishes. Replaces the list." },
+        note: STR("The note to the makers. Replaces the old note."),
+        reference_media_ids: { type: "array", items: { type: "string" }, description: "This design's own photo ids. Replaces the list." },
+      },
+      ["designId", "requestId"]
+    ),
+    sideEffects: "One in-app notice to each maker asked. Refused once any maker has sent a price.",
+    nextSteps: ["list_estimate_requests"],
+  },
+  {
+    name: "accept_estimate",
+    description:
+      "Take one maker's estimate on a request. This opens a bill you pay JYT (a deposit, default 50%, or in full); the maker gets the job once the money is in. Sensitive: it commits you to that maker's price.",
+    method: "POST",
+    path: "/partners/designs/:designId/estimate-requests/:requestId/accept",
+    pathParams: ["designId", "requestId"],
+    bodyParams: ["response_id", "payment_mode", "deposit_pct"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        requestId: STR("The estimate request id."),
+        response_id: STR("The maker's estimate to take (from list_estimate_requests)."),
+        payment_mode: { type: "string", enum: ["deposit", "full"], description: "Deposit now and balance later (default), or all now." },
+        deposit_pct: INT("Deposit percent, 1 to 99 (default 50)."),
+      },
+      ["designId", "requestId", "response_id"]
+    ),
+    sideEffects: "Creates a bill and a payment link. The other makers on the request are not chosen.",
+    nextSteps: ["list_estimate_requests", "withdraw_estimate_acceptance"],
+  },
+  {
+    name: "withdraw_estimate_acceptance",
+    description:
+      "Take back an accepted estimate you have NOT paid for: the bill and its payment link are cancelled and the request reopens. Refused once any money is in. Sensitive.",
+    method: "POST",
+    path: "/partners/designs/:designId/estimate-requests/:requestId/withdraw",
+    pathParams: ["designId", "requestId"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      { designId: STR("Your design id."), requestId: STR("The estimate request id.") },
+      ["designId", "requestId"]
+    ),
+    nextSteps: ["list_estimate_requests"],
+  },
+
+  // ===== #2990 — JYT's own fabric, set aside for a design ==================
+  {
+    name: "list_jyt_materials",
+    description:
+      "What JYT itself offers you as fabric for a design: each material with its unit price, how much is free, the smallest amount you can take, plus JYT's fee and GST rates and whether your account takes fabric on account. Producer plan, INR only. Read.",
+    method: "GET",
+    path: "/partners/purchases/jyt-materials",
+    inputSchema: obj({}),
+    nextSteps: ["attach_jyt_material"],
+  },
+  {
+    name: "list_design_jyt_materials",
+    description:
+      "JYT fabric already set aside for one of your designs: each line's amount, price (material + JYT fee + GST), status, where it is, the bill and payment link if one is open. Read.",
+    method: "GET",
+    path: "/partners/designs/:designId/jyt-materials",
+    pathParams: ["designId"],
+    inputSchema: obj({ designId: STR("Your design id.") }, ["designId"]),
+    nextSteps: ["attach_jyt_material", "take_back_jyt_material"],
+  },
+  {
+    name: "attach_jyt_material",
+    description:
+      "Set aside JYT's own fabric for your design. `quantity` is in the material's own unit (metres can be decimal, e.g. 7.8) and must be at least the material's minimum and not more than is free. The price is JYT's unit cost + fee + GST, fixed by the server. Opens a bill (pay now) unless your account takes fabric on account. To change the amount on a line: take it back, then attach again. Sensitive: it holds stock and opens a bill.",
+    method: "POST",
+    path: "/partners/designs/:designId/jyt-materials",
+    pathParams: ["designId"],
+    bodyParams: ["inventory_item_id", "quantity", "location_id", "earmark_id", "maker_partner_id", "terms"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        inventory_item_id: STR("The material (iitem_...) from list_jyt_materials."),
+        quantity: NUM("How much, in the material's own unit."),
+        location_id: STR("Which JYT warehouse to take it from, when the material is at more than one."),
+        earmark_id: STR("For JYT fabric already held for you at a maker's warehouse: that hold's id."),
+        maker_partner_id: STR("The maker the fabric should go to, if already known."),
+        terms: { type: "string", enum: ["prepaid", "on_account"], description: "Leave out for your account's default." },
+      },
+      ["designId", "inventory_item_id", "quantity"]
+    ),
+    sideEffects: "Holds the fabric for a few days (see `expires_at`); an unpaid hold lapses.",
+    nextSteps: ["list_design_jyt_materials"],
+  },
+  {
+    name: "take_back_jyt_material",
+    description:
+      "Remove a JYT fabric line from your design and release the fabric. If it was paid, the amount is credited on the bill. Refused once the fabric has been cut or the line is closed.",
+    method: "DELETE",
+    path: "/partners/designs/:designId/jyt-materials/:lineId",
+    pathParams: ["designId", "lineId"],
+    write: true,
+    inputSchema: obj(
+      { designId: STR("Your design id."), lineId: STR("The fabric line id (pbmat_...) from list_design_jyt_materials.") },
+      ["designId", "lineId"]
+    ),
+    nextSteps: ["list_design_jyt_materials", "attach_jyt_material"],
+  },
+  {
+    name: "set_jyt_material_maker",
+    description:
+      "Name the maker a JYT fabric line on your design goes to. The maker must have exactly one warehouse. If the fabric is paid for (or on account) a transfer to that warehouse starts at once and the maker counts it in. A maker already named cannot be changed here (JYT arranges that). Sensitive: it starts moving stock.",
+    method: "POST",
+    path: "/partners/designs/:designId/jyt-materials/:lineId/maker",
+    pathParams: ["designId", "lineId"],
+    bodyParams: ["maker_partner_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        lineId: STR("The fabric line id (pbmat_...)."),
+        maker_partner_id: STR("The maker's partner id."),
+      },
+      ["designId", "lineId", "maker_partner_id"]
+    ),
+    nextSteps: ["list_design_jyt_materials"],
   },
 
   // ===== #2753 S2a — the maker's own rate card (the estimate feeder) =======

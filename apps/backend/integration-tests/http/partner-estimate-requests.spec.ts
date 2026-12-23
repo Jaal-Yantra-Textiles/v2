@@ -1080,6 +1080,82 @@ setupSharedTestSuite(() => {
     expect(jobs).toHaveLength(1)
   })
 
+  it("#2947: the producer fills in a bare request; the maker sees it; refused after a price, and never the technique or pieces", async () => {
+    const producer = await login("producer-amend")
+    await makeProducer(producer.id)
+    const maker = await login("maker-amend")
+    await rate(maker.id)
+    const designId = await design(producer)
+
+    const created = await api.post(
+      `/partners/designs/${designId}/estimate-requests`,
+      { maker_ids: [maker.id], facets: { technique: "hand_embroidery", quantity: 6 } },
+      producer.headers
+    )
+    const id = created.data.estimate_request.id
+    const amendUrl = `/partners/designs/${designId}/estimate-requests/${id}`
+
+    const amended = await api.post(
+      amendUrl,
+      { material: "Matka silk", size: "3 M, 3 L", style_text: "Flowers around the neckline", note: "Photos to follow" },
+      producer.headers
+    )
+    expect(amended.status).toBe(200)
+    expect(amended.data.request.facets).toMatchObject({
+      technique: "hand_embroidery", quantity: 6, material: "Matka silk", size: "3 M, 3 L", style_text: "Flowers around the neckline",
+    })
+    expect(amended.data.request.note).toBe("Photos to follow")
+    expect(amended.data.notified).toBe(1)
+
+    // The maker reads the new ask.
+    const detail = await api.get(`/partners/inquiries/${id}`, maker.headers)
+    expect(detail.data.inquiry.facets).toMatchObject({ material: "Matka silk", style_text: "Flowers around the neckline", quantity: 6 })
+
+    // The technique and the number of pieces are not amendable; an empty change is refused.
+    const technique = await api.post(amendUrl, { technique: "stitching" }, producer.headers).catch((e) => e.response)
+    expect(technique.status).toBe(400)
+    const pieces = await api.post(amendUrl, { quantity: 60 }, producer.headers).catch((e) => e.response)
+    expect(pieces.status).toBe(400)
+    const nothing = await api.post(amendUrl, {}, producer.headers).catch((e) => e.response)
+    expect(nothing.status).toBe(400)
+
+    // A photo that is not this design's own is refused.
+    const stray = await api.post(amendUrl, { reference_media_ids: ["not-this-designs-photo"] }, producer.headers).catch((e) => e.response)
+    expect(stray.status).toBe(400)
+
+    // Not the maker's to change.
+    const byMaker = await api.post(amendUrl, { material: "Polyester" }, maker.headers).catch((e) => e.response)
+    expect(byMaker.status).toBeGreaterThanOrEqual(400)
+
+    // Once the maker has sent a price, the ask is fixed.
+    await api.post(`/partners/inquiries/${id}/submit`, { verdict: "can_make", unit_price: 900, lead_time_days: 10 }, maker.headers)
+    const late = await api.post(amendUrl, { material: "Cotton" }, producer.headers).catch((e) => e.response)
+    expect(late.status).toBe(400)
+    expect(late.data.message).toMatch(/already sent a price/)
+    const after = await api.get(`/partners/inquiries/${id}`, maker.headers)
+    expect(after.data.inquiry.facets.material).toBe("Matka silk")
+  })
+
+  it("recipes: a signed-in partner lists them and reads one; unknown is 404; signed out is 401", async () => {
+    const partner = await login("recipe-reader")
+    const list = await api.get("/partners/recipes", partner.headers)
+    expect(list.status).toBe(200)
+    expect(list.data.count).toBeGreaterThanOrEqual(3)
+    expect(list.data.recipes.map((r: any) => r.name)).toContain("get_a_design_made")
+    // The list is the short form: no steps.
+    expect(list.data.recipes[0].steps).toBeUndefined()
+
+    const one = await api.get("/partners/recipes/get_a_design_made", partner.headers)
+    expect(one.data.recipe.steps.map((s: any) => s.tool)).toEqual(
+      expect.arrayContaining(["attach_jyt_material", "create_estimate_request", "accept_estimate"])
+    )
+
+    const missing = await api.get("/partners/recipes/no-such-recipe", partner.headers).catch((e) => e.response)
+    expect(missing.status).toBe(404)
+    const signedOut = await api.get("/partners/recipes").catch((e) => e.response)
+    expect(signedOut.status).toBe(401)
+  })
+
   it("refuses: not a producer, a closed maker, yourself, someone else's design", async () => {
     const producer = await login("producer2")
     const maker = await login("maker-open")
