@@ -2347,6 +2347,26 @@ export default defineMiddlewares({
       ],
     },
     {
+      // The partner's whole catalogue (every store). Bound explicitly: without
+      // a route here the request fell through to `/partners/:id` (id =
+      // "products") and answered "Partner not found" to the partner MCP.
+      matcher: "/partners/products",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // One product of the calling partner, whichever store sells it.
+      matcher: "/partners/products/:id",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       matcher: "/partners/products",
       method: "POST",
       middlewares: [
