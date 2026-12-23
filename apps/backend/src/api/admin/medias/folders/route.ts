@@ -49,10 +49,22 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { listFolderWorkflow } from "../../../../workflows/media/list-folder";
+import { MEDIA_MODULE } from "../../../../modules/media";
+
+/** PURE: a whole number from a query string inside [min, max], else the fallback. */
+export const pageNumber = (v: unknown, fallback: number, min: number, max: number): number => {
+  const n = typeof v === "string" && /^\d+$/.test(v) ? parseInt(v, 10) : NaN
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback
+}
 
 /**
  * GET /admin/medias/folders
  * List all folders (lightweight for dropdowns)
+ *
+ * With no query it answers as it always has: every folder (up to 1000). To
+ * FIND a folder: `q` (matches the name), `limit` (1-1000), `offset`, and
+ * `with_counts=true` to add `file_count` per folder (pages of up to 100 only;
+ * one count per folder, so it is not done for the whole-list dropdown call).
  */
 export const GET = async (
   req: MedusaRequest,
@@ -60,21 +72,38 @@ export const GET = async (
 ) => {
   const logger: any = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
   try {
+    const query = (req.query ?? {}) as Record<string, unknown>
+    const q = typeof query.q === "string" ? query.q.trim() : ""
+    const take = pageNumber(query.limit, 1000, 1, 1000) // default: all folders for the dropdown
+    const skip = pageNumber(query.offset, 0, 0, 1000000)
     const { result } = await listFolderWorkflow(req.scope).run({
       input: {
-        filters: {},
+        filters: q ? { q } : {},
         config: {
-          select: ["id", "name", "path", "level", "parent_folder_id"],
-          take: 1000, // Get all folders for dropdown
+          select: ["id", "name", "slug", "path", "level", "parent_folder_id"],
+          take,
+          skip,
         },
       },
     });
 
-    const folders = result[0] || [];
-    
+    let folders: any[] = result[0] || [];
+
+    if (String(query.with_counts ?? "") === "true" && folders.length <= 100) {
+      const media: any = req.scope.resolve(MEDIA_MODULE)
+      folders = await Promise.all(
+        folders.map(async (f) => {
+          const [, file_count] = await media.listAndCountMediaFiles({ folder_id: f.id }, { select: ["id"], take: 1 })
+          return { ...f, file_count }
+        })
+      )
+    }
+
     res.status(200).json({
       folders,
       count: result[1] || folders.length,
+      limit: take,
+      offset: skip,
     });
   } catch (error) {
     logger.error(`Error listing folders: ${error}`, error);
