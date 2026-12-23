@@ -44,6 +44,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import partnerStoresLink from "../links/partner-stores-link"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
 import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
+import { computeRetailSplitFee } from "../modules/partner_billing/compute-fee"
+import { resolveRetailFeeRates } from "../modules/partner_billing/resolve-fee-rate"
 import { INTERNAL_PAYMENTS_MODULE } from "../modules/internal_payments"
 import { listPartnerSubmissionItems } from "../workflows/payment_submissions/lib/run-claims"
 import { readDropshipState } from "./dropship"
@@ -408,6 +410,79 @@ async function makerPayByLine(order: any, productMeta: Map<string, any>, fxRate:
     }
   }
   return applyPaidOutside(pay, makerOf, readPaidOutside(order?.metadata))
+}
+
+/**
+ * PURE — the fee row an order of this total WOULD accrue at placement (the
+ * same split the `order.placed` subscriber writes), for working out a
+ * seller's share before the order exists.
+ */
+export function prospectiveFeeRow(orderTotal: number, gatewayBps: number, commissionBps: number) {
+  const split = computeRetailSplitFee(orderTotal, gatewayBps, commissionBps)
+  return {
+    fee_type: "retail_split",
+    status: "accrued",
+    order_total: orderTotal,
+    payment_gateway_bps: gatewayBps,
+    payment_gateway_amount: split.payment_gateway_amount,
+    commission_bps: commissionBps,
+    commission_amount: split.commission_amount,
+    fee_amount: split.total_amount,
+  }
+}
+
+/**
+ * PURE — what the seller would earn on these items if the order were placed
+ * now with no store credit of their own on it: the same `storeFeeFor` and
+ * `settleStoreSale` the payout uses (items before tax, less the maker's pay,
+ * less JYT's fee; tax and shipping are never the seller's). INR.
+ */
+export function sellerEarningsOn(
+  sale: { id?: string; currency_code?: string | null; items?: any[] },
+  ctx: { orderTotal: number; gatewayBps: number; commissionBps: number; makerPay: Map<string, number>; fxRate: number }
+): number {
+  const row = prospectiveFeeRow(ctx.orderTotal, ctx.gatewayBps, ctx.commissionBps)
+  const fee = applyRate(storeFeeFor(sale, [row], ctx.makerPay, ctx.fxRate), ctx.fxRate)
+  return settleStoreSale(
+    { id: sale.id ?? "cart", currency_code: sale.currency_code, items: sale.items ?? [] },
+    { fxRate: ctx.fxRate, makerPay: ctx.makerPay, fee, collectedBy: "jyt" }
+  ).amount
+}
+
+/**
+ * What this store's partner would earn on a CART: the cap on how much of
+ * their OWN store credit the cart can carry (`partnerCreditCap`). The cart's
+ * items must carry `CART_EARNINGS_FIELDS`. `orderTotal` is the cart total
+ * before any store credit.
+ */
+export const CART_EARNINGS_FIELDS = [
+  "items.id",
+  "items.product_id",
+  "items.unit_price",
+  "items.quantity",
+  "items.is_tax_inclusive",
+  "items.adjustments.amount",
+  "items.tax_lines.rate",
+]
+
+export async function sellerEarningsOnCart(
+  container: any,
+  cart: { id: string; currency_code?: string | null; items?: any[] },
+  partnerId: string,
+  orderTotal: number
+): Promise<number> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const productIds = Array.from(new Set((cart.items || []).map((i: any) => i?.product_id).filter(Boolean)))
+  const productMeta = new Map<string, any>()
+  if (productIds.length) {
+    const { data: products } = await query.graph({ entity: "product", fields: ["id", "metadata"], filters: { id: productIds } })
+    for (const p of products || []) productMeta.set(p.id, p.metadata)
+  }
+  const currency = String(cart.currency_code || "inr").toLowerCase()
+  const fxRate = currency === "inr" ? 1 : await fetchExchangeRate(currency, "inr")
+  const makerPay = await makerPayByLine({ items: cart.items || [], metadata: null }, productMeta, fxRate)
+  const { gateway_bps, commission_bps } = await resolveRetailFeeRates(container, { partnerId })
+  return sellerEarningsOn(cart, { orderTotal, gatewayBps: gateway_bps, commissionBps: commission_bps, makerPay, fxRate })
 }
 
 /**

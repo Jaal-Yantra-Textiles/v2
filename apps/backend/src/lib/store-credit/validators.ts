@@ -1,5 +1,7 @@
 import { z } from "@medusajs/framework/zod"
 
+import { RESERVED_CREDIT_LINE_REFERENCES, isReservedCreditLineReference } from "./rules"
+
 /**
  * Request bodies for scoped store credit, shared by the admin, partner and
  * store routes (bound in `src/api/middlewares.ts`).
@@ -21,6 +23,12 @@ const base = {
   notify_customer: z.boolean().optional(),
   preview: z.boolean().optional(),
   confirm: z.boolean().optional(),
+  /**
+   * The caller's own retry key (any unique string, e.g. a UUID). A real give
+   * that repeats a key returns the first credit and gives nothing new, so a
+   * retry after a dropped connection cannot give twice.
+   */
+  idempotency_key: z.string().trim().min(8).max(120).optional(),
 }
 
 export const adminGiveStoreCreditSchema = z
@@ -60,3 +68,29 @@ export const GIVE_NEEDS_CONFIRM =
   "Giving store credit creates money the customer can spend and emails them. Run with preview:true first, then pass confirm:true."
 export const VOID_NEEDS_CONFIRM =
   "Cancelling a store credit takes away what the customer has left of it. Run with preview:true first, then pass confirm:true."
+
+export const RESERVED_REFERENCE_MESSAGE =
+  `A credit line with reference ${RESERVED_CREDIT_LINE_REFERENCES.map((r) => `"${r}"`).join(" or ")} ` +
+  "can only be written by checkout itself. Use another reference (for example \"refund\")."
+
+/**
+ * POST /partners/orders/:id/credit-lines. The route used to spread the raw
+ * body into the order module, so a partner could write ANY credit line on
+ * their own order, including one that looks like store credit or a gift card
+ * being spent. Only these four fields pass, and the references the loyalty
+ * plugin acts on are refused.
+ */
+export const partnerOrderCreditLineSchema = z
+  .object({
+    amount: z.number().finite(),
+    reference: z
+      .string()
+      .trim()
+      .min(1)
+      .max(120)
+      .refine((v) => !isReservedCreditLineReference(v), { message: RESERVED_REFERENCE_MESSAGE }),
+    reference_id: z.string().trim().min(1).max(200),
+    metadata: z.record(z.string(), z.unknown()).nullish(),
+  })
+  .strict()
+export type PartnerOrderCreditLineBody = z.infer<typeof partnerOrderCreditLineSchema>

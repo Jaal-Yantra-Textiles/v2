@@ -30,12 +30,15 @@ import {
 } from "./admin/orders/[id]/scheduled-label-bookings/validators";
 import { applyOrderCreditSchema } from "./admin/orders/[id]/apply-credit/validators";
 import {
+  RESERVED_REFERENCE_MESSAGE,
   adminGiveStoreCreditSchema,
   partnerGiveStoreCreditSchema,
+  partnerOrderCreditLineSchema,
   partnerStoreCreditSettingsSchema,
   storeApplyCreditSchema,
   voidStoreCreditSchema,
 } from "../lib/store-credit/validators";
+import { isReservedCreditLineReference } from "../lib/store-credit/rules";
 import { sendTaxInvoiceSchema } from "./admin/tax-invoices/[id]/send/validators";
 import { OpsMaintenanceRunSchema, OpsMaintenanceRunsQuerySchema, OpsMaintenanceBatchSchema, OpsMaintenanceBatchesQuerySchema } from "./admin/ops/maintenance-jobs/validators";
 import { AdminPostLocationOwnershipReq } from "./admin/location-ownership/validators";
@@ -5824,6 +5827,20 @@ export default defineMiddlewares({
     // Scoped store credit (2026-12-23): give network or partner credit to a
     // customer by email; preview writes nothing and returns the email.
     {
+      // Medusa's own route. Its validator takes any `reference`; the ones the
+      // loyalty plugin acts on are for checkout alone (lib/store-credit/rules).
+      matcher: "/admin/orders/:id/credit-lines",
+      method: "POST",
+      middlewares: [
+        (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+          if (isReservedCreditLineReference((req.body as any)?.reference)) {
+            return res.status(400).json({ type: "invalid_data", message: RESERVED_REFERENCE_MESSAGE })
+          }
+          return next()
+        },
+      ],
+    },
+    {
       matcher: "/admin/store-credits",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(adminGiveStoreCreditSchema))],
@@ -9069,6 +9086,7 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerOrderCreditLineSchema)),
       ],
     },
     {

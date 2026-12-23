@@ -49,12 +49,18 @@ const StoreCreditGrant = model
     voided_amount: model.bigNumber().nullable(),
     /** When the customer was emailed about it. Null = never told by us. */
     email_sent_at: model.dateTime().nullable(),
+    /**
+     * The giver's own retry key, prefixed with who gave it. A second give with
+     * the same key returns this grant instead of creating another.
+     */
+    idempotency_key: model.text().nullable(),
   })
   .indexes([
     { on: ["account_id"], unique: true, where: "deleted_at IS NULL" },
     { on: ["customer_id"], where: "deleted_at IS NULL" },
     { on: ["customer_email"], where: "deleted_at IS NULL" },
     { on: ["partner_id"], where: "deleted_at IS NULL" },
+    { on: ["idempotency_key"], unique: true, where: "idempotency_key IS NOT NULL AND deleted_at IS NULL" },
   ])
 
 export default StoreCreditGrant

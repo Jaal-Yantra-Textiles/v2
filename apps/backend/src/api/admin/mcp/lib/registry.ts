@@ -10777,7 +10777,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "give_store_credit",
     description:
-      "Give a customer store credit by email address, to spend at checkout. Two kinds: scope 'network' = JYT pays for it; it works on JYT's own stores and on every partner store that has not switched JYT credit off; the partner is still paid in full and JYT's fee is on the full order. scope 'partner' + partner_id = that partner pays for it (it comes off what they earn on the order); it works ONLY in that partner's store. Credit is in INR and works only on an INR order. The customer must be signed in to spend it. Emails the customer ('store-credit-given' template) unless notify_customer:false. Sensitive: requires confirm:true. " +
+      "Give a customer store credit by email address, to spend at checkout. Two kinds: scope 'network' = JYT pays for it; it works on JYT's own stores and on every partner store that has not switched JYT credit off; the partner is still paid in full and JYT's fee is on the full order. scope 'partner' + partner_id = that partner pays for it (it comes off what they earn on the order); it works ONLY in that partner's store. Credit is in INR and works only on an INR order. The customer spends it by signing in with a code sent to that email address (a password sign-in does not show it); a partner's own credit is capped per order at what that partner earns on it. Not usable on deposit orders. Emails the customer ('store-credit-given' template) unless notify_customer:false. Sensitive: requires confirm:true. " +
       "🔑 Run with preview:true FIRST: it writes nothing and returns who gets it, where it works, who pays, and the exact email. A customer record is created when the address has none; no login is created. Not a refund and not money owed to a partner (that is apply_partner_credit).",
     method: "POST",
     path: "/admin/store-credits",
@@ -10796,6 +10796,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "notify_customer",
       "preview",
       "confirm",
+      "idempotency_key",
     ],
     inputSchema: obj(
       {
@@ -10813,6 +10814,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         notify_customer: BOOL("Email the customer. Defaults to true."),
         preview: BOOL("Write nothing; return what would be given and the rendered email. Do this first."),
         confirm: BOOL("Must be true to give the credit. Forwarded to the route."),
+        idempotency_key: STR("Optional retry key (any unique string of 8+ characters). Giving again with the same key returns the first credit (replayed:true) instead of giving twice. Use it when a give may be retried."),
       },
       ["email", "amount", "scope"]
     ),

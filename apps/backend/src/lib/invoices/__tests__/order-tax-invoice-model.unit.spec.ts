@@ -252,3 +252,54 @@ describe("numbering", () => {
     expect(n.length).toBeLessThanOrEqual(16)
   })
 })
+
+// Store credit (2026-12-24). JYT's own credit is MONEY the buyer paid with.
+// It must not shrink the supply: ₹1,000 of goods + ₹50 GST, ₹500 paid with JYT
+// credit, is still a ₹1,000 taxable supply with ₹50 GST.
+describe("JYT store credit is a payment, not a discount", () => {
+  const line = {
+    title: "Stole",
+    variant_title: null,
+    hs_code: "6214",
+    quantity: 1,
+    total: 1050,
+    tax_total: 50,
+    tax_rate: 5,
+  }
+  const order = (over: Record<string, unknown>) =>
+    input({
+      order: {
+        id: "order_sc",
+        display_id: 900,
+        created_at: "2026-12-24T00:00:00.000Z",
+        currency_code: "inr",
+        // What Medusa says the buyer was charged: 1,050 less the 500 credit line.
+        total: 550,
+        paid_total: 550,
+        ...over,
+      } as any,
+      lines: [line as any],
+      charges: [],
+    })
+
+  it("keeps taxable value and GST whole and prints the credit as paid", () => {
+    const m = buildOrderTaxInvoiceModel(order({ credit_total: 0, store_credit_paid: 500 }))
+    expect(m.totals.taxable).toBe(1000)
+    expect(m.totals.tax).toBe(50)
+    expect(m.totals.grand_total).toBe(1050)
+    expect(m.totals.paid).toBe(550)
+    expect(m.totals.paid_by_store_credit).toBe(500)
+    expect(m.totals.balance_due).toBe(0)
+    expect(m.notes.join(" ")).toContain("500.00 INR of this invoice was paid with JYT store credit")
+    expect(m.notes.join(" ")).not.toContain("discount")
+  })
+
+  it("the same ₹500 as an ordinary order credit still lowers taxable value and GST (today's rule, unchanged)", () => {
+    const m = buildOrderTaxInvoiceModel(order({ credit_total: 500 }))
+    expect(m.totals.taxable).toBe(523.81)
+    expect(m.totals.tax).toBe(26.19)
+    expect(m.totals.grand_total).toBe(550)
+    expect(m.totals.paid_by_store_credit).toBe(0)
+  })
+})
+

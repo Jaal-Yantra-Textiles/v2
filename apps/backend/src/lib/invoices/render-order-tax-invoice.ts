@@ -218,6 +218,7 @@ export const renderOrderTaxInvoicePdf = async (
   rule(left + 300)
   y -= 14
   totalRow("GRAND TOTAL", t.grand_total, true)
+  if (t.paid_by_store_credit > 0) totalRow("Paid by store credit", t.paid_by_store_credit)
   totalRow("Paid", t.paid)
   if (t.balance_due > 0) totalRow("Balance due", t.balance_due, true)
 

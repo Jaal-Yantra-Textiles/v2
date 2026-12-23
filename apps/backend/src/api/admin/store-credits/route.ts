@@ -56,6 +56,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<AdminGiveStoreCreditB
     preview: Boolean(body.preview),
     created_by: req.auth_context?.actor_id ?? null,
     created_by_type: "admin",
+    idempotency_key: body.idempotency_key ?? null,
   })
-  res.status(result.preview ? 200 : 201).json(result)
+  res.status(result.preview || (result as any).replayed ? 200 : 201).json(result)
 }

@@ -4490,12 +4490,12 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "give_store_credit",
     description:
-      "Give a customer credit to spend in YOUR store, by email address. It works only in your store and you pay for it: when the customer spends it, it comes off what you earn on that order. Credit is in INR. The customer must be signed in on your store to use it. Emails the customer unless notify_customer:false. Sensitive: requires confirm:true. Run with preview:true FIRST: it writes nothing and returns the exact email.",
+      "Give a customer credit to spend in YOUR store, by email address. It works only in your store and you pay for it: when the customer spends it, it comes off what you earn on that order. Credit is in INR. The customer uses it by signing in on your store with a code sent to that email address (a password sign-in does not show it). At most what you earn on an order can be paid with your credit. You can give 30 credits in 24 hours. The answer tells you nothing about the address beyond what you typed. Emails the customer unless notify_customer:false. Sensitive: requires confirm:true. Run with preview:true FIRST: it writes nothing and returns the exact email.",
     method: "POST",
     path: "/partners/store-credits",
     write: true,
     sensitive: true,
-    bodyParams: ["email", "amount", "note", "expires_at", "notify_customer", "preview", "confirm"],
+    bodyParams: ["email", "amount", "note", "expires_at", "notify_customer", "preview", "confirm", "idempotency_key"],
     inputSchema: obj(
       {
         email: STR("The customer's email address."),
@@ -4505,6 +4505,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         notify_customer: BOOL("Email the customer. Defaults to true."),
         preview: BOOL("Write nothing; return what would be given and the rendered email. Do this first."),
         confirm: BOOL("Must be true to give the credit."),
+        idempotency_key: STR("Optional retry key (any unique string of 8+ characters). Giving again with the same key returns the first credit instead of giving twice. Use it when a give may be retried."),
       },
       ["email", "amount"]
     ),

@@ -19,6 +19,11 @@ const who = (req: AuthenticatedMedusaRequest) => ({
  *   currency, not expired), what is on it now, and the most that can be
  *   applied. Credit that does not work here is listed with the reason.
  *
+ *   `email_verified: false` means this sign-in proved no address (password
+ *   sign-in): nothing is listed, ask for a sign-in by emailed code.
+ *   `partner_credit_cap` / `partner_credit_cap_message`: the most of the
+ *   store's own credit this cart can carry (what the store earns on it).
+ *
  * 200: { store_credit: CartCreditView }  (see lib/store-credit/cart.ts)
  */
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
@@ -28,7 +33,9 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 /**
  * POST /store/carts/:id/credits   { amount? }
  *   Use `amount` of credit on the cart, or as much as possible when omitted.
- *   Replaces any store credit already on it. The cart must be the customer's
+ *   Replaces any store credit already on it, and takes the same credit off
+ *   the customer's other open carts (`removed_from_other_carts`: their ids).
+ *   The cart must be the customer's
  *   own (attach it first: POST /store/carts/:id/customer). 400 with a plain
  *   reason when the credit is for another store, the store does not accept
  *   JYT credit, the currency differs, or the amount is too high.

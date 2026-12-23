@@ -1,7 +1,7 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
 import { PARTNER_MODULE } from "../../../modules/partner"
-import { grantRowsOfCustomer, remainingByAccount, viewOfGrant } from "../../../lib/store-credit/grants"
+import { grantRowsOfProvenEmail, remainingByAccount, verifiedEmailOf, viewOfGrant } from "../../../lib/store-credit/grants"
 import { round2 } from "../../../lib/store-credit/rules"
 
 /**
@@ -15,13 +15,21 @@ import { round2 } from "../../../lib/store-credit/rules"
  * `balances` adds up what is still usable (`status: "active"`) per currency
  * and scope. Hand-built response, no query config.
  *
- * 200: { store_credits: [...], balances: [{ currency_code, network, partner_stores }] }
+ * `email_verified: false` = this sign-in did not prove an email address (a
+ * password sign-in), so the lists are empty whatever credit the address has:
+ * ask the customer to sign in with a code sent to their email.
+ *
+ * 200: { store_credits: [...], balances: [{ currency_code, network, partner_stores }], email_verified }
  */
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
-  const rows = await grantRowsOfCustomer(req.scope, {
-    customerId: req.auth_context.actor_id,
-    authIdentityId: req.auth_context.auth_identity_id ?? null,
-  })
+  // Credit is found by the address it was given to, and only a sign-in by
+  // emailed code proves an address. A password sign-in sees none.
+  const provenEmail = await verifiedEmailOf(
+    req.scope,
+    req.auth_context.auth_identity_id ?? null,
+    req.auth_context.actor_id
+  )
+  const rows = await grantRowsOfProvenEmail(req.scope, provenEmail)
   const remaining = await remainingByAccount(req.scope, rows.map((r) => r.account_id))
 
   const partnerIds = [...new Set(rows.map((r) => r.partner_id).filter(Boolean))]
@@ -64,5 +72,5 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     byCurrency.set(c.currency_code, b)
   }
 
-  res.json({ store_credits, balances: [...byCurrency.values()] })
+  res.json({ store_credits, balances: [...byCurrency.values()], email_verified: Boolean(provenEmail) })
 }

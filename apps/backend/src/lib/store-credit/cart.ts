@@ -1,4 +1,4 @@
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import {
   createCartCreditLinesWorkflow,
   deleteCartCreditLinesWorkflow,
@@ -7,20 +7,27 @@ import {
 
 import { PARTNER_MODULE } from "../../modules/partner"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
+import { CART_EARNINGS_FIELDS, sellerEarningsOnCart } from "../seller-store-settlement"
 import {
   asGrantLike,
   creditStoreOfChannel,
-  grantRowsOfCustomer,
+  grantRowsOfProvenEmail,
   grantsModule,
+  provenEmailsOfCustomer,
   remainingByAccount,
+  verifiedEmailOf,
   viewOfGrant,
   type CreditOwner,
 } from "./grants"
+import { recordStoreCreditRefusal } from "./payment-issue"
 import {
+  PARTNER_CAP_MESSAGE,
   REFUSAL_MESSAGE,
   STORE_CREDIT_LINE_REFERENCE,
   allocateCredit,
   creditUsability,
+  grantBelongsTo,
+  partnerCreditCap,
   round2,
   type CreditRefusal,
   type CreditStore,
@@ -53,7 +60,17 @@ const readCart = async (container: any, cartId: string) => {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "cart",
-    fields: ["id", "customer_id", "currency_code", "sales_channel_id", "completed_at", "total", "credit_lines.*"],
+    fields: [
+      "id",
+      "customer_id",
+      "currency_code",
+      "sales_channel_id",
+      "completed_at",
+      "total",
+      "credit_lines.*",
+      // For the cap on a partner's own credit (`sellerEarningsOnCart`).
+      ...CART_EARNINGS_FIELDS,
+    ],
     filters: { id: cartId },
   })
   return data?.[0] ?? null
@@ -93,6 +110,23 @@ export type CartCreditView = {
   available_total: number
   /** The most that can be applied: the smaller of `available_total` and `to_pay`. */
   max_applicable: number
+  /**
+   * False = this sign-in did not prove an email address (a password sign-in),
+   * so no credit is shown. Credit is found by the address it was given to, and
+   * only a sign-in by emailed code proves an address.
+   */
+  email_verified: boolean
+  /**
+   * The most of this store's OWN credit the cart can carry: what the store
+   * earns on it. Null when the cart is not in a partner's store or the
+   * customer has none of that store's credit. Already counted in
+   * `available_total` and `max_applicable`.
+   */
+  partner_credit_cap: number | null
+  /** Set when the cap is lower than the store credit the customer holds. Show it as is. */
+  partner_credit_cap_message: string | null
+  /** Carts this credit was taken OFF when it was applied here (a credit sits on one open cart at a time). */
+  removed_from_other_carts: string[]
   credits: Array<{
     id: string
     scope: string
@@ -118,9 +152,16 @@ const partnerNames = async (container: any, ids: string[]): Promise<Map<string, 
   return out
 }
 
+/** The cap on the store partner's own credit for this cart, or null when it is not a partner's store. */
+const partnerCapFor = async (container: any, cart: any, store: CreditStore, toPay: number): Promise<number | null> => {
+  if (!store?.partnerId) return null
+  return partnerCreditCap(await sellerEarningsOnCart(container, cart, store.partnerId, toPay))
+}
+
 const buildState = async (container: any, cart: any, who: CreditOwner) => {
   const store: CreditStore = await creditStoreOfChannel(container, cart.sales_channel_id)
-  const rows = await grantRowsOfCustomer(container, who)
+  const provenEmail = await verifiedEmailOf(container, who.authIdentityId, who.customerId)
+  const rows = await grantRowsOfProvenEmail(container, provenEmail)
   const remaining = await remainingByAccount(container, rows.map((r) => r.account_id))
   const onCart = await grantLinesOf(container, cart)
   const appliedTotal = round2(onCart.reduce((t: number, x: any) => t + num(x.line.amount), 0))
@@ -134,7 +175,13 @@ const buildState = async (container: any, cart: any, who: CreditOwner) => {
     return { row, left, verdict }
   })
   const usable = judged.filter((j) => j.verdict.usable).map((j) => ({ grant: asGrantLike(j.row), remaining: j.left }))
-  const availableTotal = round2(usable.reduce((t, u) => t + u.remaining, 0))
+  const heldPartnerCredit = round2(
+    usable.filter((u) => u.grant.funded_by === "partner").reduce((t, u) => t + u.remaining, 0)
+  )
+  const partnerCap = heldPartnerCredit > 0 ? await partnerCapFor(container, cart, store, toPay) : null
+  // The same function that splits the credit says how much there is to split.
+  const reach = allocateCredit(usable, Number.MAX_SAFE_INTEGER, null, { partnerFundedCap: partnerCap })
+  const availableTotal = reach.ok ? reach.available : 0
 
   const view: CartCreditView = {
     cart_id: cart.id,
@@ -151,6 +198,11 @@ const buildState = async (container: any, cart: any, who: CreditOwner) => {
     total_after_credit: round2(num(cart.total)),
     available_total: availableTotal,
     max_applicable: round2(Math.min(availableTotal, Math.max(0, toPay))),
+    email_verified: Boolean(provenEmail),
+    partner_credit_cap: partnerCap,
+    partner_credit_cap_message:
+      partnerCap != null && partnerCap < heldPartnerCredit ? PARTNER_CAP_MESSAGE(partnerCap, store?.name) : null,
+    removed_from_other_carts: [],
     credits: judged
       // Used-up and cancelled credit is history, not something to show at checkout.
       .filter((j) => j.verdict.usable || !["spent", "voided"].includes((j.verdict as any).reason))
@@ -171,7 +223,7 @@ const buildState = async (container: any, cart: any, who: CreditOwner) => {
         }
       }),
   }
-  return { view, usable, onCart, toPay, judged }
+  return { view, usable, onCart, toPay, judged, partnerCap }
 }
 
 const cartOrThrow = async (container: any, cartId: string) => {
@@ -193,10 +245,46 @@ export async function cartCreditState(container: any, cartId: string, who: Credi
  * placed. Until that split is designed, credit is refused there rather than
  * guessed at.
  */
+export const DEPOSIT_CART_MESSAGE = "Store credit cannot be used on an order paid by deposit yet."
+
 const assertNotDepositCart = async (container: any, cartId: string) => {
   // Not caught on purpose: a lookup that failed must not read as "no deposit".
   const schedule = await container.resolve(PAYMENT_SCHEDULE_MODULE).findByCartId(cartId)
-  if (schedule) throw invalid("Store credit cannot be used on an order paid by deposit yet.")
+  if (schedule) throw invalid(DEPOSIT_CART_MESSAGE)
+}
+
+/**
+ * A credit sits on ONE open cart at a time. Applying it here takes it off the
+ * customer's other open carts, so a second cart can never be paid for (by
+ * link or QR, where the money moves before the order is placed) on the
+ * strength of credit that the first cart then spends.
+ */
+const removeFromOtherCarts = async (container: any, accountIds: string[], keepCartId: string): Promise<string[]> => {
+  const ids = [...new Set(accountIds.filter(Boolean))]
+  if (!ids.length) return []
+  const cartModule: any = container.resolve(Modules.CART)
+  const lines: any[] = await cartModule.listCreditLines(
+    { reference: STORE_CREDIT_LINE_REFERENCE, reference_id: ids },
+    { select: ["id", "cart_id"], take: 1000 }
+  )
+  const elsewhere = (lines || []).filter((l) => l?.cart_id && l.cart_id !== keepCartId)
+  if (!elsewhere.length) return []
+  const carts: any[] = await cartModule.listCarts(
+    { id: [...new Set(elsewhere.map((l) => l.cart_id))] },
+    { select: ["id", "completed_at"], take: 1000 }
+  )
+  const open = new Set(carts.filter((c) => !c.completed_at).map((c) => c.id))
+  const stale = elsewhere.filter((l) => open.has(l.cart_id))
+  if (!stale.length) return []
+  await deleteCartCreditLinesWorkflow(container).run({ input: { id: stale.map((l) => l.id) } })
+  const touched = [...new Set(stale.map((l) => String(l.cart_id)))]
+  for (const cartId of touched) {
+    // The other cart's total goes back up. Best-effort: the line is gone either way.
+    await refreshCartItemsWorkflow(container)
+      .run({ input: { cart_id: cartId } })
+      .catch(() => undefined)
+  }
+  return touched
 }
 
 const assertOwnOpenCart = (cart: any, who: CreditOwner) => {
@@ -222,13 +310,18 @@ export async function applyCreditToCart(
   await assertNotDepositCart(container, cart.id)
 
   const state = await buildState(container, cart, who)
+  if (!state.view.email_verified) {
+    throw notAllowed("Sign in with a code sent to your email to use store credit.")
+  }
   if (!state.usable.length) {
     const why = state.judged.find((j) => !j.verdict.usable && !["spent", "voided"].includes((j.verdict as any).reason))
     throw invalid(why ? (why.verdict as any).message : "You have no store credit to use.")
   }
-  const plan = allocateCredit(state.usable, state.toPay, amount)
-  if (!plan.ok) throw invalid(plan.reason)
-  if (!plan.lines.length) throw invalid("There is nothing to pay on this order, so no credit was used.")
+  const plan = allocateCredit(state.usable, state.toPay, amount, { partnerFundedCap: state.partnerCap })
+  if (!plan.ok) throw invalid(state.view.partner_credit_cap_message ? `${plan.reason} ${state.view.partner_credit_cap_message}` : plan.reason)
+  if (!plan.lines.length) {
+    throw invalid(state.view.partner_credit_cap_message ?? "There is nothing to pay on this order, so no credit was used.")
+  }
 
   const oldIds = state.onCart.map((x: any) => x.line.id)
   if (oldIds.length) await deleteCartCreditLinesWorkflow(container).run({ input: { id: oldIds } })
@@ -242,8 +335,9 @@ export async function applyCreditToCart(
     })) as any,
   })
   await refreshCartItemsWorkflow(container).run({ input: { cart_id: cart.id } })
+  const removed = await removeFromOtherCarts(container, plan.lines.map((l) => l.account_id), cart.id)
 
-  return cartCreditState(container, cart.id, who)
+  return { ...(await cartCreditState(container, cart.id, who)), removed_from_other_carts: removed }
 }
 
 /** Take all store credit off the cart. Nothing was debited yet, so nothing is given back. */
@@ -288,6 +382,32 @@ export async function assertCartCreditUsable(
   const onCart = await grantLinesOf(container, cart)
   if (!onCart.length) return
 
+  try {
+    await assertPlaceable(container, cart, onCart)
+  } catch (e: any) {
+    // The buyer may already have paid (a payment link, a QR, a PayU redirect):
+    // then this refusal leaves money with us and no order. Make that loud.
+    await recordStoreCreditRefusal(container, cart.id, String(e?.message ?? e))
+    throw e
+  }
+}
+
+const assertPlaceable = async (container: any, cart: any, onCart: Array<{ line: any; grant: any }>) => {
+  // Staff can set a deposit AFTER the credit went on. Refused, not stripped:
+  // taking the credit off here would change the total under a payment that is
+  // already being made for the old one.
+  const schedule = await container.resolve(PAYMENT_SCHEDULE_MODULE).findByCartId(cart.id)
+  if (schedule) throw notAllowed(DEPOSIT_CART_MESSAGE + REMOVE_AND_RETRY)
+
+  // The credit must be the cart's own customer's: given to an address that
+  // customer proved. A line is never trusted on its own.
+  const proven = await provenEmailsOfCustomer(container, cart.customer_id)
+  for (const x of onCart) {
+    if (!grantBelongsTo(x.grant, { provenEmails: proven })) {
+      throw notAllowed("This store credit belongs to someone else." + REMOVE_AND_RETRY)
+    }
+  }
+
   const store = await creditStoreOfChannel(container, cart.sales_channel_id)
   const remaining = await remainingByAccount(container, onCart.map((x: any) => x.grant.account_id))
   const asked = new Map<string, number>()
@@ -300,6 +420,17 @@ export async function assertCartCreditUsable(
     if (!verdict.usable) throw notAllowed(verdict.message + REMOVE_AND_RETRY)
     if ((asked.get(x.grant.id) ?? 0) > left + 0.005) {
       throw notAllowed(REFUSAL_MESSAGE.spent + REMOVE_AND_RETRY)
+    }
+  }
+
+  const appliedTotal = round2(onCart.reduce((t, x) => t + num(x.line.amount), 0))
+  const partnerFunded = round2(
+    onCart.filter((x) => x.grant.funded_by === "partner").reduce((t, x) => t + num(x.line.amount), 0)
+  )
+  if (partnerFunded > 0) {
+    const cap = await partnerCapFor(container, cart, store, round2(num(cart.total) + appliedTotal))
+    if (cap != null && partnerFunded > cap + 0.005) {
+      throw notAllowed(PARTNER_CAP_MESSAGE(cap, store?.name) + REMOVE_AND_RETRY)
     }
   }
   if (num(cart.total) < -0.005) {

@@ -10,10 +10,12 @@ import { registerEmailTemplateHelpers } from "../../workflows/email/steps/fetch-
 import { sendNotificationEmailWorkflow } from "../../workflows/email/workflows/send-notification-email"
 import { BOT_SUPPRESSED_SEND_ID } from "../bot-recipients"
 import { platformFallbackOrigin } from "../carts/resolve-cart-link"
-import { partnerOwningEveryStore } from "../platform-coupon-gate"
 import {
+  PARTNER_GIVES_PER_DAY,
+  channelOwner,
   grantBelongsTo,
   grantStatus,
+  localPartOf,
   planGrant,
   round2,
   type CreditScope,
@@ -160,8 +162,11 @@ export const asGrantLike = (g: any): GrantLike => ({
 
 /**
  * The store a sales channel belongs to, for credit. `null` = one of JYT's own
- * stores. Same ownership rule as coupons (`partnerOwningEveryStore`): a channel
- * is a partner's only when every store selling through it is that partner's.
+ * stores. A channel is a partner's only when every store selling through it is
+ * that one partner's. A SHARED channel (two partners, or a partner's store
+ * beside an unlinked one) comes back `unclear`: no credit works there. It used
+ * to read as JYT's own, which would have let network credit be spent in a
+ * store whose opt-out nobody could look up (`channelOwner`, fails closed).
  */
 export async function creditStoreOfChannel(
   container: any,
@@ -181,8 +186,12 @@ export async function creditStoreOfChannel(
     fields: ["partner_id", "store_id"],
     filters: { store_id: storeIds },
   })
-  const partnerId = partnerOwningEveryStore(storeIds, links || [])
-  if (!partnerId) return null
+  const owner = channelOwner(storeIds, links || [])
+  if (owner.kind === "jyt") return null
+  if (owner.kind === "unclear") {
+    return { partnerId: null, acceptsNetworkCredit: false, name: stores?.[0]?.name ?? null, unclear: true }
+  }
+  const partnerId = owner.partnerId
   const partner = await container
     .resolve(PARTNER_MODULE)
     .retrievePartner(partnerId, { select: ["id", "name", "accepts_network_credit"] })
@@ -198,7 +207,7 @@ export async function creditStoreOfChannel(
 export async function partnerCreditStore(
   container: any,
   partnerId: string
-): Promise<{ partner_id: string; name: string; url: string | null } | null> {
+): Promise<{ partner_id: string; name: string; url: string | null; channel_ids: string[] } | null> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const partners: any[] = await container
     .resolve(PARTNER_MODULE)
@@ -218,14 +227,51 @@ export async function partnerCreditStore(
     fields: ["id", "default_sales_channel_id"],
     filters: { id: storeIds },
   })
+  const channelIds: string[] = []
   for (const s of stores || []) {
     const owner = await creditStoreOfChannel(container, s?.default_sales_channel_id)
-    if (owner?.partnerId === partnerId) {
-      const domain = String(partner.storefront_domain ?? "").trim().replace(/^https?:\/\//, "").replace(/\/+$/, "")
-      return { partner_id: partnerId, name: String(partner.name ?? ""), url: domain ? `https://${domain}/account` : null }
-    }
+    if (owner?.partnerId === partnerId && s?.default_sales_channel_id) channelIds.push(String(s.default_sales_channel_id))
   }
-  return null
+  if (!channelIds.length) return null
+  const domain = String(partner.storefront_domain ?? "").trim().replace(/^https?:\/\//, "").replace(/\/+$/, "")
+  return {
+    partner_id: partnerId,
+    name: String(partner.name ?? ""),
+    url: domain ? `https://${domain}/account` : null,
+    channel_ids: [...new Set(channelIds)],
+  }
+}
+
+/** Has this address ever ordered in one of these sales channels. */
+const hasOrderedIn = async (container: any, email: string, channelIds: string[]): Promise<boolean> => {
+  if (!channelIds.length) return false
+  const rows: any[] = await container
+    .resolve(Modules.ORDER)
+    .listOrders({ email: ilikeExact(email), sales_channel_id: channelIds }, { select: ["id"], take: 1 })
+  return (rows || []).length > 0
+}
+
+/** Thrown when a partner has given their day's worth of credits. The route answers 429. */
+export class StoreCreditRateLimitError extends Error {
+  readonly limit = PARTNER_GIVES_PER_DAY
+  constructor() {
+    super(`You can give store credit ${PARTNER_GIVES_PER_DAY} times in 24 hours. Try again later.`)
+    this.name = "StoreCreditRateLimitError"
+  }
+}
+
+/**
+ * How many credits this partner gave in the last 24 hours. Counted from the
+ * grants themselves, so it holds across server instances and restarts (the
+ * in-process limiter in api/middlewares.ts would reset on every deploy).
+ */
+export async function partnerGivesInLastDay(container: any, partnerId: string, now = new Date()): Promise<number> {
+  const since = new Date(now.getTime() - 24 * 3600 * 1000)
+  const [, count] = await grantsModule(container).listAndCountStoreCreditGrants(
+    { created_by_type: "partner", partner_id: partnerId, created_at: { $gte: since } },
+    { take: 1 }
+  )
+  return Number(count) || 0
 }
 
 // ───────────────────────────── the email ─────────────────────────────
@@ -303,7 +349,14 @@ export type GiveStoreCreditInput = {
   preview?: boolean
   created_by?: string | null
   created_by_type: "admin" | "partner"
+  /**
+   * The caller's own retry key. A real give that repeats a key returns the
+   * first grant (`replayed: true`) and sends no second email.
+   */
+  idempotency_key?: string | null
 }
+
+const UNIQUE_VIOLATION = /unique|duplicate|already exists/i
 
 /**
  * Give a customer store credit, by email address.
@@ -328,7 +381,7 @@ export async function giveStoreCredit(container: any, input: GiveStoreCreditInpu
   })
   if (!plan.ok) throw invalid(plan.reason)
 
-  let store: { partner_id: string; name: string; url: string | null } | null = null
+  let store: Awaited<ReturnType<typeof partnerCreditStore>> = null
   if (plan.scope === "partner") {
     store = await partnerCreditStore(container, plan.partner_id!)
     if (!store) {
@@ -339,9 +392,14 @@ export async function giveStoreCredit(container: any, input: GiveStoreCreditInpu
   const existing = await findCustomerByEmail(container, email)
   const notify = input.notify_customer !== false
   const note = String(input.note ?? "").trim() || null
+  // A partner learns nothing about a platform customer from giving them
+  // credit: the email (which the preview shows the partner) greets by the
+  // customer's real name only when they already ordered in THAT partner's store.
+  const byPartner = input.created_by_type === "partner"
+  const knownToGiver = !byPartner || (!!existing && (await hasOrderedIn(container, email, store?.channel_ids ?? [])))
   const vars = buildStoreCreditEmailVars({
     email,
-    first_name: existing?.first_name ?? null,
+    first_name: knownToGiver ? existing?.first_name ?? null : localPartOf(email),
     amount: plan.amount,
     currency_code: plan.currency_code,
     scope: plan.scope,
@@ -389,12 +447,49 @@ export async function giveStoreCredit(container: any, input: GiveStoreCreditInpu
     }
   }
 
+  const svc = ledger(container)
+  const grants = grantsModule(container)
+
+  // A retry of a give that already happened returns that give.
+  const rawKey = String(input.idempotency_key ?? "").trim()
+  const key = rawKey ? `${input.created_by_type}:${plan.partner_id ?? "jyt"}:${rawKey}` : null
+  const replay = async () => {
+    if (!key) return null
+    const [prior] = await grants.listStoreCreditGrants({ idempotency_key: key }, { take: 1 })
+    if (!prior) return null
+    if (
+      normaliseEmail(prior.customer_email) !== email ||
+      Math.abs(num(prior.amount) - plan.amount) > 0.005 ||
+      prior.scope !== plan.scope
+    ) {
+      throw invalid("This idempotency_key was already used for a different credit. Use a new key.")
+    }
+    const left = (await remainingByAccount(container, [prior.account_id])).get(prior.account_id) ?? 0
+    return {
+      preview: false as const,
+      given: true as const,
+      replayed: true as const,
+      grant: viewOfGrant(prior, left),
+      customer: { id: prior.customer_id, email, created: false, has_account: existing?.has_account === true },
+      email: {
+        sent: false,
+        to: email,
+        reason: "This credit was already given with the same idempotency_key. Nothing new was given and no second email was sent.",
+      } as CreditEmailOutcome,
+      warnings: [] as string[],
+    }
+  }
+  const prior = await replay()
+  if (prior) return prior
+
+  if (byPartner && (await partnerGivesInLastDay(container, plan.partner_id!)) >= PARTNER_GIVES_PER_DAY) {
+    throw new StoreCreditRateLimitError()
+  }
+
   const customers: any = container.resolve(Modules.CUSTOMER)
   // A guest row: an address we can give credit to. No login is created.
   const customer = existing ?? (await customers.createCustomers({ email }))
 
-  const svc = ledger(container)
-  const grants = grantsModule(container)
   const account = await svc.createStoreCreditAccounts({ currency_code: plan.currency_code })
   let grant: any = null
   try {
@@ -411,6 +506,7 @@ export async function giveStoreCredit(container: any, input: GiveStoreCreditInpu
       created_by: input.created_by ?? null,
       created_by_type: input.created_by_type,
       expires_at: plan.expires_at,
+      idempotency_key: key,
     })
     await svc.creditAccounts([
       {
@@ -425,6 +521,11 @@ export async function giveStoreCredit(container: any, input: GiveStoreCreditInpu
     // Never leave a grant with no money behind it.
     if (grant?.id) await grants.deleteStoreCreditGrants(grant.id).catch(() => undefined)
     await svc.deleteStoreCreditAccounts(account.id).catch(() => undefined)
+    // Two requests with the same key raced: the index let one through. Answer with that one.
+    if (key && !grant?.id && UNIQUE_VIOLATION.test(String((e as any)?.message ?? ""))) {
+      const won = await replay()
+      if (won) return won
+    }
     throw e
   }
 
@@ -451,11 +552,30 @@ export async function giveStoreCredit(container: any, input: GiveStoreCreditInpu
   return {
     preview: false as const,
     given: true as const,
+    replayed: false as const,
     grant: viewOfGrant(fresh, remaining),
     customer: { id: customer.id, email, created: !existing, has_account: customer?.has_account === true },
     email: emailOutcome,
     warnings,
   }
+}
+
+/**
+ * What a PARTNER may see of a give or a preview. A partner types an address;
+ * they must not learn from the answer whether that address is a platform
+ * customer, whether it has a login, or its customer id. The plugin account is
+ * internal plumbing.
+ */
+export function partnerViewOfGive<T extends { grant: any; customer: any }>(result: T) {
+  const { customer, grant, ...rest } = result as any
+  const { account_id, customer_id, ...safeGrant } = grant ?? {}
+  return { ...rest, grant: safeGrant, customer: { email: customer?.email ?? null } }
+}
+
+/** A grant row as a partner may see it in their list. */
+export const partnerViewOfGrant = (g: GrantView) => {
+  const { account_id, customer_id, ...safe } = g
+  return safe
 }
 
 // ───────────────────────────── voiding ─────────────────────────────
@@ -513,12 +633,18 @@ export async function voidStoreCredit(
 // ───────────────────────────── the signed-in customer ─────────────────────────────
 
 /** The address this sign-in PROVED by an emailed code, or null. A typed address never counts. */
-export async function verifiedEmailOf(container: any, authIdentityId: string | null | undefined): Promise<string | null> {
+export async function verifiedEmailOf(
+  container: any,
+  authIdentityId: string | null | undefined,
+  customerId?: string | null
+): Promise<string | null> {
   if (!authIdentityId) return null
   const auth: any = container.resolve(Modules.AUTH)
   const identity = await auth
     .retrieveAuthIdentity(authIdentityId, { relations: ["provider_identities"] })
     .catch(() => null)
+  // The sign-in must be this customer's own.
+  if (customerId && identity?.app_metadata?.customer_id !== customerId) return null
   const otp = (identity?.provider_identities ?? []).find(
     (p: any) => p.provider === EMAIL_OTP_AUTH_PROVIDER && p.provider_metadata?.verified_at
   )
@@ -527,16 +653,49 @@ export async function verifiedEmailOf(container: any, authIdentityId: string | n
 
 export type CreditOwner = { customerId: string; authIdentityId?: string | null }
 
-/** Every grant of the signed-in customer: given to their customer row, or to the address they proved. */
-export async function grantRowsOfCustomer(container: any, who: CreditOwner): Promise<any[]> {
-  const grants = grantsModule(container)
-  const byId: any[] = await grants.listStoreCreditGrants({ customer_id: who.customerId }, { take: 500 })
-  const email = await verifiedEmailOf(container, who.authIdentityId)
-  const byEmail: any[] = email ? await grants.listStoreCreditGrants({ customer_email: email }, { take: 500 }) : []
-  const seen = new Map<string, any>()
-  for (const g of [...byId, ...byEmail]) {
-    // The one ownership rule, applied to whatever the queries returned.
-    if (grantBelongsTo(g, { customerId: who.customerId, verifiedEmail: email })) seen.set(g.id, g)
+/**
+ * The addresses a CUSTOMER account has proved by emailed code: an `email-otp`
+ * sign-in for the account's own address that is attached to this very
+ * customer. Used when a cart is placed, where there is no session to ask.
+ */
+export async function provenEmailsOfCustomer(container: any, customerId: string | null | undefined): Promise<string[]> {
+  if (!customerId) return []
+  const [customer] = await container
+    .resolve(Modules.CUSTOMER)
+    .listCustomers({ id: customerId }, { select: ["id", "email"], take: 1 })
+  const email = normaliseEmail(customer?.email)
+  if (!email) return []
+  const auth: any = container.resolve(Modules.AUTH)
+  const identities: any[] = await auth.listProviderIdentities(
+    { provider: EMAIL_OTP_AUTH_PROVIDER, entity_id: email },
+    { relations: ["auth_identity"], take: 20 }
+  )
+  for (const p of identities || []) {
+    if (!p?.provider_metadata?.verified_at) continue
+    let owner = p?.auth_identity?.app_metadata?.customer_id
+    if (owner === undefined && (p?.auth_identity_id || p?.auth_identity?.id)) {
+      const identity = await auth.retrieveAuthIdentity(p.auth_identity_id ?? p.auth_identity.id).catch(() => null)
+      owner = identity?.app_metadata?.customer_id
+    }
+    if (owner === customerId) return [email]
   }
-  return [...seen.values()]
+  return []
+}
+
+/**
+ * Every grant of the signed-in customer: credit given to the address THIS
+ * sign-in proved by an emailed code. A password sign-in proves no address, so
+ * it sees none (S1: an account registered for someone else's address must not
+ * collect credit given to that address).
+ */
+export async function grantRowsOfCustomer(container: any, who: CreditOwner): Promise<any[]> {
+  return grantRowsOfProvenEmail(container, await verifiedEmailOf(container, who.authIdentityId, who.customerId))
+}
+
+/** Every grant given to an address that was PROVED (never pass a typed one). */
+export async function grantRowsOfProvenEmail(container: any, email: string | null): Promise<any[]> {
+  if (!email) return []
+  const rows: any[] = await grantsModule(container).listStoreCreditGrants({ customer_email: email }, { take: 500 })
+  // The one ownership rule, applied to whatever the query returned.
+  return (rows || []).filter((g) => grantBelongsTo(g, { provenEmails: [email] }))
 }

@@ -80,12 +80,11 @@ export default async function orderPlacedAccrueFeeHandler({
     // Store credit lowers `order.total`. JYT's own (network) credit is JYT's
     // money, so the fee is worked out on the order BEFORE it; a partner's own
     // credit stays out, like a partner's coupon (founder, 2026-12-23).
-    const creditUse = foldCreditUse(
-      await recordOrderRedemptions(container, data.id).catch((e: any) => {
-        logger.warn(`[order.placed] Could not read store credit on order ${data.id}: ${e?.message || e}`)
-        return []
-      })
-    )
+    // NOT caught here on purpose: if the credit cannot be read, the fee must
+    // not be accrued on the lower total (it would stay low forever, one fee
+    // per order). The throw lands in the catch below, nothing is accrued, and
+    // the `backfill-retail-partner-fees` job accrues it later on the full base.
+    const creditUse = foldCreditUse(await recordOrderRedemptions(container, data.id))
     const orderTotal = feeBaseFor(order?.total, creditUse)
     const currencyCode: string = order?.currency_code || ""
     const safeTotal = Number.isFinite(orderTotal) ? orderTotal : 0
@@ -127,8 +126,8 @@ export default async function orderPlacedAccrueFeeHandler({
         `for partner ${partnerId} on order ${data.id}`
     )
   } catch (e: any) {
-    logger.warn(
-      `[order.placed] Partner fee accrual failed for order ${data.id}: ${
+    logger.error(
+      `[order.placed] Partner fee NOT accrued for order ${data.id} (run the backfill-retail-partner-fees job): ${
         e?.message || e
       }`
     )

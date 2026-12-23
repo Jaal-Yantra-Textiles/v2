@@ -1,16 +1,26 @@
 import {
+  PARTNER_GIVES_PER_DAY,
   allocateCredit,
+  channelOwner,
   creditUsability,
   feeBaseFor,
   foldCreditUse,
   funderOf,
   grantBelongsTo,
   grantStatus,
+  isReservedCreditLineReference,
+  localPartOf,
+  partnerCreditCap,
   planGrant,
   redemptionsForOrder,
+  restorableAmount,
+  splitCreditForTaxInvoice,
+  takenPaymentsOf,
   type CreditStore,
   type GrantLike,
 } from "../rules"
+import { partnerViewOfGive, partnerViewOfGrant } from "../grants"
+import { partnerOrderCreditLineSchema } from "../validators"
 import { buildStoreCreditEmailVars } from "../store-credit-given-template"
 
 const NOW = new Date("2026-12-23T10:00:00.000Z")
@@ -121,16 +131,173 @@ describe("creditUsability: which credit works in which store", () => {
   })
 })
 
-describe("grantBelongsTo", () => {
-  it("the customer row it was given to", () => {
-    expect(grantBelongsTo(grant(), { customerId: "cus_1" })).toBe(true)
-    expect(grantBelongsTo(grant(), { customerId: "cus_2" })).toBe(false)
+describe("grantBelongsTo: only a PROVEN address owns a credit", () => {
+  it("the address proved by an emailed code owns it, whatever the case or spacing", () => {
+    expect(grantBelongsTo(grant(), { provenEmails: ["Buyer@Example.test "] })).toBe(true)
+    expect(grantBelongsTo(grant(), { provenEmails: ["other@example.test", "buyer@example.test"] })).toBe(true)
   })
-  it("or the address the customer PROVED by an emailed code; a missing address never matches", () => {
-    expect(grantBelongsTo(grant(), { customerId: "cus_new", verifiedEmail: "Buyer@Example.test " })).toBe(true)
-    expect(grantBelongsTo(grant(), { customerId: "cus_new", verifiedEmail: "other@example.test" })).toBe(false)
-    expect(grantBelongsTo(grant({ customer_email: "" }), { customerId: "cus_new", verifiedEmail: "" })).toBe(false)
-    expect(grantBelongsTo(grant(), { customerId: "cus_new", verifiedEmail: null })).toBe(false)
+  it("another address, no address, or an empty one never does", () => {
+    expect(grantBelongsTo(grant(), { provenEmails: ["other@example.test"] })).toBe(false)
+    expect(grantBelongsTo(grant(), { provenEmails: [] })).toBe(false)
+    expect(grantBelongsTo(grant(), { provenEmails: [null, undefined, ""] })).toBe(false)
+    expect(grantBelongsTo(grant({ customer_email: "" }), { provenEmails: [""] })).toBe(false)
+  })
+  it("the customer row the grant was filed under proves nothing", () => {
+    // Someone registered an account for an address they do not own; the credit
+    // given to that address was filed under their row. They proved nothing.
+    const filedUnderSquatter = grant({ customer_id: "cus_squatter" })
+    expect(grantBelongsTo(filedUnderSquatter, { provenEmails: [], customerId: "cus_squatter" } as any)).toBe(false)
+  })
+})
+
+describe("channelOwner: whose store a sales channel is (fails closed)", () => {
+  it("no store, or stores nobody is linked to: JYT's own", () => {
+    expect(channelOwner([], [])).toEqual({ kind: "jyt" })
+    expect(channelOwner(["store_1"], [])).toEqual({ kind: "jyt" })
+    expect(channelOwner(["store_1"], [{ partner_id: "partner_a", store_id: "store_other" }])).toEqual({ kind: "jyt" })
+  })
+  it("every store linked to the same one partner: that partner's", () => {
+    const links = [
+      { partner_id: "partner_a", store_id: "store_1" },
+      { partner_id: "partner_a", store_id: "store_2" },
+    ]
+    expect(channelOwner(["store_1", "store_2"], links)).toEqual({ kind: "partner", partnerId: "partner_a" })
+  })
+  it("two partners, or a partner's store beside an unlinked one: unclear", () => {
+    expect(
+      channelOwner(["store_1", "store_2"], [
+        { partner_id: "partner_a", store_id: "store_1" },
+        { partner_id: "partner_b", store_id: "store_2" },
+      ])
+    ).toEqual({ kind: "unclear" })
+    expect(channelOwner(["store_1", "store_2"], [{ partner_id: "partner_a", store_id: "store_1" }])).toEqual({ kind: "unclear" })
+    expect(
+      channelOwner(["store_1"], [
+        { partner_id: "partner_a", store_id: "store_1" },
+        { partner_id: "partner_b", store_id: "store_1" },
+      ])
+    ).toEqual({ kind: "unclear" })
+  })
+  it("no credit of any kind works in an unclear store", () => {
+    const unclear: CreditStore = { partnerId: null, acceptsNetworkCredit: false, unclear: true }
+    expect(creditUsability(grant(), 100, inr(unclear), NOW)).toMatchObject({ usable: false, reason: "store_unclear" })
+    expect(creditUsability(partnerGrant("partner_a"), 100, inr(unclear), NOW)).toMatchObject({ usable: false, reason: "other_store" })
+  })
+})
+
+describe("a partner's own credit is capped at what the partner earns on the order", () => {
+  const own = { grant: partnerGrant("partner_a"), remaining: 5000 }
+  const net = { grant: grant(), remaining: 1000 }
+
+  it("the cap is the earnings, never below 0", () => {
+    expect(partnerCreditCap(1500)).toBe(1500)
+    expect(partnerCreditCap(-20)).toBe(0)
+    expect(partnerCreditCap(undefined)).toBe(0)
+  })
+  it("₹5,000 of the store's credit on an order the store earns ₹1,500 on: ₹1,500 applies", () => {
+    const plan = allocateCredit([own], 10000, null, { partnerFundedCap: 1500 })
+    expect(plan).toMatchObject({ ok: true, applied: 1500, available: 1500 })
+  })
+  it("asking for more than the cap is refused with the real ceiling", () => {
+    expect(allocateCredit([own], 10000, 5000, { partnerFundedCap: 1500 })).toEqual({
+      ok: false,
+      reason: "Only 1500 of credit can be used here.",
+    })
+  })
+  it("JYT's own credit is not capped: it tops up past the store's cap", () => {
+    const plan = allocateCredit([own, net], 10000, null, { partnerFundedCap: 1500 })
+    expect(plan).toMatchObject({ ok: true, applied: 2500, available: 2500 })
+    expect((plan as any).lines).toEqual([
+      { grant_id: "scgrant_partner_a", account_id: "sc_acc_partner_a", amount: 1500 },
+      { grant_id: "scgrant_1", account_id: "sc_acc_1", amount: 1000 },
+    ])
+  })
+  it("with no cap given (not a partner's store) nothing changes", () => {
+    expect(allocateCredit([net], 10000)).toMatchObject({ ok: true, applied: 1000 })
+  })
+})
+
+describe("credit lines only checkout may write", () => {
+  it("store-credit and gift-card are reserved, however they are spelled", () => {
+    for (const r of ["store-credit", "gift-card", " Store-Credit ", "STORE_CREDIT", "gift card"]) {
+      expect(isReservedCreditLineReference(r)).toBe(true)
+    }
+    for (const r of ["refund", "order", "", null, undefined]) expect(isReservedCreditLineReference(r)).toBe(false)
+  })
+  it("the partner credit-line body refuses them and lets nothing else through", () => {
+    const ok = partnerOrderCreditLineSchema.safeParse({ amount: 50, reference: "refund", reference_id: "order_1" })
+    expect(ok.success).toBe(true)
+    for (const reference of ["store-credit", "gift-card", "Store_Credit"]) {
+      const forged = partnerOrderCreditLineSchema.safeParse({ amount: 100000, reference, reference_id: "sc_acc_1" })
+      expect(forged.success).toBe(false)
+    }
+    expect(
+      partnerOrderCreditLineSchema.safeParse({ amount: 1, reference: "refund", reference_id: "o", order_id: "order_other" }).success
+    ).toBe(false)
+  })
+})
+
+describe("restorableAmount: what a cancelled order gives back", () => {
+  it("what the ledger took, never more than the row, less what was already given back", () => {
+    expect(restorableAmount({ amount: 800 }, 800)).toBe(800)
+    expect(restorableAmount({ amount: 800, restored_amount: 300 }, 800)).toBe(500)
+    expect(restorableAmount({ amount: 800 }, 500)).toBe(500)
+    expect(restorableAmount({ amount: 800, restored_amount: 800 }, 800)).toBe(0)
+  })
+  it("no ledger debit, nothing back: a row alone is not proof", () => {
+    expect(restorableAmount({ amount: 100000 }, 0)).toBe(0)
+    expect(restorableAmount({ amount: 100000 }, undefined)).toBe(0)
+  })
+})
+
+describe("splitCreditForTaxInvoice", () => {
+  it("JYT's credit is a payment; the rest of the credit lines stay a discount", () => {
+    expect(splitCreditForTaxInvoice(500, { jyt_funded: 500, partner_funded: 0 })).toEqual({ discount: 0, paid_by_store_credit: 500 })
+    expect(splitCreditForTaxInvoice(800, { jyt_funded: 500, partner_funded: 300 })).toEqual({ discount: 300, paid_by_store_credit: 500 })
+    expect(splitCreditForTaxInvoice(500, { jyt_funded: 0, partner_funded: 0 })).toEqual({ discount: 500, paid_by_store_credit: 0 })
+  })
+  it("never treats more as paid than the credit lines on the order", () => {
+    expect(splitCreditForTaxInvoice(200, { jyt_funded: 500, partner_funded: 0 })).toEqual({ discount: 0, paid_by_store_credit: 200 })
+  })
+})
+
+describe("takenPaymentsOf: was the buyer's money already taken", () => {
+  it("a pending session with nothing paid is not", () => {
+    expect(takenPaymentsOf([{ provider_id: "pp_system_default", status: "pending", amount: 500, data: {} }])).toEqual([])
+  })
+  it("a PayU redirect that came back, a paid link, and an authorised session are", () => {
+    expect(
+      takenPaymentsOf([
+        { provider_id: "pp_payu_payu", status: "pending", amount: 950, data: { payu_redirect_txnid: "txn_1" } },
+        { provider_id: "pp_payu_payu", status: "pending", amount: 950, data: { external_payment: { mihpayid: "m_2" } } },
+        { provider_id: "pp_stripe_stripe", status: "authorized", amount: 950, data: {} },
+      ])
+    ).toEqual([
+      { provider_id: "pp_payu_payu", reference: "txn_1", amount: 950 },
+      { provider_id: "pp_payu_payu", reference: "m_2", amount: 950 },
+      { provider_id: "pp_stripe_stripe", reference: null, amount: 950 },
+    ])
+  })
+})
+
+describe("what a partner sees of the customer", () => {
+  it("only the address they typed: no customer id, no 'exists', no 'has a login', no plugin account", () => {
+    const out = partnerViewOfGive({
+      preview: true,
+      grant: { id: "scgrant_1", customer_id: "cus_1", account_id: "sc_acc_1", amount: 300 },
+      customer: { id: "cus_1", email: "buyer@example.test", exists: true, has_account: true, would_create: false },
+    })
+    expect(out.customer).toEqual({ email: "buyer@example.test" })
+    expect(out.grant).toEqual({ id: "scgrant_1", amount: 300 })
+    expect(JSON.stringify(out)).not.toContain("cus_1")
+    expect(partnerViewOfGrant({ id: "scgrant_1", customer_id: "cus_1", account_id: "sc_acc_1", customer_email: "b@x.test" } as any)).toEqual({
+      id: "scgrant_1",
+      customer_email: "b@x.test",
+    })
+  })
+  it("greets by the address when the partner does not know the customer", () => {
+    expect(localPartOf("asha.k@example.test")).toBe("asha.k")
+    expect(PARTNER_GIVES_PER_DAY).toBe(30)
   })
 })
 
@@ -139,7 +306,7 @@ describe("allocateCredit: how much applies, and from which credit", () => {
   const own = { grant: partnerGrant("partner_a"), remaining: 300 }
 
   it("with no amount, uses as much as the order allows", () => {
-    expect(allocateCredit([network], 600)).toEqual({
+    expect(allocateCredit([network], 600)).toMatchObject({
       ok: true,
       applied: 600,
       lines: [{ grant_id: "scgrant_1", account_id: "sc_acc_1", amount: 600 }],
@@ -148,7 +315,7 @@ describe("allocateCredit: how much applies, and from which credit", () => {
   })
 
   it("the partner's own credit goes first: it works nowhere else", () => {
-    expect(allocateCredit([network, own], 800)).toEqual({
+    expect(allocateCredit([network, own], 800)).toMatchObject({
       ok: true,
       applied: 800,
       lines: [
@@ -179,7 +346,7 @@ describe("allocateCredit: how much applies, and from which credit", () => {
   })
 
   it("nothing to pay means nothing applied", () => {
-    expect(allocateCredit([network], 0)).toEqual({ ok: true, applied: 0, lines: [] })
+    expect(allocateCredit([network], 0)).toMatchObject({ ok: true, applied: 0, lines: [] })
   })
 })
 
@@ -188,7 +355,8 @@ describe("redemptionsForOrder: who paid for the credit on an order", () => {
     ["sc_acc_1", grant()],
     ["sc_acc_partner_a", partnerGrant("partner_a")],
   ])
-  const line = (account: string, amount: number, reference = "store-credit") => ({ reference, reference_id: account, amount })
+  /** A debit in the plugin's ledger for the order's cart. */
+  const line = (account: string, amount: number) => ({ account_id: account, amount })
 
   it("network credit on a JYT-collected partner store: JYT pays, nothing is owed to the partner", () => {
     expect(redemptionsForOrder([line("sc_acc_1", 1000)], grants, { storePartnerId: "partner_a", collectedBy: "jyt" })).toEqual([
@@ -222,14 +390,22 @@ describe("redemptionsForOrder: who paid for the credit on an order", () => {
     expect(row).toMatchObject({ store_partner_id: null, jyt_owes_partner_amount: 0 })
   })
 
-  it("leaves out gift cards, other credit lines and accounts that are not grants", () => {
+  it("leaves out debits on accounts that are not grants (a gift card, the plugin's own balance)", () => {
     expect(
-      redemptionsForOrder(
-        [line("gc_1", 200, "gift-card"), line("order_1", 50, "order"), line("sc_acc_someone", 75)],
-        grants,
-        { storePartnerId: "partner_a", collectedBy: "seller" }
-      )
+      redemptionsForOrder([line("gc_acc_1", 200), line("sc_acc_someone", 75)], grants, {
+        storePartnerId: "partner_a",
+        collectedBy: "seller",
+      })
     ).toEqual([])
+  })
+
+  it("an order credit LINE is not a debit: a forged ₹100,000 line with no ledger debit is nothing", () => {
+    // What a partner could write on their own order. It is not in the ledger,
+    // so it is not passed here at all, and the answer is no redemption.
+    const forgedLine = { reference: "store-credit", reference_id: "sc_acc_1", amount: 100000 }
+    expect(redemptionsForOrder([], grants, { storePartnerId: "partner_a", collectedBy: "seller" })).toEqual([])
+    // Even handed over by mistake, a line has no `account_id` and is skipped.
+    expect(redemptionsForOrder([forgedLine as any], grants, { storePartnerId: "partner_a", collectedBy: "seller" })).toEqual([])
   })
 
   it("folds to the three figures the payout code reads", () => {

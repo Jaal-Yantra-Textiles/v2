@@ -4771,6 +4771,7 @@
       "expires_at",
       "funded_by",
       "id",
+      "idempotency_key",
       "note",
       "partner_id",
       "raw_amount",
