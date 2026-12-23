@@ -40,85 +40,36 @@ const AccountNav = ({
             </>
           </LocalizedClientLink>
         ) : (
-          <>
-            <div className="text-xl-semi mb-4 px-8">
-              Hello {customer?.first_name}
-            </div>
-            <div className="text-base-regular">
-              <ul>
-                <li>
-                  <LocalizedClientLink
-                    href="/account/profile"
-                    className="flex items-center justify-between py-4 border-b border-gray-200 px-8"
-                    data-testid="profile-link"
-                  >
-                    <>
-                      <div className="flex items-center gap-x-2">
-                        <User size={20} />
-                        <span>Profile</span>
-                      </div>
-                      <ChevronDown className="transform -rotate-90" />
-                    </>
-                  </LocalizedClientLink>
-                </li>
-                <li>
-                  <LocalizedClientLink
-                    href="/account/addresses"
-                    className="flex items-center justify-between py-4 border-b border-gray-200 px-8"
-                    data-testid="addresses-link"
-                  >
-                    <>
-                      <div className="flex items-center gap-x-2">
-                        <MapPin size={20} />
-                        <span>Addresses</span>
-                      </div>
-                      <ChevronDown className="transform -rotate-90" />
-                    </>
-                  </LocalizedClientLink>
-                </li>
-                <li>
-                  <LocalizedClientLink
-                    href="/account/orders"
-                    className="flex items-center justify-between py-4 border-b border-gray-200 px-8"
-                    data-testid="orders-link"
-                  >
-                    <div className="flex items-center gap-x-2">
-                      <Package size={20} />
-                      <span>Orders</span>
-                    </div>
-                    <ChevronDown className="transform -rotate-90" />
-                  </LocalizedClientLink>
-                </li>
-                <li>
-                  <LocalizedClientLink
-                    href="/account/designs"
-                    className="flex items-center justify-between py-4 border-b border-gray-200 px-8"
-                    data-testid="designs-link"
-                  >
-                    <div className="flex items-center gap-x-2">
-                      <Sparkles />
-                      <span>My Designs</span>
-                    </div>
-                    <ChevronDown className="transform -rotate-90" />
-                  </LocalizedClientLink>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    className="flex items-center justify-between py-4 border-b border-gray-200 px-8 w-full"
-                    onClick={handleLogout}
-                    data-testid="logout-button"
-                  >
-                    <div className="flex items-center gap-x-2">
-                      <ArrowRightOnRectangle />
-                      <span>Log out</span>
-                    </div>
-                    <ChevronDown className="transform -rotate-90" />
-                  </button>
-                </li>
-              </ul>
-            </div>
-          </>
+          // The overview itself now shows on a phone, so the menu is a row of
+          // links above it instead of taking the whole screen.
+          <ul className="-mx-2 mb-6 flex gap-2 overflow-x-auto px-2 pb-1 text-small-regular">
+            {[
+              { href: "/account/orders", label: "Orders", testid: "orders-link" },
+              { href: "/account/designs", label: "My designs", testid: "designs-link" },
+              { href: "/account/addresses", label: "Addresses", testid: "addresses-link" },
+              { href: "/account/profile", label: "Profile", testid: "profile-link" },
+            ].map((l) => (
+              <li key={l.href} className="flex-none">
+                <LocalizedClientLink
+                  href={l.href}
+                  className="block rounded-full border border-ui-border-base px-4 py-2"
+                  data-testid={l.testid}
+                >
+                  {l.label}
+                </LocalizedClientLink>
+              </li>
+            ))}
+            <li className="flex-none">
+              <button
+                type="button"
+                className="block rounded-full border border-ui-border-base px-4 py-2 text-ui-fg-subtle"
+                onClick={handleLogout}
+                data-testid="logout-button"
+              >
+                Log out
+              </button>
+            </li>
+          </ul>
         )}
       </div>
       <div className="hidden small:block" data-testid="account-nav">

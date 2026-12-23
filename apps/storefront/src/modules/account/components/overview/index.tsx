@@ -1,11 +1,19 @@
-import { Container } from "@medusajs/ui"
-
-import ChevronDown from "@modules/common/icons/chevron-down"
-import LocalizedClientLink from "@modules/common/components/localized-client-link"
-import { convertToLocale } from "@lib/util/money"
 import { HttpTypes } from "@medusajs/types"
+
 import { Design } from "@lib/data/designs"
-import OrderStatusTimeline from "@modules/order/components/order-status-timeline"
+import { convertToLocale } from "@lib/util/money"
+import LocalizedClientLink from "@modules/common/components/localized-client-link"
+import ChevronDown from "@modules/common/icons/chevron-down"
+import Thumbnail from "@modules/products/components/thumbnail"
+
+import {
+  countOf,
+  featuredOrder,
+  joinWords,
+  orderJourney,
+  profileGaps,
+  type OrderJourney,
+} from "./order-journey"
 
 type OverviewProps = {
   customer: HttpTypes.StoreCustomer | null
@@ -13,297 +21,308 @@ type OverviewProps = {
   designs?: Design[]
 }
 
-// Design status → next action label
-const DESIGN_STATUS_TASKS: Record<string, { label: string; done: boolean }[]> = {
-  Conceptual: [
-    { label: "Design submitted — awaiting review", done: true },
-    { label: "Material selection in progress", done: false },
-    { label: "Technical review pending", done: false },
-  ],
-  In_Development: [
-    { label: "Design submitted", done: true },
-    { label: "Material selection confirmed", done: true },
-    { label: "In development — technical review in progress", done: false },
-    { label: "Sample production pending", done: false },
-  ],
-  Technical_Review: [
-    { label: "Design submitted", done: true },
-    { label: "In development", done: true },
-    { label: "Technical review underway", done: false },
-    { label: "Sample production pending", done: false },
-  ],
-  Sample_Production: [
-    { label: "Design approved for sampling", done: true },
-    { label: "Sample production in progress", done: false },
-    { label: "Review sample before full production", done: false },
-  ],
-  Revision: [
-    { label: "Sample reviewed", done: true },
-    { label: "Revision required — awaiting updated design", done: false },
-  ],
-  Approved: [
-    { label: "Design approved", done: true },
-    { label: "Ready for full production", done: false },
-  ],
-  Commerce_Ready: [
-    { label: "Design approved", done: true },
-    { label: "Production complete", done: true },
-    { label: "Available for ordering", done: true },
-  ],
+/** What happens next for a made-to-order design, in one line. */
+const DESIGN_NEXT: Record<string, string> = {
+  Conceptual: "We are reviewing your design.",
+  In_Development: "We are working out materials and making.",
+  Technical_Review: "Our makers are checking how to make it.",
+  Sample_Production: "A sample is being made.",
+  Revision: "We are waiting for your changes.",
+  Approved: "Approved and ready to be made.",
+  Commerce_Ready: "Ready to order.",
+  On_Hold: "On hold.",
+  Rejected: "We could not take this design forward.",
 }
 
-const STATUS_BADGE_COLORS: Record<string, string> = {
-  Conceptual: "bg-gray-100 text-gray-700",
-  In_Development: "bg-blue-100 text-blue-700",
-  Technical_Review: "bg-yellow-100 text-yellow-700",
-  Sample_Production: "bg-orange-100 text-orange-700",
-  Revision: "bg-red-100 text-red-700",
-  Approved: "bg-green-100 text-green-700",
-  Commerce_Ready: "bg-emerald-100 text-emerald-700",
-  On_Hold: "bg-gray-200 text-gray-500",
-  Rejected: "bg-red-200 text-red-700",
+const orderDate = (order: HttpTypes.StoreOrder) =>
+  new Date(order.created_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+
+const orderTotal = (order: HttpTypes.StoreOrder) =>
+  convertToLocale({ amount: order.total, currency_code: order.currency_code })
+
+/**
+ * The thread: one knot per stage, filled as far as the order has come. It is
+ * the one drawn thing on the page; everything around it stays plain.
+ */
+const Thread = ({ journey }: { journey: OrderJourney }) => {
+  const reached = journey.steps.filter((s) => s.done).length
+  return (
+    <ol className="flex w-full items-start" aria-label="Where your order is">
+      {journey.steps.map((step, i) => {
+        const current = !journey.finished && i === reached
+        return (
+          <li key={step.label} className="relative flex min-w-0 flex-1 flex-col items-center">
+            {i > 0 && (
+              <span
+                aria-hidden
+                className={`absolute right-1/2 top-[7px] h-px w-full ${step.done ? "bg-[#2B3A67]" : "bg-gray-200"}`}
+              />
+            )}
+            <span
+              aria-hidden
+              className={`relative z-[1] h-[15px] w-[15px] rounded-full border ${
+                step.done
+                  ? "border-[#2B3A67] bg-[#2B3A67]"
+                  : current
+                    ? "border-[#2B3A67] bg-white ring-4 ring-[#2B3A67]/10"
+                    : "border-gray-300 bg-white"
+              }`}
+            />
+            <span
+              className={`mt-2 px-1 text-center text-xs leading-tight ${
+                step.done || current ? "text-ui-fg-base" : "text-ui-fg-muted"
+              } ${current ? "font-semibold" : ""}`}
+            >
+              {step.label}
+              <span className="sr-only">{step.done ? " (done)" : current ? " (now)" : " (to come)"}</span>
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
 }
+
+const FeaturedOrder = ({ order }: { order: HttpTypes.StoreOrder }) => {
+  const journey = orderJourney(order)
+  const items = order.items ?? []
+  const shown = items.slice(0, 4)
+  const more = items.length - shown.length
+  return (
+    <section aria-labelledby="featured-order" className="rounded-2xl border border-ui-border-base p-5 small:p-8">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h2 id="featured-order" className="text-xl-semi">
+          {journey.headline}
+        </h2>
+        <p className="text-small-regular text-ui-fg-subtle">
+          Order{" "}
+          <span data-testid="order-id" data-value={order.display_id}>
+            #{order.display_id}
+          </span>
+          , placed <span data-testid="order-created-date">{orderDate(order)}</span>
+        </p>
+      </div>
+
+      {shown.length > 0 && (
+        <ul className="mt-5 flex gap-3">
+          {shown.map((item) => (
+            <li key={item.id} className="w-20 small:w-24">
+              <Thumbnail thumbnail={item.thumbnail} images={[]} size="full" />
+              <p className="mt-1.5 truncate text-xs text-ui-fg-subtle" title={item.title ?? undefined}>
+                {item.product_title || item.title}
+              </p>
+            </li>
+          ))}
+          {more > 0 && (
+            <li className="flex w-20 items-center text-small-regular text-ui-fg-subtle small:w-24">and {more} more</li>
+          )}
+        </ul>
+      )}
+
+      <div className="mt-7">
+        <Thread journey={journey} />
+      </div>
+
+      <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-ui-border-base pt-5">
+        <p className="text-base-regular">
+          Total <span className="font-semibold" data-testid="order-amount">{orderTotal(order)}</span>
+        </p>
+        <LocalizedClientLink
+          href={`/account/orders/details/${order.id}`}
+          className="rounded-full bg-ui-fg-base px-5 py-2 text-small-semi text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2B3A67]"
+          data-testid="open-order-button"
+        >
+          View order #{order.display_id}
+        </LocalizedClientLink>
+      </div>
+    </section>
+  )
+}
+
+/** One plain line that goes somewhere: what it is, and the one fact worth knowing. */
+const AccountRow = ({
+  href,
+  title,
+  fact,
+  nudge,
+  ...rest
+}: {
+  href: string
+  title: string
+  fact: string
+  /** True when the fact is something the buyer still has to do. */
+  nudge?: boolean
+  "data-testid"?: string
+  "data-value"?: string | number
+}) => (
+  <li>
+    <LocalizedClientLink
+      href={href}
+      className="group flex items-center justify-between gap-4 py-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2B3A67]"
+    >
+      <span className="flex min-w-0 flex-col small:flex-row small:items-baseline small:gap-4">
+        <span className="text-base-semi small:w-32 small:flex-none">{title}</span>
+        <span className={`text-base-regular ${nudge ? "text-ui-fg-base" : "text-ui-fg-subtle"}`} {...rest}>
+          {fact}
+        </span>
+      </span>
+      <ChevronDown className="-rotate-90 flex-none text-ui-fg-muted group-hover:text-ui-fg-base" />
+    </LocalizedClientLink>
+  </li>
+)
 
 const Overview = ({ customer, orders, designs }: OverviewProps) => {
-  const recentOrders = orders?.slice(0, 3) || []
-  const recentDesigns = designs?.slice(0, 3) || []
+  const all = orders ?? []
+  const featured = featuredOrder(all)
+  const others = all.filter((o) => o.id !== featured?.id).slice(0, 4)
+  const recentDesigns = (designs ?? []).slice(0, 3)
+  const gaps = profileGaps(customer)
+  const addressCount = customer?.addresses?.length || 0
+  const completion = getProfileCompletion(customer)
 
   return (
-    <div data-testid="overview-page-wrapper">
-      <div className="hidden small:block">
-        <div className="text-xl-semi flex justify-between items-center mb-4">
-          <span data-testid="welcome-message" data-value={customer?.first_name}>
-            Hello {customer?.first_name}
+    <div data-testid="overview-page-wrapper" className="flex flex-col gap-y-10">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <h1 className="text-2xl-semi" data-testid="welcome-message" data-value={customer?.first_name}>
+          {customer?.first_name ? `Hello ${customer.first_name}` : "Hello"}
+        </h1>
+        <p className="text-small-regular text-ui-fg-subtle">
+          Signed in as{" "}
+          <span className="font-semibold text-ui-fg-base" data-testid="customer-email" data-value={customer?.email}>
+            {customer?.email}
           </span>
-          <span className="text-small-regular text-ui-fg-base">
-            Signed in as:{" "}
-            <span
-              className="font-semibold"
-              data-testid="customer-email"
-              data-value={customer?.email}
-            >
-              {customer?.email}
-            </span>
-          </span>
-        </div>
-        <div className="flex flex-col py-8 border-t border-gray-200">
-          <div className="flex flex-col gap-y-4 h-full col-span-1 row-span-2 flex-1">
-            {/* Profile + Address stats */}
-            <div className="flex items-start gap-x-16 mb-6">
-              <div className="flex flex-col gap-y-4">
-                <h3 className="text-large-semi">Profile</h3>
-                <div className="flex items-end gap-x-2">
-                  <span
-                    className="text-3xl-semi leading-none"
-                    data-testid="customer-profile-completion"
-                    data-value={getProfileCompletion(customer)}
-                  >
-                    {getProfileCompletion(customer)}%
-                  </span>
-                  <span className="uppercase text-base-regular text-ui-fg-subtle">
-                    Completed
-                  </span>
-                </div>
-              </div>
+        </p>
+      </header>
 
-              <div className="flex flex-col gap-y-4">
-                <h3 className="text-large-semi">Addresses</h3>
-                <div className="flex items-end gap-x-2">
-                  <span
-                    className="text-3xl-semi leading-none"
-                    data-testid="addresses-count"
-                    data-value={customer?.addresses?.length || 0}
-                  >
-                    {customer?.addresses?.length || 0}
-                  </span>
-                  <span className="uppercase text-base-regular text-ui-fg-subtle">
-                    Saved
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-y-4">
-                <h3 className="text-large-semi">Designs</h3>
-                <div className="flex items-end gap-x-2">
-                  <span className="text-3xl-semi leading-none">
-                    {designs?.length || 0}
-                  </span>
-                  <span className="uppercase text-base-regular text-ui-fg-subtle">
-                    Created
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Recent Designs + tasks */}
-            {recentDesigns.length > 0 && (
-              <div className="flex flex-col gap-y-4 mb-8">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-large-semi">My Designs</h3>
-                  <LocalizedClientLink
-                    href="/account/designs"
-                    className="text-small-regular text-ui-fg-subtle hover:text-ui-fg-base underline"
-                  >
-                    View all
-                  </LocalizedClientLink>
-                </div>
-                <ul className="flex flex-col gap-y-4">
-                  {recentDesigns.map((design) => {
-                    const tasks = DESIGN_STATUS_TASKS[design.status || "Conceptual"] || []
-                    const statusColor = STATUS_BADGE_COLORS[design.status || "Conceptual"] || "bg-gray-100 text-gray-700"
-                    return (
-                      <li key={design.id}>
-                        <Container className="bg-gray-50 p-4 flex flex-col gap-y-3">
-                          <div className="flex items-start justify-between">
-                            <div className="flex items-center gap-x-3">
-                              {design.thumbnail_url && (
-                                <img
-                                  src={design.thumbnail_url}
-                                  alt={design.name}
-                                  className="w-12 h-12 object-cover rounded-lg border border-gray-200"
-                                />
-                              )}
-                              <div>
-                                <p className="font-semibold text-sm text-gray-900">{design.name}</p>
-                                <p className="text-xs text-gray-500">
-                                  {design.created_at
-                                    ? new Date(design.created_at).toLocaleDateString()
-                                    : "—"}
-                                </p>
-                                {(design.inventory_items?.length ?? 0) > 0 && (
-                                  <p className="text-xs text-gray-400 mt-0.5">
-                                    {design.inventory_items!.map((i) => i.title).filter(Boolean).join(", ")}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                            <span className={`text-xs font-medium px-2.5 py-1 rounded-full ${statusColor}`}>
-                              {design.status?.replace(/_/g, " ") || "Conceptual"}
-                            </span>
-                          </div>
-
-                          {/* Task checklist */}
-                          {tasks.length > 0 && (
-                            <ul className="flex flex-col gap-y-1 pl-1">
-                              {tasks.map((task, i) => (
-                                <li key={i} className="flex items-center gap-x-2 text-xs">
-                                  <span
-                                    className={`flex-shrink-0 w-4 h-4 rounded-full flex items-center justify-center text-[9px] font-bold ${
-                                      task.done
-                                        ? "bg-green-100 text-green-600"
-                                        : "bg-gray-200 text-gray-400"
-                                    }`}
-                                  >
-                                    {task.done ? "✓" : "○"}
-                                  </span>
-                                  <span className={task.done ? "text-gray-400 line-through" : "text-gray-700"}>
-                                    {task.label}
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </Container>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            )}
-
-            {/* Recent Orders + tasks */}
-            <div className="flex flex-col gap-y-4">
-              <div className="flex items-center gap-x-2">
-                <h3 className="text-large-semi">Recent orders</h3>
-              </div>
-              <ul
-                className="flex flex-col gap-y-4"
-                data-testid="orders-wrapper"
-              >
-                {recentOrders.length > 0 ? (
-                  recentOrders.map((order) => {
-                    return (
-                      <li
-                        key={order.id}
-                        data-testid="order-wrapper"
-                        data-value={order.id}
-                      >
-                        <Container className="bg-gray-50 p-4 flex flex-col gap-y-3">
-                          <LocalizedClientLink
-                            href={`/account/orders/details/${order.id}`}
-                          >
-                            <div className="flex justify-between items-center">
-                              <div className="grid grid-cols-3 text-small-regular gap-x-4 flex-1">
-                                <span className="font-semibold">Date placed</span>
-                                <span className="font-semibold">Order number</span>
-                                <span className="font-semibold">Total amount</span>
-                                <span data-testid="order-created-date">
-                                  {new Date(order.created_at).toDateString()}
-                                </span>
-                                <span
-                                  data-testid="order-id"
-                                  data-value={order.display_id}
-                                >
-                                  #{order.display_id}
-                                </span>
-                                <span data-testid="order-amount">
-                                  {convertToLocale({
-                                    amount: order.total,
-                                    currency_code: order.currency_code,
-                                  })}
-                                </span>
-                              </div>
-                              <button className="flex items-center justify-between" data-testid="open-order-button">
-                                <span className="sr-only">Go to order #{order.display_id}</span>
-                                <ChevronDown className="-rotate-90" />
-                              </button>
-                            </div>
-                          </LocalizedClientLink>
-
-                          <OrderStatusTimeline order={order} variant="compact" />
-                        </Container>
-                      </li>
-                    )
-                  })
-                ) : (
-                  <span data-testid="no-orders-message">No recent orders</span>
-                )}
-              </ul>
-            </div>
+      {featured ? (
+        <div data-testid="orders-wrapper">
+          <div data-testid="order-wrapper" data-value={featured.id}>
+            <FeaturedOrder order={featured} />
           </div>
         </div>
-      </div>
+      ) : (
+        <section className="rounded-2xl border border-ui-border-base p-5 small:p-8" data-testid="orders-wrapper">
+          <h2 className="text-xl-semi" data-testid="no-orders-message">
+            You have not ordered anything yet.
+          </h2>
+          <p className="mt-2 max-w-prose text-base-regular text-ui-fg-subtle">
+            When you do, you can follow it here from the day it is placed to the day it reaches you.
+          </p>
+          <LocalizedClientLink
+            href="/store"
+            className="mt-5 inline-block rounded-full bg-ui-fg-base px-5 py-2 text-small-semi text-white hover:opacity-90"
+          >
+            Browse the store
+          </LocalizedClientLink>
+        </section>
+      )}
+
+      <nav aria-label="Your account">
+        <ul className="divide-y divide-ui-border-base border-y border-ui-border-base">
+          <AccountRow
+            href="/account/orders"
+            title="Orders"
+            fact={all.length ? countOf(all.length, "order", "orders") : "None yet"}
+          />
+          <AccountRow
+            href="/account/designs"
+            title="My designs"
+            fact={designs?.length ? countOf(designs.length, "design", "designs") : "Design a piece of your own"}
+          />
+          <AccountRow
+            href="/account/addresses"
+            title="Addresses"
+            fact={addressCount ? `${countOf(addressCount, "address", "addresses")} saved` : "Add one for a quicker checkout"}
+            nudge={!addressCount}
+            data-testid="addresses-count"
+            data-value={addressCount}
+          />
+          <AccountRow
+            href="/account/profile"
+            title="Profile"
+            fact={gaps.length ? `Add ${joinWords(gaps)}` : "Complete"}
+            nudge={gaps.length > 0}
+            data-testid="customer-profile-completion"
+            data-value={completion}
+          />
+        </ul>
+      </nav>
+
+      {recentDesigns.length > 0 && (
+        <section aria-labelledby="recent-designs">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 id="recent-designs" className="text-large-semi">
+              Your designs
+            </h2>
+            <LocalizedClientLink href="/account/designs" className="text-small-regular underline text-ui-fg-subtle hover:text-ui-fg-base">
+              See all designs
+            </LocalizedClientLink>
+          </div>
+          <ul className="flex flex-col divide-y divide-ui-border-base">
+            {recentDesigns.map((design) => (
+              <li key={design.id} className="flex items-center gap-4 py-3">
+                {design.thumbnail_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={design.thumbnail_url} alt="" className="h-14 w-14 flex-none rounded-lg border border-ui-border-base object-cover" />
+                ) : (
+                  <span aria-hidden className="h-14 w-14 flex-none rounded-lg border border-dashed border-ui-border-base" />
+                )}
+                <div className="min-w-0">
+                  <p className="truncate text-base-semi">{design.name}</p>
+                  <p className="text-small-regular text-ui-fg-subtle">
+                    {DESIGN_NEXT[design.status || "Conceptual"] ?? (design.status || "").replace(/_/g, " ")}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {others.length > 0 && (
+        <section aria-labelledby="other-orders">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 id="other-orders" className="text-large-semi">
+              Other orders
+            </h2>
+            <LocalizedClientLink href="/account/orders" className="text-small-regular underline text-ui-fg-subtle hover:text-ui-fg-base">
+              See all orders
+            </LocalizedClientLink>
+          </div>
+          <ul className="divide-y divide-ui-border-base">
+            {others.map((order) => (
+              <li key={order.id}>
+                <LocalizedClientLink
+                  href={`/account/orders/details/${order.id}`}
+                  className="group flex items-center justify-between gap-4 py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2B3A67]"
+                >
+                  <span className="min-w-0">
+                    <span className="block text-base-semi">
+                      #{order.display_id}, {orderDate(order)}
+                    </span>
+                    <span className="block truncate text-small-regular text-ui-fg-subtle">{orderJourney(order).headline}</span>
+                  </span>
+                  <span className="flex flex-none items-center gap-3">
+                    <span className="text-base-regular">{orderTotal(order)}</span>
+                    <ChevronDown className="-rotate-90 text-ui-fg-muted group-hover:text-ui-fg-base" />
+                  </span>
+                </LocalizedClientLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }
 
 const getProfileCompletion = (customer: HttpTypes.StoreCustomer | null) => {
+  if (!customer) return 0
   let count = 0
-
-  if (!customer) {
-    return 0
-  }
-
-  if (customer.email) {
-    count++
-  }
-
-  if (customer.first_name && customer.last_name) {
-    count++
-  }
-
-  if (customer.phone) {
-    count++
-  }
-
-  const billingAddress = customer.addresses?.find(
-    (addr) => addr.is_default_billing
-  )
-
-  if (billingAddress) {
-    count++
-  }
-
+  if (customer.email) count++
+  if (customer.first_name && customer.last_name) count++
+  if (customer.phone) count++
+  if (customer.addresses?.find((addr) => addr.is_default_billing)) count++
   return (count / 4) * 100
 }
 
