@@ -1,3 +1,11 @@
+# [13.198.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.197.0...v13.198.0) (2026-12-23)
+
+
+### Features
+
+* **producer-bills:** JYT can waive a bill step; the bill stays and the step is recorded as waived ([#2753](https://github.com/Jaal-Yantra-Textiles/v2/issues/2753)) ([#3020](https://github.com/Jaal-Yantra-Textiles/v2/issues/3020)) ([0601d3d](https://github.com/Jaal-Yantra-Textiles/v2/commit/0601d3d21c80da0e2672e4dba3ac53dcad559d2f))
+* **storefront:** sign in with a code sent to your email (no password) ([#3021](https://github.com/Jaal-Yantra-Textiles/v2/issues/3021)) ([730e917](https://github.com/Jaal-Yantra-Textiles/v2/commit/730e9179f1e25fd87af11a8aa5304e833e6ea4cd))
+
 # [13.197.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.196.0...v13.197.0) (2026-12-22)
 
 
