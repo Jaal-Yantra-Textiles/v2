@@ -467,7 +467,7 @@ import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partner
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
-import { PartnerAcceptEstimateReq, PartnerAmendEstimateRequestReq, PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
+import { PartnerAcceptEstimateReq, PartnerAmendEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteReq,
@@ -7677,6 +7677,17 @@ export default defineMiddlewares({
       matcher: "/partners/designs/:designId/estimate-requests",
       method: "GET",
       middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    // #2947 — several stages sent together from one form. NOT under
+    // /estimate-requests/…: the `:requestId` matcher below would also match it
+    // and run the amend validator on this body.
+    {
+      matcher: "/partners/designs/:designId/estimate-request-batch",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCreateEstimateRequestBatchReq)),
+      ],
     },
     // #2947 — fill in what a sent request left out (before any maker prices it).
     {
