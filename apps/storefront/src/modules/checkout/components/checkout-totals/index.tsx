@@ -1,6 +1,7 @@
 "use client"
 
 import { convertToLocale } from "@lib/util/money"
+import { creditOnTotals } from "@lib/util/store-credit"
 import type { HttpTypes } from "@medusajs/types"
 import { useCartUpdate } from "@modules/checkout/context/cart-update-context"
 
@@ -13,6 +14,8 @@ const CheckoutTotals = ({ cart }: { cart: HttpTypes.StoreCart }) => {
     discount_subtotal?: number
   }
   const itemCount = cart.items?.length ?? 0
+  // `total` already has the credit taken off; this is only the line for it.
+  const storeCredit = creditOnTotals(cart as any)
 
   return (
     <div className="flex flex-col gap-y-3">
@@ -54,12 +57,21 @@ const CheckoutTotals = ({ cart }: { cart: HttpTypes.StoreCart }) => {
             </span>
           </div>
         )}
+
+        {storeCredit > 0 && (
+          <div className="flex items-center justify-between">
+            <span>Store credit</span>
+            <span className="text-ui-fg-interactive" data-testid="cart-store-credit">
+              - {convertToLocale({ amount: storeCredit, currency_code })}
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="h-px bg-ui-border-base" />
 
       <div className="flex items-center justify-between">
-        <h2 className="h2-docs">Total</h2>
+        <h2 className="h2-docs">{storeCredit > 0 ? "To pay" : "Total"}</h2>
         {isCartUpdating ? (
           <span
             className="inline-block w-28 h-7 rounded-xl bg-ui-border-base animate-pulse"

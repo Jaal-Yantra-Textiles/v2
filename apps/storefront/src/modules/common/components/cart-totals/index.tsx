@@ -1,6 +1,7 @@
 "use client"
 
 import { convertToLocale } from "@lib/util/money"
+import { creditOnTotals } from "@lib/util/store-credit"
 import React from "react"
 
 type CartTotalsProps = {
@@ -12,10 +13,20 @@ type CartTotalsProps = {
     item_subtotal?: number | null
     shipping_subtotal?: number | null
     discount_subtotal?: number | null
+    /** Store credit on the cart or order. `total` already has it taken off. */
+    credit_line_total?: number | null
   }
+  /**
+   * What to call the last line once store credit is on it. A cart still has
+   * the rest "to pay"; a placed order has "paid" it.
+   */
+  afterCreditLabel?: string
 }
 
-const CartTotals: React.FC<CartTotalsProps> = ({ totals }) => {
+const CartTotals: React.FC<CartTotalsProps> = ({
+  totals,
+  afterCreditLabel = "To pay",
+}) => {
   const {
     currency_code,
     total,
@@ -24,6 +35,7 @@ const CartTotals: React.FC<CartTotalsProps> = ({ totals }) => {
     shipping_subtotal,
     discount_subtotal,
   } = totals
+  const storeCredit = creditOnTotals(totals)
 
   return (
     <div>
@@ -62,10 +74,22 @@ const CartTotals: React.FC<CartTotalsProps> = ({ totals }) => {
             {convertToLocale({ amount: tax_total ?? 0, currency_code })}
           </span>
         </div>
+        {storeCredit > 0 && (
+          <div className="flex items-center justify-between">
+            <span>Store credit</span>
+            <span
+              className="text-ui-fg-interactive"
+              data-testid="cart-store-credit"
+              data-value={storeCredit}
+            >
+              - {convertToLocale({ amount: storeCredit, currency_code })}
+            </span>
+          </div>
+        )}
       </div>
       <div className="h-px w-full border-b border-gray-200 my-4" />
       <div className="flex items-center justify-between text-ui-fg-base mb-2 txt-medium ">
-        <span>Total</span>
+        <span>{storeCredit > 0 ? afterCreditLabel : "Total"}</span>
         <span
           className="txt-xlarge-plus"
           data-testid="cart-total"

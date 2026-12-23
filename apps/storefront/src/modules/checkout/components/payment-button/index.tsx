@@ -1,10 +1,11 @@
 "use client"
 
 import { isBtcpay, isManual, isPayU, isStripeLike } from "@lib/constants"
-import { placeOrder } from "@lib/data/cart"
+import { placeOrderOrExplain } from "@lib/data/cart"
 import { HttpTypes } from "@medusajs/types"
 import { Button } from "@medusajs/ui"
 import { useElements, useStripe } from "@stripe/react-stripe-js"
+import { useRouter } from "next/navigation"
 import React, { useContext, useState } from "react"
 import {
   madeToOrderTermsAccepted,
@@ -34,6 +35,11 @@ type PaymentButtonProps = {
   selectedPaymentMethod?: string
   /** Pickup carts are not held back for a billing address. */
   isPickup?: boolean
+  /**
+   * Store credit covers the whole order. Place Order then needs no payment
+   * method: it completes the cart directly.
+   */
+  nothingToPay?: boolean
   "data-testid": string
 }
 
@@ -65,6 +71,7 @@ const PaymentButtonInner: React.FC<PaymentButtonProps & { blocked?: boolean }> =
   cart,
   selectedPaymentMethod,
   isPickup = false,
+  nothingToPay = false,
   blocked = false,
   "data-testid": dataTestId,
 }) => {
@@ -88,6 +95,12 @@ const PaymentButtonInner: React.FC<PaymentButtonProps & { blocked?: boolean }> =
     selectedPaymentMethod ?? paymentSession?.provider_id ?? ""
 
   const stripeReady = useContext(StripeContext)
+
+  // Checked first: a method picked before the credit went on must not send a
+  // buyer with nothing to pay to a card form or to PayU.
+  if (nothingToPay) {
+    return <ManualTestPaymentButton notReady={notReady} data-testid={dataTestId} />
+  }
 
   switch (true) {
     case isStripeLike(activePaymentMethod):
@@ -238,14 +251,24 @@ const StripePaymentButton = ({
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
+  const router = useRouter()
   const onPaymentCompleted = async () => {
-    await placeOrder()
-      .catch((err) => {
-        setErrorMessage(err.message)
-      })
-      .finally(() => {
-        setSubmitting(false)
-      })
+    try {
+      // Returns the backend's own reason on a refusal (see the action).
+      const result = await placeOrderOrExplain()
+      if (!result.ok) {
+        setErrorMessage(result.error)
+        // A refusal is often about store credit (expired, cancelled, above
+        // what the store allows): re-read the cart so that block is current.
+        router.refresh()
+      }
+    } catch (err: any) {
+      setErrorMessage(
+        err?.message || "We could not place your order. Please try again."
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const stripe = useStripe()
@@ -323,18 +346,33 @@ const StripePaymentButton = ({
   )
 }
 
-const ManualTestPaymentButton = ({ notReady }: { notReady: boolean }) => {
+const ManualTestPaymentButton = ({
+  notReady,
+}: {
+  notReady: boolean
+  "data-testid"?: string
+}) => {
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
+  const router = useRouter()
   const onPaymentCompleted = async () => {
-    await placeOrder()
-      .catch((err) => {
-        setErrorMessage(err.message)
-      })
-      .finally(() => {
-        setSubmitting(false)
-      })
+    try {
+      // Returns the backend's own reason on a refusal (see the action).
+      const result = await placeOrderOrExplain()
+      if (!result.ok) {
+        setErrorMessage(result.error)
+        // A refusal is often about store credit (expired, cancelled, above
+        // what the store allows): re-read the cart so that block is current.
+        router.refresh()
+      }
+    } catch (err: any) {
+      setErrorMessage(
+        err?.message || "We could not place your order. Please try again."
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handlePayment = () => {
