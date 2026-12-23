@@ -292,6 +292,8 @@
         "stock": "Stock",
         "orders": "Orders",
         "customers": "Customers",
+        "coupons": "Coupons",
+        "storeCredit": "Store credit",
         "webStore": "WebStore",
         "content": "Content",
         "theme": "Theme",
@@ -2501,6 +2503,132 @@
         "title": "Free shipping",
         "description": "Applies a 100% discount to shipping fees"
       }
+    }
+  },
+  "storeCredits": {
+    "domain": "Store credit",
+    "subtitle": "Money you give a customer to spend in your store. You pay for it: when it is spent, it comes off what you earn on that order.",
+    "give": "Give credit",
+    "loading": "Loading…",
+    "loadError": "Could not load your store credit. Please reload the page.",
+    "empty": {
+      "heading": "No store credit given yet",
+      "line1": "Store credit is money you give a customer to spend in your store, for example to say sorry for a late order or to thank a regular buyer.",
+      "line2": "They get an email, and it comes off their next order at your checkout. It works only in your store, and you pay for it."
+    },
+    "totals": {
+      "given": "Given",
+      "left": "Left to spend",
+      "used": "Used",
+      "leftHint_one": "in {{count}} credit",
+      "leftHint_other": "in {{count}} credits",
+      "partial": "Totals are for the latest {{shown}} of {{count}} credits."
+    },
+    "columns": {
+      "customer": "Customer",
+      "given": "Given",
+      "left": "Left",
+      "status": "Status",
+      "expires": "Expires",
+      "note": "Note",
+      "date": "Given on"
+    },
+    "status": {
+      "active": "Active",
+      "spent": "Used up",
+      "expired": "Expired",
+      "voided": "Cancelled"
+    },
+    "noExpiry": "No expiry",
+    "leftOf": "{{left}} left of {{given}}",
+    "expiresOn": "Expires {{date}}",
+    "givenOn": "Given {{date}}",
+    "emailNotSent": "Email not sent",
+    "emailNotSentHint": "We have no record of an email for this credit. Tell the customer yourself.",
+    "void": {
+      "action": "Cancel credit",
+      "title": "Cancel this credit?",
+      "description": "{{left}} is left of the {{given}} you gave {{email}}. Only that {{left}} is cancelled. What they already spent ({{used}}) stays spent. The customer is not emailed, so tell them yourself if they should know.",
+      "confirm": "Cancel {{left}}",
+      "keep": "Keep credit",
+      "success": "Cancelled {{amount}} of {{email}}'s credit. The customer was not emailed.",
+      "already": "This credit was already cancelled.",
+      "error": "Could not cancel the credit. Please try again."
+    },
+    "form": {
+      "title": "Give store credit",
+      "description": "Give a customer credit to spend in your store. You see the email before anything is sent.",
+      "steps": {
+        "details": "Details",
+        "check": "Check and send",
+        "checkShort": "Check"
+      },
+      "email": "Customer email",
+      "emailHint": "The credit is tied to this address. They do not need an account yet.",
+      "amount": "Amount (₹)",
+      "amountHint": "Indian rupees only. You pay for it when it is spent: it comes off what you earn on that order.",
+      "note": "Note to the customer (optional)",
+      "noteHint": "Shown in the email. For example: Sorry your order was late.",
+      "expiry": "Expiry date (optional)",
+      "expiryHint": "The credit works until the end of this day. Leave empty for no expiry.",
+      "continue": "Continue",
+      "back": "Back",
+      "cancel": "Cancel",
+      "submit": "Give credit and send email",
+      "submitNoEmail": "Give credit",
+      "close": "Close",
+      "previewError": "Could not check this credit. Please try again.",
+      "giveError": "Could not give the credit. Please try again.",
+      "problems": {
+        "emailMissing": "Enter the customer's email address.",
+        "emailInvalid": "That is not an email address.",
+        "amountMissing": "Enter how much credit to give.",
+        "amountInvalid": "The amount must be a number more than 0.",
+        "amountTooPrecise": "Use at most two decimal places.",
+        "amountTooLarge": "That is more than can be given in one credit.",
+        "noteTooLong": "The note is too long. Keep it under 1,000 characters.",
+        "expiryInvalid": "That is not a date.",
+        "expiryPast": "That day is already over. Pick today or later."
+      }
+    },
+    "preview": {
+      "heading": "Check before you give",
+      "nothingYet": "Nothing has been given or sent yet.",
+      "to": "Goes to",
+      "amount": "Amount",
+      "worksIn": "Works in",
+      "worksInFallback": "Your store only",
+      "paidBy": "Paid by",
+      "paidByYou": "You. It comes off what you earn when it is spent.",
+      "expires": "Expires",
+      "note": "Note",
+      "newCustomer": "This address is new to JYT. It is saved as a customer when you give the credit. No login is made for them.",
+      "emailHeading": "The email they will get",
+      "emailFrom": "From",
+      "emailTo": "To",
+      "emailSubject": "Subject",
+      "emailFrameTitle": "Email preview",
+      "noEmail": "No email will be sent."
+    },
+    "done": {
+      "heading": "Credit given",
+      "given": "{{email}} now has {{amount}} to spend in your store.",
+      "emailSent": "Email sent to {{email}}.",
+      "emailNotSent": "The email was NOT sent.",
+      "emailNotSentHint": "The credit is in place and works. Tell {{email}} yourself.",
+      "toastSent": "Credit given. Email sent to {{email}}.",
+      "toastNotSent": "Credit given, but the email was not sent."
+    },
+    "setting": {
+      "heading": "Credit from JYT",
+      "subtitle": "Credit you give yourself always works in your store.",
+      "label": "Accept JYT credit in my store",
+      "line1": "When this is on, buyers can spend store credit that JYT gave them at your checkout.",
+      "line2": "JYT pays for that credit, so you are paid in full for those orders. When it is off, JYT credit is refused in your store.",
+      "loadError": "Could not load this setting. Please reload the page.",
+      "savedOn": "JYT credit now works in your store.",
+      "savedOff": "JYT credit no longer works in your store.",
+      "saveError": "Could not save. Please try again."
     }
   },
   "campaigns": {

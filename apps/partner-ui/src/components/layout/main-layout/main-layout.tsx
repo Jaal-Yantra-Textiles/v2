@@ -12,6 +12,7 @@ import {
   OpenRectArrowOut,
   ShoppingCart,
   Sparkles,
+  Cash,
   ReceiptPercent,
   Tag,
   TimelineVertical,
@@ -276,6 +277,8 @@ export const buildCoreRoutes = (
       { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
       // Coupons for the partner's own store (server-fenced to it).
       { icon: <ReceiptPercent />, label: t("app.nav.main.coupons", "Coupons"), to: "/promotions" },
+      // Store credit the partner gives for their own store (they pay for it).
+      { icon: <Cash />, label: t("app.nav.main.storeCredit"), to: "/store-credits" },
       {
         icon: <DocumentSeries />,
         label: t("app.nav.main.webStore"),
@@ -315,6 +318,8 @@ export const buildCoreRoutes = (
       { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
       // Coupons for the partner's own store (server-fenced to it).
       { icon: <ReceiptPercent />, label: t("app.nav.main.coupons", "Coupons"), to: "/promotions" },
+      // Store credit the partner gives for their own store (they pay for it).
+      { icon: <Cash />, label: t("app.nav.main.storeCredit"), to: "/store-credits" },
       {
         icon: <DocumentSeries />,
         label: t("app.nav.main.webStore"),
@@ -365,6 +370,8 @@ export const buildCoreRoutes = (
     { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
       // Coupons for the partner's own store (server-fenced to it).
       { icon: <ReceiptPercent />, label: t("app.nav.main.coupons", "Coupons"), to: "/promotions" },
+      // Store credit the partner gives for their own store (they pay for it).
+      { icon: <Cash />, label: t("app.nav.main.storeCredit"), to: "/store-credits" },
     {
       icon: <DocumentSeries />,
       label: t("app.nav.main.webStore"),
