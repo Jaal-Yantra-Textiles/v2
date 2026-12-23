@@ -133,6 +133,7 @@ import {
   runOutputAxes,
   type OutputLine,
 } from "../../../../workflows/production-runs/lib/run-output"
+import { resolveRunSendTo } from "../../../../workflows/production-runs/lib/run-send-to"
 
 const describeOutput = (lines: OutputLine[] | null | undefined): string =>
   lines?.length
@@ -178,6 +179,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   return res.status(200).json({
     production_run: run,
     tasks,
+    // Where staff said the finished goods go (null = not set).
+    send_to: await resolveRunSendTo(req.scope, run as any).catch(() => null),
     material_shortage: materialShortage,
     // What this run was actually assigned, as opposed to what its design can be
     // made of. Empty = no selection was made; the run is unconstrained.

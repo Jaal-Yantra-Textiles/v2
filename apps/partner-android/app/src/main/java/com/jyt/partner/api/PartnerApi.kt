@@ -822,6 +822,23 @@ class PartnerApi private constructor(
     suspend fun productionRun(id: String): ProductionRunDetail =
         get("partners/production-runs/$id")
 
+    /** The hops this run's goods have made so far, newest first. */
+    suspend fun runGoodsTransfers(runId: String): List<com.jyt.partner.models.GoodsTransfer> =
+        get<com.jyt.partner.models.GoodsTransfersResponse>(
+            "partners/production-runs/$runId/transfers"
+        ).goodsTransfers
+
+    /** Send the run's goods where JYT said (the run's `send_to`): books the
+     *  courier when one is named, else records the hop without one. */
+    suspend fun createRunGoodsTransfer(
+        runId: String,
+        body: com.jyt.partner.models.CreateGoodsTransferBody,
+    ): com.jyt.partner.models.CreatedGoodsTransfer =
+        postDecoding<com.jyt.partner.models.CreateGoodsTransferResponse>(
+            "partners/production-runs/$runId/transfers",
+            json.encodeToString(com.jyt.partner.models.CreateGoodsTransferBody.serializer(), body),
+        ).goodsTransfer
+
     /** The run's cost rollup — your rate and total, materials, cost per piece. */
     suspend fun productionRunCostSummary(id: String): RunCostSummary =
         get<RunCostSummaryResponse>("partners/production-runs/$id/cost-summary").costSummary

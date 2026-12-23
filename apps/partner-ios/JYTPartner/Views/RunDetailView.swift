@@ -84,6 +84,10 @@ struct RunDetailView: View {
             }
           }
 
+          if RunSendOnwardsSection.shows(for: detail.production_run) {
+            RunSendOnwardsSection(runID: runID, sendTo: detail.production_run.send_to)
+          }
+
           materialsSection(detail.production_run)
 
           if let share = dealShare {

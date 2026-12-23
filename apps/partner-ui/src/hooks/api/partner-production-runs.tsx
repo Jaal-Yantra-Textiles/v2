@@ -36,6 +36,23 @@ export type PartnerProductionRun = Record<string, any> & {
   updated_at?: string
   metadata?: Record<string, any> | null
   tasks?: Array<Record<string, any>>
+  /** Where JYT said the finished goods go. Null/absent = not said yet. */
+  send_to?: PartnerRunSendTo | null
+}
+
+export type PartnerRunSendTo = {
+  kind: "location" | "customer"
+  name?: string | null
+  summary?: string | null
+  location_id?: string | null
+  address_1?: string | null
+  address_2?: string | null
+  city?: string | null
+  province?: string | null
+  postal_code?: string | null
+  country_code?: string | null
+  phone?: string | null
+  missing?: string[]
 }
 
 export type ListPartnerProductionRunsParams = {

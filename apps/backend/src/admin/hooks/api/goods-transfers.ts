@@ -43,6 +43,8 @@ export type AdminGoodsTransfer = {
   quantity: number
   from_location_id: string
   to_location_id: string | null
+  /** The customer leg: the order whose shipping address the goods went to. */
+  to_order_id?: string | null
   reason: "finishing" | "qc" | "packaging" | "stock" | "customer" | "other"
   status: GoodsTransferStatus
   shipment_id: string | null
@@ -91,7 +93,8 @@ export type AdminGoodsTransfersResponse = {
 }
 
 export type AdminCreateGoodsTransferPayload = {
-  to_location_id: string
+  /** Omit to use the run's own "send to" destination. */
+  to_location_id?: string
   from_location_id?: string
   reason?: AdminGoodsTransfer["reason"]
   quantity?: number

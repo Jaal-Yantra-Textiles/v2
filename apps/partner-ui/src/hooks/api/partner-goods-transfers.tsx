@@ -36,6 +36,8 @@ export type GoodsTransfer = {
   quantity: number
   from_location_id: string
   to_location_id?: string | null
+  /** The customer leg: the order the goods went to (no location then). */
+  to_order_id?: string | null
   reason: "finishing" | "qc" | "packaging" | "stock" | "customer" | "other"
   status: "draft" | "in_transit" | "delivered" | "cancelled"
   shipment_id?: string | null
@@ -48,7 +50,8 @@ export type GoodsTransfer = {
 export type GoodsTransfersResponse = { goods_transfers: GoodsTransfer[] }
 
 export type CreateGoodsTransferPayload = {
-  to_location_id: string
+  /** Omit when JYT set where the run's goods go: the backend uses that. */
+  to_location_id?: string
   from_location_id?: string
   reason?: GoodsTransfer["reason"]
   quantity?: number
@@ -70,7 +73,8 @@ export type CreateGoodsTransferResponse = {
     transfer_id: string
     status: string
     from_location_id: string
-    to_location_id: string
+    to_location_id: string | null
+    to_order_id?: string | null
     quantity: number
     carrier?: string
     awb?: string

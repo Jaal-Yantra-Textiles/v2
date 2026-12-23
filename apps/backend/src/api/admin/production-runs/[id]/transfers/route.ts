@@ -4,7 +4,9 @@ import { z } from "@medusajs/framework/zod"
 
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orders"
 import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_orders/lib/transfer-carrier"
+import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
+import { resolveTransferDestination } from "../../../../../workflows/production-runs/lib/run-send-to"
 
 /**
  * Admin goods movement for a production run (#891).
@@ -18,7 +20,11 @@ import { createProductionRunTransfer } from "../../../../../workflows/production
  */
 
 const CreateTransferSchema = z.object({
-  to_location_id: z.string().min(1),
+  /**
+   * Omit to use the destination set on the run (`send_to`). Staff may also
+   * name another location here; the run's own destination is left as it is.
+   */
+  to_location_id: z.string().min(1).optional(),
   from_location_id: z.string().optional(),
   reason: z
     .enum(["finishing", "qc", "packaging", "stock", "customer", "other"])
@@ -60,9 +66,24 @@ export const POST = async (
   }
   const body = parsed.data
 
+  const runService: any = req.scope.resolve(PRODUCTION_RUNS_MODULE)
+  const run = await runService.retrieveProductionRun(req.params.id).catch(() => null)
+  if (!run) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_FOUND,
+      `Production run ${req.params.id} not found`
+    )
+  }
+  const destination = resolveTransferDestination({
+    run,
+    requestedLocationId: body.to_location_id,
+    audience: "admin",
+  })
+
   const transfer = await createProductionRunTransfer(req.scope, {
     productionRunId: req.params.id,
-    toLocationId: body.to_location_id,
+    toLocationId: destination.kind === "location" ? destination.locationId : undefined,
+    toOrderId: destination.kind === "customer" ? destination.orderId : undefined,
     fromLocationId: body.from_location_id,
     reason: body.reason,
     quantity: body.quantity,

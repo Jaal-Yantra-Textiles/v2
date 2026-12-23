@@ -6,6 +6,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orders"
 import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_orders/lib/transfer-carrier"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
+import { resolveTransferDestination } from "../../../../../workflows/production-runs/lib/run-send-to"
 
 /**
  * Partner-facing goods movement for a production run (#891).
@@ -25,7 +26,11 @@ import { createProductionRunTransfer } from "../../../../../workflows/production
  */
 
 const CreateTransferSchema = z.object({
-  to_location_id: z.string().min(1),
+  /**
+   * Omit to send the goods where JYT set on the run (`send_to`). When JYT has
+   * set a destination, a different location here is refused.
+   */
+  to_location_id: z.string().min(1).optional(),
   from_location_id: z.string().optional(),
   reason: z
     .enum(["finishing", "qc", "packaging", "stock", "customer", "other"])
@@ -74,7 +79,7 @@ export async function POST(
       .json({ error: "Partner authentication required - no actor ID" })
   }
 
-  await assertPartnerOwnsRun(req, req.params.id, partnerId)
+  const run = await assertPartnerOwnsRun(req, req.params.id, partnerId)
 
   const parsed = CreateTransferSchema.safeParse(
     (req as any).validatedBody || req.body || {}
@@ -87,9 +92,16 @@ export async function POST(
   }
   const body = parsed.data
 
+  const destination = resolveTransferDestination({
+    run,
+    requestedLocationId: body.to_location_id,
+    audience: "partner",
+  })
+
   const transfer = await createProductionRunTransfer(req.scope, {
     productionRunId: req.params.id,
-    toLocationId: body.to_location_id,
+    toLocationId: destination.kind === "location" ? destination.locationId : undefined,
+    toOrderId: destination.kind === "customer" ? destination.orderId : undefined,
     fromLocationId: body.from_location_id,
     reason: body.reason,
     quantity: body.quantity,

@@ -186,6 +186,24 @@ const ProductionRun = model.define("production_runs", {
    */
   produced_output: model.json().nullable(),
 
+  /**
+   * ===== WHERE the output should GO next (set by staff) ================
+   *
+   * `stocked_at_location_id` above says where the goods ARE. These say where
+   * the maker should SEND them once the run is finished: one of our stock
+   * locations, or the customer of an order (that order's shipping address).
+   *
+   * Typed columns, not metadata: this decides where a courier is booked to.
+   * All null = staff have not said; a partner transfer with no destination of
+   * its own is then refused. A child run does NOT inherit its parent's
+   * destination: a middle stage must never ship to the final customer.
+   */
+  send_to_kind: model.enum(["location", "customer"]).nullable(),
+  /** Stock location id, when `send_to_kind` is "location". */
+  send_to_location_id: model.text().nullable(),
+  /** Order whose shipping address is used, when `send_to_kind` is "customer". */
+  send_to_order_id: model.text().nullable(),
+
   // Cost
   partner_cost_estimate: model.float().nullable(),
   cost_type: model.enum(["per_unit", "total"]).default("total").nullable(),
