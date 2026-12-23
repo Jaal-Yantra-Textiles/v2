@@ -190,6 +190,27 @@ export async function login(_currentState: unknown, formData: FormData) {
   }
 }
 
+/**
+ * After a sign-in by emailed code (the route handler has already set the
+ * session cookie): move the guest cart to the customer and go on, exactly as
+ * the password sign-in does.
+ */
+export async function finishCodeSignIn(redirectTo: string | null) {
+  const customerCacheTag = await getCacheTag("customers")
+  revalidateTag(customerCacheTag)
+  try {
+    await transferCart()
+  } catch (error: any) {
+    // A cart that cannot move must not undo a good sign-in.
+    console.error("Cart transfer error:", error)
+  }
+  if (redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")) {
+    redirect(redirectTo)
+  } else {
+    redirect("/account")
+  }
+}
+
 export async function signout(countryCode: string) {
   await sdk.auth.logout()
 
