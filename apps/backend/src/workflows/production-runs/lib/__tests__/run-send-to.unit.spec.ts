@@ -99,8 +99,8 @@ describe("resolveTransferDestination", () => {
         run: toLocation,
         requestedLocationId: "sloc_jyt",
         audience: "partner",
-      }).locationId
-    ).toBe("sloc_jyt")
+      })
+    ).toMatchObject({ kind: "location", locationId: "sloc_jyt" })
   })
 
   it("refuses a partner naming a different location than staff set", () => {
