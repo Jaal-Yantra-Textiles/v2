@@ -9,7 +9,7 @@ import { formatMoneyFor } from "../../workflows/email/workflows/order-confirmati
  */
 
 export const STORE_CREDIT_GIVEN_TEMPLATE = "store-credit-given"
-export const STORE_CREDIT_GIVEN_FROM = "orders@jaalyantra.com"
+export const STORE_CREDIT_GIVEN_FROM = "updates@updates.jaalyantra.com"
 export const STORE_CREDIT_GIVEN_SUBJECT = "You have {{credit_amount}} to spend at {{where}}"
 
 export const STORE_CREDIT_GIVEN_VARIABLES: Record<string, string> = {
