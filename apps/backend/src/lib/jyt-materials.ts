@@ -35,7 +35,7 @@ import {
   type MaterialJobHold,
   type QualityRemedy,
 } from "../modules/inventory_orders/lib/jyt-material"
-import { billEffectiveTotal, billPaidSoFar, billRefundedTotal, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
+import { billEffectiveTotal, billPaidSoFar, billRefundedTotal, billSettledSoFar, billWaivedSoFar, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
 import { CONSUMPTION_LOG_MODULE } from "../modules/consumption_log"
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
 import { PARTNER_MODULE } from "../modules/partner"
@@ -280,7 +280,8 @@ export async function onAccountOutstanding(container: any, producerPartnerId: st
   let owed = 0
   for (const b of rows) {
     if (b.status === "cancelled") continue
-    const held = billPaidSoFar(b.payments ?? []) - billRefundedTotal(b.adjustments ?? [])
+    // A waived step is not owed any more, though no money came in.
+    const held = billPaidSoFar(b.payments ?? []) - billRefundedTotal(b.adjustments ?? []) + billWaivedSoFar(b.payments ?? [])
     owed += Math.max(0, billEffectiveTotal(b, b.adjustments ?? []) - held)
   }
   return Math.round(owed * 100) / 100
@@ -623,7 +624,7 @@ export async function activateBillMaterials(container: any, billId: string): Pro
   const waiting: any[] = await svc.listPurchaseBillMaterials({ bill_id: billId, status: "awaiting_payment" }, { take: null })
   if (!waiting.length) return []
   const payments: any[] = await svc.listPurchaseBillPayments({ bill_id: billId })
-  if (!(billPaidSoFar(payments) > 0)) return []
+  if (!(billSettledSoFar(payments) > 0)) return []
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const designs = new Set<string>()
@@ -840,7 +841,7 @@ export async function withdrawMaterialLine(
   await removeLineFromDesign(container, line, Number(line.quantity)).catch(() => null)
 
   const bill = await svc.retrievePurchaseBill(line.bill_id, { relations: ["payments", "adjustments", "materials", "jobs", "orders"] })
-  const paid = billPaidSoFar(bill.payments ?? []) > 0
+  const paid = billSettledSoFar(bill.payments ?? []) > 0
   const alone =
     (bill.materials ?? []).filter((m: any) => m.id !== line.id && isLiveLine(m)).length === 0 &&
     !(bill.jobs ?? []).length &&
@@ -935,7 +936,7 @@ export async function lapseExpiredMaterialHolds(container: any, now: Date = new 
       if (line.metadata?.cancel_review) continue
       // Money on the bill means the webhook is late, not that the hold lapsed.
       const payments: any[] = await svc.listPurchaseBillPayments({ bill_id: line.bill_id })
-      if (billPaidSoFar(payments) > 0) {
+      if (billSettledSoFar(payments) > 0) {
         await activateBillMaterials(container, line.bill_id)
         continue
       }
@@ -1808,7 +1809,7 @@ export async function settleCutMaterialLine(
     .reduce((t: number, a: any) => t + Number(a.amount), 0)
   const plan = planCutSettlement({ line, cut_quantity: wanted, credited_so_far: creditedSoFar })
   if (plan.refusal !== null) throw refuse(plan.refusal)
-  const paymentCase = cutSettlementPaymentCase(line, billPaidSoFar(bill.payments ?? []))
+  const paymentCase = cutSettlementPaymentCase(line, billSettledSoFar(bill.payments ?? []))
   const source: "logged" | "admin" = input.auto ? "logged" : "admin"
 
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)

@@ -412,6 +412,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
                                 <>
                                   <Text size="xsmall" className="text-ui-fg-subtle">
                                     Paid {money(e.bill.paid, e.currency_code)} of {money(e.bill.total, e.currency_code)}
+                                    {(e.bill.waived ?? 0) > 0 ? ` · JYT waived ${money(e.bill.waived ?? 0, e.currency_code)}` : ""}
                                   </Text>
                                   {e.bill.balance_on_hold ? (
                                     <BalanceAfterCheck bill={e.bill} currency={e.currency_code} />

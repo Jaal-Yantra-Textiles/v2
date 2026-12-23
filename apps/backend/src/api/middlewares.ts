@@ -240,7 +240,7 @@ import { recordQualityCheckSchema } from "./admin/inventory-orders/[id]/quality-
 import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/replacements/validators";
 import { returnPurchaseMoneySchema } from "./admin/inventory-orders/[id]/return-to-producer/validators";
 import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/validators";
-import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema } from "./admin/estimate-jobs/validators";
+import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema, adminWaiveBillStepSchema } from "./admin/estimate-jobs/validators";
 import { adminMaterialLeftoverSchema, adminMaterialQualityFailureSchema, adminMaterialSettleCutSchema } from "./admin/material-earmarks/validators";
 import { AdminCreateDyeJobReq, AdminCreateDyeJobDraftReq, AdminDyeJobCheckReq, AdminDyeJobSettleReq, AdminSendDyeJobReq } from "./admin/dye-jobs/validators";
 import { partnerEstimateJobCheckSchema } from "./partners/estimate-jobs/validators";
@@ -5889,6 +5889,12 @@ export default defineMiddlewares({
       matcher: "/admin/purchase-bills/:id/cancel-link",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(adminCancelBillLinkSchema))],
+    },
+    // Founder 2026-12-23 — let a producer's bill step go without money (recorded as waived).
+    {
+      matcher: "/admin/purchase-bills/:id/waive",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminWaiveBillStepSchema))],
     },
     // #2289 S3 — close a short delivery with what was done about it.
     {

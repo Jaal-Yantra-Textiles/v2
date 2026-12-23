@@ -6,6 +6,8 @@ import {
   billCreditsTotal,
   billEffectiveTotal,
   billPaidSoFar,
+  billSettledSoFar,
+  billWaivedSoFar,
   billRefundDue,
   billRefundedTotal,
   nextBillStep,
@@ -55,7 +57,7 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
   const payments = (bill.payments ?? []).filter(Boolean)
   // #2990 — a paid job that has not gone out because of JYT fabric on its design.
   const materialHolds = new Map<string, string>()
-  if (billPaidSoFar(payments as any) > 0) {
+  if (billSettledSoFar(payments as any) > 0) {
     for (const j of jobs.filter((x: any) => x.status === "awaiting_payment")) {
       const hold = await materialHoldForJob(container, j, { assign: false }).catch(() => null)
       if (hold) materialHolds.set(j.id, hold)
@@ -72,6 +74,8 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
     payment_mode: bill.payment_mode,
     deposit_pct: bill.deposit_pct ?? null,
     paid: billPaidSoFar(payments as any),
+    /** Steps JYT waived: recorded on the bill, no money came in. */
+    waived: billWaivedSoFar(payments as any),
     credits: billCreditsTotal(adjustments as any),
     refunded: billRefundedTotal(adjustments as any),
     /** The total less credits — what the producer owes in all now. */
@@ -120,7 +124,15 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
     materials: materials.map((m: any) => toMaterialLineView({ ...m, bill_id: bill.id }, { maker_name: names.get(m.maker_partner_id) ?? null })),
     payments: payments
       .filter((p: any) => p.status !== "cancelled")
-      .map((p: any) => ({ id: p.id, kind: p.kind, amount: Number(p.amount), status: p.status, paid_at: p.paid_at ?? null })),
+      .map((p: any) => ({
+        id: p.id,
+        kind: p.kind,
+        amount: Number(p.amount),
+        status: p.status,
+        paid_at: p.paid_at ?? null,
+        waived_at: p.waived_at ?? null,
+        waived_reason: p.waived_reason ?? null,
+      })),
     adjustments: adjustments
       .filter((a: any) => a.status !== "cancelled")
       .map((a: any) => ({

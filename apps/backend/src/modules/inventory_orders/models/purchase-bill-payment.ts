@@ -13,11 +13,19 @@ const PurchaseBillPayment = model.define("inventory_purchase_bill_payment", {
   id: model.id({ prefix: "pbpay" }).primaryKey(),
   kind: model.enum(["full", "deposit", "balance"]),
   amount: model.bigNumber(),
-  status: model.enum(["pending", "paid", "cancelled"]).default("pending"),
+  /**
+   * `waived` (founder 2026-12-23): JYT let this step go. The row stays as the
+   * record; no money came in, so it is never counted as money we hold.
+   */
+  status: model.enum(["pending", "paid", "waived", "cancelled"]).default("pending"),
   payu_link: model.text().nullable(),
   payu_invoice: model.text().nullable(),
   payu_txnid: model.text().nullable(),
   paid_at: model.dateTime().nullable(),
+  waived_at: model.dateTime().nullable(),
+  /** The admin user (or API key) that waived it. */
+  waived_by: model.text().nullable(),
+  waived_reason: model.text().nullable(),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "payments" }),
   metadata: model.json().nullable(),
 });

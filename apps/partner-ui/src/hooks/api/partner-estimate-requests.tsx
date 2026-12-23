@@ -48,6 +48,8 @@ export type EstimateBill = {
   job_state: "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
   total: number
   paid: number
+  /** Steps JYT waived: on the bill, no money asked. */
+  waived?: number
   payment_mode: "full" | "deposit"
   deposit_pct: number | null
   due_now: { kind: "full" | "deposit" | "balance"; amount: number } | null

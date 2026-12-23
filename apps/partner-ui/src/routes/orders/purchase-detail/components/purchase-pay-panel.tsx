@@ -102,7 +102,9 @@ const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
     <div className="flex flex-col gap-y-3 bg-ui-bg-subtle px-6 py-4">
       <div className="flex items-center gap-x-2">
         <Text size="small" weight="plus">Payment</Text>
-        {bill.status === "paid" ? (
+        {(bill.waived ?? 0) > 0 && bill.paid === 0 && bill.status !== "awaiting_payment" ? (
+          <Badge color="blue" size="2xsmall">Waived by JYT</Badge>
+        ) : bill.status === "paid" ? (
           <Badge color="green" size="2xsmall">Paid</Badge>
         ) : bill.status === "deposit_paid" ? (
           <Badge color="orange" size="2xsmall">Deposit paid</Badge>
@@ -119,6 +121,11 @@ const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
             ? " The supplier has your order."
             : " We have your payment and are sending the order to the supplier."}
       </Text>
+      {(bill.waived ?? 0) > 0 && (
+        <Text size="small" className="text-ui-fg-subtle">
+          JYT waived {formatMoney(bill.waived ?? 0, bill.currency_code)} of this bill. It stays on the bill as a record and you are not asked to pay it.
+        </Text>
+      )}
       {(bill.credits > 0 || bill.refunded > 0) && (
         <Text size="small" className="text-ui-fg-subtle">
           {bill.credits > 0 ? `${formatMoney(bill.credits, bill.currency_code)} came off this bill after JYT's quality check, so you owe ${formatMoney(bill.owed_total, bill.currency_code)} in all.` : ""}

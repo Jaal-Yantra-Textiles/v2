@@ -29,3 +29,13 @@ export const adminCancelBillLinkSchema = z.object({
 })
 
 export type AdminCancelBillLinkReq = z.infer<typeof adminCancelBillLinkSchema>
+
+/** Founder 2026-12-23 — waive the step a producer's bill is asking for. */
+export const adminWaiveBillStepSchema = z
+  .object({
+    reason: z.string().trim().min(3).max(500),
+    preview: z.boolean().optional(),
+  })
+  .strict()
+
+export type AdminWaiveBillStepReq = z.infer<typeof adminWaiveBillStepSchema>

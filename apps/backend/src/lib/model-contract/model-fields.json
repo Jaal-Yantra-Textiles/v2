@@ -2430,7 +2430,10 @@
       "payu_txnid",
       "raw_amount",
       "status",
-      "updated_at"
+      "updated_at",
+      "waived_at",
+      "waived_by",
+      "waived_reason"
     ]
   },
   "InventoryShipment (modules/fullfilled_orders/models/inventory_shipment.ts)": {
