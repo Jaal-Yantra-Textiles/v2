@@ -90,13 +90,14 @@ export const emailTemplatesData = [
             If you did not request this password reset, please ignore this email.
           </p>
           <p style="color: #999999; font-size: 12px; margin-top: 10px;">
-            This link will expire in 24 hours for security reasons.
+            This link works once and expires in 15 minutes. You can also sign in with a code sent to your email, no password needed.
           </p>
         </div>
       </div>
     `,
     variables: {
-      reset_url: "Password reset URL with token"
+      reset_url: "Password reset URL with token (on the store the customer asked from)",
+      store_name: "Partner store the customer asked from; empty for the main store"
     },
     template_type: "password_reset",
     is_active: true

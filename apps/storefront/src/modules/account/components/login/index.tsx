@@ -5,6 +5,7 @@ import { LOGIN_VIEW } from "@modules/account/templates/login-template"
 import ErrorMessage from "@modules/checkout/components/error-message"
 import { SubmitButton } from "@modules/checkout/components/submit-button"
 import Input from "@modules/common/components/input"
+import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import EmailCodeLogin from "@modules/account/components/email-code-login"
 import { useActionState, useState } from "react"
 
@@ -57,6 +58,15 @@ const Login = ({ setCurrentView, redirectTo }: Props) => {
         <SubmitButton data-testid="sign-in-button" className="w-full mt-6">
           Sign in
         </SubmitButton>
+        <div className="mt-4 text-center">
+          <LocalizedClientLink
+            href="/forgot-password"
+            className="underline text-ui-fg-base text-small-regular"
+            data-testid="forgot-password-link"
+          >
+            Forgot password?
+          </LocalizedClientLink>
+        </div>
       </form>
       <button
         type="button"
