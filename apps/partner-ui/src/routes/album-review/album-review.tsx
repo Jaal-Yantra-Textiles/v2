@@ -52,7 +52,8 @@ type Answer = {
   min_length_m?: number | null
 }
 
-type Card = { key: string; photos: Photo[]; answered: boolean; answer: Answer | null }
+/** `prefilled`: JYT staff filled the answer in from the photos; it is not the partner's until he saves it. */
+type Card = { key: string; photos: Photo[]; answered: boolean; prefilled?: boolean; answer: Answer | null }
 
 type ReviewResponse = {
   review: {
@@ -396,6 +397,9 @@ export const AlbumReview = () => {
   }, [token, card])
 
   const dirty = !!card && !sameDraft(draft, saved)
+  // A card staff filled in is still to do: Save is open even with nothing
+  // changed. Kept apart from `dirty` so swiping past it does not confirm it.
+  const needsSave = dirty || !!card?.prefilled
 
   // Keep unsaved typing on this phone until it is saved.
   useEffect(() => {
@@ -422,9 +426,12 @@ export const AlbumReview = () => {
     }
   }
 
-  const go = async (to: number) => {
+  const go = async (to: number, opts?: { confirm?: boolean }) => {
     if (!card || to < 0 || to >= cards.length) return
-    if (dirty && !(await persist(card.photos.map((p) => p.id), draft))) return
+    // Typing is always saved on the way out. A staff-filled card the partner
+    // has not changed is saved only from the "Save & next" button (`confirm`).
+    const mustSave = dirty || (!!opts?.confirm && !!card.prefilled)
+    if (mustSave && !(await persist(card.photos.map((p) => p.id), draft))) return
     setIndex(to)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
@@ -554,6 +561,11 @@ export const AlbumReview = () => {
               Answered
             </Badge>
           )}
+          {card.prefilled && !card.answered && (
+            <Badge color="orange" size="small" className="absolute left-3 top-3">
+              Please check
+            </Badge>
+          )}
           {card.photos.length > 1 && (
             <Badge size="small" className="absolute right-3 top-3">
               {photoIndex + 1} / {card.photos.length} photos of this {thing}
@@ -606,6 +618,16 @@ export const AlbumReview = () => {
         )}
 
         <div className="flex flex-col gap-y-4 p-4">
+          {card.prefilled && (
+            <div className="bg-ui-bg-highlight border-ui-border-interactive rounded-lg border p-3" role="status">
+              <Text size="small" weight="plus">
+                We filled this in from your photos. Check it and save.
+              </Text>
+              <Text size="small" className="text-ui-fg-muted">
+                हमने आपकी फोटो देखकर यह भरा है। जाँच लें और सेव करें।
+              </Text>
+            </div>
+          )}
           {isFabric ? (
             <>
               <UnitInput
@@ -743,7 +765,7 @@ export const AlbumReview = () => {
               <Button
                 variant="secondary"
                 className="flex-1"
-                disabled={!dirty || save.isPending}
+                disabled={!needsSave || save.isPending}
                 onClick={() => persist(card.photos.map((p) => p.id), draft)}
               >
                 {savedFlash ? "Saved ✓" : "Save"}
@@ -751,9 +773,9 @@ export const AlbumReview = () => {
               <Button
                 className="flex-1"
                 isLoading={save.isPending}
-                disabled={index === cards.length - 1 && !dirty}
+                disabled={index === cards.length - 1 && !needsSave}
                 onClick={() =>
-                  index === cards.length - 1 ? persist(card.photos.map((p) => p.id), draft) : go(index + 1)
+                  index === cards.length - 1 ? persist(card.photos.map((p) => p.id), draft) : go(index + 1, { confirm: true })
                 }
               >
                 {index === cards.length - 1 ? "Save" : "Save & next"} <ChevronRight />

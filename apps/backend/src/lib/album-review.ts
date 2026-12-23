@@ -107,8 +107,8 @@ export type CardInput = {
   min_length_m?: number | string | null
 }
 
-const PIECE_FIELDS = ["spinning", "wholesale_min", "wholesale_max", "retail_min", "retail_max"] as const
-const FABRIC_FIELDS = ["fibre", "width", "width_unit", "metres_available", "price_per_metre", "min_length_m"] as const
+export const PIECE_FIELDS = ["spinning", "wholesale_min", "wholesale_max", "retail_min", "retail_max"] as const
+export const FABRIC_FIELDS = ["fibre", "width", "width_unit", "metres_available", "price_per_metre", "min_length_m"] as const
 
 const filled = (v: unknown) => !(v === null || v === undefined || (typeof v === "string" && v.trim() === ""))
 
@@ -312,6 +312,11 @@ export async function loadAlbumPhotos(scope: any, folderId: string): Promise<Alb
  * PURE: photos + answers → cards. A card is one group: its photos in album
  * order, and the answer they share. Unanswered photos are a card of one.
  * Cards follow the album order of their first photo.
+ *
+ * `prefilled`: staff filled the values in (`prefilled_at` set) and the partner
+ * has not saved the card yet. Its values are in `answer` so the form shows
+ * them, but it is NOT answered: it does not count, and no product is drafted
+ * from it, until the partner saves.
  */
 export function buildCards(photos: AlbumPhoto[], answers: any[]) {
   const byPhoto = new Map(answers.map((a) => [a.media_file_id, a]))
@@ -327,7 +332,8 @@ export function buildCards(photos: AlbumPhoto[], answers: any[]) {
   return [...groups.values()].map((g) => ({
     key: g.key,
     photos: g.photos,
-    answered: !!g.answer && hasAnyAnswer(g.answer),
+    answered: !!g.answer && hasAnyAnswer(g.answer) && !isStaffPrefill(g.answer),
+    prefilled: !!g.answer && hasAnyAnswer(g.answer) && isStaffPrefill(g.answer),
     answer: g.answer
       ? {
           spinning: g.answer.spinning ?? null,
@@ -348,6 +354,9 @@ export function buildCards(photos: AlbumPhoto[], answers: any[]) {
       : null,
   }))
 }
+
+/** A row staff filled in that the partner has not saved yet. */
+export const isStaffPrefill = (a: any): boolean => !!a?.prefilled_at
 
 export function hasAnyAnswer(a: any): boolean {
   return !!(
@@ -379,6 +388,8 @@ export async function loadAlbumReview(scope: any, link: any) {
     photo_count: photos.length,
     cards,
     answered_cards: cards.filter((c) => c.answered).length,
+    /** Cards staff filled in that the partner has not saved yet (never in `answered_cards`). */
+    prefilled_cards: cards.filter((c) => c.prefilled).length,
   }
 }
 
@@ -387,6 +398,10 @@ export async function loadAlbumReview(scope: any, link: any) {
  * Photos that were in the same group before but are not in this card keep
  * their answer under their own key (they become their own cards), so
  * un-clubbing never loses what was typed.
+ *
+ * This is the PARTNER's save (both partner routes): it clears `prefilled_at`,
+ * so a card staff filled in becomes his answer. Photos left behind from a
+ * staff-filled card stay staff-filled.
  */
 export async function saveAlbumReviewCard(scope: any, link: any, input: CardInput) {
   const media: any = scope.resolve(MEDIA_MODULE)
@@ -423,10 +438,10 @@ export async function saveAlbumReviewCard(scope: any, link: any, input: CardInpu
 
   const updates = ids
     .filter((id) => byPhoto.has(id))
-    .map((id) => ({ id: byPhoto.get(id).id, group_key, ...values }))
+    .map((id) => ({ id: byPhoto.get(id).id, group_key, ...values, prefilled_at: null }))
   const creates = ids
     .filter((id) => !byPhoto.has(id))
-    .map((id) => ({ link_id: link.id, media_file_id: id, group_key, ...values }))
+    .map((id) => ({ link_id: link.id, media_file_id: id, group_key, ...values, prefilled_at: null }))
   if (updates.length) await media.updateAlbumReviewAnswers(updates)
   if (creates.length) await media.createAlbumReviewAnswers(creates)
 

@@ -421,7 +421,7 @@ import { DesignBriefSchema as PartnerDesignBriefSchema, UpdateDesignBriefSchema 
 import { SavePartnerMoodboardSchema } from "./partners/designs/[designId]/moodboard/validators";
 import { AdminCreateDesignerInviteSchema } from "./admin/designs/[id]/designer-invites/validators";
 import { AdminCreateDesignPreviewLinkSchema } from "./admin/design-preview-links/validators";
-import { AdminCreateAlbumReviewLinkSchema, AdminDraftAlbumProductsSchema } from "./admin/medias/folders/[folderId]/review-links/validators";
+import { AdminClubAlbumReviewPhotosSchema, AdminCreateAlbumReviewLinkSchema, AdminDraftAlbumProductsSchema } from "./admin/medias/folders/[folderId]/review-links/validators";
 import { PartnerSaveAlbumReviewCardSchema } from "./partners/album-reviews/[token]/validators";
 import { AdminMoveMediaIntoFolderSchema } from "./admin/medias/folders/[folderId]/move-in/validators";
 import { AcceptDesignerInviteSchema } from "./partners/designer-invites/[token]/accept/validators";
@@ -6477,6 +6477,11 @@ export default defineMiddlewares({
       matcher: "/admin/medias/folders/:folderId/review-links/:linkId/draft-products",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminDraftAlbumProductsSchema))],
+    },
+    {
+      matcher: "/admin/medias/folders/:folderId/review-links/:linkId/groups",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminClubAlbumReviewPhotosSchema))],
     },
     {
       matcher: "/partners/album-reviews/:token/cards",

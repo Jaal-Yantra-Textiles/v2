@@ -1,5 +1,7 @@
 import { z } from "@medusajs/framework/zod"
 
+import { PartnerSaveAlbumReviewCardSchema } from "../../../../../partners/album-reviews/[token]/validators"
+
 export const AdminCreateAlbumReviewLinkSchema = z.object({
   partner_id: z.string().min(1),
   /**
@@ -41,3 +43,47 @@ export const AdminDraftAlbumProductsSchema = z.object({
   use_analysis: z.boolean().optional().default(true),
 })
 export type AdminDraftAlbumProductsReq = z.infer<typeof AdminDraftAlbumProductsSchema>
+
+/**
+ * #2909 — staff club photos of the same fabric / piece BEFORE the partner
+ * answers, and may prefill the answer for him to check. Strict at every
+ * level: an unknown key is refused, not dropped.
+ */
+/** The partner card's own fields (minus the photo ids); the rules live in `normalizeCard`. */
+const AdminAlbumPrefillAnswerSchema = PartnerSaveAlbumReviewCardSchema.omit({ media_file_ids: true }).strict()
+
+const AdminAlbumGroupSchema = z.union([
+  /** Plain ids: club only. */
+  z.array(z.string().min(1)).min(2).max(50),
+  /** Ids plus an optional answer to prefill. One photo is allowed when it carries an answer. */
+  z
+    .object({
+      media_ids: z.array(z.string().min(1)).min(1).max(50),
+      answer: AdminAlbumPrefillAnswerSchema.nullable().optional(),
+    })
+    .strict()
+    .refine((g) => g.media_ids.length >= 2 || !!g.answer, {
+      message: "A group needs 2 or more photos, or one photo with an answer to prefill",
+      path: ["media_ids"],
+    }),
+])
+
+export const AdminClubAlbumReviewPhotosSchema = z
+  .object({
+    /** Up to 200 groups of this album's photos. */
+    groups: z.array(AdminAlbumGroupSchema).max(200).optional().default([]),
+    /**
+     * First undo every club and prefill the partner has not answered. With
+     * `groups` this replaces them; alone it puts every such photo back as its
+     * own empty card.
+     */
+    clear_unanswered: z.boolean().optional().default(false),
+    /** True: write nothing, return the counts. */
+    preview: z.boolean().optional().default(false),
+  })
+  .strict()
+  .refine((b) => b.groups.length > 0 || b.clear_unanswered === true, {
+    message: "Give at least one group, or clear_unanswered: true",
+    path: ["groups"],
+  })
+export type AdminClubAlbumReviewPhotosReq = z.infer<typeof AdminClubAlbumReviewPhotosSchema>

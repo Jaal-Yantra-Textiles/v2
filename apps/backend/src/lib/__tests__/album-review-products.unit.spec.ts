@@ -1,3 +1,4 @@
+import { buildCards } from "../album-review"
 import {
   fabricOfAnswer,
   pickPartnerStoreTarget,
@@ -173,5 +174,19 @@ describe("pickPartnerStoreTarget", () => {
     expect(() => pickPartnerStoreTarget({ id: "p1", name: "HR", stores: [store("s0", null)] })).toThrow("no store with a sales channel")
     expect(() => pickPartnerStoreTarget({ id: "p1", name: "HR", status: "inactive", stores: [store("s1", "sc_1")] })).toThrow("inactive")
     expect(() => pickPartnerStoreTarget({ id: "p1", name: "HR", stores: [store("s1", "sc_1"), store("s2", "sc_2")] })).toThrow("different sales channels")
+  })
+
+  it("a card staff prefilled is not drafted until the partner saves it", () => {
+    const photos = ["p1", "p2"].map((id) => ({ id, url: `https://cdn/${id}.jpg`, name: null, created_at: null }))
+    const row = (id: string, prefilled_at: Date | null) => ({
+      media_file_id: id, group_key: id, fibre: "Wool", price_per_metre: 850, prefilled_at,
+    })
+    const waiting = buildCards(photos, [row("p1", new Date()), row("p2", null)])
+    expect(waiting.map((c) => [c.answered, c.prefilled])).toEqual([[false, true], [true, false]])
+    const plan = planAlbumDrafts("Weaver shoot", waiting, { price_from: "price_per_metre", kind: "fabric" } as any)
+    expect(plan.map((p) => p.skipped ?? "make")).toEqual(["not_answered", "make"])
+    // Once he saves (prefilled_at cleared) it drafts like any answer.
+    const saved = buildCards(photos, [row("p1", null), row("p2", null)])
+    expect(planAlbumDrafts("Weaver shoot", saved, { price_from: "price_per_metre", kind: "fabric" } as any).map((p) => p.skipped ?? "make")).toEqual(["make", "make"])
   })
 })

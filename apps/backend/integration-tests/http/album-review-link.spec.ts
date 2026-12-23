@@ -109,6 +109,255 @@ setupSharedTestSuite(() => {
     const kept = await media.listAlbumReviewAnswers({ link_id: link.id })
     expect(kept).toHaveLength(2)
   })
+  it("staff pre-club: fewer unanswered cards → partner answers once → an answered photo is never re-grouped", async () => {
+    const container = getContainer()
+    const media: any = container.resolve(MEDIA_MODULE)
+    const u = uniq()
+    const folder = await media.createFolders({ name: `Weaver shoot ${u}`, slug: `weaver-${u}`, path: `/weaver-${u}` })
+    const photos: string[] = []
+    for (const n of [1, 2, 3, 4, 5]) {
+      const f = await media.createMediaFiles({
+        file_name: `W${n}.jpg`, original_name: `W${n}.jpg`, file_path: `https://cdn.example.com/weaver/W${n}.jpg`,
+        file_size: 1000, file_type: "image", mime_type: "image/jpeg", extension: "jpg", folder_id: folder.id,
+      })
+      photos.push(f.id)
+      // Album order is upload time: keep the five apart.
+      await new Promise((r) => setTimeout(r, 15))
+    }
+    const partner = await (container.resolve(PARTNER_MODULE) as any).createPartners({ name: `Weaver ${u}`, handle: `weaver-${u}` })
+    const minted = await api.post(
+      `/admin/medias/folders/${folder.id}/review-links`,
+      { partner_id: partner.id, kind: "fabric" },
+      headers
+    )
+    const linkId = minted.data.review_link.id
+    const token = String(minted.data.url).split("/album-review/")[1]
+    const groupsUrl = `/admin/medias/folders/${folder.id}/review-links/${linkId}/groups`
+
+    // Preview: the counts, and nothing written. Photos 1+3+5 are NOT adjacent.
+    const groups = [[photos[4], photos[0], photos[2]]]
+    const preview = await api.post(groupsUrl, { groups, preview: true }, headers)
+    expect(preview.data).toMatchObject({
+      preview: true, groups_written: 1, photos_clubbed: 3, cards_before: 5, cards_after: 3, answered_cards: 0,
+    })
+    expect(await media.listAlbumReviewAnswers({ link_id: linkId })).toHaveLength(0)
+
+    // Bad requests: unknown key, a group of one, a photo from elsewhere, a photo in two groups.
+    for (const bad of [
+      { groups, surprise: true },
+      { groups: [[photos[0]]] },
+      { groups: [[photos[0], "media_not_here"]] },
+      { groups: [[photos[0], photos[1]], [photos[1], photos[2]]] },
+      {},
+    ]) {
+      const r = await api.post(groupsUrl, bad, headers).catch((e: any) => e.response)
+      expect(r.status).toBe(400)
+    }
+    expect(await media.listAlbumReviewAnswers({ link_id: linkId })).toHaveLength(0)
+
+    // For real.
+    const clubbed = await api.post(groupsUrl, { groups }, headers)
+    expect(clubbed.data).toMatchObject({ preview: false, groups_written: 1, photos_clubbed: 3, cards_before: 5, cards_after: 3 })
+
+    // The partner's page: three cards, none answered, the club where its first photo sits.
+    const page = await api.get(`/partners/album-reviews/${token}`)
+    expect(page.data.cards.map((c: any) => c.photos.map((p: any) => p.id))).toEqual([
+      [photos[0], photos[2], photos[4]],
+      [photos[1]],
+      [photos[3]],
+    ])
+    expect(page.data.cards.map((c: any) => c.answered)).toEqual([false, false, false])
+    expect(page.data.answered_cards).toBe(0)
+
+    // He says photo 5 is not the same fabric: it becomes its own unanswered card.
+    const split = await api.post(`/partners/album-reviews/${token}/cards`, {
+      media_file_ids: [photos[0], photos[2]],
+      fibre: null, width: null, width_unit: "inch", metres_available: null, price_per_metre: null, min_length_m: null, note: null,
+    })
+    expect(split.data.cards.map((c: any) => c.photos.length)).toEqual([2, 1, 1, 1])
+    expect(split.data.answered_cards).toBe(0)
+
+    // Staff put it back (an unanswered photo may be re-grouped), then clear and club again.
+    const back = await api.post(groupsUrl, { groups }, headers)
+    expect(back.data).toMatchObject({ cards_before: 4, cards_after: 3 })
+    const cleared = await api.post(groupsUrl, { clear_unanswered: true }, headers)
+    expect(cleared.data).toMatchObject({ groups_written: 0, cards_before: 3, cards_after: 5 })
+    expect(await media.listAlbumReviewAnswers({ link_id: linkId })).toHaveLength(0)
+    await api.post(groupsUrl, { groups }, headers)
+
+    // He answers the clubbed card ONCE: every photo in it carries the answer.
+    const answered = await api.post(`/partners/album-reviews/${token}/cards`, {
+      media_file_ids: [photos[0], photos[2], photos[4]],
+      fibre: "Wool", price_per_metre: "850", metres_available: 40,
+    })
+    expect(answered.data.answered_cards).toBe(1)
+    const rows = await media.listAlbumReviewAnswers({ link_id: linkId })
+    expect(rows).toHaveLength(3)
+    expect(rows.map((r: any) => r.media_file_id).sort()).toEqual([photos[0], photos[2], photos[4]].sort())
+    expect(rows.every((r: any) => r.fibre === "Wool" && r.price_per_metre === 850 && r.group_key === photos[0])).toBe(true)
+
+    // A second pre-club touching an answered photo is refused whole, names it, writes nothing.
+    const refused = await api
+      .post(groupsUrl, { groups: [[photos[1], photos[3]], [photos[2], photos[4]]] }, headers)
+      .catch((e: any) => e.response)
+    expect(refused.status).toBe(400)
+    expect(String(refused.data.message)).toContain(photos[2])
+    expect(String(refused.data.message)).toContain(photos[4])
+    const cleanRefused = await api
+      .post(groupsUrl, { groups: [[photos[2], photos[1]]], clear_unanswered: true }, headers)
+      .catch((e: any) => e.response)
+    expect(cleanRefused.status).toBe(400)
+    const still = await media.listAlbumReviewAnswers({ link_id: linkId })
+    expect(still).toHaveLength(3)
+    expect(still.every((r: any) => r.group_key === photos[0] && r.fibre === "Wool")).toBe(true)
+
+    // The untouched pair can still be clubbed; clear then leaves the answered card alone.
+    const rest = await api.post(groupsUrl, { groups: [[photos[1], photos[3]]] }, headers)
+    expect(rest.data).toMatchObject({ cards_before: 3, cards_after: 2, answered_cards: 1 })
+    const clearAgain = await api.post(groupsUrl, { clear_unanswered: true }, headers)
+    expect(clearAgain.data).toMatchObject({ cards_after: 3, answered_cards: 1 })
+    expect(await media.listAlbumReviewAnswers({ link_id: linkId })).toHaveLength(3)
+  })
+  it("staff prefill: partner sees the values, not answered → saves unchanged → answered → staff are refused", async () => {
+    const container = getContainer()
+    const media: any = container.resolve(MEDIA_MODULE)
+    const u = uniq()
+    const email = `prefill-${u}@medusa-test.com`
+    await api.post("/auth/partner/emailpass/register", { email, password: "supersecret" })
+    const l1 = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
+    const created = await api.post(
+      "/partners",
+      { name: `Prefill Weaver ${u}`, handle: `prefill-${u}`, admin: { email, first_name: "P", last_name: "W" } },
+      { headers: { Authorization: `Bearer ${l1.data.token}` } }
+    )
+    const l2 = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
+    const ph = { headers: { Authorization: `Bearer ${l2.data.token}` } }
+
+    const folder = await media.createFolders({ name: `Prefill shoot ${u}`, slug: `prefill-${u}`, path: `/prefill-${u}` })
+    const photos: string[] = []
+    for (const n of [1, 2, 3, 4]) {
+      const f = await media.createMediaFiles({
+        file_name: `F${n}.jpg`, original_name: `F${n}.jpg`, file_path: `https://cdn.example.com/prefill/F${n}.jpg`,
+        file_size: 1000, file_type: "image", mime_type: "image/jpeg", extension: "jpg", folder_id: folder.id,
+      })
+      photos.push(f.id)
+      await new Promise((r) => setTimeout(r, 15))
+    }
+    const minted = await api.post(
+      `/admin/medias/folders/${folder.id}/review-links`,
+      { partner_id: created.data.partner.id, kind: "fabric" },
+      headers
+    )
+    const linkId = minted.data.review_link.id
+    const token = String(minted.data.url).split("/album-review/")[1]
+    const groupsUrl = `/admin/medias/folders/${folder.id}/review-links/${linkId}/groups`
+
+    // Refused: the other kind's field, a figure the partner's form would refuse,
+    // an unknown answer key, one photo with no answer.
+    for (const bad of [
+      { groups: [{ media_ids: [photos[0], photos[1]], answer: { spinning: "hand_spun" } }] },
+      { groups: [{ media_ids: [photos[0], photos[1]], answer: { price_per_metre: 0 } }] },
+      { groups: [{ media_ids: [photos[0], photos[1]], answer: { price: 850 } }] },
+      { groups: [{ media_ids: [photos[0]] }] },
+    ]) {
+      const r = await api.post(groupsUrl, bad, headers).catch((e: any) => e.response)
+      expect(r.status).toBe(400)
+    }
+    expect(await media.listAlbumReviewAnswers({ link_id: linkId })).toHaveLength(0)
+
+    // Staff: club 1+2 with a prefill, prefill photo 3 alone, leave 4.
+    const groups = [
+      { media_ids: [photos[0], photos[1]], answer: { fibre: "Merino wool", price_per_metre: 850, width: 44, width_unit: "inch" } },
+      { media_ids: [photos[2]], answer: { price_per_metre: "1200", note: "Price read from the tag" } },
+    ]
+    const preview = await api.post(groupsUrl, { groups, preview: true }, headers)
+    expect(preview.data).toMatchObject({ preview: true, cards_before: 4, cards_after: 3, cards_prefilled: 2, answered_cards: 0 })
+    expect(await media.listAlbumReviewAnswers({ link_id: linkId })).toHaveLength(0)
+    const done = await api.post(groupsUrl, { groups }, headers)
+    expect(done.data).toMatchObject({
+      preview: false, groups_written: 2, photos_clubbed: 2, cards_before: 4, cards_after: 3, cards_prefilled: 2, answered_cards: 0,
+    })
+    const written = await media.listAlbumReviewAnswers({ link_id: linkId })
+    expect(written).toHaveLength(3)
+    expect(written.every((r: any) => r.prefilled_at != null)).toBe(true)
+
+    // The partner's page: the values are there, nothing is answered.
+    const page = await api.get(`/partners/album-reviews/${token}`)
+    expect(page.data.cards.map((c: any) => [c.photos.length, c.answered, c.prefilled])).toEqual([
+      [2, false, true],
+      [1, false, true],
+      [1, false, false],
+    ])
+    expect(page.data.cards[0].answer).toMatchObject({ fibre: "Merino wool", price_per_metre: 850, width: 44, width_unit: "inch" })
+    expect(page.data.cards[1].answer).toMatchObject({ price_per_metre: 1200, note: "Price read from the tag" })
+    expect(page.data.answered_cards).toBe(0)
+    // Signed in (the apps): same cards, and the list counts nothing as answered.
+    const app = await api.get(`/partners/album-review-links/${linkId}`, ph)
+    expect(app.data.cards.map((c: any) => [c.answered, c.prefilled])).toEqual([[false, true], [false, true], [false, false]])
+    expect(app.data.answered_cards).toBe(0)
+    const list = await api.get(`/partners/album-review-links?include_fabric=true`, ph)
+    expect(list.data.album_reviews.find((r: any) => r.id === linkId)).toMatchObject({ piece_count: 3, answered_cards: 0 })
+    // Admin read: prefilled, not answered. And no product is drafted from a prefill.
+    const admin = await api.get(`/admin/medias/folders/${folder.id}/review-links`, headers)
+    expect(admin.data.review_links[0]).toMatchObject({ answered_cards: 0, prefilled_cards: 2 })
+    const drafts = await api.post(
+      `/admin/medias/folders/${folder.id}/review-links/${linkId}/draft-products`,
+      { preview: true, price_from: "price_per_metre" },
+      headers
+    )
+    expect(drafts.data.to_create).toBe(0)
+    expect(drafts.data.plan.map((p: any) => p.skipped)).toEqual(["not_answered", "not_answered", "not_answered"])
+
+    // Staff may still correct their own prefill.
+    const fixed = await api.post(
+      groupsUrl,
+      { groups: [{ media_ids: [photos[2]], answer: { price_per_metre: 1250 } }] },
+      headers
+    )
+    expect(fixed.data).toMatchObject({ cards_prefilled: 2, answered_cards: 0 })
+
+    // He saves card 1 UNCHANGED on the link page: now it is his answer.
+    const saved = await api.post(`/partners/album-reviews/${token}/cards`, {
+      media_file_ids: [photos[0], photos[1]],
+      fibre: "Merino wool", price_per_metre: "850", width: "44", width_unit: "inch",
+      metres_available: null, min_length_m: null, note: null,
+    })
+    expect(saved.data.cards.map((c: any) => [c.answered, c.prefilled])).toEqual([[true, false], [false, true], [false, false]])
+    expect(saved.data.answered_cards).toBe(1)
+    // And card 2 from the app route: same rule.
+    const savedApp = await api.post(
+      `/partners/album-review-links/${linkId}/cards`,
+      { media_file_ids: [photos[2]], price_per_metre: 1250 },
+      ph
+    )
+    expect(savedApp.data.cards.map((c: any) => [c.answered, c.prefilled])).toEqual([[true, false], [true, false], [false, false]])
+    expect(savedApp.data.answered_cards).toBe(2)
+    const rows = await media.listAlbumReviewAnswers({ link_id: linkId })
+    expect(rows.every((r: any) => r.prefilled_at == null)).toBe(true)
+
+    // Staff are refused on both now, whole request, nothing written.
+    const refused = await api
+      .post(
+        groupsUrl,
+        { groups: [{ media_ids: [photos[0], photos[1]], answer: { price_per_metre: 1 } }, { media_ids: [photos[2], photos[3]] }] },
+        headers
+      )
+      .catch((e: any) => e.response)
+    expect(refused.status).toBe(400)
+    for (const id of [photos[0], photos[1], photos[2]]) expect(String(refused.data.message)).toContain(id)
+    const after = await media.listAlbumReviewAnswers({ link_id: linkId })
+    expect(after).toHaveLength(3)
+    expect(after.filter((r: any) => r.price_per_metre === 850)).toHaveLength(2)
+    expect(after.find((r: any) => r.media_file_id === photos[2]).price_per_metre).toBe(1250)
+
+    // Now the saved cards draft.
+    const drafts2 = await api.post(
+      `/admin/medias/folders/${folder.id}/review-links/${linkId}/draft-products`,
+      { preview: true, price_from: "price_per_metre" },
+      headers
+    )
+    expect(drafts2.data.to_create).toBe(2)
+  })
   it("signed-in partner (apps): lists, opens and saves only their own albums", async () => {
     const container = getContainer()
     const media: any = container.resolve(MEDIA_MODULE)

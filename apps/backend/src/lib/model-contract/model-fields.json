@@ -418,6 +418,7 @@
       "metres_available",
       "min_length_m",
       "note",
+      "prefilled_at",
       "price_per_metre",
       "retail_max",
       "retail_min",
