@@ -206,7 +206,64 @@ export function manifestJobFailed(job: any): boolean {
   return !!reason && !/pend|progress|process|queue|init|creat|accept/.test(status)
 }
 
-export type B2bBox = { length_cm: number; width_cm: number; height_cm: number; box_count: number }
+/**
+ * #3027, PURE. The country as Delhivery B2B's warehouse registration takes it.
+ *
+ * CONFIRMED LIVE 2026-12-23: the ISO code is refused ("We are not operational
+ * in IN"); the name "India" is accepted. Our ship-from addresses carry the ISO
+ * code, so it is mapped here. Nothing given means India (the only country the
+ * B2B account works in). Any other country is passed on as it is, for
+ * Delhivery to refuse in its own words.
+ */
+export function delhiveryB2bCountry(country?: string | null): string {
+  const c = String(country ?? "").trim()
+  if (!c || /^(in|ind|india)$/i.test(c)) return "India"
+  return c
+}
+
+/**
+ * #3027: gaps between tries of a booking from a ship-from that was registered
+ * in this same call. CONFIRMED LIVE 2026-12-23: a new warehouse is not
+ * bookable for about a minute, and a booking right after registering fails as
+ * if the warehouse did not exist. Three more tries, 60 s of waiting in all.
+ */
+export const DEFAULT_NEW_WAREHOUSE_RETRY_DELAYS_MS: readonly number[] = [15000, 20000, 25000]
+
+/**
+ * #3027. Run `attempt`; while it fails with a `retryable` error, wait the
+ * next gap and try again. It stops at the first success, at the first failure
+ * that is not `retryable`, or when the gaps run out (the last failure is
+ * thrown). The only clock is the `sleep` handed in, so a test waits for
+ * nothing and can read exactly what was slept.
+ */
+export async function retryWithDelays<T>(
+  attempt: () => Promise<T>,
+  opts: {
+    delaysMs: readonly number[]
+    sleep: (ms: number) => Promise<void>
+    retryable: (error: any) => boolean
+  }
+): Promise<{ result: T; attempts: number; waited_ms: number }> {
+  let waited = 0
+  for (let n = 1; ; n++) {
+    try {
+      return { result: await attempt(), attempts: n, waited_ms: waited }
+    } catch (e: any) {
+      const delay = opts.delaysMs[n - 1]
+      if (delay == null || !opts.retryable(e)) {
+        if (e && typeof e === "object") {
+          e.retry_attempts = n
+          e.retry_waited_ms = waited
+        }
+        throw e
+      }
+      await opts.sleep(delay)
+      waited += delay
+    }
+  }
+}
+
+export type B2bBox ={ length_cm: number; width_cm: number; height_cm: number; box_count: number }
 
 export type B2bFreightEstimateInput = {
   source_pin: string
@@ -260,9 +317,23 @@ export type B2bBillingAddress = {
   state: string
   pin: string
   phone: string
+  /**
+   * #3027, CONFIRMED LIVE 2026-12-23: a "fod" booking is refused with "Either
+   * PAN or GSTIN must be provided in the billing address" unless the billing
+   * address carries the payer's GSTIN under the key `gst_number`. The key
+   * `gstin` is NOT accepted.
+   */
+  gst_number?: string
+  /**
+   * ASSUMED: the key a PAN travels under was never seen. Delhivery's message
+   * names "PAN", so it is sent as `pan`. If that is wrong the booking is
+   * refused with the same message and nothing is booked.
+   */
+  pan?: string
 }
 
-export const B2B_BILLING_ADDRESS_KEYS: (keyof B2bBillingAddress)[] = [
+/** The eight address fields (the tax id is checked on its own). */
+export const B2B_BILLING_ADDRESS_KEYS: Exclude<keyof B2bBillingAddress, "gst_number" | "pan">[] = [
   "name",
   "company",
   "consignor",
@@ -590,7 +661,8 @@ export class DelhiveryB2bClient {
     phone_number: string
     email?: string
   }): Promise<any> {
-    const country = input.country ?? "India"
+    // #3027: the ISO code "IN" is refused here; the name is what it takes.
+    const country = delhiveryB2bCountry(input.country)
     return this.request("POST", "/client-warehouse/create/", {
       what: "warehouse registration",
       json: {

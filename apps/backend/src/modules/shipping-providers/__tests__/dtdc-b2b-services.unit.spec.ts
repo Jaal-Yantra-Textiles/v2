@@ -147,6 +147,36 @@ describe("DTDC's refusals, in plain words", () => {
     )
   })
 
+  it("#3027: not authorised, naming the customer code as the likely cause, per account", () => {
+    const b2b = dtdcRefusalMessage("DTDC booking failed: UNAUTHORIZED | WRONG_INPUT | UNAUTHORIZED", {
+      ...ctx,
+      account: "b2b",
+    })!
+    expect(b2b).toContain("DTDC refused this booking as not authorised, so nothing was booked.")
+    expect(b2b).toContain("the customer code does not belong to the API key it was sent with")
+    expect(b2b).toContain("Check that DTDC_B2B_CUSTOMER_CODE is the customer code DTDC issued with the B2B key")
+    expect(b2b).toContain("It is not the retail DTDC_CUSTOMER_CODE.")
+    expect(b2b).toContain("(DTDC said: UNAUTHORIZED | WRONG_INPUT | UNAUTHORIZED)")
+
+    const retail = dtdcRefusalMessage("DTDC booking failed: WRONG_INPUT | Unauthorised", { account: "retail" })!
+    expect(retail).toContain("Check that DTDC_CUSTOMER_CODE is the customer code DTDC issued with DTDC_API_KEY.")
+    expect(retail).not.toContain("DTDC_B2B_CUSTOMER_CODE")
+
+    expect(dtdcRefusalMessage("UNAUTHORIZED")).toContain("Check that the customer code is the one DTDC issued with this API key.")
+    // WRONG_INPUT alone is some other bad field: passed on as DTDC said it.
+    expect(dtdcRefusalMessage("DTDC booking failed: WRONG_INPUT", ctx)).toBeUndefined()
+  })
+
+  it("reads WRONG_INPUT / UNAUTHORIZED out of the reply, whichever key holds which", () => {
+    for (const entry of [
+      { success: false, reason: "WRONG_INPUT", message: "UNAUTHORIZED" },
+      { success: false, reason: "UNAUTHORIZED", message: "WRONG_INPUT" },
+    ]) {
+      const text = dtdcRefusalText({ message: `DTDC booking failed: ${entry.message}`, raw: { data: [entry] } })
+      expect(dtdcRefusalMessage(text, { account: "b2b" })).toContain("not authorised")
+    }
+  })
+
   it("leaves every other failure to be passed on unchanged", () => {
     expect(dtdcRefusalMessage("DTDC booking failed: Invalid pincode", ctx)).toBeUndefined()
     expect(dtdcRefusalMessage(undefined)).toBeUndefined()

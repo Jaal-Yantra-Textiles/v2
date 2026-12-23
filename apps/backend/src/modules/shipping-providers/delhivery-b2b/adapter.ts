@@ -15,10 +15,12 @@ import {
   B2bBillingAddress,
   B2bBox,
   B2bManifestResult,
+  DEFAULT_NEW_WAREHOUSE_RETRY_DELAYS_MS,
   DelhiveryB2bClient,
   DelhiveryB2bOptions,
   isLrnum,
   isUnknownWarehouseReason,
+  retryWithDelays,
 } from "./client"
 import {
   CreateShipmentInput,
@@ -41,7 +43,50 @@ export type DelhiveryB2bAdapterOptions = DelhiveryB2bOptions & {
   freight_mode?: string
   /** Label size for `label/get_urls`. Default a4. */
   label_size?: string
+  /**
+   * #3027: gaps between tries of a booking from a ship-from registered in the
+   * same call (a new warehouse is not bookable for about a minute). Default
+   * `DEFAULT_NEW_WAREHOUSE_RETRY_DELAYS_MS`; `[]` switches the retry off.
+   */
+  newWarehouseRetryDelaysMs?: readonly number[]
 }
+
+/**
+ * #3027, PURE. A GST number: 15 letters and digits, starting with the
+ * two-digit state code. Spaces and case are forgiven; "" when it is not one.
+ */
+export function normalizeGstNumber(value: unknown): string {
+  const v = String(value ?? "").replace(/\s+/g, "").toUpperCase()
+  return /^[0-9]{2}[A-Z0-9]{13}$/.test(v) ? v : ""
+}
+
+/** #3027, PURE. A PAN: five letters, four digits, one letter. "" when it is not one. */
+export function normalizePan(value: unknown): string {
+  const v = String(value ?? "").replace(/\s+/g, "").toUpperCase()
+  return /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v) ? v : ""
+}
+
+/** #3027, PURE. The day (YYYY-MM-DD) of a recorded pickup, or "". */
+export function pickupDay(value: unknown): string {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? "" : value.toISOString().slice(0, 10)
+  const m = /^\d{4}-\d{2}-\d{2}/.exec(String(value ?? "").trim())
+  return m ? m[0] : ""
+}
+
+/**
+ * #3027: pickup requests filed by this process, by LR number and day.
+ *
+ * CONFIRMED LIVE 2026-12-23: asking Delhivery B2B for a pickup twice files TWO
+ * requests, and there is no call to read the requests back. So a second ask
+ * for the same LR and day gets the first one's answer. A failed request is
+ * forgotten, so it can be asked again. This only covers one process (a double
+ * click, a retry); across restarts the caller hands back the recorded pickup
+ * as `previous_pickup`.
+ */
+const pickupRequests = new Map<string, Promise<SchedulePickupResult>>()
+const PICKUP_MEMO_MAX = 500
+
+export const clearDelhiveryB2bPickupMemo = () => pickupRequests.clear()
 
 /** Used for a quote when the caller sent no box: LTL prices need one. */
 const DEFAULT_BOX: Dimensions = { length: 30, width: 30, height: 30 }
@@ -144,6 +189,30 @@ export function delhiveryB2bBookingOptions(input: CreateShipmentInput): Delhiver
         `When ${who}, Delhivery B2B needs a complete billing address. Missing: ${missing.join(", ")}.`
       )
     }
+    // #3027: the payer's tax id. Checked here because Delhivery only says so
+    // after the booking has been sent.
+    const gstGiven = String(b?.gst_number ?? "").trim()
+    const panGiven = String(b?.pan ?? "").trim()
+    const gst = normalizeGstNumber(gstGiven)
+    const pan = normalizePan(panGiven)
+    if (gstGiven && !gst) {
+      throw bad(
+        `"${gstGiven}" is not a GST number (15 letters and digits, starting with the two-digit state code). Correct it, or give the payer's PAN instead. Nothing was booked.`
+      )
+    }
+    if (panGiven && !pan) {
+      throw bad(
+        `"${panGiven}" is not a PAN (five letters, four digits, one letter). Correct it, or give the payer's GST number instead. Nothing was booked.`
+      )
+    }
+    if (mode === "fod" && !gst && !pan) {
+      throw bad(
+        "A to-pay booking (the consignee pays the freight) needs the GST number or the PAN of whoever pays. Add gst_number (or pan) to the billing address and book again. Nothing was booked."
+      )
+    }
+    // `gst_number` is the key Delhivery takes; `gstin` is refused.
+    if (gst) billing.gst_number = gst
+    if (pan) billing.pan = pan
   } else if (input.billing_address) {
     throw bad(
       "A billing address was given but no freight option. Set freight_mode to \"fod\" or \"fop\", or leave the billing address out."
@@ -258,11 +327,16 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
   private client: DelhiveryB2bClient
   private freightMode: string
   private labelSize: string
+  private sleep: (ms: number) => Promise<void>
+  private newWarehouseRetryDelays: readonly number[]
 
   constructor(options: DelhiveryB2bAdapterOptions) {
     this.client = new DelhiveryB2bClient(options)
     this.freightMode = options.freight_mode || "fod"
     this.labelSize = options.label_size || "a4"
+    this.sleep = options.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)))
+    this.newWarehouseRetryDelays =
+      options.newWarehouseRetryDelaysMs ?? DEFAULT_NEW_WAREHOUSE_RETRY_DELAYS_MS
   }
 
   async checkServiceability(destinationPincode: string): Promise<boolean> {
@@ -394,8 +468,8 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
     } else {
       const warehouse = await this.ensureWarehouse(input)
       warehouseName = warehouse.name
-      try {
-        result = await this.client.createManifest({
+      const book = () =>
+        this.client.createManifest({
           order_id: input.reference_id,
           pickup_location_name: warehouse.name,
           payment_mode: options.payment_mode,
@@ -424,13 +498,37 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
           ],
           dimensions: boxesFrom(input.dimensions_cm),
         })
+      try {
+        // #3027: a ship-from registered a moment ago is not bookable for about
+        // a minute, and the booking then fails exactly as an unknown warehouse
+        // does. That failure books nothing (refused at once, or the job
+        // fails), so it is safe to try again. Only for a warehouse registered
+        // in THIS call, and only for that reason: a booking that may exist
+        // (a pending job) is never sent twice.
+        result = (
+          await retryWithDelays(book, {
+            delaysMs: warehouse.registered ? this.newWarehouseRetryDelays : [],
+            sleep: this.sleep,
+            retryable: (e) => isUnknownWarehouseReason(e?.message),
+          })
+        ).result
       } catch (e: any) {
         if (isUnknownWarehouseReason(e?.message)) {
+          if (warehouse.registered) {
+            const tries = Number(e?.retry_attempts) || 1
+            const seconds = Math.round((Number(e?.retry_waited_ms) || 0) / 1000)
+            throw new MedusaError(
+              MedusaError.Types.INVALID_DATA,
+              `The ship-from "${warehouse.name}" was registered on the Delhivery B2B account just now, and Delhivery still does not book from it after ${tries} ${
+                tries === 1 ? "try" : `tries over ${seconds} seconds`
+              }. Nothing was booked. A new ship-from can take a minute or two to become bookable: book again shortly. It does not need registering again.`
+            )
+          }
           throw new MedusaError(
             MedusaError.Types.INVALID_DATA,
             `Delhivery B2B does not have the ship-from "${warehouse.name}" on its B2B account, so nothing was booked.` +
               (warehouse.registrationError
-                ? ` Registering it failed: ${warehouse.registrationError}`
+                ? ` Registering it failed: ${warehouse.registrationError} If it was registered in the last few minutes, book again shortly: a new ship-from takes about a minute to become bookable.`
                 : " Register it on the B2B account (or correct the recorded name), then book again.")
           )
         }
@@ -517,15 +615,52 @@ export class DelhiveryB2bProviderAdapter implements ShippingProviderClient {
       )
     }
     const time = /^\d{2}:\d{2}$/.test(input.pickup_time) ? `${input.pickup_time}:00` : input.pickup_time
-    const raw = await this.client.createPickupRequest({
-      // The B2B account's own name for the ship-from, not the retail one.
-      client_warehouse: String(input.ref?.provider_refs?.b2b_warehouse_name || input.pickup_location_name),
-      pickup_date: input.pickup_date,
-      start_time: time,
-      expected_package_count: input.expected_package_count || 1,
-    })
-    const token = raw?.pickup_id ?? raw?.id
-    return { scheduled_date: input.pickup_date, ...(token != null ? { token: String(token) } : {}), raw }
+    const day = input.pickup_date
+
+    // #3027: every call files a NEW request at Delhivery, and there is no call
+    // to read them back. So the same shipment and day is asked for once.
+    // 1. The caller's own record of this shipment's pickup.
+    if (pickupDay(input.previous_pickup?.date) === day) {
+      const token = String(input.previous_pickup?.token ?? "").trim()
+      return {
+        scheduled_date: day,
+        ...(token ? { token } : {}),
+        raw: { already_requested: true, source: "recorded" },
+      }
+    }
+    const request = async (): Promise<SchedulePickupResult> => {
+      const raw = await this.client.createPickupRequest({
+        // The B2B account's own name for the ship-from, not the retail one.
+        client_warehouse: String(input.ref?.provider_refs?.b2b_warehouse_name || input.pickup_location_name),
+        pickup_date: day,
+        start_time: time,
+        expected_package_count: input.expected_package_count || 1,
+      })
+      const token = raw?.pickup_id ?? raw?.id
+      return { scheduled_date: day, ...(token != null ? { token: String(token) } : {}), raw }
+    }
+    // 2. What this process already asked for. Only per shipment: a pickup with
+    // no LR number behind it has nothing to be the same as.
+    const lr = String(input.ref?.provider_refs?.lrnum || input.ref?.awb || "").trim()
+    if (!isLrnum(lr)) return request()
+    const key = `${lr}|${day}`
+    const earlier = pickupRequests.get(key)
+    if (earlier) {
+      const first = await earlier
+      return { ...first, raw: { already_requested: true, source: "this_process", first: first.raw } }
+    }
+    const filed = request()
+    pickupRequests.set(key, filed)
+    if (pickupRequests.size > PICKUP_MEMO_MAX) {
+      pickupRequests.delete(pickupRequests.keys().next().value as string)
+    }
+    try {
+      return await filed
+    } catch (e) {
+      // Refused: nothing was filed, so it may be asked again.
+      pickupRequests.delete(key)
+      throw e
+    }
   }
 
   /**

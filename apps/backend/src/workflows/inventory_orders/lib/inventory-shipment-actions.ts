@@ -87,6 +87,18 @@ export async function freshShipmentLabel(
 }
 
 /**
+ * #3027, PURE. The pickup a shipment row already carries, for the carrier to
+ * recognise a repeat: the date the carrier confirmed, else the one recorded
+ * when a pickup was last booked from here. Undefined when it has none.
+ */
+export function recordedPickup(
+  shipment: { pickup_scheduled_date?: unknown; metadata?: Record<string, any> | null } | null | undefined
+): { date: string } | undefined {
+  const date = String(shipment?.pickup_scheduled_date ?? shipment?.metadata?.pickup?.date ?? "").trim()
+  return date ? { date } : undefined
+}
+
+/**
  * Book (or re-book) the carrier pickup for an existing shipment and record it.
  * Returns the carrier's own words when it refuses, so the screen can say why.
  */
@@ -122,6 +134,10 @@ export async function bookShipmentPickup(
       pickup_time: pickupTime,
       expected_package_count: 1,
       ref: { awb: shipment.awb, provider_refs: shipment.provider_refs ?? undefined },
+      // #3027: the pickup this shipment already has. Delhivery B2B files a
+      // new request on every call, so it answers with this one for the same
+      // day instead of sending a second driver. Other carriers ignore it.
+      previous_pickup: recordedPickup(shipment),
     })
     const date = res?.scheduled_date ?? input.pickupDate
     const fulfilled: any = container.resolve(FULLFILLED_ORDERS_MODULE)

@@ -166,25 +166,29 @@ export type DtdcB2bConfig =
 /**
  * The DTDC B2B account from env, or the reason it cannot be used.
  *
- * The customer code: `DTDC_B2B_CUSTOMER_CODE` wins, else `DTDC_CUSTOMER_CODE`.
- * 🔴 Set `DTDC_B2B_CUSTOMER_CODE` explicitly on prod. The fallback is only
- * right if DTDC really uses one code for both accounts, and on the live test
- * of 2026-12-21 the code that worked with the B2B key was NOT the retail
- * production code. 🔴 The KEY is never shared: without `DTDC_B2B_API_KEY`
- * there is no B2B account.
+ * 🔴 #3027: the customer code is `DTDC_B2B_CUSTOMER_CODE` and nothing else.
+ * It used to fall back to the retail `DTDC_CUSTOMER_CODE`. CONFIRMED LIVE
+ * 2026-12-23: with a code that does not belong to the B2B key, DTDC answers a
+ * booking `WRONG_INPUT / UNAUTHORIZED` (HTTP 200), while label, track and
+ * cancel still work, so the mistake only shows when someone books. Without
+ * its own code there is now no B2B account, and the reason says which
+ * variable to set. 🔴 The KEY is never shared either: without
+ * `DTDC_B2B_API_KEY` there is no B2B account.
  */
 export function dtdcB2bConfig(env: Env = process.env): DtdcB2bConfig {
-  const customerCode = has(env.DTDC_B2B_CUSTOMER_CODE)
-    ? env.DTDC_B2B_CUSTOMER_CODE!.trim()
-    : String(env.DTDC_CUSTOMER_CODE || "").trim()
+  const customerCode = has(env.DTDC_B2B_CUSTOMER_CODE) ? env.DTDC_B2B_CUSTOMER_CODE!.trim() : ""
   const missing = [
     !has(env.DTDC_B2B_API_KEY) && "DTDC_B2B_API_KEY",
-    !customerCode && "DTDC_CUSTOMER_CODE",
+    !customerCode && "DTDC_B2B_CUSTOMER_CODE",
   ].filter(Boolean)
   if (missing.length) {
     return {
       ok: false,
-      reason: `The DTDC B2B account is not set up (missing ${missing.join(", ")}).`,
+      reason:
+        `The DTDC B2B account is not set up (missing ${missing.join(", ")}).` +
+        (!customerCode
+          ? " The B2B key books only under its own customer code, so the retail DTDC_CUSTOMER_CODE is not used in its place."
+          : ""),
     }
   }
   const rawService = has(env.DTDC_B2B_SERVICE_TYPE)
@@ -207,8 +211,9 @@ export function dtdcB2bConfig(env: Env = process.env): DtdcB2bConfig {
     customer_code: customerCode,
     api_key: env.DTDC_B2B_API_KEY!.trim(),
     service_type: service,
-    // Tracking is a separate DTDC login. The B2B one wins; without it the
-    // existing tracking login is used (read-only, it books nothing).
+    // #3027: B2B waybills are tracked with the B2B key on the booking host
+    // (dtdc-b2b-tracking.ts); this login answers "Not Authorized" for them.
+    // Still handed to the client, which wants one; nothing B2B reads it.
     tracking_username: env.DTDC_B2B_TRACKING_USERNAME || env.DTDC_TRACKING_USERNAME,
     tracking_password: env.DTDC_B2B_TRACKING_PASSWORD || env.DTDC_TRACKING_PASSWORD,
     tracking_access_token:

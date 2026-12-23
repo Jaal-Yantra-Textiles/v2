@@ -250,14 +250,73 @@ describe("DTDC — account by weight", () => {
     expect(dtdcB2bStubState.consignments).toHaveLength(0)
   })
 
-  it("books B2B with only the B2B key set: the customer code is the shared DTDC one", async () => {
+  it("#3027: with the B2B key but no B2B customer code, refuses and books nothing (no retail code borrowed)", async () => {
     process.env.CARRIER_B2B_ROUTING = "1"
     process.env.DTDC_B2B_API_KEY = "test-b2b-key"
     process.env.DTDC_B2B_STUB = "1"
+    // DTDC_CUSTOMER_CODE (retail) IS set, by beforeEach.
+    expect(resolveB2bProvider("dtdc").provider).toBeNull()
+    const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
+    const attempt = dtdc.createShipment(parcel(18000))
+    await expect(attempt).rejects.toThrow("missing DTDC_B2B_CUSTOMER_CODE")
+    await expect(attempt).rejects.toThrow("not sent on the retail account")
+    expect(dtdcB2bStubState.consignments).toHaveLength(0)
+  })
+
+  it("#3027: names the likely cause when DTDC answers WRONG_INPUT / UNAUTHORIZED", async () => {
+    withDtdcB2b()
+    process.env.CARRIER_B2B_ROUTING = "1"
+    dtdcB2bStubState.unauthorized = true
+    const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
+    const attempt = dtdc.createShipment(parcel(18000))
+    await expect(attempt).rejects.toThrow("DTDC refused this booking as not authorised, so nothing was booked.")
+    await expect(attempt).rejects.toThrow("Check that DTDC_B2B_CUSTOMER_CODE is the customer code DTDC issued with the B2B key")
+    // The code and the key themselves are never put in the message.
+    await attempt.catch((e) => {
+      expect(String(e.message)).not.toContain("TESTB2B")
+      expect(String(e.message)).not.toContain("test-b2b-key")
+    })
+  })
+
+  it("#3027: tracks a B2B waybill on the booking host with the B2B key, not the tracking login", async () => {
+    withDtdcB2b()
+    process.env.CARRIER_B2B_ROUTING = "1"
     const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
     const result = await dtdc.createShipment(parcel(18000))
-    expect(result.provider_refs?.carrier_lane).toBe("b2b")
-    expect(dtdcB2bStubState.consignments).toHaveLength(1)
+    const ref = { awb: result.awb, provider_refs: result.provider_refs }
+    dtdcB2bStubState.trackEvents = [
+      { type: "softdata_upload", event_time: 1767261600000 },
+      { type: "pickup_scheduled", event_time: 1767265200000 },
+    ]
+    const t = await dtdc.track(ref)
+    expect(t).toMatchObject({ carrier: "dtdc", awb: "B2BSTUB000001", current_status: "Pickup Scheduled" })
+    expect(dtdcB2bStubState.trackCalls).toEqual([
+      {
+        url: "https://pxapi.dtdc.in/api/customer/integration/consignment/track?reference_number=B2BSTUB000001",
+        apiKey: "test-b2b-key",
+      },
+    ])
+  })
+
+  it("#3027: a waybill with no account stamp is found on the B2B account when retail does not know it", async () => {
+    withDtdcB2b()
+    const provider = resolveB2bProvider("dtdc").provider!
+    dtdcB2bStubState.trackEvents = [{ type: "cancelled", event_time: 1767265200000 }]
+    expect((await provider.track({ awb: "B2BSTUB000009" })).current_status).toBe("Cancelled")
+  })
+
+  it("#3027: a partner shipping from their own place is the named sender on the DTDC B2B booking", async () => {
+    withDtdcB2b()
+    process.env.CARRIER_B2B_ROUTING = "1"
+    const dtdc = await resolveShippingProvider(throwingContainer, "dtdc")
+    await dtdc.createShipment(parcel(18000, { shipper_name: "Made-Up Weavers" }))
+    await dtdc.createShipment(parcel(18000))
+    expect(dtdcB2bStubState.consignments[0].origin_details).toMatchObject({
+      name: "Made-Up Weavers",
+      pincode: "176215",
+    })
+    // No partner: the ship-from keeps its own name.
+    expect(dtdcB2bStubState.consignments[1].origin_details.name).toBe("Test Party")
   })
 
   it("with routing off and no B2B account, hands back the plain B2C client", async () => {

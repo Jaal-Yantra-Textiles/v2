@@ -238,6 +238,14 @@ export type FreightBillingAddress = {
   state: string
   pincode: string
   phone: string
+  /**
+   * #3027: the payer's GST number (GSTIN, 15 characters). Delhivery B2B
+   * refuses a "fod" (to-pay) booking unless the billing address carries this
+   * or a PAN: "Either PAN or GSTIN must be provided in the billing address".
+   */
+  gst_number?: string
+  /** #3027: the payer's PAN (10 characters), when they have no GST number. */
+  pan?: string
 }
 
 /**
@@ -320,6 +328,14 @@ export type SchedulePickupInput = {
   expected_package_count?: number
   /** Some providers schedule per-shipment rather than per-location. */
   ref?: ShipmentRef
+  /**
+   * #3027: the pickup already recorded for THIS shipment, when the caller has
+   * one. A carrier whose pickup call is not idempotent (Delhivery B2B files a
+   * new request on every call) answers with this one instead of filing a
+   * second request for the same day. Carriers that do not read it are
+   * unaffected.
+   */
+  previous_pickup?: { date?: string | null; token?: string | null }
   /**
    * Where the courier is actually being sent.
    *
