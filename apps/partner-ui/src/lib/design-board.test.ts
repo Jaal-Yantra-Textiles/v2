@@ -4,6 +4,8 @@ import {
   BoardInput,
   MAX_MATERIAL_TILES,
   boardMoney,
+  boardRegions,
+  readBoardVariant,
   boardTiles,
   formatMaterialQuantity,
   formatMeasurements,
@@ -204,6 +206,36 @@ describe("the view switch is remembered", () => {
     }
     expect(readBoardView(broken)).toBe("board")
     expect(() => writeBoardView(broken, "list")).not.toThrow()
+  })
+})
+
+describe("the look of the board", () => {
+  it("is the app's native look unless ?board=paper asks for the paper one", () => {
+    expect(readBoardVariant("")).toBe("native")
+    expect(readBoardVariant(null)).toBe("native")
+    expect(readBoardVariant(undefined)).toBe("native")
+    expect(readBoardVariant("?board=native")).toBe("native")
+    expect(readBoardVariant("?board=anything")).toBe("native")
+    expect(readBoardVariant("?board=paper")).toBe("paper")
+    expect(readBoardVariant(new URLSearchParams("x=1&board=paper"))).toBe("paper")
+  })
+
+  it("the first photo leads; every other tile packs beside it, none lost", () => {
+    const tiles = boardTiles({
+      ...empty,
+      photos: [{ id: "a", url: "u1" }, { id: "b", url: "u2" }],
+      materials: [material("m1", "Matka silk")],
+      sizes: [{ label: "M" }],
+      notes: "Side slits.",
+    })
+    const { lead, rest } = boardRegions(tiles)
+    expect(lead.map((t) => t.kind)).toEqual(["photo"])
+    expect(lead[0]).toMatchObject({ hero: true })
+    expect(rest.map((t) => t.kind)).toEqual(["material", "photo", "sizes", "notes", "moodboard"])
+    expect(lead.length + rest.length).toBe(tiles.length)
+    const bare = boardRegions(boardTiles(empty))
+    expect(bare.lead.map((t) => t.kind)).toEqual(["add_photo"])
+    expect(bare.rest.map((t) => t.kind)).toEqual(["moodboard"])
   })
 })
 

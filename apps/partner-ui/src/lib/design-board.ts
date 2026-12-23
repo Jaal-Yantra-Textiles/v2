@@ -36,6 +36,22 @@ export const writeBoardView = (storage: StorageLike | null | undefined, view: Bo
   }
 }
 
+/**
+ * How the board is drawn. "native" is the app's own Medusa look and the
+ * default. "paper" is the pinned-paper mock-up, kept for comparison only: it
+ * is reached with `?board=paper` and has no switch on the page.
+ */
+export type BoardVariant = "native" | "paper"
+
+export const readBoardVariant = (search: string | URLSearchParams | null | undefined): BoardVariant => {
+  try {
+    const params = typeof search === "string" ? new URLSearchParams(search) : search
+    return params?.get("board") === "paper" ? "paper" : "native"
+  } catch {
+    return "native"
+  }
+}
+
 /** How many photos get a tile of their own before "+N more". */
 export const MAX_PHOTO_TILES = 4
 /** How many materials get a tile of their own. */
@@ -291,4 +307,18 @@ export const paidPercent = (paid: number | null | undefined, total: number | nul
 export const workName = (technique: string | null | undefined): string => {
   const s = (technique ?? "").replace(/_/g, " ").trim()
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""
+}
+
+/**
+ * The board has two parts: the lead (the first photo, or the invitation to add
+ * one) and everything else, which packs into columns beside it. The lead photo
+ * grows to the height of those columns.
+ */
+export const boardRegions = (tiles: BoardTile[]): { lead: BoardTile[]; rest: BoardTile[] } => {
+  const isLead = (t: BoardTile, i: number) =>
+    i === 0 && ((t.kind === "photo" && t.hero) || t.kind === "add_photo")
+  return {
+    lead: tiles.filter((t, i) => isLead(t, i)),
+    rest: tiles.filter((t, i) => !isLead(t, i)),
+  }
 }
