@@ -166,9 +166,9 @@ export type KnownStoreRefs = {
 }
 
 const READ_TOOL: Record<Exclude<ShellRefKind, "link">, { list: keyof KnownStoreRefs; tool: string; noun: string; code: string }> = {
-  media: { list: "media", tool: "list_store_media", noun: "image", code: "unknown_media" },
-  product: { list: "products", tool: "list_store_products", noun: "product", code: "unknown_product" },
-  collection: { list: "collections", tool: "list_store_collections", noun: "collection", code: "unknown_collection" },
+  media: { list: "media", tool: "list_storefront_media", noun: "image", code: "unknown_media" },
+  product: { list: "products", tool: "list_storefront_products", noun: "product", code: "unknown_product" },
+  collection: { list: "collections", tool: "list_storefront_collections", noun: "collection", code: "unknown_collection" },
 }
 
 /**

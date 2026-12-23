@@ -152,9 +152,9 @@ export function describeCatalogue(): CatalogueDescription {
       "To change one entry of a list (a FAQ question, a menu link), use the item operations, not update_settings.",
       "Elements marked required are the page frame: they cannot be removed or hidden.",
       "Elements with drawn_by_storefront=false are stored but not shown yet: never tell the partner they are live.",
-      "Before you write anything, READ the store: get_shell for what is there now (ids, pages), and the read_tools for its real images, products and collections.",
-      "Images are picked, never invented: a setting marked ref=media must be a url that list_store_media or list_store_products returned for THIS store, copied exactly. Any other image is refused.",
-      "Products and collections are picked the same way: a setting marked ref=product or ref=collection must be a handle from list_store_products / list_store_collections.",
+      "Before you write anything, READ the store: get_storefront_shell for what is there now (ids, pages), and the read_tools for its real images, products and collections.",
+      "Images are picked, never invented: a setting marked ref=media must be a url that list_storefront_media or list_storefront_products returned for THIS store, copied exactly. Any other image is refused.",
+      "Products and collections are picked the same way: a setting marked ref=product or ref=collection must be a handle from list_storefront_products / list_storefront_collections.",
       "Operations in one call run in the order given: add a page before anything that links to it or sits on it. max_per_region counts per list, so each custom page has its own allowance.",
       "Links into the shop are written /store (all products), /collections/<collection handle>, /products/<product handle>.",
       "Custom pages: add_page, then add_element with `page` to fill it. Link to a page as page:<page id> (in the menu, a button, anywhere a link goes); never write its address by hand.",
@@ -186,19 +186,19 @@ export function describeCatalogue(): CatalogueDescription {
       },
     },
     read_tools: {
-      get_shell: {
+      get_storefront_shell: {
         description: "The store as it stands: brand, regions, pages, every element with its id and settings, and the version number to send back as based_on.",
-        returns: "{ version, doc }",
+        returns: "{ latest_version, published_version, published: { version, doc }, draft: { version, doc } | null }",
       },
-      list_store_media: {
+      list_storefront_media: {
         description: "Every image this store may use: its media library (logo, banners, story photos) and its product photos. The only source of values for ref=media settings.",
         returns: "[{ url, name?, alt?, width?, height?, source: 'library' | 'product', product_handle? }]",
       },
-      list_store_products: {
+      list_storefront_products: {
         description: "The store's own published products. The only source of values for ref=product settings.",
-        returns: "[{ handle, title, thumbnail?, images: [url], collection_handle?, price? }]",
+        returns: "[{ handle, title, thumbnail?, images: [url], collection_handle? }]",
       },
-      list_store_collections: {
+      list_storefront_collections: {
         description: "The collections this store shows. The only source of values for ref=collection settings.",
         returns: "[{ handle, title, product_count }]",
       },

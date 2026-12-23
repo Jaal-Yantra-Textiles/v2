@@ -466,7 +466,7 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "featured_products",
     description:
-      "A hand-picked row of products. Give `product_handles` to show exactly those products in that order; or `collection_handle` to show a collection; or neither to show the newest. `limit` caps how many. Handles must come from list_store_products / list_store_collections. Variants set the columns: grid-2, grid-3, grid-4. NOT drawn by the storefront yet.",
+      "A hand-picked row of products. Give `product_handles` to show exactly those products in that order; or `collection_handle` to show a collection; or neither to show the newest. `limit` caps how many. Handles must come from list_storefront_products / list_storefront_collections. Variants set the columns: grid-2, grid-3, grid-4. NOT drawn by the storefront yet.",
     regions: ["home"],
     variants: ["grid-2", "grid-3", "grid-4"],
     settings: z.strictObject({
@@ -502,7 +502,7 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "collection_feature",
     description:
-      "One collection shown as a single picture with a small label. Variants: label-left (the label and an underlined link to the collection sit in the far left column, the picture starts in the middle of the page), stacked (label above the picture). `collection_handle` must come from list_store_collections; `image_url` from list_store_media. NOT drawn by the storefront yet.",
+      "One collection shown as a single picture with a small label. Variants: label-left (the label and an underlined link to the collection sit in the far left column, the picture starts in the middle of the page), stacked (label above the picture). `collection_handle` must come from list_storefront_collections; `image_url` from list_storefront_media. NOT drawn by the storefront yet.",
     regions: ["home"],
     variants: ["label-left", "stacked"],
     settings: z.strictObject({
@@ -519,7 +519,7 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "editorial_feature",
     description:
-      "One large picture, a small strip of up to 4 thumbnails under it, and a short note set alone in the far column. Variants: media-left (picture left, note far right), media-right. Images from list_store_media. NOT drawn by the storefront yet.",
+      "One large picture, a small strip of up to 4 thumbnails under it, and a short note set alone in the far column. Variants: media-left (picture left, note far right), media-right. Images from list_storefront_media. NOT drawn by the storefront yet.",
     regions: ["home"],
     variants: ["media-left", "media-right"],
     settings: z.strictObject({

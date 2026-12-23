@@ -181,6 +181,7 @@ export const PUT = async (
     input: {
       id,
       ...req.validatedBody,
+      theme_author: "admin",
     },
   });
 

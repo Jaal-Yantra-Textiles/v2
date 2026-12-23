@@ -2,6 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { getPartnerWebsite, triggerStorefrontRevalidate } from "../../helpers"
 import { updateWebsiteWorkflow } from "../../../../../workflows/website/update-website"
 import { deepMergeTheme, rawThemeBody, withNullRemovals } from "./merge-theme"
+import { themeWithoutShell } from "../../../../../lib/storefront-shell-store/pure"
 import { WebsiteTheme } from "./validators"
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
@@ -11,7 +12,9 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   )
 
   // Read from dedicated theme column, fall back to legacy metadata.theme
-  res.json({ theme: website.theme || website.metadata?.theme || {} })
+  // The `shell` part is written only by a shell publish (#3033) and is not
+  // this editor's to read or send back; apps that decode the theme never see it.
+  res.json({ theme: themeWithoutShell(website.theme || website.metadata?.theme || {}) })
 }
 
 export const PUT = async (
@@ -24,7 +27,9 @@ export const PUT = async (
   )
 
   const incoming = req.validatedBody as WebsiteTheme
-  const existing = website.theme || website.metadata?.theme || {}
+  // Without the `shell` part: the workflow rewrites it from the new shell
+  // version this save becomes (see syncShellAfterThemeWrite).
+  const existing = themeWithoutShell(website.theme || website.metadata?.theme || {})
 
   // Deep merge: preserves sections not sent by the frontend
   const merged = deepMergeTheme(existing, withNullRemovals(incoming, rawThemeBody(req)))

@@ -450,9 +450,9 @@ describe("references to the store's real media and catalogue", () => {
       ["unknown_collection", expect.stringMatching(/settings\.collection_handle$/), '"no-such-collection"'],
       ["unknown_product", "pages[0].elements[3].settings.product_handles[1]", '"made-up-product"'],
     ])
-    expect(errors[0].message).toContain("list_store_media")
-    expect(errors[3].message).toContain("list_store_products")
-    expect(errors[2].message).toContain("list_store_collections")
+    expect(errors[0].message).toContain("list_storefront_media")
+    expect(errors[3].message).toContain("list_storefront_products")
+    expect(errors[2].message).toContain("list_storefront_collections")
 
     // A kind the caller gives no list for is not checked; an empty list refuses all of that kind.
     expect(validateRefs(foreign, { products: known.products }).map((e) => e.code)).toEqual(["unknown_product"])
@@ -530,10 +530,10 @@ describe("describeCatalogue: pages, picking and reading", () => {
       expect([type, described.elements[type].allowed_on_pages]).toEqual([type, PAGE_ELEMENT_TYPES.includes(type)])
     }
     expect(Object.keys(described.read_tools)).toEqual([
-      "get_shell",
-      "list_store_media",
-      "list_store_products",
-      "list_store_collections",
+      "get_storefront_shell",
+      "list_storefront_media",
+      "list_storefront_products",
+      "list_storefront_collections",
     ])
     expect(described.how_it_works.join(" ")).toMatch(/never invented/)
     expect(described.operations.add_element.shape.properties.page).toBeDefined()

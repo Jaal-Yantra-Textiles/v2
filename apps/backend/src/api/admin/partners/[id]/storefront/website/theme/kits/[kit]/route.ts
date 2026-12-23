@@ -34,7 +34,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const merged = deepMergeTheme(existing, themeKitPatch(kit))
 
   const { errors } = await updateWebsiteWorkflow(req.scope).run({
-    input: { id: website.id, theme: merged },
+    input: { id: website.id, theme: merged, theme_author: "admin" },
   })
   if (errors.length > 0) throw errors[0]
 

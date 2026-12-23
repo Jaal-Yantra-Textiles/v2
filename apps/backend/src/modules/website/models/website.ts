@@ -41,6 +41,11 @@ const Website = model.define("website", {
   // provider, so it can't double as the SEO hook).
   google_site_verification: model.text().nullable(),
 
+  // The version of this store's shell that is live (#3033). null = the store
+  // has never used the shell; its theme is converted on first use. See
+  // website-shell-version.ts.
+  published_shell_version: model.number().nullable(),
+
   // Relationship with Pages
   pages: model.hasMany(() => Page),
   // Extra domains that resolve to this website (aliases, custom domains, etc.)
