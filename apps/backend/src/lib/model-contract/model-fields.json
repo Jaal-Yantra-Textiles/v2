@@ -409,18 +409,24 @@
       "created_at",
       "currency_code",
       "deleted_at",
+      "fibre",
       "group_key",
       "id",
       "link_id",
       "media_file_id",
       "metadata",
+      "metres_available",
+      "min_length_m",
       "note",
+      "price_per_metre",
       "retail_max",
       "retail_min",
       "spinning",
       "updated_at",
       "wholesale_max",
-      "wholesale_min"
+      "wholesale_min",
+      "width",
+      "width_unit"
     ]
   },
   "AlbumReviewLink (modules/media/models/album-review-link.ts)": {
@@ -432,6 +438,7 @@
       "expires_at",
       "folder_id",
       "id",
+      "kind",
       "label",
       "metadata",
       "partner_id",

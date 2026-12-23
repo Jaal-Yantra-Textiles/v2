@@ -1,6 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
 import {
+  albumReviewKind,
   findAlbumReviewLink,
   isAlbumReviewUsable,
   loadAlbumReview,
@@ -19,7 +20,7 @@ export const GET = async (
 ) => {
   const link = await findAlbumReviewLink(req.scope, req.params.token)
   const usable = isAlbumReviewUsable(link, new Date())
-  const header = { label: link.label, usable, expires_at: link.expires_at }
+  const header = { label: link.label, usable, expires_at: link.expires_at, kind: albumReviewKind(link) }
   if (!usable) {
     res.json({ review: header, photo_count: 0, cards: [], answered_cards: 0 })
     return

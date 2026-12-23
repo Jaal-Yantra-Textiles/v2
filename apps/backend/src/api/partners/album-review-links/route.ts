@@ -1,6 +1,6 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
 
-import { albumReviewHeader, loadAlbumReview } from "../../../lib/album-review"
+import { albumReviewHeader, albumReviewKind, loadAlbumReview } from "../../../lib/album-review"
 import { MEDIA_MODULE } from "../../../modules/media"
 import { getPartnerFromAuthContext } from "../helpers"
 
@@ -8,6 +8,12 @@ import { getPartnerFromAuthContext } from "../helpers"
  * Albums we asked this partner about (#2909 S2, for the partner apps): open
  * ones first, newest first. Revoked links are left out; expired ones stay so a
  * partner can see what they answered.
+ *
+ * FABRIC albums are listed only with `?include_fabric=true`. The apps already
+ * on phones draw the piece form (spinning, per-piece ranges) for every row
+ * here, and a fabric album cannot be answered with it, so a client has to say
+ * it knows the fabric form before it is shown one. The WhatsApp link (the web
+ * page) always works.
  *
  * @route GET /partners/album-review-links
  */
@@ -21,8 +27,10 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     { partner_id: partner.id, revoked_at: null },
     { order: { created_at: "DESC" }, take: 50 }
   )
+  const withFabric = String((req.query as any)?.include_fabric ?? "") === "true"
+  const shown = (links ?? []).filter((l: any) => withFabric || albumReviewKind(l) !== "fabric")
   const album_reviews = await Promise.all(
-    (links ?? []).map(async (link: any) => {
+    shown.map(async (link: any) => {
       const data = await loadAlbumReview(req.scope, link)
       return {
         ...albumReviewHeader(link, data.folder.name),

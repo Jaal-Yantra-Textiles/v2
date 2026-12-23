@@ -12,6 +12,10 @@ import { AdminDraftAlbumProductsReq } from "../../validators"
  * description and metadata, on no sales channel. `preview` (the default)
  * writes nothing and returns the plan. Pieces already drafted are skipped.
  *
+ * A FABRIC link drafts one product per fabric (fibre, width, metres, ₹ per
+ * metre). `to_partner_store: true` puts the drafts in the link partner's own
+ * store sales channel instead of none; nothing is sent to the partner.
+ *
  * @route POST /admin/medias/folders/:folderId/review-links/:linkId/draft-products
  */
 export const POST = async (
@@ -35,9 +39,14 @@ export const POST = async (
     card_keys: body.card_keys ?? null,
     partner_name: partner?.name ?? null,
     use_analysis: body.use_analysis !== false,
+    to_partner_store: body.to_partner_store === true,
+    actor_id: req.auth_context?.actor_id ?? null,
   })
   res.json({
     preview: out.preview,
+    kind: out.kind,
+    // Where the drafts go: null = no sales channel (the default).
+    store: out.store,
     to_create: out.to_create,
     with_analysis: out.plan.filter((p) => !p.skipped && p.textile_analysis_id).length,
     created: out.created.map((c) => ({ product_id: c.product_id, title: c.title, piece: c.piece })),

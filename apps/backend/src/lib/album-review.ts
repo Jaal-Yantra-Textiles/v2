@@ -16,8 +16,51 @@ export const PARTNER_PORTAL_URL =
 export const albumReviewUrl = (rawToken: string): string =>
   `${PARTNER_PORTAL_URL.replace(/\/$/, "")}/album-review/${rawToken}`
 
+/**
+ * Where an app notification about a link points: the same page, opened by link
+ * id for the signed-in partner. An internal path (the bell only renders those)
+ * that carries NO token, so the raw link never sits in a notification row.
+ */
+export const albumReviewAppPath = (linkId: string): string => `/album-review/${linkId}`
+
+/** PURE: the words of the app notification for a new link. */
+export function albumReviewAppNotice(kind: AlbumReviewKind, photoCount: number, label: string | null | undefined) {
+  const n = `${photoCount} photo${photoCount === 1 ? "" : "s"}`
+  const of = label ? `: ${label}` : ""
+  return {
+    title: "Photos to look at",
+    description:
+      kind === "fabric"
+        ? `${n} of your fabric${of}. Tell us the price for one metre and the details.`
+        : `${n} of your work${of}. Tell us the price and details.`,
+  }
+}
+
 export const SPINNING = ["mill_spun", "hand_spun", "not_sure"] as const
 export type Spinning = (typeof SPINNING)[number]
+
+/**
+ * What a link's photos show, which decides the questions. `piece`: spinning +
+ * wholesale/retail ₹ per piece (the original pashmina form). `fabric`: fibre,
+ * width, metres available and the ₹ price for one metre.
+ */
+export const ALBUM_REVIEW_KINDS = ["piece", "fabric"] as const
+export type AlbumReviewKind = (typeof ALBUM_REVIEW_KINDS)[number]
+export const WIDTH_UNITS = ["cm", "inch"] as const
+export type WidthUnit = (typeof WIDTH_UNITS)[number]
+
+/** A row written before `kind` existed reads as a piece link. */
+export const albumReviewKind = (link: { kind?: string | null } | null | undefined): AlbumReviewKind =>
+  link?.kind === "fabric" ? "fabric" : "piece"
+
+/** Upper bounds: far above any real handloom figure, low enough to catch a slipped key. */
+export const FABRIC_LIMITS = {
+  fibre_chars: 80,
+  width_cm: 1000,
+  width_inch: 400,
+  metres: 100000,
+  price_per_metre: 1000000,
+} as const
 
 /** PURE: not revoked and, if dated, not yet expired. */
 export const isAlbumReviewUsable = (
@@ -35,6 +78,7 @@ export function presentAlbumReviewLink(link: any) {
     id: link.id,
     folder_id: link.folder_id,
     partner_id: link.partner_id,
+    kind: albumReviewKind(link),
     label: link.label,
     expires_at: link.expires_at,
     revoked_at: link.revoked_at,
@@ -54,6 +98,113 @@ export type CardInput = {
   retail_min?: number | string | null
   retail_max?: number | string | null
   note?: string | null
+  /** Fabric links only. */
+  fibre?: string | null
+  width?: number | string | null
+  width_unit?: WidthUnit | null
+  metres_available?: number | string | null
+  price_per_metre?: number | string | null
+  min_length_m?: number | string | null
+}
+
+const PIECE_FIELDS = ["spinning", "wholesale_min", "wholesale_max", "retail_min", "retail_max"] as const
+const FABRIC_FIELDS = ["fibre", "width", "width_unit", "metres_available", "price_per_metre", "min_length_m"] as const
+
+const filled = (v: unknown) => !(v === null || v === undefined || (typeof v === "string" && v.trim() === ""))
+
+/**
+ * PURE: a number typed on a phone, or null when the field was left empty.
+ * Empty stays NULL and never becomes 0 (`Number("")` and `Number(null)` are
+ * both 0, so nothing here goes through a bare `Number()`): only plain digits
+ * with an optional decimal part count, and the value must be above zero.
+ */
+export const positiveAmount = (
+  v: unknown,
+  what: string,
+  opts: { max: number; decimals: number }
+): number | null => {
+  if (!filled(v)) return null
+  const text = typeof v === "number" ? (Number.isFinite(v) ? String(v) : "") : typeof v === "string" ? v.trim() : ""
+  if (!/^\d+(\.\d+)?$/.test(text)) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, `${what} must be a number`)
+  }
+  const f = 10 ** opts.decimals
+  const n = Math.round(parseFloat(text) * f) / f
+  if (!(n > 0)) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, `${what} must be more than 0`)
+  }
+  if (n > opts.max) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, `${what} looks too large (the most we take is ${opts.max})`)
+  }
+  return n
+}
+
+export type FabricValues = {
+  fibre: string | null
+  width: number | null
+  width_unit: WidthUnit | null
+  metres_available: number | null
+  /** Whole rupees for one metre. */
+  price_per_metre: number | null
+  min_length_m: number | null
+}
+
+const EMPTY_FABRIC: FabricValues = {
+  fibre: null,
+  width: null,
+  width_unit: null,
+  metres_available: null,
+  price_per_metre: null,
+  min_length_m: null,
+}
+
+/** PURE: the fabric columns of one card. Every field is optional; empty is null. */
+export function normalizeFabric(input: CardInput): FabricValues {
+  const fibre = input.fibre?.toString().trim().replace(/\s+/g, " ") || null
+  if (fibre && fibre.length > FABRIC_LIMITS.fibre_chars) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `What it is made of must be ${FABRIC_LIMITS.fibre_chars} letters or fewer`
+    )
+  }
+  const unit = filled(input.width_unit) ? input.width_unit! : null
+  if (unit && !WIDTH_UNITS.includes(unit)) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, `width_unit must be one of ${WIDTH_UNITS.join(", ")}`)
+  }
+  if (filled(input.width) && !unit) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Say if the width is in cm or inch")
+  }
+  const width = positiveAmount(input.width, "Width", {
+    max: unit === "inch" ? FABRIC_LIMITS.width_inch : FABRIC_LIMITS.width_cm,
+    decimals: 2,
+  })
+  const metres_available = positiveAmount(input.metres_available, "Metres you have", {
+    max: FABRIC_LIMITS.metres,
+    decimals: 2,
+  })
+  const price_per_metre = positiveAmount(input.price_per_metre, "Price for one metre", {
+    max: FABRIC_LIMITS.price_per_metre,
+    decimals: 0,
+  })
+  const min_length_m = positiveAmount(input.min_length_m, "Smallest length", {
+    max: FABRIC_LIMITS.metres,
+    decimals: 2,
+  })
+  if (min_length_m != null && metres_available != null && min_length_m > metres_available) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "The smallest length you sell cannot be more than the metres you have"
+    )
+  }
+  return {
+    fibre,
+    width,
+    // A unit with no width says nothing: it stays null with the width.
+    width_unit: width != null ? unit : null,
+    metres_available,
+    price_per_metre,
+    min_length_m,
+  }
 }
 
 const price = (v: unknown, field: string): number | null => {
@@ -70,7 +221,11 @@ const price = (v: unknown, field: string): number | null => {
  * A range written backwards (max below min) is swapped rather than refused:
  * a partner typing on a phone means the range, not the order.
  */
-export function normalizeCard(input: CardInput, folderPhotoIds: Set<string>) {
+export function normalizeCard(
+  input: CardInput,
+  folderPhotoIds: Set<string>,
+  kind: AlbumReviewKind = "piece"
+) {
   const ids = [...new Set((input.media_file_ids ?? []).map((s) => String(s).trim()).filter(Boolean))]
   if (!ids.length) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "A card needs at least one photo")
@@ -78,6 +233,18 @@ export function normalizeCard(input: CardInput, folderPhotoIds: Set<string>) {
   const stranger = ids.find((id) => !folderPhotoIds.has(id))
   if (stranger) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, `Photo ${stranger} is not in this album`)
+  }
+  // One link asks one set of questions. An answer of the other kind is refused,
+  // not dropped: an older app showing the piece form on a fabric album must not
+  // look like it saved.
+  const wrong = (kind === "fabric" ? PIECE_FIELDS : FABRIC_FIELDS).find((f) => filled((input as any)[f]))
+  if (wrong) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      kind === "fabric"
+        ? `This album asks about fabric (price for one metre, metres, width), not ${wrong}. Please open the link we sent you.`
+        : `This album asks about pieces, not ${wrong}.`
+    )
   }
   if (input.spinning != null && !SPINNING.includes(input.spinning)) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, `spinning must be one of ${SPINNING.join(", ")}`)
@@ -102,6 +269,7 @@ export function normalizeCard(input: CardInput, folderPhotoIds: Set<string>) {
       wholesale_max,
       retail_min,
       retail_max,
+      ...(kind === "fabric" ? normalizeFabric(input) : EMPTY_FABRIC),
       currency_code: "inr",
       note,
     },
@@ -167,6 +335,12 @@ export function buildCards(photos: AlbumPhoto[], answers: any[]) {
           wholesale_max: g.answer.wholesale_max ?? null,
           retail_min: g.answer.retail_min ?? null,
           retail_max: g.answer.retail_max ?? null,
+          fibre: g.answer.fibre ?? null,
+          width: g.answer.width ?? null,
+          width_unit: g.answer.width_unit ?? null,
+          metres_available: g.answer.metres_available ?? null,
+          price_per_metre: g.answer.price_per_metre ?? null,
+          min_length_m: g.answer.min_length_m ?? null,
           currency_code: g.answer.currency_code ?? "inr",
           note: g.answer.note ?? null,
           updated_at: g.answer.updated_at ?? null,
@@ -182,6 +356,11 @@ export function hasAnyAnswer(a: any): boolean {
     a?.wholesale_max != null ||
     a?.retail_min != null ||
     a?.retail_max != null ||
+    a?.fibre ||
+    a?.width != null ||
+    a?.metres_available != null ||
+    a?.price_per_metre != null ||
+    a?.min_length_m != null ||
     a?.note
   )
 }
@@ -212,7 +391,11 @@ export async function loadAlbumReview(scope: any, link: any) {
 export async function saveAlbumReviewCard(scope: any, link: any, input: CardInput) {
   const media: any = scope.resolve(MEDIA_MODULE)
   const photos = await loadAlbumPhotos(scope, link.folder_id)
-  const { ids, group_key, values } = normalizeCard(input, new Set(photos.map((p) => p.id)))
+  const { ids, group_key, values } = normalizeCard(
+    input,
+    new Set(photos.map((p) => p.id)),
+    albumReviewKind(link)
+  )
 
   const existing: any[] = await media.listAlbumReviewAnswers({ link_id: link.id }, { take: 5000 })
   const byPhoto = new Map(existing.map((a) => [a.media_file_id, a]))
@@ -272,5 +455,6 @@ export function albumReviewHeader(link: any, folderName: string | null) {
     usable: isAlbumReviewUsable(link, new Date()),
     expires_at: link.expires_at,
     folder_name: folderName,
+    kind: albumReviewKind(link),
   }
 }

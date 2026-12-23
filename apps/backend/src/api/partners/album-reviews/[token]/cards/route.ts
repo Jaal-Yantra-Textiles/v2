@@ -2,6 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 
 import {
+  albumReviewKind,
   findAlbumReviewLink,
   isAlbumReviewUsable,
   saveAlbumReviewCard,
@@ -25,7 +26,13 @@ export const POST = async (
   }
   const data = await saveAlbumReviewCard(req.scope, link, req.validatedBody as any)
   res.json({
-    review: { label: link.label, usable: true, expires_at: link.expires_at, folder_name: data.folder.name },
+    review: {
+      label: link.label,
+      usable: true,
+      expires_at: link.expires_at,
+      folder_name: data.folder.name,
+      kind: albumReviewKind(link),
+    },
     ...data,
   })
 }
