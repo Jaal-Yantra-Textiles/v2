@@ -56,9 +56,13 @@ export type CreateEstimateRequestInput = {
  * - reference images are this design's own media (a maker is shown the design,
  *   so a stray id would leak somebody else's file).
  */
-const validateEstimateRequestStep = createStep(
-  "validate-estimate-request",
-  async (input: CreateEstimateRequestInput, { container }) => {
+export async function assertEstimateRequestAllowed(
+  container: any,
+  input: Pick<
+    CreateEstimateRequestInput,
+    "producer_partner_id" | "design_id" | "maker_ids" | "reference_media_ids" | "after_inquiry_id"
+  >
+): Promise<{ maker_ids: string[] }> {
     const producer = await partnerHasPlanFeature(
       container as any,
       input.producer_partner_id,
@@ -123,8 +127,18 @@ const validateEstimateRequestStep = createStep(
       }
     }
 
-    return new StepResponse({ maker_ids: makerIds })
-  }
+    return { maker_ids: makerIds }
+}
+
+/**
+ * The step is the rules above and nothing else. They are a plain function so
+ * the batch route (#2947, several stages sent together) can check EVERY stage
+ * before the first one is created and its makers are messaged.
+ */
+const validateEstimateRequestStep = createStep(
+  "validate-estimate-request",
+  async (input: CreateEstimateRequestInput, { container }) =>
+    new StepResponse(await assertEstimateRequestAllowed(container, input))
 )
 
 /** Each maker's card, read now, turned into the figures their form opens with. */

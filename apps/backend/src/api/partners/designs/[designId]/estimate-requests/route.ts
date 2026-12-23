@@ -56,7 +56,7 @@ const n = (v: unknown) => (v === null || v === undefined ? null : Number(v))
  * Only the producer's OWN estimate requests for this design — never an admin
  * sourcing round on the same design, and never another producer's.
  */
-async function listEstimateRequests(scope: any, designId: string, producerId: string, ids?: string[]) {
+export async function listEstimateRequests(scope: any, designId: string, producerId: string, ids?: string[]) {
   const service: any = scope.resolve(DESIGN_INQUIRY_MODULE)
   const inquiries: any[] = await service.listDesignInquiries(
     {

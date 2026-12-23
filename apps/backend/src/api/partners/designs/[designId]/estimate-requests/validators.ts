@@ -28,6 +28,49 @@ export const PartnerCreateEstimateRequestReq = z.object({
 })
 export type PartnerCreateEstimateRequestReq = z.infer<typeof PartnerCreateEstimateRequestReq>
 
+/** #2947 — how many stages one send may carry. */
+export const MAX_STAGES_PER_BATCH = 6
+
+/**
+ * #2947 — several stages (stitching, then embroidery, …) sent together from
+ * one form. Each stage is exactly one estimate request, as above; the only
+ * new thing is `after_stage`, for a stage that waits for an EARLIER STAGE OF
+ * THIS SAME SEND (which has no id yet). `after_request_id` still names a
+ * request that already exists.
+ */
+export const PartnerCreateEstimateRequestBatchReq = z
+  .object({
+    stages: z
+      .array(
+        PartnerCreateEstimateRequestReq.extend({
+          /** 0-based index, in `stages`, of the stage this one comes after. */
+          after_stage: z.number().int().min(0).optional().nullable(),
+        })
+      )
+      .min(1)
+      .max(MAX_STAGES_PER_BATCH),
+  })
+  .superRefine((body, ctx) => {
+    body.stages.forEach((stage, i) => {
+      if (stage.after_stage == null) return
+      if (stage.after_request_id) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["stages", i, "after_stage"],
+          message: "A stage comes after one earlier stage: give after_stage or after_request_id, not both",
+        })
+      }
+      if (stage.after_stage >= i) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["stages", i, "after_stage"],
+          message: "A stage can only come after a stage listed before it",
+        })
+      }
+    })
+  })
+export type PartnerCreateEstimateRequestBatchReq = z.infer<typeof PartnerCreateEstimateRequestBatchReq>
+
 /**
  * #2947 — fill in what a sent request left out. Only the description of the
  * ask: the technique and the number of pieces are not here on purpose (each

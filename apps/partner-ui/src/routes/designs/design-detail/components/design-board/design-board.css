@@ -1,0 +1,173 @@
+/*
+ * #2947 — the partner's own design as a board.
+ *
+ * The look is the app's own Medusa UI (utility classes in
+ * design-board-view.tsx), so it follows the app's light and dark themes. This
+ * file holds only what utilities cannot say: the board's layout, and three
+ * small rules that read the app's theme variables. Every class starts with
+ * `jyt-` and is used by the board alone.
+ */
+
+/* ── layout ─────────────────────────────────────────────────────────────── */
+
+.jyt-wrap {
+  container-type: inline-size;
+}
+
+/* The lead (the first photo) beside a masonry of everything else: each tile
+   is as tall as its content, so no tile carries spare space, and the photo
+   grows to the height of the columns beside it. */
+.jyt-grid {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.jyt-lead {
+  flex: 0 0 34%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jyt-rest {
+  flex: 1 1 0;
+  min-width: 0;
+  columns: 3;
+  column-gap: 12px;
+}
+
+.jyt-rest > * {
+  break-inside: avoid;
+  margin-bottom: 12px;
+}
+
+.jyt-tile {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jyt-tile--hero {
+  flex: 1 0 auto;
+}
+
+.jyt-pic {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+}
+
+.jyt-pic--swatch {
+  aspect-ratio: 4 / 3;
+}
+
+/* The first photo grows to the height of the tiles beside it. */
+.jyt-pic-frame {
+  position: relative;
+  flex: 1 0 auto;
+  aspect-ratio: 1 / 1;
+  max-height: 780px;
+  overflow: hidden;
+}
+
+.jyt-pic-frame > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.jyt-dot {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(128, 128, 128, 0.45);
+}
+
+.jyt-stages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.jyt-stages > * {
+  min-width: 0;
+  scroll-margin-top: 16px;
+}
+
+@container (max-width: 1040px) {
+  .jyt-lead {
+    flex-basis: 40%;
+  }
+  .jyt-rest {
+    columns: 2;
+  }
+}
+
+@container (max-width: 720px) {
+  .jyt-grid {
+    flex-direction: column;
+  }
+  .jyt-lead {
+    flex-basis: auto;
+  }
+  .jyt-rest {
+    columns: 1;
+  }
+  .jyt-tile--hero,
+  .jyt-pic-frame {
+    flex: none;
+  }
+  .jyt-stages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* Touch targets on a phone. */
+  .jyt-wrap button,
+  .jyt-wrap a.jyt-nbtn {
+    min-height: 44px;
+  }
+}
+
+/* ── the few things utilities cannot say ────────────────────────────────── */
+
+/* The stage that needs the partner. */
+.jyt-turn-n {
+  outline: 2px solid var(--border-interactive);
+  outline-offset: -1px;
+}
+
+/* A neutral weave in the theme's own greys, for a material with no photo. */
+.jyt-weave-n {
+  background-color: var(--bg-component);
+  background-image: repeating-linear-gradient(0deg, var(--border-strong) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(90deg, var(--border-base) 0 2px, transparent 2px 7px);
+}
+
+.jyt-bar-n {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--bg-switch-off);
+  overflow: hidden;
+}
+
+.jyt-bar-n > div {
+  height: 100%;
+  background: var(--fg-interactive);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jyt-wrap *,
+  .jyt-wrap *::before,
+  .jyt-wrap *::after {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,6 +1,7 @@
 import { Photo } from "@medusajs/icons"
 import { Badge, Button, Input, Select, Text, toast } from "@medusajs/ui"
 import { useState } from "react"
+import { useSearchParams } from "react-router-dom"
 
 import { usePartnerDesigns } from "../../../hooks/api/partner-designs"
 import {
@@ -104,7 +105,10 @@ const JytMaterialCard = ({
 }) => {
   const unit = unitLabel(m.unit)
   const [open, setOpen] = useState(false)
-  const [designId, setDesignId] = useState<string>("")
+  // #2947 — the design page's "Take fabric from JYT" opens this page with
+  // ?design=<id>, so the design is already chosen.
+  const [searchParams] = useSearchParams()
+  const [designId, setDesignId] = useState<string>(searchParams.get("design") ?? "")
   const [quantity, setQuantity] = useState<number>(0)
   const [payLink, setPayLink] = useState<string | null>(null)
   const { mutateAsync, isPending } = useAttachJytMaterial()

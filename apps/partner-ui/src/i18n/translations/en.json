@@ -4628,6 +4628,316 @@
         "added": "Added \"{{label}}\"",
         "addFailed": "Failed to add construction detail"
       },
+      "board": {
+        "showList": "Show as a list",
+        "showBoard": "Show as a board",
+        "add": "Add to the board",
+        "untitled": "Your design",
+        "menu": {
+          "photo": "Add or manage photos",
+          "material": "Add material",
+          "fromJyt": "Take fabric from JYT",
+          "sizes": "Edit sizes",
+          "notes": "Edit notes",
+          "moodboard": "Open the moodboard",
+          "createOrder": "Make it yourself: create an order"
+        },
+        "summary": {
+          "sizes_one": "{{count}} size: {{list}}.",
+          "sizes_other": "{{count}} sizes: {{list}}.",
+          "stages_one": "One maker: {{list}}.",
+          "stages_other": "{{count}} stages: {{list}}.",
+          "then": ", then ",
+          "empty": "Pin what you have, then ask makers what it will cost."
+        },
+        "nextKicker": "Next step",
+        "waitKicker": "Waiting",
+        "doneKicker": "Done",
+        "kickerStage": "{{kicker}}, stage {{stage}} of {{stages}}",
+        "chipDone": "{{step}}, done",
+        "tiles": {
+          "photoAlt": "Reference photo {{n}}",
+          "openPhoto": "Open reference photo {{n}}",
+          "morePhotos_one": "+{{count}} more photo",
+          "morePhotos_other": "+{{count}} more photos",
+          "addPhoto": "Add a reference photo",
+          "addPhotoHint": "Makers price better from a picture.",
+          "material": "Material",
+          "needed": "{{quantity}} needed.",
+          "fromJyt": "From JYT stock.",
+          "moreMaterials_one": "+{{count}} more material",
+          "moreMaterials_other": "+{{count}} more materials",
+          "colours": "Colours",
+          "sizes": "Sizes",
+          "notes": "Notes",
+          "moodboard": "Moodboard",
+          "moodboardOpen": "Open the moodboard",
+          "moodboardStart": "Start a moodboard",
+          "moodboardCount": "{{frames}} frames, {{elements}} other pieces.",
+          "moodboardEmpty": "Collect references in one place."
+        },
+        "work": {
+          "heading": "The work",
+          "ask": "Ask makers",
+          "addStage": "Add a stage",
+          "stageTitle": "Stage {{n}}. {{work}}",
+          "yourTurn": "Your turn",
+          "after": "Starts when the pieces from stage {{n}} reach the maker.",
+          "pieces_one": "{{count}} piece",
+          "pieces_other": "{{count}} pieces",
+          "pill": {
+            "wait_for_estimates": "Waiting for prices",
+            "choose_estimate": "Your turn",
+            "ask_again": "No maker yet",
+            "pay_deposit": "Your turn",
+            "confirming_payment": "Confirming your payment",
+            "wait_for_maker": "Waiting for the maker to accept",
+            "wait_for_pieces": "Paid, waiting for the pieces",
+            "in_production": "Maker is working on it",
+            "wait_for_check": "Maker has finished",
+            "check_work": "Your turn",
+            "wait_for_rework": "Maker is fixing the pieces",
+            "pay_balance": "Your turn",
+            "done": "Finished and paid"
+          },
+          "priceLine": "{{unit}} a {{per}}, {{total}} for {{count}}.",
+          "priceTotalOnly": "{{total}} in all.",
+          "days": "About {{count}} days.",
+          "paid": "Paid {{paid}} of {{total}}.",
+          "paidAria": "{{percent}} percent of the price is paid",
+          "balanceAfterCheck": "The other {{amount}} is due after you check the work.",
+          "waived": "JYT waived {{amount}}.",
+          "awaitingPayment": "The maker gets the job once your payment is confirmed.",
+          "accept": "Accept this price",
+          "acceptBlocked": "Accept stage {{n}} first.",
+          "asked": "Asked {{date}}. No price yet.",
+          "declined": "Cannot make it.",
+          "expired": "Their price ran out.",
+          "turnedDown": "Turned the job down.",
+          "notTaken": "Not chosen.",
+          "viewJob": "View job",
+          "withdraw": "Withdraw",
+          "checkWork": "Check the work",
+          "reportProblem": "Report a problem",
+          "piecesAndMaterial": "Pieces and material",
+          "hidePieces": "Hide pieces and material",
+          "addNext": "Add next stage",
+          "askOthers": "Ask other makers",
+          "panelHeading": "Stage {{n}}: pieces and material",
+          "problem": {
+            "label": "What is wrong? The maker reads this to fix it.",
+            "rework": "The maker will rework the same pieces ({{n}} of {{max}}), then you check again.",
+            "last": "The maker has already reworked it twice. Reporting a problem now closes the job and JYT returns your money.",
+            "send": "Ask for rework",
+            "sendLast": "Close job, return my money",
+            "cancel": "Cancel",
+            "sent": "The maker has been asked to rework the pieces",
+            "sentLast": "Your money will be returned by JYT"
+          }
+        }
+      },
+      "nextStep": {
+        "badge": {
+          "act": "Next step",
+          "wait": "Waiting",
+          "done": "Done"
+        },
+        "stageOf": "Stage {{stage}} of {{stages}} · {{work}}",
+        "maker": "The maker",
+        "milestones": {
+          "materials": "Add materials",
+          "ask": "Ask makers",
+          "accept": "Accept and pay",
+          "make": "Making",
+          "check": "Check the work"
+        },
+        "add_materials": {
+          "title": "Add what this design is made of",
+          "description": "Makers price better when they know the fabric. Add your own material, or take fabric from JYT.",
+          "action": "Add materials",
+          "fromJyt": "Take fabric from JYT"
+        },
+        "ask_makers": {
+          "title": "Ask makers what it will cost",
+          "description": "Pick the work (for example stitching, then embroidery) and the makers. They send you a price, and you choose.",
+          "action": "Ask makers"
+        },
+        "wait_for_estimates": {
+          "title_one": "Waiting for {{count}} maker to send a price",
+          "title_other": "Waiting for {{count}} makers to send a price",
+          "titleBlocked": "Waiting for the earlier stage",
+          "description": "They have your request. You will get a notification when a price comes in.",
+          "action": "See the request"
+        },
+        "choose_estimate": {
+          "title_one": "{{count}} price is in. Choose your maker",
+          "title_other": "{{count}} prices are in. Choose your maker",
+          "description": "Compare the prices and accept one. You pay a deposit through JYT, and the maker gets the job.",
+          "action": "See the prices"
+        },
+        "ask_again": {
+          "title": "No maker took this work. Ask other makers",
+          "description": "The makers you asked said no, or their prices ran out.",
+          "action": "Ask other makers"
+        },
+        "pay_deposit": {
+          "title": "Pay the deposit to send the job to the maker",
+          "description": "You accepted {{maker}}'s price. They get the job once your payment is confirmed."
+        },
+        "confirming_payment": {
+          "title": "We are confirming your payment",
+          "description": "{{maker}} gets the job as soon as it is confirmed. This usually takes a few minutes."
+        },
+        "wait_for_maker": {
+          "title": "Waiting for the maker to accept the job",
+          "description": "Your payment is in. {{maker}} must say yes before work starts.",
+          "action": "View job"
+        },
+        "wait_for_pieces": {
+          "title": "This stage starts when the pieces arrive",
+          "description": "It is paid. {{maker}} begins when the pieces from the earlier stage reach them.",
+          "action": "View job"
+        },
+        "in_production": {
+          "title": "The maker is working on it",
+          "description": "{{maker}} has the job. Nothing for you to do now. You will check the work when it is finished.",
+          "action": "View job"
+        },
+        "wait_for_check": {
+          "title": "The maker has finished",
+          "description": "{{maker}} finished the work. You will get a task to check it shortly.",
+          "action": "View job"
+        },
+        "check_work": {
+          "title": "Check the maker's work",
+          "description": "{{maker}} has finished. Look at the pieces: mark the task done if they are right, or report a problem. The balance is due after your check.",
+          "action": "Check the work"
+        },
+        "wait_for_rework": {
+          "title": "The maker is fixing the pieces",
+          "description": "You reported a problem. You will check again when {{maker}} finishes.",
+          "action": "View job"
+        },
+        "pay_balance": {
+          "title": "Pay what is due to the maker",
+          "description": "This is the rest of the price you accepted from {{maker}}."
+        },
+        "pay_material": {
+          "title": "Pay for the fabric from JYT",
+          "description": "The fabric is set aside for this design for a few days. Pay to keep it.",
+          "action": "Pay for the fabric"
+        },
+        "done": {
+          "title": "All the work is finished, checked and paid",
+          "description": "Every stage of this design is complete."
+        }
+      },
+      "moreDetails": {
+        "show": "Show all design details",
+        "hide": "Hide design details",
+        "hint": "Type, status, description and notes."
+      },
+      "askMakers": {
+        "heading": "Ask makers for an estimate",
+        "headingNext": "Add the next stage",
+        "intro": "One step for each kind of work. Each maker's own rate card fills in their price; they check it and send. A price then holds for 14 days.",
+        "afterExisting": "The first stage here comes after {{work}}. Its maker starts when those pieces reach them.",
+        "afterExistingFallback": "the earlier stage",
+        "tabStage": "Stage {{n}}",
+        "tabReview": "Check and send",
+        "stageHeading": "Stage {{n}}: what needs doing, and who you ask",
+        "fromDesign": "Filled in from your design. Change anything that is different for this stage.",
+        "fromPrevious": "Pieces, sizes, material and photos are copied from stage {{n}}. Change anything that is different.",
+        "fields": {
+          "technique": "What needs doing",
+          "techniquePlaceholder": "Choose the work",
+          "quantity": "How many pieces",
+          "size": "Sizes",
+          "sizePlaceholder": "e.g. 3 Medium, 3 Large",
+          "material": "Material",
+          "materialPlaceholder": "e.g. matka silk",
+          "complexity": "How intricate",
+          "complexityPlaceholder": "Choose",
+          "simple": "Simple",
+          "moderate": "Moderate",
+          "complex": "Complex",
+          "finishes": "Finishes",
+          "finishesPlaceholder": "e.g. hand-rolled hem, tassels",
+          "style": "Describe the look",
+          "stylePlaceholder": "e.g. dense running stitch along both borders",
+          "note": "Note to the makers",
+          "notePlaceholder": "e.g. needed before Diwali",
+          "optional": "(optional)"
+        },
+        "photos": {
+          "label": "Photos the makers will see ({{count}})",
+          "none": "This design has no photos yet. Makers price better from a picture.",
+          "add": "Add photos to the design",
+          "alt": "Design photo"
+        },
+        "waits": {
+          "label": "This work starts after stage {{n}} is finished",
+          "hint": "The maker starts when the pieces from stage {{n}} reach them. Untick if it can be done at the same time."
+        },
+        "makers": {
+          "label": "Makers ({{count}}/{{max}})",
+          "seen": "They see the design and your ask.",
+          "chooseTechnique": "Choose the work to see makers.",
+          "looking": "Looking for makers…",
+          "notProducer": "Asking makers is part of the producer plan. Ask us to switch it on.",
+          "nobody": "Nobody is taking this work right now. Try another kind of work.",
+          "asking": "Asking",
+          "ownRate": "Maker's own rate · they can change it",
+          "noCard": "No price on their card. They will price it",
+          "perUnit": "{{price}} per {{unit}}",
+          "setup": "setup {{price}}",
+          "approx": "≈ {{price}} for {{count}}",
+          "days": "{{count}} days"
+        },
+        "problems": {
+          "technique": "Choose what needs doing",
+          "quantity": "Enter how many pieces",
+          "makers": "Choose at least one maker"
+        },
+        "gaps": {
+          "material": "no material",
+          "size": "no sizes",
+          "photo": "no photo",
+          "inline": "This stage would go out with {{list}}. The maker would be guessing.",
+          "fix": "Add it"
+        },
+        "review": {
+          "heading": "Check and send",
+          "intro": "This is what each maker will get. Nothing is sent until you press Send.",
+          "pieces_one": "{{count}} piece",
+          "pieces_other": "{{count}} pieces",
+          "photos_one": "{{count}} photo",
+          "photos_other": "{{count}} photos",
+          "to": "To: {{makers}}",
+          "afterStage": "Starts after stage {{n}}",
+          "edit": "Change",
+          "notReady": "Not ready: {{problem}}"
+        },
+        "actions": {
+          "addStage": "Add another stage",
+          "removeStage": "Remove this stage",
+          "next": "Next",
+          "back": "Back",
+          "send_one": "Send to {{count}} maker",
+          "send_other": "Send to {{count}} makers",
+          "cancel": "Cancel"
+        },
+        "confirmBare": {
+          "title": "Send without these?",
+          "line": "Stage {{n}} ({{work}}): {{list}}.",
+          "description": "Makers price better when they can see what they are making. {{lines}}",
+          "confirm": "Send anyway",
+          "cancel": "Go back and add them"
+        },
+        "sent_one": "Asked {{count}} maker for an estimate",
+        "sent_other": "Asked {{count}} makers for an estimate",
+        "partlySent": "Stage {{n}} was not sent: {{message}}"
+      },
       "ownerActions": {
         "yourDesign": "Your design",
         "activeOrders_one": "{{count}} design order in progress. Create another or hand one to a sub-partner.",

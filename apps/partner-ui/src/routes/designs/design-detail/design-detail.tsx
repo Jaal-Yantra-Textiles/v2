@@ -1,6 +1,6 @@
 import React from "react"
-import { Badge, Container, Heading, Text } from "@medusajs/ui"
-import { useMemo } from "react"
+import { Badge, Button, Container, Heading, Text } from "@medusajs/ui"
+import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
 
@@ -8,6 +8,7 @@ import { SectionRow } from "../../../components/common/section"
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage, TwoColumnPage } from "../../../components/layout/pages"
 import { getStatusBadgeColor } from "../../../lib/status-badge"
+import { BoardView, readBoardView, writeBoardView } from "../../../lib/design-board"
 import { useDate } from "../../../hooks/use-date"
 import {
   designStatusLabel,
@@ -28,6 +29,8 @@ import { DesignInventoryBomSection } from "./components/design-inventory-bom-sec
 import { DesignJytMaterialsSection } from "./components/design-jyt-materials-section"
 import { DesignCostSection } from "./components/design-cost-section"
 import { DesignEstimatesSection } from "./components/design-estimates-section"
+import { DesignNextStepSection } from "./components/design-next-step-section"
+import { DesignBoardView } from "./components/design-board/design-board-view"
 
 type MarkLinkAttrs = { href?: string; target?: string }
 type Mark = {
@@ -233,6 +236,20 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
   const { getFullDate } = useDate()
   const { id: idParam } = useParams()
   const id = designId ?? idParam
+  // #2947 — "too many sections for someone who only wants to get a piece
+  // made": on the partner's OWN design the reference rows (type, status,
+  // description, notes) start folded away under one button. A design the
+  // partner was only given keeps everything open, as before.
+  const [showAllDetails, setShowAllDetails] = useState(false)
+  // #2947 — the owner sees the design as a board by default, and can
+  // switch to the list; the choice is remembered on this device.
+  const [view, setViewState] = useState<BoardView>(() =>
+    readBoardView(typeof window !== "undefined" ? window.localStorage : null)
+  )
+  const setView = (next: BoardView) => {
+    setViewState(next)
+    writeBoardView(typeof window !== "undefined" ? window.localStorage : null, next)
+  }
 
   if (!id) {
     return (
@@ -306,22 +323,22 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
     )
   }
 
-  return (
-    <TwoColumnPage widgets={{ before: [], after: [], sideBefore: [], sideAfter: [] }} hasOutlet>
-      <TwoColumnPage.Main>
-        {design && <DesignOwnerActionsSection design={design} />}
-        {/* #2935 — for the owner, the production plan is the journey: first. */}
-        {design && design.is_owner && <DesignEstimatesSection design={design} />}
-        {/* The media strip rides inside the owner header card. A design this
-            partner was merely ASSIGNED has no header card at all
-            (DesignOwnerActionsSection renders null for a non-owner), so the
-            strip stands on its own there rather than the assigned designer
-            losing the reference images the sidebar card used to show them. */}
-        {design && !design.is_owner && (
-          <Container className="px-6 py-3">
-            <DesignMediaStrip design={design} />
-          </Container>
-        )}
+  const isOwner = !!design.is_owner
+
+  // The board is the standalone page for the design's OWNER. A maker who was
+  // given the design, and the copy of this page nested under an order
+  // (`designId` passed in), keep the list exactly as it was.
+  const boardAvailable = isOwner && !designId
+  if (boardAvailable && view === "board") {
+    return (
+      <SingleColumnPage widgets={{ before: [], after: [] }} hasOutlet>
+        <DesignBoardView design={design} onShowList={() => setView("list")} />
+      </SingleColumnPage>
+    )
+  }
+
+  const generalBlock = (
+    <>
         <Container className="divide-y p-0">
           <div className="px-6 py-4">
             <Heading level="h2">{t("partner.designs.detail.general")}</Heading>
@@ -441,27 +458,11 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
             </div>
           </Container>
         )}
+    </>
+  )
 
-        {design && <DesignSpecificationsSection design={design} />}
-
-        {/* Production & Material Usage — highest priority for partners */}
-        {design && <DesignInventoryBomSection design={design} />}
-
-        {/* #2990 — JYT's own fabric attached to this design: owner only (a
-            maker's fetch would be refused), and it carries the owner's prices. */}
-        {design && design.is_owner && <DesignJytMaterialsSection design={design} />}
-
-        {/* Cost estimate (incl. the JYT platform fee) is owner-only — hidden
-            for partners merely assigned to the design, whose cost fetch would
-            403 anyway (#920). */}
-        {design && design.is_owner && <DesignCostSection design={design} />}
-
-        {/* Start production now lives in the owner command header above
-            (DesignOwnerActionsSection); the run list follows. */}
-        {design && <DesignProductionSection design={design} />}
-
-        {design && <DesignConsumptionLogsSection design={design} />}
-
+  const tailBlock = (
+    <>
         {/* Inventory Items */}
         <Container className="divide-y p-0">
           <div className="px-6 py-4">
@@ -544,6 +545,73 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
             )}
           </Container>
         )}
+    </>
+  )
+
+  return (
+    <TwoColumnPage widgets={{ before: [], after: [], sideBefore: [], sideAfter: [] }} hasOutlet>
+      <TwoColumnPage.Main>
+        {design && (
+          <DesignOwnerActionsSection
+            design={design}
+            onShowBoard={boardAvailable ? () => setView("board") : undefined}
+          />
+        )}
+        {/* #2947 — the one next step, before anything else on the page. */}
+        {design && design.is_owner && <DesignNextStepSection design={design} />}
+        {/* #2935 — for the owner, the production plan is the journey: first. */}
+        {design && design.is_owner && <DesignEstimatesSection design={design} />}
+        {/* The media strip rides inside the owner header card. A design this
+            partner was merely ASSIGNED has no header card at all
+            (DesignOwnerActionsSection renders null for a non-owner), so the
+            strip stands on its own there rather than the assigned designer
+            losing the reference images the sidebar card used to show them. */}
+        {design && !design.is_owner && (
+          <Container className="px-6 py-3">
+            <DesignMediaStrip design={design} />
+          </Container>
+        )}
+        {!isOwner && generalBlock}
+
+        {design && <DesignSpecificationsSection design={design} />}
+
+        {/* Production & Material Usage — highest priority for partners */}
+        {design && <DesignInventoryBomSection design={design} />}
+
+        {/* #2990 — JYT's own fabric attached to this design: owner only (a
+            maker's fetch would be refused), and it carries the owner's prices. */}
+        {design && design.is_owner && <DesignJytMaterialsSection design={design} />}
+
+        {/* Cost estimate (incl. the JYT platform fee) is owner-only — hidden
+            for partners merely assigned to the design, whose cost fetch would
+            403 anyway (#920). */}
+        {design && design.is_owner && <DesignCostSection design={design} />}
+
+        {/* Start production now lives in the owner command header above
+            (DesignOwnerActionsSection); the run list follows. */}
+        {design && <DesignProductionSection design={design} />}
+
+        {design && <DesignConsumptionLogsSection design={design} />}
+
+        {/* #2947 — the owner's reference rows, folded away until asked for. */}
+        {isOwner && (
+          <Container className="flex flex-col gap-y-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <Text size="small" className="text-ui-fg-subtle">
+              {t("partner.designs.moreDetails.hint")}
+            </Text>
+            <Button
+              size="small"
+              variant="secondary"
+              className="shrink-0"
+              onClick={() => setShowAllDetails((v) => !v)}
+              aria-expanded={showAllDetails}
+            >
+              {showAllDetails ? t("partner.designs.moreDetails.hide") : t("partner.designs.moreDetails.show")}
+            </Button>
+          </Container>
+        )}
+        {isOwner && showAllDetails && generalBlock}
+        {(!isOwner || showAllDetails) && tailBlock}
       </TwoColumnPage.Main>
 
       <TwoColumnPage.Sidebar>

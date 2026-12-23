@@ -1,40 +1,96 @@
-import { Badge, Button, Checkbox, Heading, Input, Label, Select, Text, Textarea, clx, toast } from "@medusajs/ui"
-import { useEffect, useMemo, useRef, useState } from "react"
-import { useParams, useSearchParams } from "react-router-dom"
+import {
+  Badge,
+  Button,
+  Checkbox,
+  Heading,
+  Input,
+  Label,
+  ProgressStatus,
+  ProgressTabs,
+  Select,
+  Text,
+  Textarea,
+  clx,
+  toast,
+  usePrompt,
+} from "@medusajs/ui"
+import { TFunction } from "i18next"
+import { useEffect, useMemo, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { Link, useParams, useSearchParams } from "react-router-dom"
 
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
 import { usePartnerCapabilityRates } from "../../../hooks/api/partner-capability-rates"
 import { usePartnerDesignInventory } from "../../../hooks/api/partner-design-inventory"
-import { useCreateEstimateRequest, useDesignEstimateRequests } from "../../../hooks/api/partner-estimate-requests"
+import { usePartnerDesign } from "../../../hooks/api/partner-designs"
+import {
+  useCreateEstimateRequestBatch,
+  useDesignEstimateRequests,
+} from "../../../hooks/api/partner-estimate-requests"
 import { MakerMatch, useSearchMakers } from "../../../hooks/api/partner-makers"
+import {
+  MAX_MAKERS_PER_STAGE,
+  MAX_PHOTOS_PER_STAGE,
+  MAX_STAGES,
+  StageDraft,
+  StageGap,
+  designDefaults,
+  newStage,
+  stageGaps,
+  stageProblem,
+  stageQuantity,
+  toBatchPayload,
+} from "../../../lib/estimate-request-draft"
 
 /**
- * #2753 S2c — a producer asks up to five makers to price this design.
+ * #2753 S2c / #2947 — a producer asks makers to price this design.
  *
- * The ask is FACETS (technique, quantity, size, material, complexity, finishes,
- * style), not a paragraph, so the answers compare and can be remembered. Each
- * maker's own rate card fills in their form; they edit and send, and the price
- * then holds for 14 days.
+ * One form, one step per STAGE of the work (stitching, then embroidery, …),
+ * then a last step that shows what every maker will get, and one Send. Each
+ * stage is still its own estimate request to up to five makers, so their
+ * prices compare; the form only stops the partner filling the same things in
+ * twice and sending a stage with nothing to price from:
+ *
+ *  - every stage starts from the design (sizes, materials, description,
+ *    photos) and from the stage before it;
+ *  - a stage with no material, sizes or photo is named on the last step, and
+ *    Send asks first.
+ *
+ * The ask is FACETS (work, pieces, size, material, …), not a paragraph, so the
+ * answers compare and can be remembered.
  */
 
-const MAX_MAKERS = 5
+const REVIEW = "review"
+const stageTab = (i: number) => `stage-${i}`
+
+type Photo = { id: string; url: string }
+type Technique = { slug: string; label: string }
+
 const money = (v: number, ccy = "inr") => `${ccy.toUpperCase()} ${Number(v).toLocaleString()}`
 
-const cardPrice = (m: MakerMatch, technique: string, qty: number) => {
+const cardPrice = (t: TFunction, m: MakerMatch, technique: string, qty: number) => {
   const rates = m.rates.filter((r) => r.technique === technique)
   const r = rates.find((x) => x.fits_quantity) ?? rates[0]
-  if (!r) return "No price on their card — they will price it"
+  if (!r) return t("partner.designs.askMakers.makers.noCard")
   const perPiece = r.unit === "piece" || r.unit === "set"
   const total = perPiece ? r.price_low * qty + (r.setup_fee ?? 0) : null
   return [
-    `${money(r.price_low, r.currency_code)} per ${r.unit}`,
-    r.setup_fee ? `setup ${money(r.setup_fee, r.currency_code)}` : null,
-    total != null ? `≈ ${money(total, r.currency_code)} for ${qty}` : null,
-    r.lead_days != null ? `${r.lead_days} days` : null,
+    t("partner.designs.askMakers.makers.perUnit", { price: money(r.price_low, r.currency_code), unit: r.unit }),
+    r.setup_fee ? t("partner.designs.askMakers.makers.setup", { price: money(r.setup_fee, r.currency_code) }) : null,
+    total != null
+      ? t("partner.designs.askMakers.makers.approx", { price: money(total, r.currency_code), count: qty })
+      : null,
+    r.lead_days != null ? t("partner.designs.askMakers.makers.days", { count: r.lead_days }) : null,
   ]
     .filter(Boolean)
     .join(" · ")
 }
+
+const workLabel = (techniques: Technique[], slug: string) =>
+  techniques.find((x) => x.slug === slug)?.label ?? slug.replace(/_/g, " ")
+
+const gapList = (t: TFunction, gaps: StageGap[]) =>
+  gaps.map((g) => t(`partner.designs.askMakers.gaps.${g}`)).join(", ")
 
 export const DesignEstimateRequest = () => {
   const { id } = useParams()
@@ -42,212 +98,639 @@ export const DesignEstimateRequest = () => {
 }
 
 const EstimateRequestForm = ({ designId }: { designId: string }) => {
+  const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
+  const prompt = usePrompt()
   const { techniques } = usePartnerCapabilityRates()
-  const [technique, setTechnique] = useState<string>("")
-  const [quantity, setQuantity] = useState("10")
-  const [size, setSize] = useState("")
-  const [material, setMaterial] = useState("")
-  const [complexity, setComplexity] = useState<"simple" | "moderate" | "complex" | "">("")
-  const [finishes, setFinishes] = useState("")
-  const [style, setStyle] = useState("")
-  const [note, setNote] = useState("")
-  const [chosen, setChosen] = useState<string[]>([])
-  // #2935 — "Add next stage" opens this form with ?after=<request id>: the new
-  // maker's job will wait for the earlier maker's pieces.
+
+  // #2935 — "Add next stage" opens this form with ?after=<request id>: the
+  // first stage here waits for that earlier maker's pieces.
   const [searchParams] = useSearchParams()
   const afterId = searchParams.get("after")
   const { estimate_requests: earlierRequests } = useDesignEstimateRequests(designId, !!afterId)
   const earlier = afterId ? earlierRequests.find((r) => r.id === afterId) ?? null : null
 
-  // The design's own materials (its BOM) are what the maker will work on:
-  // carry them into the ask unless the producer has typed something.
-  const { inventory_items: bom } = usePartnerDesignInventory(designId)
-  const materialTouched = useRef(false)
-  useEffect(() => {
-    if (materialTouched.current || !bom.length) return
-    const names = [
-      ...new Set(
-        bom
-          .map((l) => l.inventory_item?.raw_materials?.[0]?.name || l.inventory_item?.title)
-          .filter((n): n is string => !!n && !!n.trim())
-          .map((n) => n.trim())
+  // What the design already says: carried into every stage.
+  const { design, isPending: designPending } = usePartnerDesign(designId)
+  const { inventory_items: bom, isPending: bomPending } = usePartnerDesignInventory(designId)
+  const defaults = useMemo(
+    () =>
+      designDefaults(
+        design,
+        bom.map((l) => l.inventory_item?.raw_materials?.[0]?.name || l.inventory_item?.title)
       ),
-    ]
-    if (names.length) setMaterial(names.join(", ").slice(0, 100))
-  }, [bom])
+    [design, bom]
+  )
+  const photos = useMemo<Photo[]>(
+    () =>
+      (((design as any)?.media_files ?? []) as Array<{ id?: string; url?: string }>)
+        .filter((m): m is Photo => !!m?.id && !!m?.url)
+        .slice(0, MAX_PHOTOS_PER_STAGE),
+    [design]
+  )
 
-  const qty = Math.max(0, Math.floor(Number(quantity) || 0))
-  const { producer, makers, hasFilter, isFetching } = useSearchMakers({
-    technique: technique || undefined,
-    // Material only ranks makers for a technique; alone it would filter them out.
-    material: (technique && material.trim()) || undefined,
-    quantity: qty || undefined,
-  })
-  const create = useCreateEstimateRequest(designId)
+  // The first stage is made once, when the design and its materials are in, so
+  // a late answer never overwrites what the partner has typed.
+  const [stages, setStages] = useState<StageDraft[] | null>(null)
+  const ready = !designPending && !bomPending
+  useEffect(() => {
+    if (ready && !stages) setStages([newStage(defaults)])
+  }, [ready, stages, defaults])
 
-  const toggle = (makerId: string) =>
-    setChosen((c) =>
-      c.includes(makerId) ? c.filter((x) => x !== makerId) : c.length >= MAX_MAKERS ? c : [...c, makerId]
-    )
+  const [tab, setTab] = useState<string>(stageTab(0))
+  const send = useCreateEstimateRequestBatch(designId)
 
-  const problem = useMemo(() => {
-    if (!technique) return "Choose what needs doing"
-    if (!qty) return "Enter how many pieces"
-    if (!chosen.length) return "Choose at least one maker"
-    return null
-  }, [technique, qty, chosen])
-
-  const submit = async () => {
-    if (problem) return toast.error(problem)
-    await create.mutateAsync(
-      {
-        maker_ids: chosen,
-        facets: {
-          technique,
-          quantity: qty,
-          size: size.trim() || null,
-          material: material.trim() || null,
-          complexity: complexity || null,
-          finishes: finishes.split(",").map((f) => f.trim()).filter(Boolean),
-          style_text: style.trim() || null,
-        },
-        note: note.trim() || null,
-        after_request_id: afterId || null,
-      },
-      {
-        onSuccess: () => {
-          toast.success(`Asked ${chosen.length} maker${chosen.length > 1 ? "s" : ""} for an estimate`)
-          handleSuccess()
-        },
-        onError: (e) => toast.error(e.message),
-      }
+  if (!stages) {
+    return (
+      <div className="flex h-full flex-col overflow-hidden">
+        <RouteFocusModal.Header />
+        <RouteFocusModal.Body className="flex flex-1 items-center justify-center">
+          <Text size="small" className="text-ui-fg-subtle">
+            {t("labels.loading")}
+          </Text>
+        </RouteFocusModal.Body>
+      </div>
     )
   }
 
+  const current = tab === REVIEW ? -1 : Number(tab.replace("stage-", ""))
+  const patch = (i: number, change: Partial<StageDraft>) =>
+    setStages((all) => (all ?? []).map((s, idx) => (idx === i ? { ...s, ...change } : s)))
+
+  const problemText = (s: StageDraft) => {
+    const p = stageProblem(s)
+    return p ? t(`partner.designs.askMakers.problems.${p}`) : null
+  }
+
+  /** Leave a stage only when it can be sent: the partner fixes it while it is in front of them. */
+  const leaveStage = (i: number) => {
+    const p = problemText(stages[i])
+    if (p) toast.error(p)
+    return !p
+  }
+
+  const goTo = (next: string) => {
+    // Going BACK is always allowed; going forward checks the stage being left.
+    const target = next === REVIEW ? stages.length : Number(next.replace("stage-", ""))
+    if (current >= 0 && target > current && !leaveStage(current)) return
+    setTab(next)
+  }
+
+  const addStage = () => {
+    if (current < 0 || !leaveStage(current) || stages.length >= MAX_STAGES) return
+    setStages([...stages, newStage(defaults, stages[stages.length - 1])])
+    setTab(stageTab(stages.length))
+  }
+
+  const removeStage = (i: number) => {
+    setStages(stages.filter((_, idx) => idx !== i))
+    setTab(stageTab(Math.max(0, i - 1)))
+  }
+
+  const makerCount = stages.reduce((n, s) => n + s.makers.length, 0)
+
+  const submit = async () => {
+    const bad = stages.findIndex((s) => stageProblem(s))
+    if (bad >= 0) {
+      toast.error(problemText(stages[bad])!)
+      setTab(stageTab(bad))
+      return
+    }
+    // #2947 — never send a bare request without saying so first.
+    const bare = stages
+      .map((s, i) => ({ s, i, gaps: stageGaps(s) }))
+      .filter((x) => x.gaps.length)
+    if (bare.length) {
+      const ok = await prompt({
+        title: t("partner.designs.askMakers.confirmBare.title"),
+        description: t("partner.designs.askMakers.confirmBare.description", {
+          lines: bare
+            .map((x) =>
+              t("partner.designs.askMakers.confirmBare.line", {
+                n: x.i + 1,
+                work: workLabel(techniques, x.s.technique),
+                list: gapList(t, x.gaps),
+              })
+            )
+            .join(" "),
+        }),
+        confirmText: t("partner.designs.askMakers.confirmBare.confirm"),
+        cancelText: t("partner.designs.askMakers.confirmBare.cancel"),
+        variant: "confirmation",
+      })
+      if (!ok) return
+    }
+    await send.mutateAsync(toBatchPayload(stages, afterId), {
+      onSuccess: (out) => {
+        const asked = out.estimate_requests.reduce((n, r) => n + r.estimates.length, 0)
+        toast.success(t("partner.designs.askMakers.sent", { count: asked }))
+        for (const miss of out.not_sent ?? []) {
+          toast.error(t("partner.designs.askMakers.partlySent", { n: miss.stage + 1, message: miss.message }))
+        }
+        handleSuccess()
+      },
+      onError: (e) => toast.error(e.message),
+    })
+  }
+
+  const status = (i: number): ProgressStatus =>
+    current === i ? "in-progress" : stageProblem(stages[i]) ? "not-started" : "completed"
+
   return (
-    <div className="flex h-full flex-col overflow-hidden">
-      <RouteFocusModal.Header />
-      <RouteFocusModal.Body className="flex flex-1 flex-col items-center overflow-y-auto">
-        <div className="flex w-full max-w-[720px] flex-col gap-y-8 px-2 py-12">
-          <div className="flex flex-col gap-y-1">
-            <Heading>{afterId ? "Add the next stage" : "Ask makers for an estimate"}</Heading>
-            <Text size="small" className="text-ui-fg-subtle">
-              Each maker's own rate card fills in their price. They check it and send; it then holds for 14 days.
-            </Text>
-            {afterId && (
-              <Text size="small" className="text-ui-fg-subtle">
-                This stage comes after{" "}
-                {earlier ? `${earlier.facets.technique.replace(/_/g, " ")} (${earlier.facets.quantity} pieces)` : "the earlier stage"}.
-                {" "}The maker you pick starts when the pieces from that stage reach them.
-              </Text>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Field label="What needs doing">
-              <Select value={technique} onValueChange={(v) => { setTechnique(v); setChosen([]) }}>
-                <Select.Trigger><Select.Value placeholder="Choose a technique" /></Select.Trigger>
-                <Select.Content>
-                  {techniques.map((t) => <Select.Item key={t.slug} value={t.slug}>{t.label}</Select.Item>)}
-                </Select.Content>
-              </Select>
-            </Field>
-            <Field label="How many pieces">
-              <Input type="number" min={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-            </Field>
-            <Field label="Size" optional>
-              <Input value={size} onChange={(e) => setSize(e.target.value)} placeholder="e.g. 200 × 70 cm" />
-            </Field>
-            <Field label="Material" optional>
-              <Input value={material} onChange={(e) => { materialTouched.current = true; setMaterial(e.target.value) }} placeholder="e.g. merino wool" />
-            </Field>
-            <Field label="How intricate" optional>
-              <Select value={complexity} onValueChange={(v) => setComplexity(v as any)}>
-                <Select.Trigger><Select.Value placeholder="Choose" /></Select.Trigger>
-                <Select.Content>
-                  <Select.Item value="simple">Simple</Select.Item>
-                  <Select.Item value="moderate">Moderate</Select.Item>
-                  <Select.Item value="complex">Complex</Select.Item>
-                </Select.Content>
-              </Select>
-            </Field>
-            <Field label="Finishes" optional>
-              <Input value={finishes} onChange={(e) => setFinishes(e.target.value)} placeholder="e.g. hand-rolled hem, tassels" />
-            </Field>
-          </div>
-          <Field label="Describe the look" optional>
-            <Textarea value={style} onChange={(e) => setStyle(e.target.value)} placeholder="e.g. dense kantha running stitch along both borders" />
-          </Field>
-          <Field label="Note to makers" optional>
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. needed before Diwali" />
-          </Field>
-
-          <div className="flex flex-col gap-y-3">
-            <div className="flex items-center justify-between">
-              <Label weight="plus">Makers ({chosen.length}/{MAX_MAKERS})</Label>
-              <Text size="xsmall" className="text-ui-fg-subtle">They see the design and your ask.</Text>
-            </div>
-            {!hasFilter && <Text size="small" className="text-ui-fg-subtle">Choose a technique to see makers.</Text>}
-            {hasFilter && isFetching && <Text size="small" className="text-ui-fg-subtle">Looking for makers…</Text>}
-            {hasFilter && producer === false && (
-              <Text size="small" className="text-ui-fg-subtle">Asking makers is part of the producer plan. Ask us to switch it on.</Text>
-            )}
-            {hasFilter && producer && !isFetching && makers.length === 0 && (
-              <Text size="small" className="text-ui-fg-subtle">Nobody is taking this work right now. Try another technique.</Text>
-            )}
-            {makers.map((m) => {
-              const selected = chosen.includes(m.partner.id)
-              const photos = m.evidence.flatMap((e) => e.media).slice(0, 3)
-              const full = !selected && chosen.length >= MAX_MAKERS
-              return (
-                <label
-                  key={m.partner.id}
-                  className={clx(
-                    "flex cursor-pointer items-start gap-x-3 rounded-lg border p-3",
-                    selected ? "border-ui-border-interactive bg-ui-bg-highlight" : "border-ui-border-base hover:bg-ui-bg-base-hover",
-                    full && "cursor-not-allowed opacity-50"
-                  )}
-                >
-                  <Checkbox checked={selected} disabled={full} onCheckedChange={() => toggle(m.partner.id)} className="mt-1" />
-                  <div className="flex shrink-0 gap-x-1">
-                    {photos.length
-                      ? photos.map((p) => <img key={p.id} src={p.url} alt="" className="h-12 w-12 rounded object-cover" />)
-                      : <div className="bg-ui-bg-subtle h-12 w-12 rounded" />}
-                  </div>
-                  <div className="flex min-w-0 flex-col gap-y-0.5">
-                    <div className="flex items-center gap-x-2">
-                      <Text size="small" weight="plus">{m.partner.name}</Text>
-                      {selected && <Badge size="2xsmall" color="blue">Asking</Badge>}
-                    </div>
-                    <Text size="small">{technique ? cardPrice(m, technique, qty || 1) : ""}</Text>
-                    <Text size="xsmall" className="text-ui-fg-subtle">Maker's own rate · they can change it</Text>
-                  </div>
-                </label>
-              )
-            })}
-          </div>
+    <ProgressTabs value={tab} onValueChange={goTo} className="flex h-full flex-col overflow-hidden">
+      <RouteFocusModal.Header>
+        <div className="-my-2 w-full min-w-0 border-l">
+          {/* Stages are added as the partner goes, so the tabs scroll sideways
+              on a phone instead of squeezing. */}
+          <ProgressTabs.List className="flex w-full overflow-x-auto">
+            {stages.map((s, i) => (
+              <ProgressTabs.Trigger key={i} value={stageTab(i)} status={status(i)} className="shrink-0">
+                {t("partner.designs.askMakers.tabStage", { n: i + 1 })}
+                {s.technique ? ` · ${workLabel(techniques, s.technique)}` : ""}
+              </ProgressTabs.Trigger>
+            ))}
+            <ProgressTabs.Trigger
+              value={REVIEW}
+              status={tab === REVIEW ? "in-progress" : "not-started"}
+              className="shrink-0"
+            >
+              {t("partner.designs.askMakers.tabReview")}
+            </ProgressTabs.Trigger>
+          </ProgressTabs.List>
         </div>
+      </RouteFocusModal.Header>
+
+      {/* The body does not scroll by itself: each step scrolls on its own. */}
+      <RouteFocusModal.Body className="size-full overflow-hidden">
+        {stages.map((s, i) => (
+          <ProgressTabs.Content key={i} value={stageTab(i)} className="size-full overflow-y-auto">
+            <StageStep
+              index={i}
+              total={stages.length}
+              stage={s}
+              onChange={(change) => patch(i, change)}
+              onRemove={() => removeStage(i)}
+              techniques={techniques}
+              photos={photos}
+              designId={designId}
+              intro={
+                i === 0 && afterId
+                  ? t("partner.designs.askMakers.afterExisting", {
+                      work: earlier
+                        ? workLabel(techniques, earlier.facets.technique)
+                        : t("partner.designs.askMakers.afterExistingFallback"),
+                    })
+                  : null
+              }
+              heading={
+                i === 0
+                  ? afterId
+                    ? t("partner.designs.askMakers.headingNext")
+                    : t("partner.designs.askMakers.heading")
+                  : null
+              }
+            />
+          </ProgressTabs.Content>
+        ))}
+        <ProgressTabs.Content value={REVIEW} className="size-full overflow-y-auto">
+          <ReviewStep stages={stages} techniques={techniques} onEdit={(i) => setTab(stageTab(i))} />
+        </ProgressTabs.Content>
       </RouteFocusModal.Body>
+
       <RouteFocusModal.Footer>
-        <div className="flex items-center justify-end gap-x-2">
+        <div className="flex w-full flex-wrap items-center justify-end gap-2">
           <RouteFocusModal.Close asChild>
-            <Button variant="secondary" size="small">Cancel</Button>
+            <Button variant="secondary" size="small">
+              {t("partner.designs.askMakers.actions.cancel")}
+            </Button>
           </RouteFocusModal.Close>
-          <Button size="small" onClick={submit} isLoading={create.isPending} disabled={!!problem}>
-            Send to {chosen.length || ""} maker{chosen.length === 1 ? "" : "s"}
-          </Button>
+          {tab !== stageTab(0) && (
+            <Button
+              variant="secondary"
+              size="small"
+              onClick={() => setTab(stageTab(current < 0 ? stages.length - 1 : current - 1))}
+            >
+              {t("partner.designs.askMakers.actions.back")}
+            </Button>
+          )}
+          {current >= 0 && current === stages.length - 1 && stages.length < MAX_STAGES && (
+            <Button variant="secondary" size="small" onClick={addStage}>
+              {t("partner.designs.askMakers.actions.addStage")}
+            </Button>
+          )}
+          {current >= 0 ? (
+            <Button size="small" onClick={() => goTo(current === stages.length - 1 ? REVIEW : stageTab(current + 1))}>
+              {current === stages.length - 1
+                ? t("partner.designs.askMakers.tabReview")
+                : t("partner.designs.askMakers.actions.next")}
+            </Button>
+          ) : (
+            <Button size="small" onClick={submit} isLoading={send.isPending} disabled={!makerCount}>
+              {t("partner.designs.askMakers.actions.send", { count: makerCount })}
+            </Button>
+          )}
         </div>
       </RouteFocusModal.Footer>
+    </ProgressTabs>
+  )
+}
+
+/** One stage: what needs doing, what the maker is shown, and who is asked. */
+const StageStep = ({
+  index,
+  total,
+  stage,
+  onChange,
+  onRemove,
+  techniques,
+  photos,
+  designId,
+  heading,
+  intro,
+}: {
+  index: number
+  total: number
+  stage: StageDraft
+  onChange: (change: Partial<StageDraft>) => void
+  onRemove: () => void
+  techniques: Technique[]
+  photos: Photo[]
+  designId: string
+  heading: string | null
+  intro: string | null
+}) => {
+  const { t } = useTranslation()
+  const qty = stageQuantity(stage)
+  const { producer, makers, hasFilter, isFetching } = useSearchMakers({
+    technique: stage.technique || undefined,
+    // Material only ranks makers for a kind of work; alone it would filter them out.
+    material: (stage.technique && stage.material.trim()) || undefined,
+    quantity: qty || undefined,
+  })
+  const chosen = stage.makers.map((m) => m.id)
+
+  const toggleMaker = (m: MakerMatch) =>
+    onChange({
+      makers: chosen.includes(m.partner.id)
+        ? stage.makers.filter((x) => x.id !== m.partner.id)
+        : chosen.length >= MAX_MAKERS_PER_STAGE
+        ? stage.makers
+        : [...stage.makers, { id: m.partner.id, name: m.partner.name }],
+    })
+
+  const togglePhoto = (id: string) =>
+    onChange({
+      photoIds: stage.photoIds.includes(id) ? stage.photoIds.filter((x) => x !== id) : [...stage.photoIds, id],
+    })
+
+  const gaps = stageGaps(stage)
+
+  return (
+    <div className="flex w-full flex-col items-center">
+      <div className="flex w-full max-w-[720px] flex-col gap-y-8 px-4 py-8 md:px-2 md:py-12">
+        <div className="flex flex-col gap-y-1">
+          {heading && <Heading>{heading}</Heading>}
+          <div className="flex items-start justify-between gap-x-3">
+            <Heading level="h2">{t("partner.designs.askMakers.stageHeading", { n: index + 1 })}</Heading>
+            {total > 1 && (
+              <Button size="small" variant="transparent" className="shrink-0" onClick={onRemove}>
+                {t("partner.designs.askMakers.actions.removeStage")}
+              </Button>
+            )}
+          </div>
+          {index === 0 && (
+            <Text size="small" className="text-ui-fg-subtle">
+              {t("partner.designs.askMakers.intro")}
+            </Text>
+          )}
+          {intro && (
+            <Text size="small" className="text-ui-fg-subtle">
+              {intro}
+            </Text>
+          )}
+          <Text size="small" className="text-ui-fg-subtle">
+            {index === 0
+              ? t("partner.designs.askMakers.fromDesign")
+              : t("partner.designs.askMakers.fromPrevious", { n: index })}
+          </Text>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Field label={t("partner.designs.askMakers.fields.technique")}>
+            <Select value={stage.technique} onValueChange={(v) => onChange({ technique: v, makers: [] })}>
+              <Select.Trigger>
+                <Select.Value placeholder={t("partner.designs.askMakers.fields.techniquePlaceholder")} />
+              </Select.Trigger>
+              <Select.Content>
+                {techniques.map((x) => (
+                  <Select.Item key={x.slug} value={x.slug}>
+                    {x.label}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select>
+          </Field>
+          <Field label={t("partner.designs.askMakers.fields.quantity")}>
+            <Input
+              type="number"
+              min={1}
+              value={stage.quantity}
+              onChange={(e) => onChange({ quantity: e.target.value })}
+            />
+          </Field>
+          <Field label={t("partner.designs.askMakers.fields.size")} optional>
+            <Input
+              value={stage.size}
+              maxLength={200}
+              onChange={(e) => onChange({ size: e.target.value })}
+              placeholder={t("partner.designs.askMakers.fields.sizePlaceholder")}
+            />
+          </Field>
+          <Field label={t("partner.designs.askMakers.fields.material")} optional>
+            <Input
+              value={stage.material}
+              maxLength={200}
+              onChange={(e) => onChange({ material: e.target.value })}
+              placeholder={t("partner.designs.askMakers.fields.materialPlaceholder")}
+            />
+          </Field>
+          <Field label={t("partner.designs.askMakers.fields.complexity")} optional>
+            <Select
+              value={stage.complexity}
+              onValueChange={(v) => onChange({ complexity: v as StageDraft["complexity"] })}
+            >
+              <Select.Trigger>
+                <Select.Value placeholder={t("partner.designs.askMakers.fields.complexityPlaceholder")} />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="simple">{t("partner.designs.askMakers.fields.simple")}</Select.Item>
+                <Select.Item value="moderate">{t("partner.designs.askMakers.fields.moderate")}</Select.Item>
+                <Select.Item value="complex">{t("partner.designs.askMakers.fields.complex")}</Select.Item>
+              </Select.Content>
+            </Select>
+          </Field>
+          <Field label={t("partner.designs.askMakers.fields.finishes")} optional>
+            <Input
+              value={stage.finishes}
+              onChange={(e) => onChange({ finishes: e.target.value })}
+              placeholder={t("partner.designs.askMakers.fields.finishesPlaceholder")}
+            />
+          </Field>
+        </div>
+
+        <Field label={t("partner.designs.askMakers.fields.style")} optional>
+          <Textarea
+            value={stage.style}
+            maxLength={2000}
+            onChange={(e) => onChange({ style: e.target.value })}
+            placeholder={t("partner.designs.askMakers.fields.stylePlaceholder")}
+          />
+        </Field>
+
+        <div className="flex flex-col gap-y-2">
+          <Label size="xsmall" weight="plus">
+            {t("partner.designs.askMakers.photos.label", { count: stage.photoIds.length })}
+          </Label>
+          {photos.length ? (
+            <div className="flex flex-wrap gap-2">
+              {photos.map((p) => {
+                const on = stage.photoIds.includes(p.id)
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => togglePhoto(p.id)}
+                    className={clx(
+                      "relative size-16 shrink-0 overflow-hidden rounded-md border-2",
+                      on ? "border-ui-border-interactive" : "border-transparent opacity-50"
+                    )}
+                  >
+                    <img src={p.url} alt={t("partner.designs.askMakers.photos.alt")} className="size-full object-cover" />
+                    {on && (
+                      <span className="bg-ui-bg-interactive text-ui-fg-on-color txt-compact-xsmall absolute right-0.5 top-0.5 rounded px-1">
+                        ✓
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <div className="bg-ui-bg-subtle flex flex-col gap-y-1 rounded-lg px-4 py-3">
+              <Text size="small" className="text-ui-fg-subtle">
+                {t("partner.designs.askMakers.photos.none")}
+              </Text>
+              <Link to={`/designs/${designId}/media`} className="text-ui-fg-interactive txt-compact-small-plus">
+                {t("partner.designs.askMakers.photos.add")}
+              </Link>
+            </div>
+          )}
+        </div>
+
+        <Field label={t("partner.designs.askMakers.fields.note")} optional>
+          <Textarea
+            value={stage.note}
+            maxLength={2000}
+            onChange={(e) => onChange({ note: e.target.value })}
+            placeholder={t("partner.designs.askMakers.fields.notePlaceholder")}
+          />
+        </Field>
+
+        {index > 0 && (
+          <label className="flex cursor-pointer items-start gap-x-3">
+            <Checkbox
+              checked={stage.waitsForPrevious}
+              onCheckedChange={(v) => onChange({ waitsForPrevious: v === true })}
+              className="mt-0.5"
+            />
+            <div className="flex flex-col">
+              <Text size="small" weight="plus">
+                {t("partner.designs.askMakers.waits.label", { n: index })}
+              </Text>
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {t("partner.designs.askMakers.waits.hint", { n: index })}
+              </Text>
+            </div>
+          </label>
+        )}
+
+        {gaps.length > 0 && <GapNote gaps={gaps} />}
+
+        <div className="flex flex-col gap-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3">
+            <Label weight="plus">
+              {t("partner.designs.askMakers.makers.label", { count: chosen.length, max: MAX_MAKERS_PER_STAGE })}
+            </Label>
+            <Text size="xsmall" className="text-ui-fg-subtle">
+              {t("partner.designs.askMakers.makers.seen")}
+            </Text>
+          </div>
+          {!hasFilter && <Hint>{t("partner.designs.askMakers.makers.chooseTechnique")}</Hint>}
+          {hasFilter && isFetching && <Hint>{t("partner.designs.askMakers.makers.looking")}</Hint>}
+          {hasFilter && producer === false && <Hint>{t("partner.designs.askMakers.makers.notProducer")}</Hint>}
+          {hasFilter && producer && !isFetching && makers.length === 0 && (
+            <Hint>{t("partner.designs.askMakers.makers.nobody")}</Hint>
+          )}
+          {makers.map((m) => {
+            const selected = chosen.includes(m.partner.id)
+            const shots = m.evidence.flatMap((e) => e.media).slice(0, 3)
+            const full = !selected && chosen.length >= MAX_MAKERS_PER_STAGE
+            return (
+              <label
+                key={m.partner.id}
+                className={clx(
+                  "flex cursor-pointer items-start gap-x-3 rounded-lg border p-3",
+                  selected
+                    ? "border-ui-border-interactive bg-ui-bg-highlight"
+                    : "border-ui-border-base hover:bg-ui-bg-base-hover",
+                  full && "cursor-not-allowed opacity-50"
+                )}
+              >
+                <Checkbox checked={selected} disabled={full} onCheckedChange={() => toggleMaker(m)} className="mt-1" />
+                <div className="flex shrink-0 gap-x-1">
+                  {shots.length ? (
+                    shots.map((p) => <img key={p.id} src={p.url} alt="" className="h-12 w-12 rounded object-cover" />)
+                  ) : (
+                    <div className="bg-ui-bg-subtle h-12 w-12 rounded" />
+                  )}
+                </div>
+                <div className="flex min-w-0 flex-col gap-y-0.5">
+                  <div className="flex items-center gap-x-2">
+                    <Text size="small" weight="plus">
+                      {m.partner.name}
+                    </Text>
+                    {selected && (
+                      <Badge size="2xsmall" color="blue">
+                        {t("partner.designs.askMakers.makers.asking")}
+                      </Badge>
+                    )}
+                  </div>
+                  <Text size="small">{stage.technique ? cardPrice(t, m, stage.technique, qty || 1) : ""}</Text>
+                  <Text size="xsmall" className="text-ui-fg-subtle">
+                    {t("partner.designs.askMakers.makers.ownRate")}
+                  </Text>
+                </div>
+              </label>
+            )
+          })}
+        </div>
+      </div>
     </div>
   )
 }
 
-const Field = ({ label, optional, children }: { label: string; optional?: boolean; children: React.ReactNode }) => (
-  <div className="flex flex-col gap-y-1.5">
-    <Label size="xsmall" weight="plus">
-      {label} {optional && <span className="text-ui-fg-muted font-normal">(optional)</span>}
-    </Label>
+/** The last step: every stage as the maker will get it, and what it lacks. */
+const ReviewStep = ({
+  stages,
+  techniques,
+  onEdit,
+}: {
+  stages: StageDraft[]
+  techniques: Technique[]
+  onEdit: (index: number) => void
+}) => {
+  const { t } = useTranslation()
+  return (
+    <div className="flex w-full flex-col items-center">
+      <div className="flex w-full max-w-[720px] flex-col gap-y-6 px-4 py-8 md:px-2 md:py-12">
+        <div className="flex flex-col gap-y-1">
+          <Heading>{t("partner.designs.askMakers.review.heading")}</Heading>
+          <Text size="small" className="text-ui-fg-subtle">
+            {t("partner.designs.askMakers.review.intro")}
+          </Text>
+        </div>
+        {stages.map((s, i) => {
+          const problem = stageProblem(s)
+          const gaps = stageGaps(s)
+          const facts = [
+            t("partner.designs.askMakers.review.pieces", { count: stageQuantity(s) }),
+            s.size.trim() || null,
+            s.material.trim() || null,
+            s.photoIds.length ? t("partner.designs.askMakers.review.photos", { count: s.photoIds.length }) : null,
+          ].filter(Boolean)
+          return (
+            <div key={i} className="border-ui-border-base flex flex-col gap-y-2 rounded-lg border p-4">
+              <div className="flex items-start justify-between gap-x-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge size="2xsmall" color="blue">
+                    {t("partner.designs.askMakers.tabStage", { n: i + 1 })}
+                  </Badge>
+                  <Text size="small" weight="plus">
+                    {s.technique ? workLabel(techniques, s.technique) : "—"}
+                  </Text>
+                  {i > 0 && s.waitsForPrevious && (
+                    <Text size="xsmall" className="text-ui-fg-subtle">
+                      {t("partner.designs.askMakers.review.afterStage", { n: i })}
+                    </Text>
+                  )}
+                </div>
+                <Button size="small" variant="transparent" className="shrink-0" onClick={() => onEdit(i)}>
+                  {t("partner.designs.askMakers.review.edit")}
+                </Button>
+              </div>
+              <Text size="small">{facts.join(" · ")}</Text>
+              {s.style.trim() && (
+                <Text size="small" className="text-ui-fg-subtle line-clamp-3 whitespace-pre-line">
+                  {s.style.trim()}
+                </Text>
+              )}
+              <Text size="small" className="text-ui-fg-subtle">
+                {t("partner.designs.askMakers.review.to", { makers: s.makers.map((m) => m.name).join(", ") || "—" })}
+              </Text>
+              {problem && (
+                <Text size="small" className="text-ui-fg-error">
+                  {t("partner.designs.askMakers.review.notReady", {
+                    problem: t(`partner.designs.askMakers.problems.${problem}`),
+                  })}
+                </Text>
+              )}
+              {gaps.length > 0 && <GapNote gaps={gaps} onFix={() => onEdit(i)} />}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** "This stage would go out with no sizes, no photo." */
+const GapNote = ({ gaps, onFix }: { gaps: StageGap[]; onFix?: () => void }) => {
+  const { t } = useTranslation()
+  return (
+    <div
+      role="status"
+      className="bg-ui-tag-orange-bg border-ui-tag-orange-border flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+    >
+      <Text size="small" className="text-ui-tag-orange-text">
+        {t("partner.designs.askMakers.gaps.inline", { list: gapList(t, gaps) })}
+      </Text>
+      {onFix && (
+        <Button size="small" variant="secondary" onClick={onFix}>
+          {t("partner.designs.askMakers.gaps.fix")}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+const Hint = ({ children }: { children: React.ReactNode }) => (
+  <Text size="small" className="text-ui-fg-subtle">
     {children}
-  </div>
+  </Text>
 )
+
+const Field = ({ label, optional, children }: { label: string; optional?: boolean; children: React.ReactNode }) => {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-y-1.5">
+      <Label size="xsmall" weight="plus">
+        {label}{" "}
+        {optional && (
+          <span className="text-ui-fg-muted font-normal">{t("partner.designs.askMakers.fields.optional")}</span>
+        )}
+      </Label>
+      {children}
+    </div>
+  )
+}

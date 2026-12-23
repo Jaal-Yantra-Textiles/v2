@@ -7,7 +7,6 @@ import { usePartnerDesignInventory } from "../../../../hooks/api/partner-design-
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import {
   EstimateBill,
-  EstimateRequest,
   EstimateState,
   MakerEstimate,
   useAcceptEstimate,
@@ -16,82 +15,15 @@ import {
   useWithdrawEstimate,
 } from "../../../../hooks/api/partner-estimate-requests"
 import { usePayPurchaseBill } from "../../../../hooks/api/partner-purchases"
+import { orderStages } from "../../../../lib/design-next-step"
 
-/**
- * #2935 — the requests in STAGE order: a request with no earlier stage (or
- * whose earlier stage is gone) starts a chain; each later stage follows the
- * one it comes after. Oldest chain first.
- */
-export const orderStages = (requests: EstimateRequest[]) => {
-  const byCreated = [...requests].sort((a, b) => a.created_at.localeCompare(b.created_at))
-  const ids = new Set(byCreated.map((r) => r.id))
-  const out: { request: EstimateRequest; stage: number; after: number | null }[] = []
-  const stageOf = new Map<string, number>()
-  const visit = (r: EstimateRequest, after: number | null) => {
-    if (stageOf.has(r.id)) return
-    const stage = out.length + 1
-    stageOf.set(r.id, stage)
-    out.push({ request: r, stage, after })
-    for (const next of byCreated.filter((x) => x.after_request_id === r.id)) visit(next, stage)
-  }
-  for (const r of byCreated) {
-    if (!r.after_request_id || !ids.has(r.after_request_id)) visit(r, null)
-  }
-  // Anything left (a loop that should not exist) still shows.
-  for (const r of byCreated) visit(r, null)
-  return out
-}
+// #2947 — the stage order and the "what next" rule live in the pure lib; the
+// path that used to sit here as a row of badges is now the next-step card at
+// the top of the page (DesignNextStepSection).
+export { orderStages }
 
-/**
- * #2935 — the producer's whole path on one line, so the journey reads flat:
- * what is done, and the one next step. Each step links to where it happens.
- */
-const ProducerPath = ({
-  designId,
-  materials,
-  requests,
-}: {
-  designId: string
-  materials: number
-  requests: EstimateRequest[]
-}) => {
-  const estimates = requests.flatMap((r) => r.estimates)
-  const jobs = estimates.filter((e) => e.job)
-  const steps = [
-    { label: "Add materials", done: materials > 0, to: `/designs/${designId}/add-inventory` },
-    { label: "Ask makers", done: requests.length > 0, to: `/designs/${designId}/estimate-request` },
-    { label: "Accept & pay", done: jobs.length > 0, to: null },
-    {
-      label: "Make & hand over",
-      done: jobs.length > 0 && jobs.every((e) => e.job!.maker_run_status === "completed"),
-      to: null,
-    },
-    {
-      label: "Check the work",
-      done: jobs.length > 0 && jobs.every((e) => !!e.bill?.quality_checked_at),
-      to: null,
-    },
-  ]
-  const next = steps.findIndex((s) => !s.done)
-  return (
-    <ol className="flex flex-wrap items-center gap-2 px-6 py-3">
-      {steps.map((s, i) => {
-        const color = s.done ? "green" : i === next ? "blue" : "grey"
-        const badge = (
-          <Badge size="2xsmall" color={color}>
-            {s.done ? "✓" : i + 1} {s.label}
-          </Badge>
-        )
-        return (
-          <li key={s.label} className="flex items-center gap-x-2">
-            {i === next && s.to ? <Link to={s.to}>{badge}</Link> : badge}
-            {i < steps.length - 1 && <span className="text-ui-fg-muted">→</span>}
-          </li>
-        )
-      })}
-    </ol>
-  )
-}
+/** The DOM id of a stage's block, so the next-step card can scroll to it. */
+export const stageAnchorId = (requestId: string) => `stage-${requestId}`
 
 /**
  * #2753 S2c — the producer's estimate requests for this design, each maker's
@@ -111,7 +43,7 @@ const openPayLink = (url: string | null, reason?: string | null) => {
 const stepLabel = (kind: string) => (kind === "deposit" ? "deposit" : kind === "balance" ? "balance" : "full amount")
 
 /** Pay what is due on an estimate's bill: reuse the open link, or ask for a fresh one. */
-const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
+export const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
   const { mutateAsync, isPending } = usePayPurchaseBill(bill.id)
   if (!bill.due_now) return null
   const pay = async () => {
@@ -121,9 +53,10 @@ const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
       onError: (e) => toast.error(e.message),
     })
   }
+  const label = `Pay ${stepLabel(bill.due_now.kind)} · ${money(bill.due_now.amount)}`
   return (
     <Button size="small" isLoading={isPending} onClick={pay}>
-      Pay {stepLabel(bill.due_now.kind)} · {money(bill.due_now.amount)}
+      {label}
     </Button>
   )
 }
@@ -242,13 +175,15 @@ const cardNote = (e: MakerEstimate) => {
   return `card said ${money(card.unit_price, card.currency_code)}/${card.unit}`
 }
 
-export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) => {
-  const { estimate_requests, isPending } = useDesignEstimateRequests(design.id, !!design.is_owner)
-  const { mutateAsync: accept, isPending: accepting } = useAcceptEstimate(design.id)
-  const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawEstimate(design.id)
-  const { inventory_items: materials } = usePartnerDesignInventory(design.id, { enabled: !!design.is_owner })
+/**
+ * Accepting a maker's estimate and taking an acceptance back, each behind its
+ * confirmation. One hook, so the plan table and the board's stage cards ask
+ * the same question and do the same thing.
+ */
+export const useEstimateActions = (designId: string) => {
+  const { mutateAsync: accept, isPending: accepting } = useAcceptEstimate(designId)
+  const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawEstimate(designId)
   const prompt = usePrompt()
-  if (!design.is_owner) return null
 
   const onAccept = async (requestId: string, e: MakerEstimate) => {
     const ok = await prompt({
@@ -288,9 +223,18 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
     }
   }
 
+  return { onAccept, onWithdraw, accepting, withdrawing }
+}
+
+export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) => {
+  const { estimate_requests, isPending } = useDesignEstimateRequests(design.id, !!design.is_owner)
+  const { onAccept, onWithdraw, accepting, withdrawing } = useEstimateActions(design.id)
+  const { inventory_items: materials } = usePartnerDesignInventory(design.id, { enabled: !!design.is_owner })
+  if (!design.is_owner) return null
+
   return (
     <Container className="divide-y p-0">
-      <div className="flex items-center justify-between px-6 py-4">
+      <div className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Heading level="h2">Production plan</Heading>
           <Text size="small" className="text-ui-fg-subtle">
@@ -298,12 +242,10 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
             earlier stage's pieces reach that maker.
           </Text>
         </div>
-        <Button size="small" variant="secondary" asChild>
+        <Button size="small" variant="secondary" className="shrink-0 self-start whitespace-nowrap sm:self-auto" asChild>
           <Link to="estimate-request">{estimate_requests.length ? "Add a stage" : "Ask makers"}</Link>
         </Button>
       </div>
-
-      <ProducerPath designId={design.id} materials={materials.length} requests={estimate_requests} />
 
       {isPending && <Text size="small" className="text-ui-fg-subtle px-6 py-4">Loading…</Text>}
       {!isPending && estimate_requests.length === 0 && (
@@ -326,7 +268,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
         const taken = r.estimates.some((e) => e.state === "accepted")
         const cheapest = firm.length ? Math.min(...firm.map((e) => Number(e.total))) : null
         return (
-          <div key={r.id} className="flex flex-col gap-y-3 px-6 py-4">
+          <div key={r.id} id={stageAnchorId(r.id)} className="flex scroll-mt-4 flex-col gap-y-3 px-6 py-4">
             <div className="flex items-start justify-between gap-x-3">
               <div>
                 <div className="flex items-center gap-x-2">

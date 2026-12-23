@@ -3,21 +3,26 @@ import * as fs from "fs"
 import * as path from "path"
 
 /**
- * The design's reference images moved OUT of their own sidebar card and INTO
- * the header card, beside the design's name.
+ * Where a design's reference images live on the partner's design page.
+ *
+ * Two layouts, one promise. Since #2947 the design's OWNER lands on the board:
+ * the photos are its first tiles, straight under the header and the next step.
+ * "Show as a list" brings back the list, where the photos ride in the header
+ * card beside the design's name (they moved there out of a sidebar card of
+ * their own). In both, the promise is the same: the photos are at the top of
+ * the page, they open the preview, the way to manage them is at hand, there is
+ * no separate "Media" card, and the material is still on the page.
  *
  * What this proves that a unit test cannot: every claim here is about where
- * things are on a rendered page and whether anything was lost in the move.
- * Nothing in the component tree answers "is the Media card gone", and nothing
- * answers the one that actually costs a partner something —
- * `DesignOwnerActionsSection` returns null for a design a partner was merely
- * ASSIGNED, so folding the strip into that card would have silently taken the
- * reference images away from assigned designers. The strip is rendered
- * separately for them; only a page proves it.
+ * things are on a rendered page and whether anything was lost in a move.
  *
- * The BOM card is asserted PRESENT on purpose. Two cards were discussed for
+ * The material is asserted PRESENT on purpose. Two cards were discussed for
  * removal and only one went; a spec that checks the deletion without checking
  * the survivor would pass just as happily if both had gone.
+ *
+ * Not covered here: a partner merely ASSIGNED a design (not its owner) gets no
+ * board and no owner header; the strip is rendered separately for them. The
+ * fixture partner owns the design, so that page is not opened by this spec.
  *
  * @partnerui — needs the partner-UI dev server on :5173 and a seeded partner.
  * Run locally with:
@@ -75,79 +80,100 @@ test.describe("Partner design detail: media rides in the header @partnerui", () 
     await page.waitForLoadState("networkidle")
   }
 
-  /**
-   * The header card is the one carrying the design's name and its primary
-   * action. Anchoring on the ACTION rather than the heading: a heading can be
-   * reworded, but "the thumbnails sit in the card you act from" is the claim.
-   */
-  const headerCard = (page: Page) =>
-    page
-      .locator("div")
-      .filter({ has: page.getByRole("link", { name: /create .*order|new order/i }) })
-      .last()
+  const thumbsOf = (page: Page) => page.locator('a[href$="media-preview"] img')
 
-  test("the thumbnails are inside the header card, not a card of their own", async ({
+  const top = async (locator: ReturnType<Page["locator"]>) => {
+    await expect(locator).toBeVisible()
+    const box = await locator.boundingBox()
+    expect(box).not.toBeNull()
+    return box!.y
+  }
+
+  test("board (the owner's default): the photos are the first tiles, and managing them is one menu away", async ({
     page,
   }) => {
     await openDesign(page)
+    await expect(page.getByTestId("design-board")).toBeVisible()
 
-    // 1. The strip rendered, with real images.
-    const thumbs = page.locator('a[href$="media-preview"] img')
+    // 1. The photos rendered, with real images, and each opens the preview.
+    const thumbs = thumbsOf(page)
     await expect(thumbs.first()).toBeVisible()
     expect(await thumbs.count()).toBeGreaterThan(0)
 
-    // 2. …in the header card, above every other section.
-    const firstThumb = thumbs.first()
-    const manage = page.getByRole("link", { name: /manage|add media/i }).first()
+    // 2. …at the top of the board: above the stages of work, which is
+    //    everything else on the page.
+    const workHeading = page.getByRole("heading", { name: /^the work$/i })
+    expect(await top(thumbs.first())).toBeLessThan(await top(workHeading))
+
+    // 3. The way to add or manage photos is in the board's own menu, and it
+    //    goes to the media manager.
+    await page.getByRole("button", { name: /add to the board/i }).click()
+    const manage = page.getByRole("menuitem", { name: /photos/i })
     await expect(manage).toBeVisible()
+    await expect(manage).toHaveAttribute("href", new RegExp(`/designs/${seed.layoutDesignId}/media$`))
+    await page.keyboard.press("Escape")
 
-    const thumbBox = await firstThumb.boundingBox()
-    const generalHeading = page
-      .getByRole("heading", { name: /^general$/i })
-      .first()
-    const generalBox = await generalHeading.boundingBox()
-    expect(thumbBox).not.toBeNull()
-    expect(generalBox).not.toBeNull()
-    // Above "General" — i.e. in the header, not further down the page where
-    // the old sidebar card sat.
-    expect(thumbBox!.y).toBeLessThan(generalBox!.y)
+    // 4. No standalone Media CARD.
+    await expect(page.getByRole("heading", { name: /^media$/i })).toHaveCount(0)
 
-    // 3. The standalone Media CARD is gone. Its heading was the only "Media"
-    //    heading on the page; the strip carries no heading at all.
-    await expect(
-      page.getByRole("heading", { name: /^media$/i })
-    ).toHaveCount(0)
-
-    // 4. …and the Materials/BOM card is still here, with its material.
+    // 5. …and the material is still here, as a tile.
     await expect(
       page.getByText(seed.layoutMaterialTitle, { exact: false }).first()
     ).toBeVisible()
   })
 
-  test("the strip survives at phone width", async ({ page }) => {
+  test("list view: the thumbnails are inside the header card, not a card of their own", async ({
+    page,
+  }) => {
+    await openDesign(page)
+    await page.getByRole("button", { name: /show as a list/i }).click()
+    await expect(page.getByTestId("design-board")).toHaveCount(0)
+
+    // 1. The strip rendered, with real images.
+    const thumbs = thumbsOf(page)
+    await expect(thumbs.first()).toBeVisible()
+    expect(await thumbs.count()).toBeGreaterThan(0)
+
+    // 2. …in the header card: beside the link that manages them, and above
+    //    every other section. The Materials card is the anchor; it sits well
+    //    down the page, where the old sidebar Media card was level with it.
+    const manage = page.getByRole("link", { name: /manage|add media/i }).first()
+    await expect(manage).toBeVisible()
+    const material = page.getByText(seed.layoutMaterialTitle, { exact: false }).first()
+    const thumbY = await top(thumbs.first())
+    expect(thumbY).toBeLessThan(await top(material))
+    expect(Math.abs(thumbY - (await top(manage)))).toBeLessThan(80)
+
+    // 3. The standalone Media CARD is gone.
+    await expect(page.getByRole("heading", { name: /^media$/i })).toHaveCount(0)
+
+    // 4. The choice of view is remembered.
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await expect(manage).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId("design-board")).toHaveCount(0)
+  })
+
+  test("the photos survive at phone width, in both views", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await openDesign(page)
 
-    const thumbs = page.locator('a[href$="media-preview"] img')
-    await expect(thumbs.first()).toBeVisible()
+    // Nothing may push the page into a horizontal scroll: the board stacks to
+    // one column, and the list's strip wraps.
+    const overflows = () =>
+      page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)
 
-    // Still in the header on a phone, where the sections stack and "further
-    // down the page" costs the most. Asserted here as well as at desktop width
-    // deliberately: without it this test passes against the OLD layout too,
-    // and a test that cannot tell the two apart is not evidence about either.
-    const thumbBox = await thumbs.first().boundingBox()
-    const generalBox = await page
-      .getByRole("heading", { name: /^general$/i })
-      .first()
-      .boundingBox()
-    expect(thumbBox!.y).toBeLessThan(generalBox!.y)
+    // Board: still the first tiles on a phone, where the tiles stack and
+    // "further down the page" costs the most.
+    const thumbs = thumbsOf(page)
+    const workHeading = page.getByRole("heading", { name: /^the work$/i })
+    expect(await top(thumbs.first())).toBeLessThan(await top(workHeading))
+    expect(await overflows()).toBe(false)
 
-    // Nothing in the strip may push the page into a horizontal scroll — the
-    // thumbs wrap. This is the assertion the old card never had to make,
-    // because a full-width grid cannot overflow the way a flex row can.
-    const overflows = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth + 1
-    )
-    expect(overflows).toBe(false)
+    // List: still in the header.
+    await page.getByRole("button", { name: /show as a list/i }).click()
+    await expect(page.getByTestId("design-board")).toHaveCount(0)
+    const material = page.getByText(seed.layoutMaterialTitle, { exact: false }).first()
+    expect(await top(thumbsOf(page).first())).toBeLessThan(await top(material))
+    expect(await overflows()).toBe(false)
   })
 })
