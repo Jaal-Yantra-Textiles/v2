@@ -1039,6 +1039,26 @@ export function getPartnerRouteMap(): RouteObject[] {
                 },
               ],
             },
+            // Store credit the partner gives for their own store.
+            {
+              path: "/store-credits",
+              errorElement: <ErrorBoundary />,
+              handle: {
+                breadcrumb: () => "Store credit",
+              },
+              children: [
+                {
+                  path: "",
+                  lazy: () => import("../../routes/store-credits/store-credit-list"),
+                  children: [
+                    {
+                      path: "give",
+                      lazy: () => import("../../routes/store-credits/store-credit-give"),
+                    },
+                  ],
+                },
+              ],
+            },
             // Categories
             {
               path: "/categories",

@@ -68,6 +68,7 @@ export const DESIGNER_COMMERCE_ROUTE_IDS = [
   "/products",
   "/customers",
   "/promotions",
+  "/store-credits",
   "/content",
 ] as const
 
