@@ -3,6 +3,7 @@ import {
   createCartCreditLinesWorkflow,
   deleteCartCreditLinesWorkflow,
   refreshCartItemsWorkflow,
+  refreshPaymentCollectionForCartWorkflow,
 } from "@medusajs/medusa/core-flows"
 
 import { PARTNER_MODULE } from "../../modules/partner"
@@ -201,7 +202,7 @@ const buildState = async (container: any, cart: any, who: CreditOwner) => {
     email_verified: Boolean(provenEmail),
     partner_credit_cap: partnerCap,
     partner_credit_cap_message:
-      partnerCap != null && partnerCap < heldPartnerCredit ? PARTNER_CAP_MESSAGE(partnerCap, store?.name) : null,
+      partnerCap != null && partnerCap < heldPartnerCredit ? PARTNER_CAP_MESSAGE(partnerCap, store?.name, cart.currency_code) : null,
     removed_from_other_carts: [],
     credits: judged
       // Used-up and cancelled credit is history, not something to show at checkout.
@@ -254,10 +255,12 @@ const assertNotDepositCart = async (container: any, cartId: string) => {
 }
 
 /**
- * A credit sits on ONE open cart at a time. Applying it here takes it off the
- * customer's other open carts, so a second cart can never be paid for (by
- * link or QR, where the money moves before the order is placed) on the
- * strength of credit that the first cart then spends.
+ * A credit sits on ONE open cart at a time. Applying it here takes ALL of it
+ * off the customer's other open carts (whatever amount is used here), so a
+ * second cart can never be paid for (by link or QR, where the money moves
+ * before the order is placed) on the strength of credit that the first cart
+ * then spends. A DIFFERENT credit on the other cart stays there: it is not on
+ * this one.
  */
 const removeFromOtherCarts = async (container: any, accountIds: string[], keepCartId: string): Promise<string[]> => {
   const ids = [...new Set(accountIds.filter(Boolean))]
@@ -279,10 +282,25 @@ const removeFromOtherCarts = async (container: any, accountIds: string[], keepCa
   await deleteCartCreditLinesWorkflow(container).run({ input: { id: stale.map((l) => l.id) } })
   const touched = [...new Set(stale.map((l) => String(l.cart_id)))]
   for (const cartId of touched) {
-    // The other cart's total goes back up. Best-effort: the line is gone either way.
-    await refreshCartItemsWorkflow(container)
-      .run({ input: { cart_id: cartId } })
-      .catch(() => undefined)
+    // The other cart's total goes back up, so the payment it had open is for
+    // too little: the refresh drops its payment sessions and resets the
+    // amount. The line is gone either way; if the full refresh fails, the
+    // payment alone is still reset, and a failure of that is logged, not hidden.
+    try {
+      await refreshCartItemsWorkflow(container).run({ input: { cart_id: cartId } })
+    } catch (e: any) {
+      try {
+        await refreshPaymentCollectionForCartWorkflow(container).run({ input: { cart_id: cartId } })
+      } catch (e2: any) {
+        try {
+          container
+            .resolve(ContainerRegistrationKeys.LOGGER)
+            .error(`[store-credit] credit taken off cart ${cartId} but its payment was not reset: ${e2?.message ?? e?.message}`)
+        } catch {
+          // no logger: nothing more to do
+        }
+      }
+    }
   }
   return touched
 }
@@ -317,7 +335,10 @@ export async function applyCreditToCart(
     const why = state.judged.find((j) => !j.verdict.usable && !["spent", "voided"].includes((j.verdict as any).reason))
     throw invalid(why ? (why.verdict as any).message : "You have no store credit to use.")
   }
-  const plan = allocateCredit(state.usable, state.toPay, amount, { partnerFundedCap: state.partnerCap })
+  const plan = allocateCredit(state.usable, state.toPay, amount, {
+    partnerFundedCap: state.partnerCap,
+    currency: cart.currency_code,
+  })
   if (!plan.ok) throw invalid(state.view.partner_credit_cap_message ? `${plan.reason} ${state.view.partner_credit_cap_message}` : plan.reason)
   if (!plan.lines.length) {
     throw invalid(state.view.partner_credit_cap_message ?? "There is nothing to pay on this order, so no credit was used.")
@@ -430,7 +451,7 @@ const assertPlaceable = async (container: any, cart: any, onCart: Array<{ line: 
   if (partnerFunded > 0) {
     const cap = await partnerCapFor(container, cart, store, round2(num(cart.total) + appliedTotal))
     if (cap != null && partnerFunded > cap + 0.005) {
-      throw notAllowed(PARTNER_CAP_MESSAGE(cap, store?.name) + REMOVE_AND_RETRY)
+      throw notAllowed(PARTNER_CAP_MESSAGE(cap, store?.name, cart.currency_code) + REMOVE_AND_RETRY)
     }
   }
   if (num(cart.total) < -0.005) {

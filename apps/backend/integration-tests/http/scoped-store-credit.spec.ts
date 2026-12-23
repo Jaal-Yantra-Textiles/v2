@@ -769,12 +769,44 @@ setupSharedTestSuite(() => {
       // ── The same credit cannot sit on two open carts.
       const cartX = await makeCart(house.channelId, buyer, 600, regionId)
       const cartY = await makeCart(house.channelId, buyer, 1000, regionId)
-      const onX = (await api.post(`/store/carts/${cartX}/credits`, {}, customerHeaders)).data.store_credit
-      expect(onX).toMatchObject({ applied_total: 600, removed_from_other_carts: [] })
-      const onY = (await api.post(`/store/carts/${cartY}/credits`, {}, customerHeaders)).data.store_credit
-      expect(onY).toMatchObject({ applied_total: 600, total_after_credit: 400, removed_from_other_carts: [cartX] })
+      const paymentOf = async (cartId: string) => {
+        const [row] = (
+          await (container().resolve(ContainerRegistrationKeys.QUERY) as any).graph({
+            entity: "cart",
+            fields: ["id", "total", "payment_collection.amount", "payment_collection.payment_sessions.id"],
+            filters: { id: cartId },
+          })
+        ).data
+        return {
+          total: Number(row.total),
+          amount: Number(row.payment_collection?.amount),
+          sessions: (row.payment_collection?.payment_sessions || []).length,
+        }
+      }
+      const creditLinesOn = async (cartId: string) =>
+        (await carts.listCreditLines({ cart_id: cartId, reference: "store-credit" }, { take: 50 })).map((l: any) => ({
+          account: l.reference_id,
+          amount: Number(l.amount),
+        }))
+
+      // X carries ₹500 of the ₹600 credit, and a payment is opened for the ₹100 left.
+      const onX = (await api.post(`/store/carts/${cartX}/credits`, { amount: 500 }, customerHeaders)).data.store_credit
+      expect(onX).toMatchObject({ applied_total: 500, total_after_credit: 100, removed_from_other_carts: [] })
+      await payRest(api, cartX, customerHeaders)
+      expect(await paymentOf(cartX)).toEqual({ total: 100, amount: 100, sessions: 1 })
+
+      // Only ₹100 of it goes on Y. X still loses ALL ₹500 of that credit (not
+      // just what Y took), and the payment opened for ₹100 is reset to ₹600.
+      const partOnY = (await api.post(`/store/carts/${cartY}/credits`, { amount: 100 }, customerHeaders)).data.store_credit
+      expect(partOnY).toMatchObject({ applied_total: 100, total_after_credit: 900, removed_from_other_carts: [cartX] })
+      expect(await creditLinesOn(cartX)).toEqual([])
+      expect(await creditLinesOn(cartY)).toEqual([{ account: first.account_id, amount: 100 }])
+      expect(await paymentOf(cartX)).toEqual({ total: 600, amount: 600, sessions: 0 })
       const xNow = (await api.get(`/store/carts/${cartX}/credits`, customerHeaders)).data.store_credit
       expect(xNow).toMatchObject({ applied_total: 0, total_after_credit: 600 })
+
+      const onY = (await api.post(`/store/carts/${cartY}/credits`, {}, customerHeaders)).data.store_credit
+      expect(onY).toMatchObject({ applied_total: 600, total_after_credit: 400, removed_from_other_carts: [] })
 
       // ── VOIDED between apply and paying: the buyer pays the ₹400 left on Y,
       // staff cancel the credit, the order is refused, and that is made LOUD.
@@ -888,11 +920,11 @@ setupSharedTestSuite(() => {
         partner_credit_cap: 830,
         available_total: 830,
         max_applicable: 830,
-        partner_credit_cap_message: "At most 830 of Store alpha's own credit can be used on this order.",
+        partner_credit_cap_message: "At most ₹830.00 of Store alpha's own credit can be used on this order.",
       })
       const tooMuch = await api.post(`/store/carts/${cart}/credits`, { amount: 1000 }, { ...customerHeaders, ...soft })
       expect(tooMuch.status).toBe(400)
-      expect(tooMuch.data.message).toContain("At most 830 of Store alpha's own credit can be used on this order.")
+      expect(tooMuch.data.message).toContain("At most ₹830.00 of Store alpha's own credit can be used on this order.")
       const applied = (await api.post(`/store/carts/${cart}/credits`, {}, customerHeaders)).data.store_credit
       expect(applied).toMatchObject({ applied_total: 830, total_after_credit: 170 })
       // Forced past the cap (a line written around the route): refused when placed.
@@ -903,7 +935,7 @@ setupSharedTestSuite(() => {
       })
       const forced = await api.post(`/store/carts/${forcedCart}/complete`, {}, { ...customerHeaders, ...soft })
       expect(forced.status).toBe(400)
-      expect(forced.data.message).toContain("At most 830 of Store alpha's own credit can be used on this order.")
+      expect(forced.data.message).toContain("At most ₹830.00 of Store alpha's own credit can be used on this order.")
 
       // ── A channel SHARED by two partners' stores: nobody's, so no credit works there.
       const shared = await makeChannelStore(`Shared ${Date.now()}`)

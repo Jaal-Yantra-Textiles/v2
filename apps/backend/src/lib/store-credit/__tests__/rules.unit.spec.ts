@@ -1,4 +1,5 @@
 import {
+  PARTNER_CAP_MESSAGE,
   PARTNER_GIVES_PER_DAY,
   allocateCredit,
   channelOwner,
@@ -342,6 +343,19 @@ describe("allocateCredit: how much applies, and from which credit", () => {
       reason: "The order comes to 600, so at most 600 of credit can be used.",
     })
     expect(allocateCredit([network], 5000, 1200)).toEqual({ ok: false, reason: "Only 1000 of credit can be used here." })
+    // With the cart's currency every amount a customer reads is money, never a bare number.
+    expect(allocateCredit([network], 5000, 1200, { currency: "inr" })).toEqual({
+      ok: false,
+      reason: "Only ₹1,000.00 of credit can be used here.",
+    })
+    expect(allocateCredit([network], 600.5, 700, { currency: "inr" })).toEqual({
+      ok: false,
+      reason: "The order comes to ₹600.50, so at most ₹600.50 of credit can be used.",
+    })
+    expect(PARTNER_CAP_MESSAGE(1877.71, "Store alpha", "inr")).toBe(
+      "At most ₹1,877.71 of Store alpha's own credit can be used on this order."
+    )
+    expect(PARTNER_CAP_MESSAGE(830, null, "INR")).toBe("At most ₹830.00 of this store's own credit can be used on this order.")
     expect(allocateCredit([network], 600, 0).ok).toBe(false)
   })
 

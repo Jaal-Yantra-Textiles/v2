@@ -13,6 +13,8 @@
  * database refuses a row where they disagree.
  */
 
+import { formatMoneyFor } from "../../workflows/email/workflows/order-confirmation-email-lib"
+
 export const CREDIT_SCOPES = ["network", "partner"] as const
 export type CreditScope = (typeof CREDIT_SCOPES)[number]
 export type CreditFunder = "jyt" | "partner"
@@ -48,6 +50,14 @@ const num = (v: unknown) => {
   return Number.isFinite(n) ? n : 0
 }
 export const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+
+/**
+ * An amount as a customer reads it: "₹1,877.71", the same formatter the order
+ * emails use. A sentence shown to a customer never carries a bare number.
+ * (No currency = a caller with no cart in hand; the plain number then.)
+ */
+export const creditMoney = (amount: number, currency?: string | null): string =>
+  currency ? formatMoneyFor(currency)(round2(amount)) : String(round2(amount))
 
 export type GrantLike = {
   id: string
@@ -268,8 +278,8 @@ export function grantBelongsTo(
  */
 export const partnerCreditCap = (sellerEarnings: unknown): number => round2(Math.max(0, num(sellerEarnings)))
 
-export const PARTNER_CAP_MESSAGE = (cap: number, storeName?: string | null) =>
-  `At most ${round2(cap)} of ${storeName ? `${storeName}'s` : "this store's"} own credit can be used on this order.`
+export const PARTNER_CAP_MESSAGE = (cap: number, storeName?: string | null, currency?: string | null) =>
+  `At most ${creditMoney(cap, currency)} of ${storeName ? `${storeName}'s` : "this store's"} own credit can be used on this order.`
 
 export type CreditAllocation = { grant_id: string; account_id: string; amount: number }
 
@@ -290,7 +300,7 @@ export function allocateCredit(
   usable: Array<{ grant: GrantLike; remaining: number }>,
   toPay: number,
   requested?: number | null,
-  opts: { partnerFundedCap?: number | null } = {}
+  opts: { partnerFundedCap?: number | null; currency?: string | null } = {}
 ): { ok: true; lines: CreditAllocation[]; applied: number; available: number } | { ok: false; reason: string } {
   const ordered = [...usable].sort((a, b) => {
     if (a.grant.scope !== b.grant.scope) return a.grant.scope === "partner" ? -1 : 1
@@ -321,8 +331,8 @@ export function allocateCredit(
         ok: false,
         reason:
           available < want
-            ? `Only ${available} of credit can be used here.`
-            : `The order comes to ${round2(toPay)}, so at most ${ceiling} of credit can be used.`,
+            ? `Only ${creditMoney(available, opts?.currency)} of credit can be used here.`
+            : `The order comes to ${creditMoney(toPay, opts?.currency)}, so at most ${creditMoney(ceiling, opts?.currency)} of credit can be used.`,
       }
     }
   }
