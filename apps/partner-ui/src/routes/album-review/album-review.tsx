@@ -1,5 +1,5 @@
 import { Badge, Button, Heading, Input, Text, Textarea, clx } from "@medusajs/ui"
-import { ChevronLeft, ChevronRight, SquaresPlus, XMark } from "@medusajs/icons"
+import { ChevronLeft, ChevronRight, DocumentText, SquaresPlus, XMark } from "@medusajs/icons"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
@@ -12,6 +12,20 @@ import {
   rememberPiece,
   startIndex,
 } from "../../lib/album-review-progress"
+import {
+  Answer,
+  ClubSnapshot,
+  Draft,
+  Kind,
+  Spinning,
+  WidthUnit,
+  copyDetails,
+  copySourceIndex,
+  sameDraft,
+  separateSaves,
+  toDraft,
+  undoClubSaves,
+} from "../../lib/album-review-club"
 import { sdk } from "../../lib/client"
 
 /**
@@ -30,27 +44,7 @@ import { sdk } from "../../lib/client"
  * instead of a token; the signed-in partner routes then serve the same body.
  */
 
-type Spinning = "mill_spun" | "hand_spun" | "not_sure"
-type Kind = "piece" | "fabric"
-type WidthUnit = "cm" | "inch"
-
 type Photo = { id: string; url: string; name: string | null }
-
-type Answer = {
-  spinning: Spinning | null
-  wholesale_min: number | null
-  wholesale_max: number | null
-  retail_min: number | null
-  retail_max: number | null
-  note: string | null
-  // Fabric albums. Optional: older responses do not carry them.
-  fibre?: string | null
-  width?: number | null
-  width_unit?: WidthUnit | null
-  metres_available?: number | null
-  price_per_metre?: number | null
-  min_length_m?: number | null
-}
 
 /** `prefilled`: JYT staff filled the answer in from the photos; it is not the partner's until he saves it. */
 type Card = { key: string; photos: Photo[]; answered: boolean; prefilled?: boolean; answer: Answer | null }
@@ -69,44 +63,11 @@ type ReviewResponse = {
   answered_cards: number
 }
 
-type Draft = {
-  spinning: Spinning | null
-  wholesale_min: string
-  wholesale_max: string
-  retail_min: string
-  retail_max: string
-  note: string
-  fibre: string
-  width: string
-  width_unit: WidthUnit
-  metres_available: string
-  price_per_metre: string
-  min_length_m: string
-}
-
 const SPINNING: { value: Spinning; label: string; hint: string }[] = [
   { value: "hand_spun", label: "Hand-spun", hint: "हाथ से काता" },
   { value: "mill_spun", label: "Mill-spun", hint: "मशीन से काता" },
   { value: "not_sure", label: "Not sure", hint: "पता नहीं" },
 ]
-
-const toDraft = (a: Answer | null): Draft => ({
-  spinning: a?.spinning ?? null,
-  wholesale_min: a?.wholesale_min != null ? String(a.wholesale_min) : "",
-  wholesale_max: a?.wholesale_max != null ? String(a.wholesale_max) : "",
-  retail_min: a?.retail_min != null ? String(a.retail_min) : "",
-  retail_max: a?.retail_max != null ? String(a.retail_max) : "",
-  note: a?.note ?? "",
-  fibre: a?.fibre ?? "",
-  width: a?.width != null ? String(a.width) : "",
-  width_unit: a?.width_unit ?? "inch",
-  metres_available: a?.metres_available != null ? String(a.metres_available) : "",
-  price_per_metre: a?.price_per_metre != null ? String(a.price_per_metre) : "",
-  min_length_m: a?.min_length_m != null ? String(a.min_length_m) : "",
-})
-
-const sameDraft = (a: Draft, b: Draft) =>
-  (Object.keys(a) as (keyof Draft)[]).every((k) => (a[k] ?? "") === (b[k] ?? ""))
 
 /** An empty box is sent as null, never as 0. Each album sends only its own questions. */
 const toBody = (ids: string[], d: Draft, kind: Kind) =>
@@ -366,6 +327,7 @@ export const AlbumReview = () => {
   /** What one card is called on this album. */
   const thing = isFabric ? "fabric" : "piece"
   const Thing = isFabric ? "Fabric" : "Piece"
+  const thingHi = isFabric ? "कपड़े" : "पीस"
   const [index, setIndex] = useState(0)
   // Back where they left off after a refresh: the remembered piece, else the first open one.
   const restored = useRef(false)
@@ -379,15 +341,23 @@ export const AlbumReview = () => {
   const [showAll, setShowAll] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [savedFlash, setSavedFlash] = useState(false)
+  // What the last "same as before" tap did, shown on the card so it is never silent.
+  const [notice, setNotice] = useState<Notice | null>(null)
 
   const card = cards[Math.min(index, Math.max(0, cards.length - 1))]
   const saved = useMemo(() => toDraft(card?.answer ?? null), [card])
   const [draft, setDraft] = useState<Draft>(saved)
+  // Which card the form on screen belongs to. For one render after the card
+  // changes, `draft` still holds the card before: without this it was compared
+  // with the new card's answer, read as unsaved typing and remembered under the
+  // NEW card's key, so an answered card came back with an empty form.
+  const [draftKey, setDraftKey] = useState<string | null>(null)
   // A new card (or a fresh server copy of this one) resets the form.
   useEffect(() => {
     // Typing not yet saved (from before a refresh) wins over the server copy.
     const unsaved = token && card ? readProgress(token).drafts[card.key] : undefined
     setDraft(unsaved ? { ...saved, ...(unsaved as Partial<Draft>) } : saved)
+    setDraftKey(card?.key ?? null)
     setPhotoIndex(0)
     setError(null)
   }, [card?.key, saved, token])
@@ -396,7 +366,7 @@ export const AlbumReview = () => {
     if (token && card && restored.current) rememberPiece(token, card.photos[0].id)
   }, [token, card])
 
-  const dirty = !!card && !sameDraft(draft, saved)
+  const dirty = !!card && draftKey === card.key && !sameDraft(draft, saved)
   // A card staff filled in is still to do: Save is open even with nothing
   // changed. Kept apart from `dirty` so swiping past it does not confirm it.
   const needsSave = dirty || !!card?.prefilled
@@ -432,26 +402,75 @@ export const AlbumReview = () => {
     // has not changed is saved only from the "Save & next" button (`confirm`).
     const mustSave = dirty || (!!opts?.confirm && !!card.prefilled)
     if (mustSave && !(await persist(card.photos.map((p) => p.id), draft))) return
+    setNotice(null)
     setIndex(to)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
-  /** Club this card into the previous one: same piece, one answer. */
+  /**
+   * "Another photo of the same fabric": this card's photos join the card
+   * before it. One thing, one answer. What both cards looked like is kept so
+   * the tap can be undone.
+   */
   const clubWithPrevious = async () => {
     if (!card || index === 0) return
     const prev = cards[index - 1]
     // Keep whichever answer exists, the previous card's first.
     const prevDraft = toDraft(prev.answer)
     const useDraft = prev.answered ? prevDraft : dirty || card.answered ? draft : prevDraft
-    const ok = await persist([...prev.photos.map((p) => p.id), ...card.photos.map((p) => p.id)], useDraft)
-    if (ok) setIndex(index - 1)
+    const snapshot: ClubSnapshot = {
+      prevIds: prev.photos.map((p) => p.id),
+      cardIds: card.photos.map((p) => p.id),
+      prevDraft,
+      cardDraft: saved,
+      clubbedDraft: useDraft,
+    }
+    const ok = await persist([...snapshot.prevIds, ...snapshot.cardIds], useDraft)
+    if (!ok) return
+    setNotice({ type: "clubbed", snapshot, index, unsaved: dirty ? draft : null })
+    setIndex(index - 1)
   }
 
-  /** Take one photo out of this card: it becomes its own piece again. */
+  /** Undo the join: both cards go back to what they were, and so does unsaved typing. */
+  const undoClub = async () => {
+    if (notice?.type !== "clubbed") return
+    for (const s of undoClubSaves(notice.snapshot)) {
+      // A failed save leaves the notice up, so Undo can be tapped again.
+      if (!(await persist(s.ids, s.draft))) return
+    }
+    // The separated card is keyed by its first photo. Typing it held before the
+    // join goes back through the same store a refresh restores from.
+    if (token && notice.unsaved) {
+      rememberDraft(token, notice.snapshot.cardIds[0], notice.unsaved as unknown as Record<string, string | null>)
+    }
+    setIndex(notice.index)
+    setNotice({ type: "undone" })
+  }
+
+  /**
+   * Take one photo out of this card: it becomes its own piece again. On a
+   * fabric album it does not keep this card's metres (see `separateSaves`).
+   */
   const separate = async (photoId: string) => {
     if (!card || card.photos.length < 2) return
-    const rest = card.photos.filter((p) => p.id !== photoId).map((p) => p.id)
-    await persist(rest, draft)
+    const saves = separateSaves(card, photoId, draft, kind)
+    for (const s of saves) {
+      if (!(await persist(s.ids, s.draft))) return
+    }
+    if (saves.length) setNotice({ type: "separated", photoId, metresCleared: saves.length > 1 })
+  }
+
+  /**
+   * "Copy details from previous": fill THIS card's form from the last card the
+   * partner answered. It stays its own fabric, the metres are not copied, and
+   * nothing is saved until he presses Save.
+   */
+  const copyFrom = copySourceIndex(cards, index)
+  const copyFromPrevious = () => {
+    if (!card || copyFrom < 0) return
+    setDraft(copyDetails(draft, toDraft(cards[copyFrom].answer), kind))
+    setError(null)
+    setNotice({ type: "copied", from: copyFrom + 1, cardKey: card.key })
   }
 
   // Swipe between pieces on the photo.
@@ -517,6 +536,20 @@ export const AlbumReview = () => {
   }
 
   const photo = card.photos[Math.min(photoIndex, card.photos.length - 1)]
+  // A notice belongs to one card: it is only shown while that card is on screen.
+  const shownNotice =
+    notice?.type === "clubbed"
+      ? card.photos[0].id === notice.snapshot.prevIds[0] &&
+        card.photos.length === notice.snapshot.prevIds.length + notice.snapshot.cardIds.length
+        ? notice
+        : null
+      : notice?.type === "copied"
+        ? notice.cardKey === card.key && dirty
+          ? notice
+          : null
+        : notice
+  const separatedAt =
+    notice?.type === "separated" ? cards.findIndex((c) => c.photos.some((p) => p.id === notice.photoId)) : -1
   const done = data.answered_cards
   const pct = Math.round((done / Math.max(1, cards.length)) * 100)
 
@@ -526,8 +559,8 @@ export const AlbumReview = () => {
         <Heading level="h1">{data.review.label}</Heading>
         <Text size="small" className="text-ui-fg-subtle">
           {isFabric
-            ? "For each fabric: what it is made of, the width, how many metres you have and your price for one metre. Photos of the same fabric? Tap “Same fabric as previous”."
-            : "For each piece: hand-spun or mill-spun, and your price range per piece. Photos of the same piece? Tap “Same piece as previous”."}
+            ? "For each fabric: what it is made of, the width, how many metres you have and your price for one metre. A second photo of the same fabric? Tap “Another photo of the same fabric”. A different fabric with the same details? Tap “Copy details from previous”."
+            : "For each piece: hand-spun or mill-spun, and your price range per piece. A second photo of the same piece? Tap “Another photo of the same piece”. A different piece with the same details? Tap “Copy details from previous”."}
         </Text>
         <div className="flex items-center justify-between gap-x-3">
           <Text size="small" weight="plus">
@@ -616,8 +649,75 @@ export const AlbumReview = () => {
             ))}
           </div>
         )}
+        {card.photos.length > 1 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3">
+            <Text size="small" className="text-ui-fg-subtle">
+              {card.photos.length} photos, one {thing} · {card.photos.length} फोटो, एक ही {thingHi}
+            </Text>
+            <Button
+              variant="secondary"
+              size="small"
+              disabled={save.isPending}
+              onClick={() => separate(photo.id)}
+              className="h-auto min-h-8 whitespace-normal py-1 text-left"
+            >
+              <XMark />
+              <span>
+                Not the same {thing}? Separate this photo
+                <span className="text-ui-fg-muted font-normal"> · यह फोटो अलग करें</span>
+              </span>
+            </Button>
+          </div>
+        )}
 
         <div className="flex flex-col gap-y-4 p-4">
+          {shownNotice?.type === "clubbed" && (
+            <div className="bg-ui-bg-highlight border-ui-border-interactive flex flex-col gap-y-2 rounded-lg border p-3" role="status">
+              <div>
+                <Text size="small" weight="plus">
+                  Photo added. This {thing} now has {card.photos.length} photos and one answer.
+                </Text>
+                <Text size="small" className="text-ui-fg-muted">
+                  फोटो जुड़ गई। अब इस {thingHi} की {card.photos.length} फोटो हैं और एक ही जवाब है।
+                </Text>
+              </div>
+              <Text size="small" className="text-ui-fg-subtle">
+                Is it a different {thing}? Tap Undo. · अलग {thingHi} है? “Undo” दबाएँ।
+              </Text>
+              <Button variant="secondary" disabled={save.isPending} onClick={undoClub} className="self-start">
+                Undo <span className="text-ui-fg-muted font-normal">· वापस करें</span>
+              </Button>
+            </div>
+          )}
+          {shownNotice?.type === "undone" && (
+            <div className="bg-ui-bg-subtle rounded-lg border p-3" role="status">
+              <Text size="small" weight="plus">
+                Undone. This is its own {thing} again.
+              </Text>
+              <Text size="small" className="text-ui-fg-muted">
+                वापस कर दिया। यह फिर से अलग {thingHi} है।
+              </Text>
+            </div>
+          )}
+          {shownNotice?.type === "separated" && (
+            <div className="bg-ui-bg-subtle flex flex-col gap-y-2 rounded-lg border p-3" role="status">
+              <div>
+                <Text size="small" weight="plus">
+                  Photo separated. It is its own {thing} now
+                  {shownNotice.metresCleared ? ", with the metres left empty for you to fill in." : "."}
+                </Text>
+                <Text size="small" className="text-ui-fg-muted">
+                  फोटो अलग कर दी। अब वह अलग {thingHi} है
+                  {shownNotice.metresCleared ? ", उसके मीटर आपको भरने हैं।" : "।"}
+                </Text>
+              </div>
+              {separatedAt >= 0 && (
+                <Button variant="secondary" disabled={save.isPending} onClick={() => go(separatedAt)} className="self-start">
+                  Open it <span className="text-ui-fg-muted font-normal">· उसे खोलें</span>
+                </Button>
+              )}
+            </div>
+          )}
           {card.prefilled && (
             <div className="bg-ui-bg-highlight border-ui-border-interactive rounded-lg border p-3" role="status">
               <Text size="small" weight="plus">
@@ -752,36 +852,74 @@ export const AlbumReview = () => {
             </Text>
           )}
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
+          {shownNotice?.type === "copied" && (
+            <div className="bg-ui-bg-highlight border-ui-border-interactive rounded-lg border p-3" role="status">
+              <Text size="small" weight="plus">
+                Copied from {thing} {shownNotice.from}.{" "}
+                {isFabric ? "Metres are not copied: type the metres for this fabric, then Save." : "Check it, then Save."}
+              </Text>
+              <Text size="small" className="text-ui-fg-muted">
+                {thingHi} {shownNotice.from} से भर दिया।{" "}
+                {isFabric ? "मीटर नहीं भरे गए: इस कपड़े के मीटर लिखें, फिर सेव करें।" : "जाँच लें, फिर सेव करें।"}
+              </Text>
+            </div>
+          )}
+
+          <div className="flex gap-2">
             <Button
               variant="secondary"
-              disabled={index === 0 || save.isPending}
-              onClick={clubWithPrevious}
-              title={`This photo shows the same ${thing} as the one before`}
+              className="flex-1"
+              disabled={!needsSave || save.isPending}
+              onClick={() => persist(card.photos.map((p) => p.id), draft)}
             >
-              <SquaresPlus /> Same {thing} as previous
+              {savedFlash ? "Saved ✓" : "Save"}
             </Button>
-            <div className="flex gap-2">
-              <Button
-                variant="secondary"
-                className="flex-1"
-                disabled={!needsSave || save.isPending}
-                onClick={() => persist(card.photos.map((p) => p.id), draft)}
-              >
-                {savedFlash ? "Saved ✓" : "Save"}
-              </Button>
-              <Button
-                className="flex-1"
-                isLoading={save.isPending}
-                disabled={index === cards.length - 1 && !needsSave}
-                onClick={() =>
-                  index === cards.length - 1 ? persist(card.photos.map((p) => p.id), draft) : go(index + 1, { confirm: true })
-                }
-              >
-                {index === cards.length - 1 ? "Save" : "Save & next"} <ChevronRight />
-              </Button>
-            </div>
+            <Button
+              className="flex-1"
+              isLoading={save.isPending}
+              disabled={index === cards.length - 1 && !needsSave}
+              onClick={() =>
+                index === cards.length - 1 ? persist(card.photos.map((p) => p.id), draft) : go(index + 1, { confirm: true })
+              }
+            >
+              {index === cards.length - 1 ? "Save" : "Save & next"} <ChevronRight />
+            </Button>
           </div>
+
+          {index > 0 && (
+            <div className="flex flex-col gap-y-3 border-t pt-4">
+              <Text size="small" weight="plus">
+                Like the {thing} before? <span className="text-ui-fg-muted font-normal">· पिछले {thingHi} जैसा?</span>
+              </Text>
+              <SameAsBefore
+                icon={<DocumentText />}
+                title="Copy details from previous"
+                titleHi="पिछले की जानकारी भरें"
+                help={
+                  isFabric
+                    ? "A different fabric with the same price, width and fibre. Metres are not copied."
+                    : "A different piece with the same spinning and prices."
+                }
+                helpHi={
+                  isFabric
+                    ? "अलग कपड़ा, दाम, चौड़ाई और धागा वही। मीटर नहीं भरे जाते।"
+                    : "अलग पीस, कताई और दाम वही।"
+                }
+                disabled={copyFrom < 0 || save.isPending}
+                disabledWhy={copyFrom < 0 ? `Answer a ${thing} first. · पहले एक ${thingHi} का जवाब दें।` : undefined}
+                onClick={copyFromPrevious}
+              />
+              <SameAsBefore
+                icon={<SquaresPlus />}
+                title={`Another photo of the same ${thing}`}
+                titleHi={`इसी ${thingHi} की एक और फोटो`}
+                help={`Only when this photo shows the very same ${thing} as the photo before. They become one ${thing} with one answer${isFabric ? " and one metre count" : ""}.`}
+                helpHi={`सिर्फ़ तब, जब यह फोटो उसी ${thingHi} की हो। दोनों एक ही ${thingHi} गिने जाएँगे${isFabric ? ", मीटर भी एक ही" : ""}।`}
+                disabled={save.isPending}
+                onClick={clubWithPrevious}
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -829,6 +967,55 @@ export const AlbumReview = () => {
     </Frame>
   )
 }
+
+/** What the last "same as before" tap did. */
+type Notice =
+  | { type: "clubbed"; snapshot: ClubSnapshot; index: number; unsaved: Draft | null }
+  | { type: "undone" }
+  | { type: "separated"; photoId: string; metresCleared: boolean }
+  | { type: "copied"; from: number; cardKey: string }
+
+/**
+ * One of the two "like the one before" actions: a button with its Hindi name,
+ * and a line under it saying what it does, so the two cannot be mixed up.
+ */
+const SameAsBefore = ({
+  icon,
+  title,
+  titleHi,
+  help,
+  helpHi,
+  disabled,
+  disabledWhy,
+  onClick,
+}: {
+  icon: React.ReactNode
+  title: string
+  titleHi: string
+  help: string
+  helpHi: string
+  disabled?: boolean
+  disabledWhy?: string
+  onClick: () => void
+}) => (
+  <div className="flex flex-col gap-y-1">
+    <Button
+      variant="secondary"
+      disabled={disabled}
+      onClick={onClick}
+      className="h-auto min-h-10 w-full justify-start whitespace-normal py-2 text-left"
+    >
+      {icon}
+      <span>
+        {title}
+        <span className="text-ui-fg-muted font-normal"> · {titleHi}</span>
+      </span>
+    </Button>
+    <Text size="xsmall" className="text-ui-fg-subtle">
+      {disabledWhy ?? `${help} · ${helpHi}`}
+    </Text>
+  </div>
+)
 
 const Frame = ({ children }: { children: React.ReactNode }) => (
   <div className="bg-ui-bg-subtle min-h-dvh">
