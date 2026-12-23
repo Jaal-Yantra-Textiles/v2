@@ -100,6 +100,19 @@ export function billRefundDue(
   return r2(Math.max(0, netPaid(payments, adjustments) - owedInMoney))
 }
 
+/** Everything still owed on the bill, in whole rupees: the total less credits, money in and waivers. */
+export function billRemainingOwed(
+  bill: BillLike,
+  payments: BillPaymentLike[] | null | undefined,
+  adjustments?: BillAdjustmentLike[] | null
+): number {
+  if (bill.status === "cancelled") return 0
+  return Math.max(
+    0,
+    Math.round(billEffectiveTotal(bill, adjustments) - netPaid(payments, adjustments) - billWaivedSoFar(payments))
+  )
+}
+
 /**
  * What to ask for next, or null when nothing is owed.
  *

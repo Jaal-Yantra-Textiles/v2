@@ -2,6 +2,7 @@ import {
   billHasAnyPayment,
   billPaidSoFar,
   billRefundDue,
+  billRemainingOwed,
   billSettledSoFar,
   billWaivedSoFar,
   billTotalFromCeilings,
@@ -137,6 +138,19 @@ describe("a waived bill step (founder 2026-12-23)", () => {
   it("a credit after a waived deposit lowers the balance, never below nothing", () => {
     expect(nextBillStep(bill, [waivedDeposit], [{ kind: "credit", amount: 3000, status: "active" }])).toEqual({ kind: "balance", amount: 1800 })
     expect(nextBillStep(bill, [waivedDeposit], [{ kind: "credit", amount: 6000, status: "active" }])).toBeNull()
+  })
+
+  it("the whole bill waived at the start in one row: settled, nothing asked, nothing owed back", () => {
+    expect(billRemainingOwed(bill, [])).toBe(9600)
+    const whole = [{ kind: "full", amount: 9600, status: "waived" }]
+    expect(billRemainingOwed(bill, whole)).toBe(0)
+    expect(nextBillStep(bill, whole)).toBeNull()
+    expect(nextBillStatus(bill, whole)).toBe("paid")
+    expect(billHasAnyPayment(whole)).toBe(true)
+    expect(billRefundDue(bill, whole, [{ kind: "credit", amount: 9600, status: "active" }])).toBe(0)
+    // What is left after a paid deposit and a credit.
+    expect(billRemainingOwed(bill, [{ kind: "deposit", amount: 4800, status: "paid" }], [{ kind: "credit", amount: 1000, status: "active" }])).toBe(3800)
+    expect(billRemainingOwed({ ...bill, status: "cancelled" }, [])).toBe(0)
   })
 
   it("a cancelled or pending row waives nothing", () => {

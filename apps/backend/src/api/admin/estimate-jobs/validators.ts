@@ -35,6 +35,8 @@ export const adminWaiveBillStepSchema = z
   .object({
     reason: z.string().trim().min(3).max(500),
     preview: z.boolean().optional(),
+    /** Everything still owed, in one row, instead of only the step due next. */
+    whole: z.boolean().optional(),
   })
   .strict()
 

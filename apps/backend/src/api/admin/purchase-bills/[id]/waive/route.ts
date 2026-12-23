@@ -19,6 +19,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<AdminWaiveBillStepReq
     reason: req.validatedBody.reason,
     by: req.auth_context?.actor_id ?? null,
     preview: req.validatedBody.preview === true,
+    whole: req.validatedBody.whole === true,
   })
   res.json({ waived: out, bill: await readPurchaseBill(req.scope, null, req.params.id) })
 }

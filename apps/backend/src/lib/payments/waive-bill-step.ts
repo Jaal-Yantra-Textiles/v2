@@ -1,7 +1,7 @@
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
-import { nextBillStatus, nextBillStep } from "../../modules/inventory_orders/lib/purchase-bill"
+import { billRemainingOwed, billSettledSoFar, nextBillStatus, nextBillStep } from "../../modules/inventory_orders/lib/purchase-bill"
 import { balanceHeldForQualityCheck } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { startBillJobs } from "../../workflows/design-inquiries/start-estimate-job"
 import { cancelOpenBillPayment } from "./cancel-open-bill-payment"
@@ -22,8 +22,14 @@ import { activatePaidBillMaterials, sendBillOrdersToSuppliers } from "./purchase
  * full by JYT for the work: waiving is JYT's cost, which is why this is an
  * admin action with a reason and never something a partner can do.
  *
- * The balance of a maker's job still waits for the producer's quality check,
- * the same as a paid one.
+ * One step at a time, the balance of a maker's job still waits for the
+ * producer's quality check, the same as a paid one.
+ *
+ * `whole: true` (founder 2026-12-23, "initially it's waived off for me like a
+ * credit, the maker posts the bill at the end and we pay"): everything still
+ * owed is waived in ONE row at the start. The bill is settled; nothing is
+ * asked later. The maker's payout still waits for the producer's quality
+ * check, which is a gate on the JOB, not on the bill.
  */
 export const NOTHING_TO_WAIVE = "Nothing is owed on this bill, so there is nothing to waive."
 export const WAIVE_HELD_FOR_QUALITY_CHECK =
@@ -42,7 +48,7 @@ export type WaiveBillStepResult = {
 
 export async function waiveNextBillStep(
   container: any,
-  input: { bill_id: string; reason: string; by: string | null; preview?: boolean }
+  input: { bill_id: string; reason: string; by: string | null; preview?: boolean; whole?: boolean }
 ): Promise<WaiveBillStepResult> {
   const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
@@ -54,9 +60,15 @@ export async function waiveNextBillStep(
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This bill is cancelled.")
   }
   const payments = (bill.payments ?? []).filter((p: any) => !p.deleted_at)
-  const step = nextBillStep(bill, payments, bill.adjustments ?? [])
+  const stepOf = (b: any, rows: any[]): { kind: string; amount: number } | null => {
+    if (!input.whole) return nextBillStep(b, rows, b.adjustments ?? [])
+    const remaining = billRemainingOwed(b, rows, b.adjustments ?? [])
+    // `full` when nothing was settled before, else the rest is a balance.
+    return remaining > 0 ? { kind: billSettledSoFar(rows) > 0 ? "balance" : "full", amount: remaining } : null
+  }
+  const step = stepOf(bill, payments)
   if (!step) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOTHING_TO_WAIVE)
-  if (step.kind === "balance" && balanceHeldForQualityCheck(bill.jobs ?? [])) {
+  if (!input.whole && step.kind === "balance" && balanceHeldForQualityCheck(bill.jobs ?? [])) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, WAIVE_HELD_FOR_QUALITY_CHECK)
   }
 
@@ -83,7 +95,7 @@ export async function waiveNextBillStep(
   const paymentId: string | null = await pg.transaction(async (trx: any) => {
     await trx.raw(`select pg_advisory_xact_lock(hashtext(?))`, [`waive-bill-step:${bill.id}`])
     const fresh = await svc.retrievePurchaseBill(bill.id, { relations: ["payments", "adjustments"] })
-    const again = nextBillStep(fresh, (fresh.payments ?? []).filter((p: any) => !p.deleted_at), fresh.adjustments ?? [])
+    const again = stepOf(fresh, (fresh.payments ?? []).filter((p: any) => !p.deleted_at))
     if (!again || again.kind !== step.kind || again.amount !== step.amount) return null
     const row = await svc.createPurchaseBillPayments({
       bill_id: bill.id,
