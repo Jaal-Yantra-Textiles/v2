@@ -119,8 +119,13 @@
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError, ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { PartnerCreateProductReq } from "./validators"
-import { logWorkflowPhases, validatePartnerStoreAccess } from "../helpers"
+import { PartnerCreateProductReq, PartnerListProductsParams } from "./validators"
+import {
+  getPartnerFromAuthContext,
+  logWorkflowPhases,
+  validatePartnerStoreAccess,
+} from "../helpers"
+import { listPartnerProducts } from "./lib/partner-catalog"
 import { createPartnerProductWorkflow } from "../../../workflows/partner/create-partner-product"
 
 /**
@@ -139,6 +144,43 @@ import { createPartnerProductWorkflow } from "../../../workflows/partner/create-
  * actually theirs. This route previously looked the store up by id alone, which
  * let any authenticated partner create a product in any store.
  */
+/**
+ * GET /partners/products — every product of the calling partner, across all
+ * of their stores. `q` searches title, subtitle, handle, description and
+ * variant title; `limit` + `offset` page the result.
+ *
+ * This is the route the partner MCP `list_products` tool has always pointed
+ * at. Before it existed the request fell through to `GET /partners/:id` with
+ * id = "products" and answered 404 "Partner not found" for every partner.
+ *
+ * Rows have the same shape as `GET /partners/stores/:id/products`, read by the
+ * same reader.
+ */
+export const GET = async (
+  req: AuthenticatedMedusaRequest,
+  res: MedusaResponse
+) => {
+  const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
+  if (!partner) {
+    throw new MedusaError(
+      MedusaError.Types.UNAUTHORIZED,
+      "No partner associated with this account"
+    )
+  }
+
+  const parsed = PartnerListProductsParams.safeParse(req.query ?? {})
+  if (!parsed.success) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      parsed.error.issues
+        .map((i) => `${i.path.join(".") || "query"}: ${i.message}`)
+        .join("; ")
+    )
+  }
+
+  res.json(await listPartnerProducts(req.scope, partner.id, parsed.data))
+}
+
 export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse

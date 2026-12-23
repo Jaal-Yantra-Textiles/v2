@@ -612,7 +612,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "list_products",
     description:
-      "List the partner's products (paginated). Supports free-text search via q. Prefer list_store_products with a store_id for store-scoped / sales-channel-filtered results.",
+      "List the partner's products across ALL of their stores (paginated; `count` is the total). Free-text search via q matches title, subtitle, handle, description and variant title (not SKU). Use list_store_products with a store_id for one store's catalogue.",
     method: "GET",
     path: "/partners/products",
     queryParams: ["limit", "offset", "q"],
@@ -620,7 +620,8 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "get_product",
-    description: "Get a single partner product by id.",
+    description:
+      "Get one of the partner's own products by id, whichever of their stores sells it (variants, prices, options, images, stock). 404 for a product that is not theirs.",
     method: "GET",
     path: "/partners/products/:id",
     pathParams: ["id"],

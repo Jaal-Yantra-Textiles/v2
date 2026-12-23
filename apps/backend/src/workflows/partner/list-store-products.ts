@@ -19,6 +19,63 @@ export type StoreProductLink = {
   product: any
 }
 
+/**
+ * The product rows a partner listing serves, read through the sales channel →
+ * product link (never a filtered product list: any filter on a product list
+ * goes to the index engine here, which can answer stale or empty).
+ *
+ * One reader for both listings: a single store (`GET
+ * /partners/stores/:id/products`) and every store of the partner (`GET
+ * /partners/products`). A product sold in two of the channels comes back once
+ * per channel; the caller de-duplicates.
+ */
+export const fetchChannelProductLinks = async (
+  query: Omit<RemoteQueryFunction, symbol>,
+  salesChannelIds: string[]
+): Promise<StoreProductLink[]> => {
+  if (!salesChannelIds.length) return []
+
+  const { data: scData } = await query.graph({
+    entity: "sales_channel",
+    fields: [
+      "id",
+      "products_link.product.*",
+      "products_link.product.collection.*",
+      "products_link.product.sales_channels.*",
+      "products_link.product.variants.id",
+      "products_link.product.variants.title",
+      // #1389 — the quote builder quotes freight against the basket's summed
+      // weight, so the picker has to be able to say which variants are
+      // weighable BEFORE a quote is minted. Without this the surface cannot
+      // tell "no weight recorded" from "weight not fetched", and would report
+      // a fully-weighted catalogue as unquotable.
+      "products_link.product.variants.weight",
+      // #2717 — the partner apps show each product's price in the list.
+      "products_link.product.variants.prices.amount",
+      "products_link.product.variants.prices.currency_code",
+      "products_link.product.images.*",
+      "products_link.product_id",
+    ],
+    filters: { id: salesChannelIds },
+  })
+
+  const out: StoreProductLink[] = []
+  for (const sc of (scData || []) as any[]) {
+    const links = ((sc as any)?.products_link || []) as Array<{
+      product_id?: string
+      product?: any
+    }>
+    for (const l of links) {
+      out.push({
+        sales_channel_id: String(sc.id),
+        product_id: (l?.product_id as string) || String(l?.product?.id),
+        product: l?.product,
+      })
+    }
+  }
+  return out
+}
+
 const listStoreProductsStep = createStep(
   "list-store-products-step",
   async (input: ListStoreProductsInput, { container }) => {
@@ -53,42 +110,9 @@ const listStoreProductsStep = createStep(
       )
     }
 
-    // Fetch products via sales_channel graph with product link expanded
-    const { data: scData } = await query.graph({
-      entity: "sales_channel",
-      fields: [
-        "id",
-        "products_link.product.*",
-        "products_link.product.collection.*",
-        "products_link.product.sales_channels.*",
-        "products_link.product.variants.id",
-        "products_link.product.variants.title",
-        // #1389 — the quote builder quotes freight against the basket's summed
-        // weight, so the picker has to be able to say which variants are
-        // weighable BEFORE a quote is minted. Without this the surface cannot
-        // tell "no weight recorded" from "weight not fetched", and would report
-        // a fully-weighted catalogue as unquotable.
-        "products_link.product.variants.weight",
-        // #2717 — the partner apps show each product's price in the list.
-        "products_link.product.variants.prices.amount",
-        "products_link.product.variants.prices.currency_code",
-        "products_link.product.images.*",
-        "products_link.product_id",
-      ],
-      filters: { id: store.default_sales_channel_id },
-    })
-
-    const sc = scData?.[0] || {}
-    const links = ((sc as any)?.products_link || []) as Array<{
-      product_id?: string
-      product?: any
-    }>
-
-    const result: StoreProductLink[] = links.map((l) => ({
-      sales_channel_id: String(store.default_sales_channel_id),
-      product_id: (l?.product_id as string) || String(l?.product?.id),
-      product: l?.product,
-    }))
+    const result = await fetchChannelProductLinks(query, [
+      String(store.default_sales_channel_id),
+    ])
 
     return new StepResponse(result)
   }
