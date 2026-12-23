@@ -761,6 +761,57 @@ setupSharedTestSuite(() => {
     expect(ok.data).toMatchObject({ preview: true, to_create: 1, store: null })
   })
 
+  // The page's "Undo" (after "Another photo of the same fabric") and "Separate
+  // this photo" are plain card saves on the public route. These are the exact
+  // saves the page sends (partner-ui `lib/album-review-club.ts`).
+  it("fabric link: a wrong join is undone, the copied fabric stays its own, a separated photo keeps no metres", async () => {
+    const container = getContainer()
+    const u = uniq()
+    const { folder, ids } = await folderWithPhotos(u, 3, "Undo")
+    const partner = await (container.resolve(PARTNER_MODULE) as any).createPartners({ name: `Weaver ${u}`, handle: `weaver-${u}` })
+    const minted = await api.post(
+      `/admin/medias/folders/${folder.id}/review-links`,
+      { partner_id: partner.id, kind: "fabric" },
+      headers
+    )
+    const token = String(minted.data.url).split("/album-review/")[1]
+    const save = (body: any) => api.post(`/partners/album-reviews/${token}/cards`, body)
+    const first = { fibre: "Cotton", width: "44", width_unit: "inch", metres_available: "12.5", price_per_metre: "450" }
+    const blank = { fibre: null, width: null, width_unit: null, metres_available: null, price_per_metre: null, min_length_m: null, note: null }
+
+    await save({ media_file_ids: [ids[0]], ...first })
+
+    // The wrong tap: a DIFFERENT fabric joined into the first one.
+    const joined = await save({ media_file_ids: [ids[0], ids[1]], ...first })
+    expect(joined.data.cards.map((c: any) => c.photos.length)).toEqual([2, 1])
+    expect(joined.data.answered_cards).toBe(1)
+
+    // Undo: the joined-in photo is saved alone with the empty answer it had.
+    const undone = await save({ media_file_ids: [ids[1]], ...blank })
+    expect(undone.data.cards.map((c: any) => c.photos.map((p: any) => p.id))).toEqual([[ids[0]], [ids[1]], [ids[2]]])
+    expect(undone.data.answered_cards).toBe(1)
+    expect(undone.data.cards[0]).toMatchObject({ answered: true, answer: { metres_available: 12.5, price_per_metre: 450 } })
+    expect(undone.data.cards[1].answered).toBe(false)
+    expect(undone.data.cards[1].answer).toMatchObject({ metres_available: null, price_per_metre: null, fibre: null })
+
+    // "Copy details from previous", then Save: its own fabric with its own metres.
+    const copied = await save({ media_file_ids: [ids[1]], ...first, metres_available: "7" })
+    expect(copied.data.cards.map((c: any) => c.photos.length)).toEqual([1, 1, 1])
+    expect(copied.data.answered_cards).toBe(2)
+    expect(copied.data.cards.map((c: any) => c.answer?.metres_available ?? null)).toEqual([12.5, 7, null])
+
+    // Photo 3 joined into fabric 2, then separated: the card is saved without
+    // it, and the photo is saved again with the details but the metres empty.
+    await save({ media_file_ids: [ids[1], ids[2]], ...first, metres_available: "7" })
+    const kept = await save({ media_file_ids: [ids[1]], ...first, metres_available: "7" })
+    // What the server leaves on a photo that left a card: the card's answer, metres included.
+    expect(kept.data.cards[2].answer.metres_available).toBe(7)
+    const separated = await save({ media_file_ids: [ids[2]], ...first, metres_available: null })
+    expect(separated.data.cards.map((c: any) => c.photos.length)).toEqual([1, 1, 1])
+    expect(separated.data.cards.map((c: any) => c.answer.metres_available)).toEqual([12.5, 7, null])
+    expect(separated.data.cards[2]).toMatchObject({ answered: true, answer: { price_per_metre: 450, fibre: "Cotton", width: 44 } })
+  })
+
   it("move photos into another folder: preview writes nothing, a wrong source moves nothing, analyses stay attached", async () => {
     const container = getContainer()
     const media: any = container.resolve(MEDIA_MODULE)
