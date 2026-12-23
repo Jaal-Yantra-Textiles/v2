@@ -1,3 +1,20 @@
+# [13.200.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.199.0...v13.200.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* **carriers:** B2B courier adapters handle what two real bookings showed ([#3027](https://github.com/Jaal-Yantra-Textiles/v2/issues/3027)) ([#3032](https://github.com/Jaal-Yantra-Textiles/v2/issues/3032)) ([5e1fe6d](https://github.com/Jaal-Yantra-Textiles/v2/commit/5e1fe6df51061c771d13ce30700dc3378a7fadf7)), closes [#2949](https://github.com/Jaal-Yantra-Textiles/v2/issues/2949)
+* **auth:** forgot password works: pages on the main storefront, and the reset link only on addresses we control ([#3030](https://github.com/Jaal-Yantra-Textiles/v2/issues/3030)) ([d59d877](https://github.com/Jaal-Yantra-Textiles/v2/commit/d59d877bd551a5ee4f2783d113253b759088af66))
+
+
+### Features
+
+* **album-review:** "Copy details from previous" as its own action, and an Undo for joining photos ([#2909](https://github.com/Jaal-Yantra-Textiles/v2/issues/2909)) ([#3028](https://github.com/Jaal-Yantra-Textiles/v2/issues/3028)) ([9aa0973](https://github.com/Jaal-Yantra-Textiles/v2/commit/9aa097319fad153ae7fe65d22115fea14c5dce68))
+* **partner-ui:** design page shows the next step, a board view, and one form for every stage ([#2947](https://github.com/Jaal-Yantra-Textiles/v2/issues/2947)) ([#3029](https://github.com/Jaal-Yantra-Textiles/v2/issues/3029)) ([178adeb](https://github.com/Jaal-Yantra-Textiles/v2/commit/178adeb01b84d32e850c5f31f05afab1a63f3983))
+* **store-credit:** partner and admin screens to give, list and cancel customer credit ([#3034](https://github.com/Jaal-Yantra-Textiles/v2/issues/3034)) ([bf5c405](https://github.com/Jaal-Yantra-Textiles/v2/commit/bf5c405276793c243da9f2eb2eb0bd70c6a78583))
+* **store-credits:** partner credits for their own store, JYT network credit, partner opt-out (backend) ([#3031](https://github.com/Jaal-Yantra-Textiles/v2/issues/3031)) ([e32f809](https://github.com/Jaal-Yantra-Textiles/v2/commit/e32f809cab51d6203e26734d4055f9e3eb780a1a))
+* **storefront:** use store credit at checkout and see it in the account ([#3035](https://github.com/Jaal-Yantra-Textiles/v2/issues/3035)) ([d5f7e3a](https://github.com/Jaal-Yantra-Textiles/v2/commit/d5f7e3a34cd37638661d48b56e5018888aeaf8fc))
+
 # [13.199.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.198.0...v13.199.0) (2026-12-23)
 
 
