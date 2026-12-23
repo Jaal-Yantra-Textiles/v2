@@ -10,7 +10,9 @@ import type { CreditEmailOutcome, GiveCreditBody, StoreCredit } from "../../lib/
  * (`/partners/store-credit-settings`).
  *
  * A give has two calls: `preview: true` writes nothing and returns the exact
- * email; the real one must carry `confirm: true`.
+ * email; the real one must carry `confirm: true`, and an `idempotency_key` so
+ * a retry after a dropped connection cannot give the credit twice. A partner
+ * can give a limited number of credits a day (HTTP 429 after that).
  */
 
 const LIST_KEY = ["partner-store-credits"] as const
@@ -48,7 +50,8 @@ export type StoreCreditPreview = {
     expires_at: string | null
     note: string | null
   }
-  customer: { id: string | null; email: string; exists: boolean; has_account: boolean; would_create: boolean }
+  /** Only the address that was typed. The server says nothing else about it. */
+  customer: { email: string }
   email: {
     to: string
     would_send: boolean
@@ -64,8 +67,10 @@ export type StoreCreditPreview = {
 export type StoreCreditGiven = {
   preview: false
   given: true
+  /** True when this exact give was already made (a retry): nothing new was given, no second email. */
+  replayed?: boolean
   grant: StoreCredit
-  customer: { id: string; email: string; created: boolean; has_account: boolean }
+  customer: { email: string }
   email: CreditEmailOutcome
   warnings: string[]
 }
@@ -80,7 +85,7 @@ export const usePreviewStoreCredit = () =>
   })
 
 export const useGiveStoreCredit = () =>
-  useMutation<StoreCreditGiven, Error, GiveCreditBody>({
+  useMutation<StoreCreditGiven, Error, GiveCreditBody & { idempotency_key: string }>({
     mutationFn: (body) =>
       sdk.client.fetch<StoreCreditGiven>("/partners/store-credits", {
         method: "POST",

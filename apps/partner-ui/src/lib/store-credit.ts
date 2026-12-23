@@ -12,7 +12,6 @@ export type StoreCreditStatus = "active" | "spent" | "expired" | "voided"
 /** One row of GET /partners/store-credits. */
 export type StoreCredit = {
   id: string
-  customer_id: string
   customer_email: string
   currency_code: string
   /** What was given. */
@@ -186,8 +185,31 @@ export const checkGiveCreditForm = (form: GiveCreditForm, now: Date = new Date()
 export type CreditEmailOutcome = { sent: boolean; to: string | null; reason: string | null }
 
 /**
- * Was the customer emailed? Only the server's own `sent: true` counts: a
- * missing or odd answer reads as not sent, so the screen never claims an email
- * that did not go out.
+ * The key that makes a retried give safe. The same checked credit keeps its
+ * key, so pressing Give again after a dropped connection returns the credit
+ * that was already given instead of making a second one. A credit that was
+ * changed and checked again is a different credit and gets a new key.
  */
-export const creditEmailWasSent = (outcome: CreditEmailOutcome | null | undefined): boolean => outcome?.sent === true
+export const idempotencyKeyFor = <B>(
+  last: { key: string; body: B } | null | undefined,
+  body: B,
+  makeKey: () => string
+): string => (last && JSON.stringify(last.body) === JSON.stringify(body) ? last.key : makeKey())
+
+/**
+ * Was the customer emailed about this credit?
+ *
+ * Only the server's own word counts, so the screen never claims an email that
+ * did not go out. A replay (`replayed: true`, the same give sent twice) sends
+ * no second email by design; what matters then is whether the FIRST give was
+ * emailed, which is stamped on the credit itself.
+ */
+export const giveWasEmailed = (
+  result:
+    | { replayed?: unknown; email?: { sent?: unknown } | null; grant?: { email_sent_at?: string | null } | null }
+    | null
+    | undefined
+): boolean => (result?.replayed === true ? Boolean(result.grant?.email_sent_at) : result?.email?.sent === true)
+
+/** The server refused a give because the partner reached the daily number of gives (HTTP 429). */
+export const isGiveRateLimited = (error: unknown): boolean => Number((error as any)?.status) === 429

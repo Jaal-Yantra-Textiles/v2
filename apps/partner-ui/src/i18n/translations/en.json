@@ -2579,6 +2579,10 @@
       "close": "Close",
       "previewError": "Could not check this credit. Please try again.",
       "giveError": "Could not give the credit. Please try again.",
+      "notGivenHeading": "The credit was not given.",
+      "notGivenHint": "Nothing was sent. You can press the button again: the same credit is never given twice.",
+      "rateLimitedHeading": "You have reached today's limit for giving credit.",
+      "rateLimitedHint": "This credit was not given and no email was sent. What you typed is kept: try again later.",
       "problems": {
         "emailMissing": "Enter the customer's email address.",
         "emailInvalid": "That is not an email address.",
@@ -2602,7 +2606,6 @@
       "paidByYou": "You. It comes off what you earn when it is spent.",
       "expires": "Expires",
       "note": "Note",
-      "newCustomer": "This address is new to JYT. It is saved as a customer when you give the credit. No login is made for them.",
       "emailHeading": "The email they will get",
       "emailFrom": "From",
       "emailTo": "To",

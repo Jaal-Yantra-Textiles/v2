@@ -13,8 +13,10 @@ import { useDate } from "../../../hooks/use-date"
 import {
   MAX_NOTE_LENGTH,
   checkGiveCreditForm,
-  creditEmailWasSent,
   creditMoney,
+  giveWasEmailed,
+  idempotencyKeyFor,
+  isGiveRateLimited,
   type GiveCreditBody,
   type GiveCreditForm,
   type GiveCreditProblem,
@@ -55,7 +57,12 @@ const GiveSteps = () => {
   const [problems, setProblems] = useState<Partial<Record<keyof GiveCreditForm, GiveCreditProblem>>>({})
   const [serverProblem, setServerProblem] = useState<string | null>(null)
   // The body the server previewed. The real give sends exactly this, never the live form.
-  const [checked, setChecked] = useState<{ body: GiveCreditBody; preview: StoreCreditPreview } | null>(null)
+  // `key` goes with the real give: the same checked credit keeps it, so a retry cannot give it twice.
+  const [checked, setChecked] = useState<{ body: GiveCreditBody; preview: StoreCreditPreview; key: string } | null>(
+    null
+  )
+  // Why the last real give was refused. Shown on the check step; what was typed stays.
+  const [giveProblem, setGiveProblem] = useState<{ message: string; rateLimited: boolean } | null>(null)
   const [done, setDone] = useState<StoreCreditGiven | null>(null)
 
   const problemText: Record<GiveCreditProblem, string> = {
@@ -88,7 +95,12 @@ const GiveSteps = () => {
     setServerProblem(null)
     try {
       const out = await preview.mutateAsync(check.body)
-      setChecked({ body: check.body, preview: out })
+      setChecked((last) => ({
+        body: check.body,
+        preview: out,
+        key: idempotencyKeyFor(last, check.body, () => crypto.randomUUID()),
+      }))
+      setGiveProblem(null)
       setStep("check")
     } catch (e: any) {
       setServerProblem(e?.message || t("storeCredits.form.previewError"))
@@ -97,14 +109,19 @@ const GiveSteps = () => {
 
   const submit = async () => {
     if (!checked) return
+    setGiveProblem(null)
     try {
-      const out = await give.mutateAsync(checked.body)
+      const out = await give.mutateAsync({ ...checked.body, idempotency_key: checked.key })
       setDone(out)
       const email = out.grant.customer_email
-      if (creditEmailWasSent(out.email)) toast.success(t("storeCredits.done.toastSent", { email }))
+      if (giveWasEmailed(out)) toast.success(t("storeCredits.done.toastSent", { email }))
       else toast.warning(t("storeCredits.done.toastNotSent"))
     } catch (e: any) {
-      toast.error(e?.message || t("storeCredits.form.giveError"))
+      // Stay on this step with everything as typed, and say why in place.
+      setGiveProblem({
+        message: e?.message || t("storeCredits.form.giveError"),
+        rateLimited: isGiveRateLimited(e),
+      })
     }
   }
 
@@ -205,7 +222,30 @@ const GiveSteps = () => {
         </StepPane>
 
         <StepPane value="check">
-          {done ? <DonePane result={done} /> : checked ? <PreviewPane preview={checked.preview} /> : null}
+          {done ? (
+            <DonePane result={done} />
+          ) : checked ? (
+            <>
+              {giveProblem ? (
+                <div className="bg-ui-bg-subtle border-ui-border-error rounded-lg border px-4 py-3" role="alert">
+                  <Text size="small" weight="plus" className="text-ui-fg-error">
+                    {giveProblem.rateLimited
+                      ? t("storeCredits.form.rateLimitedHeading")
+                      : t("storeCredits.form.notGivenHeading")}
+                  </Text>
+                  <Text size="small" className="break-words">
+                    {giveProblem.message}
+                  </Text>
+                  <Text size="small" className="text-ui-fg-subtle">
+                    {giveProblem.rateLimited
+                      ? t("storeCredits.form.rateLimitedHint")
+                      : t("storeCredits.form.notGivenHint")}
+                  </Text>
+                </div>
+              ) : null}
+              <PreviewPane preview={checked.preview} />
+            </>
+          ) : null}
         </StepPane>
       </RouteFocusModal.Body>
 
@@ -297,7 +337,7 @@ const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
 const PreviewPane = ({ preview }: { preview: StoreCreditPreview }) => {
   const { t } = useTranslation()
   const { getFullDate } = useDate()
-  const { grant, customer, email } = preview
+  const { grant, email } = preview
 
   return (
     <>
@@ -322,12 +362,6 @@ const PreviewPane = ({ preview }: { preview: StoreCreditPreview }) => {
         </Fact>
         {grant.note ? <Fact label={t("storeCredits.preview.note")}>{grant.note}</Fact> : null}
       </div>
-
-      {customer.would_create ? (
-        <Text size="small" className="text-ui-fg-subtle">
-          {t("storeCredits.preview.newCustomer")}
-        </Text>
-      ) : null}
 
       <div className="flex flex-col gap-y-2">
         <Text size="small" weight="plus">
@@ -369,7 +403,7 @@ const PreviewPane = ({ preview }: { preview: StoreCreditPreview }) => {
 const DonePane = ({ result }: { result: StoreCreditGiven }) => {
   const { t } = useTranslation()
   const email = result.grant.customer_email
-  const sent = creditEmailWasSent(result.email)
+  const sent = giveWasEmailed(result)
 
   return (
     <>
@@ -386,7 +420,7 @@ const DonePane = ({ result }: { result: StoreCreditGiven }) => {
       {sent ? (
         <div className="bg-ui-bg-subtle rounded-lg px-4 py-3">
           <Text size="small" weight="plus" className="break-words">
-            {t("storeCredits.done.emailSent", { email: result.email.to ?? email })}
+            {t("storeCredits.done.emailSent", { email })}
           </Text>
         </div>
       ) : (
@@ -394,7 +428,7 @@ const DonePane = ({ result }: { result: StoreCreditGiven }) => {
           <Text size="small" weight="plus" className="text-ui-fg-error">
             {t("storeCredits.done.emailNotSent")}
           </Text>
-          {result.email?.reason ? (
+          {!result.replayed && result.email?.reason ? (
             <Text size="small" className="break-words">
               {result.email.reason}
             </Text>

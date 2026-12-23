@@ -3,18 +3,19 @@ import { describe, expect, it } from "vitest"
 import {
   canVoidCredit,
   checkGiveCreditForm,
-  creditEmailWasSent,
   creditMoney,
   creditStatusColor,
   creditUsed,
   expiryDayToIso,
+  giveWasEmailed,
+  idempotencyKeyFor,
+  isGiveRateLimited,
   storeCreditTotals,
   type StoreCredit,
 } from "../store-credit"
 
 const credit = (over: Partial<StoreCredit>): StoreCredit => ({
   id: "scgrant_1",
-  customer_id: "cus_1",
   customer_email: "buyer@example.test",
   currency_code: "inr",
   amount: 500,
@@ -226,15 +227,62 @@ describe("checkGiveCreditForm", () => {
   })
 })
 
-describe("creditEmailWasSent", () => {
-  it("is true only when the server says sent", () => {
-    expect(creditEmailWasSent({ sent: true, to: "buyer@example.test", reason: null })).toBe(true)
+describe("idempotencyKeyFor", () => {
+  let n = 0
+  const make = () => `key-${++n}`
+  const body: { email: string; amount: number; note?: string } = { email: "buyer@example.test", amount: 500 }
+
+  it("makes a key for the first checked credit", () => {
+    expect(idempotencyKeyFor(null, body, make)).toMatch(/^key-/)
   })
 
-  it("is false for a failed send, and for no answer at all", () => {
-    expect(creditEmailWasSent({ sent: false, to: "buyer@example.test", reason: "Not sent: boom" })).toBe(false)
-    expect(creditEmailWasSent(null)).toBe(false)
-    expect(creditEmailWasSent(undefined)).toBe(false)
-    expect(creditEmailWasSent({ sent: "yes" } as any)).toBe(false)
+  it("keeps the key when the same credit is checked again, so a retry cannot give it twice", () => {
+    const last = { key: "key-a", body }
+    expect(idempotencyKeyFor(last, { email: "buyer@example.test", amount: 500 }, make)).toBe("key-a")
+  })
+
+  it("makes a new key when anything about the credit changed", () => {
+    const last = { key: "key-a", body }
+    expect(idempotencyKeyFor(last, { ...body, amount: 600 }, make)).not.toBe("key-a")
+    expect(idempotencyKeyFor(last, { ...body, email: "other@example.test" }, make)).not.toBe("key-a")
+    expect(idempotencyKeyFor(last, { ...body, note: "Sorry" }, make)).not.toBe("key-a")
+  })
+})
+
+describe("giveWasEmailed", () => {
+  it("is true only when the server says sent", () => {
+    expect(giveWasEmailed({ email: { sent: true } })).toBe(true)
+    expect(giveWasEmailed({ replayed: false, email: { sent: true } })).toBe(true)
+  })
+
+  it("is false for a failed send, an odd answer, and no answer at all", () => {
+    expect(giveWasEmailed({ email: { sent: false } })).toBe(false)
+    expect(giveWasEmailed({ email: { sent: "yes" } })).toBe(false)
+    expect(giveWasEmailed({})).toBe(false)
+    expect(giveWasEmailed(null)).toBe(false)
+    expect(giveWasEmailed(undefined)).toBe(false)
+  })
+
+  it("on a replay, goes by whether the FIRST give was emailed, not by the replay's own 'no second email'", () => {
+    // The server answers a replay with email.sent false: no SECOND email. That is not a failed email.
+    const replay = { replayed: true, email: { sent: false } }
+    expect(giveWasEmailed({ ...replay, grant: { email_sent_at: "2026-12-24T10:00:00.000Z" } })).toBe(true)
+    expect(giveWasEmailed({ ...replay, grant: { email_sent_at: null } })).toBe(false)
+    expect(giveWasEmailed(replay)).toBe(false)
+  })
+})
+
+describe("isGiveRateLimited", () => {
+  it("is true for the server's 429 and nothing else", () => {
+    expect(isGiveRateLimited({ status: 429, message: "You can give store credit 30 times in 24 hours. Try again later." })).toBe(true)
+    expect(isGiveRateLimited({ status: 400 })).toBe(false)
+    expect(isGiveRateLimited(new Error("Failed to fetch"))).toBe(false)
+    expect(isGiveRateLimited(null)).toBe(false)
+  })
+})
+
+describe("StoreCredit row", () => {
+  it("carries no platform customer id: a partner knows the address they typed, nothing more", () => {
+    expect(credit({})).not.toHaveProperty("customer_id")
   })
 })
