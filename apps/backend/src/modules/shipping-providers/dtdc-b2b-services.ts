@@ -161,6 +161,8 @@ export function dtdcB2bWireFetch(inner?: FetchLike): FetchLike {
 // ─── DTDC's refusals, in plain words ──────────────────────────────────────────
 
 export type DtdcRefusalContext = {
+  /** Which DTDC account the booking went on. Names the variables to check. */
+  account?: "b2b" | "retail"
   service?: string | null
   from_pincode?: string | null
   to_pincode?: string | null
@@ -182,7 +184,7 @@ export function dtdcRefusalText(error: any): string {
 
 /**
  * PURE. A DTDC booking refusal in plain words, or undefined when it is not one
- * of the four seen live (the message is then passed on unchanged).
+ * of the five seen live (the message is then passed on unchanged).
  *
  * In every case nothing was booked, and the parcel is NOT moved to another
  * service behind the user's back: that would be a different price.
@@ -208,6 +210,25 @@ export function dtdcRefusalMessage(
         ? `The DTDC wallet is short by ₹${short} for this booking, so nothing was booked.`
         : "The DTDC wallet does not have enough money for this booking, so nothing was booked.") +
       " Add money to the DTDC wallet, then book again." +
+      quote
+    )
+  }
+
+  // #3027, CONFIRMED LIVE 2026-12-23: `WRONG_INPUT / UNAUTHORIZED` on an HTTP
+  // 200, when the customer code did not belong to the API key. Label, track
+  // and cancel kept working with the same pair, so it reads like a bad parcel.
+  if (/\bUNAUTHORI[SZ]ED\b/i.test(said)) {
+    const check =
+      ctx.account === "b2b"
+        ? "Check that DTDC_B2B_CUSTOMER_CODE is the customer code DTDC issued with the B2B key (DTDC_B2B_API_KEY). It is not the retail DTDC_CUSTOMER_CODE."
+        : ctx.account === "retail"
+          ? "Check that DTDC_CUSTOMER_CODE is the customer code DTDC issued with DTDC_API_KEY."
+          : "Check that the customer code is the one DTDC issued with this API key."
+    return (
+      "DTDC refused this booking as not authorised, so nothing was booked. " +
+      "The most likely cause: the customer code does not belong to the API key it was sent with. " +
+      check +
+      " The parcel and the address are not the problem." +
       quote
     )
   }

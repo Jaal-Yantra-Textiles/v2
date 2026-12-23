@@ -17,8 +17,10 @@
  *
  * The booking's `data[0]` keys and the cancel reply are the live ones. Which
  * of `reason` / `message` carries each refusal text was not recorded, so the
- * stub puts the text in both. Every value here is made up. Tracking on the
- * B2B account is still unconfirmed.
+ * stub puts the text in both. Every value here is made up.
+ *
+ * #3027: B2B tracking is the booking service's `/consignment/track` (seen
+ * live 2026-12-23), answered here from `trackEvents`.
  */
 const json = (body: any, status = 200) =>
   ({
@@ -36,7 +38,18 @@ export const dtdcB2bStubState: {
   next: number
   /** Refuse the next bookings for money: the wallet is short by this much. */
   walletShortBy?: number
-} = { consignments: [], apiKeys: [], cancelled: [], next: 1 }
+  /**
+   * #3027: refuse bookings the way the live host did when the customer code
+   * was not the B2B key's own: HTTP 200, `WRONG_INPUT` / `UNAUTHORIZED`.
+   */
+  unauthorized?: boolean
+  /** #3027: the events the track call answers with. Default: just booked. */
+  trackEvents?: { type: string; event_time: number | string; [k: string]: any }[]
+  /** #3027: make the track call answer "Not Authorized" (HTTP 401). */
+  trackNotAuthorized?: boolean
+  /** Every track call: the URL and the key it carried. */
+  trackCalls: { url: string; apiKey: string }[]
+} = { consignments: [], apiKeys: [], cancelled: [], next: 1, trackCalls: [] }
 
 /** DTDC's own words for each refusal (seen live). */
 export const stubDtdcServiceRefusal = (service: string) =>
@@ -66,6 +79,10 @@ export const resetDtdcB2bStub = () => {
   dtdcB2bStubState.cancelled = []
   dtdcB2bStubState.next = 1
   dtdcB2bStubState.walletShortBy = undefined
+  dtdcB2bStubState.unauthorized = undefined
+  dtdcB2bStubState.trackEvents = undefined
+  dtdcB2bStubState.trackNotAuthorized = undefined
+  dtdcB2bStubState.trackCalls = []
 }
 
 export function createDtdcB2bStubFetch() {
@@ -80,10 +97,38 @@ export function createDtdcB2bStubFetch() {
       }
     })()
 
+    // #3027: the booking service's own track call (seen live 2026-12-23:
+    // `status`, and `events[]` with `type` and `event_time` in ms). Where the
+    // block sits was not recorded; the stub puts it at the top.
+    if (url.includes("/consignment/track")) {
+      s.trackCalls.push({ url, apiKey: String(init?.headers?.["api-key"] || "") })
+      if (s.trackNotAuthorized) return json({ message: "Not Authorized" }, 401)
+      const events = s.trackEvents ?? [{ type: "softdata_upload", event_time: 1767261600000 }]
+      return json({
+        reference_number: new URL(url).searchParams.get("reference_number"),
+        status: events.length ? events[events.length - 1].type : "",
+        events,
+      })
+    }
     if (url.includes("/consignment/softdata")) {
       const consignment = body?.consignments?.[0]
       s.consignments.push(consignment)
       s.apiKeys.push(String(init?.headers?.["api-key"] || ""))
+      if (s.unauthorized) {
+        // Which of the two keys carried which word was not recorded.
+        return json({
+          status: "OK",
+          data: [
+            {
+              success: false,
+              reason: "WRONG_INPUT",
+              message: "UNAUTHORIZED",
+              reference_number: "",
+              customer_reference_number: String(consignment?.customer_reference_number || ""),
+            },
+          ],
+        })
+      }
       const service = String(consignment?.service_type_id || "")
       const refusal = s.walletShortBy
         ? stubDtdcWalletShort(s.walletShortBy)

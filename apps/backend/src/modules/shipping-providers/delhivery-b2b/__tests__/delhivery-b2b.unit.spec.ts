@@ -1,6 +1,9 @@
 import {
   clearDelhiveryB2bTokenCache,
   DEFAULT_MANIFEST_POLL_DELAYS_MS,
+  DEFAULT_NEW_WAREHOUSE_RETRY_DELAYS_MS,
+  delhiveryB2bCountry,
+  retryWithDelays,
   DELHIVERY_B2B_WALLET_MESSAGE,
   DelhiveryB2bApiError,
   DelhiveryB2bClient,
@@ -13,8 +16,12 @@ import {
   pyLiteral,
 } from "../client"
 import {
+  clearDelhiveryB2bPickupMemo,
   DelhiveryB2bProviderAdapter,
   delhiveryB2bBookingOptions,
+  normalizeGstNumber,
+  normalizePan,
+  pickupDay,
   delhiveryB2bWarehouseName,
   firstUrl,
   normalizeDelhiveryB2bTracking,
@@ -24,6 +31,7 @@ import {
   delhiveryB2bStubState as stub,
   parsePyLiteral,
   resetDelhiveryB2bStub,
+  STUB_TAX_ID_REASON,
   STUB_WALLET_REASON,
 } from "../stub-fetch"
 
@@ -76,7 +84,12 @@ const shipment = (over: Record<string, any> = {}) =>
 beforeEach(() => {
   resetDelhiveryB2bStub()
   clearDelhiveryB2bTokenCache()
+  clearDelhiveryB2bPickupMemo()
 })
+
+/** Made-up tax ids in the right shape (the textbook examples). */
+const TEST_GST = "22AAAAA0000A1Z5"
+const TEST_PAN = "AAAAA0000A"
 
 describe("DelhiveryB2bClient — login and token cache", () => {
   it("logs in once and reuses the token across calls and client instances", async () => {
@@ -262,6 +275,132 @@ describe("DelhiveryB2bProviderAdapter — booking (stub only)", () => {
     expect(result.provider_refs!.b2b_warehouse_name).toBe("Made-Up Weavers Testpur")
   })
 
+  it("#3027 registers with the country as a name: IN (what our addresses carry) becomes India", async () => {
+    const from = { ...shipment().from, country: "IN" }
+    const result = await adapter().createShipment(shipment({ from }))
+    expect(stub.lastWarehouseBody.country).toBe("India")
+    expect(stub.lastWarehouseBody.ret_address.country).toBe("India")
+    expect(result.awb).toBe("900000001")
+  })
+
+  it("#3027 reads the country as a pure function", () => {
+    for (const v of ["IN", "in", " In ", "IND", "india", "INDIA", "India", "", null, undefined]) {
+      expect(delhiveryB2bCountry(v as any)).toBe("India")
+    }
+    // Not ours to rewrite: Delhivery refuses it in its own words.
+    expect(delhiveryB2bCountry("NP")).toBe("NP")
+    expect(delhiveryB2bCountry("Indiana")).toBe("Indiana")
+  })
+
+  describe("#3027 a ship-from registered a moment ago is not bookable for about a minute", () => {
+    const RETRY = [11, 22, 33]
+    const timed = (over: Record<string, any> = {}) => {
+      const sleeps: number[] = []
+      const a = adapter({
+        newWarehouseRetryDelaysMs: RETRY,
+        sleep: async (ms: number) => {
+          sleeps.push(ms)
+        },
+        ...over,
+      })
+      return { a, sleeps, waits: () => sleeps.filter((ms) => RETRY.includes(ms)) }
+    }
+
+    it("waits and books again, once, when the first tries are refused", async () => {
+      stub.newWarehouseRefusals = 2
+      const { a, waits } = timed()
+      const result = await a.createShipment(shipment())
+      expect(result.awb).toBe("900000001")
+      expect(waits()).toEqual([11, 22])
+      expect(stub.warehouseCalls).toBe(1) // registered once, not per try
+      expect(stub.manifestPosts).toBe(1) // one booking
+    })
+
+    it("does not wait at all when the first booking goes through", async () => {
+      const { a, waits } = timed()
+      await a.createShipment(shipment())
+      expect(waits()).toEqual([])
+    })
+
+    it("gives up after the last gap with a clear message, and books nothing", async () => {
+      stub.newWarehouseRefusals = 99
+      const sleeps: number[] = []
+      const attempt = adapter({ sleep: async (ms: number) => void sleeps.push(ms) }).createShipment(shipment())
+      await expect(attempt).rejects.toThrow(
+        'The ship-from "Test Warehouse Testpur" was registered on the Delhivery B2B account just now, and Delhivery still does not book from it after 4 tries over 60 seconds. Nothing was booked.'
+      )
+      await expect(attempt).rejects.toThrow("book again shortly. It does not need registering again.")
+      // The default gaps, in order, and no more than them.
+      expect(sleeps).toEqual([15000, 20000, 25000])
+      expect(stub.manifestPosts).toBe(0)
+    })
+
+    it("the default gaps are three more tries over one minute", () => {
+      expect(DEFAULT_NEW_WAREHOUSE_RETRY_DELAYS_MS).toEqual([15000, 20000, 25000])
+      expect(DEFAULT_NEW_WAREHOUSE_RETRY_DELAYS_MS.reduce((s, d) => s + d, 0)).toBe(60000)
+    })
+
+    it("does not retry a warehouse it did not just register", async () => {
+      const { a, sleeps } = timed()
+      await expect(a.createShipment(shipment({ b2b_pickup_location_name: "Nobody Knows" }))).rejects.toThrow(
+        'does not have the ship-from "Nobody Knows"'
+      )
+      expect(sleeps).toEqual([])
+    })
+
+    it("does not retry any other failure: an empty wallet is booked once and reported", async () => {
+      stub.walletEmpty = "data"
+      const { a, waits } = timed()
+      await expect(a.createShipment(shipment())).rejects.toThrow(DELHIVERY_B2B_WALLET_MESSAGE)
+      expect(waits()).toEqual([])
+      expect(stub.manifestPosts).toBe(1)
+    })
+
+    it("never sends a booking twice when the job is only slow (it may still exist)", async () => {
+      stub.pendingPolls = 99
+      const { a, waits } = timed({ manifestPollDelaysMs: [1, 1] })
+      await expect(a.createShipment(shipment())).rejects.toThrow(DelhiveryB2bPendingBookingError)
+      expect(waits()).toEqual([])
+      expect(stub.manifestPosts).toBe(1)
+    })
+
+    it("retryWithDelays: pure timing, no clock of its own", async () => {
+      const slept: number[] = []
+      const sleep = async (ms: number) => void slept.push(ms)
+      let calls = 0
+      const flaky = async () => {
+        calls++
+        if (calls < 3) throw new Error("not yet")
+        return "done"
+      }
+      await expect(
+        retryWithDelays(flaky, { delaysMs: [5, 6, 7], sleep, retryable: (e) => e.message === "not yet" })
+      ).resolves.toEqual({ result: "done", attempts: 3, waited_ms: 11 })
+      expect(slept).toEqual([5, 6])
+
+      // Not retryable: thrown at once, nothing slept.
+      slept.length = 0
+      calls = 0
+      await expect(retryWithDelays(flaky, { delaysMs: [5, 6, 7], sleep, retryable: () => false })).rejects.toThrow("not yet")
+      expect(calls).toBe(1)
+      expect(slept).toEqual([])
+
+      // Gaps run out: the last failure, with what was tried.
+      const always = async () => {
+        throw new Error("not yet")
+      }
+      const failed: any = await retryWithDelays(always, { delaysMs: [5, 6], sleep, retryable: () => true }).catch((e) => e)
+      expect(failed.message).toBe("not yet")
+      expect(failed).toMatchObject({ retry_attempts: 3, retry_waited_ms: 11 })
+      expect(slept).toEqual([5, 6])
+
+      // No gaps: one try.
+      calls = 0
+      await expect(retryWithDelays(flaky, { delaysMs: [], sleep, retryable: () => true })).rejects.toThrow("not yet")
+      expect(calls).toBe(1)
+    })
+  })
+
   it("books from a recorded warehouse name without registering again", async () => {
     stub.registeredWarehouses.add("Recorded Name")
     await adapter().createShipment(shipment({ b2b_pickup_location_name: "Recorded Name" }))
@@ -416,7 +555,9 @@ describe("DelhiveryB2bProviderAdapter — collect on delivery, who pays the frei
   })
 
   it("consignee pays the freight: fod with the full billing address", async () => {
-    const result = await adapter().createShipment(shipment({ freight_mode: "fod", billing_address: billing }))
+    const result = await adapter().createShipment(
+      shipment({ freight_mode: "fod", billing_address: { ...billing, gst_number: TEST_GST } })
+    )
     expect(stub.lastManifest).toMatchObject({
       freight_mode: "fod",
       billing_address: {
@@ -467,7 +608,83 @@ describe("DelhiveryB2bProviderAdapter — collect on delivery, who pays the frei
     expect(stub.lastEstimateBody).toMatchObject({ rov_insurance: true, inv_amount: 10000 })
   })
 
+  it("#3027 to-pay: the payer's GST number goes on the wire as gst_number, never gstin", async () => {
+    await adapter().createShipment(
+      // Typed the way people type it: lower case, with spaces.
+      shipment({ freight_mode: "fod", billing_address: { ...billing, gst_number: " 22aaaaa0000a 1z5 " } })
+    )
+    expect(stub.lastManifest!.billing_address).toEqual({
+      name: "Test Payer",
+      company: "Test Co",
+      consignor: "Test Sender",
+      address: "3 Bill Road",
+      city: "Delhi",
+      state: "Delhi",
+      pin: "110001",
+      phone: "9222222222",
+      gst_number: TEST_GST,
+    })
+    expect(stub.lastManifest!.billing_address).not.toHaveProperty("gstin")
+    expect(stub.manifestPosts).toBe(1)
+  })
+
+  it("#3027 to-pay: a PAN is accepted in place of a GST number", async () => {
+    await adapter().createShipment(shipment({ freight_mode: "fod", billing_address: { ...billing, pan: "aaaaa0000a" } }))
+    expect(stub.lastManifest!.billing_address).toMatchObject({ pan: TEST_PAN })
+    expect(stub.lastManifest!.billing_address).not.toHaveProperty("gst_number")
+  })
+
+  it("#3027 to-pay with neither is refused before any call, in plain words", async () => {
+    const attempt = adapter().createShipment(shipment({ freight_mode: "fod", billing_address: billing }))
+    await expect(attempt).rejects.toThrow(
+      "A to-pay booking (the consignee pays the freight) needs the GST number or the PAN of whoever pays. Add gst_number (or pan) to the billing address and book again. Nothing was booked."
+    )
+    expect(stub.logins).toBe(0)
+    expect(stub.warehouseCalls).toBe(0)
+    expect(stub.manifestPosts).toBe(0)
+  })
+
+  it("#3027 a tax id in the wrong shape is refused before any call, and not sent", async () => {
+    await expect(
+      adapter().createShipment(shipment({ freight_mode: "fod", billing_address: { ...billing, gst_number: "12345" } }))
+    ).rejects.toThrow('"12345" is not a GST number')
+    await expect(
+      adapter().createShipment(shipment({ freight_mode: "fod", billing_address: { ...billing, pan: "NOTAPAN" } }))
+    ).rejects.toThrow('"NOTAPAN" is not a PAN')
+    // A good PAN does not excuse a bad GST number: it would be sent.
+    await expect(
+      adapter().createShipment(
+        shipment({ freight_mode: "fod", billing_address: { ...billing, gst_number: "12345", pan: TEST_PAN } })
+      )
+    ).rejects.toThrow("is not a GST number")
+    expect(stub.logins).toBe(0)
+  })
+
+  it("#3027 paid at pickup: no tax id is demanded, and one given is still sent", async () => {
+    await adapter().createShipment(shipment({ freight_mode: "fop", billing_address: billing }))
+    expect(stub.lastManifest!.billing_address).not.toHaveProperty("gst_number")
+    await adapter().createShipment(
+      shipment({ freight_mode: "fop", billing_address: { ...billing, gst_number: TEST_GST } })
+    )
+    expect(stub.lastManifest!.billing_address.gst_number).toBe(TEST_GST)
+  })
+
+  it("#3027 reads a GST number and a PAN as pure functions", () => {
+    expect(normalizeGstNumber(" 22aaaaa0000a1z5 ")).toBe(TEST_GST)
+    expect(normalizeGstNumber("22AAAAA0000A1Z")).toBe("") // 14
+    expect(normalizeGstNumber("AAAAAA0000A1Z55")).toBe("") // no state code
+    expect(normalizeGstNumber(undefined)).toBe("")
+    expect(normalizePan("aaaaa 0000 a")).toBe(TEST_PAN)
+    expect(normalizePan("AAAA00000A")).toBe("")
+    expect(normalizePan(null)).toBe("")
+  })
+
   it("reads the choices as a pure function", () => {
+    expect(
+      delhiveryB2bBookingOptions(
+        shipment({ freight_mode: "FOD", billing_address: { ...billing, gst_number: TEST_GST } })
+      )
+    ).toMatchObject({ freight_mode: "fod", billing_address: { pin: "110001", gst_number: TEST_GST } })
     expect(delhiveryB2bBookingOptions(shipment())).toEqual({ payment_mode: "prepaid", rov_insurance: false })
     expect(
       delhiveryB2bBookingOptions(shipment({ payment_mode: "cod", cod_amount: 10, insurance: true }))
@@ -574,6 +791,81 @@ describe("DelhiveryB2bProviderAdapter — after booking (stub only)", () => {
       pickup_date: "2026-01-05",
       start_time: "14:00:00",
       expected_package_count: 1,
+    })
+  })
+
+  describe("#3027 a pickup is asked for once per shipment and day", () => {
+    const ask = (a: DelhiveryB2bProviderAdapter, ref: any, over: Record<string, any> = {}) =>
+      a.schedulePickup({
+        pickup_location_name: "warehouse-RETAIL01",
+        pickup_date: "2026-01-05",
+        pickup_time: "14:00",
+        ref,
+        ...over,
+      })
+
+    it("the second ask for the same LR and day files nothing and returns the first answer", async () => {
+      const { a, ref } = await booked()
+      const first = await ask(a, ref)
+      // Another time of day is still the same pickup: Delhivery picks the slot.
+      const second = await ask(a, ref, { pickup_time: "16:00" })
+      expect(stub.pickupPosts).toBe(1)
+      expect(second).toMatchObject({ scheduled_date: "2026-01-05", token: first.token })
+      expect(second.raw).toMatchObject({ already_requested: true, source: "this_process" })
+      // Also through a new adapter instance: the resolver builds one per call.
+      await ask(adapter(), ref)
+      expect(stub.pickupPosts).toBe(1)
+    })
+
+    it("two asks at the same moment (a double click) file one request", async () => {
+      const { a, ref } = await booked()
+      const [x, y] = await Promise.all([ask(a, ref), ask(a, ref)])
+      expect(stub.pickupPosts).toBe(1)
+      expect(x.token).toBe(y.token)
+    })
+
+    it("another day, or another shipment, is a new request", async () => {
+      const { a, ref } = await booked()
+      await ask(a, ref)
+      await ask(a, ref, { pickup_date: "2026-01-06" })
+      expect(stub.pickupPosts).toBe(2)
+      const other = await a.createShipment(
+        shipment({ reference_id: "INV-TEST-2", b2b_pickup_location_name: "Test Warehouse Testpur" })
+      )
+      await ask(a, { awb: other.awb, provider_refs: other.provider_refs })
+      expect(stub.pickupPosts).toBe(3)
+    })
+
+    it("the pickup recorded on the shipment (handed back by the caller) is not asked for again", async () => {
+      const { a, ref } = await booked()
+      const again = await ask(a, ref, { previous_pickup: { date: "2026-01-05", token: "4242" } })
+      expect(stub.pickupPosts).toBe(0)
+      expect(again).toEqual({
+        scheduled_date: "2026-01-05",
+        token: "4242",
+        raw: { already_requested: true, source: "recorded" },
+      })
+      // Recorded for another day: this is a new request.
+      await ask(a, ref, { previous_pickup: { date: "2026-01-02" } })
+      expect(stub.pickupPosts).toBe(1)
+    })
+
+    it("a refused request is forgotten, so it can be asked again", async () => {
+      const { a, ref } = await booked()
+      const wrong = { ...ref, provider_refs: { ...ref.provider_refs, b2b_warehouse_name: "Not Registered" } }
+      await expect(ask(a, wrong)).rejects.toThrow("Client warehouse not found")
+      expect(stub.pickupPosts).toBe(0)
+      expect(await ask(a, ref)).toMatchObject({ token: "4242" })
+      expect(stub.pickupPosts).toBe(1)
+    })
+
+    it("reads a recorded pickup day from a date string, a timestamp or a Date", () => {
+      expect(pickupDay("2026-01-05")).toBe("2026-01-05")
+      expect(pickupDay("2026-01-05T08:30:00.000Z")).toBe("2026-01-05")
+      expect(pickupDay(new Date(Date.UTC(2026, 0, 5)))).toBe("2026-01-05")
+      expect(pickupDay("")).toBe("")
+      expect(pickupDay(null)).toBe("")
+      expect(pickupDay("tomorrow")).toBe("")
     })
   })
 
@@ -713,6 +1005,59 @@ describe("DelhiveryB2bClient — the booking request the live API accepts", () =
     await expect(client().createManifest(manifest({ freight_mode: "fod" }))).rejects.toThrow(
       "Billing address is mandatory when freight mode is FoD or FoP"
     )
+  })
+
+  it("#3027 to-pay needs the payer's tax id under gst_number; gstin does not count (as live)", async () => {
+    const bill = {
+      name: "Test Payer",
+      company: "Test Co",
+      consignor: "Test Sender",
+      address: "3 Bill Road",
+      city: "Delhi",
+      state: "Delhi",
+      pin: "110001",
+      phone: "9222222222",
+    }
+    await expect(
+      client().createManifest(manifest({ freight_mode: "fod", billing_address: bill }))
+    ).rejects.toThrow(STUB_TAX_ID_REASON)
+    await expect(
+      client().createManifest(manifest({ freight_mode: "fod", billing_address: { ...bill, gstin: TEST_GST } as any }))
+    ).rejects.toThrow(STUB_TAX_ID_REASON)
+    const ok = await client().createManifest(
+      manifest({ freight_mode: "fod", billing_address: { ...bill, gst_number: TEST_GST } })
+    )
+    expect(ok.lrnum).toBe("900000001")
+  })
+
+  it("#3027 warehouse registration: the ISO code would be refused, so India is what is sent", async () => {
+    const warehouse = {
+      name: "Third Place",
+      pin_code: "176215",
+      city: "Testpur",
+      state: "Himachal Pradesh",
+      address: "1 Test Road",
+      contact_person: "Tester",
+      phone_number: "9000000000",
+    }
+    // What the client sent before: the country as given.
+    const inner = createDelhiveryB2bStubFetch()
+    const asGiven = async (input: string, init?: Record<string, any>) => {
+      if (String(input).includes("/client-warehouse/create/")) {
+        const body = JSON.parse(init!.body)
+        return inner(input, {
+          ...init,
+          body: JSON.stringify({ ...body, country: "IN", ret_address: { ...body.ret_address, country: "IN" } }),
+        })
+      }
+      return inner(input, init)
+    }
+    await expect(client({ fetchImpl: asGiven }).createWarehouse({ ...warehouse, country: "IN" })).rejects.toThrow(
+      "We are not operational in IN"
+    )
+    await client().createWarehouse({ ...warehouse, country: "IN" })
+    expect(stub.lastWarehouseBody.country).toBe("India")
+    expect(stub.lastWarehouseBody.ret_address.country).toBe("India")
   })
 
   it("registers a warehouse only with a return address and a real boolean", async () => {

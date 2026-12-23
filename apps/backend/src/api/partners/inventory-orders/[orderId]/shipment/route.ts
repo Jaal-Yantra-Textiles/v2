@@ -61,6 +61,10 @@ const bodySchema = z.object({
     state: z.string().trim(),
     pincode: z.string().trim(),
     phone: z.string().trim(),
+    // #3027: the payer's GST number, or their PAN. One of them is required
+    // when the consignee pays the freight ("fod").
+    gst_number: z.string().trim().max(20),
+    pan: z.string().trim().max(15),
   }).partial().optional(),
   // Insure the parcel in transit on its declared value.
   insurance: z.boolean().optional(),

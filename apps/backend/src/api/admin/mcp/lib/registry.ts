@@ -2813,12 +2813,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           type: "string",
           enum: ["fod", "fop"],
           description:
-            "Delhivery B2B only. Who pays the freight: 'fod' = the consignee pays on delivery, 'fop' = paid at pickup. Omit so the freight comes off our account. Needs a complete billing_address.",
+            "Delhivery B2B only. Who pays the freight: 'fod' = the consignee pays on delivery (to-pay), 'fop' = paid at pickup. Omit so the freight comes off our account. Needs a complete billing_address; 'fod' also needs the payer's gst_number or pan in it.",
         },
         billing_address: {
           type: "object",
           description:
-            "Delhivery B2B only, required with freight_mode: who the freight is billed to. All eight fields are needed.",
+            "Delhivery B2B only, required with freight_mode: who the freight is billed to. All eight address fields are needed. With 'fod' also give gst_number (or pan) of whoever pays: Delhivery refuses a to-pay booking without one.",
           properties: {
             name: { type: "string" },
             company: { type: "string" },
@@ -2828,6 +2828,14 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
             state: { type: "string" },
             pincode: { type: "string" },
             phone: { type: "string" },
+            gst_number: {
+              type: "string",
+              description: "GST number (GSTIN, 15 characters) of whoever pays the freight. Needed for 'fod' unless pan is given.",
+            },
+            pan: {
+              type: "string",
+              description: "PAN (10 characters) of whoever pays the freight, when they have no GST number.",
+            },
           },
         },
         insurance: {

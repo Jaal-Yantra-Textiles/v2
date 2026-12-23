@@ -99,10 +99,10 @@ describe("dtdcB2bConfig", () => {
     DTDC_API_KEY: "test-b2c-key",
   }
 
-  it("needs the B2B key and a customer code", () => {
+  it("needs the B2B key and the B2B customer code", () => {
     const noCode = dtdcB2bConfig({ DTDC_B2B_API_KEY: "test-b2b-key" })
     expect(noCode.ok).toBe(false)
-    expect((noCode as any).reason).toContain("DTDC_CUSTOMER_CODE")
+    expect((noCode as any).reason).toContain("missing DTDC_B2B_CUSTOMER_CODE")
 
     // The retail key alone is never a B2B account.
     const noKey = dtdcB2bConfig({ DTDC_API_KEY: "test-b2c-key", DTDC_CUSTOMER_CODE: "TESTB2C" })
@@ -113,14 +113,22 @@ describe("dtdcB2bConfig", () => {
     expect((nothing as any).reason).toContain("DTDC_B2B_API_KEY")
   })
 
-  it("uses the one DTDC customer code with the B2B key; an explicit B2B code wins", () => {
-    const shared: any = dtdcB2bConfig({ DTDC_B2B_API_KEY: "test-b2b-key", DTDC_CUSTOMER_CODE: "TESTB2C" })
-    expect(shared.ok).toBe(true)
-    expect(shared.customer_code).toBe("TESTB2C")
-    expect(shared.api_key).toBe("test-b2b-key")
+  it("#3027: never borrows the retail customer code; the B2B key books under its own", () => {
+    // The retail code is set, the B2B one is not: no B2B account, and the
+    // reason names the variable to set. (Booking with the wrong code is
+    // answered WRONG_INPUT / UNAUTHORIZED by DTDC.)
+    const borrowed: any = dtdcB2bConfig({ DTDC_B2B_API_KEY: "test-b2b-key", DTDC_CUSTOMER_CODE: "TESTB2C" })
+    expect(borrowed.ok).toBe(false)
+    expect(borrowed.reason).toContain("missing DTDC_B2B_CUSTOMER_CODE")
+    expect(borrowed.reason).toContain("the retail DTDC_CUSTOMER_CODE is not used in its place")
+    expect(borrowed.reason).not.toContain("TESTB2C")
+    // A blank value is not a code.
+    expect(dtdcB2bConfig({ ...good, DTDC_B2B_CUSTOMER_CODE: "  " }).ok).toBe(false)
 
     const own: any = dtdcB2bConfig(good)
+    expect(own.ok).toBe(true)
     expect(own.customer_code).toBe("TESTB2B")
+    expect(own.api_key).toBe("test-b2b-key")
   })
 
   it("defaults to Ground Express and uses only B2B values", () => {

@@ -25,7 +25,18 @@
  *  - cancel answers `{ success, request_id, data: "For LR ..., Shipment has
  *    been cancelled." }`; label links are an array of URL strings.
  *
- * ASSUMED: the pickup request, the reply to registering a name that already
+ * Seen live on 2026-12-23 (#3027):
+ *  - warehouse registration refuses the ISO country code ("We are not
+ *    operational in IN") and takes the name "India";
+ *  - a warehouse registered a moment ago is not bookable for about a minute
+ *    (`newWarehouseRefusals`: how many bookings it refuses first; which of the
+ *    two unknown-warehouse answers it gives then was not recorded, so the stub
+ *    refuses at once, by name);
+ *  - a "fod" booking needs the payer's GSTIN under `gst_number` (or a PAN) in
+ *    the billing address; the key `gstin` does not count;
+ *  - every pickup request files a new request (`pickupPosts` counts them).
+ *
+ * ASSUMED: the key a PAN travels under (`pan`), the pickup request, the reply to registering a name that already
  * exists, a second cancel of the same LR, the failed job's `status` word, and
  * the error envelope around the validator's messages. Collect on delivery,
  * fod / fop and insurance are accepted here as the validator accepted their
@@ -63,6 +74,12 @@ export const delhiveryB2bStubState: {
   lastEstimateBody?: any
   lastPickupBody?: any
   lastWarehouseBody?: any
+  /** Pickup requests filed. The live API files a new one on every call. */
+  pickupPosts: number
+  /** Bookings a newly registered warehouse refuses before it is bookable. Default 0. */
+  newWarehouseRefusals: number
+  /** warehouse name → bookings it still refuses */
+  warmingWarehouses: Map<string, number>
   /** Calls to the warehouse registration, to prove when it is (not) made. */
   warehouseCalls: number
   /** POSTs to /manifest, to prove nothing is booked twice. */
@@ -84,6 +101,9 @@ export const delhiveryB2bStubState: {
   registeredWarehouses: new Set<string>(),
   jobs: new Map(),
   cancelled: new Set<string>(),
+  pickupPosts: 0,
+  newWarehouseRefusals: 0,
+  warmingWarehouses: new Map<string, number>(),
   warehouseCalls: 0,
   manifestPosts: 0,
   nextLr: 900000001,
@@ -104,6 +124,9 @@ export const resetDelhiveryB2bStub = () => {
   delhiveryB2bStubState.lastPickupBody = undefined
   delhiveryB2bStubState.lastWarehouseBody = undefined
   delhiveryB2bStubState.warehouseCalls = 0
+  delhiveryB2bStubState.pickupPosts = 0
+  delhiveryB2bStubState.newWarehouseRefusals = 0
+  delhiveryB2bStubState.warmingWarehouses = new Map<string, number>()
   delhiveryB2bStubState.manifestPosts = 0
   delhiveryB2bStubState.nextLr = 900000001
   delhiveryB2bStubState.pendingPolls = 1
@@ -114,6 +137,10 @@ export const resetDelhiveryB2bStub = () => {
 /** Delhivery's words when the ship-from is not a warehouse on the account (seen live). */
 export const stubUnknownWarehouseByName = (name: string) =>
   `FAAS: warehouse${name} has not been configured`
+/** Delhivery's words for a country given as its ISO code (seen live, 2026-12-23). */
+export const stubCountryRefusal = (country: string) => `We are not operational in ${country}`
+/** Delhivery's words for a to-pay booking with no tax id (seen live, 2026-12-23). */
+export const STUB_TAX_ID_REASON = "Either PAN or GSTIN must be provided in the billing address"
 export const STUB_INLINE_WAREHOUSE_REASON =
   "Partner failed to manifest data. Reason: <ClientWarehouse matching query does not exist.>"
 
@@ -273,6 +300,10 @@ const manifestProblem = (form: Record<string, any>, registered: Set<string>): st
       "phone",
     ])
     if (miss.length) return `billing_address -> ${miss[0]}: field required`
+    // Seen live on "fod". `gstin` is not a key it reads.
+    if (freight === "fod" && !form.billing_address.gst_number && !form.billing_address.pan) {
+      return STUB_TAX_ID_REASON
+    }
   }
   return undefined
 }
@@ -350,9 +381,14 @@ export function createDelhiveryB2bStubFetch(now: () => number = () => Date.now()
         return fail(400, "same_as_fwd_add: value is not a valid boolean")
       }
       if (!body?.ret_address) return fail(400, "ret_address: ret_address is required")
+      // Seen live: the ISO code is refused, the name is taken.
+      for (const country of [body?.country, body?.ret_address?.country]) {
+        if (country !== "India") return fail(400, stubCountryRefusal(String(country)))
+      }
       // ASSUMED: this reply was never seen live.
       if (s.registeredWarehouses.has(name)) return fail(400, "Warehouse with this name already exists")
       s.registeredWarehouses.add(name)
+      if (s.newWarehouseRefusals > 0) s.warmingWarehouses.set(name, s.newWarehouseRefusals)
       return json({
         data: {
           success: true,
@@ -379,6 +415,13 @@ export function createDelhiveryB2bStubFetch(now: () => number = () => Date.now()
       s.lastManifest = form
       const problem = error ?? manifestProblem(form, s.registeredWarehouses)
       if (problem) return fail(400, problem)
+      // Seen live: a warehouse registered a moment ago is not bookable yet.
+      const warming = String(form.pickup_location_name || "")
+      const left = s.warmingWarehouses.get(warming) ?? 0
+      if (left > 0) {
+        s.warmingWarehouses.set(warming, left - 1)
+        return fail(400, stubUnknownWarehouseByName(warming))
+      }
       s.manifestPosts++
       const jobId = `stub-job-${s.jobs.size + 1}`
       // Seen live: an inline ship-from is accepted, then the job fails.
@@ -470,7 +513,9 @@ export function createDelhiveryB2bStubFetch(now: () => number = () => Date.now()
       if (!s.registeredWarehouses.has(String(body?.client_warehouse || ""))) {
         return fail(400, "Client warehouse not found")
       }
-      return json({ success: true, data: { pickup_id: 4242 } })
+      // A new request, with a new id, every time.
+      s.pickupPosts++
+      return json({ success: true, data: { pickup_id: 4241 + s.pickupPosts } })
     }
 
     return fail(404, `stub: no handler for ${method} ${path}`)

@@ -28,6 +28,7 @@ import { BlueDartProviderAdapter } from "./bluedart/adapter"
 import { DhlUnifiedTrackingClient } from "./dhl-unified-tracking"
 import { DtdcProviderAdapter } from "@jytextiles/medusa-plugin-dtdc-shipping/providers/dtdc/adapter"
 import { dtdcDescription } from "./dtdc-description"
+import { trackDtdcB2b } from "./dtdc-b2b-tracking"
 import {
   dtdcB2bWire,
   dtdcB2bWireFetch,
@@ -98,9 +99,8 @@ export function shipmentRefFromFulfillment(
  * #2949 — the B2B account's client for a carrier, or why there is none.
  *
  * Env only (`DTDC_B2B_*`, `DELHIVERY_B2B_*`): a B2B account is never read from
- * the B2C platform record and never borrows the B2C key or token. (DTDC's
- * customer code is `DTDC_B2B_CUSTOMER_CODE`, else `DTDC_CUSTOMER_CODE`: set
- * the first one on prod.)
+ * the B2C platform record and never borrows the B2C key, token or (#3027)
+ * customer code: DTDC B2B needs `DTDC_B2B_API_KEY` AND `DTDC_B2B_CUSTOMER_CODE`.
  * `*_B2B_STUB=1` swaps in the deterministic transport, so tests and local runs
  * cannot book a real consignment.
  */
@@ -129,6 +129,10 @@ export function resolveB2bProvider(
       // "GROUND EXPRESS" with a space, and the plugin has no PREMIUM.
       fetchImpl: dtdcB2bWireFetch(b2bStubFetch),
     } as any) as unknown as ShippingProviderClient
+    // #3027: the tracking login the plugin uses answers "Not Authorized" for a
+    // B2B waybill. The booking host tracks it, with the B2B key.
+    dtdc.track = (ref) =>
+      trackDtdcB2b(ref, { api_key: cfg.api_key, sandbox: cfg.sandbox, fetchImpl: b2bStubFetch })
     const createShipment = dtdc.createShipment.bind(dtdc)
     dtdc.createShipment = async (input) => {
       // One of the three B2B services: the one chosen, else the default.
@@ -151,6 +155,14 @@ export function resolveB2bProvider(
         const result = await withDtdcB2bWire<ShipmentResult>(wire, () =>
           createShipment({
             ...input,
+            // #3027: goods leaving a partner's own place go out in the
+            // partner's name, not the location's company or handle. It is
+            // sent as the booking's origin name (not yet checked on a printed
+            // label). `shipper_name` is only set when exactly one partner
+            // owns the ship-from.
+            ...(input.from && String(input.shipper_name ?? "").trim()
+              ? { from: { ...input.from, name: String(input.shipper_name).trim() } }
+              : {}),
             preferred_courier_id: def.plugin_service,
             product_description: dtdcDescription(input),
           })
@@ -162,6 +174,7 @@ export function resolveB2bProvider(
       } catch (e: any) {
         // Say what DTDC refused, and stop. No quiet move to another service.
         const plain = dtdcRefusalMessage(dtdcRefusalText(e), {
+          account: "b2b",
           service: def.service,
           from_pincode: input.from?.pincode,
           to_pincode: input.to?.pincode,
@@ -439,6 +452,7 @@ export async function resolveShippingProvider(
         // The retail account is a prepaid wallet, and refuses services it does
         // not have: say so in plain words (#2949).
         const plain = dtdcRefusalMessage(dtdcRefusalText(e), {
+          account: "retail",
           service: input.preferred_courier_id == null ? null : String(input.preferred_courier_id),
           from_pincode: input.from?.pincode,
           to_pincode: input.to?.pincode,
