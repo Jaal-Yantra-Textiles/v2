@@ -6,14 +6,68 @@ import { usePartnerDesignInventory } from "../../../../hooks/api/partner-design-
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import { useDesignEstimateRequests } from "../../../../hooks/api/partner-estimate-requests"
 import { useDesignJytMaterials } from "../../../../hooks/api/partner-jyt-materials"
-import { NextStep, designMilestones, designNextStep } from "../../../../lib/design-next-step"
+import { StepActionSpec, designMilestones, designNextStep, nextStepActions } from "../../../../lib/design-next-step"
 import { PayEstimateButton, stageAnchorId } from "./design-estimates-section"
 
 const BADGE = { act: "blue", wait: "orange", done: "green" } as const
 
-const scrollToStage = (requestId: string | null) => {
+export const scrollToStage = (requestId: string | null) => {
   if (!requestId) return
-  document.getElementById(stageAnchorId(requestId))?.scrollIntoView({ behavior: "smooth", block: "start" })
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  document
+    .getElementById(stageAnchorId(requestId))
+    ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })
+}
+
+/**
+ * Everything the next step is worked out from, and the step in words. The
+ * list card below and the board's dark band both read this one hook, so the
+ * two views can never say different things.
+ */
+export const useDesignNextStep = (design: PartnerDesign) => {
+  const { t } = useTranslation()
+  const isOwner = !!design.is_owner
+  const { estimate_requests, isPending: requestsPending } = useDesignEstimateRequests(design.id, isOwner)
+  const { inventory_items, isPending: materialsPending } = usePartnerDesignInventory(design.id, { enabled: isOwner })
+  const { materials: jytLines } = useDesignJytMaterials(design.id, { enabled: isOwner })
+
+  const input = { materials: inventory_items.length, jytLines, requests: estimate_requests }
+  const step = designNextStep(input)
+  const milestones = designMilestones(input)
+
+  const maker = step.estimate?.maker.name || t("partner.designs.nextStep.maker")
+  const blocked = step.key === "wait_for_estimates" && step.count === 0
+  const title = blocked
+    ? t("partner.designs.nextStep.wait_for_estimates.titleBlocked")
+    : t(`partner.designs.nextStep.${step.key}.title`, { count: step.count, maker })
+  const description = t(`partner.designs.nextStep.${step.key}.description`, { maker })
+  const stageLabel =
+    step.stage != null && step.stages > 1 && step.technique
+      ? t("partner.designs.nextStep.stageOf", {
+          stage: step.stage,
+          stages: step.stages,
+          work: step.technique.replace(/_/g, " "),
+        })
+      : null
+  const actions = nextStepActions(step, design.id)
+  /** The full bill (with its pay link) for a "pay" action: it is on the loaded request, not the step. */
+  const billFor = (responseId: string) =>
+    estimate_requests.flatMap((r) => r.estimates).find((e) => e.response_id === responseId)?.bill ?? null
+
+  return {
+    // Until both are in, "add materials" would flash on a design that has them.
+    isPending: !isOwner || requestsPending || materialsPending,
+    step,
+    milestones,
+    title,
+    description,
+    stageLabel,
+    actions,
+    billFor,
+    requests: estimate_requests,
+    materials: inventory_items,
+    jytLines,
+  }
 }
 
 /**
@@ -27,24 +81,9 @@ const scrollToStage = (requestId: string | null) => {
  */
 export const DesignNextStepSection = ({ design }: { design: PartnerDesign }) => {
   const { t } = useTranslation()
-  const isOwner = !!design.is_owner
-  const { estimate_requests, isPending: requestsPending } = useDesignEstimateRequests(design.id, isOwner)
-  const { inventory_items, isPending: materialsPending } = usePartnerDesignInventory(design.id, { enabled: isOwner })
-  const { materials: jytLines } = useDesignJytMaterials(design.id, { enabled: isOwner })
-
-  // Until both are in, "add materials" would flash on a design that has them.
-  if (!isOwner || requestsPending || materialsPending) return null
-
-  const input = { materials: inventory_items.length, jytLines, requests: estimate_requests }
-  const step = designNextStep(input)
-  const milestones = designMilestones(input)
-
-  const maker = step.estimate?.maker.name || t("partner.designs.nextStep.maker")
-  const blocked = step.key === "wait_for_estimates" && step.count === 0
-  const title = blocked
-    ? t("partner.designs.nextStep.wait_for_estimates.titleBlocked")
-    : t(`partner.designs.nextStep.${step.key}.title`, { count: step.count, maker })
-  const description = t(`partner.designs.nextStep.${step.key}.description`, { maker })
+  const next = useDesignNextStep(design)
+  if (next.isPending) return null
+  const { step, milestones } = next
 
   return (
     <Container className="divide-y p-0" data-testid="design-next-step">
@@ -54,23 +93,21 @@ export const DesignNextStepSection = ({ design }: { design: PartnerDesign }) => 
             <Badge size="2xsmall" color={BADGE[step.kind]}>
               {t(`partner.designs.nextStep.badge.${step.kind}`)}
             </Badge>
-            {step.stage != null && step.stages > 1 && step.technique ? (
+            {next.stageLabel ? (
               <Text size="xsmall" className="text-ui-fg-subtle">
-                {t("partner.designs.nextStep.stageOf", {
-                  stage: step.stage,
-                  stages: step.stages,
-                  work: step.technique.replace(/_/g, " "),
-                })}
+                {next.stageLabel}
               </Text>
             ) : null}
           </div>
-          <Heading level="h2">{title}</Heading>
+          <Heading level="h2">{next.title}</Heading>
           <Text size="small" className="text-ui-fg-subtle">
-            {description}
+            {next.description}
           </Text>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <StepAction step={step} designId={design.id} requests={estimate_requests} />
+          {next.actions.map((a, i) => (
+            <StepAction key={i} action={a} stepKey={step.key} billFor={next.billFor} />
+          ))}
         </div>
       </div>
 
@@ -88,92 +125,42 @@ export const DesignNextStepSection = ({ design }: { design: PartnerDesign }) => 
   )
 }
 
-/**
- * The one main button for the step (plus, for "add materials", the second way
- * to do the same thing). Links are absolute: this page also renders nested
- * under an order, where the design's own child routes do not exist.
- */
+/** One button of the step, in the app's own look. What it does comes from `nextStepActions`. */
 const StepAction = ({
-  step,
-  designId,
-  requests,
+  action,
+  stepKey,
+  billFor,
 }: {
-  step: NextStep
-  designId: string
-  requests: ReturnType<typeof useDesignEstimateRequests>["estimate_requests"]
+  action: StepActionSpec
+  stepKey: ReturnType<typeof useDesignNextStep>["step"]["key"]
+  billFor: ReturnType<typeof useDesignNextStep>["billFor"]
 }) => {
   const { t } = useTranslation()
-  const base = `/designs/${designId}`
-  const jobLink = step.estimate?.job?.producer_run_id ? `/production-runs/${step.estimate.job.producer_run_id}` : null
-
-  switch (step.key) {
-    case "add_materials":
-      return (
-        <>
-          <Button size="small" asChild>
-            <Link to={`${base}/add-inventory`}>{t("partner.designs.nextStep.add_materials.action")}</Link>
-          </Button>
-          <Button size="small" variant="secondary" asChild>
-            <Link to={`/orders/purchases/create?design=${designId}`}>
-              {t("partner.designs.nextStep.add_materials.fromJyt")}
-            </Link>
-          </Button>
-        </>
-      )
-    case "ask_makers":
-    case "ask_again":
-      return (
-        <Button size="small" asChild>
-          <Link to={`${base}/estimate-request`}>{t(`partner.designs.nextStep.${step.key}.action`)}</Link>
-        </Button>
-      )
-    case "choose_estimate":
-      return (
-        <Button size="small" onClick={() => scrollToStage(step.requestId)}>
-          {t("partner.designs.nextStep.choose_estimate.action")}
-        </Button>
-      )
-    case "wait_for_estimates":
-      return (
-        <Button size="small" variant="secondary" onClick={() => scrollToStage(step.requestId)}>
-          {t("partner.designs.nextStep.wait_for_estimates.action")}
-        </Button>
-      )
-    case "pay_deposit":
-    case "pay_balance": {
-      // The full bill (with its pay link) is on the loaded request, not the step.
-      const bill = requests
-        .flatMap((r) => r.estimates)
-        .find((e) => e.response_id === step.estimate?.response_id)?.bill
-      return bill ? <PayEstimateButton bill={bill} /> : null
-    }
-    case "check_work": {
-      const taskId = step.estimate?.bill?.quality_check_task_id
-      return taskId ? (
-        <Button size="small" asChild>
-          <Link to={`/tasks/${taskId}`}>{t("partner.designs.nextStep.check_work.action")}</Link>
-        </Button>
-      ) : null
-    }
-    case "pay_material":
-      return step.jytLine?.pay_link ? (
-        <Button size="small" asChild>
-          <a href={step.jytLine.pay_link} target="_blank" rel="noreferrer">
-            {t("partner.designs.nextStep.pay_material.action")}
-          </a>
-        </Button>
-      ) : null
-    case "wait_for_maker":
-    case "wait_for_pieces":
-    case "in_production":
-    case "wait_for_check":
-    case "wait_for_rework":
-      return jobLink ? (
-        <Button size="small" variant="secondary" asChild>
-          <Link to={jobLink}>{t(`partner.designs.nextStep.${step.key}.action`)}</Link>
-        </Button>
-      ) : null
-    default:
-      return null
+  if (action.type === "pay") {
+    const bill = billFor(action.responseId)
+    return bill ? <PayEstimateButton bill={bill} /> : null
   }
+  const label = t(`partner.designs.nextStep.${stepKey}.${action.label}` as "partner.designs.nextStep.add_materials.action")
+  const variant = action.primary ? "primary" : "secondary"
+  if (action.type === "scroll") {
+    return (
+      <Button size="small" variant={variant} onClick={() => scrollToStage(action.requestId)}>
+        {label}
+      </Button>
+    )
+  }
+  if (action.type === "external") {
+    return (
+      <Button size="small" variant={variant} asChild>
+        <a href={action.href} target="_blank" rel="noreferrer">
+          {label}
+        </a>
+      </Button>
+    )
+  }
+  return (
+    <Button size="small" variant={variant} asChild>
+      <Link to={action.to}>{label}</Link>
+    </Button>
+  )
 }

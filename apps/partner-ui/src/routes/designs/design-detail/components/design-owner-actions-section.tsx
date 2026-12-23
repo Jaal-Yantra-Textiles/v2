@@ -13,7 +13,11 @@ import { DesignMediaStrip } from "./design-media-strip"
 
 const TERMINAL_RUN_STATUSES = ["completed", "cancelled"]
 
-type Props = { design: PartnerDesign }
+type Props = {
+  design: PartnerDesign
+  /** #2947 — switch this page to the board view (owner, standalone page only). */
+  onShowBoard?: () => void
+}
 
 /**
  * Roadmap #6 Phase 1/4 — command header for a PARTNER-OWNED design.
@@ -22,7 +26,7 @@ type Props = { design: PartnerDesign }
  * `owner_partner_id` (the partner created it via self-serve);
  * admin-assigned designs stay read-only on the partner side.
  */
-export const DesignOwnerActionsSection = ({ design }: Props) => {
+export const DesignOwnerActionsSection = ({ design, onShowBoard }: Props) => {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const prompt = usePrompt()
@@ -77,7 +81,12 @@ export const DesignOwnerActionsSection = ({ design }: Props) => {
               : t("partner.designs.ownerActions.noOrders")}
           </Text>
         </div>
-        <div className="flex shrink-0 items-center gap-x-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {onShowBoard && (
+            <Button size="small" variant="secondary" className="whitespace-nowrap" onClick={onShowBoard}>
+              {t("partner.designs.board.showBoard")}
+            </Button>
+          )}
           {/* Absolute so this owner-mutation flow works whether the manager is
               standalone (/designs/:id) or nested under an order — the nested route
               has no production-run-create child. */}

@@ -8,6 +8,7 @@ import { SectionRow } from "../../../components/common/section"
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage, TwoColumnPage } from "../../../components/layout/pages"
 import { getStatusBadgeColor } from "../../../lib/status-badge"
+import { BoardView, readBoardView, writeBoardView } from "../../../lib/design-board"
 import { useDate } from "../../../hooks/use-date"
 import {
   designStatusLabel,
@@ -29,6 +30,7 @@ import { DesignJytMaterialsSection } from "./components/design-jyt-materials-sec
 import { DesignCostSection } from "./components/design-cost-section"
 import { DesignEstimatesSection } from "./components/design-estimates-section"
 import { DesignNextStepSection } from "./components/design-next-step-section"
+import { DesignBoardView } from "./components/design-board/design-board-view"
 
 type MarkLinkAttrs = { href?: string; target?: string }
 type Mark = {
@@ -239,6 +241,15 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
   // description, notes) start folded away under one button. A design the
   // partner was only given keeps everything open, as before.
   const [showAllDetails, setShowAllDetails] = useState(false)
+  // #2947 — the owner sees the design as a pinned board by default, and can
+  // switch to the list; the choice is remembered on this device.
+  const [view, setViewState] = useState<BoardView>(() =>
+    readBoardView(typeof window !== "undefined" ? window.localStorage : null)
+  )
+  const setView = (next: BoardView) => {
+    setViewState(next)
+    writeBoardView(typeof window !== "undefined" ? window.localStorage : null, next)
+  }
 
   if (!id) {
     return (
@@ -313,6 +324,18 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
   }
 
   const isOwner = !!design.is_owner
+
+  // The board is the standalone page for the design's OWNER. A maker who was
+  // given the design, and the copy of this page nested under an order
+  // (`designId` passed in), keep the list exactly as it was.
+  const boardAvailable = isOwner && !designId
+  if (boardAvailable && view === "board") {
+    return (
+      <SingleColumnPage widgets={{ before: [], after: [] }} hasOutlet>
+        <DesignBoardView design={design} onShowList={() => setView("list")} />
+      </SingleColumnPage>
+    )
+  }
 
   const generalBlock = (
     <>
@@ -528,7 +551,12 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
   return (
     <TwoColumnPage widgets={{ before: [], after: [], sideBefore: [], sideAfter: [] }} hasOutlet>
       <TwoColumnPage.Main>
-        {design && <DesignOwnerActionsSection design={design} />}
+        {design && (
+          <DesignOwnerActionsSection
+            design={design}
+            onShowBoard={boardAvailable ? () => setView("board") : undefined}
+          />
+        )}
         {/* #2947 — the one next step, before anything else on the page. */}
         {design && design.is_owner && <DesignNextStepSection design={design} />}
         {/* #2935 — for the owner, the production plan is the journey: first. */}

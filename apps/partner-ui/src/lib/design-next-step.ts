@@ -136,7 +136,7 @@ export const orderStages = <R extends NextStepRequest>(requests: R[]): StageEntr
   return out
 }
 
-type StageStep = { key: NextStepKey; kind: NextStepKind; estimate: NextStepEstimate | null; count: number }
+export type StageStep = { key: NextStepKey; kind: NextStepKind; estimate: NextStepEstimate | null; count: number }
 
 const step = (key: NextStepKey, kind: NextStepKind, estimate: NextStepEstimate | null = null, count = 0): StageStep => ({
   key,
@@ -195,6 +195,21 @@ export const stageStep = (r: NextStepRequest, earlierIsJob = true): StageStep =>
 }
 
 /**
+ * Every stage, in stage order, with where it stands. `blocked` is true when
+ * the stage has a price but cannot be accepted yet (the earlier stage is not
+ * a paid job). The board's stage cards and the next step both read this.
+ */
+export const stageSteps = <R extends NextStepRequest>(requests: R[]) => {
+  const stages = orderStages(requests)
+  const byId = new Map(stages.map((s) => [s.request.id, s.request]))
+  return stages.map((s) => {
+    const earlier = s.request.after_request_id ? byId.get(s.request.after_request_id) : undefined
+    const earlierIsJob = earlier ? isJob(earlier) : true
+    return { ...s, step: stageStep(s.request, earlierIsJob), blocked: !earlierIsJob }
+  })
+}
+
+/**
  * The one next step for the design.
  *
  * Order of precedence:
@@ -224,11 +239,7 @@ export const designNextStep = (input: NextStepInput): NextStep => {
     return input.materials > 0 ? plain("ask_makers", "act") : plain("add_materials", "act")
   }
 
-  const byId = new Map(stages.map((s) => [s.request.id, s.request]))
-  const steps = stages.map((s) => {
-    const earlier = s.request.after_request_id ? byId.get(s.request.after_request_id) : undefined
-    return { ...s, step: stageStep(s.request, earlier ? isJob(earlier) : true) }
-  })
+  const steps = stageSteps(input.requests)
   const of = (s: (typeof steps)[number]): NextStep => ({
     ...base,
     key: s.step.key,
@@ -270,4 +281,59 @@ export const designMilestones = (input: NextStepInput): Milestone[] => {
   const order: MilestoneKey[] = ["materials", "ask", "accept", "make", "check"]
   const next = order.find((k) => !done[k])
   return order.map((key) => ({ key, done: done[key], current: key === next }))
+}
+
+/** What a button for a step does. The label and the look are the renderer's. */
+export type StepActionSpec =
+  /** Go to a page inside the app. */
+  | { type: "link"; to: string; label: "action" | "fromJyt"; primary: boolean }
+  /** Open a payment page outside the app. */
+  | { type: "external"; href: string; label: "action"; primary: true }
+  /** Scroll to the stage on this page. */
+  | { type: "scroll"; requestId: string; label: "action"; primary: boolean }
+  /** Pay what is due on the accepted estimate's bill (the label is the amount). */
+  | { type: "pay"; responseId: string; primary: true }
+
+/**
+ * The buttons for a step: at most one main one, and for "add materials" the
+ * second way to do the same thing. Links are absolute, because the design page
+ * also renders nested under an order where the design's child routes do not
+ * exist. Both the list card and the board's band render from this.
+ */
+export const nextStepActions = (step: NextStep, designId: string): StepActionSpec[] => {
+  const base = `/designs/${designId}`
+  const job = step.estimate?.job?.producer_run_id
+  switch (step.key) {
+    case "add_materials":
+      return [
+        { type: "link", to: `${base}/add-inventory`, label: "action", primary: true },
+        { type: "link", to: `/orders/purchases/create?design=${designId}`, label: "fromJyt", primary: false },
+      ]
+    case "ask_makers":
+    case "ask_again":
+      return [{ type: "link", to: `${base}/estimate-request`, label: "action", primary: true }]
+    case "choose_estimate":
+      return step.requestId ? [{ type: "scroll", requestId: step.requestId, label: "action", primary: true }] : []
+    case "wait_for_estimates":
+      return step.requestId ? [{ type: "scroll", requestId: step.requestId, label: "action", primary: false }] : []
+    case "pay_deposit":
+    case "pay_balance":
+      return step.estimate ? [{ type: "pay", responseId: step.estimate.response_id, primary: true }] : []
+    case "check_work": {
+      const taskId = step.estimate?.bill?.quality_check_task_id
+      return taskId ? [{ type: "link", to: `/tasks/${taskId}`, label: "action", primary: true }] : []
+    }
+    case "pay_material":
+      return step.jytLine?.pay_link
+        ? [{ type: "external", href: step.jytLine.pay_link, label: "action", primary: true }]
+        : []
+    case "wait_for_maker":
+    case "wait_for_pieces":
+    case "in_production":
+    case "wait_for_check":
+    case "wait_for_rework":
+      return job ? [{ type: "link", to: `/production-runs/${job}`, label: "action", primary: false }] : []
+    default:
+      return []
+  }
 }

@@ -43,7 +43,7 @@ const openPayLink = (url: string | null, reason?: string | null) => {
 const stepLabel = (kind: string) => (kind === "deposit" ? "deposit" : kind === "balance" ? "balance" : "full amount")
 
 /** Pay what is due on an estimate's bill: reuse the open link, or ask for a fresh one. */
-export const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
+export const PayEstimateButton = ({ bill, className }: { bill: EstimateBill; className?: string }) => {
   const { mutateAsync, isPending } = usePayPurchaseBill(bill.id)
   if (!bill.due_now) return null
   const pay = async () => {
@@ -53,9 +53,19 @@ export const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
       onError: (e) => toast.error(e.message),
     })
   }
+  const label = `Pay ${stepLabel(bill.due_now.kind)} · ${money(bill.due_now.amount)}`
+  // #2947 — the board draws its own buttons (it keeps a light surface in dark
+  // mode, where the app's button tokens would not fit); same action, same words.
+  if (className) {
+    return (
+      <button type="button" className={className} disabled={isPending} onClick={pay}>
+        {label}
+      </button>
+    )
+  }
   return (
     <Button size="small" isLoading={isPending} onClick={pay}>
-      Pay {stepLabel(bill.due_now.kind)} · {money(bill.due_now.amount)}
+      {label}
     </Button>
   )
 }
@@ -174,13 +184,15 @@ const cardNote = (e: MakerEstimate) => {
   return `card said ${money(card.unit_price, card.currency_code)}/${card.unit}`
 }
 
-export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) => {
-  const { estimate_requests, isPending } = useDesignEstimateRequests(design.id, !!design.is_owner)
-  const { mutateAsync: accept, isPending: accepting } = useAcceptEstimate(design.id)
-  const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawEstimate(design.id)
-  const { inventory_items: materials } = usePartnerDesignInventory(design.id, { enabled: !!design.is_owner })
+/**
+ * Accepting a maker's estimate and taking an acceptance back, each behind its
+ * confirmation. One hook, so the plan table and the board's stage cards ask
+ * the same question and do the same thing.
+ */
+export const useEstimateActions = (designId: string) => {
+  const { mutateAsync: accept, isPending: accepting } = useAcceptEstimate(designId)
+  const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawEstimate(designId)
   const prompt = usePrompt()
-  if (!design.is_owner) return null
 
   const onAccept = async (requestId: string, e: MakerEstimate) => {
     const ok = await prompt({
@@ -219,6 +231,15 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
       toast.error(err?.message ?? "Could not withdraw")
     }
   }
+
+  return { onAccept, onWithdraw, accepting, withdrawing }
+}
+
+export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) => {
+  const { estimate_requests, isPending } = useDesignEstimateRequests(design.id, !!design.is_owner)
+  const { onAccept, onWithdraw, accepting, withdrawing } = useEstimateActions(design.id)
+  const { inventory_items: materials } = usePartnerDesignInventory(design.id, { enabled: !!design.is_owner })
+  if (!design.is_owner) return null
 
   return (
     <Container className="divide-y p-0">
