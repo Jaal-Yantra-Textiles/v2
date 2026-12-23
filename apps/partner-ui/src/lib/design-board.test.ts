@@ -5,7 +5,6 @@ import {
   MAX_MATERIAL_TILES,
   boardMoney,
   boardRegions,
-  readBoardVariant,
   boardTiles,
   formatMaterialQuantity,
   formatMeasurements,
@@ -52,8 +51,8 @@ describe("boardTiles — only what the design really has", () => {
       moodboard: { hasContent: true, frameCount: 2, elementCount: 5 },
     })
     expect(tiles.map((t) => t.kind)).toEqual(["photo", "material", "photo", "colours", "sizes", "notes", "moodboard"])
-    expect(tiles[0]).toMatchObject({ kind: "photo", hero: true, index: 0, url: "u1", layout: { cols: 4, rows: 5 } })
-    expect(tiles[2]).toMatchObject({ kind: "photo", hero: false, index: 1, url: "u2", layout: { cols: 3, rows: 3 } })
+    expect(tiles[0]).toMatchObject({ kind: "photo", hero: true, index: 0, url: "u1" })
+    expect(tiles[2]).toMatchObject({ kind: "photo", hero: false, index: 1, url: "u2" })
     expect(tiles[4]).toMatchObject({
       kind: "sizes",
       sizes: [
@@ -112,18 +111,11 @@ describe("boardTiles — only what the design really has", () => {
     expect(kinds({ ...empty, materials: [nameless] })).toEqual(["add_photo", "moodboard"])
   })
 
-  it("the layout is the same every time: tilt and tape follow the position, keys are unique", () => {
+  it("the tiles are the same every time, and their keys are unique", () => {
     const input = { ...empty, photos: [{ id: "a", url: "u" }], materials: [material("m1", "Silk")] }
     expect(boardTiles(input)).toEqual(boardTiles(input))
     const tiles = boardTiles(input)
     expect(new Set(tiles.map((t) => t.key)).size).toBe(tiles.length)
-    expect(tiles.every((t) => Math.abs(t.layout.tilt) <= 1.1)).toBe(true)
-    expect(tiles.every((t) => t.layout.cols >= 2 && t.layout.cols <= 12)).toBe(true)
-  })
-
-  it("the sticky note is never taped", () => {
-    const tiles = boardTiles({ ...empty, sizes: [{ label: "M" }] })
-    expect(tiles.find((t) => t.kind === "sizes")?.layout.tape).toBeNull()
   })
 })
 
@@ -209,17 +201,7 @@ describe("the view switch is remembered", () => {
   })
 })
 
-describe("the look of the board", () => {
-  it("is the app's native look unless ?board=paper asks for the paper one", () => {
-    expect(readBoardVariant("")).toBe("native")
-    expect(readBoardVariant(null)).toBe("native")
-    expect(readBoardVariant(undefined)).toBe("native")
-    expect(readBoardVariant("?board=native")).toBe("native")
-    expect(readBoardVariant("?board=anything")).toBe("native")
-    expect(readBoardVariant("?board=paper")).toBe("paper")
-    expect(readBoardVariant(new URLSearchParams("x=1&board=paper"))).toBe("paper")
-  })
-
+describe("where the tiles sit", () => {
   it("the first photo leads; every other tile packs beside it, none lost", () => {
     const tiles = boardTiles({
       ...empty,

@@ -1,5 +1,5 @@
 /**
- * #2947 — the partner's own design as a pinned board.
+ * #2947 — the partner's own design as a board.
  *
  * Which tiles go on the board, in what order and at what size, worked out
  * from the design's REAL data. A tile exists only when there is something to
@@ -36,41 +36,15 @@ export const writeBoardView = (storage: StorageLike | null | undefined, view: Bo
   }
 }
 
-/**
- * How the board is drawn. "native" is the app's own Medusa look and the
- * default. "paper" is the pinned-paper mock-up, kept for comparison only: it
- * is reached with `?board=paper` and has no switch on the page.
- */
-export type BoardVariant = "native" | "paper"
-
-export const readBoardVariant = (search: string | URLSearchParams | null | undefined): BoardVariant => {
-  try {
-    const params = typeof search === "string" ? new URLSearchParams(search) : search
-    return params?.get("board") === "paper" ? "paper" : "native"
-  } catch {
-    return "native"
-  }
-}
-
 /** How many photos get a tile of their own before "+N more". */
 export const MAX_PHOTO_TILES = 4
 /** How many materials get a tile of their own. */
 export const MAX_MATERIAL_TILES = 6
 
-export type TileLayout = {
-  /** Columns of the 12-column grid. */
-  cols: number
-  /** Rows of the grid (one row is 92 px). */
-  rows: number
-  /** Degrees. Small on purpose; none on a phone. */
-  tilt: number
-  tape: "marigold" | "teal" | null
-}
-
 export type BoardSize = { label: string; measurements: string | null }
 export type BoardColour = { name: string; value: string }
 
-export type BoardTile = { key: string; layout: TileLayout } & (
+export type BoardTile = { key: string } & (
   | { kind: "photo"; url: string; index: number; hero: boolean }
   | { kind: "more_photos"; count: number }
   | { kind: "add_photo" }
@@ -190,40 +164,24 @@ export const notesToPlainText = (input: unknown): string => {
   return blocks.join("\n")
 }
 
-const TILTS = [-0.6, 0, 0.7, 0, -0.8, 0, 1.1, 0]
-const TAPES: TileLayout["tape"][] = ["marigold", null, "teal", null, null]
-
-const SIZE: Record<BoardTile["kind"], { cols: number; rows: number }> = {
-  photo: { cols: 3, rows: 3 },
-  more_photos: { cols: 2, rows: 2 },
-  add_photo: { cols: 4, rows: 3 },
-  material: { cols: 3, rows: 3 },
-  more_materials: { cols: 2, rows: 2 },
-  colours: { cols: 2, rows: 3 },
-  sizes: { cols: 3, rows: 2 },
-  notes: { cols: 4, rows: 3 },
-  moodboard: { cols: 3, rows: 2 },
-}
-
 const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase()
 
 /**
  * The tiles, in board order:
  *   the first photo (large) or "add a reference photo" → materials → the other
  *   photos → "+N more" → colours → sizes → the note → the moodboard.
- * Tilt and tape follow the position, so the board looks the same every time
+ * The order follows the data, so the board looks the same every time
  * it is opened.
  */
 export const boardTiles = (input: BoardInput): BoardTile[] => {
-  type Bare = BoardTile extends infer T ? (T extends BoardTile ? Omit<T, "layout"> : never) : never
-  const bare: Bare[] = []
+  const tiles: BoardTile[] = []
 
   const photos = (input.photos ?? []).filter((p): p is { id?: string | null; url: string } => !!p?.url)
   const shown = photos.slice(0, MAX_PHOTO_TILES)
   if (shown.length) {
-    bare.push({ kind: "photo", key: `photo-${shown[0].id ?? 0}`, url: shown[0].url, index: 0, hero: true })
+    tiles.push({ kind: "photo", key: `photo-${shown[0].id ?? 0}`, url: shown[0].url, index: 0, hero: true })
   } else {
-    bare.push({ kind: "add_photo", key: "add-photo" })
+    tiles.push({ kind: "add_photo", key: "add-photo" })
   }
 
   const liveJyt = new Set(
@@ -238,7 +196,7 @@ export const boardTiles = (input: BoardInput): BoardTile[] => {
     const title = line.inventory_item?.title
     const name = (raw?.name || title || "").trim()
     if (!name) continue
-    bare.push({
+    tiles.push({
       kind: "material",
       key: `material-${line.id}`,
       name,
@@ -248,27 +206,27 @@ export const boardTiles = (input: BoardInput): BoardTile[] => {
     })
   }
   if (materials.length > MAX_MATERIAL_TILES) {
-    bare.push({ kind: "more_materials", key: "more-materials", count: materials.length - MAX_MATERIAL_TILES })
+    tiles.push({ kind: "more_materials", key: "more-materials", count: materials.length - MAX_MATERIAL_TILES })
   }
 
   shown.slice(1).forEach((p, i) =>
-    bare.push({ kind: "photo", key: `photo-${p.id ?? i + 1}`, url: p.url, index: i + 1, hero: false })
+    tiles.push({ kind: "photo", key: `photo-${p.id ?? i + 1}`, url: p.url, index: i + 1, hero: false })
   )
   if (photos.length > shown.length) {
-    bare.push({ kind: "more_photos", key: "more-photos", count: photos.length - shown.length })
+    tiles.push({ kind: "more_photos", key: "more-photos", count: photos.length - shown.length })
   }
 
-  if (input.colours?.length) bare.push({ kind: "colours", key: "colours", colours: input.colours.slice(0, 6) })
+  if (input.colours?.length) tiles.push({ kind: "colours", key: "colours", colours: input.colours.slice(0, 6) })
 
   const sizes = (input.sizes ?? [])
     .filter((s) => !!s?.label)
     .map((s) => ({ label: String(s.label), measurements: formatMeasurements(s.measurements) }))
-  if (sizes.length) bare.push({ kind: "sizes", key: "sizes", sizes })
+  if (sizes.length) tiles.push({ kind: "sizes", key: "sizes", sizes })
 
   const text = [(input.description ?? "").trim(), notesToPlainText(input.notes)].filter(Boolean).join("\n\n")
-  if (text) bare.push({ kind: "notes", key: "notes", text })
+  if (text) tiles.push({ kind: "notes", key: "notes", text })
 
-  bare.push({
+  tiles.push({
     kind: "moodboard",
     key: "moodboard",
     started: !!input.moodboard?.hasContent,
@@ -276,16 +234,7 @@ export const boardTiles = (input: BoardInput): BoardTile[] => {
     elements: input.moodboard?.elementCount ?? 0,
   })
 
-  return bare.map((tile, i) => {
-    const hero = tile.kind === "photo" && tile.hero
-    const size = hero ? { cols: 4, rows: 5 } : tile.kind === "sizes" && tile.sizes.length > 3 ? { cols: 3, rows: 3 } : SIZE[tile.kind]
-    // The sticky note and the small "+N" tiles are not taped: they are not pinned paper.
-    const taped = tile.kind !== "sizes" && tile.kind !== "more_photos" && tile.kind !== "more_materials"
-    return {
-      ...tile,
-      layout: { ...size, tilt: TILTS[i % TILTS.length], tape: taped ? TAPES[i % TAPES.length] : null },
-    } as BoardTile
-  })
+  return tiles
 }
 
 /** "₹6,000" for rupees; "USD 120" otherwise. */

@@ -241,7 +241,7 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
   // description, notes) start folded away under one button. A design the
   // partner was only given keeps everything open, as before.
   const [showAllDetails, setShowAllDetails] = useState(false)
-  // #2947 — the owner sees the design as a pinned board by default, and can
+  // #2947 — the owner sees the design as a board by default, and can
   // switch to the list; the choice is remembered on this device.
   const [view, setViewState] = useState<BoardView>(() =>
     readBoardView(typeof window !== "undefined" ? window.localStorage : null)

@@ -43,7 +43,7 @@ const openPayLink = (url: string | null, reason?: string | null) => {
 const stepLabel = (kind: string) => (kind === "deposit" ? "deposit" : kind === "balance" ? "balance" : "full amount")
 
 /** Pay what is due on an estimate's bill: reuse the open link, or ask for a fresh one. */
-export const PayEstimateButton = ({ bill, className }: { bill: EstimateBill; className?: string }) => {
+export const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
   const { mutateAsync, isPending } = usePayPurchaseBill(bill.id)
   if (!bill.due_now) return null
   const pay = async () => {
@@ -54,15 +54,6 @@ export const PayEstimateButton = ({ bill, className }: { bill: EstimateBill; cla
     })
   }
   const label = `Pay ${stepLabel(bill.due_now.kind)} · ${money(bill.due_now.amount)}`
-  // #2947 — the board draws its own buttons (it keeps a light surface in dark
-  // mode, where the app's button tokens would not fit); same action, same words.
-  if (className) {
-    return (
-      <button type="button" className={className} disabled={isPending} onClick={pay}>
-        {label}
-      </button>
-    )
-  }
   return (
     <Button size="small" isLoading={isPending} onClick={pay}>
       {label}

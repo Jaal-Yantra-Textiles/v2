@@ -9,19 +9,9 @@ import {
   clx,
   toast,
 } from "@medusajs/ui"
-import {
-  ButtonHTMLAttributes,
-  CSSProperties,
-  HTMLAttributes,
-  ReactNode,
-  createContext,
-  forwardRef,
-  useContext,
-  useMemo,
-  useState,
-} from "react"
+import { ButtonHTMLAttributes, ReactNode, forwardRef, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Link, useSearchParams } from "react-router-dom"
+import { Link } from "react-router-dom"
 
 import { RunStagePanel } from "../../../../../components/work-orders/run-stage-panel"
 import { PartnerDesign } from "../../../../../hooks/api/partner-designs"
@@ -33,12 +23,10 @@ import {
 } from "../../../../../hooks/api/partner-estimate-requests"
 import {
   BoardTile,
-  BoardVariant,
   boardMoney,
   boardRegions,
   boardTiles,
   paidPercent,
-  readBoardVariant,
   workName,
 } from "../../../../../lib/design-board"
 import { stageSteps } from "../../../../../lib/design-next-step"
@@ -57,11 +45,8 @@ import "./design-board.css"
  * Everything on it is the design's real data; `lib/design-board.ts` decides
  * which tiles exist. The next step is the same rule the list view shows.
  *
- * ONE markup, two looks (`LOOK` below and the small `Btn` / `Pill` / `Chip` /
- * `Surface` pieces switch between them):
- *  - "native", the default: the app's own Medusa UI, following its themes.
- *  - "paper", only with `?board=paper`: the pinned-paper mock-up, which keeps
- *    its own light surface in dark mode.
+ * It is drawn with the app's own Medusa UI and follows its themes; the few
+ * layout rules utilities cannot say are in design-board.css.
  */
 
 type Props = {
@@ -71,105 +56,45 @@ type Props = {
 
 const CARD = "bg-ui-bg-base shadow-elevation-card-rest rounded-lg"
 
-const LOOK = {
-  native: {
-    root: "jyt-wrap jyt-wrap--native flex flex-col gap-y-3",
-    head: "flex flex-wrap items-center justify-between gap-4",
-    title: "",
-    sub: "txt-small text-ui-fg-subtle",
-    band: "flex flex-wrap items-center justify-between gap-x-6 gap-y-4",
-    bandText: "min-w-0 flex-[1_1_420px]",
-    kicker: "txt-compact-small-plus text-ui-fg-interactive",
-    bandTitle: "mt-1",
-    why: "txt-small text-ui-fg-subtle mt-1",
-    bandSide: "flex max-w-full flex-[0_1_420px] flex-col items-start gap-y-3",
-    chips: "m-0 flex list-none flex-wrap gap-1.5 p-0",
-    row: "flex flex-wrap items-center gap-2",
-    tile: `jyt-tile ${CARD} overflow-hidden`,
-    tileLink: "transition-shadow hover:shadow-elevation-card-hover focus-visible:shadow-borders-focus outline-none",
-    tilePad: `jyt-tile ${CARD} p-4`,
-    tileSizes: `jyt-tile ${CARD} p-4`,
-    tileDashed:
-      "jyt-tile min-h-[140px] items-center justify-center rounded-lg border border-dashed border-ui-border-strong p-4 text-center txt-compact-small-plus text-ui-fg-base hover:bg-ui-bg-base-hover outline-none focus-visible:shadow-borders-focus",
-    caption: "px-3 pb-3 pt-1",
-    picture: "bg-ui-bg-component",
-    weave: "jyt-weave-n",
-    label: "txt-compact-small-plus text-ui-fg-subtle",
-    small: "txt-small text-ui-fg-subtle",
-    name: "txt-compact-small-plus text-ui-fg-base break-words",
-    sizesBig: "txt-large-plus text-ui-fg-base",
-    note: "txt-small text-ui-fg-base whitespace-pre-line",
-    workHead: "flex flex-wrap items-center justify-between gap-3 px-1 pt-3",
-    workTitle: "",
-    stages: "jyt-stages",
-    stage: "flex flex-col gap-y-3",
-    stageTurn: "flex flex-col gap-y-3 jyt-turn-n",
-    stageTitle: "",
-    lead: "txt-small text-ui-fg-base",
-    bar: "jyt-bar-n",
-    offer: "flex flex-wrap items-center justify-between gap-3 rounded-md bg-ui-bg-subtle px-4 py-3",
-    offerWaiting:
-      "flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed border-ui-border-strong px-4 py-3",
-    error: "txt-small text-ui-fg-error",
-  },
-  paper: {
-    root: "jyt-wrap jyt-board",
-    head: "jyt-board__head",
-    title: "jyt-board__display jyt-board__title",
-    sub: "jyt-board__sub",
-    band: "jyt-board__band",
-    bandText: "jyt-board__band-text",
-    kicker: "jyt-board__band-kicker",
-    bandTitle: "jyt-board__display jyt-board__band-title",
-    why: "jyt-board__band-why",
-    bandSide: "jyt-board__band-side",
-    chips: "jyt-board__chips",
-    row: "jyt-board__row",
-    tile: "jyt-tile jyt-board__tile",
-    tileLink: "",
-    tilePad: "jyt-tile jyt-board__tile jyt-board__tile--pad",
-    tileSizes: "jyt-tile jyt-board__tile jyt-board__tile--sticky",
-    tileDashed: "jyt-tile jyt-board__tile jyt-board__tile--dashed min-h-[140px]",
-    caption: "px-1 pb-1",
-    picture: "jyt-board__picture",
-    weave: "jyt-board__weave",
-    label: "jyt-board__label",
-    small: "jyt-board__small",
-    name: "jyt-board__name",
-    sizesBig: "jyt-board__hand jyt-board__sizes-big",
-    note: "jyt-board__hand jyt-board__note",
-    workHead: "jyt-board__work-head",
-    workTitle: "jyt-board__display jyt-board__work-title",
-    stages: "jyt-stages",
-    stage: "jyt-board__stage",
-    stageTurn: "jyt-board__stage jyt-board__stage--turn",
-    stageTitle: "jyt-board__display jyt-board__stage-title",
-    lead: "text-[16px]",
-    bar: "jyt-board__bar",
-    offer: "jyt-board__offer",
-    offerWaiting: "jyt-board__offer jyt-board__offer--waiting",
-    error: "jyt-board__error",
-  },
-} satisfies Record<BoardVariant, Record<string, string>>
-
-const VariantContext = createContext<BoardVariant>("native")
-const useLook = () => {
-  const variant = useContext(VariantContext)
-  return { variant, look: LOOK[variant], native: variant === "native" }
-}
-
-/** A card: the app's `Container` in the native look, the board's own paper otherwise. */
-const Surface = ({ className, children, ...rest }: HTMLAttributes<HTMLDivElement>) => {
-  const { native } = useLook()
-  return native ? (
-    <Container className={className} {...rest}>
-      {children}
-    </Container>
-  ) : (
-    <div className={className} {...rest}>
-      {children}
-    </div>
-  )
+const look = {
+  root: "jyt-wrap flex flex-col gap-y-3",
+  head: "flex flex-wrap items-center justify-between gap-4",
+  title: "",
+  sub: "txt-small text-ui-fg-subtle",
+  band: "flex flex-wrap items-center justify-between gap-x-6 gap-y-4",
+  bandText: "min-w-0 flex-[1_1_420px]",
+  kicker: "txt-compact-small-plus text-ui-fg-interactive",
+  bandTitle: "mt-1",
+  why: "txt-small text-ui-fg-subtle mt-1",
+  bandSide: "flex max-w-full flex-[0_1_420px] flex-col items-start gap-y-3",
+  chips: "m-0 flex list-none flex-wrap gap-1.5 p-0",
+  row: "flex flex-wrap items-center gap-2",
+  tile: `jyt-tile ${CARD} overflow-hidden`,
+  tileLink: "transition-shadow hover:shadow-elevation-card-hover focus-visible:shadow-borders-focus outline-none",
+  tilePad: `jyt-tile ${CARD} p-4`,
+  tileSizes: `jyt-tile ${CARD} p-4`,
+  tileDashed:
+    "jyt-tile min-h-[140px] items-center justify-center rounded-lg border border-dashed border-ui-border-strong p-4 text-center txt-compact-small-plus text-ui-fg-base hover:bg-ui-bg-base-hover outline-none focus-visible:shadow-borders-focus",
+  caption: "px-3 pb-3 pt-1",
+  picture: "bg-ui-bg-component",
+  weave: "jyt-weave-n",
+  label: "txt-compact-small-plus text-ui-fg-subtle",
+  small: "txt-small text-ui-fg-subtle",
+  name: "txt-compact-small-plus text-ui-fg-base break-words",
+  sizesBig: "txt-large-plus text-ui-fg-base",
+  note: "txt-small text-ui-fg-base whitespace-pre-line",
+  workHead: "flex flex-wrap items-center justify-between gap-3 px-1 pt-3",
+  workTitle: "",
+  stages: "jyt-stages",
+  stage: "flex flex-col gap-y-3",
+  stageTurn: "flex flex-col gap-y-3 jyt-turn-n",
+  stageTitle: "",
+  lead: "txt-small text-ui-fg-base",
+  bar: "jyt-bar-n",
+  offer: "flex flex-wrap items-center justify-between gap-3 rounded-md bg-ui-bg-subtle px-4 py-3",
+  offerWaiting:
+    "flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed border-ui-border-strong px-4 py-3",
+  error: "txt-small text-ui-fg-error",
 }
 
 type Tone = "bandMain" | "bandSecond" | "main" | "second" | "head" | "quiet"
@@ -182,15 +107,6 @@ const NATIVE_BTN: Record<Tone, "primary" | "secondary" | "transparent"> = {
   head: "secondary",
   quiet: "transparent",
 }
-const PAPER_BTN: Record<Tone, string> = {
-  bandMain: "jyt-btn jyt-btn--gold",
-  bandSecond: "jyt-btn jyt-btn--on-ink",
-  main: "jyt-btn jyt-btn--ink",
-  second: "jyt-btn jyt-btn--white",
-  head: "jyt-btn",
-  quiet: "jyt-btn jyt-btn--quiet",
-}
-
 type BtnProps = {
   tone: Tone
   /** An in-app link. */
@@ -199,9 +115,8 @@ type BtnProps = {
   href?: string
 } & ButtonHTMLAttributes<HTMLButtonElement>
 
-/** One button, link or not, in the look of the board it sits on. */
+/** One button, link or not. */
 const Btn = forwardRef<HTMLButtonElement, BtnProps>(({ tone, to, href, children, className, ...rest }, ref) => {
-  const { native } = useLook()
   const link = to ? (
     <Link to={to}>{children}</Link>
   ) : href ? (
@@ -209,114 +124,47 @@ const Btn = forwardRef<HTMLButtonElement, BtnProps>(({ tone, to, href, children,
       {children}
     </a>
   ) : null
-
-  if (native) {
-    return (
-      <Button
-        ref={ref}
-        size="small"
-        variant={NATIVE_BTN[tone]}
-        className={clx("jyt-nbtn whitespace-nowrap", className)}
-        asChild={!!link}
-        {...(link ? {} : { type: "button" as const })}
-        {...rest}
-      >
-        {link ?? children}
-      </Button>
-    )
-  }
-  const cls = clx(PAPER_BTN[tone], className)
-  if (to) {
-    return (
-      <Link className={cls} to={to}>
-        {children}
-      </Link>
-    )
-  }
-  if (href) {
-    return (
-      <a className={cls} href={href} target="_blank" rel="noreferrer">
-        {children}
-      </a>
-    )
-  }
   return (
-    <button ref={ref} type="button" className={cls} {...rest}>
-      {children}
-    </button>
+    <Button
+      ref={ref}
+      size="small"
+      variant={NATIVE_BTN[tone]}
+      className={clx("jyt-nbtn whitespace-nowrap", className)}
+      asChild={!!link}
+      {...(link ? {} : { type: "button" as const })}
+      {...rest}
+    >
+      {link ?? children}
+    </Button>
   )
 })
 Btn.displayName = "BoardButton"
 
-/** Pay now. The same action and words everywhere; only the button's look differs. */
-const PayBtn = ({ bill, tone }: { bill: EstimateBill; tone: Tone }) => {
-  const { native } = useLook()
-  return native ? <PayEstimateButton bill={bill} /> : <PayEstimateButton bill={bill} className={PAPER_BTN[tone]} />
-}
-
 type PillTone = "turn" | "working" | "quiet" | "done"
 
-const Pill = ({ tone, children }: { tone: PillTone; children: ReactNode }) => {
-  const { native } = useLook()
-  if (native) {
-    const color = tone === "turn" ? "orange" : tone === "working" ? "blue" : tone === "done" ? "green" : "grey"
-    return (
-      <StatusBadge color={color} className="shrink-0 whitespace-nowrap">
-        {children}
-      </StatusBadge>
-    )
-  }
-  return (
-    <span
-      className={
-        tone === "turn"
-          ? "jyt-board__pill jyt-board__pill--turn"
-          : tone === "working"
-          ? "jyt-board__pill"
-          : "jyt-board__pill jyt-board__pill--quiet"
-      }
-    >
-      {children}
-    </span>
-  )
-}
+const Pill = ({ tone, children }: { tone: PillTone; children: ReactNode }) => (
+  <StatusBadge
+    color={tone === "turn" ? "orange" : tone === "working" ? "blue" : tone === "done" ? "green" : "grey"}
+    className="shrink-0 whitespace-nowrap"
+  >
+    {children}
+  </StatusBadge>
+)
 
 /** One step of the path under the next step. */
-const Chip = ({ done, current, children }: { done: boolean; current: boolean; children: ReactNode }) => {
-  const { native } = useLook()
-  if (native) {
-    return (
-      <li aria-current={current ? "step" : undefined}>
-        <Badge size="2xsmall" color={done ? "green" : current ? "blue" : "grey"}>
-          {children}
-        </Badge>
-      </li>
-    )
-  }
-  return (
-    <li
-      aria-current={current ? "step" : undefined}
-      className={
-        done
-          ? "jyt-board__chip jyt-board__chip--done"
-          : current
-          ? "jyt-board__chip jyt-board__chip--now"
-          : "jyt-board__chip"
-      }
-    >
+const Chip = ({ done, current, children }: { done: boolean; current: boolean; children: ReactNode }) => (
+  <li aria-current={current ? "step" : undefined}>
+    <Badge size="2xsmall" color={done ? "green" : current ? "blue" : "grey"}>
       {children}
-    </li>
-  )
-}
+    </Badge>
+  </li>
+)
 
 const day = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : ""
 
 export const DesignBoardView = ({ design, onShowList }: Props) => {
   const { t } = useTranslation()
-  const [searchParams] = useSearchParams()
-  const variant = readBoardVariant(searchParams)
-  const look = LOOK[variant]
   const next = useDesignNextStep(design)
   const [panelFor, setPanelFor] = useState<string | null>(null)
   const base = `/designs/${design.id}`
@@ -370,9 +218,9 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
   const panelRun = panelStage?.request.estimates.find((e) => e.state === "accepted")?.job?.maker_run_id
 
   return (
-    <VariantContext.Provider value={variant}>
-      <div className={look.root} data-testid="design-board" data-board-variant={variant}>
-        <Surface className={look.head}>
+    <>
+      <div className={look.root} data-testid="design-board">
+        <Container className={look.head}>
           <div className="min-w-0 flex-[1_1_320px]">
             <Heading level="h1" className={look.title}>
               {design.name || t("partner.designs.board.untitled")}
@@ -403,10 +251,10 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
               {t("partner.designs.board.showList")}
             </Btn>
           </div>
-        </Surface>
+        </Container>
 
         {!next.isPending && (
-          <Surface className={look.band} data-testid="design-next-step" role="region" aria-labelledby="jyt-board-next">
+          <Container className={look.band} data-testid="design-next-step" role="region" aria-labelledby="jyt-board-next">
             <div className={look.bandText}>
               <div className={look.kicker}>
                 {next.step.stage != null && next.step.stages > 1
@@ -429,7 +277,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
                     const tone: Tone = a.primary ? "bandMain" : "bandSecond"
                     if (a.type === "pay") {
                       const bill = next.billFor(a.responseId)
-                      return bill ? <PayBtn key={i} bill={bill} tone={tone} /> : null
+                      return bill ? <PayEstimateButton key={i} bill={bill} /> : null
                     }
                     const label = t(
                       `partner.designs.nextStep.${next.step.key}.${a.label}` as "partner.designs.nextStep.add_materials.action"
@@ -464,7 +312,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
                 })}
               </ol>
             </div>
-          </Surface>
+          </Container>
         )}
 
         <div className="jyt-grid">
@@ -524,7 +372,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
           </div>
         </Container>
       )}
-    </VariantContext.Provider>
+    </>
   )
 }
 
@@ -534,22 +382,9 @@ const MenuLink = ({ to, children }: { to: string; children: ReactNode }) => (
   </DropdownMenu.Item>
 )
 
-/** The paper look tilts and tapes its tiles; the native look does neither. */
-const Tape = ({ tile }: { tile: BoardTile }) => {
-  const { native } = useLook()
-  return !native && tile.layout.tape ? (
-    <span
-      aria-hidden="true"
-      className={tile.layout.tape === "teal" ? "jyt-board__tape jyt-board__tape--teal" : "jyt-board__tape"}
-    />
-  ) : null
-}
-
 /** One tile. What it shows is decided in `lib/design-board.ts`. */
 const Tile = ({ tile, base }: { tile: BoardTile; base: string }) => {
   const { t } = useTranslation()
-  const { look, native } = useLook()
-  const style = native ? undefined : ({ "--jb-tilt": `${tile.layout.tilt}deg` } as CSSProperties)
 
   switch (tile.kind) {
     case "photo": {
@@ -559,10 +394,8 @@ const Tile = ({ tile, base }: { tile: BoardTile; base: string }) => {
           to={`${base}/media-preview`}
           state={{ curr: tile.index }}
           className={clx(look.tile, look.tileLink, tile.hero && "jyt-tile--hero")}
-          style={style}
           aria-label={t("partner.designs.board.tiles.openPhoto", { n: tile.index + 1 })}
         >
-          <Tape tile={tile} />
           {tile.hero ? (
             <span className={clx("jyt-pic-frame", look.picture)}>
               <img src={tile.url} alt={alt} />
@@ -575,21 +408,20 @@ const Tile = ({ tile, base }: { tile: BoardTile; base: string }) => {
     }
     case "more_photos":
       return (
-        <Link to={`${base}/media`} className={look.tileDashed} style={style}>
+        <Link to={`${base}/media`} className={look.tileDashed}>
           {t("partner.designs.board.tiles.morePhotos", { count: tile.count })}
         </Link>
       )
     case "add_photo":
       return (
-        <Link to={`${base}/media`} className={look.tileDashed} style={style}>
+        <Link to={`${base}/media`} className={look.tileDashed}>
           <span>{t("partner.designs.board.tiles.addPhoto")}</span>
           <span className={clx(look.small, "font-normal")}>{t("partner.designs.board.tiles.addPhotoHint")}</span>
         </Link>
       )
     case "material":
       return (
-        <div className={look.tile} style={style}>
-          <Tape tile={tile} />
+        <div className={look.tile}>
           {tile.photoUrl ? (
             <img className={clx("jyt-pic jyt-pic--swatch", look.picture)} src={tile.photoUrl} alt="" loading="lazy" />
           ) : (
@@ -612,20 +444,19 @@ const Tile = ({ tile, base }: { tile: BoardTile; base: string }) => {
       )
     case "more_materials":
       return (
-        <Link to={`${base}/add-inventory`} className={look.tileDashed} style={style}>
+        <Link to={`${base}/add-inventory`} className={look.tileDashed}>
           {t("partner.designs.board.tiles.moreMaterials", { count: tile.count })}
         </Link>
       )
     case "colours":
       return (
-        <div className={look.tilePad} style={style}>
-          <Tape tile={tile} />
+        <div className={look.tilePad}>
           <div className={look.label}>{t("partner.designs.board.tiles.colours")}</div>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {tile.colours.map((c, i) => (
               <li key={`${c.name}-${i}`} className="flex min-w-0 items-center gap-2.5">
                 <span aria-hidden="true" className="jyt-dot" style={{ background: c.value }} />
-                <span className={clx(native ? "txt-small text-ui-fg-base" : "text-[14px]", "min-w-0 break-words")}>
+                <span className="txt-small text-ui-fg-base min-w-0 break-words">
                   {c.name}
                 </span>
               </li>
@@ -635,7 +466,7 @@ const Tile = ({ tile, base }: { tile: BoardTile; base: string }) => {
       )
     case "sizes":
       return (
-        <div className={look.tileSizes} style={style}>
+        <div className={look.tileSizes}>
           <div className={look.label}>{t("partner.designs.board.tiles.sizes")}</div>
           <div className={look.sizesBig}>{tile.sizes.map((s) => s.label).join(" + ")}</div>
           {tile.sizes.some((s) => s.measurements) && (
@@ -653,16 +484,14 @@ const Tile = ({ tile, base }: { tile: BoardTile; base: string }) => {
       )
     case "notes":
       return (
-        <div className={look.tilePad} style={style}>
-          <Tape tile={tile} />
+        <div className={look.tilePad}>
           <div className={look.label}>{t("partner.designs.board.tiles.notes")}</div>
           <div className={look.note}>{tile.text}</div>
         </div>
       )
     case "moodboard":
       return (
-        <div className={look.tilePad} style={style}>
-          <Tape tile={tile} />
+        <div className={look.tilePad}>
           <div className={look.label}>{t("partner.designs.board.tiles.moodboard")}</div>
           <div className={look.small}>
             {tile.started
@@ -710,7 +539,6 @@ const StageCard = ({
   onTogglePanel,
 }: StageCardProps) => {
   const { t } = useTranslation()
-  const { look } = useLook()
   const { onAccept, onWithdraw, accepting, withdrawing } = useEstimateActions(designId)
   const f = request.facets
   const accepted = request.estimates.find((e) => e.state === "accepted") ?? null
@@ -744,7 +572,7 @@ const StageCard = ({
     : "working"
 
   return (
-    <Surface
+    <Container
       id={stageAnchorId(request.id)}
       className={turn ? look.stageTurn : look.stage}
       role="region"
@@ -839,13 +667,13 @@ const StageCard = ({
       <div className={clx(look.row, "mt-1")}>
         {accepted && bill && !job && bill.job_status === "awaiting_payment" && (
           <>
-            <PayBtn bill={bill} tone="main" />
+            <PayEstimateButton bill={bill} />
             <Btn tone="second" disabled={withdrawing} onClick={() => onWithdraw(request.id, accepted)}>
               {t("partner.designs.board.work.withdraw")}
             </Btn>
           </>
         )}
-        {job && bill?.due_now && !bill.balance_on_hold && <PayBtn bill={bill} tone="main" />}
+        {job && bill?.due_now && !bill.balance_on_hold && <PayEstimateButton bill={bill} />}
         {job && bill?.quality_check_task_id && !bill.quality_checked_at && !bill.rework_task_id && (
           <Btn tone="main" to={`/tasks/${bill.quality_check_task_id}`}>
             {t("partner.designs.board.work.checkWork")}
@@ -876,7 +704,7 @@ const StageCard = ({
       {job && bill?.quality_check_task_id && !bill.quality_checked_at && !bill.rework_task_id && (
         <ReportProblem bill={bill} />
       )}
-    </Surface>
+    </Container>
   )
 }
 
@@ -886,7 +714,6 @@ const StageCard = ({
  */
 const ReportProblem = ({ bill }: { bill: EstimateBill }) => {
   const { t } = useTranslation()
-  const { look, native } = useLook()
   const [open, setOpen] = useState(false)
   const [notes, setNotes] = useState("")
   const { mutateAsync, isPending } = useEstimateJobCheck(bill.job_id)
@@ -926,16 +753,7 @@ const ReportProblem = ({ bill }: { bill: EstimateBill }) => {
       <label htmlFor={fieldId} className={look.label}>
         {t("partner.designs.board.work.problem.label")}
       </label>
-      {native ? (
-        <Textarea id={fieldId} value={notes} onChange={(e) => setNotes(e.target.value)} />
-      ) : (
-        <textarea
-          id={fieldId}
-          className="jyt-board__textarea"
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      )}
+      <Textarea id={fieldId} value={notes} onChange={(e) => setNotes(e.target.value)} />
       <div className={look.small}>
         {last
           ? t("partner.designs.board.work.problem.last")
