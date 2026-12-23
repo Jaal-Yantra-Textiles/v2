@@ -26,6 +26,16 @@
  * A sale paid into the seller's OWN payment account is theirs already:
  * `collected_by: "seller"`, nothing payable.
  *
+ * Store credit (founder 2026-12-23, `lib/store-credit`):
+ *   - JYT's NETWORK credit is JYT's money. It never lowers the seller's share
+ *     (the share is worked out from the items, not from what the buyer paid),
+ *     and the fee is accrued on the order before it.
+ *   - The seller's OWN credit comes off their share (`partner_credit`), like a
+ *     coupon they gave.
+ *   - Network credit spent on a sale the SELLER collected: the buyer paid the
+ *     seller the order less the credit, so JYT owes the seller the credit
+ *     (`credit_owed`). That sale becomes payable for exactly that amount.
+ *
  * Paid out as payment-submission lines with `source_type = "store_sale"`,
  * keyed by `order_id`; claims are summed per order exactly like drop-ship.
  */
@@ -34,6 +44,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import partnerStoresLink from "../links/partner-stores-link"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
 import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
+import { computeRetailSplitFee } from "../modules/partner_billing/compute-fee"
+import { resolveRetailFeeRates } from "../modules/partner_billing/resolve-fee-rate"
 import { INTERNAL_PAYMENTS_MODULE } from "../modules/internal_payments"
 import { listPartnerSubmissionItems } from "../workflows/payment_submissions/lib/run-claims"
 import { readDropshipState } from "./dropship"
@@ -49,6 +61,8 @@ import {
 } from "./dropship-supplier-pay"
 import { applyRate, fetchExchangeRate } from "./fx/exchange-rate"
 import { SHIPPING_BILLED_FROM } from "./partner-bill"
+import { ORDER_CREDIT_FIELDS, creditUseByOrder } from "./store-credit/redemptions"
+import type { OrderCreditUse } from "./store-credit/rules"
 import { readShippingCharges } from "../modules/partner_billing/shipping-ledger"
 
 /** Days after full delivery before a sale is paid out (the return window). */
@@ -100,6 +114,12 @@ export type StoreSaleSettlement = {
   fee: number
   /** Courier cost JYT paid beyond the buyer's shipping charge, INR. */
   shipping: number
+  /** The seller's OWN store credit the buyer spent on the order, INR. Comes off the share. */
+  partner_credit: number
+  /** JYT's network credit the buyer spent on the order, INR. Does NOT come off the share. */
+  network_credit: number
+  /** Network credit on a sale the seller collected: JYT owes the seller this, INR. */
+  credit_owed: number
   /** What the seller is owed for the order in total. */
   amount: number
   /** Already on live (not rejected) payouts. */
@@ -155,6 +175,8 @@ export function settleStoreSale(
     fee?: number
     /** The shipping shortfall on the order, INR (`shippingShortfall`). */
     shipping?: number
+    /** Store credit spent on the order, in the ORDER currency (`creditUseByOrder`). */
+    credit?: OrderCreditUse
   }
 ): Omit<StoreSaleSettlement, "claimed" | "payable" | "store_name"> {
   const now = ctx.now ?? new Date()
@@ -178,7 +200,16 @@ export function settleStoreSale(
   const refunded = applyRate(refundedAmount(order), ctx.fxRate)
   const fee = round2(num(ctx.fee))
   const shipping = round2(Math.max(0, num(ctx.shipping)))
-  const amount = round2(Math.max(0, goods - makerPay - refunded - fee - shipping))
+  const partnerCredit = applyRate(Math.max(0, num(ctx.credit?.partner_funded)), ctx.fxRate)
+  const networkCredit = applyRate(Math.max(0, num(ctx.credit?.jyt_funded)), ctx.fxRate)
+  // Only what the record says JYT owes: network credit, in this seller's
+  // store, on a payment the seller collected.
+  const creditOwed =
+    collectedBy === "seller" ? applyRate(Math.max(0, num(ctx.credit?.jyt_owes_partner)), ctx.fxRate) : 0
+  const amount =
+    creditOwed > 0
+      ? creditOwed
+      : round2(Math.max(0, goods - makerPay - refunded - fee - shipping - partnerCredit))
 
   const deliveredAt = fullyDeliveredAt(order)
   const releasableAt = deliveredAt
@@ -186,7 +217,8 @@ export function settleStoreSale(
     : null
 
   let status: StoreSaleStatus
-  if (collectedBy === "seller") status = "seller_collected"
+  // A seller-collected sale owes nothing, unless JYT's credit paid part of it.
+  if (collectedBy === "seller" && !(creditOwed > 0)) status = "seller_collected"
   else if (!deliveredAt) status = "awaiting_delivery"
   else if (now.getTime() < new Date(releasableAt!).getTime()) status = "return_window"
   else status = "payable"
@@ -205,6 +237,9 @@ export function settleStoreSale(
     refunded,
     fee,
     shipping,
+    partner_credit: partnerCredit,
+    network_credit: networkCredit,
+    credit_owed: creditOwed,
     amount,
     lines,
   }
@@ -290,6 +325,8 @@ const ORDER_FIELDS = [
   "payment_collections.payments.data",
   "payment_collections.payments.canceled_at",
   "payment_collections.payments.refunds.amount",
+  // Store credit spent on the order (`creditUseByOrder`).
+  ...ORDER_CREDIT_FIELDS.filter((f) => f.startsWith("credit_lines.") || f === "customer_id"),
 ]
 
 /**
@@ -373,6 +410,79 @@ async function makerPayByLine(order: any, productMeta: Map<string, any>, fxRate:
     }
   }
   return applyPaidOutside(pay, makerOf, readPaidOutside(order?.metadata))
+}
+
+/**
+ * PURE — the fee row an order of this total WOULD accrue at placement (the
+ * same split the `order.placed` subscriber writes), for working out a
+ * seller's share before the order exists.
+ */
+export function prospectiveFeeRow(orderTotal: number, gatewayBps: number, commissionBps: number) {
+  const split = computeRetailSplitFee(orderTotal, gatewayBps, commissionBps)
+  return {
+    fee_type: "retail_split",
+    status: "accrued",
+    order_total: orderTotal,
+    payment_gateway_bps: gatewayBps,
+    payment_gateway_amount: split.payment_gateway_amount,
+    commission_bps: commissionBps,
+    commission_amount: split.commission_amount,
+    fee_amount: split.total_amount,
+  }
+}
+
+/**
+ * PURE — what the seller would earn on these items if the order were placed
+ * now with no store credit of their own on it: the same `storeFeeFor` and
+ * `settleStoreSale` the payout uses (items before tax, less the maker's pay,
+ * less JYT's fee; tax and shipping are never the seller's). INR.
+ */
+export function sellerEarningsOn(
+  sale: { id?: string; currency_code?: string | null; items?: any[] },
+  ctx: { orderTotal: number; gatewayBps: number; commissionBps: number; makerPay: Map<string, number>; fxRate: number }
+): number {
+  const row = prospectiveFeeRow(ctx.orderTotal, ctx.gatewayBps, ctx.commissionBps)
+  const fee = applyRate(storeFeeFor(sale, [row], ctx.makerPay, ctx.fxRate), ctx.fxRate)
+  return settleStoreSale(
+    { id: sale.id ?? "cart", currency_code: sale.currency_code, items: sale.items ?? [] },
+    { fxRate: ctx.fxRate, makerPay: ctx.makerPay, fee, collectedBy: "jyt" }
+  ).amount
+}
+
+/**
+ * What this store's partner would earn on a CART: the cap on how much of
+ * their OWN store credit the cart can carry (`partnerCreditCap`). The cart's
+ * items must carry `CART_EARNINGS_FIELDS`. `orderTotal` is the cart total
+ * before any store credit.
+ */
+export const CART_EARNINGS_FIELDS = [
+  "items.id",
+  "items.product_id",
+  "items.unit_price",
+  "items.quantity",
+  "items.is_tax_inclusive",
+  "items.adjustments.amount",
+  "items.tax_lines.rate",
+]
+
+export async function sellerEarningsOnCart(
+  container: any,
+  cart: { id: string; currency_code?: string | null; items?: any[] },
+  partnerId: string,
+  orderTotal: number
+): Promise<number> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const productIds = Array.from(new Set((cart.items || []).map((i: any) => i?.product_id).filter(Boolean)))
+  const productMeta = new Map<string, any>()
+  if (productIds.length) {
+    const { data: products } = await query.graph({ entity: "product", fields: ["id", "metadata"], filters: { id: productIds } })
+    for (const p of products || []) productMeta.set(p.id, p.metadata)
+  }
+  const currency = String(cart.currency_code || "inr").toLowerCase()
+  const fxRate = currency === "inr" ? 1 : await fetchExchangeRate(currency, "inr")
+  const makerPay = await makerPayByLine({ items: cart.items || [], metadata: null }, productMeta, fxRate)
+  const { gateway_bps, commission_bps } = await resolveRetailFeeRates(container, { partnerId })
+  return sellerEarningsOn(cart, { orderTotal, gatewayBps: gateway_bps, commissionBps: commission_bps, makerPay, fxRate })
 }
 
 /**
@@ -482,6 +592,7 @@ export async function listStoreSaleSettlements(
     excludeSubmissionId: opts.excludeSubmissionId,
   })
   const fees = await storeFeesByOrder(container, partnerId, live.map((o: any) => o.id))
+  const credit = await creditUseByOrder(container, live)
 
   const rows: StoreSaleSettlement[] = []
   for (const order of live) {
@@ -489,7 +600,7 @@ export async function listStoreSaleSettlements(
     const makerPay = await makerPayByLine(order, productMeta, fxRate)
     const fee = applyRate(storeFeeFor(order, fees.get(order.id) ?? [], makerPay, fxRate), fxRate)
     const shipping = applyRate(shippingShortfall(order, fees.get(order.id) ?? []), fxRate)
-    const base = settleStoreSale(order, { fxRate, makerPay, fee, shipping, now: opts.now })
+    const base = settleStoreSale(order, { fxRate, makerPay, fee, shipping, now: opts.now, credit: credit.get(order.id) })
     const claimed = claims.get(order.id) ?? 0
     // #2815 — settled by an older payout of another kind: nothing more is owed.
     const settledElsewhere = paidElsewhere.has(order.id)

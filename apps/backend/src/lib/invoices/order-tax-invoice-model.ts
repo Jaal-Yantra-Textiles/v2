@@ -66,6 +66,13 @@ export type OrderTaxInvoiceInput = {
      * discount given at the time of supply: it lowers taxable value AND tax.
      */
     credit_total?: number
+    /**
+     * JYT's own (network) store credit spent on the order. NOT a discount: the
+     * buyer paid with it, so taxable value and GST stay on the full value and
+     * it prints as a payment received. Medusa's `total` is already net of it,
+     * so it is added back to the invoice value. Never part of `credit_total`.
+     */
+    store_credit_paid?: number
   }
   seller: { legal_name: string; gstin: string | null; address: TaxInvoiceParty }
   bill_to: TaxInvoiceParty | null
@@ -120,7 +127,10 @@ export type OrderTaxInvoiceModel = {
     tax: number
     round_off: number
     grand_total: number
+    /** Money received (not store credit). */
     paid: number
+    /** Paid with JYT store credit. 0 when none. */
+    paid_by_store_credit: number
     balance_due: number
   }
   amount_in_words: string
@@ -303,7 +313,10 @@ export function buildOrderTaxInvoiceModel(
   const igst = sum((r) => r.igst)
   const tax = round2(cgst + sgst + igst)
 
-  const grand_total = round2(num(input.order.total))
+  // Medusa's `total` is net of every credit line. Store credit the buyer PAID
+  // with goes back in: the invoice is for the full value of the supply.
+  const paid_by_store_credit = round2(Math.max(0, num(input.order.store_credit_paid)))
+  const grand_total = round2(num(input.order.total) + paid_by_store_credit)
   const round_off = round2(grand_total - (taxable + tax))
   if (Math.abs(round_off) > MAX_ROUND_OFF) {
     throw new MedusaError(
@@ -313,12 +326,17 @@ export function buildOrderTaxInvoiceModel(
   }
 
   const paid = round2(num(input.order.paid_total))
-  const balance_due = round2(Math.max(0, grand_total - paid))
+  const balance_due = round2(Math.max(0, grand_total - paid - paid_by_store_credit))
 
   const notes: string[] = []
   if (credit > 0) {
     notes.push(
       `Values are after a discount of ${credit.toFixed(2)} ${String(input.order.currency_code).toUpperCase()} on this order, applied before tax.`
+    )
+  }
+  if (paid_by_store_credit > 0) {
+    notes.push(
+      `${paid_by_store_credit.toFixed(2)} ${String(input.order.currency_code).toUpperCase()} of this invoice was paid with JYT store credit. Tax is charged on the full value.`
     )
   }
   if (supply_type === "export") {
@@ -370,6 +388,7 @@ export function buildOrderTaxInvoiceModel(
       round_off,
       grand_total,
       paid,
+      paid_by_store_credit,
       balance_due,
     },
     amount_in_words: amountInWords(grand_total, input.order.currency_code),

@@ -10,6 +10,8 @@ import {
 } from "../../modules/platform-tax-identity/resolve-lib"
 import { resolveVariantHsCode } from "../../modules/shipping-providers/hs-code-resolution"
 import { resolveBrandStore } from "../../workflows/consumption-logs/lib/apply-to-inventory"
+import { creditUseOfOrder } from "../store-credit/redemptions"
+import { splitCreditForTaxInvoice } from "../store-credit/rules"
 import type {
   OrderTaxInvoiceInput,
   TaxInvoiceParty,
@@ -161,6 +163,14 @@ export async function gatherOrderTaxInvoice(
   const rateOf = (taxLines: any[] | null | undefined) =>
     (taxLines ?? []).reduce((acc, t) => acc + Number(t?.rate ?? 0), 0)
 
+  // JYT's own store credit is money the buyer paid with, not a discount: it
+  // must not lower taxable value or GST (`splitCreditForTaxInvoice`). What was
+  // really spent comes from the ledger-backed record, never from the lines.
+  const creditSplit = splitCreditForTaxInvoice(
+    ((order.credit_lines ?? []) as any[]).reduce((acc, c) => acc + Number(c?.amount ?? 0), 0),
+    await creditUseOfOrder(container, order.id)
+  )
+
   return {
     invoice_number: opts.invoice_number,
     invoice_date: opts.invoice_date,
@@ -171,10 +181,8 @@ export async function gatherOrderTaxInvoice(
       currency_code: order.currency_code,
       total: Number(order.total ?? 0),
       paid_total: Number(order.summary?.paid_total ?? 0),
-      credit_total: ((order.credit_lines ?? []) as any[]).reduce(
-        (acc, c) => acc + Number(c?.amount ?? 0),
-        0
-      ),
+      credit_total: creditSplit.discount,
+      store_credit_paid: creditSplit.paid_by_store_credit,
     },
     seller: { legal_name: identity.legal_name, gstin: identity.tax_id, address: seller },
     bill_to: party(order.billing_address),

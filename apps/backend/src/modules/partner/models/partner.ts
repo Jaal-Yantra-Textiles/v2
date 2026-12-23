@@ -24,6 +24,11 @@ const Partner = model.define("partner", {
     // to give (Settings > Store). Typed column NOT metadata: it decides money.
     accepts_platform_coupons: model.boolean().default(false),
 
+    // The partner's store accepts JYT's network store credit. ON by default:
+    // JYT pays for that credit, so the partner is paid in full either way
+    // (founder, 2026-12-23). Typed column NOT metadata: it decides money.
+    accepts_network_credit: model.boolean().default(true),
+
     // Workspace type — controls sidebar navigation and available features.
     // `designer` (#338/#958): a designer-persona partner who authors designs
     // (sketches → moodboard → fabric spec) and routes them to a producing

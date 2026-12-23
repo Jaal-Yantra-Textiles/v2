@@ -3147,6 +3147,7 @@
   "Partner (modules/partner/models/partner.ts)": {
     "file": "modules/partner/models/partner.ts",
     "fields": [
+      "accepts_network_credit",
       "accepts_partner_work",
       "accepts_platform_coupons",
       "admins",
@@ -4752,6 +4753,61 @@
       "width",
       "x",
       "y"
+    ]
+  },
+  "StoreCreditGrant (modules/store_credit_grant/models/store-credit-grant.ts)": {
+    "file": "modules/store_credit_grant/models/store-credit-grant.ts",
+    "fields": [
+      "account_id",
+      "amount",
+      "created_at",
+      "created_by",
+      "created_by_type",
+      "currency_code",
+      "customer_email",
+      "customer_id",
+      "deleted_at",
+      "email_sent_at",
+      "expires_at",
+      "funded_by",
+      "id",
+      "idempotency_key",
+      "note",
+      "partner_id",
+      "raw_amount",
+      "raw_voided_amount",
+      "scope",
+      "updated_at",
+      "void_reason",
+      "voided_amount",
+      "voided_at",
+      "voided_by"
+    ]
+  },
+  "StoreCreditRedemption (modules/store_credit_grant/models/store-credit-redemption.ts)": {
+    "file": "modules/store_credit_grant/models/store-credit-redemption.ts",
+    "fields": [
+      "amount",
+      "cart_id",
+      "collected_by",
+      "created_at",
+      "currency_code",
+      "customer_id",
+      "deleted_at",
+      "funded_by",
+      "grant_id",
+      "grant_partner_id",
+      "id",
+      "jyt_owes_partner_amount",
+      "order_id",
+      "raw_amount",
+      "raw_jyt_owes_partner_amount",
+      "raw_restored_amount",
+      "restored_amount",
+      "restored_at",
+      "scope",
+      "store_partner_id",
+      "updated_at"
     ]
   },
   "StorefrontDesignConversation (modules/storefront-design-assistant/models/storefront-design-conversation.ts)": {

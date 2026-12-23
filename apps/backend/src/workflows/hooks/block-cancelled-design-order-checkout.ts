@@ -2,6 +2,7 @@ import { completeCartWorkflow } from "@medusajs/medusa/core-flows"
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { assertCourierCodAllowed } from "../../lib/cod/assert-courier-cod"
+import { assertCartCreditUsable } from "../../lib/store-credit/cart"
 
 /**
  * A cancelled design order cannot be checked out.
@@ -28,4 +29,8 @@ completeCartWorkflow.hooks.validate(async ({ cart }, ctx?: { container: any }) =
   // 🔑 Medusa allows ONE handler per hook, so every completeCart validation
   // lives in this handler. Courier cash on delivery (2026-11-27):
   await assertCourierCodAllowed(cart, ctx?.container)
+
+  // Scoped store credit (2026-12-23): a credit that expired, was cancelled,
+  // or is not for this cart's store is refused before any money is taken.
+  await assertCartCreditUsable(ctx?.container, cart as any)
 })

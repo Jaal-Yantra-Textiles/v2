@@ -178,6 +178,10 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // Money the partner already holds (#1712). Without an entry the tool
   // classifies as undefined and loads in no slice at all.
   ["/partners/credits", "money"],
+  // Store credit a partner gives a customer, and whether JYT credit works in
+  // their store. Money ("credit" is money vocabulary), not customer admin.
+  ["/partners/store-credits", "money"],
+  ["/partners/store-credit-settings", "money"],
   ["/partners/payment-collections", "money"],
 ]
 

@@ -29,6 +29,16 @@ import {
   cancelScheduledLabelBookingSchema,
 } from "./admin/orders/[id]/scheduled-label-bookings/validators";
 import { applyOrderCreditSchema } from "./admin/orders/[id]/apply-credit/validators";
+import {
+  RESERVED_REFERENCE_MESSAGE,
+  adminGiveStoreCreditSchema,
+  partnerGiveStoreCreditSchema,
+  partnerOrderCreditLineSchema,
+  partnerStoreCreditSettingsSchema,
+  storeApplyCreditSchema,
+  voidStoreCreditSchema,
+} from "../lib/store-credit/validators";
+import { isReservedCreditLineReference } from "../lib/store-credit/rules";
 import { sendTaxInvoiceSchema } from "./admin/tax-invoices/[id]/send/validators";
 import { OpsMaintenanceRunSchema, OpsMaintenanceRunsQuerySchema, OpsMaintenanceBatchSchema, OpsMaintenanceBatchesQuerySchema } from "./admin/ops/maintenance-jobs/validators";
 import { AdminPostLocationOwnershipReq } from "./admin/location-ownership/validators";
@@ -3583,6 +3593,32 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [createCorsMiddleware(), authenticate("customer", ["session", "bearer"])],
     },
+    // Scoped store credit (2026-12-23): a signed-in customer sees their
+    // credit and uses it on their own cart. No query config: the responses
+    // are built by hand, so the store field allowlist has nothing to strip.
+    {
+      matcher: "/store/credits",
+      method: "GET",
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      matcher: "/store/carts/:id/credits",
+      method: "GET",
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      matcher: "/store/carts/:id/credits",
+      method: "POST",
+      middlewares: [
+        authenticate("customer", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(storeApplyCreditSchema)),
+      ],
+    },
+    {
+      matcher: "/store/carts/:id/credits",
+      method: "DELETE",
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
     {
       // Attach/create the customer for the verified email + adopt guest
       // studio designs. Takes the actorless token a first sign-in returns.
@@ -5787,6 +5823,32 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/apply-credit",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(applyOrderCreditSchema))],
+    },
+    // Scoped store credit (2026-12-23): give network or partner credit to a
+    // customer by email; preview writes nothing and returns the email.
+    {
+      // Medusa's own route. Its validator takes any `reference`; the ones the
+      // loyalty plugin acts on are for checkout alone (lib/store-credit/rules).
+      matcher: "/admin/orders/:id/credit-lines",
+      method: "POST",
+      middlewares: [
+        (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
+          if (isReservedCreditLineReference((req.body as any)?.reference)) {
+            return res.status(400).json({ type: "invalid_data", message: RESERVED_REFERENCE_MESSAGE })
+          }
+          return next()
+        },
+      ],
+    },
+    {
+      matcher: "/admin/store-credits",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminGiveStoreCreditSchema))],
+    },
+    {
+      matcher: "/admin/store-credits/:id/void",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(voidStoreCreditSchema))],
     },
     {
       matcher: "/admin/tax-invoices/:id/pdf",
@@ -8646,6 +8708,46 @@ export default defineMiddlewares({
         validateAndTransformBody(wrapSchema(UpdatePartnerCouponSettings)),
       ],
     },
+    // Scoped store credit (2026-12-23): a partner gives credit for their own
+    // store, lists and cancels what they gave, and says whether their store
+    // accepts JYT's network credit.
+    {
+      matcher: "/partners/store-credits",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/store-credits",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerGiveStoreCreditSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/store-credits/:id/void",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(voidStoreCreditSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/store-credit-settings",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/store-credit-settings",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerStoreCreditSettingsSchema)),
+      ],
+    },
     {
       matcher: "/partners/promotions",
       method: "GET",
@@ -8995,6 +9097,7 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerOrderCreditLineSchema)),
       ],
     },
     {
