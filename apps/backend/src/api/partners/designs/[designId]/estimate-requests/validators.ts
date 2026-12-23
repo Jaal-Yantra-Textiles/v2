@@ -29,6 +29,24 @@ export const PartnerCreateEstimateRequestReq = z.object({
 export type PartnerCreateEstimateRequestReq = z.infer<typeof PartnerCreateEstimateRequestReq>
 
 /**
+ * #2947 — fill in what a sent request left out. Only the description of the
+ * ask: the technique and the number of pieces are not here on purpose (each
+ * maker's price was pre-filled for exactly those).
+ */
+export const PartnerAmendEstimateRequestReq = z
+  .object({
+    style_text: z.string().max(2000).nullable().optional(),
+    material: z.string().max(200).nullable().optional(),
+    size: z.string().max(200).nullable().optional(),
+    complexity: z.enum(["simple", "moderate", "complex"]).nullable().optional(),
+    finishes: z.array(z.string().min(1).max(100)).max(20).nullable().optional(),
+    note: z.string().max(2000).nullable().optional(),
+    reference_media_ids: z.array(z.string().min(1)).max(10).nullable().optional(),
+  })
+  .strict()
+export type PartnerAmendEstimateRequestReq = z.infer<typeof PartnerAmendEstimateRequestReq>
+
+/**
  * #2753 S2d — which maker's estimate the producer takes.
  * S2e — and how they pay: a deposit (`deposit_pct`, default 50) now and the
  * balance later, or in full. The maker gets the job once the money is in.

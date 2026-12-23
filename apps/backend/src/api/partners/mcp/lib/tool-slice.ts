@@ -56,6 +56,10 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // product, check own usage from anywhere.
   ["/partners/ai", "core"],
   ["/partners/notifications", "core"],
+  // Recipes are how the model finds the ORDER of a multi-step job, before it
+  // knows which domain the job lives in. They have to be on every turn: a
+  // recipe that loads only after the right words are said is found too late.
+  ["/partners/recipes", "core"],
   /**
    * The partner's own people (weavers, artisans on their roster).
    *
@@ -146,6 +150,9 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // #2753 — a producer finding someone to make their design, and the maker's
   // own rate card: both are about who can make a design, at what price.
   ["/partners/makers", "designs"],
+  // #2990 — JYT's own fabric is attached to a DESIGN, so the catalogue of it
+  // rides with the design tools that attach it.
+  ["/partners/purchases/jyt-materials", "designs"],
 
   // ---- production: run lifecycle + run-level cost & consumption + run tasks ----
   // /partners/tasks and /partners/assigned-tasks are the per-task view onto a
@@ -301,6 +308,9 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "maker", "makers", "find a maker", "who can make", "rate", "rates",
     "rate card", "my rates", "price list", "what i charge", "estimate",
     "take work",
+    // #2935 / #2990 — the producer's plan: stages, and JYT's fabric for them.
+    "production plan", "stage", "stages", "ask makers", "jyt fabric",
+    "fabric from jyt", "jyt material", "material from jyt", "set aside",
   ],
   production: [
     "production", "production run", "production runs", "run", "runs",
