@@ -22,6 +22,7 @@ import {
 import { Select } from "@medusajs/ui"
 import { AddPartnerAdminForm } from "../creates/create-partner-admin"
 import { DrawerChromeProvider } from "../modal/chrome/route-chrome-provider"
+import { describeLastSeen } from "../../lib/partner-last-seen"
 import {
   PARTNER_ADMIN_LANGUAGES,
   getLanguageDisplayName,
@@ -35,6 +36,9 @@ export type AdminPartnerAdmin = {
   phone?: string
   role?: "owner" | "admin" | "manager"
   preferred_language?: string | null
+  last_login?: string | null
+  last_active_at?: string | null
+  last_active_client?: "web" | "android" | "ios" | null
 }
 
 export const PartnerAdminsSection = ({
@@ -240,6 +244,8 @@ export const PartnerAdminsSection = ({
               <Table.HeaderCell>Email</Table.HeaderCell>
               <Table.HeaderCell>Role</Table.HeaderCell>
               <Table.HeaderCell>Language</Table.HeaderCell>
+              <Table.HeaderCell>Last sign-in</Table.HeaderCell>
+              <Table.HeaderCell>Last active</Table.HeaderCell>
             </Table.Row>
           </Table.Header>
           <Table.Body>
@@ -248,7 +254,7 @@ export const PartnerAdminsSection = ({
                 {/* The shared Table.Cell type omits colSpan; a raw td lets the
                     empty state span the row instead of wrapping in the 40px
                     checkbox column. */}
-                <td colSpan={5} className="h-12 py-0 pl-6 pr-6">
+                <td colSpan={7} className="h-12 py-0 pl-6 pr-6">
                   <Text size="small" className="text-ui-fg-subtle">
                     No admins, so nobody can sign in to the partner portal. Add Admin
                     invites someone (it emails them a login).
@@ -269,6 +275,15 @@ export const PartnerAdminsSection = ({
                   <Table.Cell>{a.email}</Table.Cell>
                   <Table.Cell>{a.role || "admin"}</Table.Cell>
                   <Table.Cell>{getLanguageDisplayName(a.preferred_language)}</Table.Cell>
+                  {/* Empty = none since tracking began, never "never". */}
+                  <Table.Cell>
+                    {a.last_login ? describeLastSeen(a.last_login, null) : "None since tracking began"}
+                  </Table.Cell>
+                  <Table.Cell>
+                    {a.last_active_at
+                      ? describeLastSeen(a.last_active_at, a.last_active_client)
+                      : "None since tracking began"}
+                  </Table.Cell>
                 </Table.Row>
               ))
             )}

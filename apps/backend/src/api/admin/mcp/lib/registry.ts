@@ -431,7 +431,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_partners",
     description:
-      "List partners (sellers, manufacturers, makers, designers). Supports free-text search via q. Use to find a partner id or review onboarding status.",
+      "List partners (sellers, manufacturers, makers, designers). Supports free-text search via q. Use to find a partner id or review onboarding status. Each row also says whether the partner will see something sent to the app: `last_seen_at` (newest sign-in or use of the app by any of its logins), `last_seen_client` ('web' | 'android' | 'ios' | null), `ever_signed_in`, and `push_devices` (phones registered for push notifications; 0 = a push reaches nobody). null/false means NOT SEEN SINCE TRACKING BEGAN on 2026-12-23 (`seen_tracking_since`), NOT necessarily never: a partner who last opened the app before that day reads null. Cannot be sorted or filtered by last seen.",
     method: "GET",
     path: "/admin/partners",
     queryParams: ["limit", "offset", "q"],
@@ -439,7 +439,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   },
   {
     name: "get_partner",
-    description: "Get a single partner by id (profile, handle, workspace_type, status, metadata).",
+    description:
+      "Get a single partner by id (profile, handle, workspace_type, status, metadata). Also says whether they will see something sent to the app: `last_seen_at` (newest sign-in or use of the app by any login), `last_seen_client` ('web' | 'android' | 'ios' | null), `ever_signed_in`, `push_devices` (phones registered for push; 0 = a push reaches nobody), and per login under `admins`: `last_login` (last sign-in), `last_active_at` (last use of the app, recorded at most every 10 minutes), `last_active_client`. null/false means NOT SEEN SINCE TRACKING BEGAN on 2026-12-23 (`seen_tracking_since`), NOT necessarily never: a partner who last opened the app before that day reads null.",
     method: "GET",
     path: "/admin/partners/:id",
     pathParams: ["id"],
@@ -5506,7 +5507,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   },
   {
     name: "list_partner_admins",
-    description: "List the admin users (owner/admin/manager) belonging to a partner.",
+    description:
+      "List the admin users (owner/admin/manager) belonging to a partner, each with `last_login` (last sign-in), `last_active_at` (last use of the partner app, recorded at most every 10 minutes) and `last_active_client` ('web' | 'android' | 'ios' | null). null means NOT SEEN SINCE TRACKING BEGAN on 2026-12-23, NOT necessarily never: a partner who last opened the app before that day reads null. A WhatsApp-link sign-in is recorded against one login of the partner, not a named person.",
     method: "GET",
     path: "/admin/partners/:id/admins",
     pathParams: ["id"],

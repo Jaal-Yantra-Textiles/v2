@@ -136,6 +136,7 @@ import deletePartnerWorkflow from "../../../../workflows/partners/delete-partner
 import { ListPartnersQuerySchema } from "../validators"
 import { validateTaxIdentity } from "../../../../modules/partner/tax-id-lib"
 import { normalizePartnerFlags } from "../../../../lib/partner-flag-fields"
+import { withPartnerPresence } from "../../../../lib/partner-presence/admin-read"
 
 // Get a single partner by id
 export const GET = async (
@@ -165,7 +166,9 @@ export const GET = async (
     },
   })
 
-  res.status(200).json({ partner: result })
+  // Last seen + registered phones (each login's own times are on `admins`).
+  const [partner] = await withPartnerPresence(req.scope, [result as any])
+  res.status(200).json({ partner })
 }
 
 // Update a partner by id

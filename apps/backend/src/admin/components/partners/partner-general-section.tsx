@@ -7,6 +7,7 @@ import { usePersonTypes } from "../../hooks/api/persontype"
 import { ActionMenu } from "../common/action-menu"
 import { sdk } from "../../lib/config"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { describeLastSeen, describePushDevices } from "../../lib/partner-last-seen"
 
 export type AdminPartner = {
   id: string
@@ -26,6 +27,12 @@ export type AdminPartner = {
   whatsapp_number?: string | null
   whatsapp_verified?: boolean
   metadata?: Record<string, any> | null
+  /** Newest sign-in or use of the app by any login. null = not since tracking began. */
+  last_seen_at?: string | null
+  last_seen_client?: "web" | "android" | "ios" | null
+  seen_tracking_since?: string
+  /** Phones registered for push notifications. */
+  push_devices?: number
 }
 
 export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) => {
@@ -257,6 +264,19 @@ export const PartnerGeneralSection = ({ partner }: { partner: AdminPartner }) =>
           <Text size="small" leading="compact" weight="plus">Workspace Type</Text>
           <Text size="small" leading="compact" className="text-ui-fg-base">
             {workspaceLabel[partner.workspace_type || "manufacturer"]}
+          </Text>
+        </div>
+        {/* Will they see something sent to the app? */}
+        <div className="flex items-center justify-between gap-x-2 px-6 py-3 border-b">
+          <Text size="small" leading="compact" weight="plus">Last seen</Text>
+          <Text size="small" leading="compact" className="text-ui-fg-base text-right">
+            {describeLastSeen(partner.last_seen_at, partner.last_seen_client, new Date(), partner.seen_tracking_since)}
+          </Text>
+        </div>
+        <div className="flex items-center justify-between gap-x-2 px-6 py-3 border-b">
+          <Text size="small" leading="compact" weight="plus">Phone notifications</Text>
+          <Text size="small" leading="compact" className="text-ui-fg-base text-right">
+            {describePushDevices(partner.push_devices)}
           </Text>
         </div>
         <div className="flex items-center justify-between gap-x-2 px-6 py-3 col-span-2">

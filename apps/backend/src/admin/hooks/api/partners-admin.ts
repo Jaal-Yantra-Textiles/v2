@@ -13,6 +13,11 @@ export type AdminPartnerAdmin = {
   role?: "owner" | "admin" | "manager"
   preferred_language?: string | null
   is_active?: boolean
+  /** Last sign-in. null = not since tracking began, not "never". */
+  last_login?: string | null
+  /** Last use of the partner app (recorded at most every 10 minutes). */
+  last_active_at?: string | null
+  last_active_client?: "web" | "android" | "ios" | null
 }
 
 export interface AdminPartner {
@@ -34,6 +39,14 @@ export interface AdminPartner {
   created_at: string
   updated_at: string
   admins?: AdminPartnerAdmin[]
+  /** Newest sign-in or use of the app by any login. null = not since tracking began. */
+  last_seen_at?: string | null
+  last_seen_client?: "web" | "android" | "ios" | null
+  ever_signed_in?: boolean
+  /** The day "last seen" tracking began. */
+  seen_tracking_since?: string
+  /** Phones registered for push notifications. */
+  push_devices?: number
 }
 
 export interface AdminPartnersResponse {

@@ -65,6 +65,10 @@ import {
   TWO_STEP_REQUIRED_CODE,
   TWO_STEP_REQUIRED_MESSAGE,
 } from "../lib/auth/partner-two-step";
+import {
+  recordPartnerSignInFromResponse,
+  trackPartnerActivity,
+} from "../lib/partner-presence/record";
 import { MCP_OAUTH_MODULE } from "../modules/mcp_oauth";
 import type McpOauthService from "../modules/mcp_oauth/service";
 import { GET as oauthProtectedResourceDoc } from "./well-known/oauth-protected-resource/route";
@@ -1398,6 +1402,40 @@ export default defineMiddlewares({
     {
       matcher: "/partners*",
       middlewares: [enforcePartnerTwoStep],
+    },
+    // Last seen: once a `/partners/*` answer has gone out, note that this
+    // login used the app (at most one write per login per 10 minutes).
+    {
+      matcher: "/partners*",
+      middlewares: [trackPartnerActivity],
+    },
+    // Last sign-in: every door that hands a partner a session. Each answers
+    // with `{ token }`; the middleware reads that answer and records a real
+    // sign-in only (not a "now enter your code" answer). The 30-day refresh is
+    // NOT here on purpose: renewing a session is not signing in.
+    {
+      matcher: "/auth/partner/:auth_provider",
+      method: "POST",
+      middlewares: [recordPartnerSignInFromResponse],
+    },
+    {
+      matcher: "/auth/partner/:auth_provider/callback",
+      middlewares: [recordPartnerSignInFromResponse],
+    },
+    {
+      matcher: "/auth/mfa/challenges/:id/verify",
+      method: "POST",
+      middlewares: [recordPartnerSignInFromResponse],
+    },
+    {
+      matcher: "/partners/wa-auth",
+      method: "GET",
+      middlewares: [recordPartnerSignInFromResponse],
+    },
+    {
+      matcher: "/partners/designer-invites/:token/accept",
+      method: "POST",
+      middlewares: [recordPartnerSignInFromResponse],
     },
     // The phone apps cannot ask for the code yet: say so on their login screen.
     {

@@ -163,6 +163,7 @@ import {
 import { buildQSearchFilter } from "../../../lib/list-search-filters"
 import { PostPartnerWithAdminSchema } from "./validators"
 import { assertPlanAssignable, assignPartnerPlan } from "../../../lib/assign-partner-plan"
+import { withPartnerPresence } from "../../../lib/partner-presence/admin-read"
 
 export const GET = async (
   req: MedusaRequest & {
@@ -218,7 +219,8 @@ export const GET = async (
     },
   })
 
-  const partners = (result as any)?.data || []
+  // Last seen + registered phones, added to each row (two reads for the page).
+  const partners = await withPartnerPresence(req.scope, (result as any)?.data || [])
   const metadata = (result as any)?.metadata || {}
 
   res.status(200).json({
