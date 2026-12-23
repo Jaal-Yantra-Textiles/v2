@@ -118,6 +118,40 @@ export const useCreateEstimateRequest = (
     ...options,
   })
 
+/** #2947 — one stage of a send: a request, plus which earlier stage it waits for. */
+export type EstimateRequestBatchStage = CreateEstimateRequestPayload & {
+  /** 0-based index of the stage in the SAME send this one comes after. */
+  after_stage?: number | null
+}
+
+export type EstimateRequestBatchResult = {
+  estimate_requests: EstimateRequest[]
+  count: number
+  /** Stages that could not be sent after an earlier one already was. */
+  not_sent: { stage: number; message: string }[]
+}
+
+/**
+ * #2947 — send several stages together (stitching to one maker, embroidery to
+ * another). Each stage becomes one ordinary estimate request.
+ */
+export const useCreateEstimateRequestBatch = (
+  designId: string,
+  options?: UseMutationOptions<EstimateRequestBatchResult, FetchError, { stages: EstimateRequestBatchStage[] }>
+) =>
+  useMutation({
+    ...options,
+    mutationFn: async (payload) =>
+      await sdk.client.fetch<EstimateRequestBatchResult>(`/partners/designs/${designId}/estimate-request-batch`, {
+        method: "POST",
+        body: payload,
+      }),
+    onSuccess: async (...args) => {
+      await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
+      options?.onSuccess?.(...args)
+    },
+  })
+
 export type AcceptEstimateResult = {
   accepted: { maker_id: string; total: number; currency_code: string; quantity: number }
   job_id: string
