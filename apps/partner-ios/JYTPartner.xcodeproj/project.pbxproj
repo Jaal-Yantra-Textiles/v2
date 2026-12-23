@@ -37,6 +37,7 @@
 		5A1000000000000000000049 /* ProfitShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000002B /* ProfitShareSheet.swift */; };
 		5A100000000000000000004A /* DesignsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000002C /* DesignsView.swift */; };
 		5A100000000000000000004B /* InventoryShipmentSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000002D /* InventoryShipmentSheet.swift */; };
+		5A30140000000000000001A2 /* RunSendOnwards.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A30140000000000000000A2 /* RunSendOnwards.swift */; };
 		5A10000000000000000000F5 /* MaterialModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F3 /* MaterialModels.swift */; };
 		5A10000000000000000000F6 /* AddMaterialSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F4 /* AddMaterialSheet.swift */; };
 		5A10000000000000000000F8 /* BillingModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F7 /* BillingModels.swift */; };
@@ -47,6 +48,7 @@
 		5A10000000000000000000F1 /* InventoryShipmentActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000F2 /* InventoryShipmentActions.swift */; };
 		5A100000000000000000004C /* IncomingDeliveriesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A100000000000000000002E /* IncomingDeliveriesView.swift */; };
 		5A1000000000000000000061 /* TaskModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000051 /* TaskModels.swift */; };
+		5A30140000000000000001A1 /* GoodsTransferModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A30140000000000000000A1 /* GoodsTransferModels.swift */; };
 		5A1000000000000000000062 /* SharedFolderModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000052 /* SharedFolderModels.swift */; };
 		5A10000000000000000000FE /* AlbumReviewModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000FD /* AlbumReviewModels.swift */; };
 		5A1000000000000000000100 /* AlbumReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000FF /* AlbumReviewView.swift */; };
@@ -84,6 +86,7 @@
 		5A29920000000000000108 /* AdvancedProductFormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000008 /* AdvancedProductFormTests.swift */; };
 		5A2992000000000000010A /* DropshipModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2992000000000000000A /* DropshipModels.swift */; };
 		5A2992000000000000010B /* DropshipModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2992000000000000000B /* DropshipModelsTests.swift */; };
+		5A30140000000000000001A3 /* GoodsTransferModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A30140000000000000000A3 /* GoodsTransferModelsTests.swift */; };
 		5A2717000000000000021A /* TwoStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000020A /* TwoStep.swift */; };
 		5A2717000000000000021B /* TwoStepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000020B /* TwoStepTests.swift */; };
 /* End PBXBuildFile section */
@@ -127,6 +130,7 @@
 		5A1000000000000000000027 /* InventoryOrdersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryOrdersView.swift; sourceTree = "<group>"; };
 		5A1000000000000000000028 /* InventoryOrderDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryOrderDetailView.swift; sourceTree = "<group>"; };
 		5A100000000000000000002D /* InventoryShipmentSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InventoryShipmentSheet.swift; sourceTree = "<group>"; };
+		5A30140000000000000000A2 /* RunSendOnwards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RunSendOnwards.swift; sourceTree = "<group>"; };
 		5A10000000000000000000F3 /* MaterialModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaterialModels.swift; sourceTree = "<group>"; };
 		5A10000000000000000000F4 /* AddMaterialSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddMaterialSheet.swift; sourceTree = "<group>"; };
 		5A10000000000000000000F7 /* BillingModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillingModels.swift; sourceTree = "<group>"; };
@@ -142,6 +146,7 @@
 		5A100000000000000000002B /* ProfitShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfitShareSheet.swift; sourceTree = "<group>"; };
 		5A100000000000000000002C /* DesignsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignsView.swift; sourceTree = "<group>"; };
 		5A1000000000000000000051 /* TaskModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaskModels.swift; sourceTree = "<group>"; };
+		5A30140000000000000000A1 /* GoodsTransferModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoodsTransferModels.swift; sourceTree = "<group>"; };
 		5A1000000000000000000052 /* SharedFolderModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedFolderModels.swift; sourceTree = "<group>"; };
 		5A10000000000000000000FD /* AlbumReviewModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumReviewModels.swift; sourceTree = "<group>"; };
 		5A10000000000000000000FF /* AlbumReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AlbumReviewView.swift; sourceTree = "<group>"; };
@@ -181,6 +186,7 @@
 		5A29920000000000000205 /* JYTPartnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JYTPartnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A2992000000000000000A /* DropshipModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropshipModels.swift; sourceTree = "<group>"; };
 		5A2992000000000000000B /* DropshipModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropshipModelsTests.swift; sourceTree = "<group>"; };
+		5A30140000000000000000A3 /* GoodsTransferModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoodsTransferModelsTests.swift; sourceTree = "<group>"; };
 		5A2717000000000000020A /* TwoStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoStep.swift; sourceTree = "<group>"; };
 		5A2717000000000000020B /* TwoStepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoStepTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -244,6 +250,7 @@
 				5A2717000000000000020A /* TwoStep.swift */,
 				5A100000000000000000002F /* BundleModels.swift */,
 				5A1000000000000000000051 /* TaskModels.swift */,
+				5A30140000000000000000A1 /* GoodsTransferModels.swift */,
 				5A1000000000000000000052 /* SharedFolderModels.swift */,
 				5A10000000000000000000FD /* AlbumReviewModels.swift */,
 				5A2000000000000000000205 /* DraftOrderModels.swift */,
@@ -286,6 +293,7 @@
 				5A100000000000000000002B /* ProfitShareSheet.swift */,
 				5A100000000000000000002C /* DesignsView.swift */,
 				5A100000000000000000002D /* InventoryShipmentSheet.swift */,
+				5A30140000000000000000A2 /* RunSendOnwards.swift */,
 				5A10000000000000000000F2 /* InventoryShipmentActions.swift */,
 				5A100000000000000000002E /* IncomingDeliveriesView.swift */,
 				5A1000000000000000000054 /* PartnerBadges.swift */,
@@ -320,6 +328,7 @@
 				5A29920000000000000007 /* ProductEditModelsTests.swift */,
 				5A29920000000000000008 /* AdvancedProductFormTests.swift */,
 				5A2992000000000000000B /* DropshipModelsTests.swift */,
+				5A30140000000000000000A3 /* GoodsTransferModelsTests.swift */,
 				5A2717000000000000020B /* TwoStepTests.swift */,
 			);
 			path = JYTPartnerTests;
@@ -458,6 +467,7 @@
 				5A1000000000000000000049 /* ProfitShareSheet.swift in Sources */,
 				5A100000000000000000004A /* DesignsView.swift in Sources */,
 				5A100000000000000000004B /* InventoryShipmentSheet.swift in Sources */,
+				5A30140000000000000001A2 /* RunSendOnwards.swift in Sources */,
 				5A10000000000000000000F5 /* MaterialModels.swift in Sources */,
 				5A10000000000000000000F6 /* AddMaterialSheet.swift in Sources */,
 				5A10000000000000000000F8 /* BillingModels.swift in Sources */,
@@ -468,6 +478,7 @@
 				5A10000000000000000000F1 /* InventoryShipmentActions.swift in Sources */,
 				5A100000000000000000004C /* IncomingDeliveriesView.swift in Sources */,
 				5A1000000000000000000061 /* TaskModels.swift in Sources */,
+				5A30140000000000000001A1 /* GoodsTransferModels.swift in Sources */,
 				5A1000000000000000000062 /* SharedFolderModels.swift in Sources */,
 				5A10000000000000000000FE /* AlbumReviewModels.swift in Sources */,
 				5A1000000000000000000063 /* PaymentModels.swift in Sources */,
@@ -511,6 +522,7 @@
 				5A29920000000000000107 /* ProductEditModelsTests.swift in Sources */,
 				5A29920000000000000108 /* AdvancedProductFormTests.swift in Sources */,
 				5A2992000000000000010B /* DropshipModelsTests.swift in Sources */,
+				5A30140000000000000001A3 /* GoodsTransferModelsTests.swift in Sources */,
 				5A2717000000000000021B /* TwoStepTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

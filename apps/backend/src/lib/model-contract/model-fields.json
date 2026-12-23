@@ -1702,6 +1702,7 @@
       "shipped_at",
       "status",
       "to_location_id",
+      "to_order_id",
       "updated_at"
     ]
   },
@@ -4249,6 +4250,9 @@
       "reminder_status",
       "role",
       "run_type",
+      "send_to_kind",
+      "send_to_location_id",
+      "send_to_order_id",
       "short_close_reason",
       "short_closed_at",
       "short_closed_by",

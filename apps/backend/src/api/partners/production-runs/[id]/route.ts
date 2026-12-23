@@ -111,6 +111,7 @@ import { partnerVisibleRunTasks } from "../../../../lib/partner-visible-run-task
 import { workOrderIdForRun, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders"
 import { findEstimateMakerRun } from "../../../../workflows/production-runs/lib/estimate-job-parent"
 import { readEstimateJob } from "../../../admin/estimate-jobs/lib/read-estimate-jobs"
+import { resolveRunSendTo } from "../../../../workflows/production-runs/lib/run-send-to"
 
 /**
  * #2767 — on the PRODUCER's run of an accepted maker estimate, what the
@@ -250,9 +251,14 @@ export async function GET(
     ? await producerEstimateJob(req.scope, productionRunService, id)
     : null
 
+  // Where JYT wants the finished goods sent (null = not said yet). For a
+  // customer this is the shipping label only.
+  const sendTo = await resolveRunSendTo(req.scope, { ...(run as any), id })
+
   const runWithMaterials = {
     ...(node as any),
     tasks,
+    send_to: sendTo,
     materials: allocation,
     materials_constrained: allocation.length > 0,
     estimate_job: estimateJob,
@@ -262,6 +268,7 @@ export async function GET(
     production_run: runWithMaterials,
     tasks,
     unified_order_id: unifiedOrderId,
+    send_to: sendTo,
     materials: allocation,
     materials_constrained: allocation.length > 0,
     estimate_job: estimateJob,

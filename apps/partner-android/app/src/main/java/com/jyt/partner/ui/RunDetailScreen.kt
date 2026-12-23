@@ -49,6 +49,7 @@ import com.jyt.partner.models.ProfitShare
 import com.jyt.partner.models.profitShareStatusLabel
 import com.jyt.partner.models.RunCostSummary
 import com.jyt.partner.models.RunTask
+import com.jyt.partner.models.SendOnwards
 import kotlinx.coroutines.launch
 import java.util.Date
 
@@ -235,7 +236,11 @@ fun RunDetailScreen(
                         item {
                             SectionCard("") {
                                 Text(
-                                    "This run is complete. Nothing further is needed from you.",
+                                    if (SendOnwards.hasDestination(run.sendTo)) {
+                                        "This run is complete. Send the goods onwards below."
+                                    } else {
+                                        "This run is complete. Nothing further is needed from you."
+                                    },
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -400,6 +405,11 @@ fun RunDetailScreen(
                                 }
                             }
                         }
+                    }
+
+                    // Send the finished goods where JYT said (the run's send_to).
+                    if (SendOnwards.isOffered(run)) {
+                        item { SendOnwardsCard(runId = runId, sendTo = run.sendTo) }
                     }
 
                     item {

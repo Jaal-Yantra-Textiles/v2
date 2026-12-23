@@ -6725,7 +6725,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "get_production_run",
     description:
-      "Get a single production run by id, with its linked tasks and its assigned materials. Use to read the run's status, quantity, assigned partner, dispatch state and cost fields. `materials` is what THIS run was allocated; `materials_constrained: false` means no selection was made and the partner may use the design's whole bill of materials.\n\nTo answer 'why has this run not started', read its two upstream edges: `depends_on_inventory_order_ids` (goods being supplied to this partner — met only at `Delivered`) and `depends_on_run_ids` (another partner's run — met at `completed`, derived from the assignment order at approval or attached with update_production_run). A run sitting at `approved` with either of these non-empty is WAITING, not stuck.",
+      "Get a single production run by id, with its linked tasks and its assigned materials. Use to read the run's status, quantity, assigned partner, dispatch state and cost fields. `materials` is what THIS run was allocated; `materials_constrained: false` means no selection was made and the partner may use the design's whole bill of materials.\n\nTo answer 'why has this run not started', read its two upstream edges: `depends_on_inventory_order_ids` (goods being supplied to this partner — met only at `Delivered`) and `depends_on_run_ids` (another partner's run — met at `completed`, derived from the assignment order at approval or attached with update_production_run). A run sitting at `approved` with either of these non-empty is WAITING, not stuck.\n\n`send_to` is where staff said the finished goods go (a stock location, or the customer of an order); null means nobody has said, and the partner cannot send the goods on from their app until set_production_run_send_to is called.",
     method: "GET",
     path: "/admin/production-runs/:id",
     pathParams: ["id"],
@@ -11458,6 +11458,33 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ),
     sideEffects: "Queues one design_notice row (emailed by the flush job) and writes a customer_notified note on the run's timeline. Emails the CUSTOMER — it cannot be recalled.",
     nextSteps: ["list_production_run_activities"],
+  },
+  {
+    name: "set_production_run_send_to",
+    description:
+      "Say where a production run's FINISHED goods are sent: one of our stock locations, or the customer of an order. Write; sensitive: requires confirm:true. " +
+      "The partner sees it on the run in their app, and their goods transfer then goes there without them choosing a destination; with none set they are told to ask JYT. " +
+      "kind 'location' needs location_id (from list_stock_locations). kind 'customer' ships to an order's shipping address: order_id defaults to the run's own order, and the address must have street, city, pincode and phone or the call is refused. kind 'none' clears it. " +
+      "Set it on the run the partner actually works (the CHILD run): a child does not inherit its parent's destination. Works on a completed run; refused on a cancelled one. " +
+      "It only records the destination: nothing is booked and nobody is messaged. Preview (GET) shows what is set now.",
+    method: "POST",
+    path: "/admin/production-runs/:id/send-to",
+    pathParams: ["id"],
+    previewPath: "/admin/production-runs/:id/send-to",
+    write: true,
+    sensitive: true,
+    bodyParams: ["kind", "location_id", "order_id"],
+    inputSchema: obj(
+      {
+        id: STR("Production run id."),
+        kind: STR("'location' | 'customer', or 'none' to clear the destination."),
+        location_id: STR("Stock location id (kind 'location')."),
+        order_id: STR("Order whose shipping address is used (kind 'customer'). Defaults to the run's own order."),
+      },
+      ["id", "kind"]
+    ),
+    sideEffects: "Sets or clears send_to_kind / send_to_location_id / send_to_order_id on the run and writes one timeline note. Sends nothing.",
+    nextSteps: ["get_production_run"],
   },
   {
     name: "add_production_run_activity_note",

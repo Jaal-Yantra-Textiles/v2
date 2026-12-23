@@ -528,6 +528,7 @@ import * as storeCollectionQueryConfig from "@medusajs/medusa/api/store/collecti
 import * as storeCategoryQueryConfig from "@medusajs/medusa/api/store/product-categories/query-config";
 import { ProductionRunRemindersSchema } from "./admin/production-runs/[id]/reminders/validators";
 import { ProductionRunNotifyCustomerSchema } from "./admin/production-runs/[id]/notify-customer/validators";
+import { ProductionRunSendToSchema } from "./admin/production-runs/[id]/send-to/validators";
 import { setPersonSubscriptionSchema } from "./admin/persons/[id]/subscription/validators";
 import { PartnerBatchVariantInventoryItemsSchema } from "./partners/stores/[id]/products/[productId]/variants/inventory-items/batch/validators";
 import {
@@ -5296,6 +5297,12 @@ export default defineMiddlewares({
       matcher: "/admin/production-runs/:id/reminders",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(ProductionRunRemindersSchema))],
+    },
+    // Where a finished run's goods are sent (a location or a customer).
+    {
+      matcher: "/admin/production-runs/:id/send-to",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(ProductionRunSendToSchema))],
     },
     // Queue the "Production complete" email to the design's customer.
     {

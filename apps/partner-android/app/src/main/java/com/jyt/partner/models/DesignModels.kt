@@ -236,6 +236,9 @@ data class ProductionRun(
      *  detail only). The maker does the work; this run follows theirs, and the
      *  server refuses Start / Finish / Complete on it. */
     @SerialName("estimate_job") val estimateJob: ProducerEstimateJob? = null,
+    /** Where JYT said the finished goods go. Null or absent = not said yet
+     *  (and absent on an older server). See [SendOnwards]. */
+    @SerialName("send_to") val sendTo: RunSendTo? = null,
 )
 
 /** What the producer sees in place of the run actions. Every field optional:

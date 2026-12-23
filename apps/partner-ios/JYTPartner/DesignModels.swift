@@ -283,6 +283,8 @@ struct ProductionRun: Codable, Identifiable, Hashable {
   /// detail only). The maker does the work; this run follows theirs, and the
   /// server refuses Start / Finish / Complete on it.
   var estimate_job: ProducerEstimateJob?
+  /// Where JYT said the finished goods go. Absent or null = not said yet.
+  var send_to: RunSendTo?
 }
 
 /// What the producer sees in place of the run actions. Every field optional:

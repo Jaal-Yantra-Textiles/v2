@@ -61,6 +61,11 @@ const GoodsTransfer = model.define("goods_transfer", {
   // for the customer leg, whose destination is an order address, not a location.
   from_location_id: model.text(),
   to_location_id: model.text().nullable(),
+  /**
+   * The customer leg: the order whose shipping address the goods went to.
+   * Set only when `to_location_id` is null.
+   */
+  to_order_id: model.text().nullable(),
 
   /**
    * Why it moved. `finishing` / `qc` / `packaging` are work hops (the goods come

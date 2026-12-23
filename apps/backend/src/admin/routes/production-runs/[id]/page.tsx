@@ -39,6 +39,7 @@ import { GoodsTransferSection } from "../../../components/production-runs/goods-
 import { MaterialLoanSection } from "../../../components/production-runs/material-loan-section"
 import { ProfitShareSection } from "../../../components/production-runs/profit-share-section"
 import { CustomerNoticeSection } from "../../../components/production-runs/customer-notice-section"
+import { SendToSection } from "../../../components/production-runs/send-to-section"
 import { RunPartnerTasksSection } from "../../../components/production-runs/run-partner-tasks-section"
 import { EntityGraph } from "../../../components/graph/entity-graph"
 import { productionRunLoader } from "./loader"
@@ -853,6 +854,12 @@ const ProductionRunDetailPage = () => {
           hiding the list until a status changes would hide exactly the row that
           needs fixing.
         */}
+        {/* Where the maker sends the finished goods; read by the partner apps. */}
+        {!isParent && run?.status !== "cancelled" && (
+          <Container className="divide-y p-0">
+            <SendToSection runId={id} runOrderId={run?.order_id ?? null} />
+          </Container>
+        )}
         {!isParent && (
           <Container className="divide-y p-0">
             <GoodsTransferSection runId={id} />

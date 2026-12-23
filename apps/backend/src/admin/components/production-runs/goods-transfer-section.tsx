@@ -411,7 +411,7 @@ export const GoodsTransferSection = ({ runId }: Props) => {
                 <div className="flex items-center justify-between gap-x-3">
                   <Text size="small">
                     {t.quantity} × {locationName(t.from_location_id)} →{" "}
-                    {locationName(t.to_location_id)}
+                    {t.to_location_id ? locationName(t.to_location_id) : t.to_order_id ? "Customer" : "—"}
                     <span className="text-ui-fg-subtle"> · {t.reason}</span>
                   </Text>
                   <div className="flex items-center gap-x-2">

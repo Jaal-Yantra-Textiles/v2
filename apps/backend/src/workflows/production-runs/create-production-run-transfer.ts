@@ -26,6 +26,7 @@ import {
   transferQuantity,
 } from "./lib/goods-transfer-shipment"
 import { resolvePartnerLocation } from "./lib/partner-location"
+import { readSendToOrders } from "./lib/run-send-to"
 
 /**
  * #891 — move a production run's output from where it was made to wherever it
@@ -46,8 +47,14 @@ import { resolvePartnerLocation } from "./lib/partner-location"
 
 export type CreateProductionRunTransferInput = {
   productionRunId: string
-  /** Destination stock location. */
-  toLocationId: string
+  /** Destination stock location. Exactly one of this and `toOrderId`. */
+  toLocationId?: string
+  /**
+   * The customer leg: ship to this order's shipping address. The transfer row
+   * then carries `to_order_id` and a null `to_location_id`, which the receipt
+   * already reads as "customer leg, no stock to post".
+   */
+  toOrderId?: string
   /** Origin; defaults to the run's own goods location (see below). */
   fromLocationId?: string
   reason?: "finishing" | "qc" | "packaging" | "stock" | "customer" | "other"
@@ -89,7 +96,9 @@ export type ProductionRunTransferResult = {
   transfer_id: string
   status: string
   from_location_id: string
-  to_location_id: string
+  /** Null on the customer leg. */
+  to_location_id: string | null
+  to_order_id?: string | null
   quantity: number
   carrier?: string
   awb?: string
@@ -188,6 +197,8 @@ async function recordTransferActivity(
      * as a chain; new rows carry it themselves.
      */
     replacesTransferId?: string | null
+    /** "#182" for the customer leg, so the timeline line reads. */
+    toOrderLabel?: string | null
   }
 ): Promise<void> {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
@@ -196,10 +207,15 @@ async function recordTransferActivity(
 
     const [from, to] = await Promise.all([
       getStockLocation(container, transfer.from_location_id),
-      getStockLocation(container, transfer.to_location_id),
+      transfer.to_location_id
+        ? getStockLocation(container, transfer.to_location_id)
+        : Promise.resolve(null),
     ])
     const fromName = from?.name || transfer.from_location_id
-    const toName = to?.name || transfer.to_location_id
+    // The customer's name stays off the timeline: the order says who it is.
+    const toName = transfer.to_location_id
+      ? to?.name || transfer.to_location_id
+      : `the customer (order ${extra.toOrderLabel || transfer.to_order_id})`
 
     const summary = transfer.carrier
       ? `${transfer.quantity} unit${transfer.quantity === 1 ? "" : "s"} shipped ${fromName} → ${toName} via ${transfer.carrier}${transfer.awb ? ` (AWB ${transfer.awb})` : ""}`
@@ -221,6 +237,7 @@ async function recordTransferActivity(
         goods_transfer_id: transfer.transfer_id,
         from_location_id: transfer.from_location_id,
         to_location_id: transfer.to_location_id,
+        to_order_id: transfer.to_order_id ?? null,
         quantity: transfer.quantity,
         reason: extra.reason ?? null,
         notes: extra.notes ?? null,
@@ -297,20 +314,48 @@ export async function createProductionRunTransfer(
       "Could not determine where this run's goods are. Pass an explicit source location, or link a stock location to the producing partner's sales channel."
     )
   }
-  if (fromLocationId === input.toLocationId) {
+  if (!input.toLocationId === !input.toOrderId) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "A transfer needs exactly one destination: a stock location or a customer order."
+    )
+  }
+  if (input.toLocationId && fromLocationId === input.toLocationId) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
       "The source and destination locations are the same — there is nothing to move."
     )
   }
 
-  const toLocation = await getStockLocation(container, input.toLocationId)
-  if (!toLocation) {
+  const toLocation = input.toLocationId
+    ? await getStockLocation(container, input.toLocationId)
+    : null
+  if (input.toLocationId && !toLocation) {
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,
       `Destination stock location ${input.toLocationId} not found`
     )
   }
+
+  // The customer leg ships to the order's shipping address as it reads NOW,
+  // so an address corrected after staff set the destination wins.
+  let toOrder: any = null
+  if (input.toOrderId) {
+    toOrder =
+      (await readSendToOrders(container, [input.toOrderId])).get(input.toOrderId) ?? null
+    if (!toOrder) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_FOUND,
+        `Destination order ${input.toOrderId} not found`
+      )
+    }
+  }
+  const toOrderLabel = toOrder
+    ? toOrder.display_id
+      ? `#${toOrder.display_id}`
+      : String(toOrder.id)
+    : null
+  const defaultReason = input.toOrderId ? "customer" : "stock"
 
   /**
    * The hop being re-booked, when this is a replacement.
@@ -341,8 +386,9 @@ export async function createProductionRunTransfer(
     design_id: run.design_id ?? null,
     quantity,
     from_location_id: fromLocationId,
-    to_location_id: input.toLocationId,
-    reason: input.reason || "stock",
+    to_location_id: input.toLocationId ?? null,
+    to_order_id: input.toOrderId ?? null,
+    reason: input.reason || defaultReason,
     status: "draft",
     notes: input.notes ?? null,
     metadata:
@@ -379,16 +425,18 @@ export async function createProductionRunTransfer(
     transfer_id: transfer.id,
     status: "draft",
     from_location_id: fromLocationId,
-    to_location_id: input.toLocationId,
+    to_location_id: input.toLocationId ?? null,
+    to_order_id: input.toOrderId ?? null,
     quantity,
   }
 
   // No carrier asked for → a self-driven hop. The transfer stands on its own.
   if (!input.carrier) {
     await recordTransferActivity(container, run, base, {
-      reason: input.reason,
+      reason: input.reason || defaultReason,
       notes: input.notes ?? null,
       replacesTransferId: replaced?.id ?? null,
+      toOrderLabel,
     })
     return base
   }
@@ -430,16 +478,19 @@ export async function createProductionRunTransfer(
   // exactly what the inventory-order path already knows how to turn into a
   // carrier-acceptable one. There is no free-form override here — a transfer
   // ships to a location, not to a person.
-  const destinationAddress = resolveInventoryDestinationAddress(
-    null,
-    toLocation.address,
-    toLocation.name
-  )
+  //
+  // The customer leg is the one exception: it ships to the order's own
+  // shipping address, and uses nothing else about the customer.
+  const destinationAddress = toOrder
+    ? resolveInventoryDestinationAddress(toOrder.shipping_address, null, null)
+    : resolveInventoryDestinationAddress(null, toLocation.address, toLocation.name)
   const missing = missingDestinationAddressFields(destinationAddress)
   if (missing.length) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
-      `Destination location "${toLocation.name || input.toLocationId}" has an incomplete address (missing ${missing.join(", ")}). Complete it before booking a carrier for this transfer.`
+      toOrder
+        ? `The shipping address on order ${toOrderLabel} is incomplete (missing ${missing.join(", ")}). Complete it before booking a carrier for this transfer.`
+        : `Destination location "${toLocation.name || input.toLocationId}" has an incomplete address (missing ${missing.join(", ")}). Complete it before booking a carrier for this transfer.`
     )
   }
 
@@ -526,9 +577,10 @@ export async function createProductionRunTransfer(
   }
 
   await recordTransferActivity(container, run, shipped, {
-    reason: input.reason,
+    reason: input.reason || defaultReason,
     notes: input.notes ?? null,
     replacesTransferId: replaced?.id ?? null,
+    toOrderLabel,
   })
 
   return shipped

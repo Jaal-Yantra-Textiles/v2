@@ -375,6 +375,29 @@ actor PartnerAPI {
     try await get(path: "partners/production-runs/\(id)")
   }
 
+  // MARK: - Send a run's goods onwards
+  // See GoodsTransferModels.swift. The destination is the one JYT set on
+  // the run; the app never sends one.
+
+  /// The hops recorded for this run, newest first.
+  func runGoodsTransfers(runId: String) async throws -> [RunGoodsTransfer] {
+    let response: RunGoodsTransfersResponse = try await get(
+      path: "partners/production-runs/\(runId)/transfers")
+    return response.goods_transfers ?? []
+  }
+
+  /// Book a courier to the run's destination, or (no carrier) record the
+  /// hop without one.
+  func createRunGoodsTransfer(
+    runId: String, body: CreateRunTransferBody
+  ) async throws -> CreatedRunTransfer {
+    let response: CreateRunTransferResponse = try await post(
+      path: "partners/production-runs/\(runId)/transfers",
+      json: try JSONEncoder().encode(body)
+    )
+    return response.goods_transfer
+  }
+
   // MARK: - Add a material (catalog pick or the partner's own)
   // See MaterialModels.swift. The partner's price is pending until an admin
   // approves it; nothing here moves a cost.

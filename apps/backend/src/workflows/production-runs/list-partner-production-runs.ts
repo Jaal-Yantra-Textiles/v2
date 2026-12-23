@@ -9,6 +9,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { partnerRunStatusFilter } from "../../lib/partner-cancelled-visibility"
 import { partnerVisibleRunTasks } from "../../lib/partner-visible-run-tasks"
+import { resolveRunsSendTo } from "./lib/run-send-to"
 
 // #843 — the partner production-run listing, lifted out of
 // `GET /partners/production-runs` into a workflow so the admin inspection
@@ -63,6 +64,9 @@ export const PARTNER_PRODUCTION_RUN_LIST_FIELDS = [
   "rejected_quantity",
   "rejection_reason",
   "rejection_notes",
+  "send_to_kind",
+  "send_to_location_id",
+  "send_to_order_id",
   "depends_on_run_ids",
   "depends_on_inventory_order_ids",
   // #1228 — how the run got here. `previous_partner_id` is set when a run was
@@ -114,6 +118,14 @@ export const listPartnerProductionRunsStep = createStep(
       },
       { locale: input.locale }
     )
+
+    // `send_to` for the whole page in two reads; never fails the list.
+    const sendTo = await resolveRunsSendTo(container, runs || []).catch(
+      () => new Map<string, any>()
+    )
+    for (const run of runs || []) {
+      ;(run as any).send_to = sendTo.get(run.id) ?? null
+    }
 
     return new StepResponse({
       runs: runs || [],

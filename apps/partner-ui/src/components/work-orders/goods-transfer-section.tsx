@@ -16,6 +16,7 @@ import {
   usePartnerGoodsTransfers,
   type GoodsTransfer,
 } from "../../hooks/api/partner-goods-transfers"
+import { usePartnerProductionRun } from "../../hooks/api/partner-production-runs"
 import { useStockLocations } from "../../hooks/api/stock-locations"
 import { extractErrorMessage } from "../../lib/extract-error-message"
 
@@ -100,6 +101,18 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
   })
   const transfers = data?.goods_transfers || []
 
+  // Where JYT said this run's goods go. When set, the destination is not the
+  // partner's to pick: the drawer shows it and the backend uses it.
+  const { production_run: runDetail } = usePartnerProductionRun(runId, {
+    enabled: isCompleted && !!runId,
+  } as any) as any
+  const sendTo = runDetail?.send_to ?? null
+  const sendToAddress = sendTo
+    ? [sendTo.address_1, sendTo.address_2, sendTo.city, sendTo.province, sendTo.postal_code]
+        .filter(Boolean)
+        .join(", ")
+    : ""
+
   // Destinations the partner can pick. Cross-party hops (to another partner's
   // or a JYT warehouse) are admin-initiated for now — the partner store scope
   // doesn't see those locations.
@@ -114,11 +127,12 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
     locations.find((l: any) => l.id === id)?.name || id || "—"
 
   const handleSubmit = async () => {
-    if (!toLocationId) return
+    if (!sendTo && !toLocationId) return
     try {
       const res = await createTransfer({
-        to_location_id: toLocationId,
-        reason,
+        // JYT's destination is used by the backend when none is sent.
+        to_location_id: sendTo ? undefined : toLocationId,
+        reason: sendTo?.kind === "customer" ? "customer" : reason,
         carrier: carrierValue(carrier),
         quantity: positive(quantity),
         weight_grams: positive(weight),
@@ -171,7 +185,12 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
               className="flex items-center justify-between gap-x-3"
             >
               <Text size="small">
-                {t.quantity} × → {locationName(t.to_location_id)}
+                {t.quantity} × →{" "}
+                {t.to_location_id
+                  ? locationName(t.to_location_id)
+                  : t.to_order_id
+                    ? "Customer"
+                    : "—"}
                 <span className="text-ui-fg-subtle"> · {t.reason}</span>
               </Text>
               <Badge size="2xsmall" color={STATUS_COLOR[t.status]}>
@@ -190,18 +209,36 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
           <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
             <div className="flex flex-col gap-y-1">
               <Label size="small">Destination</Label>
-              <Select value={toLocationId} onValueChange={setToLocationId}>
-                <Select.Trigger>
-                  <Select.Value placeholder="Select a location" />
-                </Select.Trigger>
-                <Select.Content>
-                  {locations.map((l: any) => (
-                    <Select.Item key={l.id} value={l.id}>
-                      {l.name}
-                    </Select.Item>
-                  ))}
-                </Select.Content>
-              </Select>
+              {sendTo ? (
+                <div className="rounded-md border px-3 py-2">
+                  <Text size="small" weight="plus">
+                    {sendTo.name ||
+                      (sendTo.kind === "customer" ? "Customer" : "JYT location")}
+                  </Text>
+                  {sendToAddress && (
+                    <Text size="small" className="text-ui-fg-subtle">
+                      {sendToAddress}
+                      {sendTo.phone ? ` · ${sendTo.phone}` : ""}
+                    </Text>
+                  )}
+                  <Text size="xsmall" className="text-ui-fg-subtle">
+                    Set by JYT. Ask JYT if this needs to change.
+                  </Text>
+                </div>
+              ) : (
+                <Select value={toLocationId} onValueChange={setToLocationId}>
+                  <Select.Trigger>
+                    <Select.Value placeholder="Select a location" />
+                  </Select.Trigger>
+                  <Select.Content>
+                    {locations.map((l: any) => (
+                      <Select.Item key={l.id} value={l.id}>
+                        {l.name}
+                      </Select.Item>
+                    ))}
+                  </Select.Content>
+                </Select>
+              )}
             </div>
 
             <div className="flex flex-col gap-y-1">
@@ -286,7 +323,7 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
             <Button
               size="small"
               isLoading={isPending}
-              disabled={!toLocationId}
+              disabled={!sendTo && !toLocationId}
               onClick={handleSubmit}
             >
               {carrier ? "Book & move" : "Record movement"}
