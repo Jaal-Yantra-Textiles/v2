@@ -2,6 +2,7 @@ import {
   buildResetUrl,
   cleanStoreHost,
   customerResetOrigin,
+  ownStoreOrigin,
   resolveCustomerResetOrigin,
 } from "../customer-reset-link"
 
@@ -14,6 +15,7 @@ import {
  */
 
 const MAIN = "https://cicilabel.com"
+const ROOT = "cicilabel.com"
 
 /** A fake `query.graph` over a tiny partner table. Records every call. */
 const fakeContainer = (partners: any[], opts: { fail?: boolean } = {}) => {
@@ -86,53 +88,78 @@ describe("cleanStoreHost: only a bare hostname gets through", () => {
   })
 })
 
-describe("customerResetOrigin: a known store's own address, else the main store", () => {
+describe("customerResetOrigin: a known store's address on OUR domain, else the main store", () => {
   it("uses the partner's provisioned address", () => {
-    expect(customerResetOrigin({ store: provisioned, mainOrigin: MAIN })).toEqual({
+    expect(customerResetOrigin({ store: provisioned, mainOrigin: MAIN, rootDomain: ROOT })).toEqual({
       origin: "https://hillweavers.cicilabel.com",
       source: "partner",
       store_name: "Hill Weavers",
     })
   })
 
-  it("uses a verified custom domain over the provisioned one", () => {
-    expect(customerResetOrigin({ store: ownDomain, mainOrigin: MAIN }).origin).toBe(
-      "https://loomhouse.example"
-    )
+  it("custom domain present, verified or not: the link is on our subdomain, never on theirs", () => {
+    // The takeover this blocks: a partner who holds the DNS of their own
+    // domain names their store for ANY customer's email and reads the token.
+    for (const verified of [true, false]) {
+      // A full partner row, as the database returns it: the custom-domain
+      // columns are there and must be ignored.
+      const row = { ...ownDomain, custom_domain_verified: verified }
+      const res = customerResetOrigin({ store: row, mainOrigin: MAIN, rootDomain: ROOT })
+      expect(res.origin).toBe("https://loomhouse.cicilabel.com")
+      expect(res.origin).not.toContain("loomhouse.example")
+    }
   })
 
-  it("ignores a custom domain that is not verified", () => {
-    expect(
-      customerResetOrigin({
-        store: { ...ownDomain, custom_domain_verified: false },
-        mainOrigin: MAIN,
-      }).origin
-    ).toBe("https://loomhouse.cicilabel.com")
+  it("subdomain not on our domain: main store", () => {
+    for (const storefront_domain of [
+      "loomhouse.example", // a custom domain that ended up in the column
+      "shop.loomhouse.example",
+      "cicilabel.com.evil.example", // our name as a prefix, not the suffix
+      "evilcicilabel.com", // suffix match without the dot
+      "a.b.cicilabel.com", // deeper than provisioning ever writes
+      "cicilabel.com", // the bare root is the main store, not a partner's
+      "localhost", // the dev bypass value
+      "https://x.cicilabel.com/y",
+      "",
+      null,
+    ]) {
+      expect(
+        customerResetOrigin({
+          store: { name: "X", storefront_domain },
+          mainOrigin: MAIN,
+          rootDomain: ROOT,
+        })
+      ).toEqual({ origin: MAIN, source: "main", store_name: null })
+    }
   })
 
-  it("falls back to the main store with no store, or a store with no address", () => {
-    expect(customerResetOrigin({ store: null, mainOrigin: MAIN })).toEqual({
+  it("follows the configured root domain, and trusts nothing when it is unusable", () => {
+    const store = { name: "X", storefront_domain: "x.shops.example" }
+    expect(ownStoreOrigin(store, "shops.example")).toBe("https://x.shops.example")
+    expect(ownStoreOrigin(store, "cicilabel.com")).toBeNull()
+    expect(ownStoreOrigin(store, "")).toBeNull()
+  })
+
+  it("falls back to the main store with no store", () => {
+    expect(customerResetOrigin({ store: null, mainOrigin: `${MAIN}/`, rootDomain: ROOT })).toEqual({
       origin: MAIN,
       source: "main",
       store_name: null,
     })
-    expect(
-      customerResetOrigin({
-        store: { name: "No shop yet", storefront_domain: null },
-        mainOrigin: `${MAIN}/`,
-      }).origin
-    ).toBe(MAIN)
   })
 })
 
 describe("resolveCustomerResetOrigin: the request's host only selects a known store", () => {
-  const prev = process.env.STORE_URL
+  const prev = { STORE_URL: process.env.STORE_URL, ROOT_DOMAIN: process.env.ROOT_DOMAIN }
   beforeEach(() => {
     delete process.env.STORE_URL
+    delete process.env.ROOT_DOMAIN
   })
   afterAll(() => {
-    if (prev === undefined) delete process.env.STORE_URL
-    else process.env.STORE_URL = prev
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
   })
 
   it("partner store: the link goes to that store", async () => {
@@ -147,13 +174,25 @@ describe("resolveCustomerResetOrigin: the request's host only selects a known st
     })
   })
 
-  it("partner store asked on its www custom domain: the saved address is used, not the typed one", async () => {
-    const { container } = fakeContainer([provisioned, ownDomain])
+  it("partner store asked on its custom domain: the link is on our subdomain for that store", async () => {
+    const { container, calls } = fakeContainer([provisioned, ownDomain])
     const res = await resolveCustomerResetOrigin(container, {
       store_host: "WWW.loomhouse.example:443",
     })
-    expect(res.origin).toBe("https://loomhouse.example")
+    expect(res.origin).toBe("https://loomhouse.cicilabel.com")
     expect(res.source).toBe("partner")
+    // The custom domain is not even read for the link.
+    for (const c of calls) expect(c.fields.join(",")).not.toContain("custom_domain")
+  })
+
+  it("a store whose saved address is not on our domain gets the main store", async () => {
+    const { container } = fakeContainer([
+      { ...ownDomain, storefront_domain: "loomhouse.example" },
+    ])
+    const res = await resolveCustomerResetOrigin(container, {
+      store_host: "loomhouse.example",
+    })
+    expect(res).toEqual({ origin: MAIN, source: "main", store_name: null })
   })
 
   it("main store: no host, or the main store's own host, gets the main store", async () => {

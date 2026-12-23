@@ -1,7 +1,6 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { findPartnersForHost } from "../../api/web/storefront/resolve-key"
-import { partnerStorefrontOrigin } from "../carts/recovery-link"
 import { platformFallbackOrigin } from "../carts/resolve-cart-link"
 
 /**
@@ -15,10 +14,23 @@ import { platformFallbackOrigin } from "../carts/resolve-cart-link"
  *
  * 🔴 The host in the request is public input: anyone can call that route with
  * any `store_host` and any customer's email. So it is NEVER written into the
- * link. It is only used to LOOK UP a store we already know, and the link is
- * built from that store's own saved address (`partnerStorefrontOrigin`: the
- * verified custom domain, else the provisioned subdomain). A host that is
+ * link. It is only used to LOOK UP a store we already know. A host that is
  * nobody's store, or not a host at all, gets the main store.
+ *
+ * 🔴 The link is only ever built on an address WE control: the store's
+ * provisioned subdomain (`<handle>.<ROOT_DOMAIN>`), NEVER its custom domain,
+ * verified or not. Customer accounts are platform-wide, so a link on a
+ * partner's own domain would let whoever holds that domain's DNS point it at
+ * their own server, name their store for any customer's email, and collect
+ * that customer's reset token: an account takeover. This is deliberately NOT
+ * `partnerStorefrontOrigin` (which prefers the custom domain, right for a
+ * cart or a feedback link, wrong for a credential).
+ *
+ * A store asked on its custom domain therefore gets a link on its
+ * `<handle>.<ROOT_DOMAIN>` address. That address keeps serving the store: the
+ * host lookup matches `storefront_domain` first, and nothing in the storefront
+ * or the edge router redirects it to the custom domain (the only host
+ * redirects are a custom domain's own www/apex pair).
  */
 
 /** The request field the storefronts send. */
@@ -45,10 +57,33 @@ export const cleanStoreHost = (raw: unknown): string | null => {
 
 export type ResetLinkStore = {
   storefront_domain?: string | null
-  custom_domain?: string | null
-  custom_domain_verified?: boolean | null
   name?: string | null
 } | null
+
+/** The domain our provisioned partner shops live under. */
+export const ownRootDomain = (): string =>
+  (process.env.ROOT_DOMAIN || "cicilabel.com").trim().toLowerCase()
+
+/**
+ * PURE: the store's provisioned address as an https origin, but only when it
+ * really is one of ours: exactly `<one label>.<rootDomain>`, the shape
+ * provisioning writes. Anything else (a custom domain that found its way into
+ * the column, a deeper name, a dev `localhost`, the bare root) is null, and
+ * the caller uses the main store.
+ */
+export const ownStoreOrigin = (
+  store: ResetLinkStore,
+  rootDomain: string
+): string | null => {
+  const root = cleanStoreHost(rootDomain)
+  const host = cleanStoreHost(store?.storefront_domain)
+  if (!root || !host) return null
+  const suffix = `.${root}`
+  if (!host.endsWith(suffix)) return null
+  const label = host.slice(0, -suffix.length)
+  if (!label || label.includes(".")) return null
+  return `https://${host}`
+}
 
 export type CustomerResetOrigin = {
   origin: string
@@ -60,15 +95,16 @@ export type CustomerResetOrigin = {
  * PURE: the origin a customer's reset link is built on.
  *
  * `store` is the partner row our own lookup found for the requested host, or
- * null. The requested host itself is deliberately not a parameter: the only
- * addresses this can return are a known store's saved address and the main
- * store's.
+ * null. The requested host itself is deliberately not a parameter, and
+ * neither is a custom domain: the only addresses this can return are a known
+ * store's subdomain of `rootDomain` and the main store's.
  */
 export const customerResetOrigin = (input: {
   store: ResetLinkStore
   mainOrigin: string
+  rootDomain: string
 }): CustomerResetOrigin => {
-  const partnerOrigin = input.store ? partnerStorefrontOrigin(input.store) : null
+  const partnerOrigin = ownStoreOrigin(input.store, input.rootDomain)
   if (partnerOrigin) {
     return {
       origin: partnerOrigin,
@@ -98,8 +134,9 @@ export const resolveCustomerResetOrigin = async (
   metadata: Record<string, unknown> | null | undefined
 ): Promise<CustomerResetOrigin> => {
   const mainOrigin = platformFallbackOrigin()
+  const rootDomain = ownRootDomain()
   const host = cleanStoreHost(metadata?.[RESET_STORE_HOST_KEY])
-  if (!host) return customerResetOrigin({ store: null, mainOrigin })
+  if (!host) return customerResetOrigin({ store: null, mainOrigin, rootDomain })
 
   let store: ResetLinkStore = null
   try {
@@ -107,9 +144,9 @@ export const resolveCustomerResetOrigin = async (
     const partners = await findPartnersForHost(query, host, [
       "id",
       "name",
+      // The column only. Not `custom_domain`, and not
+      // `metadata.storefront_domain`, which a partner can write.
       "storefront_domain",
-      "custom_domain",
-      "custom_domain_verified",
     ])
     // One host, one store. Two partners answering to the same host is a data
     // problem, and picking `[0]` would send the link to whichever sorted first.
@@ -121,5 +158,5 @@ export const resolveCustomerResetOrigin = async (
         ?.warn?.(`[password-reset] store lookup failed for host ${host}: ${e?.message ?? e}`)
     } catch {}
   }
-  return customerResetOrigin({ store, mainOrigin })
+  return customerResetOrigin({ store, mainOrigin, rootDomain })
 }
