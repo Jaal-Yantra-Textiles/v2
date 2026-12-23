@@ -113,6 +113,11 @@ export const GET = async (
       "admins.is_active",
       "admins.preferred_language",
       "admins.created_at",
+      // Last seen (lib/partner-presence). Null = not seen since tracking
+      // began, not "never".
+      "admins.last_login",
+      "admins.last_active_at",
+      "admins.last_active_client",
     ],
     filters: { id: partnerId },
   })

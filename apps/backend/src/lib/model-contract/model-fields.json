@@ -3199,6 +3199,8 @@
       "first_name",
       "id",
       "is_active",
+      "last_active_at",
+      "last_active_client",
       "last_login",
       "last_name",
       "metadata",
