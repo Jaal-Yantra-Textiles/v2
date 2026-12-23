@@ -192,6 +192,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
    * Longer prefix wins, and this is the whole reason the match is longest-wins.
    */
   ["/admin/partners/:id/credits", "money"],
+  // Store credit given to a CUSTOMER to spend at checkout: money too.
+  ["/admin/store-credits", "money"],
   /**
    * WhatsApp conversation history with partners. `partners` rather than
    * `marketing`: the asks that reach it are "what did we send Sharlho", "did

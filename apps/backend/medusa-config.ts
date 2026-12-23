@@ -278,6 +278,9 @@ module.exports = defineConfig({
       resolve: "./src/modules/payment_schedule",
     },
     {
+      resolve: "./src/modules/store_credit_grant",
+    },
+    {
       resolve: "./src/modules/partner_billing",
     },
     {

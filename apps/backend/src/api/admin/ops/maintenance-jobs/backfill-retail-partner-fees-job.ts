@@ -5,6 +5,8 @@ import { PARTNER_BILLING_MODULE } from "../../../../modules/partner_billing"
 import { computeRetailSplitFee } from "../../../../modules/partner_billing/compute-fee"
 import { resolveRetailFeeRates } from "../../../../modules/partner_billing/resolve-fee-rate"
 import { buildRetailPartnerBySalesChannel } from "../../../../modules/partner_billing/resolve-retail-partner"
+import { creditUseOfOrder } from "../../../../lib/store-credit/redemptions"
+import { feeBaseFor } from "../../../../lib/store-credit/rules"
 import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./registry"
 
 const MAX_RETAIL_FEE_BACKFILL_SCAN = 5000
@@ -96,7 +98,9 @@ export const backfillRetailPartnerFeesJob: MaintenanceJob = {
       if (existing) return
 
       const { gateway_bps, commission_bps } = await ratesFor(pid)
-      const orderTotal = Number(order?.total)
+      // JYT's own store credit goes back into the fee base (the accrual
+      // subscriber does the same); a partner's own credit stays out.
+      const orderTotal = feeBaseFor(order?.total, await creditUseOfOrder(container, order.id))
       const split = computeRetailSplitFee(orderTotal, gateway_bps, commission_bps)
       const currencyCode: string = order?.currency_code || ""
 

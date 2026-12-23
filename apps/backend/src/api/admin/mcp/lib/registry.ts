@@ -3325,7 +3325,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_settleable_store_sales",
     description:
-      "Sales on this SELLER partner's own store that JYT's gateway collected, with the seller's share (INR): the items' price after discounts and before tax, less the maker's pay on drop-ship lines, less refunds. JYT keeps nothing extra. Payable 7 days after the order is fully delivered (`status`: awaiting_delivery | return_window | payable | seller_collected; `releasable_at`). Sales paid into the seller's OWN payment account are `seller_collected` and owe nothing. Pay with create_payment_submission `store_sale_lines: [{ order_id }]`.",
+      "Sales on this SELLER partner's own store that JYT's gateway collected, with the seller's share (INR): the items' price after discounts and before tax, less the maker's pay on drop-ship lines, less refunds. JYT keeps nothing extra. Store credit: JYT's network credit never lowers the share (`network_credit`, shown only); the seller's own credit comes off it (`partner_credit`); network credit on a sale the seller collected is owed to the seller (`credit_owed`) and makes that sale payable for that amount. Payable 7 days after the order is fully delivered (`status`: awaiting_delivery | return_window | payable | seller_collected; `releasable_at`). Sales paid into the seller's OWN payment account are `seller_collected` and owe nothing. Pay with create_payment_submission `store_sale_lines: [{ order_id }]`.",
     method: "GET",
     path: "/admin/payment-submissions/settleable-store-sales",
     queryParams: ["partner_id", "include_pending", "include_paid"],
@@ -10773,6 +10773,92 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     sideEffects:
       "Adds a credit line that lowers the order total and what the buyer owes; lowers the payment schedule's balance_amount and total_due by the credit; emails the buyer (unless notify_customer:false) and stamps order.metadata.credit_emails_sent; records the reason on order.metadata.credits_applied. Moves no money.",
     nextSteps: ["get_order_balance", "get_order"],
+  },
+  {
+    name: "give_store_credit",
+    description:
+      "Give a customer store credit by email address, to spend at checkout. Two kinds: scope 'network' = JYT pays for it; it works on JYT's own stores and on every partner store that has not switched JYT credit off; the partner is still paid in full and JYT's fee is on the full order. scope 'partner' + partner_id = that partner pays for it (it comes off what they earn on the order); it works ONLY in that partner's store. Credit is in INR and works only on an INR order. The customer must be signed in to spend it. Emails the customer ('store-credit-given' template) unless notify_customer:false. Sensitive: requires confirm:true. " +
+      "🔑 Run with preview:true FIRST: it writes nothing and returns who gets it, where it works, who pays, and the exact email. A customer record is created when the address has none; no login is created. Not a refund and not money owed to a partner (that is apply_partner_credit).",
+    method: "POST",
+    path: "/admin/store-credits",
+    write: true,
+    sensitive: true,
+    // The route refuses a give without confirm:true, so confirm is forwarded.
+    // `preview` is the passthrough twin of the dispatcher's own dry_run.
+    bodyParams: [
+      "email",
+      "amount",
+      "scope",
+      "partner_id",
+      "currency_code",
+      "note",
+      "expires_at",
+      "notify_customer",
+      "preview",
+      "confirm",
+    ],
+    inputSchema: obj(
+      {
+        email: STR("The customer's email address."),
+        amount: { type: "number", description: "The credit in major units (500 for ₹500). Must be more than 0." },
+        scope: {
+          type: "string",
+          enum: ["network", "partner"],
+          description: "'network' = JYT pays, works across JYT and accepting partner stores. 'partner' = that partner pays, their store only.",
+        },
+        partner_id: STR("The partner whose store the credit is for. REQUIRED for scope 'partner', refused for 'network'."),
+        currency_code: STR("Only 'inr' for now (the default)."),
+        note: STR("Optional note shown to the customer in the email."),
+        expires_at: STR("Optional ISO date-time after which the credit stops working. Omit for no expiry."),
+        notify_customer: BOOL("Email the customer. Defaults to true."),
+        preview: BOOL("Write nothing; return what would be given and the rendered email. Do this first."),
+        confirm: BOOL("Must be true to give the credit. Forwarded to the route."),
+      },
+      ["email", "amount", "scope"]
+    ),
+    sideEffects:
+      "Creates the customer record if the address has none (no login). Opens a store credit the customer can spend at checkout and emails them (unless notify_customer:false). Moves no money now: a network credit costs JYT when spent, a partner credit lowers that partner's payout when spent.",
+    nextSteps: ["list_store_credits", "void_store_credit"],
+  },
+  {
+    name: "list_store_credits",
+    description:
+      "Store credit given to customers, newest first. Each row: who it is for, `amount` given, `remaining` (read from the ledger), `status` (active | spent | expired | voided), `scope` (network | partner), `partner_id` for a partner credit, `funded_by` (jyt | partner), expiry and whether the customer was emailed. Filter by customer_email, customer_id, partner_id or scope.",
+    method: "GET",
+    path: "/admin/store-credits",
+    queryParams: ["customer_email", "customer_id", "partner_id", "scope", "limit", "offset"],
+    inputSchema: obj({
+      customer_email: STR("Only this customer's credit (exact address)."),
+      customer_id: STR("Only this customer's credit, by customer id."),
+      partner_id: STR("Only credit for this partner's store."),
+      scope: { type: "string", enum: ["network", "partner"], description: "Only this kind of credit." },
+      limit: { type: "integer", description: "Max results (default 50, max 200)." },
+      offset: { type: "integer", description: "Pagination offset." },
+    }),
+    nextSteps: ["give_store_credit", "void_store_credit"],
+  },
+  {
+    name: "void_store_credit",
+    description:
+      "Cancel what is LEFT of a store credit. What the customer already spent stays spent. The customer is not emailed. Sensitive: requires confirm:true. 🔑 Run with preview:true first: it changes nothing and returns `cancelled_amount`, what would be taken away. A credit already voided is returned unchanged.",
+    method: "POST",
+    path: "/admin/store-credits/:id/void",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["reason", "preview", "confirm"],
+    inputSchema: obj(
+      {
+        id: STR("The store credit id (scgrant_...), from list_store_credits."),
+        reason: STR("Why it is being cancelled. Kept on the credit."),
+        preview: BOOL("Change nothing; return what would be cancelled."),
+        confirm: BOOL("Must be true to cancel. Forwarded to the route."),
+      },
+      ["id"]
+    ),
+    sideEffects:
+      "Debits the credit's remaining balance to zero and stamps it voided. Cannot be undone; give a new credit instead. Credit sitting on an open cart is refused when that cart is placed.",
+    nextSteps: ["list_store_credits"],
   },
   {
     name: "issue_order_tax_invoice",

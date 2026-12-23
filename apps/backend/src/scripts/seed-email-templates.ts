@@ -12,6 +12,13 @@ import {
   ORDER_CREDIT_APPLIED_SUBJECT,
   ORDER_CREDIT_APPLIED_VARIABLES,
 } from "../lib/payments/order-credit-applied-template";
+import {
+  STORE_CREDIT_GIVEN_FROM,
+  STORE_CREDIT_GIVEN_HTML,
+  STORE_CREDIT_GIVEN_SUBJECT,
+  STORE_CREDIT_GIVEN_TEMPLATE,
+  STORE_CREDIT_GIVEN_VARIABLES,
+} from "../lib/store-credit/store-credit-given-template";
 
 export const emailTemplatesData = [
   {
@@ -1617,6 +1624,19 @@ export const emailTemplatesData = [
     subject: ORDER_CREDIT_APPLIED_SUBJECT,
     html_content: ORDER_CREDIT_APPLIED_HTML,
     variables: ORDER_CREDIT_APPLIED_VARIABLES,
+    template_type: "transactional",
+    is_active: true
+  },
+  {
+    // Scoped store credit (2026-12-23): "you have ₹X to spend at <store>".
+    // Sent by POST /admin/store-credits and POST /partners/store-credits
+    // (MCP give_store_credit).
+    name: "Store Credit Given",
+    template_key: STORE_CREDIT_GIVEN_TEMPLATE,
+    from: STORE_CREDIT_GIVEN_FROM,
+    subject: STORE_CREDIT_GIVEN_SUBJECT,
+    html_content: STORE_CREDIT_GIVEN_HTML,
+    variables: STORE_CREDIT_GIVEN_VARIABLES,
     template_type: "transactional",
     is_active: true
   },

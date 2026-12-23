@@ -4487,4 +4487,86 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       },
     }),
   },
+  {
+    name: "give_store_credit",
+    description:
+      "Give a customer credit to spend in YOUR store, by email address. It works only in your store and you pay for it: when the customer spends it, it comes off what you earn on that order. Credit is in INR. The customer must be signed in on your store to use it. Emails the customer unless notify_customer:false. Sensitive: requires confirm:true. Run with preview:true FIRST: it writes nothing and returns the exact email.",
+    method: "POST",
+    path: "/partners/store-credits",
+    write: true,
+    sensitive: true,
+    bodyParams: ["email", "amount", "note", "expires_at", "notify_customer", "preview", "confirm"],
+    inputSchema: obj(
+      {
+        email: STR("The customer's email address."),
+        amount: NUM("The credit in rupees (500 for ₹500). Must be more than 0."),
+        note: STR("Optional note shown to the customer in the email."),
+        expires_at: STR("Optional ISO date-time after which the credit stops working. Omit for no expiry."),
+        notify_customer: BOOL("Email the customer. Defaults to true."),
+        preview: BOOL("Write nothing; return what would be given and the rendered email. Do this first."),
+        confirm: BOOL("Must be true to give the credit."),
+      },
+      ["email", "amount"]
+    ),
+    sideEffects:
+      "Opens a store credit the customer can spend in your store and emails them (unless notify_customer:false). When it is spent, your payout for that order is lower by the credit used.",
+    nextSteps: ["list_store_credits", "void_store_credit"],
+  },
+  {
+    name: "list_store_credits",
+    description:
+      "The store credit you gave your customers, newest first: who it is for, `amount` given, `remaining`, `status` (active | spent | expired | voided) and expiry. JYT's own network credit is not listed: it is not your money. Read.",
+    method: "GET",
+    path: "/partners/store-credits",
+    queryParams: ["customer_email", "limit", "offset"],
+    inputSchema: obj({
+      customer_email: STR("Only this customer's credit (exact address)."),
+      limit: INT("Max results (default 50, max 200)."),
+      offset: INT("Pagination offset."),
+    }),
+    nextSteps: ["give_store_credit", "void_store_credit"],
+  },
+  {
+    name: "void_store_credit",
+    description:
+      "Cancel what is LEFT of a store credit you gave. What the customer already spent stays spent. The customer is not emailed. Sensitive: requires confirm:true. Run with preview:true first to see what would be taken away.",
+    method: "POST",
+    path: "/partners/store-credits/:id/void",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["reason", "preview", "confirm"],
+    inputSchema: obj(
+      {
+        id: STR("The store credit id (scgrant_...), from list_store_credits."),
+        reason: STR("Why it is being cancelled."),
+        preview: BOOL("Change nothing; return what would be cancelled."),
+        confirm: BOOL("Must be true to cancel."),
+      },
+      ["id"]
+    ),
+    sideEffects: "The credit's remaining balance goes to zero. Cannot be undone; give a new credit instead.",
+  },
+  {
+    name: "get_store_credit_settings",
+    description:
+      "Whether your store accepts JYT's network store credit (`accepts_network_credit`). On unless you switched it off. JYT pays for that credit, so you are paid in full for the order either way. Your own store credit is not affected. Read.",
+    method: "GET",
+    path: "/partners/store-credit-settings",
+    inputSchema: obj({}),
+    nextSteps: ["set_store_credit_settings"],
+  },
+  {
+    name: "set_store_credit_settings",
+    description:
+      "Switch JYT's network store credit on (true) or off (false) in your store. Off = a customer cannot use JYT credit on an order in your store. Ask the partner; never switch it for them.",
+    method: "POST",
+    path: "/partners/store-credit-settings",
+    write: true,
+    bodyParams: ["accepts_network_credit"],
+    inputSchema: obj(
+      { accepts_network_credit: BOOL("true = your store accepts JYT credit; false = it does not.") },
+      ["accepts_network_credit"]
+    ),
+  },
 ]

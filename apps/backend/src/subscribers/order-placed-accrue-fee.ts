@@ -7,6 +7,8 @@ import { computeRetailSplitFee } from "../modules/partner_billing/compute-fee"
 import { resolveRetailFeeRates } from "../modules/partner_billing/resolve-fee-rate"
 import { resolveRetailPartnerId } from "../modules/partner_billing/resolve-retail-partner"
 import { syncStoreFeeLedger } from "../lib/seller-store-settlement"
+import { recordOrderRedemptions } from "../lib/store-credit/redemptions"
+import { feeBaseFor, foldCreditUse } from "../lib/store-credit/rules"
 
 /**
  * #336 Slice 2 — partner transaction-fee accrual.
@@ -75,7 +77,16 @@ export default async function orderPlacedAccrueFeeHandler({
       return
     }
 
-    const orderTotal = Number(order?.total)
+    // Store credit lowers `order.total`. JYT's own (network) credit is JYT's
+    // money, so the fee is worked out on the order BEFORE it; a partner's own
+    // credit stays out, like a partner's coupon (founder, 2026-12-23).
+    const creditUse = foldCreditUse(
+      await recordOrderRedemptions(container, data.id).catch((e: any) => {
+        logger.warn(`[order.placed] Could not read store credit on order ${data.id}: ${e?.message || e}`)
+        return []
+      })
+    )
+    const orderTotal = feeBaseFor(order?.total, creditUse)
     const currencyCode: string = order?.currency_code || ""
     const safeTotal = Number.isFinite(orderTotal) ? orderTotal : 0
 
