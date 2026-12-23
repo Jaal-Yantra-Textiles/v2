@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef, useContext } from "react"
-import { initiatePaymentSession, placeOrder } from "@lib/data/cart"
+import { initiatePaymentSession, placeOrderOrExplain } from "@lib/data/cart"
 import {
   buildPaymentSessionData,
   isPaymentSessionReady,
@@ -197,9 +197,12 @@ export default function CheckoutPaymentSection({
     const redirectStatus = searchParams.get("redirect_status")
     if (!redirectStatus) return
     if (redirectStatus === "succeeded") {
-      placeOrder().catch((err: any) =>
-        setError(err?.message ?? "Payment failed")
-      )
+      placeOrderOrExplain()
+        // The backend's own reason on a refusal (see the action).
+        .then((r) => {
+          if (!r.ok) setError(r.error)
+        })
+        .catch((err: any) => setError(err?.message ?? "Payment failed"))
     } else {
       setError("Payment was not completed. Please try again.")
     }
@@ -448,9 +451,12 @@ function StripeInlineFields({
         pi &&
         (pi.status === "requires_capture" || pi.status === "succeeded")
       ) {
-        placeOrder().catch((err: any) =>
-          setError(err?.message ?? "Payment failed")
-        )
+        placeOrderOrExplain()
+        // The backend's own reason on a refusal (see the action).
+        .then((r) => {
+          if (!r.ok) setError(r.error)
+        })
+        .catch((err: any) => setError(err?.message ?? "Payment failed"))
         return
       }
       event.paymentFailed({ reason: "fail", message: error.message })
@@ -463,9 +469,12 @@ function StripeInlineFields({
       (paymentIntent.status === "requires_capture" ||
         paymentIntent.status === "succeeded")
     ) {
-      placeOrder().catch((err: any) =>
-        setError(err?.message ?? "Payment failed")
-      )
+      placeOrderOrExplain()
+        // The backend's own reason on a refusal (see the action).
+        .then((r) => {
+          if (!r.ok) setError(r.error)
+        })
+        .catch((err: any) => setError(err?.message ?? "Payment failed"))
     }
   }
 

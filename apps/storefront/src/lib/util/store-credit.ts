@@ -43,8 +43,20 @@ export type CartCreditView = {
   /** What is still to pay after the credit on the cart. */
   total_after_credit: number
   available_total: number
-  /** The most that can go on this cart. */
+  /** The most that can go on this cart. Already allows for the store's cap. */
   max_applicable: number
+  /**
+   * False = this sign-in did not prove an email address (a password sign-in).
+   * The backend then lists no credit at all: only a sign-in by emailed code
+   * shows it. Missing on an older backend, which is read as proved.
+   */
+  email_verified?: boolean
+  /** The most of this store's OWN credit the cart can carry, or null. */
+  partner_credit_cap?: number | null
+  /** Set by the backend when that cap is lower than the credit held. Shown as is. */
+  partner_credit_cap_message?: string | null
+  /** Carts this credit was taken off when it was applied here (filled on apply only). */
+  removed_from_other_carts?: string[]
   credits: CartCredit[]
 }
 
@@ -72,7 +84,17 @@ export type CreditBalance = {
 export type AccountCredits = {
   store_credits: AccountCredit[]
   balances: CreditBalance[]
+  /** False = a password sign-in: the lists are empty whatever credit the address has. */
+  email_verified?: boolean
 }
+
+/** What a customer signed in by password is told. One wording, both places. */
+export const CODE_SIGN_IN_PROMPT =
+  "Sign in with a code sent to your email to see and use your store credit"
+
+/** Shown once after an apply that moved the credit here from another cart. */
+export const MOVED_FROM_OTHER_CART_NOTE =
+  "This credit was taken off another cart of yours."
 
 const n = (v: unknown) => {
   const x = Number(v)
@@ -95,6 +117,11 @@ export type CreditBlockState =
   | { kind: "hidden" }
   /** Signed out: one line that sends the shopper to sign in. */
   | { kind: "sign_in" }
+  /**
+   * Signed in by password. The backend shows credit only to a sign-in that
+   * proved the email address, so the block asks for a sign-in by emailed code.
+   */
+  | { kind: "verify_email" }
   | {
       kind: "credit"
       currency_code: string
@@ -107,6 +134,12 @@ export type CreditBlockState =
       /** Left to pay after the applied credit. */
       left_to_pay: number
       can_apply: boolean
+      /**
+       * The backend's own sentence when the store's cap is lower than the
+       * credit held ("At most 400 of ... own credit can be used on this
+       * order."). Null when the cap does not bite.
+       */
+      cap_message: string | null
       /** Credit the shopper holds that does not work here, with the backend's reason. */
       unusable: Array<{ id: string; where: string; remaining: number; message: string }>
     }
@@ -115,6 +148,7 @@ export type CreditBlockState =
  * PURE: what the checkout block shows.
  *
  *   - signed out                      -> the sign-in line
+ *   - signed in by password           -> the "sign in with a code" line
  *   - no answer (the lookup failed)   -> nothing; a checkout must not break on it
  *   - no credit at all                -> nothing
  *   - otherwise                       -> the block, with whatever is usable,
@@ -126,6 +160,8 @@ export function creditBlockState(
 ): CreditBlockState {
   if (!signedIn) return { kind: "sign_in" }
   if (!view) return { kind: "hidden" }
+  // Only an explicit `false`: an older backend without the field still works.
+  if (view.email_verified === false) return { kind: "verify_email" }
 
   const credits = Array.isArray(view.credits) ? view.credits : []
   const applied = round2(n(view.applied_total))
@@ -140,6 +176,7 @@ export function creditBlockState(
     applied,
     left_to_pay: round2(Math.max(0, n(view.total_after_credit))),
     can_apply: max > 0,
+    cap_message: view.partner_credit_cap_message?.trim() || null,
     unusable: credits
       .filter((c) => !c.usable)
       .map((c) => ({
@@ -150,6 +187,43 @@ export function creditBlockState(
       })),
   }
 }
+
+/**
+ * PURE: the quiet line after an apply. A credit sits on one open cart at a
+ * time, so applying it here can take it off another cart of the customer's.
+ */
+export const creditMovedNote = (
+  applied: Pick<CartCreditView, "removed_from_other_carts"> | null | undefined
+): string | null =>
+  Array.isArray(applied?.removed_from_other_carts) &&
+  applied.removed_from_other_carts.length > 0
+    ? MOVED_FROM_OTHER_CART_NOTE
+    : null
+
+/**
+ * PURE: a path on this site that a sign-in may return to, or null. Only a
+ * local path, never another site (a second slash or a backslash after the
+ * first one would be read by a browser as a host).
+ */
+export function safeReturnPath(path: string | null | undefined): string | null {
+  const p = String(path ?? "").trim()
+  if (!/^\/(?![\/\\])/.test(p)) return null
+  return p
+}
+
+/** PURE: the sign-in page's address, coming back to `returnTo` afterwards. */
+export function signInHref(returnTo: string | null | undefined): string {
+  const back = safeReturnPath(returnTo)
+  return back ? `/account?redirect_to=${encodeURIComponent(back)}` : "/account"
+}
+
+/**
+ * PURE: the account page must ask for a sign-in by emailed code (a password
+ * sign-in is shown no credit, whatever the address has).
+ */
+export const accountNeedsCodeSignIn = (
+  credits: Pick<AccountCredits, "email_verified"> | null | undefined
+): boolean => credits?.email_verified === false
 
 export type CreditAmountInput =
   /** Blank: use as much as the order allows. */

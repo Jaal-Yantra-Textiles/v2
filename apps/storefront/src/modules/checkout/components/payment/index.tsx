@@ -2,7 +2,7 @@
 
 import { RadioGroup } from "@headlessui/react"
 import { isPayU, isStripeLike, paymentInfoMap } from "@lib/constants"
-import { initiatePaymentSession, placeOrder } from "@lib/data/cart"
+import { initiatePaymentSession, placeOrderOrExplain } from "@lib/data/cart"
 import { CheckCircleSolid, CreditCard } from "@medusajs/icons"
 import { Button, Container, Heading, Text, clx } from "@medusajs/ui"
 import ErrorMessage from "@modules/checkout/components/error-message"
@@ -126,7 +126,12 @@ const Payment = ({
     const redirectStatus = searchParams.get("redirect_status")
     if (!redirectStatus) return
     if (redirectStatus === "succeeded") {
-      placeOrder().catch((err: any) => setError(err?.message ?? "Payment failed"))
+      placeOrderOrExplain()
+        // The backend's own reason on a refusal (see the action).
+        .then((r) => {
+          if (!r.ok) setError(r.error)
+        })
+        .catch((err: any) => setError(err?.message ?? "Payment failed"))
     } else {
       setError("Payment was not completed. Please try again.")
     }

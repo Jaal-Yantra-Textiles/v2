@@ -653,6 +653,39 @@ export async function placeOrder(cartId?: string) {
 }
 
 /**
+ * Place the order, and say why not when the backend refuses.
+ *
+ * `placeOrder` throws on a refusal, and an error thrown by a server action
+ * reaches the browser with its message removed in production. The message is
+ * the point here: the backend refuses, in plain words, an order whose store
+ * credit expired, was cancelled, belongs to someone else, or is above what
+ * this store allows ("... Take the store credit off your order and try
+ * again."). So the refusal is RETURNED.
+ *
+ * A placed order redirects to its confirmation page and never returns.
+ * `{ ok: true }` means the cart is still a cart and no reason was given, which
+ * is what `placeOrder` returning quietly meant before.
+ */
+export async function placeOrderOrExplain(
+  cartId?: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await placeOrder(cartId)
+  } catch (err: any) {
+    // The redirect to the confirmation page is thrown, too. Let it through.
+    if (typeof err?.digest === "string" && err.digest.startsWith("NEXT_REDIRECT")) {
+      throw err
+    }
+    const message = typeof err?.message === "string" ? err.message.trim() : ""
+    return {
+      ok: false,
+      error: message || "We could not place your order. Please try again.",
+    }
+  }
+  return { ok: true }
+}
+
+/**
  * Updates the countrycode param and revalidates the regions cache
  * @param regionId
  * @param countryCode

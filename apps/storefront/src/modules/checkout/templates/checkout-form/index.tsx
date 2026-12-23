@@ -92,7 +92,7 @@ export default async function CheckoutForm({
 
       {/* Store credit sits with the promo code for the same reason: it
           changes what is left to pay, so it comes before payment. */}
-      <StoreCredit view={storeCredit} signedIn={!!customer} />
+      <StoreCredit view={storeCredit} signedIn={!!customer} email={customer?.email} />
 
       {/*
         Payment and the billing address are things the buyer FILLS IN, so they

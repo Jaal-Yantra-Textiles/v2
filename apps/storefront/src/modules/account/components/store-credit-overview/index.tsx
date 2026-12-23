@@ -2,22 +2,37 @@ import { convertToLocale } from "@lib/util/money"
 import {
   accountCreditRows,
   accountCreditTotals,
+  accountNeedsCodeSignIn,
   creditExpiryText,
   type AccountCredits,
 } from "@lib/util/store-credit"
+import StoreCreditCodeSignIn from "@modules/account/components/store-credit-code-sign-in"
 
 /**
  * The customer's store credit: what is left to spend, then every credit they
  * were given and where it works. Rows and totals come from pure helpers
  * (`@lib/util/store-credit`, tested).
  */
-const StoreCreditOverview = ({ credits }: { credits: AccountCredits | null }) => {
+const StoreCreditOverview = ({
+  credits,
+  email,
+}: {
+  credits: AccountCredits | null
+  /** The signed-in customer's address, for the "sign in with a code" step. */
+  email?: string | null
+}) => {
   if (!credits) {
     return (
       <p className="text-base-regular text-ui-fg-subtle" data-testid="store-credit-unavailable">
         We could not load your store credit. Please try again in a moment.
       </p>
     )
+  }
+
+  // Signed in by password: the backend lists no credit for this session,
+  // whatever the address has. "You have no store credit" would be untrue.
+  if (accountNeedsCodeSignIn(credits)) {
+    return <StoreCreditCodeSignIn email={email} />
   }
 
   const rows = accountCreditRows(credits.store_credits)

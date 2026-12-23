@@ -35,6 +35,8 @@ export async function retrieveStoreCredits(): Promise<AccountCredits | null> {
     .then((res) => ({
       store_credits: res?.store_credits ?? [],
       balances: res?.balances ?? [],
+      // False = signed in by password: the page asks for a code sign-in.
+      email_verified: res?.email_verified,
     }))
     .catch(() => null)
 }

@@ -1,5 +1,6 @@
 import { Metadata } from "next"
 
+import { retrieveCustomer } from "@lib/data/customer"
 import { retrieveStoreCredits } from "@lib/data/store-credit"
 import StoreCreditOverview from "@modules/account/components/store-credit-overview"
 
@@ -10,7 +11,10 @@ export const metadata: Metadata = {
 }
 
 export default async function StoreCreditPage() {
-  const credits = await retrieveStoreCredits()
+  const [credits, customer] = await Promise.all([
+    retrieveStoreCredits(),
+    retrieveCustomer().catch(() => null),
+  ])
 
   return (
     <div className="w-full" data-testid="store-credit-page-wrapper">
@@ -21,7 +25,7 @@ export default async function StoreCreditPage() {
           pay.
         </p>
       </div>
-      <StoreCreditOverview credits={credits} />
+      <StoreCreditOverview credits={credits} email={customer?.email} />
     </div>
   )
 }

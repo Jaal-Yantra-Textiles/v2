@@ -1,10 +1,11 @@
 "use client"
 
 import { isBtcpay, isManual, isPayU, isStripeLike } from "@lib/constants"
-import { placeOrder } from "@lib/data/cart"
+import { placeOrderOrExplain } from "@lib/data/cart"
 import { HttpTypes } from "@medusajs/types"
 import { Button } from "@medusajs/ui"
 import { useElements, useStripe } from "@stripe/react-stripe-js"
+import { useRouter } from "next/navigation"
 import React, { useContext, useState } from "react"
 import {
   madeToOrderTermsAccepted,
@@ -250,14 +251,24 @@ const StripePaymentButton = ({
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
+  const router = useRouter()
   const onPaymentCompleted = async () => {
-    await placeOrder()
-      .catch((err) => {
-        setErrorMessage(err.message)
-      })
-      .finally(() => {
-        setSubmitting(false)
-      })
+    try {
+      // Returns the backend's own reason on a refusal (see the action).
+      const result = await placeOrderOrExplain()
+      if (!result.ok) {
+        setErrorMessage(result.error)
+        // A refusal is often about store credit (expired, cancelled, above
+        // what the store allows): re-read the cart so that block is current.
+        router.refresh()
+      }
+    } catch (err: any) {
+      setErrorMessage(
+        err?.message || "We could not place your order. Please try again."
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const stripe = useStripe()
@@ -344,14 +355,24 @@ const ManualTestPaymentButton = ({
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
+  const router = useRouter()
   const onPaymentCompleted = async () => {
-    await placeOrder()
-      .catch((err) => {
-        setErrorMessage(err.message)
-      })
-      .finally(() => {
-        setSubmitting(false)
-      })
+    try {
+      // Returns the backend's own reason on a refusal (see the action).
+      const result = await placeOrderOrExplain()
+      if (!result.ok) {
+        setErrorMessage(result.error)
+        // A refusal is often about store credit (expired, cancelled, above
+        // what the store allows): re-read the cart so that block is current.
+        router.refresh()
+      }
+    } catch (err: any) {
+      setErrorMessage(
+        err?.message || "We could not place your order. Please try again."
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   const handlePayment = () => {
