@@ -11,6 +11,16 @@ export const PartnerCreateProductReq = z
 
 export type PartnerCreateProductReqType = z.infer<typeof PartnerCreateProductReq>
 
+// GET /partners/products: the partner's whole catalogue (every store).
+// Query strings arrive as text, hence the coercion.
+export const PartnerListProductsParams = z.object({
+  q: z.string().trim().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+})
+
+export type PartnerListProductsParamsType = z.infer<typeof PartnerListProductsParams>
+
 // #859 S3 (#862): the partner-editable "made-to-order & maker story" fields for
 // an artisan product. All optional — a partner may set only a maker story, or
 // only flip made-to-order, etc. `null` explicitly clears a field.
