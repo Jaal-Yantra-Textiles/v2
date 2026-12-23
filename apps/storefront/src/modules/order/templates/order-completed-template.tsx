@@ -58,7 +58,7 @@ export default async function OrderCompletedTemplate({
             Summary
           </Heading>
           <Items order={order} />
-          <CartTotals totals={order} />
+          <CartTotals totals={order} afterCreditLabel="Total" />
           <ShippingDetails order={order} />
           <PaymentDetails order={order} />
           <Help />

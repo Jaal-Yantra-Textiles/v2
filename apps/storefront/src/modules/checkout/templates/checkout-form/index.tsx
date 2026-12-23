@@ -1,5 +1,6 @@
 import { listCartShippingMethods } from "@lib/data/fulfillment"
 import { listCartPaymentMethods } from "@lib/data/payment"
+import { retrieveCartStoreCredit } from "@lib/data/store-credit"
 import { listRegions } from "@lib/data/regions"
 import { retrieveCustomerAddresses } from "@lib/data/customer"
 import type { HttpTypes } from "@medusajs/types"
@@ -10,6 +11,7 @@ import CheckoutInfoRows from "@modules/checkout/components/checkout-info-rows"
 import CheckoutPaymentSection from "@modules/checkout/components/checkout-payment-section"
 import DiscountCode from "@modules/checkout/components/discount-code"
 import SignInPrompt from "@modules/checkout/components/sign-in-prompt"
+import StoreCredit from "@modules/checkout/components/store-credit"
 
 export default async function CheckoutForm({
   cart,
@@ -22,12 +24,15 @@ export default async function CheckoutForm({
 }) {
   if (!cart) return null
 
-  const [shippingOptions, regions, addresses, paymentMethods] =
+  const [shippingOptions, regions, addresses, paymentMethods, storeCredit] =
     await Promise.all([
       listCartShippingMethods(cart.id),
       listRegions(),
       retrieveCustomerAddresses(),
       listCartPaymentMethods(cart.region?.id ?? ""),
+      // Null for a guest, and on any failure: the block then shows the
+      // sign-in line or nothing, and the checkout carries on.
+      customer ? retrieveCartStoreCredit(cart.id) : null,
     ])
 
   /**
@@ -84,6 +89,10 @@ export default async function CheckoutForm({
         was Contact, Payment, Billing address, THEN "Add Promotion Code(s)".
       */}
       <DiscountCode cart={cart} />
+
+      {/* Store credit sits with the promo code for the same reason: it
+          changes what is left to pay, so it comes before payment. */}
+      <StoreCredit view={storeCredit} signedIn={!!customer} />
 
       {/*
         Payment and the billing address are things the buyer FILLS IN, so they
