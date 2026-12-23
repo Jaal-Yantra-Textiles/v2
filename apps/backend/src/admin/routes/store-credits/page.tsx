@@ -41,7 +41,8 @@ import {
 import { SinglePartnerCombobox, type PartnerPick } from "../quotes/briefs/create/partner-combobox"
 
 /**
- * /store-credits: every store credit given to a customer, newest first.
+ * /store-credits ("Customer credits" in the sidebar, so it is not mistaken for the loyalty plugin's own
+ * "Store Credits" page): every store credit given to a customer, newest first.
  *
  * Network credit is JYT's: it works on our stores and on every partner store
  * that has not switched it off, and JYT pays for it. Partner credit works only
@@ -274,7 +275,7 @@ const StoreCreditsPage = () => {
         <DataTable instance={table}>
           <DataTable.Toolbar className="flex flex-col justify-between gap-y-4 px-6 py-4 md:flex-row md:items-start">
             <div className="min-w-0 max-w-[460px]">
-              <Heading>Store credits</Heading>
+              <Heading>Customer credits</Heading>
               <Text size="small" className="text-ui-fg-subtle">
                 Credit a customer can spend at checkout. Network credit works on our stores and on every partner
                 store that accepts it, and JYT pays for it. Partner credit works only in that partner's store, and
@@ -365,11 +366,11 @@ const StoreCreditsPage = () => {
 export default StoreCreditsPage
 
 export const config = defineRouteConfig({
-  label: "Store credits",
+  label: "Customer credits",
   nested: "/customers",
   icon: Cash,
 })
 
 export const handle = {
-  breadcrumb: () => "Store credits",
+  breadcrumb: () => "Customer credits",
 }

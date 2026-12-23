@@ -194,5 +194,29 @@ export const buildGiveBody = (form: AdminGiveForm, now: Date = new Date()): Admi
   }
 }
 
-/** Only the server's own `sent: true` counts as an email that went out. */
-export const creditEmailWasSent = (outcome: { sent?: unknown } | null | undefined): boolean => outcome?.sent === true
+/**
+ * The key that makes a retried give safe. The same checked credit keeps its
+ * key, so pressing Give again after a dropped connection returns the credit
+ * that was already given instead of making a second one. A credit that was
+ * changed and checked again is a different credit and gets a new key.
+ */
+export const idempotencyKeyFor = <B>(
+  last: { key: string; body: B } | null | undefined,
+  body: B,
+  makeKey: () => string
+): string => (last && JSON.stringify(last.body) === JSON.stringify(body) ? last.key : makeKey())
+
+/**
+ * Was the customer emailed about this credit?
+ *
+ * Only the server's own word counts, so the screen never claims an email that
+ * did not go out. A replay (`replayed: true`, the same give sent twice) sends
+ * no second email by design; what matters then is whether the FIRST give was
+ * emailed, which is stamped on the credit itself.
+ */
+export const giveWasEmailed = (
+  result:
+    | { replayed?: unknown; email?: { sent?: unknown } | null; grant?: { email_sent_at?: string | null } | null }
+    | null
+    | undefined
+): boolean => (result?.replayed === true ? Boolean(result.grant?.email_sent_at) : result?.email?.sent === true)

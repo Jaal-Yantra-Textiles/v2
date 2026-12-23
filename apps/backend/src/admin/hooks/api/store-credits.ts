@@ -83,6 +83,8 @@ export type AdminStoreCreditPreview = {
 export type AdminStoreCreditGiven = {
   preview: false
   given: true
+  /** True when this exact give was already made (a retry): nothing new was given, no second email. */
+  replayed?: boolean
   grant: AdminStoreCredit
   customer: { id: string; email: string; created: boolean; has_account: boolean }
   email: { sent: boolean; to: string | null; reason: string | null }
@@ -100,7 +102,7 @@ export const usePreviewStoreCredit = () =>
 
 export const useGiveStoreCredit = () => {
   const queryClient = useQueryClient()
-  return useMutation<AdminStoreCreditGiven, Error, AdminGiveBody>({
+  return useMutation<AdminStoreCreditGiven, Error, AdminGiveBody & { idempotency_key: string }>({
     mutationFn: (body) =>
       sdk.client.fetch<AdminStoreCreditGiven>("/admin/store-credits", {
         method: "POST",

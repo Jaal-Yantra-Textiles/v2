@@ -14,8 +14,9 @@ import {
   buildGiveBody,
   checkCreditStep,
   checkScopeStep,
-  creditEmailWasSent,
   creditMoney,
+  giveWasEmailed,
+  idempotencyKeyFor,
   type AdminGiveBody,
   type AdminGiveForm,
   type AdminGiveProblems,
@@ -23,7 +24,7 @@ import {
 import { SinglePartnerCombobox, type PartnerPick } from "../../quotes/briefs/create/partner-combobox"
 
 /**
- * /store-credits/give: give a customer store credit, in three short steps.
+ * /store-credits/give ("Customer credits"): give a customer store credit, in three short steps.
  * Each step scrolls by itself; the header and the buttons stay put.
  *
  *   1. Where it works: the network (JYT pays) or one partner's store (that
@@ -64,7 +65,10 @@ const GiveStoreCreditSteps = () => {
   const [problems, setProblems] = useState<AdminGiveProblems>({})
   const [serverProblem, setServerProblem] = useState<string | null>(null)
   // The body the server previewed. The real give sends exactly this, never the live form.
-  const [checked, setChecked] = useState<{ body: AdminGiveBody; preview: AdminStoreCreditPreview } | null>(null)
+  // `key` goes with the real give: the same checked credit keeps it, so a retry cannot give it twice.
+  const [checked, setChecked] = useState<{ body: AdminGiveBody; preview: AdminStoreCreditPreview; key: string } | null>(
+    null
+  )
   const [done, setDone] = useState<AdminStoreCreditGiven | null>(null)
 
   const set = (patch: Partial<AdminGiveForm>) => {
@@ -84,7 +88,7 @@ const GiveStoreCreditSteps = () => {
     setServerProblem(null)
     try {
       const out = await preview.mutateAsync(body)
-      setChecked({ body, preview: out })
+      setChecked((last) => ({ body, preview: out, key: idempotencyKeyFor(last, body, () => crypto.randomUUID()) }))
       setStep("check")
     } catch (e: any) {
       setServerProblem(e?.message || "Could not check this credit. Please try again.")
@@ -116,12 +120,12 @@ const GiveStoreCreditSteps = () => {
   const submit = async () => {
     if (!checked) return
     try {
-      const out = await give.mutateAsync(checked.body)
+      const out = await give.mutateAsync({ ...checked.body, idempotency_key: checked.key })
       setDone(out)
-      if (creditEmailWasSent(out.email)) toast.success(`Credit given. Email sent to ${out.grant.customer_email}.`)
+      if (giveWasEmailed(out)) toast.success(`Credit given. Email sent to ${out.grant.customer_email}.`)
       else toast.warning("Credit given, but the email was not sent.")
     } catch (e: any) {
-      toast.error(e?.message || "Could not give the credit")
+      toast.error(e?.message || "Could not give the credit. You can press the button again: the same credit is never given twice.")
     }
   }
 
@@ -444,7 +448,7 @@ const PreviewPane = ({ preview, partnerName }: { preview: AdminStoreCreditPrevie
 /** After a real give: what is in place, and whether the email really went out. */
 const DonePane = ({ result }: { result: AdminStoreCreditGiven }) => {
   const email = result.grant.customer_email
-  const sent = creditEmailWasSent(result.email)
+  const sent = giveWasEmailed(result)
   return (
     <>
       <div>
@@ -457,7 +461,7 @@ const DonePane = ({ result }: { result: AdminStoreCreditGiven }) => {
       {sent ? (
         <div className="bg-ui-bg-subtle rounded-lg px-4 py-3">
           <Text size="small" leading="compact" weight="plus" className="break-words">
-            Email sent to {result.email.to ?? email}.
+            Email sent to {email}.
           </Text>
         </div>
       ) : (
@@ -465,7 +469,7 @@ const DonePane = ({ result }: { result: AdminStoreCreditGiven }) => {
           <Text size="small" leading="compact" weight="plus" className="text-ui-fg-error">
             The email was NOT sent.
           </Text>
-          {result.email?.reason ? (
+          {!result.replayed && result.email?.reason ? (
             <Text size="small" className="break-words">
               {result.email.reason}
             </Text>
