@@ -9,6 +9,7 @@
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import MediaTextileAnalysisLink from "../../src/links/media-textile-analysis-link"
 import { MEDIA_MODULE } from "../../src/modules/media"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { TEXTILE_ANALYSIS_MODULE } from "../../src/modules/textile-analysis"
@@ -242,5 +243,356 @@ setupSharedTestSuite(() => {
     expect(again.data.to_create).toBe(0)
     expect(again.data.plan[0].skipped).toBe("already_drafted")
     expect(await titled()).toHaveLength(1)
+  })
+
+  /** A partner signed up through the API, with a store on its own sales channel. */
+  const partnerWithStore = async (u: string) => {
+    const email = `fabric-${u}@medusa-test.com`
+    await api.post("/auth/partner/emailpass/register", { email, password: "supersecret" })
+    const l1 = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
+    const created = await api.post(
+      "/partners",
+      { name: `Weaver ${u}`, handle: `weaver-${u}`, admin: { email, first_name: "W", last_name: "V" } },
+      { headers: { Authorization: `Bearer ${l1.data.token}` } }
+    )
+    const l2 = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
+    const ph = { headers: { Authorization: `Bearer ${l2.data.token}` } }
+    const currencies = (await api.get("/admin/currencies", headers)).data.currencies || []
+    const code = String((currencies.find((c: any) => c.code?.toLowerCase() === "inr") || currencies[0]).code).toLowerCase()
+    const storeRes = await api.post(
+      "/partners/stores",
+      {
+        store: { name: `Weaver Store ${u}`, supported_currencies: [{ currency_code: code, is_default: true }] },
+        sales_channel: { name: `Weaver Channel ${u}`, description: "Default" },
+        region: { name: `Weaver Region ${u}`, currency_code: code, countries: ["in"] },
+        location: { name: "Loom", address: { address_1: "1 Loom St", city: "Kullu", postal_code: "175101", country_code: "IN" } },
+      },
+      ph
+    )
+    const store = storeRes.data.store
+    return {
+      partnerId: created.data.partner.id as string,
+      ph,
+      storeId: store.id as string,
+      salesChannelId: (store.default_sales_channel_id || storeRes.data.sales_channel?.id) as string,
+    }
+  }
+
+  const folderWithPhotos = async (u: string, n: number, tag: string) => {
+    const media: any = getContainer().resolve(MEDIA_MODULE)
+    const folder = await media.createFolders({ name: `${tag} ${u}`, slug: `${tag}-${u}`.toLowerCase(), path: `/${tag}-${u}`.toLowerCase() })
+    const ids: string[] = []
+    for (let i = 1; i <= n; i++) {
+      const f = await media.createMediaFiles({
+        file_name: `${tag}${i}.jpg`, original_name: `${tag}${i}.jpg`, file_path: `https://cdn.example.com/${tag}${i}-${u}.jpg`,
+        file_size: 1, file_type: "image", mime_type: "image/jpeg", extension: "jpg", folder_id: folder.id,
+      })
+      ids.push(f.id)
+    }
+    return { folder, ids }
+  }
+
+  const appNotices = async (partnerId: string, channel = "feed") =>
+    (
+      await (getContainer().resolve(Modules.NOTIFICATION) as any).listNotifications(
+        { channel, receiver_id: partnerId },
+        { take: 100 }
+      )
+    ).filter((n: any) => n.trigger_type === "album_review_link.created")
+
+  it("fabric link: partner enters price per metre and details, drafts land in his own store only when asked", async () => {
+    const container = getContainer()
+    const media: any = container.resolve(MEDIA_MODULE)
+    const u = uniq()
+    const { partnerId, ph, storeId, salesChannelId } = await partnerWithStore(u)
+    const { folder, ids } = await folderWithPhotos(u, 3, "Fab")
+
+    // A link with no kind is a piece link, and tells nobody.
+    const plain = await api.post(`/admin/medias/folders/${folder.id}/review-links`, { partner_id: partnerId }, headers)
+    expect(plain.data.review_link.kind).toBe("piece")
+    expect(plain.data.app_notified).toBe(false)
+    expect(await appNotices(partnerId)).toHaveLength(0)
+    expect(await appNotices(partnerId, "push")).toHaveLength(0)
+
+    // An unknown kind is refused at the door.
+    const bad = await api
+      .post(`/admin/medias/folders/${folder.id}/review-links`, { partner_id: partnerId, kind: "yarn" }, headers)
+      .catch((e: any) => e.response)
+    expect(bad.status).toBe(400)
+
+    // Fabric link, with the app notification asked for.
+    const minted = await api.post(
+      `/admin/medias/folders/${folder.id}/review-links`,
+      { partner_id: partnerId, kind: "fabric", label: "Handloom lengths", notify_app: true },
+      headers
+    )
+    expect(minted.status).toBe(201)
+    expect(minted.data.review_link.kind).toBe("fabric")
+    expect(minted.data.whatsapp).toBeNull()
+    expect(minted.data.app_notified).toBe(true)
+    const linkId = minted.data.review_link.id
+    const token = String(minted.data.url).split("/album-review/")[1]
+
+    // One bell entry + one push row, for this partner, pointing at the link id (never the token).
+    const bell = await appNotices(partnerId)
+    expect(bell).toHaveLength(1)
+    expect(bell[0].resource_id).toBe(linkId)
+    expect(bell[0].data).toMatchObject({
+      title: "Photos to look at",
+      description: "3 photos of your fabric: Handloom lengths. Tell us the price for one metre and the details.",
+      url: `/album-review/${linkId}`,
+      album_review_link_id: linkId,
+    })
+    expect(JSON.stringify(bell[0].data)).not.toContain(token)
+    expect(await appNotices(partnerId, "push")).toHaveLength(1)
+
+    // The page says it is a fabric album.
+    const page = await api.get(`/partners/album-reviews/${token}`)
+    expect(page.data.review.kind).toBe("fabric")
+    expect(page.data.cards).toHaveLength(3)
+
+    // Photos 1+2 are one fabric. Typed on a phone: text, with an empty box.
+    const saved = await api.post(`/partners/album-reviews/${token}/cards`, {
+      media_file_ids: [ids[0], ids[1]],
+      fibre: " Cotton ",
+      width: "44",
+      width_unit: "inch",
+      metres_available: "12.5",
+      price_per_metre: "450",
+      min_length_m: "",
+      note: "woven border",
+    })
+    expect(saved.data.review.kind).toBe("fabric")
+    expect(saved.data.answered_cards).toBe(1)
+    expect(saved.data.cards[0].answer).toMatchObject({
+      fibre: "Cotton",
+      width: 44,
+      width_unit: "inch",
+      metres_available: 12.5,
+      price_per_metre: 450,
+      min_length_m: null, // empty stays null, not 0
+      spinning: null,
+      wholesale_min: null,
+      note: "woven border",
+    })
+    // Read the rows back: typed columns, null where nothing was typed.
+    const rows = await media.listAlbumReviewAnswers({ link_id: linkId })
+    expect(rows).toHaveLength(2)
+    for (const r of rows) {
+      expect(r).toMatchObject({ fibre: "Cotton", width: 44, width_unit: "inch", metres_available: 12.5, price_per_metre: 450 })
+      expect(r.min_length_m).toBeNull()
+      expect(r.retail_min).toBeNull()
+    }
+
+    // Refused, and nothing written: zero, a piece answer on a fabric link, an unknown field.
+    const post = (body: any) => api.post(`/partners/album-reviews/${token}/cards`, body).catch((e: any) => e.response)
+    expect((await post({ media_file_ids: [ids[2]], price_per_metre: 0 })).status).toBe(400)
+    expect((await post({ media_file_ids: [ids[2]], metres_available: "-4" })).status).toBe(400)
+    expect((await post({ media_file_ids: [ids[2]], width: 44 })).status).toBe(400)
+    expect((await post({ media_file_ids: [ids[2]], spinning: "hand_spun" })).status).toBe(400)
+    expect((await post({ media_file_ids: [ids[2]], price_per_meter: 450 })).status).toBe(400)
+    expect(await media.listAlbumReviewAnswers({ link_id: linkId })).toHaveLength(2)
+    // And a fabric answer on the piece link is refused too.
+    const plainToken = String(plain.data.url).split("/album-review/")[1]
+    const onPiece = await api
+      .post(`/partners/album-reviews/${plainToken}/cards`, { media_file_ids: [ids[2]], price_per_metre: 450 })
+      .catch((e: any) => e.response)
+    expect(onPiece.status).toBe(400)
+
+    // The apps' list keeps its old rows: a fabric album shows only to a client that asks.
+    const oldList = await api.get(`/partners/album-review-links`, ph)
+    expect(oldList.data.album_reviews.map((r: any) => r.id)).toEqual([plain.data.review_link.id])
+    const newList = await api.get(`/partners/album-review-links?include_fabric=true`, ph)
+    expect(newList.data.album_reviews.map((r: any) => [r.id, r.kind]).sort()).toEqual(
+      [[linkId, "fabric"], [plain.data.review_link.id, "piece"]].sort()
+    )
+    // Opened by link id (where the notification points), signed in: same body.
+    const byId = await api.get(`/partners/album-review-links/${linkId}`, ph)
+    expect(byId.data.review).toMatchObject({ id: linkId, kind: "fabric" })
+    expect(byId.data.cards[0].answer.price_per_metre).toBe(450)
+
+    // Admin read carries the kind and the fabric answer.
+    const admin = await api.get(`/admin/medias/folders/${folder.id}/review-links`, headers)
+    const adminLink = admin.data.review_links.find((l: any) => l.id === linkId)
+    expect(adminLink.kind).toBe("fabric")
+    expect(adminLink.cards[0].answer).toMatchObject({ fibre: "Cotton", price_per_metre: 450, metres_available: 12.5 })
+
+    // Draft preview: the fabric details, the store it would go to, nothing written.
+    const url = `/admin/medias/folders/${folder.id}/review-links/${linkId}/draft-products`
+    const mismatch = await api.post(url, { price_from: "retail_max" }, headers).catch((e: any) => e.response)
+    expect(mismatch.status).toBe(400)
+    const preview = await api.post(url, { price_from: "price_per_metre", to_partner_store: true }, headers)
+    expect(preview.data).toMatchObject({ preview: true, kind: "fabric", to_create: 1, created: [] })
+    expect(preview.data.store).toMatchObject({ partner_id: partnerId, store_id: storeId, sales_channel_id: salesChannelId })
+    const planned = preview.data.plan[0]
+    expect(planned).toMatchObject({
+      title: "Handloom lengths · Fabric 1",
+      kind: "fabric",
+      price_unit: "metre",
+      price_inr: 450,
+      fabric: { fibre: "Cotton", width: 44, width_unit: "inch", metres_available: 12.5, price_per_metre_inr: 450, min_length_m: null },
+    })
+    expect(planned.description).toContain("Made of: Cotton.")
+    expect(planned.description).toContain("Width: 44 inch.")
+    expect(planned.description).toContain("Available: 12.5 m.")
+    expect(planned.description).toContain("₹450 per metre")
+    expect(planned.description).not.toContain("Smallest length")
+    const productModule: any = container.resolve(Modules.PRODUCT)
+    const titled = async () => productModule.listProducts({ title: "Handloom lengths · Fabric 1", handle: planned.handle })
+    expect(await titled()).toHaveLength(0)
+
+    // Create into the partner's own store.
+    const made = await api.post(url, { preview: false, price_from: "price_per_metre", to_partner_store: true }, headers)
+    expect(made.data.created).toHaveLength(1)
+    const [prod] = await titled()
+    expect(prod.status).toBe("draft")
+    expect(prod.metadata.album_review).toMatchObject({
+      link_id: linkId,
+      kind: "fabric",
+      price_unit: "metre",
+      fabric: { fibre: "Cotton", width: 44, width_unit: "inch", metres_available: 12.5, price_per_metre_inr: 450, min_length_m: null },
+    })
+    const query = container.resolve(ContainerRegistrationKeys.QUERY) as any
+    const { data } = await query.graph({
+      entity: "product",
+      fields: ["id", "sales_channels.id", "variants.title", "variants.prices.amount", "variants.prices.currency_code"],
+      filters: { id: prod.id },
+    })
+    expect((data[0].sales_channels ?? []).map((c: any) => c.id)).toEqual([salesChannelId])
+    expect(data[0].variants[0].title).toBe("Per metre")
+    expect(
+      data[0].variants[0].prices.filter((p: any) => p.currency_code === "inr").map((p: any) => Number(p.amount))
+    ).toEqual([450])
+    // Recorded as the partner's, made on their behalf.
+    const { data: owned } = await query.graph({
+      entity: "partners",
+      fields: ["id", "products.id"],
+      filters: { id: partnerId },
+    })
+    expect((owned[0].products ?? []).map((x: any) => x.id)).toContain(prod.id)
+    // Drafting told the partner nothing: still only the one notification from the link.
+    const feed = await (container.resolve(Modules.NOTIFICATION) as any).listNotifications({ receiver_id: partnerId }, { take: 100 })
+    expect(feed.filter((n: any) => n.trigger_type !== "album_review_link.created")).toEqual([])
+    expect(feed).toHaveLength(2)
+
+    // A second fabric, drafted the default way: no sales channel, no price.
+    await api.post(`/partners/album-reviews/${token}/cards`, { media_file_ids: [ids[2]], metres_available: 6 })
+    const second = await api.post(url, { preview: false }, headers)
+    expect(second.data.store).toBeNull()
+    expect(second.data.created).toHaveLength(1)
+    expect(second.data.plan[0].skipped).toBe("already_drafted")
+    const { data: loose } = await query.graph({
+      entity: "product",
+      fields: ["id", "sales_channels.id", "variants.prices.amount", "metadata"],
+      filters: { id: second.data.created[0].product_id },
+    })
+    expect(loose[0].sales_channels ?? []).toEqual([])
+    expect(loose[0].variants[0].prices ?? []).toEqual([])
+    expect(loose[0].metadata.album_review.fabric).toMatchObject({ metres_available: 6, price_per_metre_inr: null, fibre: null })
+  })
+
+  it("to_partner_store is refused for a partner with no store, in the preview too", async () => {
+    const container = getContainer()
+    const u = uniq()
+    const { folder, ids } = await folderWithPhotos(u, 1, "NoStore")
+    const partner = await (container.resolve(PARTNER_MODULE) as any).createPartners({ name: `Storeless ${u}`, handle: `storeless-${u}` })
+    const minted = await api.post(
+      `/admin/medias/folders/${folder.id}/review-links`,
+      { partner_id: partner.id, kind: "fabric" },
+      headers
+    )
+    const token = String(minted.data.url).split("/album-review/")[1]
+    await api.post(`/partners/album-reviews/${token}/cards`, { media_file_ids: ids, price_per_metre: 300 })
+    const url = `/admin/medias/folders/${folder.id}/review-links/${minted.data.review_link.id}/draft-products`
+    const refused = await api.post(url, { to_partner_store: true }, headers).catch((e: any) => e.response)
+    expect(refused.status).toBe(400)
+    expect(refused.data.message).toContain("no store with a sales channel")
+    // Without the flag the same link previews as before.
+    const ok = await api.post(url, {}, headers)
+    expect(ok.data).toMatchObject({ preview: true, to_create: 1, store: null })
+  })
+
+  it("move photos into another folder: preview writes nothing, a wrong source moves nothing, analyses stay attached", async () => {
+    const container = getContainer()
+    const media: any = container.resolve(MEDIA_MODULE)
+    const u = uniq()
+    const src = await folderWithPhotos(u, 3, "Uploads")
+    const dst = await folderWithPhotos(u, 1, "Weaver")
+    const other = await folderWithPhotos(u, 1, "Other")
+
+    // Photo 1 has a textile analysis.
+    const analyses: any = container.resolve(TEXTILE_ANALYSIS_MODULE)
+    const txan = await analyses.createTextileAnalyses({ source: "internal_extraction", title: `Check weave ${u}`, confidence: 0.7 })
+    await (container.resolve(ContainerRegistrationKeys.LINK) as any).create({
+      [MEDIA_MODULE]: { media_file_id: src.ids[0] },
+      [TEXTILE_ANALYSIS_MODULE]: { textile_analysis_id: txan.id },
+    })
+    const before = await media.listMediaFiles({ id: src.ids }, { select: ["id", "file_path", "folder_id"] })
+    const inFolder = async (id: string) =>
+      (await media.listMediaFiles({ folder_id: id }, { select: ["id"], take: 50 })).map((f: any) => f.id).sort()
+
+    const url = `/admin/medias/folders/${dst.folder.id}/move-in`
+    const two = [src.ids[0], src.ids[1]]
+
+    // Preview: the answer, and nothing moved.
+    const preview = await api.post(url, { media_ids: two, from_folder_id: src.folder.id, preview: true }, headers)
+    expect(preview.data).toEqual({
+      preview: true,
+      moved: 2,
+      folder: { id: dst.folder.id, name: dst.folder.name, files: 3 },
+      from: [{ folder_id: src.folder.id, name: src.folder.name, count: 2 }],
+      review_answers_on_moved: 0,
+    })
+    expect(await inFolder(src.folder.id)).toEqual([...src.ids].sort())
+
+    // Refused, and nothing moved: wrong source, an unknown id, a file already there, same folder, a stray field.
+    const post = (body: any, to = url) => api.post(to, body, headers).catch((e: any) => e.response)
+    expect((await post({ media_ids: two, from_folder_id: other.folder.id })).status).toBe(400)
+    expect((await post({ media_ids: [...two, other.ids[0]], from_folder_id: src.folder.id })).status).toBe(400)
+    expect((await post({ media_ids: [...two, "media_not_here"] })).status).toBe(404)
+    expect((await post({ media_ids: [...two, dst.ids[0]] })).status).toBe(400)
+    expect((await post({ media_ids: two, from_folder_id: dst.folder.id })).status).toBe(400)
+    expect((await post({ media_ids: two, folder: "x" })).status).toBe(400)
+    expect((await post({ media_ids: [] })).status).toBe(400)
+    expect((await post({ media_ids: two }, `/admin/medias/folders/folder_not_here/move-in`)).status).toBe(404)
+    expect(await inFolder(src.folder.id)).toEqual([...src.ids].sort())
+    expect(await inFolder(dst.folder.id)).toEqual(dst.ids)
+
+    // Move.
+    const moved = await api.post(url, { media_ids: two, from_folder_id: src.folder.id }, headers)
+    expect(moved.data).toMatchObject({
+      preview: false,
+      moved: 2,
+      folder: { id: dst.folder.id, files: 3 },
+      from: [{ folder_id: src.folder.id, count: 2 }],
+    })
+    expect(await inFolder(src.folder.id)).toEqual([src.ids[2]])
+    expect(await inFolder(dst.folder.id)).toEqual([...dst.ids, ...two].sort())
+
+    // Only the folder changed: same stored file, and the analysis is still on the photo.
+    const after = await media.listMediaFiles({ id: two }, { select: ["id", "file_path", "folder_id"] })
+    for (const f of after) {
+      expect(f.folder_id).toBe(dst.folder.id)
+      expect(f.file_path).toBe(before.find((b: any) => b.id === f.id).file_path)
+    }
+    const query = container.resolve(ContainerRegistrationKeys.QUERY) as any
+    const { data: links } = await query.graph({
+      entity: MediaTextileAnalysisLink.entryPoint,
+      fields: ["media_file_id", "textile_analysis_id"],
+      filters: { media_file_id: src.ids[0] },
+    })
+    expect(links.map((l: any) => l.textile_analysis_id)).toEqual([txan.id])
+    // A review link on the target folder shows the moved photos at once.
+    const partner = await (container.resolve(PARTNER_MODULE) as any).createPartners({ name: `Mover ${u}`, handle: `mover-${u}` })
+    const minted = await api.post(`/admin/medias/folders/${dst.folder.id}/review-links`, { partner_id: partner.id }, headers)
+    expect(minted.data.photo_count).toBe(3)
+
+    // The folder finder: by name, with counts.
+    const found = await api.get(`/admin/medias/folders?q=${encodeURIComponent(`Weaver ${u}`)}&limit=10&with_counts=true`, headers)
+    expect(found.data.folders.map((f: any) => [f.id, f.file_count])).toEqual([[dst.folder.id, 3]])
+    // And the old call (no query) still lists every folder, without counts.
+    const all = await api.get(`/admin/medias/folders`, headers)
+    expect(all.data.folders.length).toBeGreaterThanOrEqual(3)
+    expect(all.data.folders[0]).not.toHaveProperty("file_count")
   })
 })

@@ -6,6 +6,8 @@ import { sdk } from "../../lib/config"
 /** #2909 — ask a partner about a media folder's photos (spinning + ₹ ranges). */
 
 export type AlbumReviewSpinning = "mill_spun" | "hand_spun" | "not_sure"
+/** What the photos show: per-piece questions, or fabric (₹ per metre, metres, width, fibre). */
+export type AlbumReviewKind = "piece" | "fabric"
 
 export type AlbumReviewCard = {
   key: string
@@ -19,6 +21,13 @@ export type AlbumReviewCard = {
     retail_max: number | null
     note: string | null
     updated_at: string | null
+    // Fabric links.
+    fibre?: string | null
+    width?: number | null
+    width_unit?: "cm" | "inch" | null
+    metres_available?: number | null
+    price_per_metre?: number | null
+    min_length_m?: number | null
   } | null
 }
 
@@ -27,6 +36,7 @@ export type AlbumReviewLink = {
   folder_id: string
   partner_id: string | null
   partner_name: string | null
+  kind?: AlbumReviewKind
   label: string | null
   expires_at: string | null
   revoked_at: string | null
@@ -40,9 +50,11 @@ export type AlbumReviewLink = {
 
 export type CreateAlbumReviewLinkInput = {
   partner_id: string
+  kind?: AlbumReviewKind
   label?: string
   expires_in_days?: number
   send_whatsapp?: boolean
+  notify_app?: boolean
 }
 
 export type CreateAlbumReviewLinkResponse = {
@@ -50,6 +62,8 @@ export type CreateAlbumReviewLinkResponse = {
   photo_count: number
   partner: { id: string; name: string }
   whatsapp: { sent: boolean; reason?: string } | null
+  /** The app notification was written (not: a phone showed it). */
+  app_notified?: boolean
 }
 
 const key = (folderId: string) => ["album_review_links", folderId] as const
@@ -86,11 +100,16 @@ export const useRevokeAlbumReviewLink = (folderId: string) => {
 export type DraftAlbumProductsInput = {
   linkId: string
   preview: boolean
-  price_from?: "none" | "retail_min" | "retail_max" | "wholesale_min" | "wholesale_max"
+  price_from?: "none" | "retail_min" | "retail_max" | "wholesale_min" | "wholesale_max" | "price_per_metre"
+  /** Put the drafts in the link partner's own store sales channel. */
+  to_partner_store?: boolean
 }
 
 export type DraftAlbumProductsResponse = {
   preview: boolean
+  kind?: AlbumReviewKind
+  /** Where the drafts go; null = no sales channel. */
+  store?: { partner_id: string; store_id: string; store_name: string | null; sales_channel_id: string } | null
   to_create: number
   /** Of the pieces to make, how many have a textile photo analysis to title them. */
   with_analysis: number

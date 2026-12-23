@@ -21,9 +21,18 @@ import { sdk } from "../../lib/client"
  * the same piece are clubbed into one card and answered once.
  *
  * No login: the token in the URL is the capability (like /design-preview).
+ *
+ * A FABRIC album (`review.kind === "fabric"`) asks different questions per
+ * fabric: what it is made of, the width, how many metres there are and the
+ * price for one metre.
+ *
+ * Opened from an app notification the URL carries the link id (`arev_…`)
+ * instead of a token; the signed-in partner routes then serve the same body.
  */
 
 type Spinning = "mill_spun" | "hand_spun" | "not_sure"
+type Kind = "piece" | "fabric"
+type WidthUnit = "cm" | "inch"
 
 type Photo = { id: string; url: string; name: string | null }
 
@@ -34,12 +43,26 @@ type Answer = {
   retail_min: number | null
   retail_max: number | null
   note: string | null
+  // Fabric albums. Optional: older responses do not carry them.
+  fibre?: string | null
+  width?: number | null
+  width_unit?: WidthUnit | null
+  metres_available?: number | null
+  price_per_metre?: number | null
+  min_length_m?: number | null
 }
 
 type Card = { key: string; photos: Photo[]; answered: boolean; answer: Answer | null }
 
 type ReviewResponse = {
-  review: { label: string | null; usable: boolean; expires_at: string | null; folder_name?: string | null }
+  review: {
+    label: string | null
+    usable: boolean
+    expires_at: string | null
+    folder_name?: string | null
+    /** Absent on an older server: a piece album. */
+    kind?: Kind
+  }
   photo_count: number
   cards: Card[]
   answered_cards: number
@@ -52,6 +75,12 @@ type Draft = {
   retail_min: string
   retail_max: string
   note: string
+  fibre: string
+  width: string
+  width_unit: WidthUnit
+  metres_available: string
+  price_per_metre: string
+  min_length_m: string
 }
 
 const SPINNING: { value: Spinning; label: string; hint: string }[] = [
@@ -67,20 +96,39 @@ const toDraft = (a: Answer | null): Draft => ({
   retail_min: a?.retail_min != null ? String(a.retail_min) : "",
   retail_max: a?.retail_max != null ? String(a.retail_max) : "",
   note: a?.note ?? "",
+  fibre: a?.fibre ?? "",
+  width: a?.width != null ? String(a.width) : "",
+  width_unit: a?.width_unit ?? "inch",
+  metres_available: a?.metres_available != null ? String(a.metres_available) : "",
+  price_per_metre: a?.price_per_metre != null ? String(a.price_per_metre) : "",
+  min_length_m: a?.min_length_m != null ? String(a.min_length_m) : "",
 })
 
 const sameDraft = (a: Draft, b: Draft) =>
   (Object.keys(a) as (keyof Draft)[]).every((k) => (a[k] ?? "") === (b[k] ?? ""))
 
-const toBody = (ids: string[], d: Draft) => ({
-  media_file_ids: ids,
-  spinning: d.spinning,
-  wholesale_min: d.wholesale_min.trim() || null,
-  wholesale_max: d.wholesale_max.trim() || null,
-  retail_min: d.retail_min.trim() || null,
-  retail_max: d.retail_max.trim() || null,
-  note: d.note.trim() || null,
-})
+/** An empty box is sent as null, never as 0. Each album sends only its own questions. */
+const toBody = (ids: string[], d: Draft, kind: Kind) =>
+  kind === "fabric"
+    ? {
+        media_file_ids: ids,
+        fibre: d.fibre.trim() || null,
+        width: d.width.trim() || null,
+        width_unit: d.width.trim() ? d.width_unit : null,
+        metres_available: d.metres_available.trim() || null,
+        price_per_metre: d.price_per_metre.trim() || null,
+        min_length_m: d.min_length_m.trim() || null,
+        note: d.note.trim() || null,
+      }
+    : {
+        media_file_ids: ids,
+        spinning: d.spinning,
+        wholesale_min: d.wholesale_min.trim() || null,
+        wholesale_max: d.wholesale_max.trim() || null,
+        retail_min: d.retail_min.trim() || null,
+        retail_max: d.retail_max.trim() || null,
+        note: d.note.trim() || null,
+      }
 
 const rupees = (lo: number | null, hi: number | null) => {
   const f = (n: number) => `₹${n.toLocaleString("en-IN")}`
@@ -92,6 +140,61 @@ const rupees = (lo: number | null, hi: number | null) => {
 
 /** Digits only, so a phone keyboard can't put "₹" or "," into the number. */
 const digits = (v: string) => v.replace(/[^\d]/g, "").slice(0, 8)
+
+/** Digits with one dot and up to two decimals, for metres and width ("12.5"). */
+const decimal = (v: string) => {
+  const [whole, ...rest] = v.replace(/[^\d.]/g, "").split(".")
+  return rest.length ? `${whole.slice(0, 6)}.${rest.join("").slice(0, 2)}` : whole.slice(0, 6)
+}
+
+const WIDTH_UNITS: { value: WidthUnit; label: string }[] = [
+  { value: "inch", label: "inch" },
+  { value: "cm", label: "cm" },
+]
+
+/** One labelled box with a unit after it, e.g. "How many metres do you have? [ 12.5 ] m". */
+const UnitInput = ({
+  label,
+  hint,
+  value,
+  onChange,
+  prefix,
+  suffix,
+  whole,
+}: {
+  label: string
+  hint?: string
+  value: string
+  onChange: (v: string) => void
+  prefix?: string
+  suffix?: string
+  whole?: boolean
+}) => (
+  <div className="flex flex-col gap-y-1.5">
+    <Text size="small" weight="plus">
+      {label} {hint && <span className="text-ui-fg-muted font-normal">· {hint}</span>}
+    </Text>
+    <div className="relative">
+      {prefix && (
+        <span className="text-ui-fg-muted pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm">
+          {prefix}
+        </span>
+      )}
+      <Input
+        inputMode={whole ? "numeric" : "decimal"}
+        className={clx(prefix && "pl-7", suffix && "pr-14")}
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(whole ? digits(e.target.value) : decimal(e.target.value))}
+      />
+      {suffix && (
+        <span className="text-ui-fg-muted pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm">
+          {suffix}
+        </span>
+      )}
+    </div>
+  </div>
+)
 
 const RangeInput = ({
   label,
@@ -239,20 +342,29 @@ export const AlbumReview = () => {
   const qc = useQueryClient()
   const key = ["album-review", token]
 
+  // From an app notification the URL holds the link id, not a token: the
+  // signed-in partner routes answer with the same body.
+  const base = token?.startsWith("arev_") ? `/partners/album-review-links/${token}` : `/partners/album-reviews/${token}`
+
   const { data, isPending, isError } = useQuery<ReviewResponse>({
     queryKey: key,
-    queryFn: () => sdk.client.fetch<ReviewResponse>(`/partners/album-reviews/${token}`, { method: "GET" }),
+    queryFn: () => sdk.client.fetch<ReviewResponse>(base, { method: "GET" }),
     enabled: !!token,
     retry: false,
   })
 
   const save = useMutation({
     mutationFn: (body: ReturnType<typeof toBody>) =>
-      sdk.client.fetch<ReviewResponse>(`/partners/album-reviews/${token}/cards`, { method: "POST", body }),
+      sdk.client.fetch<ReviewResponse>(`${base}/cards`, { method: "POST", body }),
     onSuccess: (fresh) => qc.setQueryData(key, fresh),
   })
 
   const cards = data?.cards ?? []
+  const kind: Kind = data?.review.kind === "fabric" ? "fabric" : "piece"
+  const isFabric = kind === "fabric"
+  /** What one card is called on this album. */
+  const thing = isFabric ? "fabric" : "piece"
+  const Thing = isFabric ? "Fabric" : "Piece"
   const [index, setIndex] = useState(0)
   // Back where they left off after a refresh: the remembered piece, else the first open one.
   const restored = useRef(false)
@@ -300,7 +412,7 @@ export const AlbumReview = () => {
   const persist = async (ids: string[], d: Draft) => {
     setError(null)
     try {
-      await save.mutateAsync(toBody(ids, d))
+      await save.mutateAsync(toBody(ids, d, kind))
       setSavedFlash(true)
       window.setTimeout(() => setSavedFlash(false), 1200)
       return true
@@ -406,12 +518,13 @@ export const AlbumReview = () => {
       <div className="flex flex-col gap-y-2">
         <Heading level="h1">{data.review.label}</Heading>
         <Text size="small" className="text-ui-fg-subtle">
-          For each piece: hand-spun or mill-spun, and your price range per piece. Photos of the same piece? Tap
-          “Same piece as previous”.
+          {isFabric
+            ? "For each fabric: what it is made of, the width, how many metres you have and your price for one metre. Photos of the same fabric? Tap “Same fabric as previous”."
+            : "For each piece: hand-spun or mill-spun, and your price range per piece. Photos of the same piece? Tap “Same piece as previous”."}
         </Text>
         <div className="flex items-center justify-between gap-x-3">
           <Text size="small" weight="plus">
-            Piece {index + 1} of {cards.length}
+            {Thing} {index + 1} of {cards.length}
           </Text>
           <Text size="small" className="text-ui-fg-subtle">
             {done} answered
@@ -431,7 +544,7 @@ export const AlbumReview = () => {
           <LoadingImage
             key={photo.id}
             src={photo.url}
-            alt={photo.name ?? `Piece ${index + 1}`}
+            alt={photo.name ?? `${Thing} ${index + 1}`}
             frameClassName="size-full"
             className="max-h-full max-w-full cursor-zoom-in object-contain"
             onClick={() => setViewer(photoIndex)}
@@ -443,11 +556,11 @@ export const AlbumReview = () => {
           )}
           {card.photos.length > 1 && (
             <Badge size="small" className="absolute right-3 top-3">
-              {photoIndex + 1} / {card.photos.length} photos of this piece
+              {photoIndex + 1} / {card.photos.length} photos of this {thing}
             </Badge>
           )}
           <button
-            aria-label="Previous piece"
+            aria-label={`Previous ${thing}`}
             disabled={index === 0 || save.isPending}
             onClick={() => go(index - 1)}
             className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white disabled:opacity-30"
@@ -455,7 +568,7 @@ export const AlbumReview = () => {
             <ChevronLeft />
           </button>
           <button
-            aria-label="Next piece"
+            aria-label={`Next ${thing}`}
             disabled={index === cards.length - 1 || save.isPending}
             onClick={() => go(index + 1)}
             className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white disabled:opacity-30"
@@ -482,8 +595,8 @@ export const AlbumReview = () => {
                   onClick={() => separate(p.id)}
                   disabled={save.isPending}
                   className="bg-ui-bg-base text-ui-fg-subtle absolute -right-1 -top-1 rounded-full border p-0.5"
-                  aria-label="Not the same piece: separate this photo"
-                  title="Not the same piece"
+                  aria-label={`Not the same ${thing}: separate this photo`}
+                  title={`Not the same ${thing}`}
                 >
                   <XMark className="size-3" />
                 </button>
@@ -493,6 +606,75 @@ export const AlbumReview = () => {
         )}
 
         <div className="flex flex-col gap-y-4 p-4">
+          {isFabric ? (
+            <>
+              <UnitInput
+                label="Price for one metre (₹)"
+                hint="एक मीटर का दाम"
+                prefix="₹"
+                whole
+                value={draft.price_per_metre}
+                onChange={(v) => setDraft({ ...draft, price_per_metre: v })}
+              />
+              <UnitInput
+                label="How many metres do you have?"
+                hint="कितने मीटर हैं"
+                suffix="metres"
+                value={draft.metres_available}
+                onChange={(v) => setDraft({ ...draft, metres_available: v })}
+              />
+              <div className="flex flex-col gap-y-1.5">
+                <Text size="small" weight="plus">
+                  Width <span className="text-ui-fg-muted font-normal">· चौड़ाई (पना)</span>
+                </Text>
+                <div className="flex items-center gap-x-2">
+                  <Input
+                    inputMode="decimal"
+                    className="flex-1"
+                    aria-label="Width"
+                    value={draft.width}
+                    onChange={(e) => setDraft({ ...draft, width: decimal(e.target.value) })}
+                  />
+                  {WIDTH_UNITS.map((u) => (
+                    <button
+                      key={u.value}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, width_unit: u.value })}
+                      aria-pressed={draft.width_unit === u.value}
+                      className={clx(
+                        "min-h-[40px] min-w-[56px] rounded-lg border px-3 text-sm font-medium",
+                        draft.width_unit === u.value
+                          ? "border-ui-fg-interactive bg-ui-bg-interactive text-ui-fg-on-color"
+                          : "bg-ui-bg-base text-ui-fg-base"
+                      )}
+                    >
+                      {u.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-col gap-y-1.5">
+                <Text size="small" weight="plus">
+                  What is it made of? <span className="text-ui-fg-muted font-normal">· किस धागे का है</span>
+                </Text>
+                <Input
+                  placeholder="Cotton, silk, wool…"
+                  aria-label="What is it made of?"
+                  maxLength={80}
+                  value={draft.fibre}
+                  onChange={(e) => setDraft({ ...draft, fibre: e.target.value })}
+                />
+              </div>
+              <UnitInput
+                label="Smallest length you will sell"
+                hint="optional · कम से कम कितना"
+                suffix="metres"
+                value={draft.min_length_m}
+                onChange={(v) => setDraft({ ...draft, min_length_m: v })}
+              />
+            </>
+          ) : (
+            <>
           <div className="flex flex-col gap-y-1.5">
             <Text size="small" weight="plus">
               Spinning <span className="text-ui-fg-muted font-normal">· कताई</span>
@@ -533,6 +715,8 @@ export const AlbumReview = () => {
             onMin={(v) => setDraft({ ...draft, retail_min: v })}
             onMax={(v) => setDraft({ ...draft, retail_max: v })}
           />
+            </>
+          )}
           <Textarea
             placeholder="Anything else? (optional)"
             value={draft.note}
@@ -551,9 +735,9 @@ export const AlbumReview = () => {
               variant="secondary"
               disabled={index === 0 || save.isPending}
               onClick={clubWithPrevious}
-              title="This photo shows the same piece as the one before"
+              title={`This photo shows the same ${thing} as the one before`}
             >
-              <SquaresPlus /> Same piece as previous
+              <SquaresPlus /> Same {thing} as previous
             </Button>
             <div className="flex gap-2">
               <Button
@@ -581,12 +765,16 @@ export const AlbumReview = () => {
 
       <div className="flex flex-col gap-y-3">
         <Button variant="transparent" onClick={() => setShowAll(!showAll)}>
-          {showAll ? "Hide all pieces" : `See all ${cards.length} pieces`}
+          {showAll ? `Hide all ${thing}s` : `See all ${cards.length} ${thing}s`}
         </Button>
         {showAll && (
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
             {cards.map((c, i) => {
-              const price = rupees(c.answer?.wholesale_min ?? null, c.answer?.wholesale_max ?? null)
+              const price = isFabric
+                ? c.answer?.price_per_metre != null
+                  ? `₹${c.answer.price_per_metre.toLocaleString("en-IN")} / m`
+                  : null
+                : rupees(c.answer?.wholesale_min ?? null, c.answer?.wholesale_max ?? null)
               return (
                 <button
                   key={c.key}

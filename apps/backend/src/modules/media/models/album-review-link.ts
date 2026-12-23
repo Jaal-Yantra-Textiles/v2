@@ -16,6 +16,12 @@ const AlbumReviewLink = model.define("album_review_link", {
   /** Who it is for. The token is the capability; this names the answerer. */
   partner_id: model.text().nullable(),
   token_hash: model.text().unique(),
+  /**
+   * What the photos show, which decides the questions asked. `piece` (the
+   * default, every link before this column): spinning + wholesale/retail ₹ per
+   * piece. `fabric`: fibre, width, metres available and the ₹ price per metre.
+   */
+  kind: model.enum(["piece", "fabric"]).default("piece"),
   /** Heading on the page, e.g. "Kashmir shoot, 16 Dec". */
   label: model.text().nullable(),
   expires_at: model.dateTime().nullable(),

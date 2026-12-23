@@ -1,4 +1,10 @@
-import { pickPieceAnalysis, planAlbumDrafts } from "../album-review-products"
+import {
+  fabricOfAnswer,
+  pickPartnerStoreTarget,
+  pickPieceAnalysis,
+  planAlbumDrafts,
+  priceFromMismatch,
+} from "../album-review-products"
 
 const card = (key: string, n: number, answer: any, extra: any = {}) => ({
   key,
@@ -69,5 +75,103 @@ describe("planAlbumDrafts (#2909)", () => {
         { id: "blank", title: null, description: null, confidence: 1 },
       ])?.id
     ).toBe("high")
+  })
+})
+
+describe("planAlbumDrafts for a fabric link", () => {
+  const cards = [
+    card("a", 2, { fibre: "Cotton", width: 44, width_unit: "inch", metres_available: 12.5, price_per_metre: 450, min_length_m: 2, note: "woven border" }),
+    card("b", 1, null),
+    card("c", 1, { metres_available: 6 }),
+  ]
+
+  it("a fabric draft carries fibre, width, metres and the per-metre price, in words and typed", () => {
+    const plan = planAlbumDrafts("Weaver fabrics", cards, { price_from: "none", kind: "fabric", partner_name: "HR Handloom" })
+    const first = plan[0]
+    expect(first.title).toBe("Weaver fabrics · Fabric 1")
+    expect(first.kind).toBe("fabric")
+    expect(first.price_unit).toBe("metre")
+    expect(first.price_inr).toBeNull() // never a price unless asked for
+    expect(first.fabric).toEqual({
+      fibre: "Cotton",
+      width: 44,
+      width_unit: "inch",
+      metres_available: 12.5,
+      price_per_metre_inr: 450,
+      min_length_m: 2,
+    })
+    expect(first.description.split("\n")).toEqual([
+      "Made of: Cotton.",
+      "Width: 44 inch.",
+      "Available: 12.5 m.",
+      "Partner's price: ₹450 per metre.",
+      "Smallest length sold: 2 m.",
+      "Partner's note: woven border",
+      "Details from HR Handloom.",
+    ])
+    expect(first.description).not.toContain("per piece")
+    expect(plan[1].skipped).toBe("not_answered")
+  })
+
+  it("what the partner left empty is null in the draft and absent from the words, never 0", () => {
+    const plan = planAlbumDrafts("Weaver fabrics", cards, { price_from: "price_per_metre", kind: "fabric" })
+    const third = plan[2]
+    expect(third.fabric).toEqual({
+      fibre: null,
+      width: null,
+      width_unit: null,
+      metres_available: 6,
+      price_per_metre_inr: null,
+      min_length_m: null,
+    })
+    expect(third.description).toBe("Available: 6 m.")
+    expect(third.price_inr).toBeNull() // asked for the per-metre price, he gave none: no price, not ₹0
+    expect(fabricOfAnswer({})).toEqual({
+      fibre: null, width: null, width_unit: null, metres_available: null, price_per_metre_inr: null, min_length_m: null,
+    })
+  })
+
+  it("the price is the per-metre figure only when asked for", () => {
+    expect(planAlbumDrafts("X", cards, { price_from: "price_per_metre", kind: "fabric" })[0].price_inr).toBe(450)
+    expect(planAlbumDrafts("X", cards, { price_from: "none", kind: "fabric" })[0].price_inr).toBeNull()
+    // A per-piece figure on a fabric link gives no price even if a stray value sat on the answer.
+    const stray = [card("a", 1, { price_per_metre: 450, retail_max: 9999 })]
+    expect(planAlbumDrafts("X", stray, { price_from: "retail_max", kind: "fabric" })[0].price_inr).toBeNull()
+  })
+
+  it("a price figure the link never asked for is named as a mismatch", () => {
+    expect(priceFromMismatch("fabric", "none")).toBeNull()
+    expect(priceFromMismatch("fabric", "price_per_metre")).toBeNull()
+    expect(priceFromMismatch("fabric", "retail_max")).toContain("fabric link")
+    expect(priceFromMismatch("piece", "retail_max")).toBeNull()
+    expect(priceFromMismatch("piece", "price_per_metre")).toContain("piece link")
+  })
+
+  it("a piece link's plan is unchanged: no fabric keys", () => {
+    const plan = planAlbumDrafts("Kashmir shoot", [card("a", 1, { spinning: "hand_spun" })], { price_from: "none" })
+    expect(plan[0]).not.toHaveProperty("fabric")
+    expect(plan[0]).not.toHaveProperty("kind")
+    expect(plan[0].title).toBe("Kashmir shoot · Piece 1")
+  })
+})
+
+describe("pickPartnerStoreTarget", () => {
+  const store = (id: string, sc: string | null) => ({ id, name: `Shop ${id}`, default_sales_channel_id: sc })
+
+  it("picks the partner's one store with a sales channel", () => {
+    expect(pickPartnerStoreTarget({ id: "p1", name: "HR", stores: [store("s0", null), store("s1", "sc_1")] })).toEqual({
+      partner_id: "p1",
+      store_id: "s1",
+      store_name: "Shop s1",
+      sales_channel_id: "sc_1",
+    })
+  })
+
+  it("refuses no partner, no store, an inactive partner, and several channels", () => {
+    expect(() => pickPartnerStoreTarget(null)).toThrow("no partner")
+    expect(() => pickPartnerStoreTarget({ id: "p1", name: "HR", stores: [] })).toThrow("no store with a sales channel")
+    expect(() => pickPartnerStoreTarget({ id: "p1", name: "HR", stores: [store("s0", null)] })).toThrow("no store with a sales channel")
+    expect(() => pickPartnerStoreTarget({ id: "p1", name: "HR", status: "inactive", stores: [store("s1", "sc_1")] })).toThrow("inactive")
+    expect(() => pickPartnerStoreTarget({ id: "p1", name: "HR", stores: [store("s1", "sc_1"), store("s2", "sc_2")] })).toThrow("different sales channels")
   })
 })

@@ -419,6 +419,7 @@ import { AdminCreateDesignerInviteSchema } from "./admin/designs/[id]/designer-i
 import { AdminCreateDesignPreviewLinkSchema } from "./admin/design-preview-links/validators";
 import { AdminCreateAlbumReviewLinkSchema, AdminDraftAlbumProductsSchema } from "./admin/medias/folders/[folderId]/review-links/validators";
 import { PartnerSaveAlbumReviewCardSchema } from "./partners/album-reviews/[token]/validators";
+import { AdminMoveMediaIntoFolderSchema } from "./admin/medias/folders/[folderId]/move-in/validators";
 import { AcceptDesignerInviteSchema } from "./partners/designer-invites/[token]/accept/validators";
 import { PartnerPostProductionRunConsumptionLogReq } from "./partners/production-runs/[id]/consumption-logs/validators";
 import { listPartnersQuerySchema, PostPartnerSchema } from "./admin/partners/validators";
@@ -6436,6 +6437,12 @@ export default defineMiddlewares({
       matcher: "/partners/album-reviews/:token/cards",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(PartnerSaveAlbumReviewCardSchema))],
+    },
+    // Move media files into a folder (only the folder link changes).
+    {
+      matcher: "/admin/medias/folders/:folderId/move-in",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMoveMediaIntoFolderSchema))],
     },
 
     // Inventory linkin on designs
