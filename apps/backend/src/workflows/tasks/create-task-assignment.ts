@@ -15,11 +15,30 @@ import { PARTNER_MODULE } from "../../modules/partner"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { LinkDefinition } from "@medusajs/framework/types"
 import type { Link } from "@medusajs/modules-sdk"
+import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 
 
 type AssignTaskWorkFlowInput = {
     taskId: string
     partnerId: string
+    /**
+     * Tell the partner (bell + phone push). Default true. Pass false only when
+     * the caller sends its own message for this task, to avoid telling twice.
+     */
+    notify?: boolean
+}
+
+/** PURE — the bell / push copy for an assigned task. */
+export function taskAssignedNotice(task: { id: string; title?: string | null; description?: string | null }) {
+    const description = (task.description || "").trim()
+    return {
+        title: task.title ? `New task: ${task.title}` : "New task for you",
+        description: description ? description.slice(0, 160) : "Open it to see what is needed.",
+        url: `/tasks/${task.id}`,
+        resource_type: "task",
+        resource_id: task.id,
+        trigger_type: "task_assigned",
+    }
 }
 
 const validateTaskStep = createStep(
@@ -71,6 +90,24 @@ const linkTaskStep = createStep(
 
 
 
+/**
+ * Before this, an assigned task wrote no bell row and no push: an email went
+ * out only when the task was `eventable`, so most tasks reached nobody.
+ * Best-effort, once per (task, partner): never fails the assignment.
+ */
+const notifyAssignedPartnerStep = createStep(
+    "notify-assigned-partner",
+    async (input: { assignment: AssignTaskWorkFlowInput; task: any }, { container }) => {
+        if (input.assignment.notify === false || !input.task?.id) return new StepResponse(false)
+        const sent = await createPartnerNotification(container, {
+            partner_id: input.assignment.partnerId,
+            ...taskAssignedNotice(input.task),
+            idempotency_key: `task-assigned:${input.task.id}:${input.assignment.partnerId}`,
+        })
+        return new StepResponse(sent)
+    }
+)
+
 export const createTaskAssignmentWorkflow = createWorkflow(
     {
         name: "create-task-assignment-with-claim",
@@ -80,6 +117,7 @@ export const createTaskAssignmentWorkflow = createWorkflow(
         const validateTask = validateTaskStep(input);
         const partner = validateParnter(input); 
         const assignedTask = linkTaskStep(input);
+        notifyAssignedPartnerStep({ assignment: input, task: validateTask });
         return new WorkflowResponse({
             assignedTask,
         });
