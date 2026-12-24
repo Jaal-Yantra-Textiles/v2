@@ -1,0 +1,116 @@
+# One dedicated partner instance ("tenant") on the jyt-tenants box (#343).
+#
+# Same image as JYT prod (deploy/oracle/compose.yml), sized for a small shop:
+# ONE app container in `shared` mode (web + jobs in one process, so there is
+# never a second worker to double-run scheduled jobs), its own Postgres and
+# its own Valkey. Nothing here is shared with JYT prod or with another tenant.
+#
+# Run only through tenant.sh, which sets the project name (`jyt-t-<slug>`),
+# the directory (/opt/tenants/<slug>) and the env files. Two tenants never
+# share a volume: volumes are named per compose project.
+#
+# Per-tenant files in /opt/tenants/<slug>/ (written by tenant.sh, mode 600):
+#   .env         TENANT_PORT, POSTGRES_PASSWORD, JYT_IMAGE (compose interpolation)
+#   secrets.env  JWT/cookie secrets, CORS, backend URL, provider keys (raw)
+#
+# Memory per tenant ≈ 2 GB app + 768 MB Postgres + 192 MB Valkey ≈ 3 GB, so the
+# 12 GB box holds three tenants with room for the box itself.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  app:
+    image: ${JYT_IMAGE:-ghcr.io/jaal-yantra-textiles/v2:latest-arm64}
+    restart: unless-stopped
+    env_file:
+      - path: ./secrets.env
+        format: raw
+    environment:
+      NODE_ENV: production
+      # web + scheduled jobs + subscribers in one process: a small shop does not
+      # need a separate worker, and one process can never run a job twice.
+      MEDUSA_WORKER_MODE: shared
+      # A partner's shop only: the JYT network's jobs, subscribers and routes
+      # are off (src/lib/instance-profile.ts, PR #3044). Ignored by images
+      # built before that PR.
+      JYT_INSTANCE_PROFILE: store
+      RUN_MIGRATIONS_ON_BOOT: "1"
+      DATABASE_URL: postgres://medusa:${POSTGRES_PASSWORD:?run tenant.sh create}@postgres:5432/medusa?sslmode=disable
+      REDIS_URL: redis://valkey:6379
+      NODE_OPTIONS: --max-old-space-size=1536
+      ADMIN_MCP_LOOPBACK_URL: http://127.0.0.1:9000
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    # Loopback only: the box's tunnel reaches the app on the `jyt-tenants`
+    # network by its alias; this port is for health checks over SSH.
+    ports: ["127.0.0.1:${TENANT_PORT:?run tenant.sh create}:9000"]
+    networks:
+      default:
+      edge:
+        aliases: ["t-${TENANT_SLUG:?run tenant.sh create}"]
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      # Fresh database: first boot runs every migration (several minutes).
+      start_period: 600s
+    logging: *logging
+
+  postgres:
+    # Same image as prod: Mastra keeps vectors in the database (needs pgvector).
+    image: pgvector/pgvector:0.8.1-pg16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: medusa
+      POSTGRES_USER: medusa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run tenant.sh create}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=192MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
+    volumes: ["pg-data:/var/lib/postgresql/data"]
+    shm_size: 128m
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medusa -d medusa"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    volumes: ["valkey-data:/data"]
+    mem_limit: 192m
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+networks:
+  # Shared with the box-level tunnel only (created by tenant.sh box-init).
+  # Tenants' own databases stay on each project's private default network.
+  edge:
+    name: jyt-tenants
+    external: true
+
+volumes:
+  pg-data:
+  valkey-data:
