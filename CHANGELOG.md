@@ -1,3 +1,16 @@
+# [13.201.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.200.0...v13.201.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* **partner-mcp:** list_products and get_product had no route behind them ([#3038](https://github.com/Jaal-Yantra-Textiles/v2/issues/3038)) ([cdbacef](https://github.com/Jaal-Yantra-Textiles/v2/commit/cdbacef7d1a95b791bdd82066efa77630e9696a9)), closes [#1907](https://github.com/Jaal-Yantra-Textiles/v2/issues/1907)
+
+
+### Features
+
+* **storefront-shell:** the store as a shell of typed elements, changed by checked operations ([#3033](https://github.com/Jaal-Yantra-Textiles/v2/issues/3033) slice 1) ([#3037](https://github.com/Jaal-Yantra-Textiles/v2/issues/3037)) ([17b1949](https://github.com/Jaal-Yantra-Textiles/v2/commit/17b194925907e84a9d1c57decffa138732c811f1))
+* **storefront-shell:** versions, partner routes and partner MCP tools ([#3033](https://github.com/Jaal-Yantra-Textiles/v2/issues/3033)) ([#3039](https://github.com/Jaal-Yantra-Textiles/v2/issues/3039)) ([67d6a6d](https://github.com/Jaal-Yantra-Textiles/v2/commit/67d6a6da47080924cfa79d88d7b4648588c8a4f9))
+
 # [13.200.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.199.0...v13.200.0) (2026-12-23)
 
 
