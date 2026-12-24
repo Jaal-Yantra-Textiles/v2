@@ -1,0 +1,73 @@
+# Dedicated partner instances ("tenants")
+
+Issue #343. A partner on the dedicated plan gets their own copy of the JYT
+backend: same image as prod, their own Postgres, their own Valkey, nothing
+shared with JYT prod or with another tenant. Their shop's catalogue, orders,
+customers and payments live there. Making things through JYT (makers,
+estimates, fabric, payouts, billing) stays on shared JYT, through the JYT link
+(next slice).
+
+## The box
+`jyt-tenants` on the second Oracle account (OCI profile `CELIA`, Melbourne):
+Ampere 2 OCPU / 12 GB / 100 GB, Ubuntu 24.04, `ubuntu@161.33.85.31`, private
+10.20.1.47. Free allowance. Docker 29 + Compose 2.40 (Ubuntu
+`docker-compose-v2`, same recipe as prod).
+
+SSH is allowed only from addresses on the CELIA security list. When the
+founder's address changes, add the new /32 and send EVERY existing rule back
+(the update replaces the whole list).
+
+## Files
+- `compose.yml`: one tenant. One app container in `shared` mode (web + jobs
+  in one process: never a second worker running jobs twice), Postgres
+  (pgvector, as prod) and Valkey. Memory caps: 2 GB + 768 MB + 192 MB.
+  Measured idle: ~850 MB in total.
+- `tenant.sh`: everything else, run from a laptop over SSH.
+
+## Commands
+```bash
+export TENANT_BOX=ubuntu@161.33.85.31
+./tenant.sh box-init                                  # once per box
+./tenant.sh create <slug> <public-host>               # files, secrets, start, wait healthy
+./tenant.sh seed   <slug> <admin-email>               # admin login + publishable key
+./tenant.sh status [slug]
+./tenant.sh update <slug> [image]                     # pull + recreate (short downtime)
+./tenant.sh pause  <slug>   /  resume <slug>
+./tenant.sh backup <slug>                             # pg_dump into the tenant's backups/
+./tenant.sh destroy <slug> --yes                      # backup, remove containers + volumes, archive dir
+```
+Each tenant is compose project `jyt-t-<slug>` in `/opt/tenants/<slug>`:
+- `.env` (port, Postgres password, image)
+- `secrets.env` (raw)
+- `admin.txt` (the seeded admin's password: it is never printed)
+- `backups/`
+
+All are mode 600 / dir 700.
+
+## What a new tenant has, and what it does not
+- **Secrets generated on the box:** JWT, cookie, encryption key, Postgres password.
+- **Placeholders, so the prod config boots:** Stripe, S3, and the three email providers (Resend, Mailjet, Maileroo refuse to boot without a key). With these:
+  - uploads do not work
+  - Stripe does not work
+  - no email goes out
+
+  The tenant's own keys replace them, then run `update`.
+- **Not reachable from the internet yet:** the box tunnel and the per-tenant hostname come with the JYT link slice. Health checks run over SSH on `127.0.0.1:<TENANT_PORT>`.
+- **Encryption key per tenant:** rows encrypted with JYT's key cannot be read here. Provider secrets are re-entered, never copied encrypted.
+
+## Known quirks
+- A fresh tenant's `GET /store/products` answers `products: []` with
+  `count: 4`: JYT's store products count is wrong on an empty catalogue
+  (seen 2026-12-24 on the demo tenant; not investigated).
+- First boot runs every migration: about 5-10 minutes before `/health`.
+
+## Tested 2026-12-24 on the box (demo tenant `demo`)
+- create (after the email and encryption placeholders were added)
+- seed
+- store API with the key: 200; without it: 400
+- status
+- backup (1.8 MB)
+- pause (no answer) / resume (healthy)
+- update
+
+`destroy` was NOT run.
