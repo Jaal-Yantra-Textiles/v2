@@ -2,6 +2,7 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { partnerNameOf, resolveRunNoticeContext, runNoticeData } from "../lib/run-notice-context"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Delivers production-run escalations to a human (#1279).
@@ -34,7 +35,7 @@ type EscalationEvent =
   | "production_run.reminder_escalated"
   | "production_run.reminder_awaiting_reassignment"
 
-export default async function productionRunEscalationNotifier({
+async function productionRunEscalationNotifier({
   event,
   container,
 }: SubscriberArgs<Record<string, any>>) {
@@ -116,3 +117,6 @@ export const config: SubscriberConfig = {
     "production_run.reminder_awaiting_reassignment",
   ],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(productionRunEscalationNotifier)

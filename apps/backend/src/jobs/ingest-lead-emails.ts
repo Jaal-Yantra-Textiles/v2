@@ -10,6 +10,7 @@ import {
   resolveLeadFolders,
   selectLeadEmailsToIngest,
 } from "../workflows/leads/lib/email-lead"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #460 slice 1 — email-driven lead capture.
@@ -30,7 +31,7 @@ import {
  */
 const MAX_BATCH = Number(process.env.LEADS_INGEST_MAX_BATCH || 200)
 
-export default async function ingestLeadEmails(container: MedusaContainer) {
+async function ingestLeadEmails(container: MedusaContainer) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const socials = container.resolve(SOCIALS_MODULE) as SocialsService
   const inboundEmails: any = container.resolve(INBOUND_EMAIL_MODULE)
@@ -126,3 +127,6 @@ export const config = {
   name: "ingest-lead-emails",
   schedule: "*/15 * * * *", // every 15 minutes
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(ingestLeadEmails)

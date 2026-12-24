@@ -10,6 +10,7 @@ import {
 import { composeOutreachText } from "../workflows/whatsapp/whatsapp-outreach-prose"
 import { describeBatchForQuestion } from "../workflows/whatsapp/whatsapp-photo-vision"
 import { proseLanguageFor } from "../workflows/whatsapp/whatsapp-reminder-prose"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2138 — ask what a settled burst of photos is for.
@@ -40,7 +41,7 @@ import { proseLanguageFor } from "../workflows/whatsapp/whatsapp-reminder-prose"
 
 const BUSINESS_NAME = process.env.WHATSAPP_BUSINESS_NAME || "JYT Textiles"
 
-export default async function askAboutPhotoBatches(container: MedusaContainer) {
+async function askAboutPhotoBatches(container: MedusaContainer) {
   const logger: any = container.resolve("logger")
   const messagingService: any = container.resolve(MESSAGING_MODULE)
   const socialProvider: any = container.resolve(SOCIAL_PROVIDER_MODULE)
@@ -125,3 +126,6 @@ export const config = {
   // being ignored.
   schedule: "* * * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(askAboutPhotoBatches)

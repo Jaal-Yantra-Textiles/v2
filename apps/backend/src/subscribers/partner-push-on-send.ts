@@ -2,6 +2,7 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { createPartnerNotification } from "../lib/notifications/create-partner-notification"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Work SENT to a partner → a bell row and a push on their phone.
@@ -24,7 +25,7 @@ import { createPartnerNotification } from "../lib/notifications/create-partner-n
  *
  * Kill switch: PARTNER_PUSH_ON_SEND=false.
  */
-export default async function partnerPushOnSend({
+async function partnerPushOnSend({
   event,
   container,
 }: SubscriberArgs<Record<string, any>>) {
@@ -134,3 +135,6 @@ export const config: SubscriberConfig = {
     "work_order.sent_to_partner",
   ],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(partnerPushOnSend)

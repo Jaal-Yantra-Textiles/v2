@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import type { IEventBusModuleService } from "@medusajs/framework/types"
 
 import { notifyPartnerOfWorkOrder } from "../workflows/designs/lib/notify-partner-of-work-order"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2500 — a bundle of designs was sent to a partner → ONE WhatsApp listing
@@ -30,7 +31,7 @@ type Payload = {
   design_ids_by_run?: Record<string, string | null>
 }
 
-export default async function workOrderSentWhatsapp({
+async function workOrderSentWhatsapp({
   event,
   container,
 }: SubscriberArgs<Payload>) {
@@ -99,3 +100,6 @@ export default async function workOrderSentWhatsapp({
 export const config: SubscriberConfig = {
   event: "work_order.sent_to_partner",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(workOrderSentWhatsapp)

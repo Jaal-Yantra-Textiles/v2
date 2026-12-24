@@ -2,12 +2,13 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { recordDelhiveryCostForFulfillment } from "../lib/record-courier-cost"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * A fulfilment booked with Delhivery on our account: charge the freight to the
  * partner's payout (see recordDelhiveryCostForFulfillment).
  */
-export default async function orderFulfillmentCourierCost({
+async function orderFulfillmentCourierCost({
   event: { data },
   container,
 }: SubscriberArgs<{ order_id: string; fulfillment_id: string }>) {
@@ -27,3 +28,6 @@ export default async function orderFulfillmentCourierCost({
 export const config: SubscriberConfig = {
   event: "order.fulfillment_created",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(orderFulfillmentCourierCost)

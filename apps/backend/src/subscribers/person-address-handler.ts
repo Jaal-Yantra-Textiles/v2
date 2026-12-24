@@ -1,7 +1,8 @@
 import { type SubscriberConfig, type SubscriberArgs } from "@medusajs/framework"
 import { geocodeAddressWorkflow } from "../workflows/persons/geocode-address"
+import { networkOnly } from "../lib/instance-profile"
 
-export default async function handleAddressChange({ 
+async function handleAddressChange({ 
   event: { data },
   container
 }: SubscriberArgs<{ id: string }>
@@ -12,3 +13,6 @@ export default async function handleAddressChange({
 export const config: SubscriberConfig = {
   event: ["person_address.created", "person_address.updated"],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(handleAddressChange)

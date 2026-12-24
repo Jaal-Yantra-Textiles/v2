@@ -2,6 +2,7 @@ import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 
 import { releaseOnCancelSafely } from "../lib/jyt-materials"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2990 — a run was cancelled: the JYT fabric held for its design at that
@@ -12,7 +13,7 @@ import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
  * The cancel event names the parent run only; children cancelled with it are
  * read here.
  */
-export default async function jytMaterialRunCancelledHandler({
+async function jytMaterialRunCancelledHandler({
   event: { data, name },
   container,
 }: SubscriberArgs<{ id?: string; production_run_id?: string }>) {
@@ -32,3 +33,6 @@ export default async function jytMaterialRunCancelledHandler({
 export const config: SubscriberConfig = {
   event: "production_run.cancelled",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(jytMaterialRunCancelledHandler)

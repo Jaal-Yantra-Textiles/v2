@@ -18,6 +18,7 @@ import {
   folderExtractionLiveness,
   pendingFolderExtractionMedia,
 } from "../workflows/ai/lib/folder-extraction-resume"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Finish folder extractions that a deploy killed mid-loop (#1742).
@@ -81,7 +82,7 @@ export const MAX_RESUME_ATTEMPTS = 3
  */
 const MAX_FOLDERS_PER_RUN = 1
 
-export default async function resumeStalledFolderExtractions(
+async function resumeStalledFolderExtractions(
   container: MedusaContainer
 ) {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
@@ -246,3 +247,6 @@ export const config = {
    */
   schedule: "*/30 * * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(resumeStalledFolderExtractions)

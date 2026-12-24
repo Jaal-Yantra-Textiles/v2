@@ -6,6 +6,7 @@ import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { listOrdersAwaitingCount } from "../workflows/inventory_orders/lib/awaiting-count"
 import { selectCountReminders } from "../workflows/inventory_orders/lib/count-reminders"
 import { homeLocationCandidates } from "../workflows/production-runs/lib/partner-location"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2289 S4 — remind a RECEIVING partner to count goods sent to their warehouse
@@ -74,7 +75,7 @@ async function partnerByLocation(container: MedusaContainer): Promise<Map<string
   return out
 }
 
-export default async function sendUncountedDeliveryReminders(container: MedusaContainer) {
+async function sendUncountedDeliveryReminders(container: MedusaContainer) {
   if (process.env.UNCOUNTED_DELIVERY_REMINDERS === "false") return
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const service: any = container.resolve(ORDER_INVENTORY_MODULE)
@@ -140,3 +141,6 @@ export const config = {
   // Daily at 09:30, after the overdue reminders.
   schedule: "30 9 * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(sendUncountedDeliveryReminders)

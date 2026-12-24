@@ -1,8 +1,9 @@
 import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { sendDesignStatusUpdateEmailWorkflow } from "../workflows/email"
+import { networkOnly } from "../lib/instance-profile"
 
-export default async function designInventoryLinkedHandler({
+async function designInventoryLinkedHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ design_id: string; inventory_count: number }>) {
@@ -45,3 +46,6 @@ export default async function designInventoryLinkedHandler({
 export const config: SubscriberConfig = {
   event: "design.inventory_linked",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(designInventoryLinkedHandler)

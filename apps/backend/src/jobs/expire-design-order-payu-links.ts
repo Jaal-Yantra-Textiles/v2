@@ -14,6 +14,7 @@ import {
 import { processPayuLinkWebhook } from "../api/store/payu/lib/process-link-webhook"
 import { verifyPayuTransaction } from "../api/store/payu/lib/verify-payment"
 import { sendDesignOrderPaymentExpiredEmailWorkflow } from "../workflows/email/workflows/send-design-order-payment-expired-email"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2564 — close design-order PayU links that should no longer take money, and
@@ -36,7 +37,7 @@ import { sendDesignOrderPaymentExpiredEmailWorkflow } from "../workflows/email/w
  */
 const MAX_BATCH = Number(process.env.PAYU_LINK_SWEEP_MAX_BATCH || 50)
 
-export default async function expireDesignOrderPayuLinks(container: MedusaContainer) {
+async function expireDesignOrderPayuLinks(container: MedusaContainer) {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   const cartService: any = container.resolve(Modules.CART)
@@ -216,3 +217,6 @@ export const config = {
   name: "expire-design-order-payu-links",
   schedule: "*/30 * * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(expireDesignOrderPayuLinks)

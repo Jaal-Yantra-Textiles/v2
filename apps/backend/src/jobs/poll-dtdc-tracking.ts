@@ -6,6 +6,7 @@ import { resolveShippingProvider } from "../modules/shipping-providers/resolver"
 import type { ShippingProviderClient } from "../modules/shipping-providers/provider-interface"
 import { syncInventoryShipmentTrackingWorkflow } from "../workflows/inventory_orders/sync-inventory-shipment-tracking"
 import { syncOrderShipmentTrackingWorkflow } from "../workflows/orders/sync-order-shipment-tracking"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Hourly DTDC tracking — inventory-order shipments AND customer orders.
@@ -28,7 +29,7 @@ import { syncOrderShipmentTrackingWorkflow } from "../workflows/orders/sync-orde
 const OPEN_STATUSES = ["created", "pickup_scheduled", "picked_up", "in_transit", "out_for_delivery"]
 const MAX_PER_RUN = 100
 
-export default async function pollDtdcTracking(container: MedusaContainer) {
+async function pollDtdcTracking(container: MedusaContainer) {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
 
   let provider: ShippingProviderClient
@@ -145,3 +146,6 @@ export const config = {
   name: "poll-dtdc-tracking",
   schedule: "15 * * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(pollDtdcTracking)

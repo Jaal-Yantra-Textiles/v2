@@ -13,6 +13,7 @@ import {
   MONTHLY_BILL_BILLING,
 } from "../lib/partner-plan-renewal-email"
 import { nextPeriodEnd, rollPaidPlanForward } from "../lib/partner-plan-period"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Subscription Renewal & Expiry Check
@@ -26,7 +27,7 @@ import { nextPeriodEnd, rollPaidPlanForward } from "../lib/partner-plan-period"
  * 4. Email the partner about a paid plan: renewing soon, payment due, last
  *    reminder, ended (#2732 — until then all of the above happened silently)
  */
-export default async function checkSubscriptionExpiry(
+async function checkSubscriptionExpiry(
   container: MedusaContainer
 ) {
   const logger = container.resolve("logger")
@@ -158,3 +159,6 @@ export const config = {
   name: "check-subscription-expiry",
   schedule: "0 0 * * *", // Daily at midnight
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(checkSubscriptionExpiry)

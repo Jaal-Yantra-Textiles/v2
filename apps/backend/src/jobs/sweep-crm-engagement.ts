@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { crmEngagementSweepJob } from "../api/admin/ops/maintenance-jobs/crm-engagement-sweep-job"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * The CRM's clock (#1355).
@@ -27,7 +28,7 @@ import { crmEngagementSweepJob } from "../api/admin/ops/maintenance-jobs/crm-eng
  * on TRANSITION only — see the job — so running daily does not re-notify a
  * contact who has been sitting at `follow_up_due` for a week.
  */
-export default async function sweepCrmEngagement(container: MedusaContainer) {
+async function sweepCrmEngagement(container: MedusaContainer) {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
 
   try {
@@ -67,3 +68,6 @@ export const config = {
   // do the same work 24 times to find the same transitions.
   schedule: "30 2 * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(sweepCrmEngagement)

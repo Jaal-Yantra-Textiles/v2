@@ -1,8 +1,9 @@
 import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { sendAdminPartnerCreationEmail } from "../workflows/email/send-notification-email"
+import { networkOnly } from "../lib/instance-profile"
 
-export default async function partnerCreatedFromAdminHandler({
+async function partnerCreatedFromAdminHandler({
   event: { data },
   container,
 }: SubscriberArgs<{
@@ -59,3 +60,6 @@ export default async function partnerCreatedFromAdminHandler({
 export const config: SubscriberConfig = {
   event: "partner.created.fromAdmin",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(partnerCreatedFromAdminHandler)

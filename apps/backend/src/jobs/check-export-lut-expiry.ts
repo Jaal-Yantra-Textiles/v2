@@ -2,6 +2,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { resolveExportIgstForCountry } from "../modules/shipping-providers/export-igst"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Export LUT expiry check (#1216).
@@ -25,7 +26,7 @@ const WARNING_DAYS = 45
 /** Below this, say it more urgently. */
 const URGENT_DAYS = 14
 
-export default async function checkExportLutExpiry(container: MedusaContainer) {
+async function checkExportLutExpiry(container: MedusaContainer) {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
 
   try {
@@ -92,3 +93,6 @@ export const config = {
   // check would just repeat the same warning 45 times.
   schedule: "0 7 * * 1",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(checkExportLutExpiry)

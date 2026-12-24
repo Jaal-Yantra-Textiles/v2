@@ -1,8 +1,9 @@
 import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { queueDesignNotice } from "../lib/design-notices"
+import { networkOnly } from "../lib/instance-profile"
 
-export default async function designAssignedHandler({
+async function designAssignedHandler({
   event: { data },
   container,
 }: SubscriberArgs<{
@@ -32,3 +33,6 @@ export default async function designAssignedHandler({
 export const config: SubscriberConfig = {
   event: "design.assigned",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(designAssignedHandler)

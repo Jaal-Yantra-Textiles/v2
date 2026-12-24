@@ -619,6 +619,7 @@ import {
 import { VerifyWeaverSchema } from "./web/census/verify/validators";
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
+import { storeInstanceRouteGuard } from "../lib/instance-profile"
 
 /**
  * In-process per-IP rate limiter for public token-resolution routes.
@@ -1254,6 +1255,12 @@ const publicCors = cors({ origin: "*", credentials: false });
 
 export default defineMiddlewares({
   routes: [
+    // #343: on a partner's store instance (JYT_INSTANCE_PROFILE=store), the
+    // JYT network's routes (designs, runs, makers, quotes, JYT billing…)
+    // answer 404 "not part of this store". Global (no method) and first, so
+    // it runs ahead of auth. A no-op on JYT itself.
+    { matcher: "/partners*", middlewares: [storeInstanceRouteGuard] },
+    { matcher: "/admin*", middlewares: [storeInstanceRouteGuard] },
     {
       // #2745: once a drop-ship option is in play, list only the options that
       // can actually ship the cart's items (core lists all, fails at payment).

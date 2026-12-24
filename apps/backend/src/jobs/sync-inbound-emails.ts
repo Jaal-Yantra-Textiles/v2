@@ -2,6 +2,7 @@ import { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { syncImapPlatforms } from "../workflows/inbound-emails/lib/sync-imap-platforms"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2377 S1 — bring new company email into the admin Inbox.
@@ -21,7 +22,7 @@ import { syncImapPlatforms } from "../workflows/inbound-emails/lib/sync-imap-pla
  */
 const COUNT = Number(process.env.INBOUND_EMAIL_SYNC_COUNT || 30)
 
-export default async function syncInboundEmailsJob(container: MedusaContainer) {
+async function syncInboundEmailsJob(container: MedusaContainer) {
   if (process.env.INBOUND_EMAIL_SYNC === "false") return
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
 
@@ -44,3 +45,6 @@ export const config = {
   name: "sync-inbound-emails",
   schedule: "*/5 * * * *", // every 5 minutes
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(syncInboundEmailsJob)

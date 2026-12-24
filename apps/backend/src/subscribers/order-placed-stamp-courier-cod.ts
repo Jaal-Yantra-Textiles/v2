@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { Logger } from "@medusajs/types"
 
 import { stampCourierCodOrder } from "../lib/cod/stamp-courier-cod-order"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * A courier cash-on-delivery order must say so, or its parcel is booked
@@ -16,7 +17,7 @@ import { stampCourierCodOrder } from "../lib/cod/stamp-courier-cod-order"
  * order ships without collecting. The admin must stamp it by hand
  * (`metadata.payment_mode = "cod"`) before booking.
  */
-export default async function stampCourierCodOnOrderPlaced({
+async function stampCourierCodOnOrderPlaced({
   event: { data },
   container,
 }: SubscriberArgs<{ id: string }>) {
@@ -37,3 +38,6 @@ export default async function stampCourierCodOnOrderPlaced({
 export const config: SubscriberConfig = {
   event: "order.placed",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(stampCourierCodOnOrderPlaced)

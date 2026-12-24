@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import partnerProductLink from "../links/partner-product"
 import { decideCrossList } from "./lib/artisan-cross-list-decision"
 import { resolveCoreSalesChannelId } from "./lib/resolve-core-sales-channel"
+import { networkOnly } from "../lib/instance-profile"
 
 const LINK_ENTRY = partnerProductLink.entryPoint
 
@@ -25,7 +26,7 @@ const LINK_ENTRY = partnerProductLink.entryPoint
  * flow editor (registered in visual-flow-event-trigger.ts), so operators can
  * layer notifications/automations on approval without touching code.
  */
-export default async function artisanProductCrossListHandler({
+async function artisanProductCrossListHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ id: string }>) {
@@ -112,3 +113,6 @@ export const config: SubscriberConfig = {
   // Dedicated approval event — not the noisy generic product.updated.
   event: ["partner_product.approved"],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(artisanProductCrossListHandler)

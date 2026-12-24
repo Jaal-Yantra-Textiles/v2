@@ -5,8 +5,9 @@ import type { IEventBusModuleService, Logger } from "@medusajs/types"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import type ProductionRunService from "../modules/production_runs/service"
 import { mirrorRunStatusToUnifiedOrder } from "../workflows/production-runs/dual-write-unified-run-order"
+import { networkOnly } from "../lib/instance-profile"
 
-export default async function productionRunTaskUpdatedHandler({
+async function productionRunTaskUpdatedHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ id: string }>) {
@@ -209,3 +210,6 @@ export default async function productionRunTaskUpdatedHandler({
 export const config: SubscriberConfig = {
   event: "tasks.task.updated",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(productionRunTaskUpdatedHandler)

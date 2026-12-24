@@ -10,6 +10,7 @@ import {
   type PriorSnapshotRow,
 } from "../modules/marketing/compute-snapshot"
 import { setHeadlineCache } from "../modules/marketing/cache"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * marketing-daily-refresh — #659 slice 3, PR-3b.
@@ -30,7 +31,7 @@ import { setHeadlineCache } from "../modules/marketing/cache"
  * (UTC in prod) → the IST day is derived explicitly via `istDayStart`, never from
  * local `new Date()` TZ (platform memory: "cron is server-TZ").
  */
-export default async function marketingDailyRefresh(container: MedusaContainer) {
+async function marketingDailyRefresh(container: MedusaContainer) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const marketingService: any = container.resolve(MARKETING_MODULE)
   const analyticsService: any = container.resolve(ANALYTICS_MODULE)
@@ -177,3 +178,6 @@ export const config = {
   name: "marketing-daily-refresh",
   schedule: "0 1 * * *", // 1 AM UTC ≈ 6:30 AM IST — matches report §4.3 "6am daily-refresh"
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(marketingDailyRefresh)

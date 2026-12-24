@@ -3,6 +3,7 @@ import SocialsService from "../modules/socials/service"
 import { refreshTokenWorkflow } from "../workflows/socials/refresh-token"
 import { TwitterOAuth2Token } from "../modules/social-provider/types"
 import { SOCIALS_MODULE } from "../modules/socials"
+import { networkOnly } from "../lib/instance-profile"
 
 // Platforms that support token refresh
 // Facebook does NOT support refresh tokens - it uses long-lived tokens instead
@@ -25,7 +26,7 @@ type SocialPlatform = {
   } | null
 }
 
-export default async function tokenRefreshJob(container: MedusaContainer) {
+async function tokenRefreshJob(container: MedusaContainer) {
   const logger = container.resolve("logger")
   const socialsService: SocialsService = container.resolve(SOCIALS_MODULE)
 
@@ -120,3 +121,6 @@ export const config = {
   name: "token-refresher-hourly",
   schedule: "0 * * * *", // cron expression: runs at the start of every hour
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(tokenRefreshJob)

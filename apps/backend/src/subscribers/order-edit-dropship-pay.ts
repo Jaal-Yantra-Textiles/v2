@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, OrderEditWorkflowEvents } from "@medusajs/fr
 
 import { reviseLockedSupplierPay } from "../lib/dropship-supplier-pay"
 import { syncStoreFeeLedger } from "../lib/seller-store-settlement"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Gap 4 of #2732 — an order edit confirmed after a drop-ship maker accepted
@@ -10,7 +11,7 @@ import { syncStoreFeeLedger } from "../lib/seller-store-settlement"
  * the seller's share follow what is actually shipped. Best-effort: a failure
  * is logged and the edit stands.
  */
-export default async function orderEditDropshipPay({
+async function orderEditDropshipPay({
   event,
   container,
 }: SubscriberArgs<{ order_id?: string }>) {
@@ -33,3 +34,6 @@ export default async function orderEditDropshipPay({
 export const config: SubscriberConfig = {
   event: OrderEditWorkflowEvents.CONFIRMED,
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(orderEditDropshipPay)

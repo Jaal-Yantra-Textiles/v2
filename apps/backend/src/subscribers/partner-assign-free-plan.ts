@@ -3,8 +3,9 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { PARTNER_PLAN_MODULE } from "../modules/partner-plan"
 import PartnerPlanService from "../modules/partner-plan/service"
 import { createPartnerSubscriptionWorkflow } from "../workflows/partner-subscription/create-subscription"
+import { networkOnly } from "../lib/instance-profile"
 
-export default async function partnerAssignFreePlanHandler({
+async function partnerAssignFreePlanHandler({
   event: { data },
   container,
 }: SubscriberArgs<{
@@ -60,3 +61,6 @@ export default async function partnerAssignFreePlanHandler({
 export const config: SubscriberConfig = {
   event: "partner.created.fromAdmin",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(partnerAssignFreePlanHandler)

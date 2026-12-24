@@ -2,6 +2,7 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { VISUAL_FLOWS_MODULE } from "../modules/visual_flows"
 import { executeVisualFlowWorkflow } from "../workflows/visual-flows"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Visual Flow Event Trigger Subscriber
@@ -23,7 +24,7 @@ import { executeVisualFlowWorkflow } from "../workflows/visual-flows"
  * nothing whatsoever happens in production. Adding a trigger event therefore
  * means editing this array — a flow alone is never enough.
  */
-export default async function visualFlowEventTriggerHandler({
+async function visualFlowEventTriggerHandler({
   event,
   container,
 }: SubscriberArgs<Record<string, any>>) {
@@ -345,3 +346,6 @@ export const config: SubscriberConfig = {
     "whatsapp.message_received",
   ],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(visualFlowEventTriggerHandler)

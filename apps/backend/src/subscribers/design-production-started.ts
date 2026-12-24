@@ -1,8 +1,9 @@
 import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { queueDesignNotice } from "../lib/design-notices"
+import { networkOnly } from "../lib/instance-profile"
 
-export default async function designProductionStartedHandler({
+async function designProductionStartedHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ design_id: string; production_run_id: string }>) {
@@ -42,3 +43,6 @@ export default async function designProductionStartedHandler({
 export const config: SubscriberConfig = {
   event: "design.production_started",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(designProductionStartedHandler)

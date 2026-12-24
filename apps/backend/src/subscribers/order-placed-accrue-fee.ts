@@ -9,6 +9,7 @@ import { resolveRetailPartnerId } from "../modules/partner_billing/resolve-retai
 import { syncStoreFeeLedger } from "../lib/seller-store-settlement"
 import { recordOrderRedemptions } from "../lib/store-credit/redemptions"
 import { feeBaseFor, foldCreditUse } from "../lib/store-credit/rules"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #336 Slice 2 — partner transaction-fee accrual.
@@ -37,7 +38,7 @@ import { feeBaseFor, foldCreditUse } from "../lib/store-credit/rules"
  * Best-effort: any failure is logged and swallowed — accrual must never throw
  * out of the placement event.
  */
-export default async function orderPlacedAccrueFeeHandler({
+async function orderPlacedAccrueFeeHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ id: string }>) {
@@ -137,3 +138,6 @@ export default async function orderPlacedAccrueFeeHandler({
 export const config: SubscriberConfig = {
   event: "order.placed",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(orderPlacedAccrueFeeHandler)

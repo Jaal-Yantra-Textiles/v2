@@ -6,6 +6,7 @@ import {
 } from "../workflows/inventory_orders/update-inventory-order"
 import { INVENTORY_DEPENDENCY_MET_STATUS } from "../workflows/production-runs/lib/run-dependencies"
 import { releaseRunsAwaitingInventoryOrder } from "../workflows/production-runs/lib/release-dependent-runs"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Goods arriving release the stage that was waiting for them (#1529).
@@ -22,7 +23,7 @@ import { releaseRunsAwaitingInventoryOrder } from "../workflows/production-runs/
  * point for, so a delivery recorded by the partner, by an admin edit, or by the
  * shipment tracking sync all release the chain the same way.
  */
-export default async function inventoryOrderDeliveredReleaseRuns({
+async function inventoryOrderDeliveredReleaseRuns({
   event,
   container,
 }: SubscriberArgs<{ id?: string; status?: string; previous_status?: string | null }>) {
@@ -50,3 +51,6 @@ export default async function inventoryOrderDeliveredReleaseRuns({
 export const config: SubscriberConfig = {
   event: INVENTORY_ORDER_STATUS_CHANGED_EVENT,
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(inventoryOrderDeliveredReleaseRuns)

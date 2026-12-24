@@ -5,6 +5,7 @@ import {
   listPartnersWithStorefrontDomain,
   verifyPartnerStorefrontDomain,
 } from "../workflows/stores/verify-storefront-domain"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Hourly: bring every provisioned partner storefront domain to verified.
@@ -14,7 +15,7 @@ import {
  * leave a storefront down with nobody told. This retries until it sticks.
  * Verified domains cost one read each and change nothing.
  */
-export default async function verifyStorefrontDomains(container: MedusaContainer) {
+async function verifyStorefrontDomains(container: MedusaContainer) {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   let partners: any[] = []
   try {
@@ -49,3 +50,6 @@ export const config = {
   name: "verify-storefront-domains",
   schedule: "17 * * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(verifyStorefrontDomains)

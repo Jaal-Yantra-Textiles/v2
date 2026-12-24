@@ -2,6 +2,7 @@ import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import propagateRegionToPartnersWorkflow from "../workflows/regions/propagate-region-to-partners"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Subscriber: partner.created → give the new partner every existing region.
@@ -35,7 +36,7 @@ import propagateRegionToPartnersWorkflow from "../workflows/regions/propagate-re
  * the first. Same reason `lib/partner-location.ts` and `lib/run-variant.ts`
  * exist. #2062
  */
-export default async function partnerPropagateRegionsHandler({
+async function partnerPropagateRegionsHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ partner_id: string }>) {
@@ -107,3 +108,6 @@ export default async function partnerPropagateRegionsHandler({
 export const config: SubscriberConfig = {
   event: "partner.created",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(partnerPropagateRegionsHandler)
