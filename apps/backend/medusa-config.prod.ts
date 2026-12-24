@@ -270,7 +270,9 @@ module.exports = defineConfig({
       // "not enforced" (it logs [email-suppression-unavailable] and sends).
       // partnerPush: the device-token store the push provider reads (#1339
       // pattern again).
-      dependencies: ["email_suppression", "partnerPush"],
+      // #343: socials + encryption let the resend provider send a partner's
+      // mail through their own account (lib/partner-email-sender.ts).
+      dependencies: ["email_suppression", "partnerPush", SOCIALS_MODULE, ENCRYPTION_MODULE],
       options: {
         providers: [
           {

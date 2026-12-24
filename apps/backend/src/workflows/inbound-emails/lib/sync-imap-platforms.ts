@@ -2,6 +2,7 @@ import { MedusaContainer } from "@medusajs/framework/types"
 
 import { INBOUND_EMAIL_MODULE } from "../../../modules/inbound_emails"
 import { SOCIALS_MODULE } from "../../../modules/socials"
+import { isPartnerOwnedPlatform } from "../../../modules/socials/lib/partner-providers"
 import {
   createImapSyncService,
   getImapSyncService,
@@ -24,7 +25,10 @@ export async function listActiveImapPlatforms(container: MedusaContainer): Promi
   try {
     const socials = container.resolve(SOCIALS_MODULE) as any
     const platforms = await socials.listSocialPlatforms({ category: "email", status: "active" })
-    return (platforms ?? []).filter((p: any) => p.api_config?.provider === "imap")
+    // #343: a partner's own email row is never one of JYT's mailboxes.
+    return (platforms ?? []).filter(
+      (p: any) => p.api_config?.provider === "imap" && !isPartnerOwnedPlatform(p)
+    )
   } catch {
     // socials module unavailable — callers fall back to env vars
     return []

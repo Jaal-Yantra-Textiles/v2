@@ -1432,6 +1432,11 @@ export function getPartnerRouteMap(): RouteObject[] {
                   path: "connected-apps",
                   lazy: () => import("../../routes/settings/connected-apps"),
                 },
+                // #343 — own provider accounts (email first) or JYT's default.
+                {
+                  path: "providers",
+                  lazy: () => import("../../routes/settings/providers"),
+                },
                 {
                   path: "security",
                   lazy: () => import("../../routes/settings/security"),

@@ -1,0 +1,94 @@
+import { useMutation, useQuery } from "@tanstack/react-query"
+
+import { sdk } from "../../lib/client"
+import { queryClient } from "../../lib/query-client"
+
+/**
+ * #343 — the partner's own provider accounts (GET /partners/providers).
+ * Each category runs on JYT's default unless the partner added their own.
+ * No secret is ever sent back: only a masked hint of the key.
+ */
+export type PartnerProvider = {
+  id: string
+  category: string
+  provider: string | null
+  name: string
+  status: "active" | "inactive" | string
+  from_email: string | null
+  from_name: string | null
+  api_key_hint: string | null
+  api_key_present: boolean
+  created_at: string | null
+  updated_at: string | null
+}
+
+export type PartnerProviderCategory = {
+  category: string
+  mode: "default" | "own"
+  provider: string | null
+  provider_id: string | null
+  can_own: boolean
+}
+
+export type PartnerProvidersResponse = {
+  providers: PartnerProvider[]
+  categories: PartnerProviderCategory[]
+}
+
+export type SaveEmailProviderPayload = {
+  category: "email"
+  provider: "resend"
+  api_key: string
+  from_email: string
+  from_name?: string | null
+}
+
+export type UpdateEmailProviderPayload = {
+  api_key?: string
+  from_email?: string
+  from_name?: string | null
+  status?: "active" | "inactive"
+}
+
+const PROVIDERS_QUERY_KEY = ["partner-providers"] as const
+
+const invalidate = () => queryClient.invalidateQueries({ queryKey: PROVIDERS_QUERY_KEY })
+
+export const usePartnerProviders = () =>
+  useQuery({
+    queryKey: PROVIDERS_QUERY_KEY,
+    queryFn: () =>
+      sdk.client.fetch<PartnerProvidersResponse>("/partners/providers", { method: "GET" }),
+  })
+
+/** Add the partner's own account for a category, or replace the saved one. */
+export const useSavePartnerProvider = () =>
+  useMutation({
+    mutationFn: (body: SaveEmailProviderPayload) =>
+      sdk.client.fetch<{ provider: PartnerProvider }>("/partners/providers", {
+        method: "POST",
+        body,
+      }),
+    onSuccess: invalidate,
+  })
+
+export const useUpdatePartnerProvider = () =>
+  useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateEmailProviderPayload }) =>
+      sdk.client.fetch<{ provider: PartnerProvider }>(
+        `/partners/providers/${encodeURIComponent(id)}`,
+        { method: "POST", body }
+      ),
+    onSuccess: invalidate,
+  })
+
+/** Remove the partner's own account: that category goes back to JYT's default. */
+export const useDeletePartnerProvider = () =>
+  useMutation({
+    mutationFn: (id: string) =>
+      sdk.client.fetch<{ id: string; deleted: boolean }>(
+        `/partners/providers/${encodeURIComponent(id)}`,
+        { method: "DELETE" }
+      ),
+    onSuccess: invalidate,
+  })

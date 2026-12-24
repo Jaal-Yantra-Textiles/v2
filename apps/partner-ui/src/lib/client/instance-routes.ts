@@ -40,6 +40,8 @@ export const SHOP_PARTNER_ROUTES = new Set([
   "product-variants",
   "products",
   "promotions",
+  // #343 — a dedicated instance keeps the partner's own provider rows.
+  "providers",
   "refund-reasons",
   "reservations",
   "return-reasons",
