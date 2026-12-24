@@ -109,7 +109,7 @@ private struct RunTransferRow: View {
       if let shipment = transfer.shipment {
         let number = shipment.awb ?? shipment.tracking_number
         Text(
-          [shipment.carrier?.capitalized, number.map { "AWB \($0)" }]
+          [shipment.carrier.map { carrierLabel($0) }, number.map { "AWB \($0)" }]
             .compactMap { $0 }.joined(separator: " · ")
         )
         .font(.footnote)
@@ -147,10 +147,7 @@ struct RunSendOnwardsSheet: View {
 
   /// "" = record without a courier.
   private static let noCourier = ""
-  private static let carriers: [(id: String, label: String)] = [
-    ("delhivery", "Delhivery"),
-    ("shiprocket", "Shiprocket"),
-  ]
+  private static let carriers = RunSendOnwardsCarriers.options
 
   @State private var carrier = RunSendOnwardsSheet.noCourier
   @State private var weightKg = ""
@@ -163,6 +160,11 @@ struct RunSendOnwardsSheet: View {
   @State private var created: CreatedRunTransfer?
 
   private var booking: Bool { carrier != Self.noCourier }
+  private var weightGrams: Int? { positive(weightKg).map { Int(($0 * 1000).rounded()) } }
+  private var weightRequired: Bool { booking && RunSendOnwardsCarriers.needsWeight(carrier) }
+  private var packageReady: Bool {
+    RunSendOnwardsCarriers.isPackageReady(carrier: booking ? carrier : nil, weightGrams: weightGrams)
+  }
 
   var body: some View {
     NavigationStack {
@@ -193,6 +195,7 @@ struct RunSendOnwardsSheet: View {
                 Task { await submit() }
               }
               .fontWeight(.semibold)
+              .disabled(!packageReady)
             }
           }
         }
@@ -235,7 +238,11 @@ struct RunSendOnwardsSheet: View {
       } header: {
         Text("Package")
       } footer: {
-        Text("Optional. Leave the weight blank to use 0.5 kg.")
+        if weightRequired {
+          Text("DTDC needs the parcel's weight. Size is optional.")
+        } else {
+          Text("Optional. Leave the weight blank to use 0.5 kg.")
+        }
       }
 
       Section("Notes") {
@@ -266,7 +273,7 @@ struct RunSendOnwardsSheet: View {
       if let awb = transfer.awb, !awb.isEmpty {
         Section("Tracking") {
           if let carrier = transfer.carrier, !carrier.isEmpty {
-            LabeledContent("Courier", value: carrier.capitalized)
+            LabeledContent("Courier", value: carrierLabel(carrier))
           }
           LabeledContent("AWB") {
             Text(awb).monospaced().textSelection(.enabled)
@@ -304,7 +311,7 @@ struct RunSendOnwardsSheet: View {
     let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
     let body = CreateRunTransferBody(
       carrier: booking ? carrier : nil,
-      weight_grams: positive(weightKg).map { Int(($0 * 1000).rounded()) },
+      weight_grams: weightGrams,
       dimensions_cm: dims.isEmpty ? nil : dims,
       notes: trimmedNotes.isEmpty ? nil : trimmedNotes)
     do {

@@ -66,7 +66,7 @@ data class GoodsTransfer(
  *  destination is sent: the server uses the run's `send_to`. */
 @Serializable
 data class CreateGoodsTransferBody(
-    /** "delhivery" | "shiprocket"; null records the hop without a courier. */
+    /** "dtdc" | "delhivery" | "shiprocket"; null records the hop without a courier. */
     val carrier: String? = null,
     @SerialName("weight_grams") val weightGrams: Int? = null,
     @SerialName("dimensions_cm") val dimensionsCm: Dimensions? = null,
@@ -100,7 +100,17 @@ data class CreatedGoodsTransfer(
 object SendOnwards {
     /** The couriers this route books with (the order-shipment carrier list
      *  does not apply to a run's goods). */
-    val CARRIERS: List<String> = listOf("delhivery", "shiprocket")
+    val CARRIERS: List<String> = listOf("dtdc", "delhivery", "shiprocket")
+
+    /** DTDC books on the weight entered (the server would otherwise assume a
+     *  default), so a DTDC booking needs one. Record-only and the other
+     *  couriers keep it optional. */
+    fun needsWeight(carrier: String?): Boolean = carrier == "dtdc"
+
+    /** Whether the parcel is ready for [carrier]: a weight in grams above 0
+     *  when the courier needs one. */
+    fun isParcelReady(carrier: String?, weightGrams: Int?): Boolean =
+        !needsWeight(carrier) || (weightGrams != null && weightGrams > 0)
 
     /** Offered once the work is finished or completed, never on a cancelled run. */
     fun isOffered(run: ProductionRun): Boolean =

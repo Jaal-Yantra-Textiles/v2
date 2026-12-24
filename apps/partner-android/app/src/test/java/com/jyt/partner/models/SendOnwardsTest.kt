@@ -115,4 +115,32 @@ class SendOnwardsTest {
         assertNull(recorded.awb)
         assertNull(recorded.carrier)
     }
+
+    @Test
+    fun `DTDC is offered first, with Delhivery and Shiprocket, under plain names`() {
+        assertEquals(listOf("dtdc", "delhivery", "shiprocket"), SendOnwards.CARRIERS)
+        assertEquals(listOf("DTDC", "Delhivery", "Shiprocket"), SendOnwards.CARRIERS.map { carrierLabel(it) })
+    }
+
+    @Test
+    fun `a DTDC booking needs a weight, the rest do not`() {
+        assertTrue(SendOnwards.needsWeight("dtdc"))
+        assertFalse(SendOnwards.isParcelReady("dtdc", null))
+        assertFalse(SendOnwards.isParcelReady("dtdc", 0))
+        assertTrue(SendOnwards.isParcelReady("dtdc", 750))
+        assertTrue(SendOnwards.isParcelReady("delhivery", null))
+        assertTrue(SendOnwards.isParcelReady("shiprocket", null))
+        assertTrue(SendOnwards.isParcelReady(null, null))
+    }
+
+    @Test
+    fun `a DTDC request names the carrier the server books on`() {
+        assertEquals(
+            """{"carrier":"dtdc","weight_grams":750}""",
+            json.encodeToString(
+                CreateGoodsTransferBody.serializer(),
+                CreateGoodsTransferBody(carrier = "dtdc", weightGrams = 750),
+            ),
+        )
+    }
 }
