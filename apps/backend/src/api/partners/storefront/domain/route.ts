@@ -15,6 +15,7 @@ import {
   partnerCustomDomain,
   partnerCustomDomainVerified,
 } from "../../../../workflows/partners/attach-storefront-domain"
+import { describeRouterDomain } from "../../../../lib/storefront-router-domain"
 
 /**
  * GET /partners/storefront/domain
@@ -51,6 +52,23 @@ export const GET = async (
 
   const pair = deriveDomainPair(customDomain)
   const verified = partnerCustomDomainVerified(partner)
+
+  // Served by the store router (stores moved off Vercel, #2636): the live DNS
+  // is the truth, not the provider recorded on the partner.
+  const routed = await describeRouterDomain([pair.primary, pair.counterpart])
+  if (routed) {
+    return res.json({
+      configured: true,
+      domain: customDomain,
+      redirect_from: pair.counterpart,
+      verified: verified || !routed.misconfigured,
+      misconfigured: routed.misconfigured,
+      configured_by: routed.configuredBy,
+      managed_by_jyt: routed.managed_by_jyt,
+      verification: null,
+      dns_records: routed.dnsRecords,
+    })
+  }
 
   try {
     const primary = await provider.describeDomain(projectRef, pair.primary)
