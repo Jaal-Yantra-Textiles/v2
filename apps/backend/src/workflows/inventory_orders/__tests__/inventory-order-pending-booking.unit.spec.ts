@@ -4,8 +4,9 @@ const createShipment = jest.fn()
 jest.mock("../../../modules/shipping-providers/resolver", () => ({
   resolveShippingProvider: jest.fn(async () => ({ createShipment })),
 }))
+const mockPlatformTaxId = jest.fn(async (): Promise<string | undefined> => undefined)
 jest.mock("../../../modules/shipping-providers/seller-tax-id", () => ({
-  resolvePlatformTaxIdForCountry: jest.fn(async () => undefined),
+  resolvePlatformTaxIdForCountry: (...args: any[]) => (mockPlatformTaxId as any)(...args),
 }))
 jest.mock("../lib/record-inventory-order-activity", () => ({
   recordInventoryOrderActivity: jest.fn(async () => undefined),
@@ -41,15 +42,29 @@ const location = (id: string, name: string, pincode: string, metadata: Record<st
   },
 })
 
-function container(opts: { orderMetadata?: Record<string, any>; fromMetadata?: Record<string, any> } = {}) {
+function container(
+  opts: {
+    orderMetadata?: Record<string, any>
+    fromMetadata?: Record<string, any>
+    /** The partner that owns the destination location, if any. */
+    toOwner?: { id: string; name: string; tax_id?: string | null }
+  } = {}
+) {
   const FROM = location("sloc_from", "Test Sender", "176215", opts.fromMetadata)
   const TO = location("sloc_to", "Test Receiver", "110001")
   const updateInventoryOrders = jest.fn(async () => undefined)
   const updateStockLocations = jest.fn(async () => undefined)
   const graph = jest.fn(async ({ entity, filters }: any) => {
     if (entity === "inventory_orders") return { data: [] }
-    if (entity === "partners") return { data: [] }
-    if (filters?.stock_location_id) return { data: [] }
+    if (entity === "partners") return { data: opts.toOwner ? [opts.toOwner] : [] }
+    if (filters?.stock_location_id) {
+      return {
+        data:
+          opts.toOwner && filters.stock_location_id === "sloc_to"
+            ? [{ partner_id: opts.toOwner.id, stock_location_id: "sloc_to" }]
+            : [],
+      }
+    }
     return {
       data: [
         { from_location: true, to_location: false, stock_location: FROM },
@@ -94,6 +109,8 @@ const savedRouting = process.env.CARRIER_B2B_ROUTING
 beforeEach(() => {
   createShipment.mockReset()
   ensureCarrierPickup.mockClear()
+  mockPlatformTaxId.mockReset()
+  mockPlatformTaxId.mockResolvedValue(undefined)
   process.env.CARRIER_B2B_ROUTING = "1"
 })
 afterAll(() => {
@@ -246,14 +263,76 @@ describe("inventory order booking — the booking choices and the DTDC service",
       pincode: "110001",
       phone: "9222222222",
     }
-    await book(c, { codAmount: 1500, freightMode: "fod", billingAddress, insurance: true })
+    // The operator typed the payer's GST number: it goes through as given.
+    const withGst = { ...billingAddress, gst_number: "07AAAAA0000A1Z5" }
+    await book(c, { codAmount: 1500, freightMode: "fod", billingAddress: withGst, insurance: true })
     expect(createShipment.mock.calls[0][0]).toMatchObject({
       payment_mode: "cod",
       cod_amount: 1500,
       freight_mode: "fod",
-      billing_address: billingAddress,
+      billing_address: withGst,
       insurance: true,
       shipment_kind: "inventory_order",
+    })
+  })
+
+  /**
+   * #2949 / #3027: Delhivery refuses a to-pay booking with no GSTIN or PAN
+   * ("Either PAN or GSTIN must be provided in the billing address"). When the
+   * operator gave neither, the paying consignee's GSTIN is read from our records.
+   */
+  describe("to-pay: the payer's GST number", () => {
+    const billing = {
+      name: "Test Payer",
+      company: "Test Co",
+      consignor: "Test Sender",
+      address: "3 Bill Road",
+      city: "Delhi",
+      state: "Delhi",
+      pincode: "110001",
+      phone: "9222222222",
+    }
+
+    it("fills in our own GST number when the goods come to our location", async () => {
+      mockPlatformTaxId.mockResolvedValue("02ZZZZZ9999Z1Z9")
+      const { c } = container()
+      createShipment.mockResolvedValue(booked())
+      await book(c, { freightMode: "fod", billingAddress: billing })
+      expect(createShipment.mock.calls[0][0].billing_address).toEqual({
+        ...billing,
+        gst_number: "02ZZZZZ9999Z1Z9",
+      })
+    })
+
+    it("fills in the partner's own GST number when the goods go to their location", async () => {
+      mockPlatformTaxId.mockResolvedValue("02ZZZZZ9999Z1Z9")
+      const { c } = container({ toOwner: { id: "partner_1", name: "Test Weaver", tax_id: "29ABCDE1234F1Z5" } })
+      createShipment.mockResolvedValue(booked())
+      await book(c, { freightMode: "fod", billingAddress: billing })
+      expect(createShipment.mock.calls[0][0].billing_address.gst_number).toBe("29ABCDE1234F1Z5")
+    })
+
+    it("refuses, with the reason, when the paying partner has no GST number; never uses ours", async () => {
+      mockPlatformTaxId.mockResolvedValue("02ZZZZZ9999Z1Z9")
+      const { c } = container({ toOwner: { id: "partner_1", name: "Test Weaver", tax_id: null } })
+      await expect(book(c, { freightMode: "fod", billingAddress: billing })).rejects.toThrow(
+        "Test Weaver has no GST number on their partner profile"
+      )
+      expect(createShipment).not.toHaveBeenCalled()
+    })
+
+    it("leaves a PAN the operator gave alone", async () => {
+      const { c } = container()
+      createShipment.mockResolvedValue(booked())
+      await book(c, { freightMode: "fod", billingAddress: { ...billing, pan: "ABCDE1234F" } })
+      expect(createShipment.mock.calls[0][0].billing_address).toEqual({ ...billing, pan: "ABCDE1234F" })
+    })
+
+    it("asks for nothing extra when the freight is paid at pickup", async () => {
+      const { c } = container()
+      createShipment.mockResolvedValue(booked())
+      await book(c, { freightMode: "fop", billingAddress: billing })
+      expect(createShipment.mock.calls[0][0].billing_address).toEqual(billing)
     })
   })
 

@@ -6,6 +6,8 @@
  *    volumetric) is ABOVE 10 kg is a B2B shipment. At or below 10 kg it stays
  *    on today's B2C rails.
  *  - 2026-12-21: a shipment FOR AN INVENTORY ORDER is B2B whatever it weighs.
+ *  - 2026-12-24: a PRODUCTION RUN's goods transfer ("Send onwards") is B2B
+ *    whatever it weighs ("apply b2b on runs regardless of weight").
  *
  * This is the ONE place that decision is made. Rating and booking both call
  * `laneForShipment` with the same weight and box, so a quote and its booking
@@ -47,10 +49,10 @@ export const volumetricDivisor = (env: Env = process.env): number => {
 export type ShipmentLaneInfo = {
   lane: ShipmentLane
   /**
-   * What decided it. `inventory_order`: an inventory order always goes B2B,
-   * whatever it weighs. `weight`: the 10 kg rule.
+   * What decided it. `inventory_order` / `production_run_transfer`: that kind
+   * of parcel always goes B2B, whatever it weighs. `weight`: the 10 kg rule.
    */
-  decided_by: "weight" | "inventory_order"
+  decided_by: "weight" | ShipmentKind
   actual_kg: number
   volumetric_kg: number
   /** max(actual, volumetric), rounded to 10 g. */
@@ -59,12 +61,18 @@ export type ShipmentLaneInfo = {
 }
 
 /**
- * `ShipmentKind`: what the parcel is for, when that matters to the lane. Only
- * inventory orders are special (founder, 2026-12-21): material moving between
- * suppliers, partners and us is B2B whatever it weighs. Everything else
- * (order labels, retail, transfers) leaves it unset and goes by weight.
+ * `ShipmentKind`: what the parcel is for, when that matters to the lane.
+ * Inventory orders (founder, 2026-12-21) and production-run goods transfers
+ * (founder, 2026-12-24) are B2B whatever they weigh. Everything else (order
+ * labels, retail, material transfers) leaves it unset and goes by weight.
  */
 export type { ShipmentKind }
+
+/** The kinds that put a parcel on the B2B lane whatever it weighs. */
+export const ALWAYS_B2B_KINDS: readonly ShipmentKind[] = [
+  "inventory_order",
+  "production_run_transfer",
+]
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -83,8 +91,9 @@ export function laneForShipment(
   env: Env = process.env
 ): ShipmentLaneInfo {
   const info = laneByWeight(input, env)
-  return input.shipment_kind === "inventory_order"
-    ? { ...info, lane: "b2b", decided_by: "inventory_order" }
+  const kind = input.shipment_kind
+  return kind && ALWAYS_B2B_KINDS.includes(kind)
+    ? { ...info, lane: "b2b", decided_by: kind }
     : info
 }
 

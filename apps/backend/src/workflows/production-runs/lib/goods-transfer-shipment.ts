@@ -152,5 +152,9 @@ export function buildTransferShipmentInput(
     sub_total: unitPrice * quantity,
     preferred_courier_id: opts.preferredCourierId,
     tax_id: opts.taxId,
+    // #2949 (founder 2026-12-24): a run's goods go on the carrier's B2B
+    // account whatever they weigh, once CARRIER_B2B_ROUTING is on. DTDC and
+    // Delhivery read it; carriers with one account (Shiprocket) ignore it.
+    shipment_kind: "production_run_transfer",
   }
 }

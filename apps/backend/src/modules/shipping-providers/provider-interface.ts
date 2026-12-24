@@ -23,8 +23,13 @@
 
 export type PaymentMode = "prepaid" | "cod"
 
-/** See `shipment-lane.ts`. Only inventory orders are a special kind today. */
-export type ShipmentKind = "inventory_order"
+/**
+ * See `shipment-lane.ts`. The kinds that go B2B whatever they weigh:
+ *  - `inventory_order`: material moving for an inventory order (2026-12-21).
+ *  - `production_run_transfer`: a production run's goods sent onwards
+ *    ("Send onwards", founder 2026-12-24: "apply b2b on runs regardless of weight").
+ */
+export type ShipmentKind = "inventory_order" | "production_run_transfer"
 
 export type ShipmentAddress = {
   name: string
