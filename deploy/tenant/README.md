@@ -57,7 +57,7 @@ All are mode 600 / dir 700.
 ## What a new tenant has, and what it does not
 - **Store profile** (`JYT_INSTANCE_PROFILE=store`, PR #3044): the JYT network's jobs, event handlers and routes are switched off. Every module stays registered (a missing module crashes boot through its links), so those tables just stay empty.
 - **Secrets generated on the box:** JWT, cookie, encryption key, Postgres password.
-- **Placeholders, so the prod config boots:** Stripe, S3, and the three email providers (Resend, Mailjet, Maileroo refuse to boot without a key). With these:
+- **Placeholders, so the prod config boots:** Stripe, S3 (until the tenant's storage key is added: see File storage), and the three email providers (Resend, Mailjet, Maileroo refuse to boot without a key). With these:
   - uploads do not work
   - Stripe does not work
   - no email goes out
@@ -65,6 +65,92 @@ All are mode 600 / dir 700.
   The tenant's own keys replace them, then run `update`.
 - **Not reachable from the internet yet:** the box tunnel and the per-tenant hostname come with the JYT link slice. Health checks run over SSH on `127.0.0.1:<TENANT_PORT>`.
 - **Encryption key per tenant:** rows encrypted with JYT's key cannot be read here. Provider secrets are re-entered, never copied encrypted.
+
+## File storage
+A tenant never gets JYT's own S3 key. It writes into JYT's bucket, but only
+inside its own folder `tenants/<slug>/`, with a key that can do nothing else.
+
+- `S3_PREFIX` (new, optional): every key the file module writes starts with it
+  (`src/lib/file-storage-config.ts`, used by `medusa-config.prod.ts`). `create`
+  writes `S3_PREFIX=tenants/<slug>/` into the tenant's `secrets.env`. Blank or
+  unset = keys at the bucket root, which is JYT prod today (prod sets nothing).
+- A missing slash is added (`tenants/sila` → `tenants/sila/`); `.` / `..`
+  segments refuse to boot.
+
+### Give a tenant its own storage key (run by hand, once per tenant)
+Nothing in `tenant.sh` calls AWS. Run this from a laptop with the AWS profile
+that owns JYT's upload bucket. The key goes straight from AWS into the
+tenant's `secrets.env` on the box: it is never printed or saved on the laptop.
+
+```bash
+SLUG=sila
+BUCKET=<JYT upload bucket, the S3_BUCKET of prod>
+export AWS_PROFILE=<profile of the account that owns BUCKET>
+export TENANT_BOX=ubuntu@<box ip>
+
+aws iam create-user --user-name "jyt-tenant-$SLUG"
+
+aws iam put-user-policy --user-name "jyt-tenant-$SLUG" --policy-name tenant-files \
+  --policy-document "$(cat <<JSON
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "OwnFolderObjects",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:PutObjectAcl", "s3:GetObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::$BUCKET/tenants/$SLUG/*"
+    },
+    {
+      "Sid": "ListOwnFolderOnly",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::$BUCKET",
+      "Condition": { "StringLike": { "s3:prefix": ["tenants/$SLUG/", "tenants/$SLUG/*"] } }
+    }
+  ]
+}
+JSON
+)"
+
+# Key: AWS -> pipe -> box. Old S3 key lines are replaced, not duplicated.
+aws iam create-access-key --user-name "jyt-tenant-$SLUG" \
+  --query 'AccessKey.[AccessKeyId,SecretAccessKey]' --output text \
+| ssh "$TENANT_BOX" "cd /opt/tenants/$SLUG && umask 077 && read -r id secret &&
+    sed -i -e '/^S3_ACCESS_KEY_ID=/d' -e '/^S3_SECRET_ACCESS_KEY=/d' secrets.env &&
+    printf 'S3_ACCESS_KEY_ID=%s\nS3_SECRET_ACCESS_KEY=%s\n' \"\$id\" \"\$secret\" >> secrets.env &&
+    echo key written"
+```
+Then, on the box, set the bucket's real `S3_BUCKET`, `S3_REGION`,
+`S3_ENDPOINT` and `S3_FILE_URL` (same values as prod; they are not secret)
+in `secrets.env`, check `S3_PREFIX=tenants/<slug>/` is there, and run
+`./tenant.sh update <slug>`.
+
+Notes:
+- `s3:PutObjectAcl` is there because Medusa's file-s3 sends an ACL with every
+  upload unless the bucket enforces owner ACLs.
+- `S3_FILE_URL` is the public base URL; a file's link is
+  `S3_FILE_URL/tenants/<slug>/<name>`, so public reads work the same way they
+  do for prod.
+- Removing a tenant: `aws iam delete-access-key`, `delete-user-policy`,
+  `delete-user` for `jyt-tenant-<slug>`. Its files stay under
+  `tenants/<slug>/` until deleted.
+- If JYT's bucket is on Cloudflare R2 rather than AWS S3, IAM does not apply:
+  an R2 token can be limited to a bucket, not a folder, so give the tenant its
+  own bucket instead. (Not checked which one prod uses.)
+
+### The partner's own storage (not built yet)
+A partner who wants files in their own bucket cannot be switched per upload
+today: Medusa's file module has one provider per process and calls it with only
+the file (name, type, content, access), no request or partner. Delete and
+download get only the file key, so a provider could not even tell which bucket
+an old file is in. (PayU can switch per partner because a payment session
+carries a `context`; the file module has nothing like it.)
+
+Path when it is needed: a dedicated instance serves one partner, so its storage
+is chosen at boot. The partner's storage row (External Platforms, category
+`storage`) is read by the deploy tooling and written into that tenant's
+`S3_*` variables; switching is `tenant.sh update` (a restart).
 
 ## Known quirks
 - A fresh tenant's `GET /store/products` answers `products: []` with
