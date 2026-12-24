@@ -1,4 +1,5 @@
 import { backendUrl, jwtTokenStorageKey } from "./client"
+import { clearInstance } from "./instance"
 
 /**
  * Keeps a partner signed in past the 1-day JWT lifetime.
@@ -59,6 +60,8 @@ export const isRefreshDue = (): boolean =>
 export const clearPartnerSession = () => {
   write(jwtTokenStorageKey, null)
   write(LAST_REFRESH_KEY, null)
+  // The instance token (#343) rides on the JYT session: it goes with it.
+  clearInstance()
 }
 
 let inFlight: Promise<RefreshOutcome> | null = null

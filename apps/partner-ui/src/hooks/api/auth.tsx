@@ -5,6 +5,7 @@ import { sdk } from "../../lib/client"
 import { markSessionRefreshed } from "../../lib/client/session-refresh"
 import { resendPartnerVerification } from "../../lib/partner-verification"
 import { signInOutcome, type TwoStepChallenge } from "../../lib/two-step"
+import { clearInstance } from "../../lib/client/instance"
 
 /**
  * The first step passed and a code is owed. `interimToken` only lets the code
@@ -155,7 +156,14 @@ export const useResetPasswordForEmailPass = (
 
 export const useLogout = (options?: UseMutationOptions<void, FetchError>) => {
   return useMutation({
-    mutationFn: () => sdk.auth.logout(),
+    mutationFn: async () => {
+      try {
+        await sdk.auth.logout()
+      } finally {
+        // The shop's own server (#343) is signed out with JYT.
+        clearInstance()
+      }
+    },
     ...options,
   })
 }

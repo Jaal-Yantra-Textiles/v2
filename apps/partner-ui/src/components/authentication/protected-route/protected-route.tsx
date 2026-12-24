@@ -12,6 +12,8 @@ import {
 import { isTwoStepRequired } from "../../../lib/two-step"
 import { SearchProvider } from "../../../providers/search-provider/search-provider"
 import { SidebarProvider } from "../../../providers/sidebar-provider"
+import { jytFetch } from "../../../lib/client/client"
+import { connectInstance } from "../../../lib/client/instance"
 
 // Must match the SDK's jwtTokenStorageKey in lib/client/client.ts. The
 // Medusa SDK reads its bearer token from this localStorage key on every
@@ -164,11 +166,28 @@ export const ProtectedRoute = () => {
     return () => document.removeEventListener("visibilitychange", onVisible)
   }, [])
 
+  // #343: where does this partner's shop live? Asked once per load, after the
+  // bearer is fresh and before any screen fetches, so shop screens never
+  // flash JYT's data for a store that lives on its own server.
+  const [connecting, setConnecting] = useState(true)
+  const sessionReady =
+    waExchangeState !== "pending" && waExchangeState !== "two-step" && !refreshing
+  useEffect(() => {
+    if (!sessionReady) return
+    let cancelled = false
+    connectInstance(jytFetch as any).finally(() => {
+      if (!cancelled) setConnecting(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [sessionReady])
+
   const { user, isLoading } = useMe({
     // Skip the `me` query while we're still exchanging the wa_token or
     // renewing the bearer — it would 401 on the first paint and trigger the
     // login redirect.
-    enabled: waExchangeState !== "pending" && waExchangeState !== "two-step" && !refreshing,
+    enabled: sessionReady && !connecting,
   })
 
   if (waExchangeState === "two-step") {
@@ -182,7 +201,7 @@ export const ProtectedRoute = () => {
     )
   }
 
-  if (waExchangeState === "pending" || refreshing || isLoading) {
+  if (waExchangeState === "pending" || refreshing || connecting || isLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Spinner className="text-ui-fg-interactive animate-spin" />
