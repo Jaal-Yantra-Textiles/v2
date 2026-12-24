@@ -23,12 +23,21 @@ export type BrandToken = {
   /** Where the value lives in the old theme document: [section, key] or [key]. */
   legacy: string[]
   description: string
+  /**
+   * false = saved, but today's storefront does not draw it (#3033). Listed by
+   * `brandGaps`, the publish answer and the `report-undrawn-brand` job, so
+   * nobody is told a setting shows when it does not. Absent = drawn.
+   */
+  drawn?: false
 }
 
-const color = (key: string, description: string): BrandToken => ({
+const NOT_DRAWN = "Not drawn yet."
+
+const color = (key: string, description: string, drawn = true): BrandToken => ({
   schema: hexColor(),
   legacy: ["colors", key],
-  description,
+  description: drawn ? description : `${description} ${NOT_DRAWN}`,
+  ...(drawn ? {} : { drawn: false as const }),
 })
 
 export const BRAND_TOKENS: Record<string, BrandToken> = {
@@ -58,12 +67,14 @@ export const BRAND_TOKENS: Record<string, BrandToken> = {
     description: "Name of the style kit last applied. Informational.",
   },
   "colors.primary": color("primary", "Main brand colour: buttons, links."),
-  "colors.secondary": color("secondary", "Second brand colour."),
-  "colors.background": color("background", "Page background."),
-  "colors.text": color("text", "Body text."),
-  "colors.accent": color("accent", "Highlights and badges."),
-  "colors.muted": color("muted", "Quiet backgrounds such as cards."),
-  "colors.border": color("border", "Lines and borders."),
+  // Only `primary` is drawn today: the storefront sets the other colours as CSS
+  // variables but no page reads them (theme-styles, tailwind.config.js).
+  "colors.secondary": color("secondary", "Second colour.", false),
+  "colors.background": color("background", "Page background.", false),
+  "colors.text": color("text", "Body text.", false),
+  "colors.accent": color("accent", "Highlights, badges.", false),
+  "colors.muted": color("muted", "Card backgrounds.", false),
+  "colors.border": color("border", "Lines, borders.", false),
   "typography.font_family": {
     schema: fontFamily(),
     legacy: ["typography", "font_family"],
@@ -88,30 +99,35 @@ export const BRAND_TOKENS: Record<string, BrandToken> = {
     schema: z.enum(["filled", "outline", "underline"]),
     legacy: ["buttons", "primary_style"],
     description:
-      "Main buttons: filled, outline, or underline (plain underlined words, no box). underline is NOT drawn by the storefront yet.",
+      "Main buttons: filled, outline or underline (underlined words, no box). NOT drawn by the storefront yet.",
+    drawn: false,
   },
   "radius.image": {
     schema: cssLength(),
     legacy: ["buttons", "image_radius"],
     description:
       "Corner rounding of pictures and cards: 0px is square. NOT drawn by the storefront yet.",
+    drawn: false,
   },
   "typography.letter_case": {
     schema: z.enum(["normal", "uppercase"]),
     legacy: ["typography", "letter_case"],
     description:
       "uppercase sets menu links, labels and buttons in capitals. NOT drawn by the storefront yet.",
+    drawn: false,
   },
   "typography.heading_scale": {
     schema: z.enum(["display", "text"]),
     legacy: ["typography", "heading_scale"],
     description:
       "display is the usual large headings; text sets every heading at body size, for a quiet typewritten page. NOT drawn by the storefront yet.",
+    drawn: false,
   },
   "typography.link_style": {
     schema: z.enum(["plain", "underline"]),
     legacy: ["typography", "link_style"],
     description: "underline draws every text link underlined. NOT drawn by the storefront yet.",
+    drawn: false,
   },
   "radius.button": {
     schema: cssLength(),
@@ -146,6 +162,38 @@ export const BRAND_TOKENS: Record<string, BrandToken> = {
 }
 
 export const BRAND_TOKEN_PATHS = Object.keys(BRAND_TOKENS)
+
+/** Tokens that are saved but not drawn by today's storefront. */
+export const UNDRAWN_BRAND_TOKEN_PATHS = BRAND_TOKEN_PATHS.filter(
+  (path) => BRAND_TOKENS[path].drawn === false
+)
+
+export type UndrawnSetting = { token: string; value: unknown }
+
+const isSet = (value: unknown) => value !== undefined && value !== null && value !== ""
+
+/** The brand settings this store has set that the storefront does not draw. */
+export function brandGaps(brand: Partial<ShellBrand> | null | undefined): UndrawnSetting[] {
+  const gaps: UndrawnSetting[] = []
+  for (const token of UNDRAWN_BRAND_TOKEN_PATHS) {
+    const [group, key] = splitTokenPath(token)!
+    const value = (brand?.[group] as Record<string, unknown> | undefined)?.[key]
+    if (isSet(value)) gaps.push({ token, value })
+  }
+  return gaps
+}
+
+/** Same, read from an old-style theme document (where `website.theme` keeps them). */
+export function themeGaps(theme: unknown): UndrawnSetting[] {
+  const gaps: UndrawnSetting[] = []
+  if (!theme || typeof theme !== "object") return gaps
+  for (const token of UNDRAWN_BRAND_TOKEN_PATHS) {
+    let value: any = theme
+    for (const step of BRAND_TOKENS[token].legacy) value = value?.[step]
+    if (isSet(value)) gaps.push({ token, value })
+  }
+  return gaps
+}
 
 export function splitTokenPath(path: string): [BrandGroup, string] | null {
   if (typeof path !== "string" || !(path in BRAND_TOKENS)) return null
