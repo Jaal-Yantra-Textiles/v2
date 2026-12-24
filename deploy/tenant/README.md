@@ -45,6 +45,7 @@ Each tenant is compose project `jyt-t-<slug>` in `/opt/tenants/<slug>`:
 All are mode 600 / dir 700.
 
 ## What a new tenant has, and what it does not
+- **Store profile** (`JYT_INSTANCE_PROFILE=store`, PR #3044): the JYT network's jobs, event handlers and routes are switched off. Every module stays registered (a missing module crashes boot through its links), so those tables just stay empty.
 - **Secrets generated on the box:** JWT, cookie, encryption key, Postgres password.
 - **Placeholders, so the prod config boots:** Stripe, S3, and the three email providers (Resend, Mailjet, Maileroo refuse to boot without a key). With these:
   - uploads do not work
