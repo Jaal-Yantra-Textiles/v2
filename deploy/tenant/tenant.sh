@@ -91,6 +91,9 @@ S3_SECRET_ACCESS_KEY=placeholder
 S3_REGION=auto
 S3_BUCKET=placeholder
 S3_ENDPOINT=https://invalid.example
+# Every upload goes under this folder of the bucket (#343), so the tenant's
+# key can be limited to it. See README "File storage".
+S3_PREFIX=tenants/$slug/
 # The three email providers refuse to boot without a key and a sender (they are
 # not behind an env switch in medusa-config.prod.ts). Placeholders = no mail
 # goes out until the tenant's own sender is set.
