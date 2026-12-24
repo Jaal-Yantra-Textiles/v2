@@ -2,7 +2,9 @@ import type {
   CreateShipmentInput,
   Dimensions,
   ShipmentAddress,
+  ShipmentKind,
 } from "../../../modules/shipping-providers/provider-interface"
+import type { BuyerType } from "../../../lib/buyer-type"
 
 /**
  * Pure mapping from a production run onto a carrier `CreateShipmentInput` for a
@@ -67,6 +69,33 @@ export type BuildTransferShipmentOpts = {
    * present") and Delhivery B2B cannot register the warehouse.
    */
   from?: ShipmentAddress
+  /**
+   * #2949: where this hop goes, and (for a customer) what kind of buyer.
+   * Decides the `shipment_kind`; see `transferShipmentKind`. Left out: a hop
+   * to a location, as before.
+   */
+  destinationKind?: "location" | "customer"
+  buyerType?: BuyerType
+}
+
+/**
+ * #2949, PURE. The `shipment_kind` of one goods-transfer hop, which decides
+ * whether it is forced onto the B2B lane (see `laneForShipment`).
+ *
+ *  - to a stock location (ours or a partner's): `production_run_transfer`,
+ *    B2B whatever it weighs (founder 2026-12-24);
+ *  - to a customer who is a BUSINESS: the same, B2B (founder 2026-12-25);
+ *  - to a customer who is an individual, or whose type nobody recorded:
+ *    nothing, so the parcel goes by the ordinary weight rule (B2B only above
+ *    the threshold, and only with CARRIER_B2B_ROUTING on). Unknown counts as
+ *    individual.
+ */
+export function transferShipmentKind(input: {
+  destinationKind?: "location" | "customer" | null
+  buyerType?: BuyerType | null
+}): ShipmentKind | undefined {
+  if (input.destinationKind !== "customer") return "production_run_transfer"
+  return input.buyerType === "business" ? "production_run_transfer" : undefined
 }
 
 /**
@@ -126,6 +155,7 @@ export function buildTransferShipmentInput(
   const addr = opts.destinationAddress || {}
   const quantity = transferQuantity(run, opts.quantity)
   const unitPrice = transferUnitValue(run, quantity)
+  const kind = transferShipmentKind(opts)
 
   const name =
     [addr.first_name, addr.last_name].filter(Boolean).join(" ") || "Warehouse"
@@ -161,9 +191,10 @@ export function buildTransferShipmentInput(
     preferred_courier_id: opts.preferredCourierId,
     tax_id: opts.taxId,
     ...(opts.from ? { from: opts.from } : {}),
-    // #2949 (founder 2026-12-24): a run's goods go on the carrier's B2B
-    // account whatever they weigh, once CARRIER_B2B_ROUTING is on. DTDC and
-    // Delhivery read it; carriers with one account (Shiprocket) ignore it.
-    shipment_kind: "production_run_transfer",
+    // #2949: a hop to a location or to a business buyer goes on the carrier's
+    // B2B account whatever it weighs, once CARRIER_B2B_ROUTING is on; a hop to
+    // an individual goes by weight. DTDC and Delhivery read it; carriers with
+    // one account (Shiprocket) ignore it.
+    ...(kind ? { shipment_kind: kind } : {}),
   }
 }

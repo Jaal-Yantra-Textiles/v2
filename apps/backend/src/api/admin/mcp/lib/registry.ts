@@ -4955,7 +4955,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "update_customer",
     description:
-      "Update a customer's profile (name, email, phone, company, metadata). Sensitive: requires confirm:true. Use dry_run to see the current customer first.",
+      "Update a customer's profile (name, email, phone, company, metadata). Sensitive: requires confirm:true. Use dry_run to see the current customer first. " +
+      "Buyer type (#2949): set metadata { customer_type: 'business' | 'individual', company_name, gstin } to record whether this buyer is a business. A production run sent straight to a BUSINESS buyer books on the B2B courier lane, and its gstin is the consignee GST for a Delhivery B2B to-pay booking; an individual (or a buyer with no customer_type) goes by weight. The order's own metadata.customer_type wins over the customer's. Metadata is merged; send a key as '' to remove it.",
     method: "POST",
     path: "/admin/customers/:id",
     pathParams: ["id"],
@@ -4971,7 +4972,11 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         email: STR("Email address."),
         phone: STR("Phone number."),
         company_name: STR("Company name."),
-        metadata: { type: "object", description: "Metadata to merge." },
+        metadata: {
+          type: "object",
+          description:
+            "Metadata to merge. Buyer type keys: customer_type ('business' | 'individual'), company_name, gstin (15-character GSTIN).",
+        },
       },
       ["id"]
     ),
@@ -6161,7 +6166,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "update_order",
     description:
-      "Update an order's email or shipping/billing address. Sensitive: requires confirm:true. Use dry_run to see the current order first. Does NOT change line items — use the order-edit tools for that.",
+      "Update an order's email or shipping/billing address. Sensitive: requires confirm:true. Use dry_run to see the current order first. Does NOT change line items — use the order-edit tools for that. " +
+      "Buyer type (#2949): metadata { customer_type: 'business' | 'individual', company_name, gstin } records who THIS sale's buyer is, and wins over the customer record. A production run sent to this order's customer books B2B for a business, by weight for an individual or an untyped buyer. Metadata is merged; send a key as '' to remove it.",
     method: "POST",
     path: "/admin/orders/:id",
     pathParams: ["id"],
@@ -6182,7 +6188,11 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           type: "object",
           description: "Replacement billing address (same shape as shipping_address).",
         },
-        metadata: { type: "object", description: "Metadata to merge." },
+        metadata: {
+          type: "object",
+          description:
+            "Metadata to merge. Buyer type keys: customer_type ('business' | 'individual'), company_name, gstin (15-character GSTIN).",
+        },
       },
       ["id"]
     ),

@@ -7,6 +7,7 @@ import {
   assertSendToWritable,
   planSendToWrite,
   resolveRunSendTo,
+  resolveRunSendToBuyer,
   runSendToTarget,
 } from "../../../../../workflows/production-runs/lib/run-send-to"
 import { ProductionRunSendToBody } from "./validators"
@@ -42,6 +43,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     send_to_location_id: run.send_to_location_id ?? null,
     send_to_order_id: run.send_to_order_id ?? null,
     send_to: await resolveRunSendTo(req.scope, run),
+    // #2949: business / individual buyer (customer leg only), and the lane.
+    buyer: await resolveRunSendToBuyer(req.scope, run).catch(() => null),
   })
 }
 
@@ -104,5 +107,6 @@ export const POST = async (
     production_run_id: run.id,
     ...columns,
     send_to: sendTo,
+    buyer: await resolveRunSendToBuyer(req.scope, { id: run.id, ...columns }).catch(() => null),
   })
 }

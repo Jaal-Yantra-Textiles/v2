@@ -111,7 +111,11 @@ import { partnerVisibleRunTasks } from "../../../../lib/partner-visible-run-task
 import { workOrderIdForRun, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders"
 import { findEstimateMakerRun } from "../../../../workflows/production-runs/lib/estimate-job-parent"
 import { readEstimateJob } from "../../../admin/estimate-jobs/lib/read-estimate-jobs"
-import { resolveRunSendTo } from "../../../../workflows/production-runs/lib/run-send-to"
+import {
+  buyerForPartner,
+  resolveRunSendTo,
+  resolveRunSendToBuyer,
+} from "../../../../workflows/production-runs/lib/run-send-to"
 
 /**
  * #2767 — on the PRODUCER's run of an accepted maker estimate, what the
@@ -254,6 +258,18 @@ export async function GET(
   // Where JYT wants the finished goods sent (null = not said yet). For a
   // customer this is the shipping label only.
   const sendTo = await resolveRunSendTo(req.scope, { ...(run as any), id })
+  // #2949: the buyer's type (business / individual) when the goods go to a
+  // customer, and so the courier lane. OPT-IN (`?include=buyer`): apps on
+  // phones decode this response, and only new clients ask for the new key.
+  const includeBuyer = String((req.query as any)?.include ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .includes("buyer")
+  const sendToBuyer = includeBuyer
+    ? buyerForPartner(
+        await resolveRunSendToBuyer(req.scope, { ...(run as any), id }).catch(() => null)
+      )
+    : undefined
 
   const runWithMaterials = {
     ...(node as any),
@@ -269,6 +285,7 @@ export async function GET(
     tasks,
     unified_order_id: unifiedOrderId,
     send_to: sendTo,
+    ...(includeBuyer ? { send_to_buyer: sendToBuyer } : {}),
     materials: allocation,
     materials_constrained: allocation.length > 0,
     estimate_job: estimateJob,

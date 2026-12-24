@@ -42,6 +42,28 @@ const CreateTransferSchema = z.object({
     })
     .optional(),
   preferred_courier_id: z.union([z.string(), z.number()]).optional(),
+  /**
+   * #2949, Delhivery B2B only (same as inventory-order shipments). Left out:
+   * the freight comes off our account. "fod": the consignee pays on delivery;
+   * its GST number is read from our records when the billing address has
+   * none (a business buyer's own on the customer leg, never JYT's).
+   */
+  freight_mode: z.enum(["fod", "fop"]).optional(),
+  billing_address: z
+    .object({
+      name: z.string().trim(),
+      company: z.string().trim(),
+      consignor: z.string().trim(),
+      address: z.string().trim(),
+      city: z.string().trim(),
+      state: z.string().trim(),
+      pincode: z.string().trim(),
+      phone: z.string().trim(),
+      gst_number: z.string().trim().max(20),
+      pan: z.string().trim().max(15),
+    })
+    .partial()
+    .optional(),
   notes: z.string().optional(),
   /**
    * Re-book a hop the carrier cancelled, keeping the original row (#891
@@ -91,6 +113,8 @@ export const POST = async (
     weightGrams: body.weight_grams,
     dimensionsCm: body.dimensions_cm as any,
     preferredCourierId: body.preferred_courier_id,
+    freightMode: body.freight_mode,
+    billingAddress: body.billing_address as any,
     notes: body.notes,
     replacesTransferId: body.replaces_transfer_id,
     actingEmail: (req as any).auth_context?.app_metadata?.user_email,
