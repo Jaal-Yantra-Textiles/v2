@@ -9,19 +9,21 @@ estimates, fabric, payouts, billing) stays on shared JYT, through the JYT link
 
 ## The box
 `jyt-tenants` on the Kind Health AWS account (credits; CLI profile
-`kindhealth`), Sydney `ap-southeast-2`: EC2 `i-03798786b9c42ff8f`, t4g.medium
+`kindhealth`), Mumbai `ap-south-1`: EC2 `i-0052533188d8761e9`, t4g.medium
 (2 vCPU Graviton / 4 GB), 30 GB encrypted gp3, Ubuntu 24.04 arm64, Docker 29 +
 Compose 2.40 (Ubuntu `docker-compose-v2`, same recipe as prod). Key pair
 `jyt-tenants`. One store fits (measured: app ~1.05 GB, Postgres ~160 MB,
 Valkey ~16 MB).
 
 The public IP is ephemeral (no Elastic IP yet): read it before use with
-`aws --profile kindhealth --region ap-southeast-2 ec2 describe-instances
---instance-ids i-03798786b9c42ff8f --query 'Reservations[0].Instances[0].PublicIpAddress'`.
+`aws --profile kindhealth --region ap-south-1 ec2 describe-instances
+--instance-ids i-0052533188d8761e9 --query 'Reservations[0].Instances[0].PublicIpAddress'`.
 SSH is allowed only from the founder's /32 on security group
-`sg-03edc56394c4431de`; when that address changes, update the rule.
+`sg-0b5c1ed5cd838f150`; when that address changes, update the rule.
 
-(The first box, on the second Oracle account, was removed on 2026-12-24: the
+(Mumbai, not Sydney, because the stores sell in India: the Sydney box was
+removed on 2026-12-24. The first box, on the second Oracle account, was also
+removed that day: the
 free Ampere allowance was halved to 2 OCPU / 12 GB per account and prod's
 mirror already uses it.)
 
