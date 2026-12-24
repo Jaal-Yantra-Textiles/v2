@@ -2,6 +2,7 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { releaseDeclinedEstimateRun } from "../workflows/design-inquiries/release-declined-estimate-run"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2753 S2d — a maker turned down the job their accepted estimate became.
@@ -10,7 +11,7 @@ import { releaseDeclinedEstimateRun } from "../workflows/design-inquiries/releas
  * is right for work we commissioned and wrong here: the producer chose this
  * maker, so the producer chooses again. Release it back to them.
  */
-export default async function estimateRunDeclined({
+async function estimateRunDeclined({
   event,
   container,
 }: SubscriberArgs<{ id?: string; production_run_id?: string }>) {
@@ -27,3 +28,6 @@ export default async function estimateRunDeclined({
 export const config: SubscriberConfig = {
   event: "production_run.declined",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(estimateRunDeclined)

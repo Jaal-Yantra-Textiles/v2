@@ -2,10 +2,11 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { syncProductToGoogleWorkflow } from "../workflows/google_merchant"
 import productGoogleMerchantLink from "../links/product-google-merchant-link"
+import { networkOnly } from "../lib/instance-profile"
 
 const LINK_ENTRY = productGoogleMerchantLink.entryPoint
 
-export default async function googleMerchantProductUpdatedHandler({
+async function googleMerchantProductUpdatedHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ id: string }>) {
@@ -50,3 +51,6 @@ export default async function googleMerchantProductUpdatedHandler({
 export const config: SubscriberConfig = {
   event: ["product.updated"],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(googleMerchantProductUpdatedHandler)

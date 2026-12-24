@@ -2,8 +2,9 @@ import { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { SOCIALS_MODULE } from "../modules/socials"
 import { syncSearchConsoleWorkflow } from "../workflows/google-search-console/sync-search-console"
+import { networkOnly } from "../lib/instance-profile"
 
-export default async function syncGscAnalytics(container: MedusaContainer) {
+async function syncGscAnalytics(container: MedusaContainer) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const socials: any = container.resolve(SOCIALS_MODULE)
 
@@ -64,3 +65,6 @@ export const config = {
   name: "sync-gsc-analytics",
   schedule: "0 2 * * *", // Every day at 2 AM (after aggregate-daily-analytics at 1 AM)
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(syncGscAnalytics)

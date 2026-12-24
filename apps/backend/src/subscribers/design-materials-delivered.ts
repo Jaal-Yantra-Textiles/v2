@@ -12,6 +12,7 @@ import {
   stampedAttachmentData,
 } from "../workflows/designs/lib/material-arrival-notice"
 import { sendDesignStatusUpdateEmailWorkflow } from "../workflows/email"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * The cloth lands, and the person who commissioned it is told (#2111).
@@ -33,7 +34,7 @@ import { sendDesignStatusUpdateEmailWorkflow } from "../workflows/email"
  *
  * Every decision is in `decideArrivalNotice`, which is pure and tested.
  */
-export default async function designMaterialsDelivered({
+async function designMaterialsDelivered({
   event,
   container,
 }: SubscriberArgs<{ id?: string; status?: string; previous_status?: string | null }>) {
@@ -225,3 +226,6 @@ export default async function designMaterialsDelivered({
 export const config: SubscriberConfig = {
   event: INVENTORY_ORDER_STATUS_CHANGED_EVENT,
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(designMaterialsDelivered)

@@ -2,6 +2,7 @@ import { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { lapseExpiredMaterialHolds } from "../lib/jyt-materials"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2990 — a producer attached JYT's material and did not pay within the hold
@@ -11,7 +12,7 @@ import { lapseExpiredMaterialHolds } from "../lib/jyt-materials"
  *
  * Kill switch: JYT_MATERIAL_HOLD_LAPSE=false.
  */
-export default async function lapseJytMaterialHolds(container: MedusaContainer) {
+async function lapseJytMaterialHolds(container: MedusaContainer) {
   if (process.env.JYT_MATERIAL_HOLD_LAPSE === "false") return
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   try {
@@ -27,3 +28,6 @@ export const config = {
   // Hourly: a hold ends within an hour of its date.
   schedule: "20 * * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(lapseJytMaterialHolds)

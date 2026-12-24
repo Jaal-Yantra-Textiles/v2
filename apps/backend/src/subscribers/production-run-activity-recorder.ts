@@ -5,6 +5,7 @@ import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import type ProductionRunService from "../modules/production_runs/service"
 import { TEMPLATE_NAMES } from "../scripts/whatsapp-templates/partner-run-templates"
 import { createPartnerNotification } from "../lib/notifications/create-partner-notification"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Records every `production_run.*` event we care about as a first-class
@@ -83,7 +84,7 @@ const ESCALATION_SUMMARY_BY_EVENT: Record<string, string> = {
   "production_run.partner_assigned": "Partner assigned by admin",
 }
 
-export default async function productionRunActivityRecorder({
+async function productionRunActivityRecorder({
   event,
   container,
 }: SubscriberArgs<Record<string, any>>) {
@@ -253,3 +254,6 @@ export const config: SubscriberConfig = {
     "production_run.partner_assigned",
   ],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(productionRunActivityRecorder)

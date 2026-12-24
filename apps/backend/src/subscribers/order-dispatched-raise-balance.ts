@@ -4,6 +4,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { PAYMENT_SCHEDULE_MODULE } from "../modules/payment_schedule"
 import { requestOrderBalanceWorkflow } from "../workflows/payments/request-order-balance"
 import { raisesBalanceOnDispatch } from "../lib/payments/balance-collection"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Raise the balance when the goods actually move (#1451 follow-on).
@@ -29,7 +30,7 @@ import { raisesBalanceOnDispatch } from "../lib/payments/balance-collection"
  * not be raised — the goods are already going out, and the sweep plus the
  * partner button both remain as recovery.
  */
-export default async function raiseBalanceOnDispatch({
+async function raiseBalanceOnDispatch({
   event,
   container,
 }: SubscriberArgs<{ id: string; order_id?: string }>) {
@@ -133,3 +134,6 @@ export default async function raiseBalanceOnDispatch({
 export const config: SubscriberConfig = {
   event: ["shipment.created", "delivery.created", "order.fulfillment_created"],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(raiseBalanceOnDispatch)

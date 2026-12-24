@@ -2,13 +2,14 @@ import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { openEstimateJobQualityCheck } from "../workflows/design-inquiries/estimate-job-quality-check"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2753 QC — a maker finished an estimate job: the producer gets a "Maker job
  * quality check" task. Every other run is ignored. Best-effort, like the
  * payout auto-draft on the same event: completion has already committed.
  */
-export default async function estimateJobQualityCheckHandler({
+async function estimateJobQualityCheckHandler({
   event,
   container,
 }: SubscriberArgs<{ id?: string; production_run_id?: string }>) {
@@ -28,3 +29,6 @@ export default async function estimateJobQualityCheckHandler({
 export const config: SubscriberConfig = {
   event: "production_run.completed",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(estimateJobQualityCheckHandler)

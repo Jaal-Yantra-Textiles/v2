@@ -1,6 +1,7 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 
 import { autoDraftRunPayout } from "../workflows/payment_submissions/lib/auto-draft-run-payout"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * When a production run completes, pre-fill the partner's payment submission.
@@ -23,7 +24,7 @@ import { autoDraftRunPayout } from "../workflows/payment_submissions/lib/auto-dr
  * failed (completion has already committed by the time this event fires), so
  * every path logs and returns.
  */
-export default async function autoDraftPaymentSubmissionHandler({
+async function autoDraftPaymentSubmissionHandler({
   event,
   container,
 }: SubscriberArgs<{ id?: string; production_run_id?: string }>) {
@@ -38,3 +39,6 @@ export default async function autoDraftPaymentSubmissionHandler({
 export const config: SubscriberConfig = {
   event: "production_run.completed",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(autoDraftPaymentSubmissionHandler)

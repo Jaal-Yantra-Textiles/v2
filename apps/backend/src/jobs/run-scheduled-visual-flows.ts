@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { VISUAL_FLOWS_MODULE } from "../modules/visual_flows"
 import VisualFlowService from "../modules/visual_flows/service"
 import { executeVisualFlowWorkflow } from "../workflows/visual-flows"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * TTL (seconds) on a scanner's per-flow+minute claim.
@@ -181,7 +182,7 @@ async function patchScheduleMeta(
   } as any)
 }
 
-export default async function runScheduledVisualFlows(container: MedusaContainer) {
+async function runScheduledVisualFlows(container: MedusaContainer) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const service: VisualFlowService = container.resolve(VISUAL_FLOWS_MODULE)
   const locking = container.resolve(Modules.LOCKING) as any
@@ -369,3 +370,6 @@ export const config = {
   name: "run-scheduled-visual-flows",
   schedule: "* * * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(runScheduledVisualFlows)

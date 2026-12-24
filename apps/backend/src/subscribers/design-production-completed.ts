@@ -2,6 +2,7 @@ import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { notifyCustomerOfCompletedRun } from "../lib/run-completed-customer-notice"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * "Production complete" email to the design's customer, on EVERY completion.
@@ -13,7 +14,7 @@ import { notifyCustomerOfCompletedRun } from "../lib/run-completed-customer-noti
  * of them; the rules on who hears what, and when, live in
  * notifyCustomerOfCompletedRun.
  */
-export default async function designProductionCompletedHandler({
+async function designProductionCompletedHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ id?: string; production_run_id?: string }>) {
@@ -36,3 +37,6 @@ export default async function designProductionCompletedHandler({
 export const config: SubscriberConfig = {
   event: "production_run.completed",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(designProductionCompletedHandler)

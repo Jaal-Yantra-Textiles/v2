@@ -5,6 +5,7 @@ import SocialsService from "../modules/socials/service"
 import { processCampaignItemWorkflow } from "../workflows/socials/scheduled-publishing"
 import { CampaignItem, ContentRule } from "../modules/socials/types/publishing-automation"
 import { INotificationModuleService } from "@medusajs/framework/types"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Campaign Publisher Job
@@ -48,7 +49,7 @@ async function notifyAdmin(
   }
 }
 
-export default async function campaignPublisherJob(container: MedusaContainer) {
+async function campaignPublisherJob(container: MedusaContainer) {
   const logger = container.resolve("logger")
   const socialsService: SocialsService = container.resolve(SOCIALS_MODULE)
   
@@ -220,3 +221,6 @@ export const config = {
   name: "campaign-publisher",
   schedule: "*/5 * * * *", // Every 5 minutes
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(campaignPublisherJob)

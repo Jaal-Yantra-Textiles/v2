@@ -2,6 +2,7 @@ import { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { Logger } from "@medusajs/types"
 import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #336 Slice 3 — partner transaction-fee reversal (compensation).
@@ -22,7 +23,7 @@ import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
  * Best-effort: any failure is logged and swallowed — reversal must never throw
  * out of the cancellation event.
  */
-export default async function orderCanceledReverseFeeHandler({
+async function orderCanceledReverseFeeHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ id: string }>) {
@@ -51,3 +52,6 @@ export default async function orderCanceledReverseFeeHandler({
 export const config: SubscriberConfig = {
   event: "order.canceled",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(orderCanceledReverseFeeHandler)

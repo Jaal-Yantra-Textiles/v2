@@ -5,6 +5,7 @@ import type { IEventBusModuleService } from "@medusajs/framework/types"
 import { createPartnerNotification } from "../lib/notifications/create-partner-notification"
 import { remindPartnerOfWorkOrder } from "../workflows/designs/lib/notify-partner-of-work-order"
 import type { PartnerReminderKind } from "../workflows/production-runs/lib/run-bundle"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2500 — a design of a bundle is due its daily reminder → ONE WhatsApp and
@@ -57,7 +58,7 @@ const serially = async <T>(key: string, fn: () => Promise<T>): Promise<T> => {
   }
 }
 
-export default async function workOrderReminderWhatsapp({
+async function workOrderReminderWhatsapp({
   event,
   container,
 }: SubscriberArgs<Payload>) {
@@ -143,3 +144,6 @@ export default async function workOrderReminderWhatsapp({
 export const config: SubscriberConfig = {
   event: "production_run.reminder_in_bundle",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(workOrderReminderWhatsapp)

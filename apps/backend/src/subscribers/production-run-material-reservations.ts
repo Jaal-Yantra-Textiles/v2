@@ -2,6 +2,7 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 
 import { syncLoanReturnsSafely } from "../lib/material-loans"
 import { syncRunMaterialReservationsSafely } from "../lib/run-material-reservations"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Keep a run's issued materials set aside while the run is live.
@@ -12,7 +13,7 @@ import { syncRunMaterialReservationsSafely } from "../lib/run-material-reservati
  * next partner. The reconciler reads the run's CURRENT status rather than
  * trusting the event, so a late or replayed event cannot resurrect a hold.
  */
-export default async function productionRunMaterialReservations({
+async function productionRunMaterialReservations({
   event,
   container,
 }: SubscriberArgs<{ id?: string; production_run_id?: string }>) {
@@ -36,3 +37,6 @@ export const config: SubscriberConfig = {
     "production_run.declined",
   ],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(productionRunMaterialReservations)

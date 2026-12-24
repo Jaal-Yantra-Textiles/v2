@@ -10,6 +10,7 @@ import {
   MEDIA_CTX_YES,
   type MediaAckBatch,
 } from "../workflows/whatsapp/whatsapp-media-ack-batch"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Acknowledge a settled burst of files ONCE.
@@ -36,7 +37,7 @@ import {
  * question the partner may not need asked at all.
  */
 
-export default async function sendMediaAckBatches(container: MedusaContainer) {
+async function sendMediaAckBatches(container: MedusaContainer) {
   const logger: any = container.resolve("logger")
   const messagingService: any = container.resolve(MESSAGING_MODULE)
   const socialProvider: any = container.resolve(SOCIAL_PROVIDER_MODULE)
@@ -134,3 +135,6 @@ export const config = {
   // reply, and a coarser schedule would feel like being ignored.
   schedule: "* * * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(sendMediaAckBatches)

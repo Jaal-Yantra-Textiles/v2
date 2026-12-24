@@ -5,6 +5,7 @@ import type { Logger } from "@medusajs/types"
 import { decideDepositRebase } from "../lib/payments/deposit-rebase"
 import { PAYMENT_SCHEDULE_MODULE } from "../modules/payment_schedule"
 import { deliverDepositReceivedEmail } from "../workflows/designs/deliver-deposit-received-email"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Close the first half of a quote's payment schedule when its order is placed
@@ -32,7 +33,7 @@ import { deliverDepositReceivedEmail } from "../workflows/designs/deliver-deposi
  * unmarked ledger is a reporting problem, while a thrown subscriber is a
  * customer problem.
  */
-export default async function markDepositPaidOnOrderPlaced({
+async function markDepositPaidOnOrderPlaced({
   event: { data },
   container,
 }: SubscriberArgs<{ id: string }>) {
@@ -187,3 +188,6 @@ export default async function markDepositPaidOnOrderPlaced({
 export const config: SubscriberConfig = {
   event: "order.placed",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(markDepositPaidOnOrderPlaced)

@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
+import { networkOnly } from "../lib/instance-profile"
 
 const DEFAULT_PRODUCTION_OVERHEAD_PERCENT = 30
 
@@ -10,7 +11,7 @@ const DEFAULT_PRODUCTION_OVERHEAD_PERCENT = 30
  * Writes to design.estimated_cost, design.material_cost, design.production_cost,
  * and design.cost_breakdown (structured JSON on a proper column).
  */
-export default async function sampleRunCompletedHandler({
+async function sampleRunCompletedHandler({
   event,
   container,
 }: SubscriberArgs<{ id: string }>) {
@@ -255,3 +256,6 @@ export default async function sampleRunCompletedHandler({
 export const config: SubscriberConfig = {
   event: "production_run.completed",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(sampleRunCompletedHandler)

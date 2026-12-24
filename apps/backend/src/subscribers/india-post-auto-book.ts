@@ -5,6 +5,7 @@ import {
   INDIA_POST_AUTO_BOOK_EVENT,
   indiaPostAutoBookWorkflow,
 } from "../workflows/inventory_orders/india-post-auto-booking"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Starts the long-running India Post booking workflow: it queues the booking
@@ -12,7 +13,7 @@ import {
  * it is booked, failed or given up (15 min). Outcomes are recorded on the
  * shipment and emailed to the team inside the workflow.
  */
-export default async function indiaPostAutoBook({
+async function indiaPostAutoBook({
   event,
   container,
 }: SubscriberArgs<{ order_id?: string; shipment_id?: string; retry?: boolean; acting_email?: string }>) {
@@ -40,3 +41,6 @@ export default async function indiaPostAutoBook({
 export const config: SubscriberConfig = {
   event: INDIA_POST_AUTO_BOOK_EVENT,
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(indiaPostAutoBook)

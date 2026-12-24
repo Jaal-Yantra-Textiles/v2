@@ -7,6 +7,7 @@ import {
   INVENTORY_ORDER_ACTIVITY_EVENTS,
   buildInventoryOrderActivity,
 } from "../workflows/inventory_orders/activity-mapping";
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Records inventory-order lifecycle events as first-class
@@ -22,7 +23,7 @@ import {
  * Dedicated start/complete/partial/cancel/payment events arrive in #782 (H1)
  * and slot in via the same pure mapping.
  */
-export default async function inventoryOrderActivityRecorder({
+async function inventoryOrderActivityRecorder({
   event,
   container,
 }: SubscriberArgs<Record<string, any>>) {
@@ -47,3 +48,6 @@ export default async function inventoryOrderActivityRecorder({
 export const config: SubscriberConfig = {
   event: [...INVENTORY_ORDER_ACTIVITY_EVENTS],
 };
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(inventoryOrderActivityRecorder)

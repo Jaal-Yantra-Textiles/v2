@@ -1,6 +1,7 @@
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { sendNotificationEmailWorkflow } from "../workflows/email"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Subscriber: visual_flow_execution.started → admin notifications feed;
@@ -120,7 +121,7 @@ function fingerprint(message: string): string {
     .slice(0, 60)
 }
 
-export default async function visualFlowLifecycleEmailHandler({
+async function visualFlowLifecycleEmailHandler({
   event,
   container,
 }: SubscriberArgs<Record<string, any>>) {
@@ -259,3 +260,6 @@ export const __testing = {
   resolveRecipient,
   shouldSendStartEmail,
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(visualFlowLifecycleEmailHandler)

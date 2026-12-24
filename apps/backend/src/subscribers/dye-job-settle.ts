@@ -2,6 +2,7 @@ import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { settleDyeJob } from "../workflows/dye-jobs/dye-job"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2766 — a dyer completed a dye job: swap the undyed metres at their unit
@@ -10,7 +11,7 @@ import { settleDyeJob } from "../workflows/dye-jobs/dye-job"
  * a job that could not settle says why on the run and in the admin feed, and
  * POST /admin/dye-jobs/:id/settle retries it.
  */
-export default async function dyeJobSettleHandler({
+async function dyeJobSettleHandler({
   event,
   container,
 }: SubscriberArgs<{ id?: string; production_run_id?: string }>) {
@@ -29,3 +30,6 @@ export default async function dyeJobSettleHandler({
 export const config: SubscriberConfig = {
   event: "production_run.completed",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(dyeJobSettleHandler)

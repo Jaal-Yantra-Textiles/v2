@@ -6,6 +6,7 @@ import {
   classifyEngagement,
   type EngagementStatus,
 } from "../modules/email_engagement/classifier"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * recompute-email-engagement — keep `engagement_status` current on its own.
@@ -36,7 +37,7 @@ const ALL_STATUSES: EngagementStatus[] = [
   "unknown",
 ]
 
-export default async function recomputeEmailEngagement(container: MedusaContainer) {
+async function recomputeEmailEngagement(container: MedusaContainer) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const service: any = container.resolve(EMAIL_ENGAGEMENT_MODULE)
 
@@ -97,3 +98,6 @@ export const config = {
   // Marketing tab in IST business hours.
   schedule: "10 2 * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(recomputeEmailEngagement)

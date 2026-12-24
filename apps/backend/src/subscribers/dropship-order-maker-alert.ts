@@ -2,6 +2,7 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { alertMakersOfNewOrder } from "../lib/dropship-maker-alerts"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * A buyer's order is placed → every maker who drop-ships a line of it hears
@@ -11,7 +12,7 @@ import { alertMakersOfNewOrder } from "../lib/dropship-maker-alerts"
  *
  * Kill switch: DROPSHIP_MAKER_ALERTS=false.
  */
-export default async function dropshipOrderMakerAlert({ event, container }: SubscriberArgs<{ id: string }>) {
+async function dropshipOrderMakerAlert({ event, container }: SubscriberArgs<{ id: string }>) {
   if (process.env.DROPSHIP_MAKER_ALERTS === "false") return
   const orderId = event.data?.id
   if (!orderId) return
@@ -26,3 +27,6 @@ export default async function dropshipOrderMakerAlert({ event, container }: Subs
 export const config: SubscriberConfig = {
   event: "order.placed",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(dropshipOrderMakerAlert)

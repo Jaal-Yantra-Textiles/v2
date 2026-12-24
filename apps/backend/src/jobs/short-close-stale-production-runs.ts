@@ -6,6 +6,7 @@ import {
   shortCloseProductionRun,
   SHORT_CLOSE_AFTER_DAYS,
 } from "../workflows/production-runs/lib/short-close-production-run"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * The 30-day counter (#1596).
@@ -41,7 +42,7 @@ import {
  * 4 keeps those 7 — `billable_remaining` clamps at zero and the write guard
  * refuses anything further. The log names those runs so a human can look.
  */
-export default async function shortCloseStaleProductionRuns(
+async function shortCloseStaleProductionRuns(
   container: MedusaContainer
 ) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
@@ -100,3 +101,6 @@ export const config = {
   // window anyone is editing runs.
   schedule: "0 4 * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(shortCloseStaleProductionRuns)

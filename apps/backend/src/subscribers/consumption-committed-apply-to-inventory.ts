@@ -9,6 +9,7 @@ import { applyCommittedConsumptionJob } from "../api/admin/ops/maintenance-jobs/
 import { CONSUMPTION_LOG_MODULE } from "../modules/consumption_log"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { CONSUMPTION_COMMITTED_EVENT } from "../workflows/consumption-logs/commit-consumption"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2406 — committing material consumption takes it off OUR stock, automatically.
@@ -32,7 +33,7 @@ import { CONSUMPTION_COMMITTED_EVENT } from "../workflows/consumption-logs/commi
  */
 let chain: Promise<unknown> = Promise.resolve()
 
-export default async function consumptionCommittedApplyToInventoryHandler({
+async function consumptionCommittedApplyToInventoryHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ log_ids?: string[] }>) {
@@ -132,3 +133,6 @@ async function noteOnRuns(
 export const config: SubscriberConfig = {
   event: CONSUMPTION_COMMITTED_EVENT,
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(consumptionCommittedApplyToInventoryHandler)

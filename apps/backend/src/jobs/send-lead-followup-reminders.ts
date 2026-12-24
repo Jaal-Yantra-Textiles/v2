@@ -8,6 +8,7 @@ import {
   LEAD_FOLLOWUP_DUE_EVENT,
   selectLeadsNeedingFollowup,
 } from "../workflows/leads/lib/email-lead"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #460 slice 1 — email lead follow-up nudge.
@@ -24,7 +25,7 @@ import {
 const MIN_AGE_DAYS = Number(process.env.LEADS_FOLLOWUP_MIN_AGE_DAYS || 3)
 const MAX_BATCH = Number(process.env.LEADS_FOLLOWUP_MAX_BATCH || 100)
 
-export default async function sendLeadFollowupReminders(
+async function sendLeadFollowupReminders(
   container: MedusaContainer
 ) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
@@ -92,3 +93,6 @@ export const config = {
   name: "send-lead-followup-reminders",
   schedule: "0 9 * * *", // daily at 09:00
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(sendLeadFollowupReminders)

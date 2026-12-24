@@ -8,6 +8,7 @@ import {
   selectWinbackDue,
   type WinbackCustomerRow,
 } from "../workflows/reengagement/lib/winback"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #450 — lapsed-customer win-back trigger.
@@ -33,7 +34,7 @@ const COOLDOWN_DAYS = Number(process.env.WINBACK_COOLDOWN_DAYS || 180)
 const MAX_BATCH = Number(process.env.WINBACK_MAX_BATCH || 100)
 const MAX_SCAN = Number(process.env.WINBACK_MAX_SCAN || 2000)
 
-export default async function sendWinbackEmails(container: MedusaContainer) {
+async function sendWinbackEmails(container: MedusaContainer) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const customerService: any = container.resolve(Modules.CUSTOMER)
   const orderService: any = container.resolve(Modules.ORDER)
@@ -158,3 +159,6 @@ export const config = {
   name: "send-winback-emails",
   schedule: "0 11 * * 1", // Weekly, Mondays at 11:00
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(sendWinbackEmails)

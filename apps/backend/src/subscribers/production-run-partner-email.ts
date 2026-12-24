@@ -6,6 +6,7 @@ import {
   resolvePartnerProductionRunTemplateKey,
   type ProductionRunEmailAction,
 } from "../workflows/email/workflows/partner-production-run-email-lib"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #576 slice B — email the owning partner's active admins when a production run
@@ -22,7 +23,7 @@ import {
  * the run itself. Best-effort: a missing template/partner is logged + skipped,
  * never thrown, so the lifecycle event handler is unaffected.
  */
-export default async function productionRunPartnerEmailHandler({
+async function productionRunPartnerEmailHandler({
   event,
   container,
 }: SubscriberArgs<{
@@ -84,3 +85,6 @@ export const config: SubscriberConfig = {
     "production_run.expiring",
   ],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(productionRunPartnerEmailHandler)

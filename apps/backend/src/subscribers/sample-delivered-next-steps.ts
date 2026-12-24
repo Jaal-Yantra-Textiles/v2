@@ -2,6 +2,7 @@ import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { sendSampleNextSteps } from "../lib/sample-next-steps"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #2732 — a sample (product type "Sample") was delivered: email the buyer
@@ -9,7 +10,7 @@ import { sendSampleNextSteps } from "../lib/sample-next-steps"
  * someone new). Runs alongside the delivered email and the feedback ask.
  * Best-effort: never breaks delivery processing.
  */
-export default async function sampleDeliveredNextStepsHandler({
+async function sampleDeliveredNextStepsHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ id: string; no_notification?: boolean }>) {
@@ -28,3 +29,6 @@ export default async function sampleDeliveredNextStepsHandler({
 export const config: SubscriberConfig = {
   event: "delivery.created",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(sampleDeliveredNextStepsHandler)

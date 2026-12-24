@@ -2,6 +2,7 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { notifyPartnerOfInventoryOrder } from "../workflows/inventory_orders/lib/notify-partner-of-order"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * An inventory order was SENT to a partner → tell them on WhatsApp, item by
@@ -12,7 +13,7 @@ import { notifyPartnerOfInventoryOrder } from "../workflows/inventory_orders/lib
  *
  * Kill switch: INVENTORY_ORDER_ASSIGNED_WHATSAPP=false.
  */
-export default async function inventoryOrderAssignedWhatsapp({
+async function inventoryOrderAssignedWhatsapp({
   event,
   container,
 }: SubscriberArgs<{ inventory_order_id?: string; partner_id?: string; notes?: string | null }>) {
@@ -51,3 +52,6 @@ export default async function inventoryOrderAssignedWhatsapp({
 export const config: SubscriberConfig = {
   event: "inventory_order_assigned_to_partner",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(inventoryOrderAssignedWhatsapp)

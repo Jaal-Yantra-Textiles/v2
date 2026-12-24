@@ -2,6 +2,7 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { Logger } from "@medusajs/types"
 import { reconcileProvenanceRunsForOrderLines } from "../lib/reconcile-provenance-runs"
+import { networkOnly } from "../lib/instance-profile"
 
 // #1123 — a canceled order voids its retail provenance runs: nothing produced
 // for it ever shipped, so the trail must not claim otherwise. Reconcile every
@@ -9,7 +10,7 @@ import { reconcileProvenanceRunsForOrderLines } from "../lib/reconcile-provenanc
 // runs THIS system minted. Real production runs (design work-orders) are left
 // alone. A separate subscriber (not folded into the existing order-canceled
 // email handler) so provenance stays isolated from notifications.
-export default async function orderCanceledProvenanceRunsHandler({
+async function orderCanceledProvenanceRunsHandler({
   event: { data },
   container,
 }: SubscriberArgs<{ id: string; no_notification?: boolean }>) {
@@ -43,3 +44,6 @@ export default async function orderCanceledProvenanceRunsHandler({
 export const config: SubscriberConfig = {
   event: "order.canceled",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(orderCanceledProvenanceRunsHandler)

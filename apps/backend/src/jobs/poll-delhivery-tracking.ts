@@ -6,6 +6,7 @@ import { resolveShippingProvider } from "../modules/shipping-providers/resolver"
 import type { ShippingProviderClient } from "../modules/shipping-providers/provider-interface"
 import { syncOrderShipmentTrackingWorkflow } from "../workflows/orders/sync-order-shipment-tracking"
 import { syncInventoryShipmentTrackingWorkflow } from "../workflows/inventory_orders/sync-inventory-shipment-tracking"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Keep Delhivery shipments' status current by POLLING.
@@ -44,7 +45,7 @@ const OPEN_INVENTORY_SHIPMENT_STATUSES = [
 /** Cap per run so a large backlog can't stall the scheduler or spam the API. */
 const MAX_PER_RUN = 100
 
-export default async function pollDelhiveryTracking(container: MedusaContainer) {
+async function pollDelhiveryTracking(container: MedusaContainer) {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
 
@@ -168,3 +169,6 @@ export const config = {
   // spends carrier quota to learn nothing.
   schedule: "0 * * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(pollDelhiveryTracking)

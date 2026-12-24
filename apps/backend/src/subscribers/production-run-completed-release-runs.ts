@@ -2,6 +2,7 @@ import { SubscriberArgs, type SubscriberConfig } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { releaseRunsAwaitingRun } from "../workflows/production-runs/lib/release-dependent-runs"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * A finished stage releases the stage that was waiting for it (#1529, #2306).
@@ -22,7 +23,7 @@ import { releaseRunsAwaitingRun } from "../workflows/production-runs/lib/release
  * gate in `resolveUnmetDependencies` reads the upstream's stored status, so a
  * stray event for a run that is not actually completed releases nothing.
  */
-export default async function productionRunCompletedReleaseRuns({
+async function productionRunCompletedReleaseRuns({
   event,
   container,
 }: SubscriberArgs<{ id?: string; production_run_id?: string }>) {
@@ -47,3 +48,6 @@ export default async function productionRunCompletedReleaseRuns({
 export const config: SubscriberConfig = {
   event: "production_run.completed",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(productionRunCompletedReleaseRuns)

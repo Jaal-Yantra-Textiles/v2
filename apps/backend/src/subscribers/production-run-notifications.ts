@@ -2,12 +2,13 @@ import { Modules, ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 
 import { resolveRunNoticeContext, runNoticeData } from "../lib/run-notice-context"
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * Sends admin feed notifications when production run milestones are reached.
  * Listens to events emitted by the production run action endpoints.
  */
-export default async function productionRunNotificationHandler({
+async function productionRunNotificationHandler({
   event,
   container,
 }: SubscriberArgs<{
@@ -88,3 +89,6 @@ export const config: SubscriberConfig = {
     "production_run.cancelled",
   ],
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(productionRunNotificationHandler)

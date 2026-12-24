@@ -7,6 +7,7 @@ import {
   selectOverdueReminders,
   INVENTORY_ORDER_REMINDER_OVERDUE_EVENT,
 } from "../workflows/inventory_orders/overdue-reminders";
+import { networkOnly } from "../lib/instance-profile"
 
 /**
  * #778 H5 — overdue inventory-order reminders.
@@ -21,7 +22,7 @@ const COOLDOWN_DAYS = Number(process.env.INVENTORY_OVERDUE_REMINDER_COOLDOWN_DAY
 const MAX_BATCH = Number(process.env.INVENTORY_OVERDUE_REMINDER_MAX_BATCH || 200);
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
-export default async function sendInventoryOrderOverdueReminders(
+async function sendInventoryOrderOverdueReminders(
   container: MedusaContainer
 ) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER);
@@ -121,3 +122,6 @@ export const config = {
   // Daily at 09:00.
   schedule: "0 9 * * *",
 };
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(sendInventoryOrderOverdueReminders)

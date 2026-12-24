@@ -2,6 +2,7 @@ import { MedusaContainer } from "@medusajs/framework/types"
 
 import { GOOGLE_MERCHANT_MODULE } from "../modules/google_merchant"
 import type GoogleMerchantService from "../modules/google_merchant/service"
+import { networkOnly } from "../lib/instance-profile"
 
 // Google Merchant access tokens live ~1 hour. The service's lazy path refreshes
 // 60 seconds before expiry, but lazy-refresh adds latency to the first call
@@ -10,7 +11,7 @@ import type GoogleMerchantService from "../modules/google_merchant/service"
 // timestamp so admins can tell the refresh flow is actually running.
 const REFRESH_BUFFER_MS = 15 * 60 * 1000 // refresh if expiring within 15 min
 
-export default async function refreshGoogleMerchantTokensJob(
+async function refreshGoogleMerchantTokensJob(
   container: MedusaContainer
 ) {
   const logger = container.resolve("logger")
@@ -61,3 +62,6 @@ export const config = {
   // buffer gives us two refresh attempts per token lifetime.
   schedule: "*/30 * * * *",
 }
+
+// #343: JYT network work, off on a partner's store instance.
+export default networkOnly(refreshGoogleMerchantTokensJob)
