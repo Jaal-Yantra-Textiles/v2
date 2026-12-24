@@ -29,6 +29,13 @@ export type DedicatedInstance = {
   audience: string
   /** Where clients send the partner's shop calls, e.g. https://sila-api.jaalyantra.com */
   api_url: string
+  /**
+   * The instance's own storefront publishable key. Its presence is the switch
+   * that moves the partner's STOREFRONT to the instance (the host lookup then
+   * answers with this key and `api_url`). Absent: sign-on can be live while
+   * the storefront still reads from JYT.
+   */
+  storefront_publishable_key?: string
 }
 
 export type PassPartner = {
@@ -186,4 +193,27 @@ export function consumePass(jti: string, expSeconds: number): boolean {
 /** Tests only. */
 export function __resetUsedPasses() {
   usedPasses.clear()
+}
+
+/**
+ * The host lookup's answer for a partner whose storefront has moved to their
+ * own instance: that instance's key and backend. JYT's store, region and
+ * sales-channel ids would be wrong there, so they are blanked, never sent.
+ * Unchanged for every other partner.
+ */
+export function applyDedicatedStorefront<
+  T extends { publishable_key: string | null; sales_channel_id?: string | null; store?: any }
+>(partnerId: string, resolved: T): T & { backend_url?: string } {
+  const instance = dedicatedInstanceFor(partnerId)
+  const key = instance?.storefront_publishable_key
+  if (!instance || typeof key !== "string" || !key.startsWith("pk_")) return resolved
+  return {
+    ...resolved,
+    publishable_key: key,
+    backend_url: instance.api_url.replace(/\/+$/, ""),
+    sales_channel_id: null,
+    store: resolved.store
+      ? { ...resolved.store, id: null, default_region_id: null }
+      : resolved.store,
+  }
 }

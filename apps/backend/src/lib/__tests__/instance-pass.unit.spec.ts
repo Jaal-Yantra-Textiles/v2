@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken"
 
 import {
   __resetUsedPasses,
+  applyDedicatedStorefront,
   consumePass,
   dedicatedInstanceFor,
   mintInstancePass,
@@ -118,5 +119,40 @@ describe("instance pass (#343 global sign-on)", () => {
     expect(dedicatedInstanceFor("ptr_ftp")).toBeNull()
     process.env.JYT_DEDICATED_INSTANCES = "not json"
     expect(dedicatedInstanceFor("ptr_1")).toBeNull()
+  })
+
+  describe("the storefront host lookup (applyDedicatedStorefront)", () => {
+    const resolved = () => ({
+      partner: { name: "Sila" },
+      store: { id: "store_jyt", name: "Sila", default_region_id: "reg_jyt" },
+      publishable_key: "pk_jyt",
+      sales_channel_id: "sc_jyt",
+    })
+
+    it("leaves every partner without a moved storefront exactly as JYT answers", () => {
+      process.env.JYT_DEDICATED_INSTANCES = JSON.stringify([INSTANCE]) // sign-on only, no key
+      expect(applyDedicatedStorefront("ptr_1", resolved())).toEqual(resolved())
+      expect(applyDedicatedStorefront("ptr_other", resolved())).toEqual(resolved())
+    })
+
+    it("a moved storefront gets its instance's key and backend, and no JYT ids", () => {
+      process.env.JYT_DEDICATED_INSTANCES = JSON.stringify([
+        { ...INSTANCE, api_url: "https://sila-api.example.com/", storefront_publishable_key: "pk_instance" },
+      ])
+      expect(applyDedicatedStorefront("ptr_1", resolved())).toEqual({
+        partner: { name: "Sila" },
+        store: { id: null, name: "Sila", default_region_id: null },
+        publishable_key: "pk_instance",
+        sales_channel_id: null,
+        backend_url: "https://sila-api.example.com",
+      })
+    })
+
+    it("a key that is not a publishable key does not move anything", () => {
+      process.env.JYT_DEDICATED_INSTANCES = JSON.stringify([
+        { ...INSTANCE, storefront_publishable_key: "sk_secret_by_mistake" },
+      ])
+      expect(applyDedicatedStorefront("ptr_1", resolved())).toEqual(resolved())
+    })
   })
 })
