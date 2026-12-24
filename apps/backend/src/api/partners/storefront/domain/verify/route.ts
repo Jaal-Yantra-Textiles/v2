@@ -12,6 +12,7 @@ import {
   deriveDomainPair,
   partnerCustomDomain,
 } from "../../../../../workflows/partners/attach-storefront-domain"
+import { describeRouterDomain } from "../../../../../lib/storefront-router-domain"
 
 /**
  * POST /partners/storefront/domain/verify
@@ -53,6 +54,29 @@ export const POST = async (
   }
 
   const pair = deriveDomainPair(customDomain)
+
+  // Served by the store router (#2636): never push the provider's DNS (for a
+  // Vercel-recorded partner that rewrote our zone back to Vercel). Report the
+  // live DNS instead, and record the domain as verified once it is right.
+  const routed = await describeRouterDomain([pair.primary, pair.counterpart])
+  if (routed) {
+    if (!routed.misconfigured && partner.custom_domain_verified !== true) {
+      await updatePartnerWorkflow(req.scope).run({
+        input: { id: partner.id, data: { custom_domain_verified: true } },
+      })
+    }
+    return res.json({
+      domain: customDomain,
+      verified: !routed.misconfigured,
+      verification: [],
+      misconfigured: routed.misconfigured,
+      configured_by: routed.configuredBy,
+      managed_by_jyt: routed.managed_by_jyt,
+      applied: null,
+      dns_records: routed.dnsRecords,
+    })
+  }
+
   const healErrors: string[] = []
   let applied: any = null
 

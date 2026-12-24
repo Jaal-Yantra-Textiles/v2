@@ -14,6 +14,7 @@ import {
   resolveZoneIdByName,
   type CloudflareCreds,
 } from "./providers/cloudflare-credentials";
+import { routerCname } from "../../lib/storefront-router-domain";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -662,7 +663,23 @@ class DeploymentService extends MedusaService({ DeploymentAccount }) {
       ? recommendedIPv4 || "76.76.21.21"
       : recommendedCNAME || "cname.vercel-dns.com"
 
+    // A domain outside our zone (sila.you, a partner's own domain) is not
+    // ours to write here.
+    const zone = creds.zoneName?.toLowerCase()
+    const host = domain.toLowerCase()
+    if (zone && host !== zone && !host.endsWith(`.${zone}`)) {
+      return { action: "skipped", reason: `${domain} is not in the ${zone} zone` }
+    }
+
     try {
+      // Served by the store router (#2636): its proxied CNAME to the router
+      // origin must never be swapped for Vercel's, or the store goes back to
+      // a host that no longer serves it.
+      const routerRecords = await this.listDnsRecords({ name: domain, type: "CNAME" }, creds)
+      if (routerRecords.some((r) => String(r.content || "").toLowerCase().replace(/\.$/, "") === routerCname())) {
+        return { action: "skipped", reason: `${domain} is served by the store router` }
+      }
+
       const existing = await this.listDnsRecords({ name: domain, type }, creds)
 
       if (existing.length > 0) {
