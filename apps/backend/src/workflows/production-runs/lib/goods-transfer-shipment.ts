@@ -1,6 +1,7 @@
 import type {
   CreateShipmentInput,
   Dimensions,
+  ShipmentAddress,
 } from "../../../modules/shipping-providers/provider-interface"
 
 /**
@@ -59,6 +60,13 @@ export type BuildTransferShipmentOpts = {
    * against the first one's shipment (#1225). One reference per transfer row.
    */
   transferId?: string
+  /**
+   * The ship-from address (the source stock location's). DTDC, Blue Dart and
+   * the B2B accounts read the origin from `from`, not from a pickup registry:
+   * without it DTDC refuses the booking ("Origin Address Line 1 should be
+   * present") and Delhivery B2B cannot register the warehouse.
+   */
+  from?: ShipmentAddress
 }
 
 /**
@@ -152,6 +160,7 @@ export function buildTransferShipmentInput(
     sub_total: unitPrice * quantity,
     preferred_courier_id: opts.preferredCourierId,
     tax_id: opts.taxId,
+    ...(opts.from ? { from: opts.from } : {}),
     // #2949 (founder 2026-12-24): a run's goods go on the carrier's B2B
     // account whatever they weigh, once CARRIER_B2B_ROUTING is on. DTDC and
     // Delhivery read it; carriers with one account (Shiprocket) ignore it.

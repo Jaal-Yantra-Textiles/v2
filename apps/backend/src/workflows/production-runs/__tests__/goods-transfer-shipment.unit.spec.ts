@@ -181,3 +181,29 @@ describe("buildTransferShipmentInput", () => {
     expect(input.to.name).toBe("Warehouse")
   })
 })
+
+/**
+ * #2949 — DTDC (and the B2B accounts) read the ship-from from `input.from`.
+ * Without it DTDC refuses: "Origin Address Line 1 should be present".
+ */
+describe("buildTransferShipmentInput — ship-from", () => {
+  const run = { id: "prod_run_1", quantity: 2, snapshot: { design_name: "Test Scarf" } }
+  const FROM = {
+    name: "Test Weaver Unit",
+    phone: "9000000000",
+    address_1: "1 Test Road",
+    city: "Testpur",
+    state: "Himachal Pradesh",
+    pincode: "176215",
+    country: "IN",
+  }
+
+  it("carries the source location's address as `from`", () => {
+    expect(buildTransferShipmentInput(run, { destinationAddress: ADDRESS, from: FROM }).from).toEqual(FROM)
+  })
+
+  it("sends no `from` when there is none", () => {
+    expect("from" in buildTransferShipmentInput(run, { destinationAddress: ADDRESS })).toBe(false)
+  })
+})
+
