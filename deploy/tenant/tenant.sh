@@ -2,7 +2,7 @@
 # Dedicated partner instances on the jyt-tenants box (#343). Run from a laptop
 # that can SSH to the box, like deploy/oracle/deploy.sh.
 #
-#   TENANT_BOX=ubuntu@161.33.85.31 ./tenant.sh <command> [args]
+#   TENANT_BOX=ubuntu@<box ip> ./tenant.sh <command> [args]
 #
 #   box-init                       one time: /opt/tenants + the shared network
 #   create  <slug> <public-host>   new tenant: files, secrets, start, wait healthy
@@ -19,7 +19,7 @@
 # Each tenant is the compose project `jyt-t-<slug>` in /opt/tenants/<slug>.
 set -euo pipefail
 
-BOX="${TENANT_BOX:-ubuntu@161.33.85.31}"
+BOX="${TENANT_BOX:?set TENANT_BOX=ubuntu@<box ip> (see README: the IP is not fixed)}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT=/opt/tenants
 IMAGE_DEFAULT="ghcr.io/jaal-yantra-textiles/v2:latest-arm64"
