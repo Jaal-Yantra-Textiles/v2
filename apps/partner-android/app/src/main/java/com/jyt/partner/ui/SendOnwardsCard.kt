@@ -100,6 +100,8 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
 
     val weightGrams = positive(weightGramsText)?.roundToInt()?.takeIf { it > 0 }
     val badWeight = weightGramsText.isNotBlank() && weightGrams == null
+    val weightRequired = SendOnwards.needsWeight(carrier)
+    val weightMissing = !SendOnwards.isParcelReady(carrier, weightGrams)
 
     SectionCard("Send onwards") {
         if (!hasDestination || sendTo == null) {
@@ -192,12 +194,14 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                 JytTextField(
                     value = weightGramsText,
                     onValueChange = { weightGramsText = decimal(it) },
-                    label = { Text("Weight (grams)") },
+                    label = { Text(if (weightRequired) "Weight (grams, needed for DTDC)" else "Weight (grams)") },
                     placeholder = { Text("500") },
                     isError = badWeight,
-                    supportingText = if (badWeight) {
-                        { Text("Enter a weight above 0, e.g. 500") }
-                    } else null,
+                    supportingText = when {
+                        badWeight -> { { Text("Enter a weight above 0, e.g. 500") } }
+                        weightMissing -> { { Text("DTDC needs the parcel's weight") } }
+                        else -> null
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -224,7 +228,7 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                 }
 
                 JytPrimaryButton(
-                    enabled = !submitting && !badWeight,
+                    enabled = !submitting && !badWeight && !weightMissing,
                     onClick = {
                         submitting = true
                         submitError = null

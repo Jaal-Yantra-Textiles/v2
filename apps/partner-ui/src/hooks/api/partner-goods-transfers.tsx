@@ -17,7 +17,7 @@ import { queryKeysFactory } from "../../lib/query-key-factory"
  * A run's output frequently has to travel before it can be sold: to a finishing
  * or QC partner, to a packaging warehouse, or into stock. These drive
  * `/partners/production-runs/:id/transfers`, which reuses the same carrier
- * machinery as every other shipment (Shiprocket and Delhivery both work).
+ * machinery as every other shipment (DTDC, Delhivery and Shiprocket).
  *
  * The carrier is optional on purpose — a van run between two of our own
  * locations is a real movement, and refusing to record it would just push the

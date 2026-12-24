@@ -131,6 +131,29 @@ struct RunGoodsTransfersResponse: Codable {
   var goods_transfers: [RunGoodsTransfer]?
 }
 
+/// The couriers a run's goods can be booked on from "Send onwards", and the
+/// rules the sheet applies. Kept out of the view so they can be tested.
+enum RunSendOnwardsCarriers {
+  /// Carrier ids the transfers route books with, in the order offered.
+  static let ids: [String] = ["dtdc", "delhivery", "shiprocket"]
+
+  /// (id, label) pairs for the picker: "DTDC", "Delhivery", "Shiprocket".
+  static var options: [(id: String, label: String)] {
+    ids.map { ($0, carrierLabel($0)) }
+  }
+
+  /// DTDC books on the weight entered (the server would otherwise assume a
+  /// default), so a DTDC booking needs one.
+  static func needsWeight(_ carrier: String?) -> Bool { carrier == "dtdc" }
+
+  /// Whether the package is ready for `carrier`: a weight above 0 when the
+  /// courier needs one.
+  static func isPackageReady(carrier: String?, weightGrams: Int?) -> Bool {
+    guard needsWeight(carrier) else { return true }
+    return (weightGrams ?? 0) > 0
+  }
+}
+
 /// `POST .../transfers`. No destination is sent: the server uses the one JYT
 /// set on the run. No carrier = the hop is recorded without a booking.
 struct CreateRunTransferBody: Codable {

@@ -82,4 +82,19 @@ final class GoodsTransferModelsTests: XCTestCase {
     let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
     XCTAssertEqual(Array(object.keys), ["weight_grams"])
   }
+
+  func testDTDCIsOfferedFirstUnderPlainNames() {
+    XCTAssertEqual(RunSendOnwardsCarriers.ids, ["dtdc", "delhivery", "shiprocket"])
+    XCTAssertEqual(RunSendOnwardsCarriers.options.map(\.label), ["DTDC", "Delhivery", "Shiprocket"])
+  }
+
+  func testADTDCBookingNeedsAWeightTheRestDoNot() {
+    XCTAssertTrue(RunSendOnwardsCarriers.needsWeight("dtdc"))
+    XCTAssertFalse(RunSendOnwardsCarriers.isPackageReady(carrier: "dtdc", weightGrams: nil))
+    XCTAssertFalse(RunSendOnwardsCarriers.isPackageReady(carrier: "dtdc", weightGrams: 0))
+    XCTAssertTrue(RunSendOnwardsCarriers.isPackageReady(carrier: "dtdc", weightGrams: 750))
+    XCTAssertTrue(RunSendOnwardsCarriers.isPackageReady(carrier: "delhivery", weightGrams: nil))
+    XCTAssertTrue(RunSendOnwardsCarriers.isPackageReady(carrier: "shiprocket", weightGrams: nil))
+    XCTAssertTrue(RunSendOnwardsCarriers.isPackageReady(carrier: nil, weightGrams: nil))
+  }
 }

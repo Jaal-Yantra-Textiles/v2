@@ -19,6 +19,11 @@ import {
 import { usePartnerProductionRun } from "../../hooks/api/partner-production-runs"
 import { useStockLocations } from "../../hooks/api/stock-locations"
 import { extractErrorMessage } from "../../lib/extract-error-message"
+import {
+  RUN_TRANSFER_CARRIERS,
+  runTransferNeedsWeight,
+  runTransferParcelReady,
+} from "../../lib/run-transfer-carriers"
 
 /**
  * #891 — "Move to next location" on a completed production run.
@@ -56,9 +61,8 @@ const NO_CARRIER = "none"
 
 const CARRIERS = [
   { value: NO_CARRIER, label: "No carrier (self-driven)" },
-  { value: "shiprocket", label: "Shiprocket" },
-  { value: "delhivery", label: "Delhivery" },
-] as const
+  ...RUN_TRANSFER_CARRIERS,
+]
 
 /** Sentinel/blank → undefined, so the backend still sees "no carrier". */
 const carrierValue = (v: string): string | undefined =>
@@ -126,14 +130,19 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
   const locationName = (id?: string | null) =>
     locations.find((l: any) => l.id === id)?.name || id || "—"
 
+  const chosenCarrier = carrierValue(carrier)
+  const weightRequired = runTransferNeedsWeight(chosenCarrier)
+  const parcelReady = runTransferParcelReady(chosenCarrier, positive(weight))
+
   const handleSubmit = async () => {
     if (!sendTo && !toLocationId) return
+    if (!parcelReady) return
     try {
       const res = await createTransfer({
         // JYT's destination is used by the backend when none is sent.
         to_location_id: sendTo ? undefined : toLocationId,
         reason: sendTo?.kind === "customer" ? "customer" : reason,
-        carrier: carrierValue(carrier),
+        carrier: chosenCarrier,
         quantity: positive(quantity),
         weight_grams: positive(weight),
         notes: notes.trim() || undefined,
@@ -292,14 +301,22 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
                 />
               </div>
               <div className="flex flex-col gap-y-1">
-                <Label size="small">Weight (g)</Label>
+                <Label size="small">
+                  {weightRequired ? "Weight (g, needed for DTDC)" : "Weight (g)"}
+                </Label>
                 <Input
                   type="number"
                   min={1}
                   placeholder="500"
                   value={weight}
+                  aria-invalid={!parcelReady}
                   onChange={(e) => setWeight(e.target.value)}
                 />
+                {!parcelReady && (
+                  <Text size="xsmall" className="text-ui-fg-error">
+                    DTDC needs the parcel's weight.
+                  </Text>
+                )}
               </div>
             </div>
 
@@ -323,10 +340,10 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
             <Button
               size="small"
               isLoading={isPending}
-              disabled={!sendTo && !toLocationId}
+              disabled={(!sendTo && !toLocationId) || !parcelReady}
               onClick={handleSubmit}
             >
-              {carrier ? "Book & move" : "Record movement"}
+              {chosenCarrier ? "Book & move" : "Record movement"}
             </Button>
           </Drawer.Footer>
         </Drawer.Content>
