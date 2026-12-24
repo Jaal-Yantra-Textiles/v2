@@ -1753,6 +1753,25 @@ export default defineMiddlewares({
       ],
     },
     {
+      // #343 global sign-on: where this partner's shop lives, plus a pass.
+      matcher: "/partners/me/instance",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #343 global sign-on, on a dedicated instance: JYT's pass in, this
+      // instance's own token out. Public: the pass is the credential.
+      matcher: "/partners/sso/exchange",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        validateAndTransformBody(wrapSchema(z.object({ pass: z.string().min(1).max(8192) }))),
+      ],
+    },
+    {
       matcher: "/partners/me",
       method: "PATCH",
       middlewares: [

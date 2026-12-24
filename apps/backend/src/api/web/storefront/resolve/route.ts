@@ -5,6 +5,7 @@ import {
   hostToCandidates,
   resolveStorefrontForPartner,
 } from "../resolve-key"
+import { applyDedicatedStorefront } from "../../../../lib/instance-pass"
 
 /**
  * GET /web/storefront/resolve?host=<host>
@@ -48,7 +49,11 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     )
   }
 
-  const resolved = await resolveStorefrontForPartner(query, partners[0])
+  // #343: a partner whose storefront moved to their own instance.
+  const resolved = applyDedicatedStorefront(
+    partners[0].id,
+    await resolveStorefrontForPartner(query, partners[0])
+  )
 
   res.status(200).json({
     host,

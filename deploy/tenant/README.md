@@ -8,14 +8,24 @@ estimates, fabric, payouts, billing) stays on shared JYT, through the JYT link
 (next slice).
 
 ## The box
-`jyt-tenants` on the second Oracle account (OCI profile `CELIA`, Melbourne):
-Ampere 2 OCPU / 12 GB / 100 GB, Ubuntu 24.04, `ubuntu@161.33.85.31`, private
-10.20.1.47. Free allowance. Docker 29 + Compose 2.40 (Ubuntu
-`docker-compose-v2`, same recipe as prod).
+`jyt-tenants` on the Kind Health AWS account (credits; CLI profile
+`kindhealth`), Mumbai `ap-south-1`: EC2 `i-0052533188d8761e9`, t4g.medium
+(2 vCPU Graviton / 4 GB), 30 GB encrypted gp3, Ubuntu 24.04 arm64, Docker 29 +
+Compose 2.40 (Ubuntu `docker-compose-v2`, same recipe as prod). Key pair
+`jyt-tenants`. One store fits (measured: app ~1.05 GB, Postgres ~160 MB,
+Valkey ~16 MB).
 
-SSH is allowed only from addresses on the CELIA security list. When the
-founder's address changes, add the new /32 and send EVERY existing rule back
-(the update replaces the whole list).
+The public IP is ephemeral (no Elastic IP yet): read it before use with
+`aws --profile kindhealth --region ap-south-1 ec2 describe-instances
+--instance-ids i-0052533188d8761e9 --query 'Reservations[0].Instances[0].PublicIpAddress'`.
+SSH is allowed only from the founder's /32 on security group
+`sg-0b5c1ed5cd838f150`; when that address changes, update the rule.
+
+(Mumbai, not Sydney, because the stores sell in India: the Sydney box was
+removed on 2026-12-24. The first box, on the second Oracle account, was also
+removed that day: the
+free Ampere allowance was halved to 2 OCPU / 12 GB per account and prod's
+mirror already uses it.)
 
 ## Files
 - `compose.yml`: one tenant. One app container in `shared` mode (web + jobs
@@ -26,7 +36,7 @@ founder's address changes, add the new /32 and send EVERY existing rule back
 
 ## Commands
 ```bash
-export TENANT_BOX=ubuntu@161.33.85.31
+export TENANT_BOX=ubuntu@<public ip>   # required: no default
 ./tenant.sh box-init                                  # once per box
 ./tenant.sh create <slug> <public-host>               # files, secrets, start, wait healthy
 ./tenant.sh seed   <slug> <admin-email>               # admin login + publishable key
