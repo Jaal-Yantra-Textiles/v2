@@ -18,6 +18,10 @@ import {
 } from "../../modules/shipping-providers/pickup-locations"
 import { resolvePlatformTaxIdForCountry } from "../../modules/shipping-providers/seller-tax-id"
 import { resolvePartnerShipperName } from "../../modules/shipping-providers/shipper-name"
+import {
+  billingHasPayerTaxId,
+  resolveConsigneeGst,
+} from "../../modules/shipping-providers/delhivery-b2b/payer-gst"
 import { carrierPickupMetadataKey, ensureCarrierPickup } from "../../modules/shipping-providers/carrier-pickups"
 import { b2bRoutingEnabled, carrierForB2bCourierId } from "../../modules/shipping-providers/shipment-lane"
 import { dtdcB2bServiceForCourierId } from "../../modules/shipping-providers/dtdc-b2b-services"
@@ -459,7 +463,26 @@ export async function createInventoryOrderShipment(
     shipmentInput.cod_amount = Number(input.codAmount)
   }
   if (input.freightMode) shipmentInput.freight_mode = input.freightMode
-  if (input.billingAddress) shipmentInput.billing_address = input.billingAddress
+  if (input.billingAddress) shipmentInput.billing_address = { ...input.billingAddress }
+  // #2949 / #3027: a to-pay booking ("fod") needs the paying consignee's GST
+  // number in the billing address (key `gst_number`), or Delhivery refuses it
+  // live. When the operator gave neither a GSTIN nor a PAN, read it from our
+  // records: the destination partner's own, or JYT's for our own location.
+  // Not found -> refused here with the reason, before anything is booked.
+  if (
+    input.freightMode === "fod" &&
+    shipmentInput.billing_address &&
+    !billingHasPayerTaxId(shipmentInput.billing_address)
+  ) {
+    const payer = await resolveConsigneeGst(container, toLocation)
+    if (payer.gst_number === null) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `A to-pay booking (the consignee pays the freight) needs the payer's GST number. ${payer.reason} Nothing was booked.`
+      )
+    }
+    shipmentInput.billing_address.gst_number = payer.gst_number
+  }
   if (input.insurance === true) shipmentInput.insurance = true
   // The ship-from's name on Delhivery's B2B warehouse list, once recorded.
   const sourceLocation =

@@ -2818,7 +2818,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         billing_address: {
           type: "object",
           description:
-            "Delhivery B2B only, required with freight_mode: who the freight is billed to. All eight address fields are needed. With 'fod' also give gst_number (or pan) of whoever pays: Delhivery refuses a to-pay booking without one.",
+            "Delhivery B2B only, required with freight_mode: who the freight is billed to. All eight address fields are needed. With 'fod' Delhivery needs the payer's gst_number (or pan); left out, it is read from our records (the destination partner's own GSTIN, or JYT's for our own location) and the booking is refused with the reason when there is none.",
           properties: {
             name: { type: "string" },
             company: { type: "string" },

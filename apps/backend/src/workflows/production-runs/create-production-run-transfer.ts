@@ -12,7 +12,15 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
-import { ensureCarrierPickup } from "../../modules/shipping-providers/carrier-pickups"
+import {
+  ensureCarrierPickup,
+  isInlineOriginPickupCarrier,
+} from "../../modules/shipping-providers/carrier-pickups"
+import { originAddressFromLocation } from "../../modules/shipping-providers/origin-address"
+import {
+  b2bRoutingEnabled,
+  isB2bLaneCarrier,
+} from "../../modules/shipping-providers/shipment-lane"
 import { resolvePlatformTaxIdForCountry } from "../../modules/shipping-providers/seller-tax-id"
 import { describeIntlPrereqError } from "../../modules/shipping-providers/shiprocket/client"
 import type { Dimensions } from "../../modules/shipping-providers/provider-interface"
@@ -463,6 +471,11 @@ export async function createProductionRunTransfer(
     pickupLocationName = await ensureCarrierPickup(container, carrier, fromLocationId, {
       email: input.actingEmail,
       metadata: fromLocation?.metadata,
+      name: fromLocation?.name,
+      // #2949: with routing on, a run transfer goes on the B2B account
+      // (`shipment_kind: "production_run_transfer"`). Delhivery B2B keeps its
+      // own warehouse list and registers the ship-from from `from` itself.
+      lane: b2bRoutingEnabled() ? "b2b" : "b2c",
     })
   } catch (e: any) {
     // Don't append a guess at the cause — the registration errors already name
@@ -499,6 +512,19 @@ export async function createProductionRunTransfer(
     destinationAddress.country_code || "IN"
   )
 
+  // The ship-from, inline. DTDC / Blue Dart and the B2B accounts read the
+  // origin from `from`; registry carriers ignore it. Where it is the only
+  // origin the carrier gets, an incomplete address is refused here, before
+  // anything is booked, with the fix.
+  const origin = originAddressFromLocation(fromLocation)
+  const b2bLane = b2bRoutingEnabled() && isB2bLaneCarrier(carrier)
+  if (!origin && (isInlineOriginPickupCarrier(carrier) || b2bLane)) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `The source location "${fromLocation?.name || fromLocationId}" has no complete address (street line and pincode), and ${carrier}${b2bLane ? " B2B" : ""} takes the ship-from from it. Complete the location's address, then book again.`
+    )
+  }
+
   const shipmentInput = buildTransferShipmentInput(run, {
     pickupLocationName,
     destinationAddress,
@@ -510,6 +536,7 @@ export async function createProductionRunTransfer(
     preferredCourierId: input.preferredCourierId,
     taxId,
     transferId: transfer.id,
+    from: origin,
   })
 
   let result

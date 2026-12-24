@@ -1,4 +1,4 @@
-import pollDtdcTracking, { config, openDtdcFulfillmentAwbs } from "../poll-dtdc-tracking"
+import pollDtdcTracking, { config, dtdcPollLane, openDtdcFulfillmentAwbs } from "../poll-dtdc-tracking"
 
 /**
  * #2732 — a drop-ship customer order booked on DTDC (order #182, AWB
@@ -9,12 +9,15 @@ import pollDtdcTracking, { config, openDtdcFulfillmentAwbs } from "../poll-dtdc-
  */
 
 const mockResolveProvider = jest.fn()
+const mockResolveB2b = jest.fn()
 const mockTrack = jest.fn()
+const mockB2bTrack = jest.fn()
 const mockInventoryRun = jest.fn()
 const mockOrderRun = jest.fn()
 
 jest.mock("../../modules/shipping-providers/resolver", () => ({
   resolveShippingProvider: (...args: any[]) => mockResolveProvider(...args),
+  resolveB2bProvider: (...args: any[]) => mockResolveB2b(...args),
 }))
 jest.mock("../../workflows/inventory_orders/sync-inventory-shipment-tracking", () => ({
   syncInventoryShipmentTrackingWorkflow: () => ({ run: mockInventoryRun }),
@@ -66,8 +69,9 @@ describe("openDtdcFulfillmentAwbs", () => {
 
 describe("poll-dtdc-tracking", () => {
   beforeEach(() => {
-    for (const m of [mockResolveProvider, mockTrack, mockInventoryRun, mockOrderRun]) m.mockReset()
+    for (const m of [mockResolveProvider, mockResolveB2b, mockTrack, mockB2bTrack, mockInventoryRun, mockOrderRun]) m.mockReset()
     mockResolveProvider.mockResolvedValue({ carrier: "dtdc", track: mockTrack })
+    mockResolveB2b.mockReturnValue({ provider: { carrier: "dtdc", track: mockB2bTrack } })
   })
 
   it("stays hourly", () => {
@@ -117,5 +121,75 @@ describe("poll-dtdc-tracking", () => {
 
     expect(mockOrderRun).toHaveBeenCalledTimes(1)
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("D1"))
+  })
+})
+
+/**
+ * #2949 / #3027 — the retail tracking login answers "Not Authorized" for a B2B
+ * waybill. A row stamped carrier_lane=b2b is tracked on the B2B account's own
+ * track call (pxapi), even when the retail account is not set up.
+ */
+describe("poll-dtdc-tracking — B2B waybills", () => {
+  beforeEach(() => {
+    for (const m of [mockResolveProvider, mockResolveB2b, mockTrack, mockB2bTrack, mockInventoryRun, mockOrderRun]) m.mockReset()
+    mockResolveProvider.mockResolvedValue({ carrier: "dtdc", track: mockTrack })
+    mockResolveB2b.mockReturnValue({ provider: { carrier: "dtdc", track: mockB2bTrack } })
+    mockInventoryRun.mockResolvedValue({ result: { matched: true } })
+  })
+
+  it("reads the lane off the booking's stamp", () => {
+    expect(dtdcPollLane({ carrier_lane: "b2b" })).toBe("b2b")
+    expect(dtdcPollLane({ carrier_lane: " B2B " })).toBe("b2b")
+    expect(dtdcPollLane({ carrier_lane: "b2c" })).toBe("retail")
+    expect(dtdcPollLane(undefined)).toBe("retail")
+  })
+
+  it("tracks a B2B row on the B2B account and a retail row on retail", async () => {
+    mockB2bTrack.mockResolvedValue({ carrier: "dtdc", awb: "B1", current_status: "Pickup Scheduled" })
+    mockTrack.mockResolvedValue({ carrier: "dtdc", awb: "R1", current_status: "In Transit" })
+    const { container } = containerWith([], [
+      { awb: "B1", provider_refs: { carrier_lane: "b2b" } },
+      { awb: "R1", provider_refs: {} },
+    ])
+
+    await pollDtdcTracking(container)
+
+    expect(mockB2bTrack).toHaveBeenCalledTimes(1)
+    expect(mockB2bTrack).toHaveBeenCalledWith({ awb: "B1", provider_refs: { carrier_lane: "b2b" } })
+    expect(mockTrack).toHaveBeenCalledTimes(1)
+    expect(mockTrack).toHaveBeenCalledWith({ awb: "R1", provider_refs: {} })
+    expect(mockInventoryRun).toHaveBeenCalledTimes(2)
+  })
+
+  it("still tracks B2B rows when the retail account is not set up", async () => {
+    mockResolveProvider.mockRejectedValue(new Error("DTDC credentials not configured"))
+    mockB2bTrack.mockResolvedValue({ carrier: "dtdc", awb: "B1", current_status: "Pickup Scheduled" })
+    const { container, log } = containerWith([], [
+      { awb: "B1", provider_refs: { carrier_lane: "b2b" } },
+      { awb: "R1", provider_refs: {} },
+    ])
+
+    await pollDtdcTracking(container)
+
+    expect(mockB2bTrack).toHaveBeenCalledTimes(1)
+    expect(mockTrack).not.toHaveBeenCalled()
+    expect(log.info).toHaveBeenCalledWith(expect.stringContaining("skipped_retail=1"))
+  })
+
+  it("skips a B2B row with the reason when the B2B account is not set up", async () => {
+    mockResolveB2b.mockReturnValue({ provider: null, reason: "The DTDC B2B account is not set up (missing DTDC_B2B_API_KEY)." })
+    mockTrack.mockResolvedValue({ carrier: "dtdc", awb: "R1", current_status: "In Transit" })
+    const { container, log } = containerWith([], [
+      { awb: "B1", provider_refs: { carrier_lane: "b2b" } },
+      { awb: "R1", provider_refs: {} },
+    ])
+
+    await pollDtdcTracking(container)
+
+    // Never asks the retail login about a B2B waybill.
+    expect(mockTrack).toHaveBeenCalledTimes(1)
+    expect(mockTrack).toHaveBeenCalledWith({ awb: "R1", provider_refs: {} })
+    expect(log.info).toHaveBeenCalledWith(expect.stringContaining("skipped_b2b=1"))
+    expect(log.info).toHaveBeenCalledWith(expect.stringContaining("DTDC_B2B_API_KEY"))
   })
 })

@@ -55,3 +55,64 @@ describe("carrierPickupMetadataKey", () => {
     )
   })
 })
+
+/**
+ * #2949 — a run's "Send onwards" on DTDC fell through to the Shiprocket branch
+ * and registered a SHIPROCKET pickup for a DTDC booking. DTDC (and Blue Dart)
+ * take the ship-from inline; Delhivery on the B2B lane keeps its own warehouse
+ * list, registered by the B2B adapter itself. None of them touch a registry here.
+ */
+describe("ensureCarrierPickup — carriers with no pickup registry here", () => {
+  const mockShiprocket = jest.fn(async () => ({ name: "shiprocket-nickname" }))
+  const mockDelhivery = jest.fn(async () => ({ name: "delhivery-warehouse" }))
+  let ensureCarrierPickup: typeof import("../carrier-pickups").ensureCarrierPickup
+
+  beforeAll(() => {
+    jest.resetModules()
+    jest.doMock("../pickup-locations", () => ({
+      ...jest.requireActual("../pickup-locations"),
+      registerShiprocketPickup: mockShiprocket,
+    }))
+    jest.doMock("../delhivery-warehouses", () => ({
+      ...jest.requireActual("../delhivery-warehouses"),
+      registerDelhiveryWarehouse: mockDelhivery,
+    }))
+    ensureCarrierPickup = require("../carrier-pickups").ensureCarrierPickup
+  })
+  beforeEach(() => {
+    mockShiprocket.mockClear()
+    mockDelhivery.mockClear()
+  })
+
+  it("DTDC registers nothing and answers the location's name", async () => {
+    await expect(
+      ensureCarrierPickup({} as any, "dtdc", "sloc_1", { name: "Test Weaver Unit" })
+    ).resolves.toBe("Test Weaver Unit")
+    expect(mockShiprocket).not.toHaveBeenCalled()
+    expect(mockDelhivery).not.toHaveBeenCalled()
+  })
+
+  it("DTDC with no name answers the location id, still with no registry", async () => {
+    await expect(ensureCarrierPickup({} as any, "DTDC", "sloc_1")).resolves.toBe("sloc_1")
+    expect(mockShiprocket).not.toHaveBeenCalled()
+  })
+
+  it("Delhivery on the B2B lane leaves the retail warehouse registry alone", async () => {
+    await expect(
+      ensureCarrierPickup({} as any, "delhivery", "sloc_1", { name: "Test Unit", lane: "b2b" })
+    ).resolves.toBe("Test Unit")
+    expect(mockDelhivery).not.toHaveBeenCalled()
+    expect(mockShiprocket).not.toHaveBeenCalled()
+  })
+
+  it("Delhivery retail still registers its warehouse; Shiprocket still registers its pickup", async () => {
+    await expect(
+      ensureCarrierPickup({} as any, "delhivery", "sloc_1", { name: "Test Unit", lane: "b2c" })
+    ).resolves.toBe("delhivery-warehouse")
+    await expect(ensureCarrierPickup({} as any, "shiprocket", "sloc_1")).resolves.toBe(
+      "shiprocket-nickname"
+    )
+    expect(mockDelhivery).toHaveBeenCalledTimes(1)
+    expect(mockShiprocket).toHaveBeenCalledTimes(1)
+  })
+})
