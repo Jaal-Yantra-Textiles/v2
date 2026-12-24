@@ -18,10 +18,12 @@ import { z } from "zod"
 import { freeLayoutSettingsSchema } from "./free-layout"
 import {
   ANIMATION_TYPES,
+  collectionHandle,
   cssLength,
   hexColor,
   imageUrl,
   link,
+  productHandle,
   text,
 } from "./safe-values"
 import { ShellRegion } from "./types"
@@ -127,6 +129,23 @@ const lookbookItem = z.strictObject({
   link: link().optional(),
 })
 
+const metaLine = z.strictObject({ text: text(80, 1) })
+
+const chapterItem = z.strictObject({
+  image_url: imageUrl().optional(),
+  caption: text(80).optional(),
+  link: link().optional(),
+})
+
+const thumbnailItem = z.strictObject({
+  image_url: imageUrl(),
+  alt: text(160).optional(),
+  link: link().optional(),
+})
+
+/** An IANA time zone name, e.g. Asia/Kolkata. */
+export const TIME_ZONE_PATTERN = /^[A-Za-z]+(\/[A-Za-z0-9_+-]+){1,2}$/
+
 export const DETAIL_BLOCK_SOURCES = [
   "spec",
   "spec_fields",
@@ -148,16 +167,30 @@ const detailBlock = z.strictObject({
 
 const HOME = ["home_sections"]
 
-const define = (d: ElementDefinition): ElementDefinition => d
+/**
+ * Where a home or page block sits on the 12-column page grid. Without them a
+ * block takes the full width, as before. `column_start` 1-12 is the column it
+ * begins at, `column_span` 1-12 how many it covers; a span that would run past
+ * column 12 is cut at 12. On a phone every block is full width.
+ */
+export const GRID_COLUMNS = 12
+const gridPlacement = {
+  column_start: z.number().int().min(1).max(GRID_COLUMNS).optional(),
+  column_span: z.number().int().min(1).max(GRID_COLUMNS).optional(),
+}
+export const GRID_PLACEMENT_KEYS = Object.keys(gridPlacement)
+
+const define = (d: ElementDefinition): ElementDefinition =>
+  d.regions.includes("home") ? { ...d, settings: d.settings.extend(gridPlacement) } : d
 
 const DEFINITIONS: ElementDefinition[] = [
   /* header */
   define({
     type: "site_header",
     description:
-      "The bar at the top of every page: logo, menu links, search, account and cart icons. Variants: classic (menu button left, logo centre), inline (logo left, links in the bar with drop-downs), stacked (big centred logo, links underneath), minimal (logo left, icons right).",
+      "The bar at the top of every page: logo, menu links, search, account and cart icons. Variants: classic (menu button left, logo centre), inline (logo left, links in the bar with drop-downs), stacked (big centred logo, links underneath), minimal (logo left, icons right), editorial (no bar: a line of small grey text across the top, `meta_left` and the local time at the left, `meta_right` lines at the far right, search and cart as plain words next to the menu links, and the logo set apart below; NOT drawn by the storefront yet). `nav_style` sets how menu links look: plain, underline, or marker (underlined with a small dot, filled on the current page). `floating_on_scroll` keeps the menu as a small floating strip while scrolling. `logo_position` offset sets the logo off-centre to the left; `logo_overlap` lets it stay in place over the content while scrolling.",
     regions: ["header"],
-    variants: ["classic", "inline", "stacked", "minimal"],
+    variants: ["classic", "inline", "stacked", "minimal", "editorial"],
     settings: z.strictObject({
       links: z.array(navLink).max(30).optional(),
       show_account_link: z.boolean().optional(),
@@ -165,6 +198,15 @@ const DEFINITIONS: ElementDefinition[] = [
       show_search: z.boolean().optional(),
       sticky: z.boolean().optional(),
       style: z.enum(["transparent", "solid", "bordered"]).optional(),
+      meta_left: text(120).optional(),
+      show_local_time: z.boolean().optional(),
+      time_zone: z.string().max(64).regex(TIME_ZONE_PATTERN, "a time zone name such as Asia/Kolkata").optional(),
+      meta_right: z.array(metaLine).max(4).optional(),
+      nav_style: z.enum(["plain", "underline", "marker"]).optional(),
+      floating_on_scroll: z.boolean().optional(),
+      logo_position: z.enum(["left", "center", "offset"]).optional(),
+      logo_size: z.enum(["small", "medium", "large"]).optional(),
+      logo_overlap: z.boolean().optional(),
     }),
     max_per_region: 1,
     required: true,
@@ -178,7 +220,7 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "site_footer",
     description:
-      "The foot of every page: a line about the shop, copyright, social links and an optional newsletter sign-up.",
+      "The foot of every page: a line about the shop, copyright, social links, up to 12 plain `links` (for example to custom pages) and an optional newsletter sign-up. `style` columns is the usual footer; editorial is one quiet line of small text and underlined links (NOT drawn by the storefront yet).",
     regions: ["footer"],
     variants: [],
     settings: z.strictObject({
@@ -188,6 +230,8 @@ const DEFINITIONS: ElementDefinition[] = [
       show_newsletter: z.boolean().optional(),
       newsletter_heading: text(120).optional(),
       newsletter_description: text(300).optional(),
+      style: z.enum(["columns", "editorial"]).optional(),
+      links: z.array(navChildLink).max(12).optional(),
     }),
     max_per_region: 1,
     required: true,
@@ -262,6 +306,8 @@ const DEFINITIONS: ElementDefinition[] = [
         heading: "collection_heading",
         count: "featured_collection_count",
         sample_product_name: "empty_state_product_name",
+        column_start: "collection_column_start",
+        column_span: "collection_column_span",
       },
       flag: { path: HOME, key: "show_featured_collections", default_visible: true },
       section: "collections",
@@ -301,7 +347,11 @@ const DEFINITIONS: ElementDefinition[] = [
     required: false,
     legacy: {
       path: HOME,
-      rename: { heading: "category_heading" },
+      rename: {
+        column_start: "category_column_start",
+        column_span: "category_column_span",
+        heading: "category_heading",
+      },
       flag: { path: HOME, key: "show_categories", default_visible: false },
       section: "categories",
     },
@@ -412,6 +462,78 @@ const DEFINITIONS: ElementDefinition[] = [
     max_per_region: 1,
     required: false,
     legacy: { path: [...HOME, "lookbook"], section: "lookbook" },
+  }),
+  define({
+    type: "featured_products",
+    description:
+      "A hand-picked row of products. Give `product_handles` to show exactly those products in that order; or `collection_handle` to show a collection; or neither to show the newest. `limit` caps how many. Handles must come from list_storefront_products / list_storefront_collections. Variants set the columns: grid-2, grid-3, grid-4. NOT drawn by the storefront yet.",
+    regions: ["home"],
+    variants: ["grid-2", "grid-3", "grid-4"],
+    settings: z.strictObject({
+      heading: text(120).optional(),
+      subheading: text(240).optional(),
+      product_handles: z.array(productHandle()).max(12).optional(),
+      collection_handle: collectionHandle().optional(),
+      limit: z.number().int().min(1).max(12).optional(),
+      cta_text: text(60).optional(),
+      cta_link: link().optional(),
+    }),
+    max_per_region: 4,
+    required: false,
+    legacy: null,
+  }),
+  define({
+    type: "chapter_strip",
+    description:
+      "A row of 2-6 stills, each with a short caption under it, numbered like chapters (I, II, III or 1, 2, 3). `active` is the chapter in full colour; with `mute_inactive` the others are washed out until pointed at. Stills only: no video yet. NOT drawn by the storefront yet.",
+    regions: ["home"],
+    variants: [],
+    settings: z.strictObject({
+      heading: text(120).optional(),
+      numbering: z.enum(["roman", "number", "none"]).optional(),
+      active: z.number().int().min(1).max(6).optional(),
+      mute_inactive: z.boolean().optional(),
+      items: z.array(chapterItem).max(6).optional(),
+    }),
+    max_per_region: 3,
+    required: false,
+    legacy: null,
+  }),
+  define({
+    type: "collection_feature",
+    description:
+      "One collection shown as a single picture with a small label. Variants: label-left (the label and an underlined link to the collection sit in the far left column, the picture starts in the middle of the page), stacked (label above the picture). `collection_handle` must come from list_storefront_collections; `image_url` from list_storefront_media. NOT drawn by the storefront yet.",
+    regions: ["home"],
+    variants: ["label-left", "stacked"],
+    settings: z.strictObject({
+      label: text(80).optional(),
+      title: text(120).optional(),
+      collection_handle: collectionHandle().optional(),
+      image_url: imageUrl().optional(),
+      link_text: text(60).optional(),
+    }),
+    max_per_region: 4,
+    required: false,
+    legacy: null,
+  }),
+  define({
+    type: "editorial_feature",
+    description:
+      "One large picture, a small strip of up to 4 thumbnails under it, and a short note set alone in the far column. Variants: media-left (picture left, note far right), media-right. Images from list_storefront_media. NOT drawn by the storefront yet.",
+    regions: ["home"],
+    variants: ["media-left", "media-right"],
+    settings: z.strictObject({
+      image_url: imageUrl().optional(),
+      image_alt: text(160).optional(),
+      thumbnails: z.array(thumbnailItem).max(4).optional(),
+      note_title: text(120).optional(),
+      note_body: text(1200).optional(),
+      cta_text: text(60).optional(),
+      cta_link: link().optional(),
+    }),
+    max_per_region: 4,
+    required: false,
+    legacy: null,
   }),
   define({
     type: "free_layout",
@@ -581,6 +703,16 @@ export const ELEMENT_CATALOGUE: Record<string, ElementDefinition> = Object.fromE
 )
 
 export const ELEMENT_TYPES = DEFINITIONS.map((d) => d.type)
+
+/**
+ * May this type sit on a custom page? Every home-page block may; the page
+ * frame (header, footer) and the product-page and cart parts may not.
+ */
+export function allowedOnPages(def: ElementDefinition): boolean {
+  return def.regions.includes("home")
+}
+
+export const PAGE_ELEMENT_TYPES = DEFINITIONS.filter(allowedOnPages).map((d) => d.type)
 
 export function getElementDefinition(type: unknown): ElementDefinition | undefined {
   return typeof type === "string" && Object.prototype.hasOwnProperty.call(ELEMENT_CATALOGUE, type)

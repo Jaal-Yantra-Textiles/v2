@@ -14,6 +14,7 @@ import {
   isPlainText,
   isSafeImageUrl,
   isSafeLink,
+  GRID_PLACEMENT_KEYS,
   listSettingKeys,
   measureFreeLayout,
   settingKeys,
@@ -209,7 +210,7 @@ describe("element catalogue", () => {
       expect(def.description.length).toBeGreaterThan(30)
       expect(def.max_per_region).toBeGreaterThanOrEqual(1)
       if (def.required) expect(def.max_per_region).toBe(1)
-      if (type !== "free_layout") expect(def.legacy).not.toBeNull()
+      if (!["free_layout", "featured_products", "chapter_strip", "collection_feature", "editorial_feature"].includes(type)) expect(def.legacy).not.toBeNull()
     })
   })
 
@@ -226,6 +227,11 @@ describe("element catalogue", () => {
       ["faq", "items", 20],
       ["lookbook", "items", 12],
       ["product_detail_band", "blocks", 8],
+      ["featured_products", "product_handles", 12],
+      ["site_header", "meta_right", 4],
+      ["site_footer", "links", 12],
+      ["chapter_strip", "items", 6],
+      ["editorial_feature", "thumbnails", 4],
     ]
     for (const [type, key, max] of cases) {
       const item = SAMPLE_SETTINGS[type][key][0]
@@ -253,6 +259,56 @@ describe("element catalogue", () => {
     expect(check("testimonials", { items: [{ quote: "x" }] })[0].path).toBe("items.0.author")
     expect(check("product_detail_band", { blocks: [{ label: "x" }] })[0].path).toBe("blocks.0.source")
     expect(check("product_detail_band", { blocks: [{ source: "weather" }] })[0].code).toBe("invalid_value")
+  })
+})
+
+describe("placing a block on the page grid", () => {
+  it("every home block takes a start column and a span, 1 to 12, whole numbers only", () => {
+    for (const type of ELEMENT_TYPES.filter((t) => ELEMENT_CATALOGUE[t].regions.includes("home"))) {
+      expect([type, check(type, { ...SAMPLE_SETTINGS[type], column_start: 12, column_span: 1 })]).toEqual([type, []])
+      for (const bad of [0, 13, 2.5, "3", -1]) {
+        const errors = check(type, { ...SAMPLE_SETTINGS[type], column_start: bad })
+        expect([type, bad, errors.map((e) => e.path)]).toEqual([type, bad, ["column_start"]])
+        expect(check(type, { ...SAMPLE_SETTINGS[type], column_span: bad })).toHaveLength(1)
+      }
+    }
+  })
+
+  it("the page frame, product page and cart cannot be placed", () => {
+    for (const type of ["site_header", "site_footer", "product_info", "cart_contents"]) {
+      const errors = check(type, { ...SAMPLE_SETTINGS[type], column_start: 2 })
+      expect([type, errors.map((e) => e.code)]).toEqual([type, ["unknown_key"]])
+    }
+  })
+})
+
+describe("the editorial header, footer and blocks", () => {
+  it("takes only a real time zone name", () => {
+    for (const zone of ["Asia/Kolkata", "America/Argentina/Buenos_Aires", "Etc/GMT+5"]) {
+      expect([zone, check("site_header", { time_zone: zone })]).toEqual([zone, []])
+    }
+    for (const zone of ["Kolkata", "Asia/Kolkata; x", "<b>", "../etc/passwd", "Asia/"]) {
+      expect([zone, check("site_header", { time_zone: zone }).length]).toEqual([zone, 1])
+    }
+  })
+
+  it("names the allowed looks, and refuses any other", () => {
+    expect(ELEMENT_CATALOGUE.site_header.variants).toContain("editorial")
+    expect(check("site_header", { nav_style: "marker", logo_position: "offset", logo_size: "large" })).toEqual([])
+    expect(check("site_header", { nav_style: "blink" })[0]).toMatchObject({ path: "nav_style", code: "invalid_value" })
+    expect(check("site_header", { logo_position: "absolute; top:0" })).toHaveLength(1)
+    expect(check("site_footer", { style: "editorial" })).toEqual([])
+    expect(check("site_footer", { style: "mega" })).toHaveLength(1)
+    expect(check("chapter_strip", { numbering: "greek" })).toHaveLength(1)
+    expect(check("chapter_strip", { active: 7 })[0]).toMatchObject({ path: "active", code: "too_big" })
+  })
+
+  it("a thumbnail needs its picture; links and pictures are checked like everywhere else", () => {
+    expect(check("editorial_feature", { thumbnails: [{ alt: "x" }] })[0].path).toBe("thumbnails.0.image_url")
+    expect(check("editorial_feature", { cta_link: "javascript:alert(1)" })).toHaveLength(1)
+    expect(check("chapter_strip", { items: [{ image_url: "data:image/png;base64,AA" }] })).toHaveLength(1)
+    expect(check("site_footer", { links: [{ label: "x", href: "javascript:alert(1)" }] })[0].path).toBe("links.0.href")
+    expect(check("site_header", { meta_right: [{ text: "<b>x</b>" }] })[0].path).toBe("meta_right.0.text")
   })
 })
 
@@ -357,8 +413,12 @@ describe("validateShell", () => {
       "typography.heading_font_family": "'Playfair Display', serif",
       "typography.base_font_size": "16px",
       "typography.heading_weight": "600",
-      "buttons.primary_style": "outline",
+      "buttons.primary_style": "underline",
       "radius.button": "999px",
+      "radius.image": "0px",
+      "typography.letter_case": "uppercase",
+      "typography.heading_scale": "text",
+      "typography.link_style": "underline",
       "motion.enabled": false,
       "motion.duration": "slow",
       "motion.hero_entrance": "zoom-in",
@@ -384,6 +444,10 @@ describe("validateShell", () => {
       "typography.heading_weight": "bold",
       "buttons.primary_style": "ghost",
       "radius.button": "calc(1px)",
+      "radius.image": "1px; color:red",
+      "typography.letter_case": "shouting",
+      "typography.heading_scale": "huge",
+      "typography.link_style": "blink",
       "motion.enabled": "yes",
       "motion.duration": "instant",
       "motion.hero_entrance": "spin",
@@ -524,16 +588,25 @@ describe("describeCatalogue", () => {
         "move_item",
         "set_nav_links",
         "set_brand",
+        "add_page",
+        "update_page",
+        "move_page",
+        "remove_page",
       ].sort()
     )
     for (const type of ELEMENT_TYPES) {
       const entry = described.elements[type]
-      expect(Object.keys(entry.settings.properties ?? {}).sort()).toEqual(
+      // The two grid placement settings are described once, not per element.
+      const placeable = ELEMENT_CATALOGUE[type].regions.includes("home")
+      expect([type, entry.placeable_on_grid]).toEqual([type, placeable])
+      expect([...Object.keys(entry.settings.properties ?? {}), ...(placeable ? GRID_PLACEMENT_KEYS : [])].sort()).toEqual(
         settingKeys(ELEMENT_CATALOGUE[type]).sort()
       )
       expect(entry.variants).toEqual([...ELEMENT_CATALOGUE[type].variants])
     }
     expect(described.elements.hero.settings.properties.overlay_opacity).toMatchObject({ minimum: 0, maximum: 100 })
+    expect(Object.keys(described.grid_placement.settings)).toEqual(GRID_PLACEMENT_KEYS)
+    expect(described.elements.site_header.placeable_on_grid).toBe(false)
     expect(described.elements.free_layout.drawn_by_storefront).toBe(false)
     expect(described.elements.hero.drawn_by_storefront).toBe(true)
   })

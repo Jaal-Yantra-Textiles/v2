@@ -35,6 +35,15 @@ const IMG = "https://cdn.example.com/photos/one.jpg"
 /** A complete, valid settings object for every element type. */
 export const SAMPLE_SETTINGS: Record<string, Record<string, any>> = {
   site_header: {
+    meta_left: "The hills",
+    show_local_time: true,
+    time_zone: "Asia/Kolkata",
+    meta_right: [{ text: "12 Mall Road" }],
+    nav_style: "marker",
+    floating_on_scroll: true,
+    logo_position: "offset",
+    logo_size: "large",
+    logo_overlap: true,
     links: [
       { label: "Shop", href: "/store", children: [{ label: "Shawls", href: "/collections/shawls" }] },
       { label: "About", href: "/pages/about" },
@@ -52,6 +61,8 @@ export const SAMPLE_SETTINGS: Record<string, Record<string, any>> = {
     show_newsletter: true,
     newsletter_heading: "Letters from the loom",
     newsletter_description: "Once a month.",
+    style: "editorial",
+    links: [{ label: "About", href: "/pages/about" }],
   },
   hero: {
     animation: "fade-in",
@@ -128,6 +139,38 @@ export const SAMPLE_SETTINGS: Record<string, Record<string, any>> = {
     subheading: "Autumn",
     items: [{ image_url: IMG, caption: "On the hill", link: "/collections/autumn" }],
   },
+  featured_products: {
+    heading: "Picked for you",
+    subheading: "Three from the loom",
+    product_handles: ["indigo-stole", "madder-shawl"],
+    collection_handle: "autumn",
+    limit: 6,
+    cta_text: "See all",
+    cta_link: "/store",
+  },
+  chapter_strip: {
+    heading: "How it is made",
+    numbering: "roman",
+    active: 1,
+    mute_inactive: true,
+    items: [{ image_url: "https://cdn.example.com/still.jpg", caption: "Intro", link: "/store" }],
+  },
+  collection_feature: {
+    label: "Featured collection",
+    title: "The winter weave",
+    collection_handle: "winter",
+    image_url: "https://cdn.example.com/collection.jpg",
+    link_text: "See it",
+  },
+  editorial_feature: {
+    image_url: "https://cdn.example.com/film.jpg",
+    image_alt: "A weaver",
+    thumbnails: [{ image_url: "https://cdn.example.com/t1.jpg", alt: "One", link: "/store" }],
+    note_title: "Winter",
+    note_body: "A short note.",
+    cta_text: "Read",
+    cta_link: "/store",
+  },
   free_layout: {
     width: "contained",
     background: "muted",
@@ -175,6 +218,16 @@ export const SAMPLE_SETTINGS: Record<string, Record<string, any>> = {
   free_shipping_bar: { threshold: "5000" },
 }
 
+/** Home blocks can all be placed on the page grid; every sample sets it. */
+export const HOME_SAMPLE_TYPES = [
+  "hero", "trust_banner", "collections", "text_with_image", "categories", "testimonials",
+  "banner", "newsletter", "process_steps", "makers", "faq", "lookbook", "featured_products",
+  "chapter_strip", "collection_feature", "editorial_feature", "free_layout",
+]
+for (const type of HOME_SAMPLE_TYPES) {
+  Object.assign(SAMPLE_SETTINGS[type], { column_start: 2, column_span: 6 })
+}
+
 /**
  * A theme that uses every setting today's theme has, written the way the shell
  * writes one back (switches explicit). It must survive theme -> shell -> theme
@@ -203,8 +256,11 @@ export const FULL_THEME: Record<string, any> = {
     heading_font_family: "Cormorant Garamond",
     base_font_size: "16px",
     heading_weight: "600",
+    letter_case: "uppercase",
+    heading_scale: "text",
+    link_style: "underline",
   },
-  buttons: { border_radius: "0px", primary_style: "filled" },
+  buttons: { border_radius: "0px", primary_style: "filled", image_radius: "0px" },
   animations: {
     enabled: true,
     global_duration: "normal",
@@ -221,6 +277,10 @@ export const FULL_THEME: Record<string, any> = {
     products_per_collection: 4,
     collection_heading: "Our collections",
     empty_state_product_name: "Sample shawl",
+    collection_column_start: 2,
+    collection_column_span: 6,
+    category_column_start: 2,
+    category_column_span: 6,
     show_categories: true,
     category_heading: "Shop by type",
     sections_order: [

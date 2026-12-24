@@ -8,6 +8,7 @@ import { WEBSITE_MODULE } from "../../modules/website";
 import WebsiteService from "../../modules/website/service";
 import { InferTypeOf } from "@medusajs/framework/types"
 import Website  from "../../modules/website/models/website";
+import { syncShellAfterThemeWrite } from "../../lib/storefront-shell-store/state";
 export type Website = InferTypeOf<typeof Website>
 
 export type UpdateWebsiteStepInput = {
@@ -25,6 +26,11 @@ export type UpdateWebsiteStepInput = {
   analytics_custom_body_end?: string | null;
   google_site_verification?: string | null;
   theme?: Record<string, unknown> | null;
+  /**
+   * Who is writing `theme` (default: the partner). Not a website field: it
+   * only labels the shell version an old-path theme edit becomes (#3033).
+   */
+  theme_author?: "partner" | "admin";
   metadata?: Record<string, unknown> | null;
 };
 
@@ -39,13 +45,17 @@ export const updateWebsiteStep = createStep(
     // Update the Website entity. `theme` is written verbatim afterwards: the
     // generated update deep-merges JSON into the stored value, so a key the
     // caller removed would survive (jyt#2636).
-    const { theme, ...rest } = input
+    const { theme, theme_author, ...rest } = input
     let updatedWebsite = (await websiteService.updateWebsites({
       selector: { id: input.id },
       data: { ...rest },
     })) as unknown as Website;
     if (theme !== undefined) {
       await websiteService.replaceWebsiteTheme(input.id, theme)
+      // A store on the shell (#3033): take this old-path edit in as a new
+      // published shell version, so the shell stays the source of truth.
+      // Does nothing for a store with no shell versions, and never throws.
+      await syncShellAfterThemeWrite(container, input.id, theme_author ?? "partner")
       updatedWebsite = (await websiteService.retrieveWebsite(input.id)) as unknown as Website
     }
 

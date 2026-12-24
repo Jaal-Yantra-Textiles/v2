@@ -8,7 +8,14 @@
 import { z } from "zod"
 
 import { BRAND_TOKENS } from "./brand"
-import { ELEMENT_CATALOGUE, listSettingKeys } from "./catalogue"
+import {
+  ELEMENT_CATALOGUE,
+  GRID_COLUMNS,
+  GRID_PLACEMENT_KEYS,
+  PAGE_ELEMENT_TYPES,
+  allowedOnPages,
+  listSettingKeys,
+} from "./catalogue"
 import {
   FREE_LAYOUT_MAX_CHILDREN,
   FREE_LAYOUT_MAX_DEPTH,
@@ -20,6 +27,9 @@ import {
   ELEMENT_ID_RULE,
   MAX_ELEMENTS_PER_REGION,
   MAX_OPS_PER_CALL,
+  MAX_PAGES,
+  PAGE_SLUG_RULE,
+  RESERVED_PAGE_SLUGS,
   SHELL_REGIONS,
   SHELL_SCHEMA_VERSION,
   ShellRegion,
@@ -53,21 +63,42 @@ export type CatalogueDescription = {
   how_it_works: string[]
   value_rules: Record<string, string>
   regions: Record<string, { description: string; max_elements: number }>
+  pages: {
+    description: string
+    max_pages: number
+    max_elements: number
+    slug_rule: string
+    reserved_slugs: string[]
+    element_types: string[]
+  }
+  read_tools: Record<string, { description: string; returns: string }>
   brand_tokens: Record<string, { description: string; value: any }>
   elements: Record<
     string,
     {
       description: string
       regions: string[]
+      allowed_on_pages: boolean
       variants: string[]
       max_per_region: number
       required: boolean
       drawn_by_storefront: boolean
+      /** Takes the two grid_placement settings as well as its own. */
+      placeable_on_grid: boolean
       list_settings: string[]
       settings: any
     }
   >
+  grid_placement: { description: string; settings: any }
   operations: Record<string, { description: string; shape: any }>
+}
+
+/** The two placement settings are the same on every block: said once, not 17 times. */
+function withoutGridPlacement(schema: any): any {
+  if (!schema?.properties) return schema
+  const properties = { ...schema.properties }
+  for (const key of GRID_PLACEMENT_KEYS) delete properties[key]
+  return { ...schema, properties }
 }
 
 export function describeCatalogue(): CatalogueDescription {
@@ -92,12 +123,14 @@ export function describeCatalogue(): CatalogueDescription {
     elements[def.type] = {
       description: def.description,
       regions: [...def.regions],
+      allowed_on_pages: allowedOnPages(def),
       variants: [...def.variants],
       max_per_region: def.max_per_region,
       required: def.required,
       drawn_by_storefront: def.legacy !== null,
+      placeable_on_grid: allowedOnPages(def),
       list_settings: listSettingKeys(def),
-      settings: jsonSchema(def.settings),
+      settings: withoutGridPlacement(jsonSchema(def.settings)),
     }
   }
 
@@ -119,6 +152,12 @@ export function describeCatalogue(): CatalogueDescription {
       "To change one entry of a list (a FAQ question, a menu link), use the item operations, not update_settings.",
       "Elements marked required are the page frame: they cannot be removed or hidden.",
       "Elements with drawn_by_storefront=false are stored but not shown yet: never tell the partner they are live.",
+      "Before you write anything, READ the store: get_storefront_shell for what is there now (ids, pages), and the read_tools for its real images, products and collections.",
+      "Images are picked, never invented: a setting marked ref=media must be a url that list_storefront_media or list_storefront_products returned for THIS store, copied exactly. Any other image is refused.",
+      "Products and collections are picked the same way: a setting marked ref=product or ref=collection must be a handle from list_storefront_products / list_storefront_collections.",
+      "Operations in one call run in the order given: add a page before anything that links to it or sits on it. max_per_region counts per list, so each custom page has its own allowance.",
+      "Links into the shop are written /store (all products), /collections/<collection handle>, /products/<product handle>.",
+      "Custom pages: add_page, then add_element with `page` to fill it. Link to a page as page:<page id> (in the menu, a button, anywhere a link goes); never write its address by hand.",
     ],
     value_rules: {
       text: TEXT_RULE,
@@ -130,6 +169,40 @@ export function describeCatalogue(): CatalogueDescription {
       free_layout: `at most ${FREE_LAYOUT_MAX_DEPTH} levels, ${FREE_LAYOUT_MAX_NODES} pieces in all, ${FREE_LAYOUT_MAX_CHILDREN} children per stack or grid`,
     },
     regions,
+    pages: {
+      description:
+        "Custom pages (About, Our story, Size guide), each served at /pages/<slug> with its own ordered list of elements. A page takes the same blocks as the home page.",
+      max_pages: MAX_PAGES,
+      max_elements: MAX_ELEMENTS_PER_REGION,
+      slug_rule: PAGE_SLUG_RULE,
+      reserved_slugs: [...RESERVED_PAGE_SLUGS],
+      element_types: [...PAGE_ELEMENT_TYPES],
+    },
+    grid_placement: {
+      description: `Every element with placeable_on_grid=true also takes these two settings (set them with update_settings or add_element like any other). The page is ${GRID_COLUMNS} columns wide: column_start is the column the block begins at, column_span how many it covers; without them the block is full width. A span running past column ${GRID_COLUMNS} is cut there. On a phone every block is full width. Use them for an off-centre, asymmetric page. NOT drawn by the storefront yet.`,
+      settings: {
+        column_start: { type: "integer", minimum: 1, maximum: GRID_COLUMNS },
+        column_span: { type: "integer", minimum: 1, maximum: GRID_COLUMNS },
+      },
+    },
+    read_tools: {
+      get_storefront_shell: {
+        description: "The store as it stands: brand, regions, pages, every element with its id and settings, and the version number to send back as based_on.",
+        returns: "{ latest_version, published_version, published: { version, doc }, draft: { version, doc } | null }",
+      },
+      list_storefront_media: {
+        description: "Every image this store may use: its media library (logo, banners, story photos) and its product photos. The only source of values for ref=media settings.",
+        returns: "[{ url, name?, alt?, width?, height?, source: 'library' | 'product', product_handle? }]",
+      },
+      list_storefront_products: {
+        description: "The store's own published products. The only source of values for ref=product settings.",
+        returns: "[{ handle, title, thumbnail?, images: [url], collection_handle? }]",
+      },
+      list_storefront_collections: {
+        description: "The collections this store shows. The only source of values for ref=collection settings.",
+        returns: "[{ handle, title, product_count }]",
+      },
+    },
     brand_tokens,
     elements,
     operations,

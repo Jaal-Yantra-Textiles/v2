@@ -9,6 +9,7 @@
  *   - a restore is a new version whose document is an old one's.
  */
 import { applyOps, ShellOp } from "./ops"
+import { KnownStoreRefs, validateRefs } from "./refs"
 import { ShellDoc, ShellError } from "./types"
 import { validateShell } from "./validate"
 
@@ -35,6 +36,11 @@ export type ShellVersion = {
 }
 
 export type NextVersionInput = {
+  /**
+   * What the store really has (its images, products, collections). When
+   * given, a change that ADDS anything else is refused: see validateRefs.
+   */
+  known?: KnownStoreRefs
   /** The version the caller was looking at when it made the change. */
   based_on: number | null
   ops: unknown
@@ -91,6 +97,10 @@ export function nextVersion(latest: ShellVersion | null, input: NextVersionInput
   }
   const applied = applyOps(latest.doc, input.ops)
   if (applied.errors.length) return { ok: false, errors: applied.errors }
+  if (input.known) {
+    const foreign = validateRefs(applied.doc, input.known, { already_in: latest.doc })
+    if (foreign.length) return { ok: false, errors: foreign }
+  }
   const version: ShellVersion = {
     version: latest.version + 1,
     based_on: latest.version,

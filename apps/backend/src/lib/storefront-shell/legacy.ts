@@ -38,13 +38,15 @@ import {
   settingKeys,
 } from "./catalogue"
 import { cloneJson, isPlainObject, joinPath, preview, valueAt } from "./errors"
-import { isCdnCgiWrapped, isPlainText, stripTags, unwrapCdnCgi } from "./safe-values"
+import { collectRefs } from "./refs"
+import { isCdnCgiWrapped, isPlainText, pageIdOfLink, stripTags, unwrapCdnCgi } from "./safe-values"
 import {
   MAX_LEGACY_EXTRAS_CHARS,
   SHELL_REGIONS,
   SHELL_SCHEMA_VERSION,
   ShellDoc,
   ShellElement,
+  ShellPage,
 } from "./types"
 
 export type LegacyTheme = Record<string, any>
@@ -58,6 +60,29 @@ export type LegacyNote = {
 
 const HOME = ["home_sections"]
 const ORDER_KEY = "sections_order"
+/** The theme key under which the backend may ship `toStorefrontShell(doc)`. */
+export const STOREFRONT_SHELL_KEY = "shell"
+/** Where the storefront serves a custom page. */
+export const pagePath = (slug: string): string => `/pages/${slug}`
+
+/**
+ * A copy of the document in which every `page:<id>` link is the page's real
+ * address. A link to a hidden or missing page becomes "/" rather than a 404.
+ */
+export function resolvePageLinks(doc: ShellDoc): ShellDoc {
+  const out = cloneJson(doc)
+  const pages = new Map((out.pages ?? []).map((page) => [page.id, page]))
+  for (const ref of collectRefs(out)) {
+    if (ref.kind !== "link") continue
+    const pageId = pageIdOfLink(ref.value)
+    if (pageId === null) continue
+    const page = pages.get(pageId)
+    const holder = valueAt(out, ref.segments.slice(0, -1)) as any
+    holder[ref.segments[ref.segments.length - 1] as any] =
+      page && !page.hidden ? pagePath(page.slug) : "/"
+  }
+  return out
+}
 
 const pathKey = (path: string[]) => path.join(".")
 
@@ -310,6 +335,9 @@ export function convertLegacyTheme(theme: unknown): { doc: ShellDoc; notes: Lega
     }
     for (const key of Object.keys(holder)) {
       if (key === "__proto__") continue
+      // The shell-aware storefront's own view (see toStorefrontShell): written
+      // beside the old theme by the backend, never part of the old theme.
+      if (path.length === 0 && key === STOREFRONT_SHELL_KEY) continue
       if (keys.has(key) || holder[key] === undefined || holder[key] === null) continue
       let target = extras
       for (const part of path) target = target[part] ??= {}
@@ -347,10 +375,45 @@ function ensure(root: LegacyTheme, path: string[]): Record<string, any> {
   return cur
 }
 
+/** Write one element into an old-theme object, where its binding says. */
+function writeElement(out: LegacyTheme, def: ElementDefinition, element: ShellElement): void {
+  const binding = def.legacy
+  if (!binding) return
+  if (binding.needs_object_to_show && !element.hidden) ensure(out, binding.path)
+  for (const key of Object.keys(element.settings)) {
+    ensure(out, binding.path)[binding.rename?.[key] ?? key] = cloneJson(element.settings[key])
+  }
+  if (binding.variant && element.variant !== undefined) {
+    ensure(out, binding.variant.path)[binding.variant.key] = element.variant
+  }
+  if (binding.flag) {
+    ensure(out, binding.flag.path)[binding.flag.key] = !element.hidden
+  }
+}
+
+/**
+ * The piece of old theme ONE element stands for, on its own. A storefront
+ * whose components still read the old theme can draw any element anywhere
+ * (a second hero, a block on a custom page) by laying this over the theme.
+ * Empty for a type the old theme has no place for.
+ */
+export function elementLegacyTheme(element: ShellElement): LegacyTheme {
+  const out: LegacyTheme = {}
+  const def = ELEMENT_CATALOGUE[element.type]
+  if (def?.legacy) {
+    // The settings object is always present, so the component finds its place.
+    ensure(out, def.legacy.path)
+    writeElement(out, def, element)
+  }
+  return out
+}
+
 const firstOfType = (doc: ShellDoc, def: ElementDefinition): ShellElement | undefined =>
   doc.regions[def.regions[0]].find((el) => el.type === def.type)
 
-export function toLegacyTheme(doc: ShellDoc): LegacyTheme {
+export function toLegacyTheme(source: ShellDoc): LegacyTheme {
+  // The old storefront follows links as written, so page links go out resolved.
+  const doc = resolvePageLinks(source)
   const out: LegacyTheme = cloneJson(doc.legacy_extras ?? {})
 
   for (const tokenPath of Object.keys(BRAND_TOKENS)) {
@@ -373,16 +436,7 @@ export function toLegacyTheme(doc: ShellDoc): LegacyTheme {
       }
       continue
     }
-    if (binding.needs_object_to_show && !element.hidden) ensure(out, binding.path)
-    for (const key of Object.keys(element.settings)) {
-      ensure(out, binding.path)[binding.rename?.[key] ?? key] = cloneJson(element.settings[key])
-    }
-    if (binding.variant && element.variant !== undefined) {
-      ensure(out, binding.variant.path)[binding.variant.key] = element.variant
-    }
-    if (binding.flag) {
-      ensure(out, binding.flag.path)[binding.flag.key] = !element.hidden
-    }
+    writeElement(out, def, element)
   }
 
   const order: string[] = []
@@ -416,5 +470,45 @@ export function legacyGaps(doc: ShellDoc): Array<{ id: string; type: string; rea
       seen.add(element.type)
     }
   }
+  for (const page of doc.pages ?? []) {
+    if (page.hidden) continue
+    gaps.push({
+      id: page.id,
+      type: "page",
+      reason: "custom pages are drawn only by a shell-aware storefront",
+    })
+  }
   return gaps
+}
+
+/* ── shell -> what a shell-aware storefront draws ────────────────────────── */
+
+/** An element as shipped to the storefront: itself plus its old-theme piece. */
+export type StorefrontElement = ShellElement & { legacy_theme: LegacyTheme }
+
+export type StorefrontShell = {
+  schema_version: number
+  /** Visible home elements, in order. */
+  home: StorefrontElement[]
+  /** Visible pages with their visible elements. */
+  pages: Array<Omit<ShellPage, "hidden" | "elements"> & { elements: StorefrontElement[] }>
+}
+
+/**
+ * The part of the shell the OLD theme cannot say: the home page as one
+ * ordered list (so new block types take their real place among the old ones)
+ * and the custom pages. Hidden things are left out and page links are real
+ * addresses, so the storefront draws it without a second look.
+ */
+export function toStorefrontShell(source: ShellDoc): StorefrontShell {
+  const doc = resolvePageLinks(source)
+  const shown = (list: ShellElement[]): StorefrontElement[] =>
+    list.filter((el) => !el.hidden).map((el) => ({ ...el, legacy_theme: elementLegacyTheme(el) }))
+  return {
+    schema_version: doc.schema_version,
+    home: shown(doc.regions.home),
+    pages: (doc.pages ?? [])
+      .filter((page) => !page.hidden)
+      .map(({ hidden: _hidden, ...page }) => ({ ...page, elements: shown(page.elements) })),
+  }
 }

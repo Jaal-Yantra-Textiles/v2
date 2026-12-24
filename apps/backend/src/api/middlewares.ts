@@ -272,6 +272,11 @@ import { websiteThemeSchema } from "./partners/storefront/website/theme/validato
 // `null` in a theme PUT = remove that key (RFC 7386); stripped for validation, restored in the route.
 import { stripThemeNulls } from "./partners/storefront/website/theme/merge-theme";
 import { ThemeChatSchema } from "./partners/storefront/website/theme/chat/validators";
+import {
+  applyShellOpsSchema,
+  publishShellSchema,
+  restoreShellSchema,
+} from "./partners/storefront/shell/validators";
 import { PartnerAssistantChatSchema } from "./partners/assistant/chat/validators";
 import { PartnerAssistantSummarizeSchema } from "./partners/assistant/summarize/validators";
 import { CreateConversationSchema as PartnerCreateConversationSchema, UpdateConversationSchema as PartnerUpdateConversationSchema } from "./partners/assistant/conversations/validators";
@@ -3436,6 +3441,102 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
         stripThemeNulls,
         validateAndTransformBody(websiteThemeSchema),
+      ],
+    },
+    // Partner store shell (#3033): the store as blocks, changed through checked
+    // operations, saved as versions. Every route is scoped to the caller's own
+    // website by getPartnerWebsite; none takes a website id.
+    {
+      matcher: "/partners/storefront/shell",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/shell/catalogue",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/shell/ops",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(applyShellOpsSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/shell/publish",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(publishShellSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/shell/versions",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/shell/versions/:version",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/shell/versions/:version/restore",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(restoreShellSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/shell/products",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/shell/collections",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/shell/media",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/shell/media",
+      method: "POST",
+      bodyParser: false,
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        adaptMulter(mediaUpload.array("files")),
       ],
     },
     // Partner Storefront style kits (jyt#2636)

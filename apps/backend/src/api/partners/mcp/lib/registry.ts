@@ -1950,6 +1950,158 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     sideEffects:
       "Setting status to 'Published' makes the page live immediately; setting it to 'Draft' or 'Archived' takes a live page down.",
   },
+  // ===== Store shell (#3033): the store as blocks, changed by checked ops =====
+  //
+  // One loop for the model: READ (shell, catalogue, media/products/collections)
+  // → CHANGE with a short list of operations (refused whole with exact errors,
+  // or saved as a DRAFT) → SHOW the partner → PUBLISH only on their word.
+  // Nothing here reaches the live shop except publish_storefront_shell.
+  {
+    name: "get_storefront_shell",
+    description:
+      "Read the partner's store as it stands: brand settings, the header / footer / home / product / cart regions and custom pages, every block with its id and settings. Returns `published` (the live shop), `draft` (saved changes not live yet, or null) and `latest_version`. ALWAYS call this before changing anything: operations address blocks by the ids found here, and `latest_version` is the `based_on` you must send with a change. `not_drawn_yet` lists visible blocks today's storefront cannot draw.",
+    method: "GET",
+    path: "/partners/storefront/shell",
+    inputSchema: obj({}),
+    nextSteps: ["describe_storefront_shell", "apply_storefront_shell_ops"],
+  },
+  {
+    name: "describe_storefront_shell",
+    description:
+      "The catalogue a store is built from: every block type with its settings and allowed values, the brand settings, the grid, and every operation with its arguments. The same for all stores, so call it ONCE per conversation, before writing operations. Do not guess a block type, a setting name or an operation: if it is not in this catalogue it will be refused.",
+    method: "GET",
+    path: "/partners/storefront/shell/catalogue",
+    inputSchema: obj({}),
+  },
+  {
+    name: "list_storefront_media",
+    description:
+      "Every image this partner's store may use: images uploaded to the store's media (logo, banners, story pictures), their capability photos and their products' own images. An image setting must be a `url` copied exactly from this list; any other address is refused (unknown_media). If the picture the partner wants is not here, ask them to upload it in the app first: never invent or borrow an address.",
+    method: "GET",
+    path: "/partners/storefront/shell/media",
+    queryParams: ["q", "limit", "offset", "source"],
+    inputSchema: obj({
+      ...PAGINATION,
+      limit: INT("Max results (default 100, max 500)."),
+      source: {
+        type: "string",
+        enum: ["library", "product"],
+        description: "Only uploaded store media ('library') or only product images ('product'). Omit for both.",
+      },
+    }),
+  },
+  {
+    name: "list_storefront_products",
+    description:
+      "The published products of this partner's own shop, with `handle`, title and images. A block that features products must name them by a `handle` from this list; a draft product, or another shop's product, is refused (unknown_product).",
+    method: "GET",
+    path: "/partners/storefront/shell/products",
+    queryParams: ["q", "limit", "offset"],
+    inputSchema: obj({ ...PAGINATION, limit: INT("Max results (default 100, max 500).") }),
+  },
+  {
+    name: "list_storefront_collections",
+    description:
+      "The collections this partner's own shop shows, with `handle`, title and how many published products each has. A block that names a collection must use a `handle` from this list (unknown_collection otherwise).",
+    method: "GET",
+    path: "/partners/storefront/shell/collections",
+    queryParams: ["q", "limit", "offset"],
+    inputSchema: obj({ ...PAGINATION, limit: INT("Max results (default 100, max 500).") }),
+  },
+  {
+    name: "apply_storefront_shell_ops",
+    description:
+      "Change the store with a list of operations (add / update / move / hide / remove a block, set brand values, add or edit a page). The list is applied as ONE step: either every operation is valid and a new DRAFT version is saved, or nothing is saved and you get the exact operation (`op_index`), field (`path`), what was expected and what was sent. Read the errors, correct ONLY what they name, and send the whole list again. Keep lists small (one idea per call) so an error is easy to place. Send `preview: true` first to check a change and see the resulting document without saving. The live shop does NOT change: only publish_storefront_shell does that.",
+    method: "POST",
+    path: "/partners/storefront/shell/ops",
+    write: true,
+    previewPath: "/partners/storefront/shell",
+    // Marks the saved version as made by the assistant.
+    defaultQuery: { via: "assistant" },
+    bodyParams: ["based_on", "ops", "note", "preview"],
+    inputSchema: obj(
+      {
+        based_on: INT(
+          "`latest_version` from get_storefront_shell (or from your last successful change). If the store changed since, the call is refused as stale: read the shell again and redo the change."
+        ),
+        ops: {
+          type: "array",
+          minItems: 1,
+          maxItems: 200,
+          description:
+            "The operations, in order. Each is an object with `op` plus that operation's arguments, exactly as describe_storefront_shell lists them.",
+          items: { type: "object", additionalProperties: true },
+        },
+        note: STR("One short plain line saying what this change does, e.g. 'made the hero text bigger'. Shown in the version history."),
+        preview: BOOL(
+          "true = check the change and return the resulting document, save nothing. Use this (not dry_run, which only echoes the request) to rehearse."
+        ),
+      },
+      ["based_on", "ops"]
+    ),
+    sideEffects:
+      "Without preview: saves one new DRAFT version (the first save of a store also records its current look as version 1). Never changes the live shop. With preview: writes nothing.",
+    nextSteps: ["get_storefront_shell", "publish_storefront_shell"],
+  },
+  {
+    name: "publish_storefront_shell",
+    description:
+      "Make the newest version of the store the LIVE shop, for every visitor. Only when the partner has seen the change and said to publish it, in this conversation: never on your own judgment, never as the last step of a change they did not ask to go live. `version` must be the newest version (`latest_version`). Tell the partner what `not_drawn_yet` lists (those blocks are saved but today's storefront does not show them) and whether `revalidation.ok` is true (false = saved, but the shop has not redrawn yet).",
+    method: "POST",
+    path: "/partners/storefront/shell/publish",
+    write: true,
+    sensitive: true,
+    previewPath: "/partners/storefront/shell",
+    bodyParams: ["version"],
+    inputSchema: obj(
+      { version: INT("The version to publish: `latest_version` from get_storefront_shell. Refused if it is not the newest.") },
+      ["version"]
+    ),
+    sideEffects:
+      "Rewrites the store's live theme from this version and asks the storefront to redraw. Visible to shoppers at once. Undo = restore_storefront_shell_version to the earlier version, then publish again.",
+    nextSteps: ["list_storefront_shell_versions"],
+  },
+  {
+    name: "list_storefront_shell_versions",
+    description:
+      "The store's history, newest first: version number, who made it (partner / assistant / admin), how (ops, restore, converted, legacy_theme = saved with the old theme editor), the note, when, and which one is live. Documents are not included: use get_storefront_shell_version for one.",
+    method: "GET",
+    path: "/partners/storefront/shell/versions",
+    queryParams: ["limit", "offset"],
+    inputSchema: obj({
+      limit: INT("Max results (default 20, max 100)."),
+      offset: INT("Pagination offset."),
+    }),
+  },
+  {
+    name: "get_storefront_shell_version",
+    description: "One past version of the store with its full document, to compare with the current one or before restoring it.",
+    method: "GET",
+    path: "/partners/storefront/shell/versions/:version",
+    pathParams: ["version"],
+    inputSchema: obj({ version: INT("Version number.") }, ["version"]),
+  },
+  {
+    name: "restore_storefront_shell_version",
+    description:
+      "Undo: bring back an older version of the store. This saves a NEW draft version holding that older document; history is never rewritten and the live shop does not change until publish_storefront_shell. Use it when the partner asks to go back.",
+    method: "POST",
+    path: "/partners/storefront/shell/versions/:version/restore",
+    pathParams: ["version"],
+    write: true,
+    previewPath: "/partners/storefront/shell/versions/:version",
+    defaultQuery: { via: "assistant" },
+    bodyParams: ["based_on"],
+    inputSchema: obj(
+      {
+        version: INT("The older version to bring back."),
+        based_on: INT("`latest_version` from get_storefront_shell. Refused as stale if the store changed since."),
+      },
+      ["version", "based_on"]
+    ),
+    sideEffects: "Saves one new DRAFT version. The live shop is unchanged until it is published.",
+    nextSteps: ["get_storefront_shell", "publish_storefront_shell"],
+  },
   {
     name: "get_storefront_domain",
     description: "Get the storefront's configured custom domain (if any).",

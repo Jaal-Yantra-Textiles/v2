@@ -85,9 +85,33 @@ export const BRAND_TOKENS: Record<string, BrandToken> = {
     description: "How bold headings are.",
   },
   "buttons.primary_style": {
-    schema: z.enum(["filled", "outline"]),
+    schema: z.enum(["filled", "outline", "underline"]),
     legacy: ["buttons", "primary_style"],
-    description: "Solid or outlined main buttons.",
+    description:
+      "Main buttons: filled, outline, or underline (plain underlined words, no box). underline is NOT drawn by the storefront yet.",
+  },
+  "radius.image": {
+    schema: cssLength(),
+    legacy: ["buttons", "image_radius"],
+    description:
+      "Corner rounding of pictures and cards: 0px is square. NOT drawn by the storefront yet.",
+  },
+  "typography.letter_case": {
+    schema: z.enum(["normal", "uppercase"]),
+    legacy: ["typography", "letter_case"],
+    description:
+      "uppercase sets menu links, labels and buttons in capitals. NOT drawn by the storefront yet.",
+  },
+  "typography.heading_scale": {
+    schema: z.enum(["display", "text"]),
+    legacy: ["typography", "heading_scale"],
+    description:
+      "display is the usual large headings; text sets every heading at body size, for a quiet typewritten page. NOT drawn by the storefront yet.",
+  },
+  "typography.link_style": {
+    schema: z.enum(["plain", "underline"]),
+    legacy: ["typography", "link_style"],
+    description: "underline draws every text link underlined. NOT drawn by the storefront yet.",
   },
   "radius.button": {
     schema: cssLength(),

@@ -32,6 +32,8 @@ const SEQUENCES = 2500
 const CALLS_PER_SEQUENCE = 6
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
+/** Page operations have their own seeded run in pages.unit.spec.ts. */
+const REGION_OP_NAMES = OP_NAMES.filter((n) => !n.endsWith("_page"))
 const elements = (doc: ShellDoc): ShellElement[] => SHELL_REGIONS.flatMap((r) => doc.regions[r])
 
 const BRAND_SAMPLE: Record<string, any> = {
@@ -81,7 +83,7 @@ function randomOp(r: Rng, doc: ShellDoc): any {
   const def = ELEMENT_CATALOGUE[el.type]
   const sample = SAMPLE_SETTINGS[el.type]
   const id = r.chance(0.95) ? el.id : r.pick(["ghost", "hero-9", "x"])
-  const name = r.pick(OP_NAMES)
+  const name = r.pick(REGION_OP_NAMES)
 
   switch (name) {
     case "add_element": {
@@ -307,7 +309,7 @@ describe("random operation lists (seeded)", () => {
     expect(refusals).toBeGreaterThan(calls * 0.2)
     expect(calls - refusals).toBeGreaterThan(calls * 0.2)
     expect(shallowChecks).toBeGreaterThan(300)
-    for (const name of OP_NAMES) {
+    for (const name of REGION_OP_NAMES) {
       expect([name, (accepted[name] ?? 0) > 150]).toEqual([name, true])
     }
     for (const code of [

@@ -35,6 +35,7 @@ export function isSafeLink(s: unknown): boolean {
   if (typeof s !== "string" || s.length === 0 || s.length > 2048) return false
   if (hasUnsafeUrlChar(s)) return false
   if (s.startsWith("//")) return false
+  if (pageIdOfLink(s) !== null) return true
   const scheme = schemeOf(s)
   if (scheme === null) return true
   if (!ALLOWED_LINK_SCHEMES.includes(scheme)) return false
@@ -42,6 +43,16 @@ export function isSafeLink(s: unknown): boolean {
     return /^https?:\/\/[^/?#]+/i.test(s)
   }
   return s.length > scheme.length + 1
+}
+
+/**
+ * The page id of a `page:<id>` link, or null when the link is not one.
+ * Whether that page exists is checked against the document (validateShell).
+ */
+export function pageIdOfLink(s: unknown): string | null {
+  if (typeof s !== "string") return null
+  const m = /^page:([a-z][a-z0-9_-]{0,47})$/.exec(s)
+  return m ? m[1] : null
 }
 
 /** True when the URL goes through Cloudflare's `/cdn-cgi/` path. */
@@ -97,7 +108,7 @@ export function stripTags(s: string): string {
 }
 
 export const LINK_RULE =
-  "a link: http(s)://…, mailto:, tel:, or a path on the shop such as /store or #faq"
+  "a link: http(s)://…, mailto:, tel:, a path on the shop such as /store or #faq, or page:<page id> for a custom page"
 export const IMAGE_RULE =
   "an image URL: http(s)://… or a path starting with /, not wrapped in /cdn-cgi/"
 export const TEXT_RULE = "plain text, no HTML tags"
@@ -110,10 +121,25 @@ export const FONT_RULE =
 export const text = (max: number, min = 0) =>
   z.string().min(min).max(max).refine(isPlainText, { message: TEXT_RULE })
 
-export const link = () => z.string().refine(isSafeLink, { message: LINK_RULE })
+/**
+ * `ref` marks what a value points at, so the description a model reads says
+ * so and `validateRefs` can check it against what the store really has.
+ */
+export const link = () =>
+  z.string().refine(isSafeLink, { message: LINK_RULE }).meta({ ref: "link" })
 
 export const imageUrl = () =>
-  z.string().refine(isSafeImageUrl, { message: IMAGE_RULE })
+  z.string().refine(isSafeImageUrl, { message: IMAGE_RULE }).meta({ ref: "media" })
+
+export const HANDLE_PATTERN = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/
+export const HANDLE_RULE =
+  "a handle exactly as the store's catalogue lists it (lowercase letters, digits, hyphens)"
+
+const handle = (ref: "product" | "collection") =>
+  z.string().max(200).regex(HANDLE_PATTERN, { message: HANDLE_RULE }).meta({ ref })
+
+export const productHandle = () => handle("product")
+export const collectionHandle = () => handle("collection")
 
 export const hexColor = () =>
   z.string().regex(/^#[0-9a-fA-F]{6}$/, { message: HEX_RULE })

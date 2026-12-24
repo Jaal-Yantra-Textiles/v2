@@ -88,7 +88,7 @@ export const websiteThemeSchema = z.object({
   // Structural layout choices (jyt#2636). Unset = the classic layout.
   layout: z
     .object({
-      header: z.enum(["classic", "inline", "stacked", "minimal"]).optional(),
+      header: z.enum(["classic", "inline", "stacked", "minimal", "editorial"]).optional(),
     })
     .passthrough()
     .optional(),
@@ -125,7 +125,7 @@ export const websiteThemeSchema = z.object({
   buttons: z
     .object({
       border_radius: z.string().optional(),
-      primary_style: z.enum(["filled", "outline"]).optional(),
+      primary_style: z.enum(["filled", "outline", "underline"]).optional(),
     })
     .passthrough()
     .optional(),

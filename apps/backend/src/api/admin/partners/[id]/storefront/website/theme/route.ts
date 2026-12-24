@@ -50,6 +50,7 @@ export const PUT = async (
     input: {
       id: website.id,
       theme: merged,
+      theme_author: "admin",
     },
   })
 

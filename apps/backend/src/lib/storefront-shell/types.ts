@@ -41,10 +41,28 @@ export type BrandGroup = (typeof BRAND_GROUPS)[number]
 
 export type ShellBrand = Record<BrandGroup, Record<string, unknown>>
 
+/**
+ * A page the partner adds (About, Our story, Size guide): a title, an address
+ * and its own ordered list of elements. Served at /pages/<slug>.
+ */
+export type ShellPage = {
+  /** Stable; shares one namespace with element ids. Menu links use `page:<id>`. */
+  id: string
+  /** The address: /pages/<slug>. Unique among pages. */
+  slug: string
+  title: string
+  seo?: { title?: string; description?: string }
+  /** Kept but not served. */
+  hidden?: boolean
+  elements: ShellElement[]
+}
+
 export type ShellDoc = {
   schema_version: number
   brand: ShellBrand
   regions: Record<ShellRegion, ShellElement[]>
+  /** Custom pages. Absent = none. */
+  pages?: ShellPage[]
   /**
    * Keys found in an old theme that the shell has no place for. Carried only
    * so the old-theme view (`toLegacyTheme`) gives them back unchanged. No
@@ -73,6 +91,30 @@ export const MAX_ELEMENTS_PER_REGION = 40
 export const MAX_DOC_CHARS = 256_000
 export const MAX_LEGACY_EXTRAS_CHARS = 16_000
 export const MAX_OPS_PER_CALL = 50
+export const MAX_PAGES = 20
+
+export const PAGE_SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
+export const MAX_PAGE_SLUG_CHARS = 64
+export const PAGE_SLUG_RULE =
+  "a page address: lowercase letters and digits, words joined by single hyphens, at most 64 characters (e.g. our-story)"
+/** Addresses the shop itself uses; a page may not take one. */
+export const RESERVED_PAGE_SLUGS = [
+  "account",
+  "api",
+  "cart",
+  "categories",
+  "checkout",
+  "collections",
+  "home",
+  "order",
+  "orders",
+  "pages",
+  "products",
+  "search",
+  "store",
+] as const
+/** A link to a custom page is written `page:<page id>`, never as its address. */
+export const PAGE_LINK_PREFIX = "page:"
 
 export const ELEMENT_ID_PATTERN = /^[a-z][a-z0-9_-]{0,47}$/
 export const ELEMENT_ID_RULE =

@@ -19,6 +19,8 @@ import { BRAND_TOKENS, BRAND_TOKEN_PATHS, splitTokenPath } from "./brand"
 import {
   ELEMENT_TYPES,
   ElementDefinition,
+  PAGE_ELEMENT_TYPES,
+  allowedOnPages,
   getElementDefinition,
   listSettingKeys,
   settingKeys,
@@ -29,13 +31,15 @@ import {
   ELEMENT_ID_RULE,
   MAX_ELEMENTS_PER_REGION,
   MAX_OPS_PER_CALL,
+  MAX_PAGES,
   SHELL_REGIONS,
   ShellDoc,
   ShellElement,
   ShellError,
+  ShellPage,
   ShellRegion,
 } from "./types"
-import { validateSettings, validateShell } from "./validate"
+import { validatePageFields, validateSettings, validateShell } from "./validate"
 
 /* ── operation shapes ────────────────────────────────────────────────────── */
 
@@ -52,7 +56,8 @@ const position = z.union([
 export const OP_SCHEMAS = {
   add_element: z.strictObject({
     op: z.literal("add_element"),
-    region: z.enum(SHELL_REGIONS),
+    region: z.enum(SHELL_REGIONS).optional(),
+    page: id.optional(),
     type: z.string(),
     id: id.optional(),
     variant: z.string().optional(),
@@ -123,6 +128,30 @@ export const OP_SCHEMAS = {
     set: values.optional(),
     unset: z.array(z.string()).optional(),
   }),
+  add_page: z.strictObject({
+    op: z.literal("add_page"),
+    id: id.optional(),
+    slug: z.string(),
+    title: z.string(),
+    seo: values.optional(),
+    hidden: z.boolean().optional(),
+    index: index.optional(),
+  }),
+  update_page: z.strictObject({
+    op: z.literal("update_page"),
+    id,
+    set: values.optional(),
+    unset: z.array(z.string()).optional(),
+  }),
+  move_page: z.strictObject({
+    op: z.literal("move_page"),
+    id,
+    index,
+  }),
+  remove_page: z.strictObject({
+    op: z.literal("remove_page"),
+    id,
+  }),
 } as const
 
 export type ShellOpName = keyof typeof OP_SCHEMAS
@@ -133,12 +162,12 @@ export type ShellPosition = z.infer<typeof position>
 
 export const OP_DESCRIPTIONS: Record<ShellOpName, string> = {
   add_element:
-    "Add a new element to a region. `at` places it by index, or after/before another element's id; without `at` it goes last. Omit `id` to have one made.",
+    "Add a new element to a region, or to a custom page: give exactly one of `region` or `page` (a page id). `at` places it by index, or after/before another element's id in the same list; without `at` it goes last. Omit `id` to have one made.",
   update_settings:
     "Change settings of ONE element. `set` replaces the keys it lists and leaves every other key alone; `unset` removes keys. A list setting given in `set` is replaced whole: use the item operations to change one entry.",
   set_variant: "Choose an element's variant. null goes back to the default look.",
   set_hidden: "Hide an element without losing its settings, or show it again.",
-  move_element: "Move an element within its region.",
+  move_element: "Move an element within its region or page.",
   remove_element: "Delete an element and its settings. Page-frame elements cannot be removed.",
   insert_item:
     "Add one entry to a list setting of an element (e.g. key `items` of faq, `links` of site_header). Without `index` it goes last.",
@@ -150,6 +179,13 @@ export const OP_DESCRIPTIONS: Record<ShellOpName, string> = {
     "Replace the whole menu of the site header. Each link is { label, href, children? }; children make a one-level drop-down.",
   set_brand:
     "Set or unset brand tokens, addressed as group.key (e.g. colors.primary, typography.font_family).",
+  add_page:
+    "Add a custom page (About, Our story, Size guide), served at /pages/<slug>. It starts empty: fill it with add_element using `page`. To link to it from the menu or a button, use the link `page:<page id>`. Omit `id` to have one made from the slug.",
+  update_page:
+    "Change a page's own fields: `set` may hold slug, title, seo ({ title?, description? }) and hidden; `unset` may list seo and hidden. Its elements are changed with the element operations.",
+  move_page: "Move a page to another place in the list of pages.",
+  remove_page:
+    "Delete a page and every element on it. Refused while any link still points at it: change or remove those links in the same call.",
 }
 
 export type ApplyOpsResult = {
@@ -163,21 +199,60 @@ export type ApplyOpsResult = {
 
 /* ── helpers ─────────────────────────────────────────────────────────────── */
 
-type Found = { region: ShellRegion; index: number; element: ShellElement }
+/** Where an element sits: a region, or the custom page at index `page`. */
+type Place = { region: ShellRegion } | { page: number }
+type Found = { place: Place; index: number; element: ShellElement }
+
+const pagesOf = (doc: ShellDoc): ShellPage[] => doc.pages ?? []
+
+const listAt = (doc: ShellDoc, place: Place): ShellElement[] =>
+  "region" in place ? doc.regions[place.region] : pagesOf(doc)[place.page].elements
+
+const setListAt = (doc: ShellDoc, place: Place, list: ShellElement[]): void => {
+  if ("region" in place) doc.regions[place.region] = list
+  else pagesOf(doc)[place.page].elements = list
+}
+
+/** The document path of a place's list, e.g. `regions.home` or `pages[1].elements`. */
+const pathAt = (place: Place): string =>
+  "region" in place ? `regions.${place.region}` : `pages[${place.page}].elements`
+
+/** A place in words, for messages: `"home"` or `page "about"`. */
+const nameAt = (doc: ShellDoc, place: Place): string =>
+  "region" in place ? `"${place.region}"` : `page "${pagesOf(doc)[place.page].id}"`
 
 function findElement(doc: ShellDoc, elementId: string): Found | null {
   for (const region of SHELL_REGIONS) {
     const list = doc.regions[region]
     for (let i = 0; i < list.length; i++) {
-      if (list[i].id === elementId) return { region, index: i, element: list[i] }
+      if (list[i].id === elementId) return { place: { region }, index: i, element: list[i] }
+    }
+  }
+  const pages = pagesOf(doc)
+  for (let p = 0; p < pages.length; p++) {
+    const list = pages[p].elements
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === elementId) return { place: { page: p }, index: i, element: list[i] }
     }
   }
   return null
 }
 
-function allIds(doc: ShellDoc): Set<string> {
+const findPage = (doc: ShellDoc, pageId: string): number =>
+  pagesOf(doc).findIndex((page) => page.id === pageId)
+
+/** Ids of elements only. */
+function elementIds(doc: ShellDoc): Set<string> {
   const ids = new Set<string>()
   for (const region of SHELL_REGIONS) for (const el of doc.regions[region]) ids.add(el.id)
+  for (const page of pagesOf(doc)) for (const el of page.elements) ids.add(el.id)
+  return ids
+}
+
+/** Every id in use: elements and pages share one namespace. */
+function allIds(doc: ShellDoc): Set<string> {
+  const ids = elementIds(doc)
+  for (const page of pagesOf(doc)) ids.add(page.id)
   return ids
 }
 
@@ -218,16 +293,45 @@ const unknownId = (i: number, doc: ShellDoc, field: string, got: string) =>
     i,
     field,
     "unknown_id",
-    oneOf([...allIds(doc)]),
+    oneOf([...elementIds(doc)]),
     got,
-    `no element has id "${got}"`
+    findPage(doc, got) !== -1
+      ? `"${got}" is a page, not an element; use update_page, move_page or remove_page for it`
+      : `no element has id "${got}"`
   )
+
+const unknownPage = (i: number, doc: ShellDoc, field: string, got: string) => {
+  const ids = pagesOf(doc).map((page) => page.id)
+  return fail(
+    i,
+    field,
+    "unknown_page",
+    ids.length ? oneOf(ids) : "nothing: this store has no custom pages yet (add_page first)",
+    got,
+    `no page has id "${got}"`
+  )
+}
+
+const PAGE_SET_KEYS = ["slug", "title", "seo", "hidden"]
+const PAGE_UNSET_KEYS = ["seo", "hidden"]
+
+/** A page id made from its slug; the slug itself when free. Deterministic. */
+function generatePageId(doc: ShellDoc, slug: string): string {
+  const ids = allIds(doc)
+  let base = slug.replace(/[^a-z0-9_-]/g, "").slice(0, 40)
+  if (!/^[a-z]/.test(base)) base = `page-${base}`.slice(0, 40)
+  if (!ids.has(base)) return base
+  for (let n = 2; ; n++) {
+    const candidate = `${base}-${n}`
+    if (!ids.has(candidate)) return candidate
+  }
+}
 
 /** Where `at` lands in `list`. Returns an index, or errors. */
 function resolvePosition(
   i: number,
   list: ShellElement[],
-  region: ShellRegion,
+  where: string,
   at: ShellPosition | undefined,
   selfId: string | null
 ): number | ShellError[] {
@@ -251,7 +355,7 @@ function resolvePosition(
       "unknown_id",
       oneOf(list.map((el) => el.id)),
       anchor,
-      `no element in "${region}" has id "${anchor}"`
+      `no element in ${where} has id "${anchor}"`
     )
   }
   return "after" in at ? found + 1 : found
@@ -264,7 +368,7 @@ function checkSettings(
   found: Found,
   sent: (path: ReadonlyArray<PropertyKey>) => string | null
 ): ShellError[] {
-  const stored = `regions.${found.region}[${found.index}].settings`
+  const stored = `${pathAt(found.place)}[${found.index}].settings`
   return validateSettings(
     def,
     found.element.settings,
@@ -360,19 +464,48 @@ function applyOne(work: Work, op: ShellOp, i: number): ShellError[] {
     case "add_element": {
       const def = getElementDefinition(op.type)
       if (!def) return fail(i, "type", "unknown_type", oneOf(ELEMENT_TYPES), op.type)
-      if (!def.regions.includes(op.region)) {
+      if ((op.region === undefined) === (op.page === undefined)) {
         return fail(
           i,
-          "region",
-          "wrong_region",
-          oneOf(def.regions),
-          op.region,
-          `"${def.type}" may only sit in: ${def.regions.join(", ")}`
+          "",
+          "invalid_place",
+          "exactly one of `region` (header, footer, home, product, cart) or `page` (a page id)",
+          op.region === undefined ? "neither" : "both"
         )
       }
-      const list = doc.regions[op.region]
+      let place: Place
+      if (op.region !== undefined) {
+        if (!def.regions.includes(op.region)) {
+          return fail(
+            i,
+            "region",
+            "wrong_region",
+            oneOf(def.regions),
+            op.region,
+            `"${def.type}" may only sit in: ${def.regions.join(", ")}`
+          )
+        }
+        place = { region: op.region }
+      } else {
+        const p = findPage(doc, op.page!)
+        if (p === -1) return unknownPage(i, doc, "page", op.page!)
+        if (!allowedOnPages(def)) {
+          return fail(
+            i,
+            "type",
+            "wrong_region",
+            oneOf(PAGE_ELEMENT_TYPES),
+            op.type,
+            `"${def.type}" cannot sit on a custom page; it may only sit in: ${def.regions.join(", ")}`
+          )
+        }
+        place = { page: p }
+      }
+      const field = op.region !== undefined ? "region" : "page"
+      const where = nameAt(doc, place)
+      const list = listAt(doc, place)
       if (list.length >= MAX_ELEMENTS_PER_REGION) {
-        return fail(i, "region", "too_many", `at most ${MAX_ELEMENTS_PER_REGION} elements in a region`, list.length)
+        return fail(i, field, "too_many", `at most ${MAX_ELEMENTS_PER_REGION} elements in a region or page`, list.length)
       }
       const existing = list.filter((el) => el.type === def.type)
       if (existing.length >= def.max_per_region) {
@@ -380,15 +513,15 @@ function applyOne(work: Work, op: ShellOp, i: number): ShellError[] {
           i,
           "type",
           "too_many",
-          `at most ${def.max_per_region} "${def.type}" in "${op.region}"`,
+          `at most ${def.max_per_region} "${def.type}" in ${where}`,
           `${existing.length} already there (${existing.map((el) => el.id).join(", ")})`,
-          `"${op.region}" already holds ${existing.length} "${def.type}" (id ${existing
+          `${where} already holds ${existing.length} "${def.type}" (id ${existing
             .map((el) => el.id)
             .join(", ")}); change that one instead of adding another`
         )
       }
-      if (op.id !== undefined && findElement(doc, op.id)) {
-        return fail(i, "id", "duplicate_id", "an id no other element uses", op.id)
+      if (op.id !== undefined && allIds(doc).has(op.id)) {
+        return fail(i, "id", "duplicate_id", "an id no element or page uses", op.id)
       }
       if (op.variant !== undefined && !def.variants.includes(op.variant)) {
         return fail(i, "variant", "invalid_variant", oneOf(def.variants), op.variant)
@@ -396,7 +529,7 @@ function applyOne(work: Work, op: ShellOp, i: number): ShellError[] {
       if (def.required && op.hidden === true) {
         return fail(i, "hidden", "required_element", "false or absent", true)
       }
-      const at = resolvePosition(i, list, op.region, op.at, null)
+      const at = resolvePosition(i, list, where, op.at, null)
       if (typeof at !== "number") return at
       const element: ShellElement = {
         id: op.id ?? generateElementId(doc, def.type),
@@ -407,7 +540,7 @@ function applyOne(work: Work, op: ShellOp, i: number): ShellError[] {
       if (op.hidden !== undefined) element.hidden = op.hidden
       list.splice(at, 0, element)
       work.changed.add(element.id)
-      return checkSettings(i, def, { region: op.region, index: at, element }, (path) =>
+      return checkSettings(i, def, { place, index: at, element }, (path) =>
         joinPath("settings", path)
       )
     }
@@ -466,12 +599,12 @@ function applyOne(work: Work, op: ShellOp, i: number): ShellError[] {
     case "move_element": {
       const found = findElement(doc, op.id)
       if (!found) return unknownId(i, doc, "id", op.id)
-      const list = doc.regions[found.region]
+      const list = listAt(doc, found.place)
       const without = list.filter((el) => el.id !== op.id)
-      const at = resolvePosition(i, without, found.region, op.at, op.id)
+      const at = resolvePosition(i, without, nameAt(doc, found.place), op.at, op.id)
       if (typeof at !== "number") return at
       without.splice(at, 0, found.element)
-      doc.regions[found.region] = without
+      setListAt(doc, found.place, without)
       work.changed.add(op.id)
       return []
     }
@@ -490,7 +623,7 @@ function applyOne(work: Work, op: ShellOp, i: number): ShellError[] {
           `"${def.type}" is part of the page frame and cannot be removed`
         )
       }
-      doc.regions[found.region].splice(found.index, 1)
+      listAt(doc, found.place).splice(found.index, 1)
       work.changed.add(op.id)
       return []
     }
@@ -634,6 +767,97 @@ function applyOne(work: Work, op: ShellOp, i: number): ShellError[] {
         doc.brand[group][key] = set[path]
       }
       work.brand_changed = true
+      return []
+    }
+
+    case "add_page": {
+      const pages = pagesOf(doc)
+      if (pages.length >= MAX_PAGES) {
+        return fail(i, "", "too_many", `at most ${MAX_PAGES} pages`, `${pages.length} already there`)
+      }
+      if (op.id !== undefined && allIds(doc).has(op.id)) {
+        return fail(i, "id", "duplicate_id", "an id no element or page uses", op.id)
+      }
+      const page: ShellPage = { id: op.id ?? "", slug: op.slug, title: op.title, elements: [] }
+      if (op.seo !== undefined) page.seo = op.seo as ShellPage["seo"]
+      if (op.hidden !== undefined) page.hidden = op.hidden
+      const errors = validatePageFields(page, (key) => `ops[${i}].${key}`)
+      if (errors.length) return errors.map((e) => ({ ...e, op_index: i }))
+      const taken = pages.find((other) => other.slug === op.slug)
+      if (taken) {
+        return fail(
+          i,
+          "slug",
+          "duplicate_slug",
+          "an address no other page uses",
+          op.slug,
+          `page "${taken.id}" already has the address "${op.slug}"`
+        )
+      }
+      const at = op.index ?? pages.length
+      if (at > pages.length) return fail(i, "index", "out_of_range", `0 to ${pages.length}`, at)
+      if (op.id === undefined) page.id = generatePageId(doc, op.slug)
+      const next = [...pages]
+      next.splice(at, 0, page)
+      doc.pages = next
+      work.changed.add(page.id)
+      return []
+    }
+
+    case "update_page": {
+      const p = findPage(doc, op.id)
+      if (p === -1) return unknownPage(i, doc, "id", op.id)
+      const page = pagesOf(doc)[p] as unknown as Record<string, unknown>
+      const unset = op.unset ?? []
+      for (let u = 0; u < unset.length; u++) {
+        if (!PAGE_UNSET_KEYS.includes(unset[u])) {
+          return fail(i, `unset[${u}]`, "unknown_key", oneOf(PAGE_UNSET_KEYS), unset[u])
+        }
+      }
+      const errors = applySetUnset(i, page, op, PAGE_SET_KEYS)
+      if (errors.length) return errors
+      const set = op.set ?? {}
+      const fieldErrors = validatePageFields(page, (key) =>
+        Object.prototype.hasOwnProperty.call(set, key) ? `ops[${i}].set.${key}` : `pages[${p}].${key}`
+      )
+      if (fieldErrors.length) return fieldErrors.map((e) => ({ ...e, op_index: i }))
+      const taken = pagesOf(doc).find((other, at) => at !== p && other.slug === page.slug)
+      if (taken) {
+        return fail(
+          i,
+          "set.slug",
+          "duplicate_slug",
+          "an address no other page uses",
+          page.slug,
+          `page "${taken.id}" already has the address "${String(page.slug)}"`
+        )
+      }
+      work.changed.add(op.id)
+      return []
+    }
+
+    case "move_page": {
+      const p = findPage(doc, op.id)
+      if (p === -1) return unknownPage(i, doc, "id", op.id)
+      const pages = [...pagesOf(doc)]
+      if (op.index >= pages.length) {
+        return fail(i, "index", "out_of_range", `0 to ${pages.length - 1}`, op.index)
+      }
+      const [moved] = pages.splice(p, 1)
+      pages.splice(op.index, 0, moved)
+      doc.pages = pages
+      work.changed.add(op.id)
+      return []
+    }
+
+    case "remove_page": {
+      const p = findPage(doc, op.id)
+      if (p === -1) return unknownPage(i, doc, "id", op.id)
+      const pages = [...pagesOf(doc)]
+      const [removed] = pages.splice(p, 1)
+      doc.pages = pages
+      work.changed.add(op.id)
+      for (const element of removed.elements) work.changed.add(element.id)
       return []
     }
   }

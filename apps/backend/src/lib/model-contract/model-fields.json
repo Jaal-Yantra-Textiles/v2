@@ -5227,6 +5227,7 @@
       "name",
       "pages",
       "primary_language",
+      "published_shell_version",
       "status",
       "supported_languages",
       "theme",
@@ -5243,6 +5244,27 @@
       "is_primary",
       "updated_at",
       "website"
+    ]
+  },
+  "WebsiteShellVersion (modules/website/models/website-shell-version.ts)": {
+    "file": "modules/website/models/website-shell-version.ts",
+    "fields": [
+      "author",
+      "based_on",
+      "created_at",
+      "deleted_at",
+      "doc",
+      "id",
+      "note",
+      "ops",
+      "published_at",
+      "restored_from",
+      "source",
+      "status",
+      "theme_hash",
+      "updated_at",
+      "version",
+      "website_id"
     ]
   },
   "WorkNote (modules/notes/models/work-note.ts)": {

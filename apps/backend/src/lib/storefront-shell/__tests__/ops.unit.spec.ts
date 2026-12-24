@@ -174,6 +174,8 @@ describe("update_settings", () => {
       { op: "update_settings", id: "faq", set: { items: [{ question: "Only one?", answer: "Yes." }] } },
     ]).doc
     expect(byId(next, "faq")!.settings).toEqual({
+      column_start: 2,
+      column_span: 6,
       heading: "Questions",
       items: [{ question: "Only one?", answer: "Yes." }],
     })
@@ -252,8 +254,14 @@ describe("set_variant / set_hidden", () => {
   })
 
   it("accepts every declared variant of every type", () => {
-    const doc = full()
+    let doc = full()
     for (const type of ELEMENT_TYPES) {
+      // Types the old theme cannot hold are not in the full fixture: add one.
+      if (!Object.values(doc.regions).flat().some((x) => x.type === type)) {
+        doc = ok(doc, [
+          { op: "add_element", region: ELEMENT_CATALOGUE[type].regions[0], type, settings: SAMPLE_SETTINGS[type] },
+        ]).doc
+      }
       for (const variant of ELEMENT_CATALOGUE[type].variants) {
         const el = Object.values(doc.regions).flat().find((x) => x.type === type)!
         expect(byId(ok(doc, [{ op: "set_variant", id: el.id, variant }]).doc, el.id)!.variant).toBe(variant)

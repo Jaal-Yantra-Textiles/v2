@@ -9,6 +9,8 @@ import { BRAND_TOKENS } from "./brand"
 import {
   ELEMENT_CATALOGUE,
   ElementDefinition,
+  PAGE_ELEMENT_TYPES,
+  allowedOnPages,
   getElementDefinition,
   settingKeys,
 } from "./catalogue"
@@ -19,6 +21,8 @@ import {
   FREE_LAYOUT_MAX_NODES,
   measureFreeLayout,
 } from "./free-layout"
+import { collectPageLinks } from "./refs"
+import { isPlainText } from "./safe-values"
 import {
   BRAND_GROUPS,
   ELEMENT_ID_PATTERN,
@@ -26,6 +30,11 @@ import {
   MAX_DOC_CHARS,
   MAX_ELEMENTS_PER_REGION,
   MAX_LEGACY_EXTRAS_CHARS,
+  MAX_PAGES,
+  MAX_PAGE_SLUG_CHARS,
+  PAGE_SLUG_PATTERN,
+  PAGE_SLUG_RULE,
+  RESERVED_PAGE_SLUGS,
   SHELL_REGIONS,
   SHELL_SCHEMA_VERSION,
   ShellError,
@@ -34,8 +43,71 @@ import {
 
 export type ShellValidation = { ok: boolean; errors: ShellError[] }
 
-const DOC_KEYS = ["schema_version", "brand", "regions", "legacy_extras"]
+const DOC_KEYS = ["schema_version", "brand", "regions", "pages", "legacy_extras"]
 const ELEMENT_KEYS = ["id", "type", "variant", "hidden", "settings"]
+const PAGE_KEYS = ["id", "slug", "title", "seo", "hidden", "elements"]
+const SEO_KEYS = ["title", "description"]
+
+export const MAX_PAGE_TITLE_CHARS = 120
+export const MAX_SEO_TITLE_CHARS = 120
+export const MAX_SEO_DESCRIPTION_CHARS = 300
+
+/** Where an element sits: a region of the shell, or a custom page. */
+export type ElementPlace = ShellRegion | "page"
+
+/** Check a page's own fields (not its elements, not uniqueness). */
+export function validatePageFields(
+  page: Record<string, unknown>,
+  locate: (key: string) => string
+): ShellError[] {
+  const errors: ShellError[] = []
+  if (
+    typeof page.slug !== "string" ||
+    page.slug.length > MAX_PAGE_SLUG_CHARS ||
+    !PAGE_SLUG_PATTERN.test(page.slug)
+  ) {
+    errors.push(err(locate("slug"), "invalid_slug", PAGE_SLUG_RULE, page.slug))
+  } else if ((RESERVED_PAGE_SLUGS as readonly string[]).includes(page.slug)) {
+    errors.push(
+      err(
+        locate("slug"),
+        "reserved_slug",
+        `an address the shop does not already use (not ${oneOf(RESERVED_PAGE_SLUGS)})`,
+        page.slug,
+        `"${page.slug}" is an address the shop itself uses; choose another`
+      )
+    )
+  }
+  const textField = (key: string, value: unknown, max: number, min: number, where: string) => {
+    if (typeof value !== "string" || value.length < min || value.length > max || !isPlainText(value)) {
+      errors.push(
+        err(where, "invalid_text", `plain text, ${min} to ${max} characters, no HTML tags`, value)
+      )
+    }
+  }
+  textField("title", page.title, MAX_PAGE_TITLE_CHARS, 1, locate("title"))
+  if (page.seo !== undefined) {
+    if (!isPlainObject(page.seo)) {
+      errors.push(err(locate("seo"), "invalid_type", "object", page.seo))
+    } else {
+      for (const key of Object.keys(page.seo)) {
+        if (!SEO_KEYS.includes(key)) {
+          errors.push(err(`${locate("seo")}.${key}`, "unknown_key", oneOf(SEO_KEYS), key))
+        }
+      }
+      if (page.seo.title !== undefined) {
+        textField("title", page.seo.title, MAX_SEO_TITLE_CHARS, 0, `${locate("seo")}.title`)
+      }
+      if (page.seo.description !== undefined) {
+        textField("description", page.seo.description, MAX_SEO_DESCRIPTION_CHARS, 0, `${locate("seo")}.description`)
+      }
+    }
+  }
+  if (page.hidden !== undefined && typeof page.hidden !== "boolean") {
+    errors.push(err(locate("hidden"), "invalid_type", "boolean", page.hidden))
+  }
+  return errors
+}
 
 const err = (
   path: string,
@@ -101,7 +173,7 @@ export function validateSettings(
 /** Check one element on its own (not ids' uniqueness or region limits). */
 export function validateElement(
   element: unknown,
-  region: ShellRegion,
+  region: ElementPlace,
   base: string
 ): ShellError[] {
   if (!isPlainObject(element)) {
@@ -123,7 +195,19 @@ export function validateElement(
     )
     return errors
   }
-  if (!def.regions.includes(region)) {
+  if (region === "page") {
+    if (!allowedOnPages(def)) {
+      errors.push(
+        err(
+          `${base}.type`,
+          "wrong_region",
+          oneOf(PAGE_ELEMENT_TYPES),
+          element.type,
+          `"${def.type}" cannot sit on a custom page; it may only sit in: ${def.regions.join(", ")}`
+        )
+      )
+    }
+  } else if (!def.regions.includes(region)) {
     errors.push(
       err(
         `${base}.type`,
@@ -247,18 +331,22 @@ export function validateShell(doc: unknown): ShellValidation {
   }
 
   const seenIds = new Map<string, string>()
-  for (const region of SHELL_REGIONS) {
-    const list = doc.regions[region]
-    const base = `regions.${region}`
+  /** One ordered list of elements: a region's, or a page's. */
+  const checkList = (
+    list: unknown,
+    region: ElementPlace,
+    base: string,
+    name: string
+  ): Map<string, number> | null => {
     if (!Array.isArray(list)) {
       errors.push(err(base, "invalid_type", "array", list))
-      continue
+      return null
     }
     if (list.length > MAX_ELEMENTS_PER_REGION) {
       errors.push(
         err(base, "too_big", `at most ${MAX_ELEMENTS_PER_REGION} elements`, `${list.length} elements`)
       )
-      continue
+      return null
     }
     const counts = new Map<string, number>()
     list.forEach((element, index) => {
@@ -284,14 +372,21 @@ export function validateShell(doc: unknown): ShellValidation {
             err(
               `${at}.type`,
               "too_many",
-              `at most ${def.max_per_region} "${def.type}" in "${region}"`,
+              `at most ${def.max_per_region} "${def.type}" in ${name}`,
               `${count}`,
-              `"${region}" may hold at most ${def.max_per_region} "${def.type}"`
+              `${name} may hold at most ${def.max_per_region} "${def.type}"`
             )
           )
         }
       }
     })
+    return counts
+  }
+
+  for (const region of SHELL_REGIONS) {
+    const base = `regions.${region}`
+    const counts = checkList(doc.regions[region], region, base, `"${region}"`)
+    if (!counts) continue
     for (const def of Object.values(ELEMENT_CATALOGUE)) {
       if (def.required && def.regions[0] === region && !counts.get(def.type)) {
         errors.push(
@@ -304,6 +399,70 @@ export function validateShell(doc: unknown): ShellValidation {
           )
         )
       }
+    }
+  }
+
+  /* pages */
+  const pageIds = new Set<string>()
+  if (doc.pages !== undefined) {
+    if (!Array.isArray(doc.pages)) {
+      errors.push(err("pages", "invalid_type", "array", doc.pages))
+    } else if (doc.pages.length > MAX_PAGES) {
+      errors.push(err("pages", "too_big", `at most ${MAX_PAGES} pages`, `${doc.pages.length} pages`))
+    } else {
+      const slugs = new Map<string, string>()
+      doc.pages.forEach((page: unknown, index: number) => {
+        const base = `pages[${index}]`
+        if (!isPlainObject(page)) {
+          errors.push(err(base, "invalid_type", "a page object", page))
+          return
+        }
+        for (const key of Object.keys(page)) {
+          if (!PAGE_KEYS.includes(key)) {
+            errors.push(err(`${base}.${key}`, "unknown_key", oneOf(PAGE_KEYS), key))
+          }
+        }
+        if (typeof page.id !== "string" || !ELEMENT_ID_PATTERN.test(page.id)) {
+          errors.push(err(`${base}.id`, "invalid_id", ELEMENT_ID_RULE, page.id))
+        } else {
+          const first = seenIds.get(page.id)
+          if (first !== undefined) {
+            errors.push(
+              err(`${base}.id`, "duplicate_id", "an id no element or page uses", page.id, `id "${page.id}" is already used at ${first}`)
+            )
+          } else {
+            seenIds.set(page.id, base)
+            pageIds.add(page.id)
+          }
+        }
+        errors.push(...validatePageFields(page, (key) => `${base}.${key}`))
+        if (typeof page.slug === "string") {
+          const first = slugs.get(page.slug)
+          if (first !== undefined) {
+            errors.push(
+              err(`${base}.slug`, "duplicate_slug", "an address no other page uses", page.slug, `address "${page.slug}" is already used at ${first}`)
+            )
+          } else {
+            slugs.set(page.slug, base)
+          }
+        }
+        checkList(page.elements, "page", `${base}.elements`, `page "${String(page.id)}"`)
+      })
+    }
+  }
+
+  /* links to custom pages must name a page that exists */
+  for (const linkTo of collectPageLinks(doc)) {
+    if (!pageIds.has(linkTo.page_id)) {
+      errors.push(
+        err(
+          linkTo.path,
+          "unknown_page",
+          pageIds.size ? `page:<id> of an existing page (${oneOf([...pageIds])})` : "a link that is not page:<id>: this store has no custom pages",
+          `page:${linkTo.page_id}`,
+          `no page has id "${linkTo.page_id}"; add the page first, or point the link somewhere else`
+        )
+      )
     }
   }
 
