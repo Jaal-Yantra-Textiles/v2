@@ -18,7 +18,7 @@ import {
   TimelineVertical,
   Users,
 } from "@medusajs/icons"
-import { Avatar, Divider, DropdownMenu, Kbd, Text, clx } from "@medusajs/ui"
+import { Avatar, Button, Divider, DropdownMenu, Kbd, Text, clx } from "@medusajs/ui"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import type { TFunction } from "i18next"
@@ -53,6 +53,8 @@ import { contextualSidebarPreset, mergePresets, sidebarSignals } from "../../../
 import { UserMenu } from "../user-menu"
 import { useDocumentDirection } from "../../../hooks/use-document-direction"
 import { useSearch } from "../../../providers/search-provider"
+import { jytFetch } from "../../../lib/client/client"
+import { connectInstance, useInstanceState } from "../../../lib/client/instance"
 
 export const MainLayout = () => {
   return (
@@ -62,6 +64,7 @@ export const MainLayout = () => {
       </Shell>
       <TermsReacceptGate />
       <SupplyTermsGate />
+      <InstanceUnreachableBanner />
     </>
   )
 }
@@ -118,6 +121,50 @@ const Logout = () => {
   )
 }
 
+/**
+ * #343: a green dot by the store name when the shop runs on its own server,
+ * amber while that server is not answering. Nothing for every other partner.
+ */
+const InstanceDot = () => {
+  const instance = useInstanceState()
+  if (instance.status === "none") return null
+  const up = instance.status === "connected"
+  return (
+    <span
+      title={up ? "Your shop runs on its own server" : "Your shop's server isn't answering"}
+      aria-label={up ? "Own server, connected" : "Own server, not answering"}
+      className={clx(
+        "inline-block h-2 w-2 shrink-0 rounded-full",
+        up ? "bg-ui-tag-green-icon" : "bg-ui-tag-orange-icon"
+      )}
+    />
+  )
+}
+
+/** #343: only the shop part stops when its server is down; say so, once. */
+const InstanceUnreachableBanner = () => {
+  const instance = useInstanceState()
+  if (instance.status !== "unreachable") return null
+  return (
+    <div
+      role="status"
+      className="bg-ui-bg-base shadow-elevation-flyout fixed bottom-4 end-4 z-50 flex max-w-sm items-start gap-x-3 rounded-lg p-3"
+    >
+      <Text size="small" leading="compact">
+        Your shop's server isn't answering. Orders and products can't load right
+        now. Designs, runs and payouts still work.
+      </Text>
+      <Button
+        size="small"
+        variant="secondary"
+        onClick={() => void connectInstance(jytFetch as any)}
+      >
+        Retry
+      </Button>
+    </div>
+  )
+}
+
 const Header = () => {
   const { t } = useTranslation()
   const { stores, isPending, isError, error } = usePartnerStores()
@@ -160,9 +207,10 @@ const Header = () => {
                 size="small"
                 weight="plus"
                 leading="compact"
-                className="truncate"
+                className="flex items-center gap-x-1.5 truncate"
               >
-                {name}
+                <span className="truncate">{name}</span>
+                <InstanceDot />
               </Text>
             ) : (
               <Skeleton className="h-[9px] w-[120px]" />
