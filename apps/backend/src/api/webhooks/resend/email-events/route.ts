@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { Webhook } from "svix"
 
 import { SOCIALS_MODULE } from "../../../../modules/socials"
+import { isPartnerOwnedPlatform } from "../../../../modules/socials/lib/partner-providers"
 import { ENCRYPTION_MODULE } from "../../../../modules/encryption"
 import type EncryptionService from "../../../../modules/encryption/service"
 import type { EncryptedData } from "../../../../modules/encryption"
@@ -44,6 +45,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     (p: any) =>
       p.category === "email" &&
       p.status === "active" &&
+      // #343: a partner's own Resend account is never JYT's.
+      !isPartnerOwnedPlatform(p) &&
       (p.api_config as any)?.provider === "resend"
   )
   if (!resendPlatform) {

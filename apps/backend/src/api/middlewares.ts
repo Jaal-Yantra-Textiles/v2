@@ -20,6 +20,10 @@ import { ConfigModule } from "@medusajs/framework/types";
 import { parseCorsOrigins, ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import cors from "cors";
 import { z } from "@medusajs/framework/zod";
+import {
+  CreatePartnerProviderSchema,
+  UpdatePartnerProviderSchema,
+} from "./partners/providers/validators";
 import { personSchema, listPersonsQuerySchema, UpdatePersonSchema, ReadPersonQuerySchema } from "./admin/persons/validators";
 import { listEmailEditorProductsQuerySchema } from "./admin/email-editor/products/validators";
 import { issueOrderTaxInvoiceSchema } from "./admin/orders/[id]/tax-invoices/validators";
@@ -3141,6 +3145,42 @@ export default defineMiddlewares({
     {
       matcher: "/partners/payment-config/:configId",
       method: ["GET", "POST", "DELETE"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    // #343 — Settings → Providers: the partner's own account per category
+    // (email first), or JYT's default.
+    {
+      matcher: "/partners/providers",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/providers",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(CreatePartnerProviderSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/providers/:id",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(UpdatePartnerProviderSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/providers/:id",
+      method: "DELETE",
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),

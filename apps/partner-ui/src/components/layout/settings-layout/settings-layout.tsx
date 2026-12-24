@@ -44,6 +44,8 @@ const useSettingRoutes = (): INavItem[] => {
         to: "/settings/payment-submissions",
       },
       { label: t("partner.settingsSidebar.paymentConfig"), to: "/settings/payment-providers" },
+      // #343 — the partner's own email (and later more) or JYT's default.
+      { label: t("partner.settingsSidebar.providers", "Providers"), to: "/settings/providers" },
       { label: t("partner.settingsSidebar.planBilling"), to: "/settings/plan" },
       // #2732 — linked from the terms email.
       { label: "Terms", to: "/settings/terms" },

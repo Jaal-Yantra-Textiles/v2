@@ -16,6 +16,7 @@ import {
   createSuppressionGuard,
 } from "../../lib/email-suppression-lookup"
 import { replyToFor } from "../../lib/email-senders"
+import { resolvePartnerEmailSender } from "../../lib/partner-email-sender"
 
 type InjectedDependencies = {
   logger: Logger
@@ -32,6 +33,10 @@ class ResendNotificationProviderService extends AbstractNotificationProviderServ
   protected readonly options: ResendOptions
   protected readonly logger: Logger
   protected readonly suppressionGuard: ReturnType<typeof createSuppressionGuard>
+  // #343: the partner's own email account, when they added one. Both arrive
+  // through the notification module's `dependencies`; absent → JYT default.
+  protected readonly socials: any
+  protected readonly encryption: any
 
   constructor(
     deps: InjectedDependencies,
@@ -42,6 +47,8 @@ class ResendNotificationProviderService extends AbstractNotificationProviderServ
     this.resendClient = new Resend(options.api_key)
     this.options = options
     this.logger = logger
+    this.socials = (deps as any).socials ?? null
+    this.encryption = (deps as any).encryption ?? null
     this.suppressionGuard = createSuppressionGuard({
       // Arrives in the provider container because the notification module
       // declares `dependencies: ["email_suppression"]` — see the lookup module
@@ -66,6 +73,11 @@ class ResendNotificationProviderService extends AbstractNotificationProviderServ
         "Option `from` is required in the provider's options."
       )
     }
+  }
+
+  /** A Resend client for a partner's own key. Built per send: keys rotate. */
+  protected clientFor(apiKey: string): Resend {
+    return new Resend(apiKey)
   }
 
   async send(
@@ -117,12 +129,22 @@ class ResendNotificationProviderService extends AbstractNotificationProviderServ
       )
     }
 
+    // #343: a partner's own Resend account sends their mail (store instance,
+    // or a JYT send that names `_sender_partner_id`). Otherwise JYT's default.
+    const own = await resolvePartnerEmailSender(
+      { socials: this.socials, encryption: this.encryption, logger: this.logger },
+      { partnerId: templateData?._sender_partner_id }
+    )
+    const client = own ? this.clientFor(own.api_key) : this.resendClient
+    if (own) fromAddress = own.from
+
     const attachments = toResendAttachments((notification as any).attachments)
 
     // Replies: a send-only sender (updates.jaalyantra.com has no inbox) would
     // bounce a customer's reply. A template may name its own reply-to; else
     // EMAIL_REPLY_TO, else hello@jaalyantra.com.
-    const replyTo = replyToFor(templateData?._template_reply_to)
+    // A partner's own mail: replies go to the partner, never to JYT.
+    const replyTo = own ? own.from : replyToFor(templateData?._template_reply_to)
 
     const commonOptions = {
       from: fromAddress,
@@ -143,7 +165,7 @@ class ResendNotificationProviderService extends AbstractNotificationProviderServ
       // Use default React template with all data (filtered)
       const filteredData = notification.data ? 
         Object.keys(notification.data)
-          .filter(key => !key.startsWith('_template_'))
+          .filter(key => !key.startsWith('_template_') && key !== '_sender_partner_id')
           .reduce((obj, key) => {
             obj[key] = (notification.data as any)[key]
             return obj
@@ -161,7 +183,7 @@ class ResendNotificationProviderService extends AbstractNotificationProviderServ
     }
 
     try {
-      const { data, error } = await this.resendClient.emails.send(emailOptions)
+      const { data, error } = await client.emails.send(emailOptions)
 
       if (error || !data) {
         const responseError: any = error
