@@ -31,7 +31,6 @@
     "resolve:aliases": "tsc --showConfig -p tsconfig.json > tsconfig.resolved.json && tsc-alias -p tsconfig.resolved.json && rimraf tsconfig.resolved.json",
     "build:analytics": "node ./src/scripts/build-analytics.js",
     "generate:plans": "ts-node src/scripts/generate-route-plans.ts",
-    "seed:plans": "ts-node src/scripts/seed-plans.ts",
     "specs:store": "medusa exec ./src/scripts/specs/store-specs-in-db.ts",
     "specs:store:direct": "npx tsx src/scripts/specs/store-specs-in-db.ts",
     "check:prod-config": "node ./scripts/check-prod-config-parity.mjs",

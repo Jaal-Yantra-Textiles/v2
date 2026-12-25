@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { embedMany } from "ai"
-import { PgVector } from "@mastra/pg"
+import { ensureVectorIndex, queryVectors, upsertVectors } from "../../lib/vector-store"
 import { google } from "@ai-sdk/google"
 
 type EmbeddingProvider = "google" | "hf_local"
@@ -88,32 +88,23 @@ const ADMIN_RAG_INDEX = sanitizeIndexName(`${ADMIN_RAG_INDEX_BASE}_${ADMIN_RAG_I
 const INGEST_TTL_MS = 10 * 60 * 1000 // 10 minutes
 let lastIngestAt = 0
 
-function getPgVector() {
-  const conn = process.env.POSTGRES_CONNECTION_STRING || process.env.DATABASE_URL
-  if (!conn) throw new Error("Missing POSTGRES_CONNECTION_STRING or DATABASE_URL for pgvector")
-  return new PgVector({ id: "admin-catalog-vector", connectionString: conn })
+/**
+ * The admin-endpoint index, on Medusa's own connection (`lib/vector-store`,
+ * #3068). Until then every call here built a new `PgVector`, each with its
+ * own pool of up to 20 connections that was never closed.
+ *
+ * One object, same three calls as before, so the code below did not change.
+ */
+const adminVectorStore = {
+  createIndex: ({ indexName, dimension }: { indexName: string; dimension: number }) =>
+    ensureVectorIndex(indexName, dimension),
+  upsert: (input: { indexName: string; vectors: number[][]; ids: string[]; metadata?: any[] }) =>
+    upsertVectors(input),
+  query: (input: { indexName: string; queryVector: number[]; topK?: number }) => queryVectors(input),
 }
 
-async function ensurePgIndexExists(store: any, indexName: string, dimension: number) {
-  try {
-    if (!dimension || dimension <= 0) throw new Error("Invalid embedding dimension")
-    let exists = false
-    try {
-      const indexes = await store.listIndexes?.()
-      if (Array.isArray(indexes)) exists = indexes.includes(indexName)
-    } catch { }
-    if (!exists) {
-      try {
-        // Prefer object signature
-        await store.createIndex?.({ indexName, dimension, metric: "cosine" })
-      } catch {
-        // Fallback to positional signature
-        await store.createIndex?.(indexName, dimension, "cosine")
-      }
-    }
-  } catch (e) {
-    try { console.warn("[RAG] ensurePgIndexExists warn:", (e as any)?.message || e) } catch { }
-  }
+function getPgVector() {
+  return adminVectorStore
 }
 
 function toAbsolute(u: string): string {
@@ -431,16 +422,12 @@ export async function ingestAdminCatalog(force = false) {
     return { status: "no_vectors", count: 0 }
   }
 
-  // PgVector.upsert expects vectors: number[][] and optional metadata/ids arrays
+  // upsert expects vectors: number[][] with ids and metadata arrays of the same length
   const store = getPgVector()
   // Ensure index exists (best-effort)
   const dim = vectorsArr[0]?.length || 1536
   try {
-    try {
-      await store.createIndex?.({ indexName: ADMIN_RAG_INDEX, dimension: dim, metric: "cosine" })
-    } catch {
-      await store.createIndex?.(ADMIN_RAG_INDEX, dim, "cosine")
-    }
+    await store.createIndex({ indexName: ADMIN_RAG_INDEX, dimension: dim })
   } catch { }
   try {
     await store.upsert({
@@ -527,7 +514,6 @@ export async function queryAdminEndpoints(
   try { console.log(`[RAG][query] vector`, { dim: queryVector?.length }) } catch { }
   let results: any[] = []
   try {
-    // PgVector expects `queryVector`.
     results = await store.query({ indexName: ADMIN_RAG_INDEX, queryVector, topK })
   } catch (e) {
     try { console.warn(`[RAG][query] store.query error`, (e as any)?.message || e) } catch { }

@@ -34,7 +34,6 @@
  */
 import type { MedusaContainer } from "@medusajs/framework"
 import { createOpenAI } from "@ai-sdk/openai"
-import { PgVector } from "@mastra/pg"
 import { embedMany } from "ai"
 import { google } from "@ai-sdk/google"
 import crypto from "crypto"
@@ -42,6 +41,12 @@ import {
   buildEmbeddingModel,
   getAiPlatformForRole,
 } from "../services/ai-platforms"
+import {
+  ensureVectorIndex,
+  getVectorsByIds,
+  queryVectors,
+  upsertVectors,
+} from "../../lib/vector-store"
 
 const INDEX_NAME = "product_search_v1"
 const HF_DEFAULT_MODEL = "Xenova/all-MiniLM-L6-v2"
@@ -183,44 +188,11 @@ export const embedTexts = async (
 }
 
 // ── Vector store ───────────────────────────────────────────────────────
-
-let _store: PgVector | null = null
-const getStore = (): PgVector => {
-  if (_store) return _store
-  const conn =
-    process.env.POSTGRES_CONNECTION_STRING || process.env.DATABASE_URL
-  if (!conn) throw new Error("DATABASE_URL not set — required for PgVector")
-  // @mastra/pg ≥ 1.11.0 requires an `id` per PgVector instance — the
-  // lib uses it to namespace the in-process telemetry / pool. Earlier
-  // versions accepted just connectionString; passing both is safe in
-  // both worlds. Same shape mastra/memory.ts already uses.
-  _store = new PgVector({ id: "product-search-vector", connectionString: conn })
-  return _store
-}
-
-const ensureIndex = async (dim: number): Promise<void> => {
-  const store = getStore()
-  try {
-    const existing = await store.listIndexes?.()
-    if (Array.isArray(existing) && existing.includes(INDEX_NAME)) return
-  } catch {
-    // listIndexes may not be supported — fall through and try to create.
-  }
-  try {
-    await store.createIndex?.({
-      indexName: INDEX_NAME,
-      dimension: dim,
-      metric: "cosine",
-    })
-  } catch {
-    // Positional signature fallback (older mastra/pg).
-    try {
-      await store.createIndex?.(INDEX_NAME, dim, "cosine")
-    } catch {
-      // best-effort
-    }
-  }
-}
+//
+// `lib/vector-store` on Medusa's own connection (#3068). Same table as
+// before (`product_search_v1`, made by @mastra/pg): same ids, same metadata.
+// Every call passes the caller's container when there is one; without it the
+// helper uses Medusa's global container.
 
 // ── Source-text builder ────────────────────────────────────────────────
 
@@ -283,9 +255,8 @@ export type UpsertResult = {
  * metadata are skipped — re-running the backfill or the subscriber on
  * unchanged products costs almost nothing.
  *
- * Skip detection requires reading existing metadata, which PgVector
- * doesn't expose directly. We fetch a probe vector by id; if it comes
- * back with the same text_hash, we skip the re-embed.
+ * Skip detection reads the stored metadata by id; a row that comes back
+ * with the same text_hash is not embedded again.
  */
 export const upsertProducts = async (
   products: IndexableProduct[],
@@ -307,24 +278,18 @@ export const upsertProducts = async (
     }
   })
 
-  // Probe existing metadata so we can skip unchanged products.
-  const store = getStore()
+  // Read what is already stored, by id, so unchanged products are skipped.
+  // (Until #3068 this asked for a metadata key `id` that is never stored, so
+  // nothing was ever skipped and every run re-embedded every product.)
   const idsToCheck = candidates.map((c) => c.id)
-  let existing: Record<string, string> = {}
+  const existing: Record<string, string> = {}
   try {
-    const probe = await (store as any).query?.({
-      indexName: INDEX_NAME,
-      queryVector: new Array(384).fill(0),
-      topK: candidates.length,
-      filter: { id: { $in: idsToCheck } },
-    })
-    for (const row of probe ?? []) {
-      const id = row?.id ?? row?.metadata?.id
-      const h = row?.metadata?.text_hash
-      if (typeof id === "string" && typeof h === "string") existing[id] = h
+    for (const row of await getVectorsByIds(INDEX_NAME, idsToCheck, container)) {
+      const h = row.metadata?.text_hash
+      if (typeof h === "string") existing[row.id] = h
     }
   } catch {
-    // No probe possible — every candidate gets re-embedded. Slower but safe.
+    // No read possible — every candidate gets re-embedded. Slower but safe.
   }
 
   const toEmbed = candidates.filter((c) => existing[c.id] !== c.text_hash)
@@ -358,22 +323,24 @@ export const upsertProducts = async (
 
   if (!aligned.length) return result
 
-  await ensureIndex(aligned[0]!.vector.length)
-
   try {
-    await store.upsert({
-      indexName: INDEX_NAME,
-      vectors: aligned.map((x) => x.vector),
-      ids: aligned.map((x) => x.candidate.id),
-      metadata: aligned.map((x) => ({
-        product_id: x.candidate.product_id,
-        handle: x.candidate.handle,
-        title: x.candidate.title,
-        thumbnail: x.candidate.thumbnail,
-        text_hash: x.candidate.text_hash,
-        indexed_at: new Date().toISOString(),
-      })),
-    })
+    await ensureVectorIndex(INDEX_NAME, aligned[0]!.vector.length, container)
+    await upsertVectors(
+      {
+        indexName: INDEX_NAME,
+        vectors: aligned.map((x) => x.vector),
+        ids: aligned.map((x) => x.candidate.id),
+        metadata: aligned.map((x) => ({
+          product_id: x.candidate.product_id,
+          handle: x.candidate.handle,
+          title: x.candidate.title,
+          thumbnail: x.candidate.thumbnail,
+          text_hash: x.candidate.text_hash,
+          indexed_at: new Date().toISOString(),
+        })),
+      },
+      container
+    )
     result.upserted = aligned.length
   } catch (e) {
     console.warn("[productCatalog] upsert failed", (e as any)?.message)
@@ -414,14 +381,9 @@ export const searchProducts = async (
   }
   if (!queryVector.length) return []
 
-  const store = getStore()
   let results: any[] = []
   try {
-    results = await store.query({
-      indexName: INDEX_NAME,
-      queryVector,
-      topK,
-    })
+    results = await queryVectors({ indexName: INDEX_NAME, queryVector, topK }, container)
   } catch (e) {
     console.warn("[productCatalog] vector query failed", (e as any)?.message)
     return []
