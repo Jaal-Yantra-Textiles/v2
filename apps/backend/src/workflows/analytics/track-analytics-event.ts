@@ -144,11 +144,11 @@ const createAnalyticsEventStep = createStep(
     
     // Country precedence (#559 slice 6): explicit client/edge country →
     // browser-timezone-derived → GeoIP-of-IP fallback.
-    const country = resolveEventCountry({
-      clientCountry: input.country,
-      timezone: input.timezone,
-      ipCountry: getCountryFromIP(input.ip_address),
-    });
+    // The IP is looked up only when the first two answer nothing, so the IP
+    // database is not loaded for a visitor whose timezone already tells us.
+    const country =
+      resolveEventCountry({ clientCountry: input.country, timezone: input.timezone }) ??
+      resolveEventCountry({ ipCountry: getCountryFromIP(input.ip_address) });
 
     // Carry the browser locale into immutable event metadata (no schema column
     // needed; analytics events are never updated, so the metadata-blob caveat
@@ -210,11 +210,11 @@ const updateSessionStep = createStep(
     const { browser, os, device_type } = parseUserAgent(input.user_agent);
     const referrer_source = extractReferrerSource(input.referrer);
     // Same precedence as the event step so session geo matches its pageviews.
-    const country = resolveEventCountry({
-      clientCountry: input.country,
-      timezone: input.timezone,
-      ipCountry: getCountryFromIP(input.ip_address),
-    });
+    // The IP is looked up only when the first two answer nothing, so the IP
+    // database is not loaded for a visitor whose timezone already tells us.
+    const country =
+      resolveEventCountry({ clientCountry: input.country, timezone: input.timezone }) ??
+      resolveEventCountry({ ipCountry: getCountryFromIP(input.ip_address) });
 
     try {
       // Try to find existing session
