@@ -623,7 +623,8 @@ import {
 import { VerifyWeaverSchema } from "./web/census/verify/validators";
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
-import { storeInstanceRouteGuard } from "../lib/instance-profile"
+import { middlewaresForThisInstance, storeInstanceRouteGuard } from "../lib/instance-profile"
+import { partnerAdminApiProxy } from "../lib/instance-admin-pass-through"
 import { requireJytLink } from "../lib/jyt-link"
 import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
 import { LinkPayuRefundSchema, LinkPayuSessionSchema, LinkPayuVerifySchema } from "./link/payu/validators"
@@ -1261,13 +1262,15 @@ const refuseOauthTokenOnAuthRoutes = (
 const publicCors = cors({ origin: "*", credentials: false });
 
 export default defineMiddlewares({
-  routes: [
+  routes: middlewaresForThisInstance([
     // #343: on a partner's store instance (JYT_INSTANCE_PROFILE=store), the
     // JYT network's routes (designs, runs, makers, quotes, JYT billing…)
     // answer 404 "not part of this store". Global (no method) and first, so
     // it runs ahead of auth. A no-op on JYT itself.
     { matcher: "/partners*", middlewares: [storeInstanceRouteGuard] },
     { matcher: "/admin*", middlewares: [storeInstanceRouteGuard] },
+    // #3063 experiment: a dedicated instance's partner reaches the admin API here.
+    { matcher: "/partners/admin-api*", middlewares: [partnerAdminApiProxy] },
     /**
      * #343 the JYT link: a partner's dedicated instance calls JYT server to
      * server. Its own root, so neither the partner chain (CORS + partner auth)
@@ -10135,7 +10138,7 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(CatalogLookupSchema))],
     },
-  ],
+  ]),
   errorHandler: ((
     error: any, // or whatever type you prefer
     req,

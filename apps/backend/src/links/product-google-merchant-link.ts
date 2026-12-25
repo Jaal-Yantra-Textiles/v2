@@ -1,8 +1,10 @@
 import ProductModule from "@medusajs/medusa/product"
 import GoogleMerchantModule from "../modules/google_merchant"
 import { defineLink } from "@medusajs/framework/utils"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("google_merchant") ? OFF_LINK : defineLink(
   {
     linkable: ProductModule.linkable.product,
     isList: true,

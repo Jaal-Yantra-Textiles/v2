@@ -1,8 +1,10 @@
 import PersonModule from "../modules/person"
 import AgreementModule from "../modules/agreements"
 import { defineLink } from "@medusajs/framework/utils"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("agreements") ? OFF_LINK : defineLink(
   { linkable: PersonModule.linkable.person, isList: true, filterable: ["id", "name"] },
   { linkable: AgreementModule.linkable.agreement, isList: true, filterable: ["id", "status", "title"] }
 )

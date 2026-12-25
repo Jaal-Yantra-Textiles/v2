@@ -1,6 +1,7 @@
 import { defineLink } from "@medusajs/framework/utils"
 import InventoryModule from "@medusajs/medusa/inventory"
 import ProductionRunsModule from "../modules/production_runs"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
 /**
  * Link a production run to the reservations it holds (#2029 item 3).
@@ -23,7 +24,8 @@ import ProductionRunsModule from "../modules/production_runs"
  * rather than an error, so an empty result is indistinguishable from "this run
  * holds no reservations" — the exact ambiguity this link is meant to remove.
  */
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("production_runs") ? OFF_LINK : defineLink(
   ProductionRunsModule.linkable.productionRuns,
   { linkable: InventoryModule.linkable.reservationItem, isList: true }
 )

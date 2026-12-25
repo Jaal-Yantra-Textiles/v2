@@ -1,6 +1,7 @@
 import { defineLink } from "@medusajs/framework/utils"
 import OrderModule from "@medusajs/medusa/order"
 import InventoryOrderModule from "../modules/inventory_orders"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
 // D5 (#342): the unified core `order` ↔ its `inventory_orders` execution row.
 //
@@ -19,7 +20,8 @@ import InventoryOrderModule from "../modules/inventory_orders"
 // `inventory_orders.order`, reverse `order.inventory_orders` (auto-derived
 // PLURAL). The `field` below only adds the singular `inventory_order` alias to
 // the Index Module; it does NOT rename query.graph's reverse accessor.
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("inventory_orders") ? OFF_LINK : defineLink(
   OrderModule.linkable.order,
   {
     linkable: InventoryOrderModule.linkable.inventoryOrders,

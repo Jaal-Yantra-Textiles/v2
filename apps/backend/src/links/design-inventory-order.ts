@@ -2,6 +2,7 @@ import { defineLink } from "@medusajs/framework/utils"
 
 import DesignModule from "../modules/designs"
 import InventoryOrderModule from "../modules/inventory_orders"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
 /**
  * The material a design is WAITING FOR (#2111).
@@ -28,7 +29,8 @@ import InventoryOrderModule from "../modules/inventory_orders"
  * is the run's allocation and the consumption log, both of which are per-run
  * and carry quantities this link has no opinion about.
  */
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("designs", "inventory_orders") ? OFF_LINK : defineLink(
   { linkable: DesignModule.linkable.design, isList: true },
   { linkable: InventoryOrderModule.linkable.inventoryOrders, isList: true },
   {

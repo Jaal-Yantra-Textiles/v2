@@ -1,6 +1,7 @@
 import ProductModule from "@medusajs/medusa/product"
 import EtsysyncModule from "../modules/etsysync"
 import { defineLink } from "@medusajs/framework/utils"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
 /**
  * Link between Product and Etsy Account with sync status tracking.
@@ -13,7 +14,8 @@ import { defineLink } from "@medusajs/framework/utils"
  * - sync_error: Error message if sync failed
  * - metadata: Additional sync metadata
  */
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("etsysync") ? OFF_LINK : defineLink(
   {
     linkable: ProductModule.linkable.product,
     isList: true, // One product can have multiple Etsy listings (different shops)

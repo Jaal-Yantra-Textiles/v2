@@ -1,6 +1,7 @@
 import { defineLink } from "@medusajs/framework/utils"
 import OrderModule from "@medusajs/medusa/order"
 import ProductionRunsModule from "../modules/production_runs"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
 // D5 (#342): the unified core `order` ↔ its `production_run` execution row.
 //
@@ -28,7 +29,8 @@ import ProductionRunsModule from "../modules/production_runs"
 // The `field` below ONLY affects the Index Module accessor (adds the singular
 // `production_run` alias for query.index); it does NOT rename query.graph's
 // reverse accessor, which stays the plural model name `production_runs`.
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("production_runs") ? OFF_LINK : defineLink(
   OrderModule.linkable.order,
   {
     linkable: ProductionRunsModule.linkable.productionRuns,
