@@ -36,6 +36,14 @@
     return;
   }
 
+  // A browser driven by a program (Selenium, Puppeteer, Playwright, most
+  // headless crawlers) reports `navigator.webdriver === true`. It is not a
+  // visitor: send nothing. This is the only bot signal the page itself can
+  // see; a crawler that hides it still gets through.
+  if (typeof navigator !== 'undefined' && navigator.webdriver === true) {
+    return;
+  }
+
   const websiteId = script.getAttribute('data-website-id');
   const apiUrl = script.getAttribute('data-api-url') || 'https://v3.jaalyantra.com';
   const enableJourney = script.getAttribute('data-enable-journey') !== 'false';
@@ -196,10 +204,23 @@
     }
   }
 
-  // Detect 404 errors
+  // Detect 404 errors.
+  //
+  // Read the text a visitor can SEE (`innerText`), never `textContent`.
+  // `textContent` includes the contents of inline <script> tags, and a Next.js
+  // page ships its not-found screen inside one on every page, so the words
+  // "Page not found" were in `textContent` of every working storefront page and
+  // every pageview was recorded as a 404.
+  function visiblePageText() {
+    const body = document.body;
+    if (!body) return '';
+    const text = typeof body.innerText === 'string' ? body.innerText : body.textContent;
+    return (text || '').toLowerCase();
+  }
+
   function is404Page() {
-    const title = document.title.toLowerCase();
-    const body = document.body ? document.body.textContent.toLowerCase() : '';
+    const title = (document.title || '').toLowerCase();
+    const body = visiblePageText();
 
     return title.includes('404') ||
            title.includes('not found') ||

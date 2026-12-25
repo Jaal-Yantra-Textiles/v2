@@ -22,8 +22,8 @@ const target = process.argv[2] || path.join(here, '..', 'src', 'analytics.js');
 const SRC = fs.readFileSync(target, 'utf8');
 
 function makeEnv({ storageThrows = false, beaconResult = true, hasBeacon = true,
-                   currentScriptNull = false, fetchStatus = 200 } = {}) {
-  const sent = [], warns = [], errors = [], fetches = [];
+                   currentScriptNull = false, fetchStatus = 200, body = { textContent: '' }, webdriver } = {}) {
+  const sent = [], warns = [], errors = [], fetches = [], bodies = [];
   const mkStore = () => {
     const m = new Map();
     return {
@@ -36,15 +36,16 @@ function makeEnv({ storageThrows = false, beaconResult = true, hasBeacon = true,
   const doc = {
     currentScript: currentScriptNull ? null : tag,
     querySelector: sel => (sel.includes('data-website-id') ? tag : null),
-    title: 't', referrer: '', body: { textContent: '' },
+    title: 't', referrer: '', body,
     addEventListener() {}, querySelectorAll: () => [],
     documentElement: { scrollHeight: 1000 }, visibilityState: 'visible',
   };
   const sandbox = {
     document: doc,
     navigator: {
-      ...(hasBeacon ? { sendBeacon: (ep, b) => { if (beaconResult) sent.push(ep); return beaconResult; } } : {}),
+      ...(hasBeacon ? { sendBeacon: (ep, b) => { if (beaconResult) { sent.push(ep); try { bodies.push(JSON.parse(b.parts[0])); } catch (e) {} } return beaconResult; } } : {}),
       language: 'en-AU', languages: ['en-AU'], userAgent: 'test',
+      ...(webdriver === undefined ? {} : { webdriver }),
     },
     window: {
       location: { pathname: '/p', search: '', href: 'https://x/p' },
@@ -61,7 +62,7 @@ function makeEnv({ storageThrows = false, beaconResult = true, hasBeacon = true,
   sandbox.window.localStorage = sandbox.localStorage;
   sandbox.window.sessionStorage = sandbox.sessionStorage;
   sandbox.globalThis = sandbox;
-  return { sandbox, sent, warns, errors, fetches };
+  return { sandbox, sent, warns, errors, fetches, bodies };
 }
 
 function run(name, opts, check) {
@@ -102,6 +103,26 @@ results.push(run('400 on fetch path -> warns', { hasBeacon: false, fetchStatus: 
 
 results.push(run('200 on fetch path -> no warn', { hasBeacon: false, fetchStatus: 200 },
   e => e.warns.some(w => w.includes('rejected')) ? 'warned on success' : true));
+
+// A Next.js page carries its not-found screen inside an inline <script> on
+// every page. `textContent` sees it; a visitor does not. Before this fix every
+// storefront pageview was stored with is_404 = true.
+const pageview = e => e.bodies.find(b => b.event_type === 'pageview');
+results.push(run('"Page not found" only inside a script -> pageview is NOT a 404',
+  { body: { innerText: 'Tangaliya House Shop all', textContent: 'Tangaliya House Shop all {"children":"Page not found"}' } },
+  e => { const p = pageview(e); return !p ? 'no pageview captured' : (p.is_404 === false ? true : 'is_404=' + p.is_404); }));
+results.push(run('"Page not found" on screen -> pageview IS a 404',
+  { body: { innerText: 'Page not found', textContent: 'Page not found' } },
+  e => { const p = pageview(e); return !p ? 'no pageview captured' : (p.is_404 === true ? true : 'is_404=' + p.is_404); }));
+results.push(run('no innerText (old browser) -> falls back to textContent',
+  { body: { textContent: '404 error' } },
+  e => { const p = pageview(e); return !p ? 'no pageview captured' : (p.is_404 === true ? true : 'is_404=' + p.is_404); }));
+
+// A browser driven by a program is not a visitor.
+results.push(run('navigator.webdriver true -> nothing is sent at all', { webdriver: true },
+  e => e.threw ? 'threw: ' + e.threw.message : (e.sent.length + e.fetches.length === 0 ? true : 'sent ' + (e.sent.length + e.fetches.length))));
+results.push(run('navigator.webdriver false -> pageview still sent', { webdriver: false },
+  e => e.sent.length > 0 ? true : 'nothing sent'));
 
 Promise.all(results).then(rs => {
   const bad = rs.filter(r => !r).length;
