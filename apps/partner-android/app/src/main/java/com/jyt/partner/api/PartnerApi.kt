@@ -76,6 +76,7 @@ import com.jyt.partner.models.WorkspaceChoice
 import com.jyt.partner.models.PartnerOrder
 import com.jyt.partner.models.PartnerOrderDetailResponse
 import com.jyt.partner.models.PartnerOrderListResponse
+import com.jyt.partner.models.decodeOrderList
 import com.jyt.partner.models.PartnerTask
 import com.jyt.partner.models.PartnerTaskActionResponse
 import com.jyt.partner.models.PartnerTaskDetailResponse
@@ -719,7 +720,11 @@ class PartnerApi private constructor(
         if (!query.isNullOrBlank()) path += "&q=${urlEncode(query)}"
         if (includeCancelled) path += "&include_cancelled=true"
         if (!status.isNullOrBlank()) path += "&status=$status"
-        return get(path)
+        // Row by row: one row this build can't read must not fail the list.
+        val data = execute(baseRequest(path).get().build())
+        return decodeOrderList(json, String(data)) { index, reason ->
+            Log.w("PartnerApi", "orders row $index unreadable: $reason")
+        } ?: throw PartnerException.InvalidResponse
     }
 
     suspend fun order(id: String): PartnerOrder =
