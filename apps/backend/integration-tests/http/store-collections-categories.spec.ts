@@ -336,6 +336,77 @@ setupSharedTestSuite(() => {
       console.log("[main store] handle=partner-exclusive:", crossRes2.data.collections.length)
       expect(crossRes2.data.collections.length).toBe(0)
     })
+
+    // #3033: a key on a sales channel that is no store's default used to get
+    // EVERY collection and category in the database.
+    it("scopes a key on a bare sales channel (no store) to that channel's products", async () => {
+      const container = getContainer()
+      await createAdminUser(container)
+      const adminHeaders = await getAuthHeaders(api)
+
+      const mkChannel = async (name: string) =>
+        ((await api.post("/admin/sales-channels", { name, is_disabled: false }, adminHeaders)) as any)
+          .data.sales_channel.id as string
+      const mkKey = async (title: string, channelId: string) => {
+        const key: any = await api.post("/admin/api-keys", { title, type: "publishable" }, adminHeaders)
+        await api.post(
+          `/admin/api-keys/${key.data.api_key.id}/sales-channels`,
+          { add: [channelId] },
+          adminHeaders
+        )
+        return { headers: { "x-publishable-api-key": key.data.api_key.token } }
+      }
+      const mkCollection = async (handle: string) =>
+        ((await api.post("/admin/collections", { title: handle, handle }, adminHeaders)) as any)
+          .data.collection.id as string
+      const mkCategory = async (handle: string) =>
+        ((await api.post(
+          "/admin/product-categories",
+          { name: handle, handle, is_active: true, is_internal: false },
+          adminHeaders
+        )) as any).data.product_category.id as string
+      const mkProduct = (title: string, channelId: string, collectionId: string, categoryId: string) =>
+        api.post(
+          "/admin/products",
+          {
+            title,
+            collection_id: collectionId,
+            categories: [{ id: categoryId }],
+            status: "published",
+            sales_channels: [{ id: channelId }],
+            options: [{ title: "Default", values: ["Default"] }],
+            variants: [{ title: "Default", options: { Default: "Default" }, prices: [] }],
+          },
+          adminHeaders
+        )
+
+      const bareSc = await mkChannel("Bare SC")
+      const otherSc = await mkChannel("Other SC")
+      const emptySc = await mkChannel("Empty SC")
+
+      await mkProduct("Bare Product", bareSc, await mkCollection("bare-col"), await mkCategory("bare-cat"))
+      await mkProduct("Other Product", otherSc, await mkCollection("other-col"), await mkCategory("other-cat"))
+      await mkCollection("orphan-col")
+
+      const bareKey = await mkKey("bare-pk", bareSc)
+      const emptyKey = await mkKey("empty-pk", emptySc)
+
+      const cols: any = await api.get("/store/collections?limit=100", bareKey)
+      const colHandles = cols.data.collections.map((c: any) => c.handle)
+      expect(colHandles).toEqual(["bare-col"])
+
+      const cats: any = await api.get("/store/product-categories?limit=100", bareKey)
+      const catHandles = cats.data.product_categories.map((c: any) => c.handle)
+      expect(catHandles).toEqual(["bare-cat"])
+
+      const cross: any = await api.get("/store/collections?handle=other-col", bareKey)
+      expect(cross.data.collections).toHaveLength(0)
+
+      const emptyCols: any = await api.get("/store/collections", emptyKey)
+      expect(emptyCols.data.collections).toHaveLength(0)
+      const emptyCats: any = await api.get("/store/product-categories", emptyKey)
+      expect(emptyCats.data.product_categories).toHaveLength(0)
+    })
   })
 })
 

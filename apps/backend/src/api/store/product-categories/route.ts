@@ -64,9 +64,12 @@ export const GET = async (req: MedusaStoreRequest, res: MedusaResponse) => {
 
 /**
  * Resolves category IDs visible to the current publishable key.
- * Returns null if no scoping is needed.
+ *
+ * Never "everything": a key whose sales channel is no store's default (a bare
+ * channel) used to return every category in the database. It now falls
+ * through to that channel's own products (#3033).
  */
-async function getScopedCategoryIds(req: MedusaStoreRequest): Promise<string[] | null> {
+async function getScopedCategoryIds(req: MedusaStoreRequest): Promise<string[]> {
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
 
   const store = await getStoreFromPublishableKey(
@@ -74,20 +77,20 @@ async function getScopedCategoryIds(req: MedusaStoreRequest): Promise<string[] |
     req.scope
   )
 
-  if (!store) return null
-
   // Path 1: Store-linked categories (partner storefronts)
-  const { data } = await query.graph({
-    entity: "stores",
-    fields: ["product_categories.id"],
-    filters: { id: store.id },
-  })
+  if (store) {
+    const { data } = await query.graph({
+      entity: "stores",
+      fields: ["product_categories.id"],
+      filters: { id: store.id },
+    })
 
-  const linkedIds = ((data?.[0] as any)?.product_categories || [])
-    .map((c: any) => c.id)
-    .filter(Boolean)
+    const linkedIds = ((data?.[0] as any)?.product_categories || [])
+      .map((c: any) => c.id)
+      .filter(Boolean)
 
-  if (linkedIds.length) return linkedIds
+    if (linkedIds.length) return linkedIds
+  }
 
   // Path 2: Sales-channel product fallback (main store)
   const salesChannelIds =
