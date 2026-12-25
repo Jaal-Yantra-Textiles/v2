@@ -5,10 +5,12 @@ import { Fragment, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useLocation } from "react-router-dom"
 
+import { useInstanceState } from "../../../lib/client/instance"
 import { useExtension } from "../../../providers/extension-provider"
 import { INavItem, NavItem } from "../nav-item"
 import { Shell } from "../shell"
 import { UserMenu } from "../user-menu"
+import { dedicatedSettingsRoute } from "./dedicated-route"
 
 export const SettingsLayout = () => {
   return (
@@ -20,6 +22,7 @@ export const SettingsLayout = () => {
 
 const useSettingRoutes = (): INavItem[] => {
   const { t } = useTranslation()
+  const hasInstance = useInstanceState().status !== "none"
 
   return useMemo(
     () => [
@@ -46,6 +49,7 @@ const useSettingRoutes = (): INavItem[] => {
       { label: t("partner.settingsSidebar.paymentConfig"), to: "/settings/payment-providers" },
       // #343 — the partner's own email (and later more) or JYT's default.
       { label: t("partner.settingsSidebar.providers", "Providers"), to: "/settings/providers" },
+      ...dedicatedSettingsRoute(hasInstance, t("partner.settingsSidebar.dedicated")),
       { label: t("partner.settingsSidebar.planBilling"), to: "/settings/plan" },
       // #2732 — linked from the terms email.
       { label: "Terms", to: "/settings/terms" },
@@ -54,7 +58,7 @@ const useSettingRoutes = (): INavItem[] => {
       // Two-step sign-in (authenticator-app codes) for the person signed in.
       { label: t("partner.settingsSidebar.security", "Security"), to: "/settings/security" },
     ],
-    [t]
+    [t, hasInstance]
   )
 }
 

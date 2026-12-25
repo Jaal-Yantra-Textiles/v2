@@ -5,6 +5,7 @@ import { SOCIALS_MODULE } from "./src/modules/socials"
 import { ENCRYPTION_MODULE } from "./src/modules/encryption"
 import { authModuleConfig } from "./src/lib/auth/auth-module-config"
 import { s3FileProviderOptions } from "./src/lib/file-storage-config"
+import { payuProviderEntries } from "./src/lib/payu-provider-config"
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
@@ -425,20 +426,10 @@ module.exports = defineConfig({
                },
              ]
            : []),
-         ...(process.env.PAYU_MERCHANT_KEY
-            ? [
-                {
-                  resolve: "./src/modules/payu-payment",
-                  id: "payu",
-                  options: {
-                    merchant_key: process.env.PAYU_MERCHANT_KEY,
-                    merchant_salt: process.env.PAYU_MERCHANT_SALT,
-                    mode: process.env.PAYU_MODE || "test",
-                    auto_capture: true,
-                  },
-                },
-              ]
-            : []),
+         // JYT: only with PAYU_MERCHANT_KEY, as before. A dedicated partner
+         // instance (JYT_INSTANCE_PROFILE=store): always, partner-only, never
+         // with JYT's keys (#343). See src/lib/payu-provider-config.ts.
+         ...payuProviderEntries(),
         ],
       },
     },

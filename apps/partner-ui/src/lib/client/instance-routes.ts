@@ -19,6 +19,8 @@ export const SHOP_PARTNER_ROUTES = new Set([
   "currencies",
   "customer-groups",
   "customers",
+  // #343 — the "Dedicated server" settings status is the instance's to tell.
+  "dedicated",
   "draft-orders",
   "exchanges",
   "fulfillment-providers",
