@@ -4,7 +4,8 @@
  * Design data from a free-text prompt — ported from the Mastra
  * `designValidationWorkflow` (#2781). Same two steps, same prompt.
  *
- * Still calls the Mastra `designAgent`; agents move off Mastra in PR 2.
+ * The model call is the AI SDK's (`lib/ai/generate-agent-text`), not a Mastra
+ * agent (#3068 slice 2). Same instructions, same free text model.
  */
 import {
   createStep,
@@ -14,8 +15,9 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { z } from "zod";
 
+import { generateAgentText } from "../../lib/ai/generate-agent-text";
 import { readModelJsonOrThrow } from "../../lib/ai/model-json";
-import { designAgent } from "../../mastra/agents";
+import { dynamicFreeTextModel } from "../../mastra/providers/dynamic-text-model";
 import { parseStepInput } from "./lib/parse-step-input";
 
 const logger = {
@@ -70,10 +72,13 @@ export const designSchema = z.object({
   metadata: z.record(z.string(), z.any()).optional()
 });
 
-// Design generation step
-export const generateDesignDataFromPromptStep = createStep(
-  "ai-design-generate-data",
-  async (rawInput: { designPrompt: string; existingValues?: Record<string, any> }) => {
+/** The standing instructions of what used to be the Mastra `designAgent` (wording unchanged). */
+export const DESIGN_AGENT_INSTRUCTIONS = 'You are a design assitant for the designer';
+
+/** The model call and the reading of its answer, apart from the step so it can be unit-tested. */
+export async function generateDesignDataFromPrompt(
+  rawInput: { designPrompt: string; existingValues?: Record<string, any> }
+) {
     const { designPrompt, existingValues } = parseStepInput(
       designFromPromptInputSchema,
       rawInput,
@@ -82,8 +87,10 @@ export const generateDesignDataFromPromptStep = createStep(
     
     logger.info(`Generating design data from prompt: ${designPrompt}...`);
     
-    const response = await designAgent.generate(
-      [{
+    const response = await generateAgentText({
+      model: dynamicFreeTextModel,
+      instructions: DESIGN_AGENT_INSTRUCTIONS,
+      messages: [{
         role: "user",
         content: `Create a structured design based on the following prompt:
         
@@ -127,15 +134,21 @@ export const generateDesignDataFromPromptStep = createStep(
         
         Return the data as a valid JSON object with these fields.`
       }],
-      { output: designSchema }
-    );
+    });
 
-    // 🔴 Not `response.object` — this agent runs on the free/rotating model
-    // pool and several of those ignore structured output entirely, returning a
-    // correct answer as prose with `object` UNDEFINED. Reading `.object` alone
-    // made every call on such a model return undefined. See lib/ai/model-json.
-    return new StepResponse(readModelJsonOrThrow(response, "designValidator.generateDesignData"));
-  }
+    // The answer is TEXT, read as JSON. `designSchema` is not sent to the
+    // model, and never effectively was: the old call passed `{ output:
+    // designSchema }` to a Mastra agent, which Mastra 1.x ignored. The free/
+    // rotating model pool does not reliably honour structured output anyway
+    // (see lib/ai/model-json); the next step validates against the schema.
+    return readModelJsonOrThrow(response, "designValidator.generateDesignData");
+}
+
+// Design generation step
+export const generateDesignDataFromPromptStep = createStep(
+  "ai-design-generate-data",
+  async (rawInput: { designPrompt: string; existingValues?: Record<string, any> }) =>
+    new StepResponse(await generateDesignDataFromPrompt(rawInput))
 );
 
 // Validation step

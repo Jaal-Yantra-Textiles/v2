@@ -1,4 +1,16 @@
 // @ts-nocheck - Ignore all TypeScript errors in this file
+/**
+ * The two agents still on Mastra (#3068).
+ *
+ *   - image extraction: its caller passes a memory thread and resource, so it
+ *     moves with conversation memory (slice 5);
+ *   - general chat: it carries the answer scorers (slice 3) and memory.
+ *
+ * Every other agent that lived here is a plain AI SDK call now (slice 2):
+ * design-from-prompt and visual-flow-codegen call `lib/ai/generate-agent-text`
+ * from their own workflow step, and the SEO, model and product-description
+ * agents were deleted because nothing called them.
+ */
 import { Agent } from "@mastra/core/agent";
 import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import { createAnswerRelevancyScorer, createPromptAlignmentScorerLLM } from "@mastra/evals/scorers/prebuilt";
@@ -6,7 +18,7 @@ import { memory } from "../memory";
 import { getVisionModelId } from "../providers/openrouter";
 import { dynamicFreeTextModel } from "../providers/dynamic-text-model";
 
-// OpenRouter provider (used for vision agents only — text agents use dynamicFreeTextModel)
+// OpenRouter provider (the image-extraction agent's default vision model)
 const openrouter = createOpenRouter({
   apiKey: process.env.OPENROUTER_API_KEY,
 });
@@ -23,78 +35,8 @@ const scorerSampleRate = (() => {
 // handled automatically without redeployment.
 const judgeModel = dynamicFreeTextModel
 
-export const seoAgent = new Agent({
-  name: "seo-agent",
-  instructions:
-    "You are an expert SEO specialist focused on generating concise, impactful metadata. " +
-    "Your role is to create optimized metadata within strict character limits:" +
-    "\n- Title tags: Keep under 40 characters while being compelling" +
-    "\n- Meta descriptions: Maximum 120 characters, focus on value proposition" +
-    "\n- Keywords: Maximum 100 characters total, use most impactful terms" +
-    "\n- Open Graph/Twitter: Same length restrictions as meta tags" +
-    "\n- Schema markup: Keep it focused and under 500 characters" +
-    "\nPrioritize brevity while maintaining impact. Always stay well within character limits " +
-    "to ensure validation passes. Quality over quantity - each word must serve a purpose.",
-  model: dynamicFreeTextModel,
-});
-
-export const modelAgent = new Agent({
-  name: "model-agent",
-  instructions:
-    "You are an expert in understanding the structure of a given data model. " +
-    "Your role is to create properties and metadata that are relevant to the given domain or data model.",
-  model: dynamicFreeTextModel,
-});
-
-
-export const designAgent = new Agent({
-  name: "design-agent",
-  instructions:'You are a design assitant for the designer',
-  model: dynamicFreeTextModel,
-});
-
-
 // Default vision model (fallback, will be dynamically updated)
 const DEFAULT_VISION_MODEL = "google/gemini-2.0-flash-exp:free"
-
-// Create a static agent with default model (for backward compatibility)
-export const productDescriptionAgent = new Agent({
-  model: openrouter(DEFAULT_VISION_MODEL) as any,
-  name: 'ProductDescriptionAgent',
-  instructions:
-    'You are an expert product description writer. Given an image and product information, you will generate a compelling and accurate product description. Focus on highlighting key features and benefits that would appeal to the target audience.',
-});
-
-/**
- * Factory function to create a ProductDescriptionAgent with dynamically selected model
- * Use this when you need the best available free vision model
- */
-export async function createProductDescriptionAgent(): Promise<Agent> {
-  const modelId = await getVisionModelId()
-  console.log(`[ProductDescriptionAgent] Using dynamic model: ${modelId}`)
-  return new Agent({
-    model: openrouter(modelId) as any,
-    name: 'ProductDescriptionAgent',
-    instructions:
-      'You are an expert product description writer. Given an image and product information, you will generate a compelling and accurate product description. Focus on highlighting key features and benefits that would appeal to the target audience.',
-  })
-}
-
-
-export const visualFlowCodegenAgent = new Agent({
-  model: dynamicFreeTextModel,
-  name: "visual-flow-codegen-agent",
-  instructions:
-    "You generate JavaScript code snippets for a Visual Flow execute_code node. " +
-    "You must return ONLY valid JSON with keys: code, packages, outputKeys, notes. " +
-    "The code should be safe, deterministic, and use only the sandbox globals ($last, $input, $trigger, $context, _, dayjs, uuid, validator, crypto, fetch). " +
-    "Prefer using $last for previous node output and $input for multi-node access. " +
-    "Avoid network calls unless explicitly requested. " +
-    "Never include markdown or explanation outside JSON.",
-  memory,
-})
-
-
 
 // Agent specialized for extracting structured item lists from images (receipts, labels, manifests)
 export const imageExtractionAgent = new Agent({

@@ -2,16 +2,7 @@
 import { Mastra } from "@mastra/core/mastra";
 import { PostgresStore } from "@mastra/pg";
 import { sharedStorage } from "./memory";
-import {
-    seoAgent,
-    designAgent,
-    modelAgent,
-    productDescriptionAgent,
-    visualFlowCodegenAgent,
-    imageExtractionAgent,
-    generalChatAgent,
-} from "./agents";
-import { textileExtractionAgent } from "./agents/textileExtractionAgent";
+import { imageExtractionAgent, generalChatAgent } from "./agents";
 
 const mastraDisabled = process.env.MASTRA_DISABLED === "true"
 const mastraConnectionString = mastraDisabled ? undefined : (process.env.MASTRA_DATABASE_URL || process.env.DATABASE_URL)
@@ -20,15 +11,12 @@ const mastraConnectionString = mastraDisabled ? undefined : (process.env.MASTRA_
 const mastraPoolMax = Number(process.env.MASTRA_PG_POOL_MAX) || undefined
 
 export const mastra = new Mastra({
+    // Only the two agents still on Mastra (#3068): image extraction waits for
+    // conversation memory (slice 5), general chat for scoring (slice 3). The
+    // rest are AI SDK calls made from their Medusa workflow steps.
     agents: {
-        "seo-agent": seoAgent,
-        "design-agent": designAgent,
-        "model-agent": modelAgent,
-        "ProductDescriptionAgent": productDescriptionAgent,
-        "visual-flow-codegen-agent": visualFlowCodegenAgent,
         "image-extraction-agent": imageExtractionAgent,
         "general-chat-agent": generalChatAgent,
-        "textile-extraction-agent": textileExtractionAgent,
     },
     // No `workflows` any more: all ten moved to Medusa workflows under
     // src/workflows/ai (#2781, PR 1/4). Agents, memory and storage follow.
