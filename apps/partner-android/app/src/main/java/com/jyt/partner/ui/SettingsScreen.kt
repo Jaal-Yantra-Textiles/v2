@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.Icon
@@ -49,6 +50,7 @@ fun SettingsScreen(
     onOpenIncoming: () -> Unit,
     onOpenPayments: () -> Unit,
     onOpenPlan: () -> Unit = {},
+    onOpenTwoStep: () -> Unit = {},
 ) {
     val state by auth.state.collectAsState()
     val me = (state as? AuthViewModel.State.SignedIn)?.me
@@ -87,6 +89,16 @@ fun SettingsScreen(
                 title = "Incoming deliveries",
                 subtitle = "Goods sent to your warehouse — confirm what arrived",
                 onClick = onOpenIncoming,
+            )
+        }
+
+        // ── Security
+        SectionCard("Security") {
+            SettingsLink(
+                icon = Icons.Filled.Lock,
+                title = "Two-step sign-in",
+                subtitle = "Ask for a code from your authenticator app when you sign in",
+                onClick = onOpenTwoStep,
             )
         }
 

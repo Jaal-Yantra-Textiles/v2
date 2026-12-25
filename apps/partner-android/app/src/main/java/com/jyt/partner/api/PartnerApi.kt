@@ -293,6 +293,103 @@ class PartnerApi private constructor(
         storeFreshToken(token)
     }
 
+    // ── Two-step sign-in: turning it on and off (Settings → Two-step sign-in) ──
+    //
+    // The answers below carry the authenticator key, recovery codes and a
+    // sign-in token. They are read by hand (never through decodeBody, whose
+    // failure log quotes the body) and none of them is ever logged.
+
+    /** GET /partners/me/two-step — available? on? */
+    suspend fun twoStepStatus(): TwoStepStatus =
+        get<TwoStepStatusResponse>("partners/me/two-step").twoStep
+
+    @Serializable
+    private data class TwoStepStartBody(val provider: String, val issuer: String, val label: String)
+
+    /**
+     * Begin set-up: the server makes a key and returns it. A half-finished
+     * earlier attempt is cleared first (the server allows one at a time, and
+     * its key was never shown again anyway). [label] is what the authenticator
+     * app shows beside the code.
+     */
+    suspend fun startTwoStep(label: String, pendingFactorId: String?): TwoStepStart {
+        if (!pendingFactorId.isNullOrEmpty()) {
+            execute(
+                baseRequest("auth/mfa/factors/${urlEncode(pendingFactorId)}")
+                    .delete("{}".toRequestBody("application/json".toMediaType())).build()
+            )
+        }
+        val body = json.encodeToString(
+            TwoStepStartBody.serializer(),
+            TwoStepStartBody(provider = "totp", issuer = TwoStepSetup.ISSUER, label = label),
+        )
+        val answer = jsonObjectOf(
+            execute(
+                baseRequest("auth/mfa/factors")
+                    .post(body.toRequestBody("application/json".toMediaType())).build()
+            )
+        )
+        val factorId = (answer["mfa_factor"] as? JsonObject)?.stringOrNull("id")
+        val secret = answer.stringOrNull("secret")
+        val otpauthUrl = answer.stringOrNull("otpauth_url")
+        if (factorId.isNullOrEmpty() || secret.isNullOrEmpty() || otpauthUrl.isNullOrEmpty()) {
+            throw PartnerException.InvalidResponse
+        }
+        return TwoStepStart(factorId, secret, otpauthUrl)
+    }
+
+    @Serializable
+    private data class TwoStepConfirmBody(@SerialName("factor_id") val factorId: String, val code: String)
+
+    /**
+     * POST /partners/me/two-step/confirm — the first code from the app turns
+     * two-step sign-in ON. Returns the recovery codes, shown this once.
+     *
+     * From the moment it is on, the server refuses the token this session
+     * holds; the answer carries a new one. It is stored BEFORE this returns,
+     * and the whole call holds the refresh lock, so no refresh can run on the
+     * old token in between (the server would refuse it and end the session).
+     * Holding that lock is also why a 401 here is not retried: the retry
+     * would wait on the lock this call holds. No token back is an error.
+     */
+    suspend fun confirmTwoStep(factorId: String, code: String): List<String> = refreshMutex.withLock {
+        val body = json.encodeToString(
+            TwoStepConfirmBody.serializer(),
+            TwoStepConfirmBody(factorId, code.trim()),
+        )
+        val request = baseRequest("partners/me/two-step/confirm")
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        val answer = jsonObjectOf(execute(request, retryOn401 = false))
+        val token = answer.stringOrNull("token")
+        if (token.isNullOrBlank()) throw PartnerException.InvalidResponse
+        storeFreshToken(token)
+        recoveryCodesOf(answer)
+    }
+
+    /** POST /auth/mfa/recovery-codes — fresh codes. The old ones stop working. */
+    suspend fun newTwoStepRecoveryCodes(): List<String> {
+        val request = baseRequest("auth/mfa/recovery-codes")
+            .post("{}".toRequestBody("application/json".toMediaType())).build()
+        return recoveryCodesOf(jsonObjectOf(execute(request)))
+    }
+
+    /** DELETE /auth/mfa/factors/:id — turn it off. The server asks for a
+     *  current code (authenticator or recovery) and checks it. */
+    suspend fun turnOffTwoStep(factorId: String, method: TwoStepMethod, code: String) {
+        val body = json.encodeToString(
+            TwoStepVerifyBody.serializer(),
+            TwoStepVerifyBody(method.wire, code.trim()),
+        )
+        execute(
+            baseRequest("auth/mfa/factors/${urlEncode(factorId)}")
+                .delete(body.toRequestBody("application/json".toMediaType())).build()
+        )
+    }
+
+    private fun recoveryCodesOf(answer: JsonObject): List<String> =
+        (answer["recovery_codes"] as? kotlinx.serialization.json.JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+
     fun logout() {
         tokens.clear(context)
         roleSignalsCache = null
