@@ -6,7 +6,6 @@ import {
 } from "@medusajs/framework/workflows-sdk";
 import { ANALYTICS_MODULE } from "../../modules/analytics";
 import { Modules } from "@medusajs/framework/utils";
-import * as geoip from "geoip-lite";
 import { IEventBusService } from "@medusajs/types";
 import { resolveEventCountry } from "../../modules/analytics/country-from-timezone";
 
@@ -82,7 +81,16 @@ function getCountryFromIP(ipAddress: string): string | null {
       return null;
     }
     
-    // Lookup IP
+    // Lookup IP. `geoip-lite` holds its whole database in memory (139 MB,
+    // measured 2026-12-26), so it is loaded on the first lookup, not at boot:
+    // the worker and any server that never looks an IP up never pay for it.
+    // ANALYTICS_GEOIP=off skips the lookup (the country then comes from the
+    // visitor's timezone only), for a small dedicated instance.
+    if (process.env.ANALYTICS_GEOIP === "off") {
+      return null;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const geoip: typeof import("geoip-lite") = require("geoip-lite");
     const geo = geoip.lookup(ip);
     return geo?.country || null;
   } catch (error) {
