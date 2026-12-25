@@ -2741,6 +2741,33 @@
       "updated_at"
     ]
   },
+  "LinkPayment (modules/jyt_link/models/link-payment.ts)": {
+    "file": "modules/jyt_link/models/link-payment.ts",
+    "fields": [
+      "amount",
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "id",
+      "instance_audience",
+      "last_notified_at",
+      "merchant",
+      "metadata",
+      "mihpayid",
+      "mode",
+      "partner_id",
+      "partner_payment_config_id",
+      "raw_amount",
+      "raw_verified_amount",
+      "reference",
+      "refunds",
+      "status",
+      "txnid",
+      "updated_at",
+      "verified_amount",
+      "verified_at"
+    ]
+  },
   "LinkShipment (modules/jyt_link/models/link-shipment.ts)": {
     "file": "modules/jyt_link/models/link-shipment.ts",
     "fields": [

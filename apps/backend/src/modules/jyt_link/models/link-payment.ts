@@ -1,0 +1,37 @@
+import { model } from "@medusajs/framework/utils"
+
+/**
+ * #343 — one PayU payment JYT started for a partner's dedicated instance
+ * (through the JYT link). The instance never holds a PayU key or salt.
+ *
+ * `txnid` is how a PayU webhook (which reaches JYT) is routed back to the
+ * instance that started it, and how `/link/payu/verify` and `/refund` are
+ * scoped: a txnid is looked up by (partner, txnid) only.
+ *
+ * `merchant` records whose PayU account took the money, decided exactly as on
+ * JYT: the partner's own active PayU config if they have one, else JYT's.
+ */
+const LinkPayment = model.define("link_payment", {
+  id: model.id({ prefix: "lpay" }).primaryKey(),
+  partner_id: model.text().index(),
+  instance_audience: model.text(),
+  txnid: model.text().unique(),
+  /** The instance's own reference (its payment session id). Returned on verify. */
+  reference: model.text(),
+  amount: model.bigNumber(),
+  currency_code: model.text().default("inr"),
+  merchant: model.enum(["partner", "jyt"]),
+  /** partner_payment_config row used when merchant = partner. */
+  partner_payment_config_id: model.text().nullable(),
+  mode: model.text().default("test"),
+  status: model.enum(["pending", "captured", "failed"]).default("pending"),
+  mihpayid: model.text().nullable(),
+  verified_amount: model.bigNumber().nullable(),
+  verified_at: model.dateTime().nullable(),
+  /** PayU refund requests made through the link: [{ amount, token, request_id, accepted, at }]. */
+  refunds: model.json().nullable(),
+  last_notified_at: model.dateTime().nullable(),
+  metadata: model.json().nullable(),
+})
+
+export default LinkPayment

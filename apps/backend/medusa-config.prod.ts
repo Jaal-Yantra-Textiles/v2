@@ -427,6 +427,21 @@ module.exports = defineConfig({
                },
              ]
            : []),
+         // #343 PayU on a partner's dedicated instance, done by JYT over the JYT
+         // link (no PayU key or salt on the instance). Only where the link key is
+         // set. Id: pp_jyt-link-payu_jyt-link-payu.
+         ...(process.env.JYT_LINK_PRIVATE_KEY
+           ? [
+               {
+                 resolve: "./src/modules/jyt-link-payu",
+                 id: "jyt-link-payu",
+                 options: {
+                   surl: process.env.JYT_LINK_PAYU_SURL,
+                   furl: process.env.JYT_LINK_PAYU_FURL,
+                 },
+               },
+             ]
+           : []),
          // JYT: only with PAYU_MERCHANT_KEY, as before. A dedicated partner
          // instance (JYT_INSTANCE_PROFILE=store): always, partner-only, never
          // with JYT's keys (#343). See src/lib/payu-provider-config.ts.

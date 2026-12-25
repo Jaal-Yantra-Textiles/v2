@@ -208,6 +208,35 @@ If the webhook is not set, the `reconcile-pending-payu-payments` job (every
 10 min) asks PayU about each PayU checkout still open 15 min to 48 h after it
 started and places the paid ones, so the order lands up to ~25 min late.
 
+## The JYT link (PayU), the alternative to the partner's own account
+Use this only for a partner who does NOT add their own PayU account on the
+instance (section above). Both can be registered; the region decides which
+provider buyers see.
+
+The instance holds no PayU key or salt. Its payment provider
+`pp_jyt-link-payu_jyt-link-payu` asks JYT (`/link/payu/session|verify|refund`).
+JYT uses the partner's own active PayU config if they have one, else JYT's
+merchant, and records each txnid against the partner (`link_payment`).
+Nothing is marked paid on the instance until JYT has asked PayU
+(`verify_payment`) and the answer is for that very session.
+
+Set up, after the courier steps above (same key, same token):
+1. Tenant `secrets.env`: `JYT_PASS_PUBLIC_KEY` (already there if sign-on is on),
+   `JYT_LINK_PAYU_SURL` / `JYT_LINK_PAYU_FURL`: where PayU sends the buyer back.
+   They must be on the instance's `api_url` origin or on an origin listed in
+   the registry entry's `storefront_origins` (HTTPS only); JYT refuses others.
+2. On JYT: add `"storefront_origins": ["https://<their shop host>"]` to the
+   registry entry if the return URL is on the storefront.
+3. On the instance admin: enable `pp_jyt-link-payu_jyt-link-payu` on the region.
+4. PayU webhook: JYT's merchant already posts to JYT `/webhooks/payu/link`,
+   which now routes link txnids to the instance (`POST <api_url>/hooks/jyt-link/payu`,
+   signed with JYT's pass key). For a partner on their OWN PayU account, set
+   that account's webhook to the same JYT URL, or rely on the verify that runs
+   when the buyer returns.
+5. PayU may refuse a form posted from a website not registered on the
+   merchant account: add the instance storefront's domain to the merchant's
+   websites (JYT's, and the partner's own if they use it). Not verified.
+
 ## Known quirks
 - A fresh tenant's `GET /store/products` answers `products: []` with
   `count: 4`: JYT's store products count is wrong on an empty catalogue
