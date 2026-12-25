@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { createHash } from "crypto"
 import { verifyWebhookHash } from "../../../store/payu/payment-link/lib"
 import { processPayuLinkWebhook } from "../../../store/payu/lib/process-link-webhook"
+import { containerLinkPayuDeps, routeLinkPayuWebhook } from "../../../../lib/jyt-link-payu"
 
 /**
  * POST /webhooks/payu/link — PayU dashboard webhook for payment-link payments.
@@ -31,6 +32,18 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   let payload = (req.body || {}) as Record<string, any>
   if ((!payload || !Object.keys(payload).length) && (req as any).rawBody) {
     payload = Object.fromEntries(new URLSearchParams((req as any).rawBody.toString()))
+  }
+
+  // #343: a txnid JYT started for a partner's dedicated instance belongs to
+  // that instance, not to a JYT cart. Route it there (JYT records PayU's own
+  // verified answer, the instance is nudged and verifies again) and stop.
+  try {
+    const routed = await routeLinkPayuWebhook(containerLinkPayuDeps(req.scope), payload)
+    if (routed.routed) {
+      return res.status(200).json({ received: true, routed: true, forwarded: !!routed.forwarded })
+    }
+  } catch (e: any) {
+    logger.warn(`[PayU Webhook] link routing check failed (txnid=${payload.txnid}): ${e?.message}`)
   }
 
   const status = String(payload.status || "").toLowerCase()

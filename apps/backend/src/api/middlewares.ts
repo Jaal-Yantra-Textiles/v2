@@ -626,6 +626,7 @@ import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { storeInstanceRouteGuard } from "../lib/instance-profile"
 import { requireJytLink } from "../lib/jyt-link"
 import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
+import { LinkPayuRefundSchema, LinkPayuSessionSchema, LinkPayuVerifySchema } from "./link/payu/validators"
 
 /**
  * In-process per-IP rate limiter for public token-resolution routes.
@@ -1288,6 +1289,29 @@ export default defineMiddlewares({
       matcher: "/link/shipping/cancel",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(LinkCancelSchema))],
+    },
+    {
+      matcher: "/link/payu/session",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(LinkPayuSessionSchema))],
+    },
+    {
+      matcher: "/link/payu/verify",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(LinkPayuVerifySchema))],
+    },
+    {
+      matcher: "/link/payu/refund",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(LinkPayuRefundSchema))],
+    },
+    {
+      // #343, on a dedicated instance: JYT's signed nudge that PayU said
+      // something about a link txnid. The notice is the credential; the route
+      // verifies with JYT before marking anything paid.
+      matcher: "/hooks/jyt-link/payu",
+      method: "POST",
+      middlewares: [],
     },
     {
       // #2745: once a drop-ship option is in play, list only the options that
