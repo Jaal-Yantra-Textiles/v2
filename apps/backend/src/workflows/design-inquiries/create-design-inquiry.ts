@@ -18,6 +18,7 @@ import type DesignInquiryService from "../../modules/design_inquiry/service"
 import designPartnersLink from "../../links/design-partners-link"
 import { SOCIAL_PROVIDER_MODULE } from "../../modules/social-provider"
 import { generatePartnerDeeplink } from "../../modules/social-provider/whatsapp-deeplink"
+import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { DESIGN_INQUIRY_TEMPLATE_NAMES } from "../../scripts/whatsapp-templates/design-inquiry-templates"
 import {
   generateInquiryQuestions,
@@ -263,9 +264,28 @@ const notifyInvitedPartnersStep = createStep(
       no_whatsapp_number: 0,
       failed: 0,
       skipped_reason: null as string | null,
+      /** Partners who got the in-app bell row and its phone push. */
+      app_notified: 0,
     }
 
     if (!input.partner_ids?.length) return new StepResponse(result)
+
+    // Bell + phone push for every invited partner, before and regardless of
+    // WhatsApp: the invite used to be WhatsApp only, so a partner without a
+    // verified number heard nothing at all.
+    for (const partnerId of input.partner_ids) {
+      const ok = await createPartnerNotification(container, {
+        partner_id: partnerId,
+        title: "JYT is asking what you can make",
+        description: `${input.design_name}: ${input.question_count} question${input.question_count === 1 ? "" : "s"} for you. Open it to answer.`,
+        url: `/inquiries/${input.inquiry_id}`,
+        resource_type: "design_inquiry",
+        resource_id: input.inquiry_id,
+        trigger_type: "design_inquiry_invite",
+        idempotency_key: `design-inquiry-invite:${input.inquiry_id}:${partnerId}`,
+      })
+      if (ok) result.app_notified++
+    }
 
     let whatsapp: any
     try {

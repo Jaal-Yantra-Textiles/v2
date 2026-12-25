@@ -151,7 +151,8 @@ async function makeJobTask(
       ...(input.description ? { description: input.description } : {}),
       metadata: { ...(made?.metadata ?? {}), ...input.metadata, purpose: TEMPLATES[input.template].purpose },
     })
-    await createTaskAssignmentWorkflow(container).run({ input: { taskId, partnerId: input.partner_id } })
+    // `notify` sends this task's own message; don't tell the partner twice.
+    await createTaskAssignmentWorkflow(container).run({ input: { taskId, partnerId: input.partner_id, notify: false } })
     if (input.run_id) {
       await setTaskProductionRun(container, { task_id: taskId, partner_id: input.partner_id, production_run_id: input.run_id })
     }

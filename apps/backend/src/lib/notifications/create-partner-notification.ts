@@ -70,6 +70,41 @@ export type CreatePartnerNotificationInput = {
 }
 
 /**
+ * Resource types whose id the phone apps already open by a named key. The
+ * apps read `production_run_id` / `inventory_order_id` / `incoming_delivery_id`
+ * from the push payload; anything else is opened by `resource_type` +
+ * `resource_id` (or `url`).
+ */
+const NAMED_ID_KEYS: Record<string, string> = {
+  production_run: "production_run_id",
+  inventory_order: "inventory_order_id",
+  incoming_delivery: "incoming_delivery_id",
+}
+
+/**
+ * PURE — the keys a tapped push needs to open the right screen.
+ *
+ * `resource_type` / `resource_id` / `trigger_type` are columns on the
+ * notification row, and the push provider only forwards `data`, so before this
+ * a phone never saw which thing a push was about: an estimate request, a task
+ * or a quote invite opened the app's home. They now ride in `data` too, plus
+ * the named id key the apps already understand. Caller `data` wins on clash.
+ */
+export function pushTargetKeys(
+  input: Pick<CreatePartnerNotificationInput, "resource_type" | "resource_id" | "trigger_type">
+): Record<string, string> {
+  const keys: Record<string, string> = {}
+  if (input.trigger_type) keys.trigger_type = input.trigger_type
+  if (input.resource_type && input.resource_id) {
+    keys.resource_type = input.resource_type
+    keys.resource_id = input.resource_id
+    const named = NAMED_ID_KEYS[input.resource_type]
+    if (named) keys[named] = input.resource_id
+  }
+  return keys
+}
+
+/**
  * @returns true if the row was created (or de-duped), false on failure.
  */
 export async function createPartnerNotification(
@@ -107,6 +142,7 @@ export async function createPartnerNotification(
   const to = input.to ?? input.partner_id
 
   const data: Record<string, unknown> = {
+    ...pushTargetKeys(input),
     ...(input.data ?? {}),
     title: input.title,
     description: input.description ?? null,

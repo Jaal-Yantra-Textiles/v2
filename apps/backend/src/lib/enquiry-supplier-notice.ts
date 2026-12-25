@@ -5,6 +5,7 @@ import * as Handlebars from "handlebars"
 import { EMAIL_TEMPLATES_MODULE } from "../modules/email_templates"
 import { PARTNER_QUOTE_MODULE } from "../modules/partner-quote"
 import { BOT_SUPPRESSED_SEND_ID } from "./bot-recipients"
+import { createPartnerNotification } from "./notifications/create-partner-notification"
 import { UPDATES_FROM_EMAIL } from "./email-senders"
 import { EMAIL_SUPPRESSED_SEND_ID } from "./email-suppression-policy"
 
@@ -89,6 +90,24 @@ export type EnquiryInviteRow = {
   to: string[]
   action: "sent" | "skipped" | "error"
   reason?: string
+  /** The in-app bell row (and its phone push twin) was written. */
+  app?: boolean
+}
+
+/** PURE — the bell / push copy for one supplier. */
+export function enquiryInviteAppNotice(
+  enquiry: { id: string; title: string; quantity?: number | null },
+  producerName: string | null
+) {
+  const what = enquiry.quantity ? `${enquiry.quantity} × ${enquiry.title}` : enquiry.title
+  return {
+    title: "New buying request",
+    description: `${producerName || "A producer we work with"} is looking for ${what}. Send them a quote.`,
+    url: `/orders/enquiries/${enquiry.id}`,
+    resource_type: "quote_enquiry",
+    resource_id: enquiry.id,
+    trigger_type: "quote_enquiry_invite",
+  }
 }
 
 export async function notifySuppliersOfEnquiry(
@@ -125,9 +144,19 @@ export async function notifySuppliersOfEnquiry(
 
     for (const id of ids) {
       const supplier = byId.get(id)
+      // Bell + phone push first, and whether or not they have an email: the
+      // invite used to be email only, so a supplier who lives in the app never
+      // heard of it (#3033 follow-up, maker asks).
+      const app = supplier
+        ? await createPartnerNotification(container, {
+            partner_id: id,
+            ...enquiryInviteAppNotice(enquiry, producerName),
+            idempotency_key: `enquiry-invite:${enquiry.id}:${id}:app`,
+          })
+        : false
       const { emails, first_name } = supplierRecipients(supplier?.admins)
       if (!supplier || !emails.length) {
-        rows.push({ supplier_partner_id: id, to: [], action: "skipped", reason: "no admin email" })
+        rows.push({ supplier_partner_id: id, to: [], action: "skipped", reason: "no admin email", app })
         continue
       }
       try {
@@ -155,11 +184,11 @@ export async function notifySuppliersOfEnquiry(
         }
         rows.push(
           delivered.length
-            ? { supplier_partner_id: id, to: delivered, action: "sent" }
-            : { supplier_partner_id: id, to: emails, action: "skipped", reason: "suppressed or not delivered" }
+            ? { supplier_partner_id: id, to: delivered, action: "sent", app }
+            : { supplier_partner_id: id, to: emails, action: "skipped", reason: "suppressed or not delivered", app }
         )
       } catch (e: any) {
-        rows.push({ supplier_partner_id: id, to: emails, action: "error", reason: String(e?.message || e).slice(0, 200) })
+        rows.push({ supplier_partner_id: id, to: emails, action: "error", reason: String(e?.message || e).slice(0, 200), app })
       }
     }
   } catch (e: any) {
