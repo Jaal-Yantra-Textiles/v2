@@ -89,6 +89,9 @@
 		5A30140000000000000001A3 /* GoodsTransferModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A30140000000000000000A3 /* GoodsTransferModelsTests.swift */; };
 		5A2717000000000000021A /* TwoStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000020A /* TwoStep.swift */; };
 		5A2717000000000000021B /* TwoStepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000020B /* TwoStepTests.swift */; };
+		5A2717000000000000021C /* TwoStepSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000020C /* TwoStepSetup.swift */; };
+		5A2717000000000000021D /* TwoStepSetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000020D /* TwoStepSetupView.swift */; };
+		5A2717000000000000021E /* TwoStepSetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000020E /* TwoStepSetupTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -189,6 +192,9 @@
 		5A30140000000000000000A3 /* GoodsTransferModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoodsTransferModelsTests.swift; sourceTree = "<group>"; };
 		5A2717000000000000020A /* TwoStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoStep.swift; sourceTree = "<group>"; };
 		5A2717000000000000020B /* TwoStepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoStepTests.swift; sourceTree = "<group>"; };
+		5A2717000000000000020C /* TwoStepSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoStepSetup.swift; sourceTree = "<group>"; };
+		5A2717000000000000020D /* TwoStepSetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoStepSetupView.swift; sourceTree = "<group>"; };
+		5A2717000000000000020E /* TwoStepSetupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwoStepSetupTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -248,6 +254,7 @@
 				5A29920000000000000003 /* AdvancedProductForm.swift */,
 				5A2992000000000000000A /* DropshipModels.swift */,
 				5A2717000000000000020A /* TwoStep.swift */,
+				5A2717000000000000020C /* TwoStepSetup.swift */,
 				5A100000000000000000002F /* BundleModels.swift */,
 				5A1000000000000000000051 /* TaskModels.swift */,
 				5A30140000000000000000A1 /* GoodsTransferModels.swift */,
@@ -317,6 +324,7 @@
 				5A10000000000000000000FB /* TermsGateView.swift */,
 				5AA3F40000000000000000A8 /* SignUpView.swift */,
 				5AA3F40000000000000000A6 /* AuthComponents.swift */,
+				5A2717000000000000020D /* TwoStepSetupView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -330,6 +338,7 @@
 				5A2992000000000000000B /* DropshipModelsTests.swift */,
 				5A30140000000000000000A3 /* GoodsTransferModelsTests.swift */,
 				5A2717000000000000020B /* TwoStepTests.swift */,
+				5A2717000000000000020E /* TwoStepSetupTests.swift */,
 			);
 			path = JYTPartnerTests;
 			sourceTree = "<group>";
@@ -508,6 +517,8 @@
 				5A29920000000000000105 /* AdvancedProductCreateView.swift in Sources */,
 				5A2992000000000000010A /* DropshipModels.swift in Sources */,
 				5A2717000000000000021A /* TwoStep.swift in Sources */,
+				5A2717000000000000021C /* TwoStepSetup.swift in Sources */,
+				5A2717000000000000021D /* TwoStepSetupView.swift in Sources */,
 				5A1000000000000000000069 /* SharedFolderDetailView.swift in Sources */,
 				5A100000000000000000006A /* PaymentsView.swift in Sources */,
 				5A10000000000000000000D2 /* DemoFixtures.swift in Sources */,
@@ -524,6 +535,7 @@
 				5A2992000000000000010B /* DropshipModelsTests.swift in Sources */,
 				5A30140000000000000001A3 /* GoodsTransferModelsTests.swift in Sources */,
 				5A2717000000000000021B /* TwoStepTests.swift in Sources */,
+				5A2717000000000000021E /* TwoStepSetupTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

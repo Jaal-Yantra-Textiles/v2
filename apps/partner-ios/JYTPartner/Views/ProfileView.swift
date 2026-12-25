@@ -62,6 +62,19 @@ struct ProfileView: View {
           Text("Goods sent to your warehouse — confirm what arrived.")
         }
 
+        // Sign-in safety for the person signed in (the web's Settings → Security).
+        Section {
+          NavigationLink {
+            TwoStepSetupView()
+          } label: {
+            Label("Two-step sign-in", systemImage: "lock.shield")
+          }
+        } header: {
+          Text("Security")
+        } footer: {
+          Text("Ask for a code from your authenticator app when you sign in.")
+        }
+
         Section {
           Button(role: .destructive) {
             // Sign-out also unregisters the device so a signed-out phone

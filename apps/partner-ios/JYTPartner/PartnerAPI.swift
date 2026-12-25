@@ -172,6 +172,98 @@ actor PartnerAPI {
     SessionClock.markRefreshed()
   }
 
+  // MARK: - Two-step sign-in set-up (Profile → Two-step sign-in)
+  //
+  // The twin of partner web's `hooks/api/two-step.tsx`: same routes, same
+  // order. Nothing here logs: the secret, the QR address, the recovery codes
+  // and the token only ever go back to the caller or into the Keychain.
+
+  /// GET /partners/me/two-step — is it available, and is it on for me.
+  func twoStepStatus() async throws -> TwoStepStatus {
+    let response: TwoStepStatusResponse = try await get(path: "partners/me/two-step")
+    return response.two_step
+  }
+
+  /// A JSON request with no bearer on it: `authorizedData` adds that.
+  static func twoStepRequest(_ method: String, _ path: String, body: [String: String]) throws -> URLRequest {
+    var request = URLRequest(url: makeURL(path))
+    request.httpMethod = method
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    request.httpBody = try JSONSerialization.data(withJSONObject: body)
+    return request
+  }
+
+  /// Clears a half-finished set-up (no code is asked for one never turned on).
+  static func twoStepClearRequest(factorId: String) throws -> URLRequest {
+    try twoStepRequest("DELETE", "auth/mfa/factors/\(factorId)", body: [:])
+  }
+
+  /// `issuer` and `label` are what the authenticator app shows beside the code.
+  static func twoStepStartRequest(label: String) throws -> URLRequest {
+    try twoStepRequest(
+      "POST", "auth/mfa/factors", body: ["provider": "totp", "issuer": TwoStepSetup.issuer, "label": label])
+  }
+
+  static func twoStepConfirmRequest(factorId: String, code: String) throws -> URLRequest {
+    try twoStepRequest(
+      "POST", "partners/me/two-step/confirm",
+      body: ["factor_id": factorId, "code": code.trimmingCharacters(in: .whitespacesAndNewlines)])
+  }
+
+  static func twoStepTurnOffRequest(factorId: String, method: TwoStepMethod, code: String) throws -> URLRequest {
+    try twoStepRequest(
+      "DELETE", "auth/mfa/factors/\(factorId)",
+      body: ["method": method.rawValue, "code": code.trimmingCharacters(in: .whitespacesAndNewlines)])
+  }
+
+  /// Begin set-up: the server makes a secret and returns it with the QR
+  /// address. A half-finished earlier attempt is cleared first (the server
+  /// allows only one at a time, and its secret was never shown again anyway).
+  func startTwoStep(label: String, pendingFactorId: String?) async throws -> TwoStepSetupStart {
+    if let pendingFactorId {
+      _ = try await authorizedData(try Self.twoStepClearRequest(factorId: pendingFactorId))
+    }
+    let data = try await authorizedData(try Self.twoStepStartRequest(label: label))
+    let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    guard let id = (parsed?["mfa_factor"] as? [String: Any])?["id"] as? String, !id.isEmpty,
+          let secret = parsed?["secret"] as? String, !secret.isEmpty,
+          let address = parsed?["otpauth_url"] as? String, !address.isEmpty
+    else {
+      throw PartnerError.invalidResponse
+    }
+    return TwoStepSetupStart(factorId: id, secret: secret, otpauthURL: address)
+  }
+
+  /// POST /partners/me/two-step/confirm — finish set-up with the first code
+  /// from the app. From the moment the server accepts it, the session this
+  /// phone held is refused; the answer carries the one that replaces it. That
+  /// token is stored BEFORE this returns (no suspension between reading the
+  /// answer and storing it), so nothing runs on the old one in between.
+  /// Returns the recovery codes, shown this once.
+  func confirmTwoStep(factorId: String, code: String) async throws -> [String] {
+    let data = try await authorizedData(try Self.twoStepConfirmRequest(factorId: factorId, code: code))
+    let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    guard let token = parsed?["token"] as? String, !token.isEmpty else {
+      throw TwoStepSetup.NoSession()
+    }
+    Keychain.saveToken(token)
+    SessionClock.markRefreshed()
+    return (parsed?["recovery_codes"] as? [String]) ?? []
+  }
+
+  /// POST /auth/mfa/recovery-codes — fresh recovery codes. The old ones stop working.
+  func newTwoStepRecoveryCodes() async throws -> [String] {
+    let data = try await authorizedData(try Self.twoStepRequest("POST", "auth/mfa/recovery-codes", body: [:]))
+    let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    return (parsed?["recovery_codes"] as? [String]) ?? []
+  }
+
+  /// DELETE /auth/mfa/factors/:id — turn it off. The server asks for a
+  /// current code (authenticator or recovery) and refuses a wrong one.
+  func turnOffTwoStep(factorId: String, method: TwoStepMethod, code: String) async throws {
+    _ = try await authorizedData(try Self.twoStepTurnOffRequest(factorId: factorId, method: method, code: code))
+  }
+
   nonisolated func logout() {
     Keychain.clearToken()
     SessionClock.clear()
