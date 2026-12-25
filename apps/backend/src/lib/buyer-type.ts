@@ -17,7 +17,12 @@ import { normalizeGstin } from "../modules/partner/tax-id-lib"
  * Precedence:
  *  1. the order's `customer_type` (this sale's buyer, as recorded on the sale);
  *  2. the customer record's `customer_type`;
- *  3. otherwise individual (founder: "default when unknown = individual").
+ *  3. no type recorded anywhere: a company name means a business (founder
+ *     2026-12-25, "company name counts as company"; the same default partner
+ *     draft orders use). The order's `metadata.company_name` first, then the
+ *     customer record (`metadata.company_name`, then its `company_name`).
+ *     An explicit "individual" on either still wins over a company name;
+ *  4. otherwise individual (founder: "default when unknown = individual").
  *
  * A business's GSTIN and company name come from the source that said
  * "business". When the ORDER says business but carries no GSTIN, the
@@ -38,6 +43,8 @@ export type ResolvedBuyer = {
   company_name?: string
   /** Where `type` came from. */
   source: "order" | "customer" | "default"
+  /** True when no type was recorded and a company name made it a business. */
+  inferred_from_company_name?: boolean
   /** A GSTIN was recorded but does not have the GSTIN shape. */
   invalid_gstin?: string
 }
@@ -62,10 +69,24 @@ export function resolveBuyerType(order: WithMetadata, customer?: CustomerRow): R
   const customerType = typeOf(customer)
 
   if (orderType === "individual") return { type: "individual", source: "order" }
-  if (!orderType && customerType !== "business") {
-    return customerType === "individual"
-      ? { type: "individual", source: "customer" }
-      : { type: "individual", source: "default" }
+  if (!orderType && customerType === "individual") {
+    return { type: "individual", source: "customer" }
+  }
+  if (!orderType && !customerType) {
+    // Nobody typed the buyer: a company name makes them a business.
+    const orderCompany = text(order?.metadata?.company_name)
+    const customerCompany =
+      text(customer?.metadata?.company_name) ?? text(customer?.company_name)
+    if (!orderCompany && !customerCompany) return { type: "individual", source: "default" }
+    return collectBusiness(
+      {
+        type: "business",
+        source: orderCompany ? "order" : "customer",
+        inferred_from_company_name: true,
+      },
+      [order, customer],
+      customer
+    )
   }
 
   // A business. Its facts come from the source that said so, then (for an
@@ -77,10 +98,19 @@ export function resolveBuyerType(order: WithMetadata, customer?: CustomerRow): R
         : [order]
       : [customer]
 
-  const out: ResolvedBuyer = {
-    type: "business",
-    source: orderType === "business" ? "order" : "customer",
-  }
+  return collectBusiness(
+    { type: "business", source: orderType === "business" ? "order" : "customer" },
+    sources,
+    customer
+  )
+}
+
+/** A business's GSTIN and company name, from `sources` in order. */
+function collectBusiness(
+  out: ResolvedBuyer,
+  sources: WithMetadata[],
+  customer: CustomerRow
+): ResolvedBuyer {
   for (const row of sources) {
     const raw = text(row?.metadata?.gstin)
     if (raw && !out.gstin) {

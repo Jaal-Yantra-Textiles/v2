@@ -14,10 +14,6 @@ describe("resolveBuyerType", () => {
       type: "individual",
       source: "default",
     })
-    // A company name alone does not make a business.
-    expect(resolveBuyerType({ metadata: null }, { company_name: "Acme", metadata: null }).type).toBe(
-      "individual"
-    )
   })
 
   it("the order's type wins over the customer's", () => {
@@ -74,5 +70,40 @@ describe("resolveBuyerType", () => {
       source: "customer",
       company_name: "Acme",
     })
+  })
+
+  it("with no type recorded, a company name makes a business (order first, then customer)", () => {
+    expect(
+      resolveBuyerType({ metadata: { company_name: "Order Co", gstin: GST_B } }, { company_name: "Acme", metadata: null })
+    ).toEqual({
+      type: "business",
+      source: "order",
+      inferred_from_company_name: true,
+      company_name: "Order Co",
+      gstin: GST_B,
+    })
+    expect(resolveBuyerType({ metadata: null }, { company_name: "Acme", metadata: { gstin: GST_A } })).toEqual({
+      type: "business",
+      source: "customer",
+      inferred_from_company_name: true,
+      company_name: "Acme",
+      gstin: GST_A,
+    })
+    expect(resolveBuyerType({ metadata: {} }, { metadata: { company_name: "Meta Co" } })).toMatchObject({
+      type: "business",
+      source: "customer",
+      company_name: "Meta Co",
+    })
+    // Blank company names do not count.
+    expect(resolveBuyerType({ metadata: { company_name: "  " } }, { company_name: "" }).type).toBe("individual")
+  })
+
+  it("an explicit individual still wins over a company name", () => {
+    expect(
+      resolveBuyerType({ metadata: { customer_type: "individual", company_name: "Order Co" } }, { company_name: "Acme" })
+    ).toEqual({ type: "individual", source: "order" })
+    expect(
+      resolveBuyerType({ metadata: { company_name: "Order Co" } }, { company_name: "Acme", metadata: { customer_type: "individual" } })
+    ).toEqual({ type: "individual", source: "customer" })
   })
 })

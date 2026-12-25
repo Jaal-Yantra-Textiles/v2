@@ -7,6 +7,7 @@ import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orde
 import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_orders/lib/transfer-carrier"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
 import { resolveTransferDestination } from "../../../../../workflows/production-runs/lib/run-send-to"
+import { transferFreightFields } from "../../../../../workflows/production-runs/lib/transfer-freight-body"
 
 /**
  * Partner-facing goods movement for a production run (#891).
@@ -48,6 +49,11 @@ const CreateTransferSchema = z.object({
     })
     .optional(),
   preferred_courier_id: z.union([z.string(), z.number()]).optional(),
+  /**
+   * #2949 (founder 2026-12-25): partners choose who pays the freight too.
+   * Same fields and refusals as the admin route.
+   */
+  ...transferFreightFields,
   notes: z.string().optional(),
 })
 
@@ -109,6 +115,8 @@ export async function POST(
     weightGrams: body.weight_grams,
     dimensionsCm: body.dimensions_cm as any,
     preferredCourierId: body.preferred_courier_id,
+    freightMode: body.freight_mode,
+    billingAddress: body.billing_address as any,
     notes: body.notes,
     // Carrier-account failures must read as something a partner can act on.
     audience: "partner",

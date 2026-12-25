@@ -7,6 +7,7 @@ import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_o
 import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
 import { resolveTransferDestination } from "../../../../../workflows/production-runs/lib/run-send-to"
+import { transferFreightFields } from "../../../../../workflows/production-runs/lib/transfer-freight-body"
 
 /**
  * Admin goods movement for a production run (#891).
@@ -42,28 +43,8 @@ const CreateTransferSchema = z.object({
     })
     .optional(),
   preferred_courier_id: z.union([z.string(), z.number()]).optional(),
-  /**
-   * #2949, Delhivery B2B only (same as inventory-order shipments). Left out:
-   * the freight comes off our account. "fod": the consignee pays on delivery;
-   * its GST number is read from our records when the billing address has
-   * none (a business buyer's own on the customer leg, never JYT's).
-   */
-  freight_mode: z.enum(["fod", "fop"]).optional(),
-  billing_address: z
-    .object({
-      name: z.string().trim(),
-      company: z.string().trim(),
-      consignor: z.string().trim(),
-      address: z.string().trim(),
-      city: z.string().trim(),
-      state: z.string().trim(),
-      pincode: z.string().trim(),
-      phone: z.string().trim(),
-      gst_number: z.string().trim().max(20),
-      pan: z.string().trim().max(15),
-    })
-    .partial()
-    .optional(),
+  // #2949: who pays the freight (shared with the partner route).
+  ...transferFreightFields,
   notes: z.string().optional(),
   /**
    * Re-book a hop the carrier cancelled, keeping the original row (#891
