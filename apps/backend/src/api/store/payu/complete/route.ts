@@ -1,14 +1,16 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-import { completeCartWorkflow } from "@medusajs/medusa/core-flows"
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { refreshCartPaymentCollection } from "../../../../lib/payments/ensure-cart-collection"
+import { completePayuCart } from "../lib/complete-payu-cart"
 
 /**
  * POST /store/payu/complete
  * Called by the storefront after PayU redirects back (success or failure).
  *
- * Success: updates session data with PayU response, completes cart.
+ * Success: records PayU's redirect fields on the session (never trusted) and
+ * completes the cart through completePayuCart, the path the partner webhook
+ * and the reconcile job share.
  * Failure: refreshes payment collection so customer can retry with fresh txnid.
  */
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
@@ -33,85 +35,35 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     return res.json({ type: "cart", error: "Payment failed" })
   }
 
-  const query = req.scope.resolve("query")
-  const paymentModule = req.scope.resolve(Modules.PAYMENT) as any
-
-  // 1. Retrieve the cart with payment collection
-  const { data: carts } = await query.graph({
-    entity: "cart",
-    fields: [
-      "id",
-      "payment_collection.id",
-      "payment_collection.amount",
-      "payment_collection.payment_sessions.*",
-    ],
-    filters: { id: cart_id },
-  })
-
-  const cart = carts?.[0] as any
-  if (!cart) {
-    return res.status(404).json({ message: "Cart not found" })
-  }
-
-  const paymentSession = cart.payment_collection?.payment_sessions?.find(
-    (s: any) => s.provider_id?.startsWith("pp_payu")
-  )
-
-  if (!paymentSession) {
-    return res.status(400).json({ message: "No PayU payment session found" })
-  }
-
-  // 2. Update the payment session data with PayU's response
+  // One completion path for the buyer's return, the partner webhook and the
+  // reconcile job (see completePayuCart). Only this route refreshes.
   try {
-    await paymentModule.updatePaymentSession({
-      id: paymentSession.id,
-      currency_code: paymentSession.currency_code,
-      amount: paymentSession.amount,
-      /**
-       * 🔴 What the buyer's redirect says is recorded, never trusted (#2574).
-       * The txnid stays the SESSION's own — a buyer-chosen txnid would let one
-       * real payment be replayed onto another cart — and no "success" status
-       * is stamped. authorizePayment asks PayU's verify_payment.
-       */
-      data: {
-        ...(paymentSession.data || {}),
-        payu_status: payu_status || "",
-        payu_redirect_mihpayid: mihpayid || "",
-        payu_redirect_txnid: txnid || "",
-        payu_hash: hash || "",
-        payu_amount: amount || "",
-      },
-    })
-  } catch (e: any) {
-    logger.error(`[PayU Complete] Failed to update session: ${e.message}`)
-    await refreshPaymentCollection(req, cart_id)
-    return res.status(500).json({
-      type: "cart",
-      message: "Failed to update payment session",
-      error: e.message,
-    })
-  }
-
-  // 3. Complete the cart
-  try {
-    const { result } = await completeCartWorkflow(req.scope).run({
-      input: { id: cart_id },
+    const out = await completePayuCart(req.scope, {
+      cart_id,
+      source: "Complete",
+      redirect: { payu_status, mihpayid, txnid, hash, amount },
     })
 
-    // completeCartWorkflow returns { id: orderId } on success
-    if (result?.id) {
-      return res.json({
-        type: "order",
-        order_id: result.id,
-      })
+    switch (out.kind) {
+      case "cart_not_found":
+        return res.status(404).json({ message: "Cart not found" })
+      case "no_payu_session":
+        return res.status(400).json({ message: "No PayU payment session found" })
+      case "session_update_failed":
+        await refreshPaymentCollection(req, cart_id)
+        return res.status(500).json({
+          type: "cart",
+          message: "Failed to update payment session",
+          error: out.error,
+        })
+      case "order":
+        return res.json({ type: "order", order_id: out.order_id })
+      case "not_authorized":
+      default:
+        // No order ID — payment was not authorized. Refresh for retry.
+        await refreshPaymentCollection(req, cart_id)
+        return res.json({ type: "cart", error: "Payment not authorized" })
     }
-
-    // No order ID — payment was not authorized. Refresh for retry.
-    await refreshPaymentCollection(req, cart_id)
-    return res.json({
-      type: "cart",
-      error: "Payment not authorized",
-    })
   } catch (e: any) {
     logger.error(`[PayU Complete] Cart completion failed: ${e.message}`)
     await refreshPaymentCollection(req, cart_id)
