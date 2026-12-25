@@ -152,6 +152,40 @@ is chosen at boot. The partner's storage row (External Platforms, category
 `storage`) is read by the deploy tooling and written into that tenant's
 `S3_*` variables; switching is `tenant.sh update` (a restart).
 
+## The JYT link (couriers)
+An instance holds no carrier keys. It asks JYT (`/link/shipping/*` on
+`JYT_LINK_URL`) and JYT books on its own carrier accounts, from the
+partner's own pickup location on JYT, and records the booking against the
+partner (`link_shipment`, read by the monthly partner bill). Each request is
+a one-minute ES256 token the instance signs with its OWN key
+(`src/lib/jyt-link.ts`).
+
+Set up, once per tenant:
+1. On the tenant box, make the key pair there. The private key never leaves
+   the box and is never printed:
+   ```bash
+   cd /opt/tenants/<slug> && umask 077
+   openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -out link.key
+   openssl ec -in link.key -pubout -out link.pub
+   printf 'JYT_LINK_PRIVATE_KEY=%s\n' "$(awk 'BEGIN{ORS="\\n"}{print}' link.key)" >> secrets.env
+   shred -u link.key
+   cat link.pub          # public: safe to copy
+   ```
+2. On the tenant's `secrets.env`, also set `JYT_LINK_PARTNER_ID=<partner id on JYT>`,
+   `JYT_INSTANCE_AUDIENCE=<the registry audience>` (already there if sign-on is on),
+   and optionally `JYT_LINK_URL` (default `https://v3.jaalyantra.com`),
+   `JYT_LINK_CARRIER` (default `shiprocket`), `JYT_LINK_RATE_CARRIERS`.
+   Then `./tenant.sh update <slug>`.
+3. On JYT, add `instance_public_key` (the PEM, `\n` for newlines) to the
+   partner's `JYT_DEDICATED_INSTANCES` entry, and redeploy/restart JYT.
+4. On the instance admin, add a shipping option on the `jyt-link_jyt-link`
+   provider (option "Courier through JYT", calculated price).
+5. On JYT, the partner needs a ship-from stock location with a full address
+   (phone + pincode) linked to their store's sales channel.
+
+Cut an instance off: remove its `instance_public_key` (or the whole entry).
+Tracking: the instance polls JYT hourly (`jobs/poll-jyt-link-tracking.ts`).
+
 ## Known quirks
 - A fresh tenant's `GET /store/products` answers `products: []` with
   `count: 4`: JYT's store products count is wrong on an empty catalogue

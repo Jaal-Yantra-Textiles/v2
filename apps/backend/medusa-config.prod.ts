@@ -468,6 +468,24 @@ module.exports = defineConfig({
             resolve: "@medusajs/medusa/fulfillment-manual",
             id: "manual",
           },
+          // #343 couriers on a partner's dedicated instance, booked by JYT over the
+          // JYT link (the instance holds no carrier keys). Only where the link key
+          // is set, so JYT's own server never loads it. Id: jyt-link_jyt-link.
+          ...(process.env.JYT_LINK_PRIVATE_KEY
+            ? [
+                {
+                  resolve: "./src/modules/jyt-link-fulfillment",
+                  id: "jyt-link",
+                  options: {
+                    carrier: process.env.JYT_LINK_CARRIER || "shiprocket",
+                    rate_carriers: (process.env.JYT_LINK_RATE_CARRIERS || "")
+                      .split(",")
+                      .map((s) => s.trim())
+                      .filter(Boolean),
+                  },
+                },
+              ]
+            : []),
           ...(process.env.DELHIVERY_API_TOKEN
             ? [
                 {
@@ -863,6 +881,10 @@ module.exports = defineConfig({
   },
   {
     resolve: "./src/modules/location_ownership",
+  },
+  {
+    // #343 — records of courier/PayU work JYT does for dedicated instances.
+    resolve: "./src/modules/jyt_link",
   },
   {
     resolve: "./src/modules/marketing",

@@ -2741,6 +2741,33 @@
       "updated_at"
     ]
   },
+  "LinkShipment (modules/jyt_link/models/link-shipment.ts)": {
+    "file": "modules/jyt_link/models/link-shipment.ts",
+    "fields": [
+      "amount",
+      "awb",
+      "canceled_at",
+      "carrier",
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "from_location_id",
+      "id",
+      "instance_audience",
+      "label_url",
+      "lane",
+      "last_tracking_status",
+      "metadata",
+      "partner_id",
+      "provider_refs",
+      "raw_amount",
+      "reference_id",
+      "status",
+      "tracking_url",
+      "updated_at",
+      "weight_grams"
+    ]
+  },
   "LocationOwnership (modules/location_ownership/models/location-ownership.ts)": {
     "file": "modules/location_ownership/models/location-ownership.ts",
     "fields": [
