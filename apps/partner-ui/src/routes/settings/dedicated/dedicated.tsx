@@ -150,11 +150,14 @@ const ProviderRows = ({ status }: { status: Status }) => {
         testId="dedicated-provider-couriers"
         label={t("partner.dedicated.providers.couriers.label")}
         detail={
-          couriers.linked
+          couriers.mode === "own"
+            ? t("partner.dedicated.providers.couriers.own")
+            : couriers.linked
             ? t("partner.dedicated.providers.couriers.linked")
             : t("partner.dedicated.providers.couriers.notLinked")
         }
         badge={<ModeBadge mode={couriers.mode} viaJyt />}
+        action={<ManageLink to="/settings/providers" label={t("partner.dedicated.providers.manage")} />}
       />
     </>
   )

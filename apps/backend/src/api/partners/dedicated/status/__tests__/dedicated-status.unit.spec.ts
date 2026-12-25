@@ -22,6 +22,7 @@ const SECRETS = {
   RESEND: "re_partner_RESEND_secret",
   JYT_LINK_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----LINKSECRET",
   S3_SECRET: "s3_SECRET_ACCESS_key",
+  DELHIVERY: "delhivery_partner_TOKEN_x9",
 }
 
 const ENV = {
@@ -57,6 +58,14 @@ const OWN_EMAIL = {
   api_config: { provider: "resend", api_key_encrypted: { encrypted: SECRETS.RESEND }, from_email: "hello@sila.you" },
   metadata: { partner_id: PARTNER },
 }
+const OWN_DELHIVERY = {
+  id: "sp_own_dlv",
+  name: "Delhivery",
+  category: "shipping",
+  status: "active",
+  api_config: { provider: "delhivery", mode: "live", api_key_encrypted: { encrypted: SECRETS.DELHIVERY }, api_key_hint: "…n_x9" },
+  metadata: { partner_id: PARTNER, owner: "partner" },
+}
 const OWN_PAYU = {
   partner_id: PARTNER,
   provider_id: "pp_payu_payu",
@@ -90,7 +99,7 @@ describe("dedicatedStatus (instance side)", () => {
         email: { mode: "own", label: "Resend · hello@sila.you" },
         payments: { provider: "payu", mode: "own", registered: true, can_store_secrets: true, payu_mode: "live" },
         files: { mode: "default", folder: "tenants/sila/" },
-        couriers: { mode: "default", linked: true, provider_id: "jyt-link_jyt-link" },
+        couriers: { mode: "default", linked: true, provider_id: "jyt-link_jyt-link", label: "Via JYT" },
       },
     })
     expectNoSecret(out)
@@ -113,7 +122,41 @@ describe("dedicatedStatus (instance side)", () => {
       payu_mode: null,
     })
     expect(out.providers.files).toEqual({ mode: "default", folder: null })
-    expect(out.providers.couriers).toEqual({ mode: "not_set", linked: false, provider_id: null })
+    expect(out.providers.couriers).toEqual({ mode: "not_set", linked: false, provider_id: null, label: "Not set" })
+  })
+
+  it("couriers: 'Your own Delhivery' when the partner saved their own Delhivery row (no token in the answer)", async () => {
+    const out: any = await dedicatedStatus({
+      partnerId: PARTNER,
+      socials: socials([OWN_DELHIVERY]),
+      paymentConfigs: paymentConfigs([]),
+      payments: payments([]),
+      env: ENV,
+    })
+    expect(out.providers.couriers).toEqual({
+      mode: "own",
+      linked: true,
+      provider_id: "delhivery_delhivery",
+      label: "Your own Delhivery",
+    })
+    expectNoSecret(out)
+  })
+
+  it("couriers: another partner's Delhivery row, or one with no token, is not 'own'", async () => {
+    for (const row of [
+      { ...OWN_DELHIVERY, metadata: { partner_id: "someone_else" } },
+      { ...OWN_DELHIVERY, api_config: { provider: "delhivery" } },
+      { ...OWN_DELHIVERY, status: "inactive" },
+    ]) {
+      const out: any = await dedicatedStatus({
+        partnerId: PARTNER,
+        socials: socials([row]),
+        paymentConfigs: paymentConfigs([]),
+        payments: payments([]),
+        env: {},
+      })
+      expect(out.providers.couriers).toEqual({ mode: "not_set", linked: false, provider_id: null, label: "Not set" })
+    }
   })
 
   it("a PayU row with a key but no salt is not 'own'", async () => {

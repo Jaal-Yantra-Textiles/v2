@@ -1,29 +1,52 @@
 import { z } from "@medusajs/framework/zod"
 
-import { PARTNER_EMAIL_PROVIDERS } from "../../../modules/socials/lib/partner-providers"
+import {
+  PARTNER_EMAIL_PROVIDERS,
+  PARTNER_SHIPPING_PROVIDERS,
+} from "../../../modules/socials/lib/partner-providers"
 
 /**
- * #343 — a partner's own email account. Resend only for now: it is the
- * account JYT itself sends with, so the partner's mail goes the same way.
+ * #343 — a partner's own provider account.
+ *  - email: Resend only for now: it is the account JYT itself sends with, so
+ *    the partner's mail goes the same way.
+ *  - shipping: their own Delhivery (B2C) API token, test or live. Used on
+ *    their dedicated instance only.
  */
 const apiKey = z.string().trim().min(8).max(512)
 const fromEmail = z.string().trim().email().max(254)
 const fromName = z.string().trim().max(100).nullable()
+const shippingMode = z.enum(["test", "live"])
 
-export const CreatePartnerProviderSchema = z.object({
+const EmailProviderSchema = z.object({
   category: z.literal("email"),
   provider: z.enum(PARTNER_EMAIL_PROVIDERS),
   api_key: apiKey,
   from_email: fromEmail,
   from_name: fromName.optional(),
 })
+
+const ShippingProviderSchema = z.object({
+  category: z.literal("shipping"),
+  provider: z.enum(PARTNER_SHIPPING_PROVIDERS),
+  api_key: apiKey,
+  mode: shippingMode.optional(),
+})
+
+export const CreatePartnerProviderSchema = z.discriminatedUnion("category", [
+  EmailProviderSchema,
+  ShippingProviderSchema,
+])
 export type CreatePartnerProvider = z.infer<typeof CreatePartnerProviderSchema>
+export type CreateEmailProvider = z.infer<typeof EmailProviderSchema>
+export type CreateShippingProvider = z.infer<typeof ShippingProviderSchema>
 
 export const UpdatePartnerProviderSchema = z.object({
   // Blank or missing = keep the saved key.
   api_key: apiKey.optional().or(z.literal("").transform(() => undefined)),
   from_email: fromEmail.optional(),
   from_name: fromName.optional(),
+  // Shipping rows only: Delhivery's test (staging) or live host.
+  mode: shippingMode.optional(),
   status: z.enum(["active", "inactive"]).optional(),
 })
 export type UpdatePartnerProvider = z.infer<typeof UpdatePartnerProviderSchema>

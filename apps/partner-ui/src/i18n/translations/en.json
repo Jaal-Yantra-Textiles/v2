@@ -5298,6 +5298,7 @@
         },
         "couriers": {
           "label": "Couriers",
+          "own": "Your own Delhivery account. Prices and bookings use it.",
           "linked": "Booked through JYT's courier accounts.",
           "notLinked": "Not connected to JYT's couriers yet. Please ask JYT."
         }

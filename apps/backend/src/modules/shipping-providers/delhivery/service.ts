@@ -1,4 +1,4 @@
-import { AbstractFulfillmentProviderService } from "@medusajs/framework/utils"
+import { AbstractFulfillmentProviderService, MedusaError } from "@medusajs/framework/utils"
 import {
   CreateFulfillmentResult,
   FulfillmentOption,
@@ -18,30 +18,101 @@ import {
   resolveShipmentPaymentMode,
 } from "../shiprocket/payment-mode"
 import { Logger } from "@medusajs/framework/types"
+import {
+  DELHIVERY_NOT_SET_UP,
+  findPartnerDelhiveryAccount,
+} from "../partner-shipping-account"
 
-type InjectedDeps = { logger: Logger }
+/**
+ * `socials` and `encryption` reach the provider only because the fulfillment
+ * module declares them in `dependencies` (medusa-config.prod.ts). They are
+ * read in partner-only mode (#343), never on JYT.
+ */
+type InjectedDeps = {
+  logger: Logger
+  socials?: { listSocialPlatforms: (filters: any, config?: any) => Promise<any[]> }
+  encryption?: { decrypt: (enc: any) => string | Promise<string> }
+}
+
+export type DelhiveryProviderOptions = Partial<DelhiveryOptions> & {
+  /**
+   * #343, a partner's dedicated instance: no env token. Every call reads the
+   * partner's own Delhivery row (Settings → Providers) from the instance's
+   * database, and refuses with DELHIVERY_NOT_SET_UP until there is one.
+   * See src/lib/delhivery-provider-config.ts.
+   */
+  partner_credentials_only?: boolean
+}
 
 class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
   static identifier = "delhivery"
 
-  protected client: DelhiveryClient
+  protected client: DelhiveryClient | null
   protected logger: Logger
+  protected deps: InjectedDeps
+  protected options_: DelhiveryProviderOptions
+  /** Partner-only mode: the last client built, keyed by token + mode. */
+  private partnerClient: { key: string; client: DelhiveryClient } | null = null
 
-  constructor({ logger }: InjectedDeps, options: DelhiveryOptions) {
+  constructor(deps: InjectedDeps, options: DelhiveryProviderOptions) {
     super()
+    const { logger } = deps
     this.logger = logger
+    this.deps = deps
+    this.options_ = options || {}
+    if (this.options_.partner_credentials_only) {
+      // No client until the partner's own account is read, per call.
+      this.client = null
+      return
+    }
     // The fulfillment-module provider builds its own client, independently of
     // `resolveShippingProvider` — so the test transport has to be injected here
     // too, or the order-fulfillment path (the one order #83 took) would still
     // reach the live API. Delhivery has no sandbox; a live create is billable.
     this.client = new DelhiveryClient({
-      ...options,
-      fetchImpl:
-        options.fetchImpl ??
-        (process.env.DELHIVERY_STUB === "1"
-          ? require("./stub-fetch").createDelhiveryStubFetch()
-          : undefined),
+      ...(options as DelhiveryOptions),
+      fetchImpl: this.transport(),
     })
+  }
+
+  private transport() {
+    return (
+      this.options_.fetchImpl ??
+      (process.env.DELHIVERY_STUB === "1"
+        ? require("./stub-fetch").createDelhiveryStubFetch()
+        : undefined)
+    )
+  }
+
+  /**
+   * The client to call Delhivery with. On JYT: the one built from env at boot,
+   * as before. On a dedicated instance: the partner's own account, read from
+   * their saved row on every call (so a new token applies at once), or a
+   * refusal in plain words when they have not added one.
+   */
+  protected async getClient(): Promise<DelhiveryClient> {
+    if (!this.options_.partner_credentials_only) return this.client as DelhiveryClient
+
+    const encryption = this.deps.encryption
+    const account = await findPartnerDelhiveryAccount(
+      this.deps.socials,
+      encryption ? (enc) => encryption.decrypt(enc) : undefined
+    )
+    if (!account) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, DELHIVERY_NOT_SET_UP)
+    }
+    const key = `${account.sandbox ? "test" : "live"}:${account.api_token}`
+    if (this.partnerClient?.key !== key) {
+      this.partnerClient = {
+        key,
+        client: new DelhiveryClient({
+          api_token: account.api_token,
+          sandbox: account.sandbox,
+          fetchImpl: this.transport(),
+        }),
+      }
+    }
+    return this.partnerClient.client
   }
 
   /**
@@ -49,7 +120,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
    * Delegates to the underlying DelhiveryClient.
    */
   async registerWarehouse(warehouse: Parameters<DelhiveryClient["registerWarehouse"]>[0]) {
-    return this.client.registerWarehouse(warehouse)
+    return (await this.getClient()).registerWarehouse(warehouse)
   }
 
   async getFulfillmentOptions(): Promise<FulfillmentOption[]> {
@@ -89,8 +160,9 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     // Validate that the destination pincode is serviceable
     const pin = (data.shipping_address as any)?.postal_code || data.postal_code
     if (pin) {
+      const client = await this.getClient()
       try {
-        const result = await this.client.checkServiceability(String(pin))
+        const result = await client.checkServiceability(String(pin))
         if (!result?.delivery_codes?.length) {
           throw new Error(`Pincode ${pin} is not serviceable by Delhivery`)
         }
@@ -114,6 +186,9 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     data: Record<string, unknown>,
     context: any
   ): Promise<CalculatedShippingOptionPrice> {
+    // Outside the try: on an instance without the partner's account this must
+    // refuse, not quietly price the shipping at 0.
+    const client = await this.getClient()
     try {
       const fromLocation = (context as any).from_location
       const originPin = String(fromLocation?.address?.postal_code || "")
@@ -159,7 +234,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
         else totalWeight = totalQuantity * 500
       }
 
-      const result = await this.client.calculateShippingCost({
+      const result = await client.calculateShippingCost({
         origin_pin: originPin,
         destination_pin: destPin,
         weight: totalWeight || 400,
@@ -205,6 +280,9 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       },
       parcel: (fulfillment as any)?.metadata?.parcel,
     })
+
+    // Refuse before booking when the partner's own account is missing.
+    const client = await this.getClient()
 
     try {
       const productDesc = items.map((i: any) => i.title || "Item").join(", ")
@@ -341,7 +419,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       const paymentMode: "Pre-paid" | "COD" = mode.payment_mode === "cod" ? "COD" : "Pre-paid"
 
       // Let Delhivery auto-assign waybill (waybill: "")
-      const result = await this.client.createShipment({
+      const result = await client.createShipment({
         waybill: "",
         name: `${shippingAddress.first_name || ""} ${shippingAddress.last_name || ""}`.trim() || "Customer",
         phone: indianMobile(shippingAddress.phone) || shippingAddress.phone || "",
@@ -410,7 +488,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     }
 
     try {
-      const result = await this.client.cancelShipment(waybill)
+      const result = await (await this.getClient()).cancelShipment(waybill)
       this.logger.info(`Delhivery shipment cancelled: waybill=${waybill}`)
       return result
     } catch (e: any) {

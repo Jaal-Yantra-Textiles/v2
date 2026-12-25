@@ -25,7 +25,14 @@ export type DedicatedStatus =
           payu_mode: "test" | "live" | null
         }
         files: { mode: ProviderMode; folder: string | null }
-        couriers: { mode: ProviderMode; linked: boolean; provider_id: string | null }
+        couriers: {
+          /** own: the partner's own Delhivery account (#343). */
+          mode: ProviderMode
+          linked: boolean
+          provider_id: string | null
+          /** "Your own Delhivery" | "Via JYT" | "Not set" (older servers omit it). */
+          label?: string
+        }
       }
     }
 
