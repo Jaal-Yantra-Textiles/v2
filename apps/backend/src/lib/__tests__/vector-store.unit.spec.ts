@@ -73,8 +73,10 @@ describeDb("vector-store: against a real pgvector database", () => {
   const name = (base: string) => `${base}_${run}`
 
   beforeAll(async () => {
+    // The same factory Medusa uses for its own connection (knex underneath).
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    db = require("knex")({ client: "pg", connection: DB_URL, pool: { min: 0, max: 2 } })
+    const { createPgConnection } = require("@medusajs/framework/utils")
+    db = createPgConnection({ clientUrl: DB_URL, pool: { min: 0, max: 2 } })
     await db.raw("CREATE EXTENSION IF NOT EXISTS vector")
   })
 
