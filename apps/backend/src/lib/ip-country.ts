@@ -16,9 +16,11 @@
  * package to refresh it.
  */
 import { readFileSync } from "node:fs"
-import { Reader } from "mmdb-lib"
+import { Reader, type Response } from "mmdb-lib"
 
-type CountryRecord = { country_code?: string }
+// `Reader` only accepts MaxMind's own record shapes; this database's records
+// carry a flat `country_code`, so it is added on top of the library's type.
+type CountryRecord = Response & { country_code?: string }
 
 const DATA_FILE = "@ip-location-db/geo-whois-asn-country-mmdb/geo-whois-asn-country.mmdb"
 
