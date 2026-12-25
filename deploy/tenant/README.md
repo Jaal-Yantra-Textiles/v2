@@ -186,6 +186,28 @@ Set up, once per tenant:
 Cut an instance off: remove its `instance_public_key` (or the whole entry).
 Tracking: the instance polls JYT hourly (`jobs/poll-jyt-link-tracking.ts`).
 
+## PayU (the partner's own account)
+An instance has no JYT PayU account (PR #3057): every payment goes to the
+partner's own PayU merchant account, added in the partner portal (Settings →
+Payment Config). The buyer's return to the store confirms a payment. So that a
+buyer who pays and closes the page still gets an order, the partner sets this
+webhook for successful payments in **their own PayU dashboard** (its webhook settings; we have not checked the exact menu name):
+
+```
+https://<the instance's api_url>/webhooks/payu/partner
+```
+
+(A partner store on shared JYT uses the same path on JYT's API host:
+`https://v3.jaalyantra.com/webhooks/payu/partner`.)
+
+The webhook finds the partner's row by PayU's merchant key, checks the hash
+with that row's salt, asks PayU's `verify_payment`, then completes the cart
+the same way the buyer's return does. It is safe to receive twice.
+
+If the webhook is not set, the `reconcile-pending-payu-payments` job (every
+10 min) asks PayU about each PayU checkout still open 15 min to 48 h after it
+started and places the paid ones, so the order lands up to ~25 min late.
+
 ## Known quirks
 - A fresh tenant's `GET /store/products` answers `products: []` with
   `count: 4`: JYT's store products count is wrong on an empty catalogue

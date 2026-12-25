@@ -1703,6 +1703,14 @@ export default defineMiddlewares({
       bodyParser: { preserveRawBody: true },
     },
     {
+      // A partner's OWN PayU account (partner store on JYT, or an instance).
+      // Same form-encoded body as the link webhook.
+      matcher: "/webhooks/payu/partner",
+      method: "POST",
+      middlewares: [],
+      bodyParser: { preserveRawBody: true },
+    },
+    {
       // Stripe Connect account events (JYT platform account). Raw body is
       // required to verify the Stripe signature against STRIPE_CONNECT_WEBHOOK_SECRET.
       matcher: "/webhooks/stripe/connect",
