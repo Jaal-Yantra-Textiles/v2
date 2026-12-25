@@ -22,7 +22,7 @@ const target = process.argv[2] || path.join(here, '..', 'src', 'analytics.js');
 const SRC = fs.readFileSync(target, 'utf8');
 
 function makeEnv({ storageThrows = false, beaconResult = true, hasBeacon = true,
-                   currentScriptNull = false, fetchStatus = 200, body = { textContent: '' } } = {}) {
+                   currentScriptNull = false, fetchStatus = 200, body = { textContent: '' }, webdriver } = {}) {
   const sent = [], warns = [], errors = [], fetches = [], bodies = [];
   const mkStore = () => {
     const m = new Map();
@@ -45,6 +45,7 @@ function makeEnv({ storageThrows = false, beaconResult = true, hasBeacon = true,
     navigator: {
       ...(hasBeacon ? { sendBeacon: (ep, b) => { if (beaconResult) { sent.push(ep); try { bodies.push(JSON.parse(b.parts[0])); } catch (e) {} } return beaconResult; } } : {}),
       language: 'en-AU', languages: ['en-AU'], userAgent: 'test',
+      ...(webdriver === undefined ? {} : { webdriver }),
     },
     window: {
       location: { pathname: '/p', search: '', href: 'https://x/p' },
@@ -116,6 +117,12 @@ results.push(run('"Page not found" on screen -> pageview IS a 404',
 results.push(run('no innerText (old browser) -> falls back to textContent',
   { body: { textContent: '404 error' } },
   e => { const p = pageview(e); return !p ? 'no pageview captured' : (p.is_404 === true ? true : 'is_404=' + p.is_404); }));
+
+// A browser driven by a program is not a visitor.
+results.push(run('navigator.webdriver true -> nothing is sent at all', { webdriver: true },
+  e => e.threw ? 'threw: ' + e.threw.message : (e.sent.length + e.fetches.length === 0 ? true : 'sent ' + (e.sent.length + e.fetches.length))));
+results.push(run('navigator.webdriver false -> pageview still sent', { webdriver: false },
+  e => e.sent.length > 0 ? true : 'nothing sent'));
 
 Promise.all(results).then(rs => {
   const bad = rs.filter(r => !r).length;

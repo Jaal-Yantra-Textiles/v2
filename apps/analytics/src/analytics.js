@@ -36,6 +36,14 @@
     return;
   }
 
+  // A browser driven by a program (Selenium, Puppeteer, Playwright, most
+  // headless crawlers) reports `navigator.webdriver === true`. It is not a
+  // visitor: send nothing. This is the only bot signal the page itself can
+  // see; a crawler that hides it still gets through.
+  if (typeof navigator !== 'undefined' && navigator.webdriver === true) {
+    return;
+  }
+
   const websiteId = script.getAttribute('data-website-id');
   const apiUrl = script.getAttribute('data-api-url') || 'https://v3.jaalyantra.com';
   const enableJourney = script.getAttribute('data-enable-journey') !== 'false';
