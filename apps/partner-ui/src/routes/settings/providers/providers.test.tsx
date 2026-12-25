@@ -8,6 +8,7 @@ vi.mock("../../../hooks/api/partner-providers", () => ({
   usePartnerProviders: () => ({ data: data(), isPending: false }),
   useSavePartnerProvider: () => ({ isPending: false, mutateAsync: vi.fn() }),
   useDeletePartnerProvider: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useUpdatePartnerProvider: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }))
 vi.mock("../../../components/layout/pages", () => ({
   SingleColumnPage: ({ children }: any) => <div>{children}</div>,
@@ -80,5 +81,64 @@ describe("Settings → Providers (#343)", () => {
     expect(html).toContain("…1234")
     expect(html).toContain("Remove my account")
     expect(html).toContain("Save changes")
+  })
+})
+
+describe("Settings → Providers → Shipping, own Delhivery (#343)", () => {
+  const shippingCategories = (canOwn: boolean, own: string | null = null) => [
+    ...categories("default"),
+    {
+      category: "shipping",
+      mode: own ? "own" : "default",
+      provider: own ? "delhivery" : null,
+      provider_id: own,
+      can_own: canOwn,
+    },
+  ]
+  const OWN_DLV = {
+    id: "sp_dlv",
+    category: "shipping",
+    provider: "delhivery",
+    name: "Delhivery",
+    status: "active",
+    from_email: null,
+    from_name: null,
+    api_key_hint: "…9x7Q",
+    api_key_present: true,
+    mode: "test",
+    created_at: null,
+    updated_at: null,
+  }
+
+  it("on JYT (shipping not ownable): no Delhivery form", () => {
+    data.mockReturnValue({ providers: [], categories: shippingCategories(false) })
+    const html = render()
+    expect(html).not.toContain('data-testid="shipping-provider-form"')
+    expect(html).not.toContain("Delhivery API token")
+  })
+
+  it("on the dedicated server with no account yet: an empty token field, Live picked, add button", () => {
+    data.mockReturnValue({ providers: [], categories: shippingCategories(true) })
+    const html = render()
+    expect(html).toContain('data-testid="shipping-provider-form"')
+    expect(html).toContain("Delhivery API token")
+    expect(html).toContain("Paste your Delhivery API token")
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="shipping-mode-live"/)
+    expect(html).toMatch(/aria-pressed="false"[^>]*data-testid="shipping-mode-test"/)
+    expect(html).toContain("Use my Delhivery")
+    expect(html).not.toContain("Remove my Delhivery")
+  })
+
+  it("with the partner's own account: only the masked hint, its test/live choice, remove + save", () => {
+    data.mockReturnValue({ providers: [OWN_DLV], categories: shippingCategories(true, "sp_dlv") })
+    const html = render()
+    expect(html).toContain("Saved (…9x7Q). Paste a new token to replace it.")
+    expect(html).toContain("Delhivery · Test · …9x7Q")
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="shipping-mode-test"/)
+    expect(html).toContain("staging")
+    expect(html).toContain("Remove my Delhivery")
+    expect(html).not.toContain("Use my Delhivery")
+    // The token input never carries a saved value.
+    expect(html).toMatch(/id="provider-delhivery-token"[^>]*value=""/)
   })
 })

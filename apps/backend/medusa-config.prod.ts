@@ -6,6 +6,7 @@ import { ENCRYPTION_MODULE } from "./src/modules/encryption"
 import { authModuleConfig } from "./src/lib/auth/auth-module-config"
 import { s3FileProviderOptions } from "./src/lib/file-storage-config"
 import { payuProviderOptions } from "./src/lib/payu-provider-config"
+import { delhiveryProviderOptions } from "./src/lib/delhivery-provider-config"
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
@@ -485,15 +486,16 @@ module.exports = defineConfig({
                 },
               ]
             : []),
-          ...(process.env.DELHIVERY_API_TOKEN
+          // JYT: only with DELHIVERY_API_TOKEN, as before. A dedicated partner
+          // instance (JYT_INSTANCE_PROFILE=store): always, with the partner's
+          // own Delhivery account only, never JYT's token (#343). See
+          // src/lib/delhivery-provider-config.ts.
+          ...(delhiveryProviderOptions()
             ? [
                 {
                   resolve: "./src/modules/shipping-providers/delhivery",
                   id: "delhivery",
-                  options: {
-                    api_token: process.env.DELHIVERY_API_TOKEN,
-                    sandbox: process.env.DELHIVERY_SANDBOX === "true",
-                  },
+                  options: delhiveryProviderOptions(),
                 },
               ]
             : []),

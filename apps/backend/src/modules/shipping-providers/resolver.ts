@@ -23,6 +23,13 @@ import type EncryptionService from "../encryption/service"
 import { SOCIALS_MODULE } from "../socials"
 import { CarrierId, ShipmentRef, ShipmentResult, ShippingProviderClient } from "./provider-interface"
 import { DelhiveryProviderAdapter } from "./delhivery/adapter"
+import { isPartnerOwnedPlatform } from "../socials/lib/partner-providers"
+import {
+  DELHIVERY_NOT_SET_UP,
+  delhiveryAccountFromRow,
+  onStoreInstance,
+  pickPartnerShippingRow,
+} from "./partner-shipping-account"
 import { ShiprocketClient } from "./shiprocket/client"
 import { BlueDartProviderAdapter } from "./bluedart/adapter"
 import { DhlUnifiedTrackingClient } from "./dhl-unified-tracking"
@@ -242,6 +249,33 @@ function readSecret(
   return typeof plain === "string" && plain.length ? plain : undefined
 }
 
+/**
+ * Pick the shipping row a carrier's credentials come from (#343):
+ *  - on JYT: JYT's own rows only. A partner-owned row (`metadata.partner_id`)
+ *    is never used for JYT's own bookings.
+ *  - on a dedicated instance: for Delhivery, the partner's own row only.
+ *    Other carriers keep today's lookup (the instance holds no JYT rows).
+ * Exported for the unit test.
+ */
+export function pickShippingPlatform(
+  platforms: any[] | null | undefined,
+  carrier: string,
+  env: Record<string, string | undefined> = process.env
+): Record<string, any> | null {
+  if (onStoreInstance(env) && carrier === "delhivery") {
+    return pickPartnerShippingRow(platforms, carrier)
+  }
+  const candidates = onStoreInstance(env)
+    ? platforms || []
+    : (platforms || []).filter((p: any) => !isPartnerOwnedPlatform(p))
+  const match = candidates.find((p: any) => {
+    const cfg = (p.api_config as Record<string, any>) || {}
+    const type = String(cfg.provider_type || cfg.provider || p.name || "").toLowerCase()
+    return type === carrier || type.includes(carrier)
+  })
+  return match || null
+}
+
 /** Find the active shipping platform record for a carrier, if one exists. */
 async function findShippingPlatform(
   container: MedusaContainer,
@@ -253,14 +287,7 @@ async function findShippingPlatform(
       category: "shipping",
       status: "active",
     })
-    const match = (platforms || []).find((p: any) => {
-      const cfg = (p.api_config as Record<string, any>) || {}
-      const type = String(
-        cfg.provider_type || cfg.provider || p.name || ""
-      ).toLowerCase()
-      return type === carrier || type.includes(carrier)
-    })
-    return match || null
+    return pickShippingPlatform(platforms, carrier)
   } catch {
     // socials module unavailable — caller falls back to env vars
     return null
@@ -285,6 +312,26 @@ export async function resolveShippingProvider(
 
   const platform = await findShippingPlatform(container, id)
   const cfg = (platform?.api_config as Record<string, any>) || {}
+
+  if (id === "delhivery" && onStoreInstance()) {
+    // #343: a dedicated instance books on the partner's own Delhivery account
+    // only. No env token, no JYT row, no B2B lane (that is JYT's account).
+    const account = await delhiveryAccountFromRow(
+      platform,
+      encryption ? (enc) => encryption!.decrypt(enc) : undefined
+    )
+    if (!account) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, DELHIVERY_NOT_SET_UP)
+    }
+    return new DelhiveryProviderAdapter({
+      api_token: account.api_token,
+      sandbox: account.sandbox,
+      fetchImpl:
+        process.env.DELHIVERY_STUB === "1"
+          ? require("./delhivery/stub-fetch").createDelhiveryStubFetch()
+          : undefined,
+    })
+  }
 
   if (id === "delhivery") {
     const apiToken =

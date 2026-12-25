@@ -10,10 +10,13 @@
 import { isSealedSecret } from "../../../../lib/secrets/secret-box"
 import { normalizeS3Prefix } from "../../../../lib/file-storage-config"
 import { isOwnedBy } from "../../../../modules/socials/lib/partner-providers"
+import { pickPartnerShippingRow } from "../../../../modules/shipping-providers/partner-shipping-account"
 
 export const PAYU_PROVIDER_ID = "pp_payu_payu"
 /** The JYT link's fulfillment provider (open PR #3054). Status only, from env. */
 export const JYT_LINK_PROVIDER_ID = "jyt-link_jyt-link"
+/** The Delhivery fulfillment provider, on the partner's own account (#343). */
+export const DELHIVERY_PROVIDER_ID = "delhivery_delhivery"
 
 export type ProviderMode = "own" | "default" | "not_set"
 
@@ -36,7 +39,14 @@ export type DedicatedStatus =
           payu_mode: "test" | "live" | null
         }
         files: { mode: ProviderMode; folder: string | null }
-        couriers: { mode: ProviderMode; linked: boolean; provider_id: string | null }
+        couriers: {
+          /** own: the partner's own Delhivery account; default: via JYT (link). */
+          mode: ProviderMode
+          linked: boolean
+          provider_id: string | null
+          /** "Your own Delhivery", "Via JYT", or "Not set". */
+          label: string
+        }
       }
     }
 
@@ -90,8 +100,18 @@ export async function dedicatedStatus(deps: Deps): Promise<DedicatedStatus> {
     folder = null
   }
 
-  // Couriers: booked through JYT over the JYT link when it is configured.
+  // Couriers: the partner's own Delhivery account when they saved one
+  // (Settings → Providers → Shipping); else booked through JYT over the JYT
+  // link when it is configured; else not set.
   const linked = has(env.JYT_LINK_PRIVATE_KEY) && has(env.JYT_LINK_PARTNER_ID) && has(env.JYT_LINK_URL)
+  const shippingRows = await deps.socials
+    .listSocialPlatforms({ category: "shipping", status: "active" })
+    .catch(() => [])
+  const ownDelhiveryRow = pickPartnerShippingRow(
+    (shippingRows || []).filter((r: any) => isOwnedBy(r, partnerId)),
+    "delhivery"
+  )
+  const ownDelhivery = !!ownDelhiveryRow?.api_config?.api_key_encrypted
 
   return {
     dedicated: true,
@@ -107,11 +127,14 @@ export async function dedicatedStatus(deps: Deps): Promise<DedicatedStatus> {
         payu_mode: payuReady ? (creds.mode === "live" ? "live" : "test") : null,
       },
       files: { mode: "default", folder },
-      couriers: {
-        mode: linked ? "default" : "not_set",
-        linked,
-        provider_id: linked ? JYT_LINK_PROVIDER_ID : null,
-      },
+      couriers: ownDelhivery
+        ? { mode: "own", linked, provider_id: DELHIVERY_PROVIDER_ID, label: "Your own Delhivery" }
+        : {
+            mode: linked ? "default" : "not_set",
+            linked,
+            provider_id: linked ? JYT_LINK_PROVIDER_ID : null,
+            label: linked ? "Via JYT" : "Not set",
+          },
     },
   }
 }

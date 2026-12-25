@@ -18,6 +18,8 @@ export type PartnerProvider = {
   from_name: string | null
   api_key_hint: string | null
   api_key_present: boolean
+  /** Shipping rows only: Delhivery's test (staging) or live host. */
+  mode?: "test" | "live" | null
   created_at: string | null
   updated_at: string | null
 }
@@ -43,10 +45,21 @@ export type SaveEmailProviderPayload = {
   from_name?: string | null
 }
 
+/** #343 — the partner's own Delhivery account, on their dedicated server only. */
+export type SaveShippingProviderPayload = {
+  category: "shipping"
+  provider: "delhivery"
+  api_key: string
+  mode: "test" | "live"
+}
+
+export type SavePartnerProviderPayload = SaveEmailProviderPayload | SaveShippingProviderPayload
+
 export type UpdateEmailProviderPayload = {
   api_key?: string
   from_email?: string
   from_name?: string | null
+  mode?: "test" | "live"
   status?: "active" | "inactive"
 }
 
@@ -64,7 +77,7 @@ export const usePartnerProviders = () =>
 /** Add the partner's own account for a category, or replace the saved one. */
 export const useSavePartnerProvider = () =>
   useMutation({
-    mutationFn: (body: SaveEmailProviderPayload) =>
+    mutationFn: (body: SavePartnerProviderPayload) =>
       sdk.client.fetch<{ provider: PartnerProvider }>("/partners/providers", {
         method: "POST",
         body,

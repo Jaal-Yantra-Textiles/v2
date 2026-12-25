@@ -16835,6 +16835,9 @@
                     "label": {
                       "type": "string"
                     },
+                    "own": {
+                      "type": "string"
+                    },
                     "linked": {
                       "type": "string"
                     },
@@ -16842,7 +16845,7 @@
                       "type": "string"
                     }
                   },
-                  "required": ["label", "linked", "notLinked"],
+                  "required": ["label", "own", "linked", "notLinked"],
                   "additionalProperties": false
                 }
               },

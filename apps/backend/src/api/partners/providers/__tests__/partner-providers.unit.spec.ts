@@ -59,11 +59,11 @@ const B_ROW = {
   api_config: { provider: "resend", api_key_encrypted: encryption.encrypt("re_partner_b_key"), from_email: "b@b.test" },
   metadata: { partner_id: "partner_b" },
 }
-const A_SHIPPING = {
-  id: "sp_a_ship",
-  category: "shipping",
+const A_STORAGE = {
+  id: "sp_a_storage",
+  category: "storage",
   status: "active",
-  api_config: { provider: "delhivery" },
+  api_config: { provider: "s3" },
   metadata: { partner_id: "partner_a" },
 }
 
@@ -80,14 +80,14 @@ const noSecretIn = (value: unknown, secret: string) =>
 
 describe("partner providers — scoping (#343)", () => {
   it("lists only the partner's own rows: never JYT's, never another partner's", async () => {
-    const socials = fakeSocials([JYT_RESEND, B_ROW, A_SHIPPING])
+    const socials = fakeSocials([JYT_RESEND, B_ROW, A_STORAGE])
     const res = await listPartnerProviders(socials as any, "partner_a")
     expect(res.providers).toEqual([])
     const email = res.categories.find((c) => c.category === "email")!
     expect(email.mode).toBe("default")
     expect(email.can_own).toBe(true)
     // A row in a category a partner may not own yet is not theirs either.
-    expect(res.categories.find((c) => c.category === "shipping")!.mode).toBe("default")
+    expect(res.categories.find((c) => c.category === "storage")!.mode).toBe("default")
   })
 
   it("cannot update or delete JYT's row or another partner's row (404)", async () => {
@@ -196,5 +196,77 @@ describe("JYT readers skip partner-owned email rows (#343)", () => {
     const container = { resolve: () => ({ listSocialPlatforms: async () => rows }) }
     const found = await listActiveImapPlatforms(container as any)
     expect(found.map((p: any) => p.id)).toEqual(["sp_jyt_imap"])
+  })
+})
+
+describe("partner providers — own Delhivery (shipping, #343)", () => {
+  const INSTANCE = { storeInstance: true }
+  const JYT = { storeInstance: false }
+  const ship = {
+    category: "shipping" as const,
+    provider: "delhivery" as const,
+    api_key: "dlv_partner_a_TOKEN_5678",
+    mode: "test" as const,
+  }
+
+  it("on an instance: saved for the owner, token only encrypted, never returned", async () => {
+    const socials = fakeSocials([B_ROW])
+    const saved = await savePartnerProvider(socials as any, encryption, "partner_a", ship, INSTANCE)
+    expect(saved.created).toBe(true)
+    const row = socials.rows.find((r: any) => r.category === "shipping")
+    expect(row.metadata).toEqual({ partner_id: "partner_a", owner: "partner" })
+    expect(row.api_config.api_key).toBeNull()
+    expect(row.api_config.provider).toBe("delhivery")
+    expect(row.api_config.mode).toBe("test")
+    expect(encryption.decrypt(row.api_config.api_key_encrypted)).toBe(ship.api_key)
+    noSecretIn(saved, ship.api_key)
+    noSecretIn(saved, row.api_config.api_key_encrypted.encrypted)
+    expect(saved.provider).toMatchObject({ category: "shipping", provider: "delhivery", mode: "test", api_key_hint: "…5678" })
+
+    const listed = await listPartnerProviders(socials as any, "partner_a", INSTANCE)
+    noSecretIn(listed, ship.api_key)
+    const cat = listed.categories.find((c) => c.category === "shipping")!
+    expect(cat).toMatchObject({ mode: "own", provider: "delhivery", can_own: true })
+  })
+
+  it("only the owner sees, changes or removes it", async () => {
+    const socials = fakeSocials()
+    const { provider } = await savePartnerProvider(socials as any, encryption, "partner_a", ship, INSTANCE)
+    const b = await listPartnerProviders(socials as any, "partner_b", INSTANCE)
+    expect(b.providers).toEqual([])
+    await expect(
+      updatePartnerProvider(socials as any, encryption, "partner_b", provider.id, { mode: "live" }, INSTANCE)
+    ).rejects.toThrow("Provider not found")
+    await expect(deletePartnerProvider(socials as any, "partner_b", provider.id)).rejects.toThrow("Provider not found")
+    expect(socials.rows).toHaveLength(1)
+  })
+
+  it("an update switches test/live and keeps the saved token when none is sent", async () => {
+    const socials = fakeSocials()
+    const { provider } = await savePartnerProvider(socials as any, encryption, "partner_a", ship, INSTANCE)
+    const updated = await updatePartnerProvider(socials as any, encryption, "partner_a", provider.id, { mode: "live" }, INSTANCE)
+    expect(updated.mode).toBe("live")
+    expect(encryption.decrypt(socials.rows[0].api_config.api_key_encrypted)).toBe(ship.api_key)
+    noSecretIn(updated, ship.api_key)
+  })
+
+  it("on JYT: refused (a partner's courier token is never used there), and shows as not ownable", async () => {
+    const socials = fakeSocials()
+    await expect(savePartnerProvider(socials as any, encryption, "partner_a", ship, JYT)).rejects.toThrow(
+      "dedicated server"
+    )
+    expect(socials.createSocialPlatforms).not.toHaveBeenCalled()
+    const listed = await listPartnerProviders(socials as any, "partner_a", JYT)
+    expect(listed.categories.find((c) => c.category === "shipping")).toMatchObject({ mode: "default", can_own: false })
+  })
+
+  it("validators: shipping takes delhivery + a token + test/live only", () => {
+    expect(CreatePartnerProviderSchema.safeParse(ship).success).toBe(true)
+    expect(CreatePartnerProviderSchema.safeParse({ ...ship, mode: undefined }).success).toBe(true)
+    expect(CreatePartnerProviderSchema.safeParse({ ...ship, provider: "shiprocket" }).success).toBe(false)
+    expect(CreatePartnerProviderSchema.safeParse({ ...ship, provider: "resend" }).success).toBe(false)
+    expect(CreatePartnerProviderSchema.safeParse({ ...ship, mode: "staging" }).success).toBe(false)
+    expect(CreatePartnerProviderSchema.safeParse({ ...ship, api_key: "short" }).success).toBe(false)
+    expect(UpdatePartnerProviderSchema.safeParse({ mode: "live" }).success).toBe(true)
   })
 })

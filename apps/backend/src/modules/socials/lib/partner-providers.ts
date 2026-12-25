@@ -22,8 +22,12 @@
  */
 import type EncryptionService from "../../encryption/service"
 
-/** Categories a partner may own a row for. Grows slice by slice. */
-export const PARTNER_PROVIDER_CATEGORIES = ["email"] as const
+/**
+ * Categories a partner may own a row for. Grows slice by slice.
+ * `shipping` (their own Delhivery account) is used on a dedicated instance
+ * only; on JYT it cannot be saved (see `canOwnCategory`).
+ */
+export const PARTNER_PROVIDER_CATEGORIES = ["email", "shipping"] as const
 export type PartnerProviderCategory = (typeof PARTNER_PROVIDER_CATEGORIES)[number]
 
 /** Every category the Providers screen lists (owned or not yet ownable). */
@@ -39,6 +43,24 @@ export const PROVIDER_SCREEN_CATEGORIES = [
 /** Email accounts a partner can bring. Resend only: it is what sends today. */
 export const PARTNER_EMAIL_PROVIDERS = ["resend"] as const
 export type PartnerEmailProvider = (typeof PARTNER_EMAIL_PROVIDERS)[number]
+
+/** Courier accounts a partner can bring (on their dedicated instance). */
+export const PARTNER_SHIPPING_PROVIDERS = ["delhivery"] as const
+export type PartnerShippingProvider = (typeof PARTNER_SHIPPING_PROVIDERS)[number]
+
+/** Categories that only work on a partner's dedicated instance. */
+export const INSTANCE_ONLY_CATEGORIES = ["shipping"] as const
+
+/**
+ * Can a partner own a row for `category` here? Shipping only on a dedicated
+ * instance: on JYT a partner's courier token would never be used (JYT books
+ * on its own accounts), so it is not taken at all.
+ */
+export function canOwnCategory(category: string, opts: { storeInstance: boolean }): boolean {
+  if (!(PARTNER_PROVIDER_CATEGORIES as readonly string[]).includes(category)) return false
+  if ((INSTANCE_ONLY_CATEGORIES as readonly string[]).includes(category)) return opts.storeInstance
+  return true
+}
 
 export function platformOwnerPartnerId(platform: any): string | null {
   const id = platform?.metadata?.partner_id
@@ -77,21 +99,29 @@ export function presentPartnerProvider(platform: any) {
     from_name: cfg.from_name ?? null,
     api_key_hint: cfg.api_key_hint ?? null,
     api_key_present: Boolean(cfg.api_key_encrypted || cfg.api_key),
+    // Shipping rows: Delhivery's test (staging) or live host.
+    mode: cfg.mode === "test" || cfg.mode === "live" ? cfg.mode : null,
     created_at: platform.created_at ?? null,
     updated_at: platform.updated_at ?? null,
   }
 }
 
 /** One line per screen category: JYT's default, or the partner's own row. */
-export function providerCategorySummary(ownRows: any[]) {
+export function providerCategorySummary(
+  ownRows: any[],
+  opts: { storeInstance: boolean } = { storeInstance: false }
+) {
   return PROVIDER_SCREEN_CATEGORIES.map((category) => {
-    const own = ownRows.find((r) => r.category === category && r.status === "active")
+    // On JYT a shipping row would never be used, so it never reads "own".
+    const own = canOwnCategory(category, opts)
+      ? ownRows.find((r) => r.category === category && r.status === "active")
+      : undefined
     return {
       category,
       mode: own ? ("own" as const) : ("default" as const),
       provider: own ? (own.api_config?.provider ?? null) : null,
       provider_id: own ? own.id : null,
-      can_own: (PARTNER_PROVIDER_CATEGORIES as readonly string[]).includes(category),
+      can_own: canOwnCategory(category, opts),
     }
   })
 }
@@ -126,6 +156,40 @@ export function buildEmailApiConfig(
     out.api_key_hint = prev.api_key_hint ?? null
   }
   // MikroORM merges JSON on update: null out any plaintext left by an old write.
+  out.api_key = null
+  return out
+}
+
+export type ShippingProviderInput = {
+  provider: PartnerShippingProvider
+  api_key?: string
+  mode?: "test" | "live"
+}
+
+/**
+ * The `api_config` for a partner's own courier account. The Delhivery API
+ * token goes in `api_key_encrypted` (the field the courier resolver reads
+ * first); without a new token the previous ciphertext is kept. `mode` picks
+ * Delhivery's test (staging) or live host; live unless told otherwise.
+ */
+export function buildShippingApiConfig(
+  input: ShippingProviderInput,
+  encryption: Pick<EncryptionService, "encrypt">,
+  previous?: Record<string, any> | null
+): Record<string, any> {
+  const prev = previous || {}
+  const out: Record<string, any> = {
+    provider: input.provider,
+    provider_type: input.provider,
+    mode: input.mode ?? (prev.mode === "test" ? "test" : "live"),
+  }
+  if (input.api_key) {
+    out.api_key_encrypted = encryption.encrypt(input.api_key)
+    out.api_key_hint = maskSecret(input.api_key)
+  } else {
+    out.api_key_encrypted = prev.api_key_encrypted ?? null
+    out.api_key_hint = prev.api_key_hint ?? null
+  }
   out.api_key = null
   return out
 }

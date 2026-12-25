@@ -131,4 +131,23 @@ describe("Settings → Dedicated server (#343)", () => {
     const html = render()
     expect(html).toContain("Your own PayU account, live mode.")
   })
+
+  it("the partner's own Delhivery account shows on the Couriers row (#343)", () => {
+    __setInstanceState({ status: "connected", api_url: "https://sila-api.jaalyantra.com" })
+    status.mockReturnValue({
+      data: {
+        ...STATUS,
+        providers: {
+          ...STATUS.providers,
+          couriers: { mode: "own", linked: true, provider_id: "delhivery_delhivery", label: "Your own Delhivery" },
+        },
+      },
+      isPending: false,
+      isError: false,
+    })
+    const html = render()
+    expect(html).not.toContain("MISSING:")
+    expect(html).toContain("Your own Delhivery account. Prices and bookings use it.")
+    expect(html).not.toContain("Booked through JYT")
+  })
 })
