@@ -1,5 +1,5 @@
 import crypto from "crypto"
-import { AbstractPaymentProvider, PaymentSessionStatus } from "@medusajs/framework/utils"
+import { AbstractPaymentProvider, MedusaError, PaymentSessionStatus } from "@medusajs/framework/utils"
 import {
   AuthorizePaymentInput,
   AuthorizePaymentOutput,
@@ -30,7 +30,17 @@ type PayUOptions = {
   merchant_salt: string
   mode?: "test" | "live"
   auto_capture?: boolean
+  /**
+   * #343 — a partner's dedicated instance. There is NO fallback account: the
+   * partner's own PayU credentials (from partner_payment_config, injected per
+   * session) or a refusal. See src/lib/payu-provider-config.ts.
+   */
+  partner_credentials_only?: boolean
 }
+
+/** What a buyer (and the partner, in logs) sees until the partner adds PayU. */
+export const PAYU_NOT_SET_UP_MESSAGE =
+  "PayU isn't set up on this store yet. The store owner adds their own PayU account under Settings → Payment Config."
 
 type InjectedDependencies = {
   logger: Logger
@@ -59,6 +69,8 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
   }
 
   static validateOptions(options: Record<any, any>): void {
+    // A dedicated instance starts with no account at all (#343).
+    if (options.partner_credentials_only) return
     if (!options.merchant_key) {
       throw new Error("PayU merchant_key is required")
     }
@@ -83,7 +95,7 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
    * no partner-specific credentials were injected.
    */
   private resolveCredentials(context?: Record<string, unknown>): PayUOptions {
-    if (!context) return this.options_
+    if (!context) return this.platformOptions()
 
     const ctx = context as any
     const merchant_key = ctx.payu_merchant_key ?? ctx.extra?.payu_merchant_key
@@ -102,7 +114,23 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
       }
     }
 
+    return this.platformOptions()
+  }
+
+  /**
+   * The fallback account from config. On a dedicated instance there is none
+   * (#343): refuse, rather than build a hash with no key or salt.
+   */
+  private platformOptions(): PayUOptions {
+    if (this.options_.partner_credentials_only) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, PAYU_NOT_SET_UP_MESSAGE)
+    }
     return this.options_
+  }
+
+  /** Session-data credentials (a partner's), else the fallback account. */
+  private sessionOptions(data?: Record<string, unknown>): PayUOptions {
+    return this.resolveFromSessionData(data) || this.platformOptions()
   }
 
   /**
@@ -260,7 +288,7 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
     input: AuthorizePaymentInput
   ): Promise<AuthorizePaymentOutput> {
     const { data } = input
-    const opts = this.resolveFromSessionData(data) || this.options_
+    const opts = this.sessionOptions(data)
     const reported = ((data?.payu_status as string) || (data?.status as string) || "").toLowerCase()
     // Only server code writes `txnid` (the store routes strip / never set it);
     // a paid link's completion points it at the verified link txn.
@@ -314,7 +342,7 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
 
   async capturePayment(input: CapturePaymentInput): Promise<CapturePaymentOutput> {
     const { data } = input
-    const opts = this.resolveFromSessionData(data) || this.options_
+    const opts = this.sessionOptions(data)
     const txnid = data?.txnid as string
     try {
       const verified = await this.verifyPaymentWithOpts(opts, txnid)
@@ -327,7 +355,7 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
 
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
     const { data, amount } = input
-    const opts = this.resolveFromSessionData(data) || this.options_
+    const opts = this.sessionOptions(data)
     const mihpayid = data?.mihpayid as string
     if (!mihpayid) throw new Error("PayU mihpayid required for refund")
 
@@ -364,8 +392,8 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
   async retrievePayment(input: RetrievePaymentInput): Promise<RetrievePaymentOutput> {
     const txnid = input.data?.txnid as string
     if (!txnid) return { data: input.data }
-    const opts = this.resolveFromSessionData(input.data) || this.options_
     try {
+      const opts = this.sessionOptions(input.data)
       const result = await this.verifyPaymentWithOpts(opts, txnid)
       return { data: { ...input.data, ...result } }
     } catch {
@@ -394,7 +422,7 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
 
   async updatePayment(input: UpdatePaymentInput): Promise<UpdatePaymentOutput> {
     const { amount, currency_code, context, data } = input
-    const opts = this.resolveFromSessionData(data) || this.resolveCredentials(context) || this.options_
+    const opts = this.resolveFromSessionData(data) || this.resolveCredentials(context)
 
     if (amount && data?.txnid) {
       const amountStr = this.toAmount(amount)
@@ -419,8 +447,16 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
     const status = ((data?.status as string) || "").toLowerCase()
     const txnid = data?.txnid as string
 
-    // Resolve credentials from session data stored during initiate
-    const opts = this.resolveFromSessionData(data) || this.options_
+    // Resolve credentials from session data stored during initiate. On a
+    // dedicated instance with no account there is nothing to check a hash
+    // against: the payload is refused like any unsigned one.
+    let opts: PayUOptions
+    try {
+      opts = this.sessionOptions(data)
+    } catch {
+      this.logger_.warn(`[PayU] Webhook refused: no PayU account on this store (txnid=${txnid})`)
+      return { action: "not_supported" }
+    }
 
     /**
      * 🔴 A payload must carry PayU's reverse hash. Before #2574 a payload with

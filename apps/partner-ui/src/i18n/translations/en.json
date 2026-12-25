@@ -3779,7 +3779,8 @@
       "people": "People",
       "payments": "Payments",
       "paymentConfig": "Payment Config",
-      "planBilling": "Plan & Billing"
+      "planBilling": "Plan & Billing",
+      "dedicated": "Dedicated server"
     },
     "home": {
       "dashboard": "Dashboard",
@@ -5245,6 +5246,61 @@
       "toast": {
         "accepted": "Thank you. The terms are accepted.",
         "failed": "Could not save. Please try again."
+      }
+    },
+    "dedicated": {
+      "heading": "Dedicated server",
+      "subHeading": "Your shop runs on its own server. You sign in through JYT, as always.",
+      "notDedicated": "Your shop runs on JYT. This account has no dedicated server.",
+      "server": {
+        "heading": "Server",
+        "address": "Address",
+        "plan": "Plan",
+        "planValue": "Dedicated",
+        "session": "This session",
+        "signedIn": "Signed in",
+        "notSignedIn": "Not signed in",
+        "notAnswering": "Not answering",
+        "signIn": "Sign in to your server",
+        "signInFailed": "Could not sign in to your server. Please try again in a minute."
+      },
+      "providers": {
+        "heading": "Providers",
+        "subHeading": "Which account each part of your shop uses on this server.",
+        "signInFirst": "Sign in to your server to see its providers.",
+        "loadFailed": "Could not load your server's providers. Please try again.",
+        "mode": {
+          "own": "Your own",
+          "default": "JYT default",
+          "notSet": "Not set",
+          "viaJyt": "Via JYT"
+        },
+        "manage": "Manage",
+        "email": {
+          "label": "Email",
+          "own": "Sent from your own account: {{label}}",
+          "default": "Sent through JYT's email."
+        },
+        "payments": {
+          "label": "Payments (PayU)",
+          "own": "Your own PayU account, {{mode}} mode.",
+          "modeLive": "live",
+          "modeTest": "test",
+          "notSet": "Add your own PayU account. Until then, PayU checkout is off on your shop.",
+          "notRegistered": "PayU is not switched on on this server yet. Please ask JYT.",
+          "noSecrets": "This server cannot store your PayU salt yet. Please ask JYT before adding PayU.",
+          "add": "Add PayU account"
+        },
+        "files": {
+          "label": "Files",
+          "folder": "JYT's storage, in your own folder: {{folder}}",
+          "noFolder": "JYT's storage, no separate folder set."
+        },
+        "couriers": {
+          "label": "Couriers",
+          "linked": "Booked through JYT's courier accounts.",
+          "notLinked": "Not connected to JYT's couriers yet. Please ask JYT."
+        }
       }
     }
   },

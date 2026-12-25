@@ -3174,6 +3174,16 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
       ],
     },
+    // #343 — Settings → Dedicated server: provider status, served by the
+    // partner's instance (`{ dedicated: false }` on JYT).
+    {
+      matcher: "/partners/dedicated/status",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
     // #343 — Settings → Providers: the partner's own account per category
     // (email first), or JYT's default.
     {

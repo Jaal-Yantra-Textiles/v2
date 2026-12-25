@@ -12536,6 +12536,9 @@
             },
             "planBilling": {
               "type": "string"
+            },
+            "dedicated": {
+              "type": "string"
             }
           },
           "required": [
@@ -12552,7 +12555,8 @@
             "people",
             "payments",
             "paymentConfig",
-            "planBilling"
+            "planBilling",
+            "dedicated"
           ],
           "additionalProperties": false
         },
@@ -16655,6 +16659,216 @@
             "runCreate"
           ],
           "additionalProperties": false
+        },
+        "dedicated": {
+          "type": "object",
+          "properties": {
+            "heading": {
+              "type": "string"
+            },
+            "subHeading": {
+              "type": "string"
+            },
+            "notDedicated": {
+              "type": "string"
+            },
+            "server": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "address": {
+                  "type": "string"
+                },
+                "plan": {
+                  "type": "string"
+                },
+                "planValue": {
+                  "type": "string"
+                },
+                "session": {
+                  "type": "string"
+                },
+                "signedIn": {
+                  "type": "string"
+                },
+                "notSignedIn": {
+                  "type": "string"
+                },
+                "notAnswering": {
+                  "type": "string"
+                },
+                "signIn": {
+                  "type": "string"
+                },
+                "signInFailed": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "heading",
+                "address",
+                "plan",
+                "planValue",
+                "session",
+                "signedIn",
+                "notSignedIn",
+                "notAnswering",
+                "signIn",
+                "signInFailed"
+              ],
+              "additionalProperties": false
+            },
+            "providers": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "subHeading": {
+                  "type": "string"
+                },
+                "signInFirst": {
+                  "type": "string"
+                },
+                "loadFailed": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "object",
+                  "properties": {
+                    "own": {
+                      "type": "string"
+                    },
+                    "default": {
+                      "type": "string"
+                    },
+                    "notSet": {
+                      "type": "string"
+                    },
+                    "viaJyt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["own", "default", "notSet", "viaJyt"],
+                  "additionalProperties": false
+                },
+                "manage": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "own": {
+                      "type": "string"
+                    },
+                    "default": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["label", "own", "default"],
+                  "additionalProperties": false
+                },
+                "payments": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "own": {
+                      "type": "string"
+                    },
+                    "modeLive": {
+                      "type": "string"
+                    },
+                    "modeTest": {
+                      "type": "string"
+                    },
+                    "notSet": {
+                      "type": "string"
+                    },
+                    "notRegistered": {
+                      "type": "string"
+                    },
+                    "noSecrets": {
+                      "type": "string"
+                    },
+                    "add": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "own",
+                    "modeLive",
+                    "modeTest",
+                    "notSet",
+                    "notRegistered",
+                    "noSecrets",
+                    "add"
+                  ],
+                  "additionalProperties": false
+                },
+                "files": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "folder": {
+                      "type": "string"
+                    },
+                    "noFolder": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["label", "folder", "noFolder"],
+                  "additionalProperties": false
+                },
+                "couriers": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "linked": {
+                      "type": "string"
+                    },
+                    "notLinked": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["label", "linked", "notLinked"],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "heading",
+                "subHeading",
+                "signInFirst",
+                "loadFailed",
+                "mode",
+                "manage",
+                "email",
+                "payments",
+                "files",
+                "couriers"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "heading",
+            "subHeading",
+            "notDedicated",
+            "server",
+            "providers"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -16673,7 +16887,8 @@
         "stripeConnect",
         "paymentProviders",
         "onboardingSettings",
-        "designs"
+        "designs",
+        "dedicated"
       ],
       "additionalProperties": false
     }

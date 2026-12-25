@@ -22,6 +22,7 @@ describe("which backend answers a partner call (#343)", () => {
       "/partners/inventory-items",
       "/partners/providers",
       "/partners/providers/sp_1",
+      "/partners/dedicated/status",
     ]) {
       expect([p, routeFor(p)]).toEqual([p, "instance"])
     }
