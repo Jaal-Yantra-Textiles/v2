@@ -148,6 +148,35 @@ describe("instance pass (#343 global sign-on)", () => {
       })
     })
 
+    it("with storefront_hosts, only the listed addresses move", () => {
+      process.env.JYT_DEDICATED_INSTANCES = JSON.stringify([
+        {
+          ...INSTANCE,
+          storefront_publishable_key: "pk_instance",
+          storefront_hosts: ["Saransh.CiciLabel.com"],
+        },
+      ])
+      // the listed test address moves (case, port and trailing dot ignored)
+      expect(applyDedicatedStorefront("ptr_1", resolved(), { host: "saransh.cicilabel.com:443." }).publishable_key).toBe("pk_instance")
+      // the subdomain lookup only knows the handle
+      expect(applyDedicatedStorefront("ptr_1", resolved(), { handle: "saransh" }).publishable_key).toBe("pk_instance")
+      // the main domain stays on JYT
+      expect(applyDedicatedStorefront("ptr_1", resolved(), { host: "sila.you" })).toEqual(resolved())
+      expect(applyDedicatedStorefront("ptr_1", resolved(), { handle: "sila" })).toEqual(resolved())
+      // no address given at all: stays on JYT rather than guessing
+      expect(applyDedicatedStorefront("ptr_1", resolved())).toEqual(resolved())
+    })
+
+    it("without storefront_hosts (or an empty list), every address moves", () => {
+      for (const extra of [{}, { storefront_hosts: [] }]) {
+        process.env.JYT_DEDICATED_INSTANCES = JSON.stringify([
+          { ...INSTANCE, storefront_publishable_key: "pk_instance", ...extra },
+        ])
+        expect(applyDedicatedStorefront("ptr_1", resolved(), { host: "sila.you" }).publishable_key).toBe("pk_instance")
+        expect(applyDedicatedStorefront("ptr_1", resolved()).publishable_key).toBe("pk_instance")
+      }
+    })
+
     it("a key that is not a publishable key does not move anything", () => {
       process.env.JYT_DEDICATED_INSTANCES = JSON.stringify([
         { ...INSTANCE, storefront_publishable_key: "sk_secret_by_mistake" },

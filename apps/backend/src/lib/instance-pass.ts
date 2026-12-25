@@ -36,6 +36,13 @@ export type DedicatedInstance = {
    * the storefront still reads from JYT.
    */
   storefront_publishable_key?: string
+  /**
+   * Optional: only these shop addresses move to the instance (lowercase host
+   * names, e.g. ["saransh.cicilabel.com"]). Lets one address be tried on the
+   * instance while the partner's main domain still reads from JYT. Absent or
+   * empty: every address of the partner moves.
+   */
+  storefront_hosts?: string[]
 }
 
 export type PassPartner = {
@@ -201,12 +208,43 @@ export function __resetUsedPasses() {
  * sales-channel ids would be wrong there, so they are blanked, never sent.
  * Unchanged for every other partner.
  */
+/** "Sila.You:443." → "sila.you" */
+const normalizeHost = (value: unknown): string =>
+  typeof value === "string"
+    ? value.trim().toLowerCase().replace(/\.+$/, "").replace(/:\d+$/, "").replace(/\.+$/, "")
+    : ""
+
+/**
+ * PURE: does this request's address move to the instance?
+ * `host` comes from the host lookup; `handle` from the subdomain lookup
+ * (`<handle>.<shop domain>`), which only knows the handle.
+ */
+export function storefrontHostMoves(
+  instance: Pick<DedicatedInstance, "storefront_hosts">,
+  at: { host?: string | null; handle?: string | null } = {}
+): boolean {
+  const list = Array.isArray(instance.storefront_hosts)
+    ? instance.storefront_hosts.map(normalizeHost).filter(Boolean)
+    : []
+  if (!list.length) return true
+  const host = normalizeHost(at.host)
+  if (host) return list.includes(host)
+  const handle = normalizeHost(at.handle)
+  if (handle) return list.some((h) => h.startsWith(`${handle}.`))
+  return false
+}
+
 export function applyDedicatedStorefront<
   T extends { publishable_key: string | null; sales_channel_id?: string | null; store?: any }
->(partnerId: string, resolved: T): T & { backend_url?: string } {
+>(
+  partnerId: string,
+  resolved: T,
+  at: { host?: string | null; handle?: string | null } = {}
+): T & { backend_url?: string } {
   const instance = dedicatedInstanceFor(partnerId)
   const key = instance?.storefront_publishable_key
   if (!instance || typeof key !== "string" || !key.startsWith("pk_")) return resolved
+  if (!storefrontHostMoves(instance, at)) return resolved
   return {
     ...resolved,
     publishable_key: key,
