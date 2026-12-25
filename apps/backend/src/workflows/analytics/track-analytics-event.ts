@@ -8,6 +8,7 @@ import { ANALYTICS_MODULE } from "../../modules/analytics";
 import { Modules } from "@medusajs/framework/utils";
 import { IEventBusService } from "@medusajs/types";
 import { resolveEventCountry } from "../../modules/analytics/country-from-timezone";
+import { countryFromIp } from "../../lib/ip-country";
 
 // Helper to parse user agent
 function parseUserAgent(userAgent: string) {
@@ -68,37 +69,6 @@ function extractReferrerSource(referrer: string | undefined): string | null {
   }
 }
 
-// Helper to get country from IP address
-function getCountryFromIP(ipAddress: string): string | null {
-  if (!ipAddress) return null;
-  
-  try {
-    // Handle X-Forwarded-For header (may contain multiple IPs)
-    const ip = ipAddress.split(',')[0].trim();
-    
-    // Skip private/local IPs
-    if (ip === '::1' || ip === '127.0.0.1' || ip.startsWith('192.168.') || ip.startsWith('10.')) {
-      return null;
-    }
-    
-    // Lookup IP. `geoip-lite` holds its whole database in memory (139 MB,
-    // measured 2026-12-26), so it is loaded on the first lookup, not at boot:
-    // the worker and any server that never looks an IP up never pay for it.
-    // ANALYTICS_GEOIP=off skips the lookup (the country then comes from the
-    // visitor's timezone only), for a small dedicated instance.
-    if (process.env.ANALYTICS_GEOIP === "off") {
-      return null;
-    }
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const geoip: typeof import("geoip-lite") = require("geoip-lite");
-    const geo = geoip.lookup(ip);
-    return geo?.country || null;
-  } catch (error) {
-    console.error('GeoIP lookup error:', error);
-    return null;
-  }
-}
-
 type TrackAnalyticsEventInput = {
   website_id: string;
   event_type: "pageview" | "custom_event";
@@ -148,7 +118,7 @@ const createAnalyticsEventStep = createStep(
     // database is not loaded for a visitor whose timezone already tells us.
     const country =
       resolveEventCountry({ clientCountry: input.country, timezone: input.timezone }) ??
-      resolveEventCountry({ ipCountry: getCountryFromIP(input.ip_address) });
+      resolveEventCountry({ ipCountry: countryFromIp(input.ip_address) });
 
     // Carry the browser locale into immutable event metadata (no schema column
     // needed; analytics events are never updated, so the metadata-blob caveat
@@ -214,7 +184,7 @@ const updateSessionStep = createStep(
     // database is not loaded for a visitor whose timezone already tells us.
     const country =
       resolveEventCountry({ clientCountry: input.country, timezone: input.timezone }) ??
-      resolveEventCountry({ ipCountry: getCountryFromIP(input.ip_address) });
+      resolveEventCountry({ ipCountry: countryFromIp(input.ip_address) });
 
     try {
       // Try to find existing session

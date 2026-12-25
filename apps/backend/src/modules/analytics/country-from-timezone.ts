@@ -10,7 +10,7 @@
  * Country resolution precedence (see `resolveEventCountry`):
  *   1. client-supplied `country` (rare; e.g. an edge/proxy that still sets it)
  *   2. `countryFromTimezone(timezone)`  ← the new browser signal
- *   3. server GeoIP-of-IP fallback (`geoip-lite`, unchanged)
+ *   3. server GeoIP-of-IP fallback (`lib/ip-country`, unchanged)
  *
  * These helpers are PURE (no I/O, no framework) so they unit-test trivially and
  * can run in both the synchronous and Redis-drained ingestion paths.
@@ -164,7 +164,7 @@ export function countryFromTimezone(tz?: string | null): string | null {
  * Resolve the final country for an analytics event by precedence:
  *   client country → countryFromTimezone(timezone) → GeoIP-of-IP fallback.
  *
- * `ipCountry` is the already-computed `geoip-lite` result (passed in so this
+ * `ipCountry` is the already-computed `lib/ip-country` result (passed in so this
  * stays pure and the lookup happens once at the call site). Any empty/whitespace
  * value at a tier is skipped. Returns `null` when no tier resolves.
  */
