@@ -79,6 +79,7 @@ import { randomUUID } from "crypto";
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { z } from "@medusajs/framework/zod";
+import { isDeclaredBot } from "../../../../lib/analytics-bots";
 import { trackAnalyticsEventWorkflow } from "../../../../workflows/analytics/track-analytics-event";
 import { handleTrackingError } from "../../lib/tracking-error-response";
 import {
@@ -183,6 +184,13 @@ export const POST = async (
     // Extract user agent and IP for additional context
     const userAgent = req.headers["user-agent"] || "";
     const ip = req.headers["x-forwarded-for"] || req.socket.remoteAddress || "";
+
+    // A crawler that runs the tracking script is not a visitor. Answer 200 so
+    // it has nothing to retry, and store nothing. Declared programs only: see
+    // `isDeclaredBot`.
+    if (isDeclaredBot(userAgent as string)) {
+      return res.status(200).json({ success: true, message: "Ignored" });
+    }
 
     // Hybrid batching (#559): when ANALYTICS_BATCH_INGEST is on, the bulk firehose
     // (pageviews / custom events) is LPUSHed to Redis and persisted by the
