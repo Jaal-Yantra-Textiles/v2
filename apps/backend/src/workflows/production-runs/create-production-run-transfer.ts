@@ -20,10 +20,21 @@ import { originAddressFromLocation } from "../../modules/shipping-providers/orig
 import {
   b2bRoutingEnabled,
   isB2bLaneCarrier,
+  laneForShipment,
 } from "../../modules/shipping-providers/shipment-lane"
+import {
+  billingHasPayerTaxId,
+  decideCustomerPayerGst,
+  resolveConsigneeGst,
+} from "../../modules/shipping-providers/delhivery-b2b/payer-gst"
 import { resolvePlatformTaxIdForCountry } from "../../modules/shipping-providers/seller-tax-id"
 import { describeIntlPrereqError } from "../../modules/shipping-providers/shiprocket/client"
-import type { Dimensions } from "../../modules/shipping-providers/provider-interface"
+import type {
+  Dimensions,
+  FreightBillingAddress,
+  FreightMode,
+} from "../../modules/shipping-providers/provider-interface"
+import { resolveBuyerType } from "../../lib/buyer-type"
 import {
   missingDestinationAddressFields,
   normalizeDimensionsCm,
@@ -31,7 +42,9 @@ import {
 } from "../inventory_orders/lib/inventory-order-shipment"
 import {
   buildTransferShipmentInput,
+  DEFAULT_TRANSFER_WEIGHT_GRAMS,
   transferQuantity,
+  transferShipmentKind,
 } from "./lib/goods-transfer-shipment"
 import { resolvePartnerLocation } from "./lib/partner-location"
 import { readSendToOrders } from "./lib/run-send-to"
@@ -76,6 +89,15 @@ export type CreateProductionRunTransferInput = {
   weightGrams?: number
   dimensionsCm?: Dimensions & { breadth?: number }
   preferredCourierId?: string | number
+  /**
+   * #2949, Delhivery B2B only (as on inventory-order shipments). Left out: the
+   * freight comes off our account. "fod" (to-pay) needs the paying
+   * consignee's GST number; when the billing address has none it is read from
+   * our records: the destination partner's, JYT's for our own location, or a
+   * business BUYER's own on the customer leg (never JYT's for a customer).
+   */
+  freightMode?: FreightMode
+  billingAddress?: FreightBillingAddress
   /** Acting user's email recorded on a freshly-registered pickup (#427). */
   actingEmail?: string
   notes?: string
@@ -365,6 +387,11 @@ export async function createProductionRunTransfer(
     : null
   const defaultReason = input.toOrderId ? "customer" : "stock"
 
+  // #2949 (founder 2026-12-25): on the customer leg, a BUSINESS buyer goes
+  // B2B like any run transfer; an individual (or a buyer nobody typed) goes
+  // by weight. Read from the order, then the buyer's customer record.
+  const buyer = toOrder ? resolveBuyerType(toOrder, toOrder.customer) : null
+
   /**
    * The hop being re-booked, when this is a replacement.
    *
@@ -458,6 +485,21 @@ export async function createProductionRunTransfer(
     )
   }
 
+  // #2949: which lane this hop is on, decided exactly as the carrier's lane
+  // router will decide it (same helper, same weight and box), so the pickup
+  // registration and the booking agree. A hop to a location or a business
+  // buyer is B2B whatever it weighs; to an individual, by weight.
+  const dimensionsCm = normalizeDimensionsCm(input.dimensionsCm as any)
+  const destinationKind = toOrder ? ("customer" as const) : ("location" as const)
+  const shipmentKind = transferShipmentKind({ destinationKind, buyerType: buyer?.type })
+  const onB2bLane =
+    b2bRoutingEnabled() &&
+    laneForShipment({
+      weight_grams: input.weightGrams || DEFAULT_TRANSFER_WEIGHT_GRAMS,
+      dimensions_cm: dimensionsCm,
+      shipment_kind: shipmentKind,
+    }).lane === "b2b"
+
   // Origin: the source location must be a registered carrier pickup. Reuse the
   // recorded nickname when there is one; otherwise register on the fly. There is
   // deliberately NO any-registered-pickup fallback — every party shares one
@@ -472,10 +514,10 @@ export async function createProductionRunTransfer(
       email: input.actingEmail,
       metadata: fromLocation?.metadata,
       name: fromLocation?.name,
-      // #2949: with routing on, a run transfer goes on the B2B account
-      // (`shipment_kind: "production_run_transfer"`). Delhivery B2B keeps its
-      // own warehouse list and registers the ship-from from `from` itself.
-      lane: b2bRoutingEnabled() ? "b2b" : "b2c",
+      // #2949: with routing on, a hop on the B2B lane (see `onB2bLane`)
+      // uses the B2B account. Delhivery B2B keeps its own warehouse list and
+      // registers the ship-from from `from` itself.
+      lane: onB2bLane ? "b2b" : "b2c",
     })
   } catch (e: any) {
     // Don't append a guess at the cause — the registration errors already name
@@ -517,7 +559,7 @@ export async function createProductionRunTransfer(
   // origin the carrier gets, an incomplete address is refused here, before
   // anything is booked, with the fix.
   const origin = originAddressFromLocation(fromLocation)
-  const b2bLane = b2bRoutingEnabled() && isB2bLaneCarrier(carrier)
+  const b2bLane = onB2bLane && isB2bLaneCarrier(carrier)
   if (!origin && (isInlineOriginPickupCarrier(carrier) || b2bLane)) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
@@ -532,12 +574,37 @@ export async function createProductionRunTransfer(
     weightGrams: input.weightGrams,
     // breadth → width, or the operator's breadth is silently dropped and the
     // carrier defaults the box to 10 cm.
-    dimensionsCm: normalizeDimensionsCm(input.dimensionsCm as any),
+    dimensionsCm,
     preferredCourierId: input.preferredCourierId,
     taxId,
     transferId: transfer.id,
     from: origin,
+    destinationKind,
+    buyerType: buyer?.type,
   })
+
+  // #2949: who pays the freight (Delhivery B2B; refused by the lane router on
+  // any other account). A to-pay booking needs the payer's GST number; when
+  // the operator gave neither a GSTIN nor a PAN, read it from our records.
+  // 🔴 On the customer leg only the buyer's own GSTIN will do, never JYT's.
+  if (input.freightMode) shipmentInput.freight_mode = input.freightMode
+  if (input.billingAddress) shipmentInput.billing_address = { ...input.billingAddress }
+  if (
+    input.freightMode === "fod" &&
+    shipmentInput.billing_address &&
+    !billingHasPayerTaxId(shipmentInput.billing_address)
+  ) {
+    const payer = buyer
+      ? decideCustomerPayerGst({ ...buyer, order_label: toOrderLabel })
+      : await resolveConsigneeGst(container, toLocation)
+    if (payer.gst_number === null) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `A to-pay booking (the consignee pays the freight) needs the payer's GST number. ${payer.reason} Nothing was booked.`
+      )
+    }
+    shipmentInput.billing_address.gst_number = payer.gst_number
+  }
 
   let result
   try {

@@ -154,6 +154,17 @@ export const KNOWN_TAX_ID_TYPES = ["GSTIN", "VAT", "PAN"] as const
  */
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 
+/**
+ * PURE. The GSTIN in `value`, trimmed and upper-cased, when it has the GSTIN
+ * shape; "" otherwise. A FORMAT check only: it does not confirm the number is
+ * registered. The one GSTIN pattern; reuse it rather than writing another.
+ */
+export function normalizeGstin(value: unknown): string {
+  if (typeof value !== "string") return ""
+  const v = value.replace(/\s+/g, "").toUpperCase()
+  return GSTIN_RE.test(v) ? v : ""
+}
+
 /** Indian PAN: 5 letters, 4 digits, 1 letter. */
 const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/
 

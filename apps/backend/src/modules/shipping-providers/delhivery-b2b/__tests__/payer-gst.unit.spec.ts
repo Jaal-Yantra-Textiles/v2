@@ -1,4 +1,9 @@
-import { billingHasPayerTaxId, decidePayerGst, resolveConsigneeGst } from "../payer-gst"
+import {
+  billingHasPayerTaxId,
+  decideCustomerPayerGst,
+  decidePayerGst,
+  resolveConsigneeGst,
+} from "../payer-gst"
 
 /**
  * #2949 / #3027 — a Delhivery B2B to-pay booking needs the paying consignee's
@@ -93,5 +98,44 @@ describe("resolveConsigneeGst", () => {
     const out = await resolveConsigneeGst(container, { id: "sloc_1" })
     expect(out.gst_number).toBeNull()
     expect((out as any).reason).toContain("db down")
+  })
+})
+
+describe("customer consignee (#2949, run sent straight to a buyer)", () => {
+  const BUYER_GST = "07PQRST6789K1Z2"
+
+  it("uses a business buyer's own GSTIN", () => {
+    expect(
+      decideCustomerPayerGst({ type: "business", gstin: BUYER_GST, company_name: "Acme Textiles" })
+    ).toEqual({ gst_number: BUYER_GST, source: "customer", payer: "Acme Textiles" })
+  })
+
+  it("never uses JYT's GSTIN for a customer, even when it is set", () => {
+    const noGst = decidePayerGst({
+      ownerIds: [],
+      platformGst: JYT_GST,
+      customer: { type: "business", gstin: null, company_name: "Acme Textiles", order_label: "#182" },
+    })
+    expect(noGst.gst_number).toBeNull()
+    expect((noGst as any).reason).toContain("Acme Textiles on order #182 is a business buyer with no valid GST number")
+
+    const individual = decidePayerGst({
+      ownerIds: [],
+      platformGst: JYT_GST,
+      customer: { type: "individual" },
+    })
+    expect(individual.gst_number).toBeNull()
+    expect((individual as any).reason).toContain("individual")
+
+    const withGst = decidePayerGst({
+      ownerIds: [],
+      platformGst: JYT_GST,
+      customer: { type: "business", gstin: BUYER_GST },
+    })
+    expect(withGst).toEqual({ gst_number: BUYER_GST, source: "customer", payer: "the buyer" })
+  })
+
+  it("refuses a malformed buyer GSTIN instead of sending it", () => {
+    expect(decideCustomerPayerGst({ type: "business", gstin: "junk" }).gst_number).toBeNull()
   })
 })

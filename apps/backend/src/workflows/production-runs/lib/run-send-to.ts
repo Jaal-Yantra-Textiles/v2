@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
+import { resolveBuyerType, type ResolvedBuyer } from "../../../lib/buyer-type"
 import {
   missingDestinationAddressFields,
   resolveInventoryDestinationAddress,
@@ -257,7 +258,17 @@ export async function readSendToOrders(
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "order",
-    fields: ["id", "display_id", "shipping_address.*"],
+    // metadata + customer: who the buyer is (business or individual), which
+    // decides the courier lane of a run sent to them (#2949).
+    fields: [
+      "id",
+      "display_id",
+      "shipping_address.*",
+      "metadata",
+      "customer.id",
+      "customer.company_name",
+      "customer.metadata",
+    ],
     filters: { id: ids },
   })
   for (const row of data || []) out.set(row.id, row)
@@ -297,6 +308,60 @@ export async function resolveRunsSendTo(
     )
   }
   return out
+}
+
+/**
+ * #2949: the buyer a run's goods go to, and what that means for the courier
+ * lane. Read-only, for screens. Null unless the run is set to go to a
+ * customer.
+ *
+ *  - `lane`: "b2b" for a business buyer (B2B whatever it weighs); "by_weight"
+ *    for an individual or an untyped buyer (B2B only above the weight
+ *    threshold, and only when B2B routing is on).
+ *  - `gstin` is for staff screens; `buyerForPartner` drops it to a yes/no.
+ */
+export type SendToBuyer = ResolvedBuyer & { lane: "b2b" | "by_weight" }
+
+/** PURE. The buyer view from a send-to order row (see `readSendToOrders`). */
+export function buildSendToBuyer(
+  run: RunSendToColumns | null | undefined,
+  order: { metadata?: Record<string, unknown> | null; customer?: any } | null | undefined
+): SendToBuyer | null {
+  if (runSendToTarget(run)?.kind !== "customer" || !order) return null
+  const buyer = resolveBuyerType(order, order.customer)
+  return { ...buyer, lane: buyer.type === "business" ? "b2b" : "by_weight" }
+}
+
+/**
+ * PURE. What a partner is shown about the buyer: their type, company name
+ * and the lane, and only whether a GSTIN is on file (not the number).
+ */
+export function buyerForPartner(buyer: SendToBuyer | null): {
+  type: SendToBuyer["type"]
+  company_name: string | null
+  gstin_on_file: boolean
+  lane: SendToBuyer["lane"]
+} | null {
+  if (!buyer) return null
+  return {
+    type: buyer.type,
+    company_name: buyer.company_name ?? null,
+    gstin_on_file: !!buyer.gstin,
+    lane: buyer.lane,
+  }
+}
+
+/** The buyer for one run; null when not a customer leg or unreadable. */
+export async function resolveRunSendToBuyer(
+  container: MedusaContainer,
+  run: RunSendToColumns & { id: string }
+): Promise<SendToBuyer | null> {
+  const target = runSendToTarget(run)
+  if (target?.kind !== "customer") return null
+  const orders = await readSendToOrders(container, [target.orderId]).catch(
+    () => new Map<string, any>()
+  )
+  return buildSendToBuyer(run, orders.get(target.orderId))
 }
 
 export async function resolveRunSendTo(

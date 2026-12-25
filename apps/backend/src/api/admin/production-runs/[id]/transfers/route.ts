@@ -7,6 +7,7 @@ import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_o
 import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
 import { resolveTransferDestination } from "../../../../../workflows/production-runs/lib/run-send-to"
+import { transferFreightFields } from "../../../../../workflows/production-runs/lib/transfer-freight-body"
 
 /**
  * Admin goods movement for a production run (#891).
@@ -42,6 +43,8 @@ const CreateTransferSchema = z.object({
     })
     .optional(),
   preferred_courier_id: z.union([z.string(), z.number()]).optional(),
+  // #2949: who pays the freight (shared with the partner route).
+  ...transferFreightFields,
   notes: z.string().optional(),
   /**
    * Re-book a hop the carrier cancelled, keeping the original row (#891
@@ -91,6 +94,8 @@ export const POST = async (
     weightGrams: body.weight_grams,
     dimensionsCm: body.dimensions_cm as any,
     preferredCourierId: body.preferred_courier_id,
+    freightMode: body.freight_mode,
+    billingAddress: body.billing_address as any,
     notes: body.notes,
     replacesTransferId: body.replaces_transfer_id,
     actingEmail: (req as any).auth_context?.app_metadata?.user_email,

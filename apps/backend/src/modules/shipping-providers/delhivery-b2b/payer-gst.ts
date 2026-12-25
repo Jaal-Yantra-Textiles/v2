@@ -14,10 +14,15 @@
  *  - a location no partner owns (ours): JYT's GSTIN, from the admin-managed
  *    `platform_tax_identity` table (India row).
  *
+ *  - a CUSTOMER (a production run's goods sent straight to an order's buyer,
+ *    #2949 founder 2026-12-25): the buyer's own GSTIN, when they are a
+ *    business with one on the order or their customer record
+ *    (`resolveBuyerType`).
+ *
  * 🔴 It never borrows: a partner's location with no GSTIN on the partner does
- * NOT fall back to JYT's. Billing a partner's freight to our GSTIN would be a
- * false declaration. That case comes back with a reason, and the booking is
- * refused with it.
+ * NOT fall back to JYT's, and neither does a customer. Billing someone else's
+ * freight to our GSTIN would be a false declaration. That case comes back
+ * with a reason, and the booking is refused with it.
  */
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
@@ -27,8 +32,17 @@ import { resolvePlatformTaxIdForCountry } from "../seller-tax-id"
 import { normalizeGstNumber, normalizePan } from "./adapter"
 
 export type PayerGst =
-  | { gst_number: string; source: "partner" | "platform"; payer: string }
+  | { gst_number: string; source: "partner" | "platform" | "customer"; payer: string }
   | { gst_number: null; reason: string }
+
+/** The buyer when the consignee is a customer (see `resolveBuyerType`). */
+export type CustomerConsignee = {
+  type: "business" | "individual"
+  gstin?: string | null
+  company_name?: string | null
+  /** "#182", for the reason text. */
+  order_label?: string | null
+}
 
 type Billing = { gst_number?: string | null; pan?: string | null; [k: string]: any }
 
@@ -37,7 +51,30 @@ export const billingHasPayerTaxId = (billing?: Billing | null): boolean =>
   !!normalizeGstNumber(billing?.gst_number) || !!normalizePan(billing?.pan)
 
 /**
+ * PURE. The consignee is a customer: only their own GSTIN will do. An
+ * individual has none; a business without one on record is refused. 🔴 Never
+ * JYT's, never a partner's.
+ */
+export function decideCustomerPayerGst(customer: CustomerConsignee): PayerGst {
+  const order = customer.order_label ? ` on order ${customer.order_label}` : ""
+  if (customer.type !== "business") {
+    return {
+      gst_number: null,
+      reason: `The buyer${order} is an individual (or nobody recorded them as a business), so there is no GST number for them to pay the freight under. Give their PAN in the billing address, or do not use to-pay. If they are a business, set customer_type "business" and their gstin on the order or the customer.`,
+    }
+  }
+  const name = String(customer.company_name ?? "").trim() || "the buyer"
+  const gst = normalizeGstNumber(customer.gstin)
+  if (gst) return { gst_number: gst, source: "customer", payer: name }
+  return {
+    gst_number: null,
+    reason: `${name}${order} is a business buyer with no valid GST number on record. Add their gstin to the order or the customer, or give their gst_number (or pan) in the billing address.`,
+  }
+}
+
+/**
  * PURE. The decision, from what was read:
+ *  - `customer`: the consignee is an order's buyer (decided from them alone);
  *  - `ownerIds`: the partners linked to the destination location;
  *  - `partner`: that partner's row, when exactly one;
  *  - `platformGst`: JYT's GSTIN for India, if set.
@@ -47,7 +84,11 @@ export function decidePayerGst(input: {
   partner?: { name?: string | null; tax_id?: string | null } | null
   platformGst?: string | null
   locationName?: string | null
+  customer?: CustomerConsignee | null
 }): PayerGst {
+  // A customer consignee is never "a location no partner owns": it must not
+  // reach the JYT branch below.
+  if (input.customer) return decideCustomerPayerGst(input.customer)
   const where = input.locationName ? `"${input.locationName}"` : "the destination"
   if (input.ownerIds.length > 1) {
     return {
