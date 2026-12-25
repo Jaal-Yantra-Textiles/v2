@@ -624,6 +624,8 @@ import { VerifyWeaverSchema } from "./web/census/verify/validators";
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { storeInstanceRouteGuard } from "../lib/instance-profile"
+import { requireJytLink } from "../lib/jyt-link"
+import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
 
 /**
  * In-process per-IP rate limiter for public token-resolution routes.
@@ -1265,6 +1267,28 @@ export default defineMiddlewares({
     // it runs ahead of auth. A no-op on JYT itself.
     { matcher: "/partners*", middlewares: [storeInstanceRouteGuard] },
     { matcher: "/admin*", middlewares: [storeInstanceRouteGuard] },
+    /**
+     * #343 the JYT link: a partner's dedicated instance calls JYT server to
+     * server. Its own root, so neither the partner chain (CORS + partner auth)
+     * nor the admin session applies; the bearer link token is the credential
+     * and the partner comes from it, never from the body. 404 on an instance.
+     */
+    { matcher: "/link*", middlewares: [requireJytLink] },
+    {
+      matcher: "/link/shipping/rates",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(LinkRatesSchema))],
+    },
+    {
+      matcher: "/link/shipping/book",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(LinkBookSchema))],
+    },
+    {
+      matcher: "/link/shipping/cancel",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(LinkCancelSchema))],
+    },
     {
       // #2745: once a drop-ship option is in play, list only the options that
       // can actually ship the cart's items (core lists all, fails at payment).

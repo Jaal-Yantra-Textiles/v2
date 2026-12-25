@@ -7,6 +7,8 @@ import { INTERNAL_PAYMENTS_MODULE } from "../modules/internal_payments"
 import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
 import { PARTNER_PLAN_MODULE } from "../modules/partner-plan"
 import { readShippingCharges } from "../modules/partner_billing/shipping-ledger"
+import { JYT_LINK_MODULE } from "../modules/jyt_link"
+import { linkShipmentsForBill } from "./jyt-link-bill"
 import { paymentCollectedBy } from "./dropship-supplier-pay"
 import { onPartnerBillPaid } from "./partner-bill-payment"
 import {
@@ -42,6 +44,17 @@ export type PartnerBillRunRow = {
   bill_id?: string
   bill?: ComputedBill
   error?: string
+}
+
+/** Never fails a bill run: a missing module (or table) just adds no parcels. */
+async function linkParcelsFor(container: any, partnerId: string, alreadyBilled: Set<string>): Promise<BillShipment[]> {
+  try {
+    const link: any = container.resolve(JYT_LINK_MODULE)
+    const rows: any[] = await link.listLinkShipments({ partner_id: partnerId, status: "booked" }, { take: null })
+    return linkShipmentsForBill(rows, alreadyBilled)
+  } catch {
+    return []
+  }
 }
 
 const monthsOf = (interval: unknown) => (String(interval || "").toLowerCase() === "yearly" ? 12 : 1)
@@ -188,6 +201,8 @@ export async function runPartnerBills(
           collected_by: o ? paymentCollectedBy(o) : "jyt",
         }
       })
+      // #343: parcels JYT booked for the partner's dedicated instance.
+      shipments.push(...(await linkParcelsFor(container, partnerId, alreadyBilled)))
       for (const c of new Set([
         ...fees.map((f) => f.currency_code),
         ...renewals.map((r) => r.currency_code),
