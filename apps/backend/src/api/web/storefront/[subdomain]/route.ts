@@ -24,7 +24,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   // #343: a partner whose storefront moved to their own instance.
   const resolved = applyDedicatedStorefront(
     partners[0].id,
-    await resolveStorefrontForPartner(query, partners[0])
+    await resolveStorefrontForPartner(query, partners[0]),
+    { handle: subdomain }
   )
 
   res.status(200).json(resolved)
