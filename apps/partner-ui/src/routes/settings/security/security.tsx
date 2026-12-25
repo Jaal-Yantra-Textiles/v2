@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Container, FocusModal, Heading, Text, toast, usePrompt } from "@medusajs/ui"
+import { Alert, Badge, Button, Container, FocusModal, Heading, Text, toast } from "@medusajs/ui"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -27,15 +27,15 @@ import { TwoStepSetupModal } from "./components/two-step-setup-modal"
  */
 export const SettingsSecurity = () => {
   const { t } = useTranslation()
-  const prompt = usePrompt()
   const { user } = useMe()
   const { data: status, isPending, isError } = useTwoStepStatus()
   const { mutateAsync: start, isPending: isStarting } = useStartTwoStep()
   const { mutateAsync: turnOff } = useTurnOffTwoStep()
-  const { mutateAsync: newCodes, isPending: isMakingCodes } = useNewRecoveryCodes()
+  const { mutateAsync: newCodes } = useNewRecoveryCodes()
 
   const [setup, setSetup] = useState<TwoStepSetup | null>(null)
   const [turningOff, setTurningOff] = useState(false)
+  const [askingNewCodes, setAskingNewCodes] = useState(false)
   const [freshCodes, setFreshCodes] = useState<string[] | null>(null)
   const [freshSaved, setFreshSaved] = useState(false)
 
@@ -53,25 +53,6 @@ export const SettingsSecurity = () => {
       )
     } catch {
       toast.error(t("partner.twoStep.setup.startFailed", "Could not start the set-up. Please try again."))
-    }
-  }
-
-  const onNewCodes = async () => {
-    const confirmed = await prompt({
-      title: t("partner.twoStep.newCodes.title", "Get new recovery codes?"),
-      description: t(
-        "partner.twoStep.newCodes.body",
-        "Your old recovery codes stop working straight away. Use this if you have used them up or lost them."
-      ),
-      confirmText: t("partner.twoStep.newCodes.confirm", "Get new codes"),
-      cancelText: t("actions.cancel"),
-    })
-    if (!confirmed) return
-    try {
-      setFreshSaved(false)
-      setFreshCodes(await newCodes())
-    } catch {
-      toast.error(t("partner.twoStep.newCodes.failed", "Could not make new codes. Please try again."))
     }
   }
 
@@ -201,8 +182,7 @@ export const SettingsSecurity = () => {
               size="small"
               variant="secondary"
               className="shrink-0"
-              isLoading={isMakingCodes}
-              onClick={onNewCodes}
+              onClick={() => setAskingNewCodes(true)}
               data-testid="two-step-new-codes"
             >
               {t("partner.twoStep.actions.newCodes", "Get new recovery codes")}
@@ -240,6 +220,30 @@ export const SettingsSecurity = () => {
             await turnOff({ factorId: status.enabled_factor_id as string, method, code })
             setTurningOff(false)
             toast.success(t("partner.twoStep.toast.off", "Two-step sign-in is off."))
+          }}
+        />
+      )}
+
+      {/* The server asks for a current code before it replaces the recovery
+          codes (Medusa 2.24), so this collects one rather than a yes/no. */}
+      {askingNewCodes && (
+        <TwoStepCodeModal
+          title={t("partner.twoStep.newCodes.title", "Get new recovery codes?")}
+          appBody={t(
+            "partner.twoStep.newCodes.appBody",
+            "Type the current 6-digit code from your authenticator app. Your old recovery codes stop working straight away."
+          )}
+          recoveryBody={t(
+            "partner.twoStep.newCodes.recoveryBody",
+            "Type one of your recovery codes. Your old recovery codes stop working straight away."
+          )}
+          confirmLabel={t("partner.twoStep.newCodes.confirm", "Get new codes")}
+          onClose={() => setAskingNewCodes(false)}
+          onSubmit={async (method, code) => {
+            const codes = await newCodes({ method, code })
+            setFreshSaved(false)
+            setFreshCodes(codes)
+            setAskingNewCodes(false)
           }}
         />
       )}

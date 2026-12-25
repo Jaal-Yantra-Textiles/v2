@@ -195,27 +195,21 @@ module.exports = defineConfig({
       },
     },  
     /**
-     * 🔴 The legacy CACHE module, on Redis. Load-bearing for auth, and NOT the
-     * same thing as `@medusajs/medusa/caching` registered above.
+     * The legacy CACHE module (`Modules.CACHE`), on Redis. DEPRECATED, and since
+     * Medusa 2.24 no longer load-bearing.
      *
-     * `Modules.CACHE` ("cache") and `Modules.CACHING` ("caching") are distinct
-     * keys. Registering only `caching` leaves `cache` on Medusa's default
-     * in-memory fallback — measured, not assumed:
+     * Until 2.23 `@medusajs/auth` kept MFA challenges and OAuth state in this
+     * module, so leaving it on the in-memory fallback locked people out across
+     * our two server tasks (#1849). From 2.24 Auth keeps that state in the
+     * CACHING module registered above (`auth:mfa:challenge:<id>`,
+     * `auth:mfa:failed_attempts:<identity>`, OAuth state), which is on Redis
+     * here — that registration, with its Redis provider, is now the one that
+     * must not be lost (guarded by `auth-mfa-cache-wiring.unit.spec.ts`).
      *
-     *   RESOLVED cache:   InMemoryCacheService
-     *   AUTH cache_:      InMemoryCacheService
-     *
-     * `@medusajs/auth` keeps two pieces of CROSS-REQUEST state in `cache`:
-     *
-     *   auth:mfa:challenge:<id>   the MFA challenge (createAuthMfaChallenge_ →
-     *                             verifyAuthMfaChallenge_)
-     *   OAuth `setState`/`getState` for providers that require state
-     *
-     * Prod runs TWO medusa-server tasks behind the ALB, so an in-memory cache
-     * means the challenge is written to one task's process memory and the
-     * verify request lands on the other roughly half the time — surfacing as
-     * `MFA challenge with id "..." was not found`, and as an intermittent OAuth
-     * state failure. It cannot reproduce on a single-process dev machine.
+     * 2.24 also stopped registering this module by default; it exists only
+     * because it is listed. Nothing in `src/` resolves `Modules.CACHE` any
+     * more. It stays for this release so the upgrade changes no module set;
+     * remove it in a follow-up (#3065).
      */
     {
       resolve: "@medusajs/medusa/cache-redis",

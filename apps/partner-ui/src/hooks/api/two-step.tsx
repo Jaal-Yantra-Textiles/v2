@@ -94,13 +94,19 @@ export const useConfirmTwoStep = () =>
     onSettled: refreshStatus,
   })
 
-/** Fresh recovery codes. The old ones stop working. */
+/**
+ * Fresh recovery codes. The old ones stop working.
+ *
+ * Since Medusa 2.24 the server asks for a current code (authenticator or
+ * recovery) before it replaces them, so a stolen session alone cannot mint
+ * codes that get past two-step sign-in.
+ */
 export const useNewRecoveryCodes = () =>
   useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ method, code }: { method: TwoStepMethod; code: string }) => {
       const res = await sdk.client.fetch<{ recovery_codes: string[] }>("/auth/mfa/recovery-codes", {
         method: "POST",
-        body: {},
+        body: { method, code: code.trim() },
       })
       return res.recovery_codes ?? []
     },

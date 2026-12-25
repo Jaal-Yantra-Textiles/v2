@@ -1,6 +1,6 @@
 import { MedusaStoreRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
-import type { ICacheService, INotificationModuleService } from "@medusajs/types"
+import type { INotificationModuleService } from "@medusajs/types"
 import { sendProductionStoryEmailWorkflow } from "../../../../../../../workflows/email/workflows/send-production-story-email"
 import { buildStoryEmailData } from "../../../production-story-lib/story-email-data"
 import { loadDesignStory } from "../../../production-story-lib/load-story"
@@ -44,13 +44,25 @@ export const POST = async (req: MedusaStoreRequest, res: MedusaResponse) => {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Design not found")
   }
 
-  const cache = req.scope.resolve(Modules.CACHE) as ICacheService
+  // The CACHING module (`Modules.CACHING`). Since Medusa 2.24 the deprecated
+  // Cache module (`Modules.CACHE`) is no longer registered by default, so a
+  // hard resolve of it throws wherever a config does not list it. The API is
+  // an options object: get({ key }) / set({ key, data, ttl }) / clear({ key }).
+  // `tags: []` + `autoInvalidate: false`: this is a plain TTL marker, not
+  // entity data, so no entity event may clear it.
+  const cache: any = req.scope.resolve(Modules.CACHING)
   const dedupeKey = `production-story-share:${designId}:${email}`
-  if (await cache.get(dedupeKey)) {
+  if (await cache.get({ key: dedupeKey })) {
     res.status(200).json({ sent: true })
     return
   }
-  await cache.set(dedupeKey, 1, SHARE_TTL_SECONDS)
+  await cache.set({
+    key: dedupeKey,
+    data: { sent: true },
+    ttl: SHARE_TTL_SECONDS,
+    tags: [],
+    options: { autoInvalidate: false },
+  })
 
   const notificationService = req.scope.resolve(
     Modules.NOTIFICATION
@@ -102,7 +114,7 @@ export const POST = async (req: MedusaStoreRequest, res: MedusaResponse) => {
     sent = true
   } catch (error) {
     // Let the shopper retry; the lead is already in the feed.
-    await cache.invalidate(dedupeKey)
+    await cache.clear({ key: dedupeKey }).catch(() => {})
     logger.error(
       `[production-story-share] email to shopper failed for design ${designId}: ${
         (error as Error)?.message

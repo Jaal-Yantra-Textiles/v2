@@ -1,5 +1,6 @@
 import { MedusaStoreRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { filterProductsBySalesChannels } from "@medusajs/medusa/api/store/utils/filter-products-by-sales-channels"
 import { getStoreFromPublishableKey } from "../helpers"
 
 /**
@@ -53,6 +54,14 @@ export const GET = async (req: MedusaStoreRequest, res: MedusaResponse) => {
     },
     { locale: (req as any).locale }
   )
+
+  // Medusa 2.24.1 prunes expanded `products` (`?fields=*products`, at any
+  // depth) to the publishable key's sales channels in ITS handler for this
+  // path. This file replaces that handler, so the same pruning has to run
+  // here: without it a collection or category shared by two stores lists the
+  // other store's products to this key. A key with no sales channels gets an
+  // empty `products` array, as upstream.
+  await filterProductsBySalesChannels(req as any, product_categories)
 
   res.json({
     product_categories,
