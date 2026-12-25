@@ -170,3 +170,19 @@ export function storeInstanceRouteGuard(
   }
   next()
 }
+
+/**
+ * #3063 experiment: the middleware list a store instance registers. Entries
+ * for the JYT network's routes are dropped (their routes answer 404 here
+ * anyway), except the guard itself. JYT gets the list unchanged.
+ */
+export function middlewaresForThisInstance<T extends { matcher?: unknown; middlewares?: unknown }>(
+  routes: T[]
+): T[] {
+  if (!isStoreInstance()) return routes
+  return routes.filter((route) => {
+    if (typeof route.matcher !== "string") return true
+    if (!isNetworkRoute(route.matcher)) return true
+    return false
+  })
+}
