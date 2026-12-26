@@ -369,14 +369,9 @@ module.exports = defineConfig({
     // ALB an in-memory cache loses the challenge whenever the verify request
     // lands on the other task. One process here, one cache, always found.
     //
-    // The block below is the DEPRECATED Cache module. Nothing needs it since
-    // 2.24; it is kept commented only as a pointer.
-    // {
-    //   resolve: "@medusajs/medusa/cache-redis",
-    //   options: {
-    //     redisUrl: process.env.REDIS_URL,
-    //   },
-    // },
+    // The deprecated Cache module (`@medusajs/medusa/cache-redis`) used to be
+    // listed here and in prod. Nothing resolves it since 2.24; it is gone from
+    // every config (#3065).
     // {
     //   resolve: "@medusajs/medusa/event-bus-redis",
     //   options: {

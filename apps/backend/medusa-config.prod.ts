@@ -177,6 +177,22 @@ module.exports = defineConfig({
     },
 
     // Production-ready modules
+    /**
+     * The CACHING module (`Modules.CACHING`), on Redis.
+     *
+     * 🔴 This is where `@medusajs/auth` keeps two-step sign-in state since
+     * Medusa 2.24: the challenge (`auth:mfa:challenge:<id>`), the failed-attempt
+     * count (`auth:mfa:failed_attempts:<identity>`) and OAuth state. It MUST be
+     * the Redis provider: prod runs several processes (server tasks, the
+     * worker, blue and green during a cutover), and on the memory provider a
+     * challenge written by one process is not found by the next — the lockout
+     * of #1849. Guarded by `src/lib/__tests__/auth-mfa-cache-wiring.unit.spec.ts`.
+     *
+     * The deprecated Cache module (`Modules.CACHE`, `@medusajs/medusa/cache-redis`)
+     * was registered here until #3065; nothing in Medusa 2.24 or in this repo
+     * resolves it any more, and Medusa no longer registers it by default. Do
+     * not resolve `Modules.CACHE` — it is not in the container.
+     */
     {
       resolve: "@medusajs/medusa/caching",
       options: {
@@ -184,37 +200,13 @@ module.exports = defineConfig({
           {
             resolve: "@medusajs/caching-redis",
             id: "caching-redis",
-            // Optional, makes this the default caching provider
+            // Makes this the default caching provider
             is_default: true,
             options: {
               redisUrl: process.env.REDIS_URL,
-              // more options...
             },
           },
         ],
-      },
-    },  
-    /**
-     * The legacy CACHE module (`Modules.CACHE`), on Redis. DEPRECATED, and since
-     * Medusa 2.24 no longer load-bearing.
-     *
-     * Until 2.23 `@medusajs/auth` kept MFA challenges and OAuth state in this
-     * module, so leaving it on the in-memory fallback locked people out across
-     * our two server tasks (#1849). From 2.24 Auth keeps that state in the
-     * CACHING module registered above (`auth:mfa:challenge:<id>`,
-     * `auth:mfa:failed_attempts:<identity>`, OAuth state), which is on Redis
-     * here — that registration, with its Redis provider, is now the one that
-     * must not be lost (guarded by `auth-mfa-cache-wiring.unit.spec.ts`).
-     *
-     * 2.24 also stopped registering this module by default; it exists only
-     * because it is listed. Nothing in `src/` resolves `Modules.CACHE` any
-     * more. It stays for this release so the upgrade changes no module set;
-     * remove it in a follow-up (#3065).
-     */
-    {
-      resolve: "@medusajs/medusa/cache-redis",
-      options: {
-        redisUrl: process.env.REDIS_URL,
       },
     },
     {
