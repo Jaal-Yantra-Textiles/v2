@@ -2529,6 +2529,24 @@ export default defineMiddlewares({
       ],
     },
     {
+      // #3062: on a dedicated instance, a product made and shipped by a JYT maker.
+      matcher: "/partners/products/:id/maker-item",
+      method: ["GET", "POST", "DELETE"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #3062: on a dedicated instance, how the maker's part of an order is going.
+      matcher: "/partners/orders/:id/maker-shipping",
+      method: ["GET", "POST"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // #2745: drop-ship a product from a supplier partner (read / switch on / off).
       matcher: "/partners/products/:id/dropship",
       method: ["GET", "POST", "DELETE"],

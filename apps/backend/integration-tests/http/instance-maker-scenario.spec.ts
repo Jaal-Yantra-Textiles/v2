@@ -1,0 +1,435 @@
+/**
+ * #3062 — THE WHOLE STORY, through the real routes, in one process that plays
+ * both sides:
+ *
+ *   - the seller's DEDICATED INSTANCE: their store, product, buyer checkout,
+ *     and the code that talks to JYT over the link;
+ *   - JYT: staff, the maker, the seller's balance, the courier booking.
+ *
+ * The instance side really signs link tokens and really calls this server's
+ * `/link/*` routes over HTTP (`JYT_LINK_URL` points back at the test server).
+ * Only the courier is a stand-in.
+ */
+import { generateKeyPairSync } from "node:crypto"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+
+import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
+import { setupQuoteFixture, TEST_PARTNER_PASSWORD, type QuoteFixture } from "../helpers/setup-quote-fixture"
+import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
+import { __resetLinkJtis } from "../../src/lib/jyt-link"
+import { syncMakerOrderTracking } from "../../src/lib/jyt-link-maker-shipments"
+import { sweepMakerOrders } from "../../src/lib/jyt-maker-fulfilment"
+import { JYT_LINK_MODULE } from "../../src/modules/jyt_link"
+import { PARTNER_MODULE } from "../../src/modules/partner"
+
+const mockCarrier = {
+  createShipment: jest.fn(),
+  cancelShipment: jest.fn(),
+  getRates: jest.fn(),
+  getLabel: jest.fn(),
+  track: jest.fn(),
+}
+jest.mock("../../src/modules/shipping-providers/resolver", () => ({
+  ...jest.requireActual("../../src/modules/shipping-providers/resolver"),
+  resolveShippingProvider: jest.fn(async () => mockCarrier),
+}))
+
+jest.setTimeout(240 * 1000)
+
+const ENV_KEYS = [
+  "JYT_INSTANCE_PROFILE",
+  "JYT_DEDICATED_INSTANCES",
+  "JYT_LINK_PRIVATE_KEY",
+  "JYT_INSTANCE_AUDIENCE",
+  "JYT_LINK_PARTNER_ID",
+  "JYT_LINK_URL",
+] as const
+const SAVED = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]))
+const AUDIENCE = "seller-instance.test"
+
+setupSharedTestSuite(() => {
+  describe("a seller on a dedicated instance sells what a JYT maker ships (#3062)", () => {
+    const api = () => getSharedTestEnv().api
+    const container = () => getSharedTestEnv().getContainer()
+    const attempt = async (p: Promise<any>) => {
+      try {
+        const r = await p
+        return { status: r.status as number, data: r.data }
+      } catch (e: any) {
+        return { status: e.response?.status as number, data: e.response?.data }
+      }
+    }
+
+    let seller: QuoteFixture
+    let sellerHeaders: { headers: Record<string, string> }
+    let storeHeaders: { headers: Record<string, string> }
+    let maker: { id: string; name: string; headers: { headers: Record<string, string> } }
+    let admin: { headers: Record<string, string> }
+    let workshopId: string
+    let agreementId: string
+    let jytUrl: string
+
+    const linkUp = () => {
+      process.env.JYT_LINK_URL = jytUrl
+    }
+    const linkDown = () => {
+      // Nothing listens here: JYT "cannot be reached".
+      process.env.JYT_LINK_URL = "http://127.0.0.1:9"
+    }
+
+    const makeMaker = async () => {
+      const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+      const email = `maker-${unique}@jyt.test`
+      await api().post("/auth/partner/emailpass/register", { email, password: TEST_PARTNER_PASSWORD })
+      const l1 = await api().post("/auth/partner/emailpass", { email, password: TEST_PARTNER_PASSWORD })
+      const name = `Kantha Makers ${unique}`
+      const p = await api().post(
+        "/partners",
+        { name, handle: `kantha-${unique}`, admin: { email, first_name: "K", last_name: "M" } },
+        { headers: { Authorization: `Bearer ${l1.data.token}` } }
+      )
+      const id = p.data.partner.id as string
+      await (container().resolve(PARTNER_MODULE) as any).updatePartners({ id, status: "active" })
+      const l2 = await api().post("/auth/partner/emailpass", { email, password: TEST_PARTNER_PASSWORD })
+      const stock: any = container().resolve(Modules.STOCK_LOCATION)
+      const wh = await stock.createStockLocations({
+        name: `Kantha workshop ${unique}`,
+        address: { address_1: "12 Bolpur Road", city: "Santiniketan", province: "WB", postal_code: "731235", country_code: "in", phone: "+919000000002" },
+      })
+      workshopId = wh.id
+      return { id, name, headers: { headers: { Authorization: `Bearer ${l2.data.token}` } } }
+    }
+
+    /** A real buyer checkout on the seller's storefront. Returns the order id. */
+    const buyerOrders = async (quantity: number) => {
+      const cart = (
+        await api().post(
+          "/store/carts",
+          {
+            region_id: seller.regionId,
+            email: `buyer-${seller.unique}@jaalyantra.test`,
+            items: [{ variant_id: seller.variantA.id, quantity }],
+            shipping_address: {
+              first_name: "Quilt",
+              last_name: "Buyer",
+              address_1: "4 Lal Chowk",
+              city: "Srinagar",
+              province: "JK",
+              postal_code: "190002",
+              country_code: "in",
+              phone: "+919000000001",
+            },
+          },
+          storeHeaders
+        )
+      ).data.cart
+      const options = (await api().get(`/store/shipping-options?cart_id=${cart.id}`, storeHeaders)).data.shipping_options as any[]
+      expect(options.length).toBeGreaterThan(0)
+      const added = await attempt(api().post(`/store/carts/${cart.id}/shipping-methods`, { option_id: options[0].id }, storeHeaders))
+      expect(added.status).toBe(200)
+      const pc = (await api().post("/store/payment-collections", { cart_id: cart.id }, storeHeaders)).data.payment_collection
+      await markSystemSessionPaidOutOfBand(container(), pc.id)
+      const done = await attempt(api().post(`/store/carts/${cart.id}/complete`, {}, storeHeaders))
+      expect(done.data?.type).toBe("order")
+      return done.data.order.id as string
+    }
+
+    const makerShipping = async (orderId: string) =>
+      (await api().get(`/partners/orders/${orderId}/maker-shipping`, sellerHeaders)).data.maker_shipping
+    /** What the instance does by itself after an order is placed: wait for it, do not trigger it. */
+    const untilHeard = async (orderId: string, want: (s: any) => boolean) => {
+      let seen: any
+      for (let i = 0; i < 60; i++) {
+        seen = await makerShipping(orderId)
+        if (want(seen)) return seen
+        await new Promise((r) => setTimeout(r, 250))
+      }
+      return seen
+    }
+    const checkNow = async (orderId: string) =>
+      (await api().post(`/partners/orders/${orderId}/maker-shipping`, {}, sellerHeaders)).data.maker_shipping
+    const makerList = async () => (await api().get("/partners/dropship-shipments", maker.headers)).data.shipments as any[]
+    const fulfilments = async (orderId: string) => {
+      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
+      const { data } = await query.graph({
+        entity: "order",
+        fields: ["id", "fulfillments.id", "fulfillments.canceled_at", "fulfillments.shipped_at", "fulfillments.delivered_at", "fulfillments.data", "fulfillments.labels.tracking_number"],
+        filters: { id: orderId },
+      })
+      return ((data?.[0]?.fulfillments || []) as any[]).filter((f) => !f.canceled_at)
+    }
+
+    beforeAll(async () => {
+      jytUrl = String((api() as any).defaults?.baseURL || "").replace(/\/+$/, "")
+      expect(jytUrl).toMatch(/^http/)
+      seller = await setupQuoteFixture(api(), container)
+      sellerHeaders = { headers: seller.headers }
+      storeHeaders = { headers: { "x-publishable-api-key": seller.publishableKey } }
+      maker = await makeMaker()
+      await createAdminUser(container())
+      admin = await getAuthHeaders(api())
+
+      // The seller's instance: its own key, registered on JYT by its public half.
+      const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" })
+      delete process.env.JYT_INSTANCE_PROFILE
+      process.env.JYT_LINK_PRIVATE_KEY = privateKey.export({ type: "pkcs8", format: "pem" }).toString()
+      process.env.JYT_INSTANCE_AUDIENCE = AUDIENCE
+      process.env.JYT_LINK_PARTNER_ID = seller.partnerId
+      process.env.JYT_DEDICATED_INSTANCES = JSON.stringify([
+        {
+          partner_id: seller.partnerId,
+          audience: AUDIENCE,
+          api_url: `https://${AUDIENCE}`,
+          instance_public_key: publicKey.export({ type: "spki", format: "pem" }).toString(),
+        },
+      ])
+      linkUp()
+      __resetLinkJtis()
+    })
+    afterAll(() => {
+      for (const k of ENV_KEYS) {
+        if (SAVED[k] === undefined) delete process.env[k]
+        else process.env[k] = SAVED[k]
+      }
+    })
+    beforeEach(() => {
+      linkUp()
+      for (const fn of Object.values(mockCarrier)) fn.mockReset()
+      mockCarrier.getRates.mockResolvedValue([{ courier_id: 1, amount: 180, currency_code: "inr" }])
+      mockCarrier.createShipment.mockResolvedValue({
+        awb: "D900555",
+        tracking_url: "https://track.test/D900555",
+        label_url: "https://label.test/D900555.pdf",
+        provider_refs: { courier_rate: 172.5 },
+      })
+      mockCarrier.cancelShipment.mockResolvedValue({ success: true })
+      mockCarrier.getLabel.mockResolvedValue({ label_url: "https://label.test/D900555.pdf" })
+    })
+
+    /**
+     * ONE test, in steps. The runner puts the database back before every test,
+     * so a story split over several tests would lose what the step before it did.
+     */
+    const steps: Array<[string, () => Promise<void>]> = []
+    const step = (name: string, run: () => Promise<void>) => steps.push([name, run])
+    let orderId: string
+    let makerOrderId: string
+
+    step("1. staff make the agreement on JYT and the seller marks their product with it", async () => {
+      const made = await attempt(
+        api().post(
+          `/admin/partners/${seller.partnerId}/link-maker-items`,
+          { maker_partner_id: maker.id, title: "Kantha quilt", unit_price: 1500, weight_grams: 900, from_location_id: workshopId },
+          admin
+        )
+      )
+      expect(made.status).toBe(201)
+      agreementId = made.data.agreement.id
+
+      const before = await attempt(api().get(`/partners/products/${seller.productId}/maker-item`, sellerHeaders))
+      expect(before.status).toBe(200)
+      expect(before.data.maker_item).toBeNull()
+      expect(before.data.available).toEqual([
+        expect.objectContaining({ id: agreementId, title: "Kantha quilt", unit_price: 1500, paid_by: "partner" }),
+      ])
+
+      const wrong = await attempt(api().post(`/partners/products/${seller.productId}/maker-item`, { item_id: "lmi_not_mine" }, sellerHeaders))
+      expect(wrong.status).toBe(400)
+      // The maker cannot mark the seller's product.
+      const notTheirs = await attempt(api().post(`/partners/products/${seller.productId}/maker-item`, { item_id: agreementId }, maker.headers))
+      expect(notTheirs.status).toBeGreaterThanOrEqual(400)
+
+      const marked = await attempt(api().post(`/partners/products/${seller.productId}/maker-item`, { item_id: agreementId }, sellerHeaders))
+      expect(marked.status).toBe(200)
+      expect(marked.data.maker_item).toEqual({ item_id: agreementId, title: "Kantha quilt", maker_partner_id: maker.id })
+    })
+
+
+    step("2. a buyer orders: JYT gets the order by itself, and holds it back until the seller's balance covers the courier", async () => {
+      orderId = await buyerOrders(2)
+      const heard = await untilHeard(orderId, (s) => s.ships_from_maker && s.state === "sent")
+      expect(heard).toMatchObject({
+        ships_from_maker: true,
+        state: "sent",
+        last_error: null,
+        mixed: false,
+        waiting_for_balance: true,
+        balance_needed: 150,
+      })
+      expect(heard.orders).toHaveLength(1)
+      expect(heard.orders[0]).toMatchObject({ status: "awaiting_funds", maker_paid_by: "partner", maker_partner_id: maker.id })
+      makerOrderId = heard.orders[0].id
+
+      // On JYT: the price is the agreement's (2 × 1,500), never the store's selling price.
+      const svc: any = container().resolve(JYT_LINK_MODULE)
+      const [row] = await svc.listLinkMakerOrders({ id: makerOrderId })
+      expect(row).toMatchObject({ partner_id: seller.partnerId, reference_id: orderId, instance_audience: AUDIENCE })
+      expect(Number(row.maker_pay)).toBe(3000)
+      expect(row.ship_to).toMatchObject({ name: "Quilt Buyer", city: "Srinagar", state: "JK", pincode: "190002" })
+
+      // The maker cannot see it yet; the seller's balance page says what is waiting.
+      expect(await makerList()).toEqual([])
+      const balance = await attempt(api().get("/partners/jyt-balance", sellerHeaders))
+      expect(balance.data.balance).toMatchObject({ balance: 0, available: 0 })
+      expect(balance.data.waiting).toEqual([expect.objectContaining({ reference_id: orderId, needs: 150, maker_paid_by: "partner" })])
+    })
+
+    step("3. money arrives on the seller's balance: the order goes to the maker, who is told once", async () => {
+      const paid = await attempt(
+        api().post(`/admin/partners/${seller.partnerId}/link-deposit`, { kind: "deposit", amount: 500, reason: "NEFT 26 Dec, scenario" }, admin)
+      )
+      expect(paid.status).toBe(201)
+      expect(paid.data.released.map((o: any) => o.id)).toEqual([makerOrderId])
+
+      const now = await checkNow(orderId)
+      expect(now).toMatchObject({ waiting_for_balance: false, balance_needed: 0, pay_the_maker: true })
+      expect(now.orders[0]).toMatchObject({ status: "released" })
+
+      const list = await makerList()
+      expect(list).toHaveLength(1)
+      expect(list[0]).toMatchObject({
+        source: "link",
+        order_id: makerOrderId,
+        status: "new",
+        items: [{ title: "Kantha quilt", quantity: 2 }],
+        ship_to: { city: "Srinagar", postal_code: "190002" },
+        pay: { amount: 3000, paid_by: "seller", confirmed_at: null },
+      })
+      const notes: any = container().resolve(Modules.NOTIFICATION)
+      const told = (await notes.listNotifications({ receiver_id: maker.id })).filter((n: any) => n.resource_id === makerOrderId)
+      expect(told.map((n: any) => n.channel).sort()).toEqual(["feed", "push"])
+      expect(JSON.stringify(told)).not.toMatch(/Quilt Buyer|Lal Chowk/)
+    })
+
+    step("4. the maker accepts and books the label: the courier is booked once and only its cost leaves the seller's balance", async () => {
+      const accepted = await attempt(api().post(`/partners/dropship-shipments/${makerOrderId}/accept`, {}, maker.headers))
+      expect(accepted.data.shipment).toMatchObject({ status: "accepted" })
+
+      const booked = await attempt(
+        api().post(`/partners/dropship-shipments/${makerOrderId}/label`, { carrier: "dtdc", weight_grams: 1800 }, maker.headers)
+      )
+      expect(booked.status).toBe(200)
+      expect(booked.data.shipment).toMatchObject({ status: "label_booked", shipment: { carrier: "dtdc", awb: "D900555" } })
+      expect(booked.data.shipment.pay.confirmed_at).toBeTruthy()
+      expect(mockCarrier.createShipment).toHaveBeenCalledTimes(1)
+      expect(mockCarrier.createShipment.mock.calls[0][0]).toMatchObject({
+        payment_mode: "prepaid",
+        from: { city: "Santiniketan", pincode: "731235" },
+        to: { name: "Quilt Buyer", city: "Srinagar", pincode: "190002" },
+      })
+
+      const balance = await attempt(api().get("/partners/jyt-balance", sellerHeaders))
+      expect(balance.data.balance).toMatchObject({ balance: 327.5, held: 0, available: 327.5 })
+      expect(balance.data.entries.map((e: any) => [e.kind, e.amount])).toEqual([
+        ["charge", -172.5],
+        ["deposit", 500],
+      ])
+      expect(balance.data.waiting).toEqual([])
+      const svc: any = container().resolve(JYT_LINK_MODULE)
+      expect(await svc.listLinkShipments({ partner_id: seller.partnerId })).toHaveLength(0)
+    })
+
+    step("5. the instance's own job puts the maker's parcel on the buyer's order", async () => {
+      expect(await fulfilments(orderId)).toHaveLength(0)
+      expect(await sweepMakerOrders(container())).toMatchObject({ failed: 0 })
+      const after = await makerShipping(orderId)
+      expect(after).toMatchObject({ pay_the_maker: false, fulfilment_error: null })
+      expect(after.orders[0]).toMatchObject({ status: "label_booked", carrier: "dtdc", awb: "D900555" })
+      expect(after.orders[0].maker_paid_confirmed_at).toBeTruthy()
+
+      const fs = await fulfilments(orderId)
+      expect(fs).toHaveLength(1)
+      expect(fs[0].labels.map((l: any) => l.tracking_number)).toEqual(["D900555"])
+      expect(fs[0].shipped_at).toBeNull()
+      // Running again makes no second fulfilment.
+      await sweepMakerOrders(container())
+      expect(await fulfilments(orderId)).toHaveLength(1)
+    })
+
+    step("6. picked up, then delivered: JYT hears it from the courier, the instance hears it from JYT", async () => {
+      mockCarrier.track.mockResolvedValue({ carrier: "dtdc", awb: "D900555", current_status: "In Transit", events: [] })
+      expect(await syncMakerOrderTracking(container())).toMatchObject({ advanced: 1 })
+      await sweepMakerOrders(container())
+      expect((await makerShipping(orderId)).orders[0]).toMatchObject({ status: "shipped" })
+      let [f] = await fulfilments(orderId)
+      expect(f.shipped_at).toBeTruthy()
+      expect(f.delivered_at).toBeNull()
+
+      mockCarrier.track.mockResolvedValue({ carrier: "dtdc", awb: "D900555", current_status: "Delivered", events: [] })
+      await syncMakerOrderTracking(container())
+      await sweepMakerOrders(container())
+      expect((await makerShipping(orderId)).orders[0]).toMatchObject({ status: "delivered" })
+      ;[f] = await fulfilments(orderId)
+      expect(f.delivered_at).toBeTruthy()
+
+      // A finished order is left alone from here on.
+      const calls = mockCarrier.track.mock.calls.length
+      await syncMakerOrderTracking(container())
+      expect(mockCarrier.track.mock.calls.length).toBe(calls)
+    })
+
+    step("7. the money at the end: the seller paid the maker themselves, so JYT owes the maker nothing", async () => {
+      const owed = await attempt(api().get(`/admin/payment-submissions/payable-dropship?partner_id=${maker.id}&include_paid=true`, admin))
+      expect(owed.data).toMatchObject({ count: 1, total_payable: 0 })
+      expect(owed.data.payable_dropship[0]).toMatchObject({ order_id: makerOrderId, amount: 3000, payable: 0, collected_by: "seller" })
+      const staff = await attempt(api().get(`/admin/partners/${seller.partnerId}/link-maker-orders`, admin))
+      expect(staff.data.orders).toEqual([
+        expect.objectContaining({ id: makerOrderId, status: "delivered", charged_amount: 172.5, held_amount: 0, maker_name: maker.name }),
+      ])
+      // Delivered moved no more money.
+      expect((await attempt(api().get("/partners/jyt-balance", sellerHeaders))).data.balance).toMatchObject({ balance: 327.5 })
+    })
+
+    step("8. JYT cannot be reached when a buyer orders: nothing is lost, the job sends it later, exactly once", async () => {
+      linkDown()
+      const second = await buyerOrders(1)
+      const stuck = await untilHeard(second, (s) => s.ships_from_maker)
+      expect(stuck).toMatchObject({ ships_from_maker: true, state: "pending", orders: [] })
+      expect(stuck.last_error).toBeTruthy()
+      const svc: any = container().resolve(JYT_LINK_MODULE)
+      expect(await svc.listLinkMakerOrders({ reference_id: second })).toHaveLength(0)
+
+      linkUp()
+      await sweepMakerOrders(container())
+      const sent = await makerShipping(second)
+      // The balance left over from the first order already covers this one.
+      expect(sent).toMatchObject({ state: "sent", last_error: null, waiting_for_balance: false })
+      expect(sent.orders[0]).toMatchObject({ status: "released" })
+      await sweepMakerOrders(container())
+      await checkNow(second)
+      expect(await svc.listLinkMakerOrders({ reference_id: second })).toHaveLength(1)
+
+      // 9. The buyer cancels before the maker has booked anything: it leaves the maker's list and frees the money.
+      const { cancelOrderWorkflow } = await import("@medusajs/medusa/core-flows")
+      await cancelOrderWorkflow(container()).run({ input: { order_id: second } as any })
+      const gone = await untilHeard(second, (s) => s.state === "canceled")
+      expect(gone).toMatchObject({ state: "canceled" })
+      expect(gone.orders[0]).toMatchObject({ status: "canceled" })
+      expect((await makerList()).map((s) => s.order_id)).toEqual([makerOrderId])
+      expect((await attempt(api().get("/partners/jyt-balance", sellerHeaders))).data.balance).toMatchObject({ balance: 327.5, held: 0 })
+    })
+
+    step("10. the seller takes the mark off: the next order is theirs to ship and JYT is not told", async () => {
+      const cleared = await attempt(api().delete(`/partners/products/${seller.productId}/maker-item`, sellerHeaders))
+      expect(cleared.data.maker_item).toBeNull()
+      const third = await buyerOrders(1)
+      await sweepMakerOrders(container())
+      expect(await makerShipping(third)).toEqual({ ships_from_maker: false })
+      const svc: any = container().resolve(JYT_LINK_MODULE)
+      expect(await svc.listLinkMakerOrders({ reference_id: third })).toHaveLength(0)
+    })
+
+    it("from the agreement to the delivered parcel, and what goes wrong on the way", async () => {
+      expect(steps).toHaveLength(9)
+      for (const [name, run] of steps) {
+        try {
+          await run()
+        } catch (e: any) {
+          e.message = `[step ${name}]\n${e.message}`
+          throw e
+        }
+      }
+    })
+  })
+})
