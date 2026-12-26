@@ -34,6 +34,11 @@ export const PartnerCreatePriceListReq = z.object({
   prices: z.array(PriceListPrice).optional(),
 })
 
+/**
+ * An update carries no `prices` (unknown keys are stripped), so there are no
+ * variant ids to check on this path. If prices are ever accepted here, the
+ * route must run `validatePriceListPrices` exactly as the create does.
+ */
 export const PartnerUpdatePriceListReq = z.object({
   title: z.string().min(1).optional(),
   description: z.string().min(1).nullish(),

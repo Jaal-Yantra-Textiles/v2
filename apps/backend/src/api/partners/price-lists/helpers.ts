@@ -1,5 +1,5 @@
 import { MedusaContainer } from "@medusajs/framework"
-import { validatePartnerOwnsEntities } from "../helpers"
+import { assertStoreOwnsVariants, validatePartnerOwnsEntities } from "../helpers"
 
 /**
  * 🔴 Validate BOTH ENDS of a price-list write.
@@ -30,4 +30,22 @@ export const validatePriceListRules = async (
     groupIds,
     container,
   )
+}
+
+/**
+ * The other id a price list names: the variant each price row is for. Every
+ * one must be a variant of a product sold in the partner's own store, checked
+ * for the whole list at once.
+ */
+export const validatePriceListPrices = async (
+  store: { default_sales_channel_id?: string | null },
+  prices: Array<{ variant_id?: string | null }> | undefined | null,
+  container: MedusaContainer,
+): Promise<void> => {
+  const variantIds = (prices || []).map((p) => p?.variant_id)
+  if (!variantIds.length) {
+    return
+  }
+
+  await assertStoreOwnsVariants(store, variantIds, container)
 }

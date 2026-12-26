@@ -460,6 +460,7 @@ import { PartnerCreateStoreReq } from "./partners/stores/validators";
 import { CreatePartnerWarehouseReq } from "./partners/warehouses/validators";
 import { PartnerCreateProductReq, PartnerArtisanProductDetailReq, PartnerProductSpecReq, PartnerStoreCreateProductReq, PartnerQuickCreateProductReq } from "./partners/products/validators";
 import { PartnerCreatePriceListReq, PartnerUpdatePriceListReq } from "./partners/price-lists/validators";
+import { PartnerCreateProductTagReq } from "./partners/product-tags/validators";
 import {
   AdminCreatePromotion,
   AdminCreatePromotionRule,
@@ -3028,6 +3029,15 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/product-tags",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCreateProductTagReq)),
       ],
     },
     // Partner Discover Products

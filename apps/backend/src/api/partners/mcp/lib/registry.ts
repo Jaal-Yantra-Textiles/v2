@@ -3499,7 +3499,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "list_product_tags",
-    description: "List product tags (paginated, free-text q).",
+    description: "List your store's product tags (paginated, free-text q).",
     method: "GET",
     path: "/partners/product-tags",
     queryParams: ["q", "limit", "offset"],
@@ -3507,7 +3507,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "create_product_tag",
-    description: "Create a product tag (a label products can be filtered by).",
+    description: "Add a product tag (a label products can be filtered by) to your store. A tag with that text that already exists is reused.",
     method: "POST",
     path: "/partners/product-tags",
     write: true,

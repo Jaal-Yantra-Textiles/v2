@@ -362,7 +362,6 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   "partner:create_product_collection",
   "partner:update_product_collection",
   "partner:set_collection_products",
-  "partner:create_product_tag",
   "partner:create_product_type",
   "partner:update_product_type",
   "partner:create_price_preference",
