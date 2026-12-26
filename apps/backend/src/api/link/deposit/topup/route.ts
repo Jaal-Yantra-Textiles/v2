@@ -14,15 +14,11 @@ import type { LinkDepositTopupBody } from "../validators"
 
 export const POST = async (req: MedusaRequest<LinkDepositTopupBody>, res: MedusaResponse) => {
   const body = req.validatedBody as LinkDepositTopupBody
+  // One pending row and nothing to undo: a plain call, not a workflow.
   const out = await linkPayuSession(
     containerLinkPayuDeps(req.scope),
     linkCaller(req),
-    {
-      ...body,
-      currency_code: "inr",
-      reference: `deposit_topup_${randomUUID()}`,
-      productinfo: "JYT balance top-up",
-    },
+    { ...body, currency_code: "inr", reference: `deposit_topup_${randomUUID()}`, productinfo: "JYT balance top-up" },
     { purpose: DEPOSIT_TOPUP_PURPOSE }
   )
   res.json(out)

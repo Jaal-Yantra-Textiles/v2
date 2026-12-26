@@ -346,3 +346,50 @@ describe("admin: apply_partner_credit", () => {
     expect(def().nextSteps).toContain("get_partner_ledger")
   })
 })
+
+describe("admin: a partner's prepaid balance with JYT (#3062)", () => {
+  const read = () => adminTool("get_partner_jyt_balance")!
+  const entry = () => adminTool("record_partner_jyt_balance_entry")!
+  const limit = () => adminTool("set_partner_jyt_credit_limit")!
+
+  it("the read wraps the statement route and is not a write", () => {
+    expect(read().path).toBe("/admin/partners/:id/link-deposit")
+    expect(read().method ?? "GET").toBe("GET")
+    expect(read().write).toBeFalsy()
+  })
+
+  it("recording money is a sensitive write that forwards every field the route reads", () => {
+    expect(entry().method).toBe("POST")
+    expect(entry().path).toBe("/admin/partners/:id/link-deposit")
+    expect(entry().write).toBe(true)
+    expect(isSensitive(entry())).toBe(true)
+    expect(entry().bodyParams).toEqual(["kind", "amount", "reason"])
+    expect(entry().inputSchema.required).toEqual(expect.arrayContaining(["id", "amount", "reason"]))
+  })
+
+  it("the credit limit is a sensitive write too: it is JYT's money at risk", () => {
+    expect(limit().path).toBe("/admin/partners/:id/link-deposit/credit-limit")
+    expect(limit().write).toBe(true)
+    expect(isSensitive(limit())).toBe(true)
+    expect(limit().bodyParams).toEqual(["credit_limit", "note"])
+  })
+
+  it("both writes point back at the statement, where the change shows", () => {
+    expect(entry().nextSteps).toContain("get_partner_jyt_balance")
+    expect(limit().nextSteps).toContain("get_partner_jyt_balance")
+  })
+
+  /** A partner able to write their own balance could release their own orders unpaid. */
+  it("a partner can read their balance and nothing more", () => {
+    expect(partnerTool("get_jyt_balance")!.path).toBe("/partners/jyt-balance")
+    expect(partnerTool("get_jyt_balance")!.write).toBeFalsy()
+    expect(partnerTool("record_partner_jyt_balance_entry")).toBeUndefined()
+    expect(partnerTool("set_partner_jyt_credit_limit")).toBeUndefined()
+    expect(PARTNER_MCP_TOOLS.filter((t) => String(t.path || "").startsWith("/partners/jyt-balance") && t.write)).toEqual([])
+  })
+
+  it("an operator's own words reach them", () => {
+    const names = selectAdminToolSlice("record the partner's balance top up and credit limit", ADMIN_MCP_TOOLS).names
+    expect(names).toEqual(expect.arrayContaining(["record_partner_jyt_balance_entry", "set_partner_jyt_credit_limit"]))
+  })
+})

@@ -206,10 +206,13 @@ export type MakerOrderDeps = {
     list(filters: Record<string, unknown>): Promise<MakerOrderRow[]>
     create(row: Omit<MakerOrderRow, "id">): Promise<MakerOrderRow>
     update(id: string, patch: Partial<MakerOrderRow>): Promise<MakerOrderRow>
+    /** Only an undo (a workflow's compensation) removes rows. */
+    delete?(ids: string[]): Promise<void>
   }
   entries: {
     list(filters: Record<string, unknown>): Promise<DepositEntryRow[]>
     create(row: Omit<DepositEntryRow, "id"> & { currency_code?: string }): Promise<DepositEntryRow>
+    delete?(ids: string[]): Promise<void>
   }
   /** A link payment by (partner, txnid), or null. Optional: without it no order is funded from a payment. */
   payment?(partnerId: string, txnid: string): Promise<LinkPaymentForFunding | null>
@@ -808,8 +811,17 @@ export async function depositStatement(deps: MakerOrderDeps, partnerId: string) 
     deps.orders.list({ partner_id: partnerId }),
     deps.creditLimit(partnerId),
   ])
+  const month = monthKeyIST(now(deps))
   return {
     deposit: depositPosition(entries, orders, creditLimit),
+    /** The courier cost of these is on JYT: light parcels, counted per calendar month in India. */
+    included_parcels: {
+      used: orders.filter(
+        (o) => o.courier_included && o.status !== "canceled" && monthKeyIST(o.created_at ?? now(deps)) === month
+      ).length,
+      per_month: SHIPMENTS_INCLUDED_PER_MONTH,
+      max_kg: INCLUDED_SHIPMENT_MAX_KG,
+    },
     entries: entries
       .map((e) => ({
         id: e.id,
@@ -842,6 +854,116 @@ export async function setCreditLimit(
   })
 }
 
+// ─── Undo, for the workflows ────────────────────────────────────────────────
+
+/**
+ * Everything one operation wrote, in a form a workflow can keep as its
+ * compensation input: plain JSON, enough to put the tables back.
+ */
+export type MakerOrderJournal = {
+  created_orders: string[]
+  created_entries: string[]
+  /** Each changed order as it was BEFORE its first change in this operation. */
+  orders_before: Array<{ id: string } & Record<string, any>>
+  credit_limit_before: { partner_id: string; credit_limit: number } | null
+}
+
+const RESTORED_ORDER_FIELDS = [
+  "status",
+  "maker_paid_by",
+  "maker_paid_confirmed_at",
+  "display_ref",
+  "ship_to",
+  "lines",
+  "weight_grams",
+  "courier_included",
+  "from_location_id",
+  "carrier",
+  "awb",
+  "tracking_url",
+  "released_at",
+  "accepted_at",
+  "shipped_at",
+  "delivered_at",
+  "canceled_at",
+] as const
+const RESTORED_MONEY_FIELDS = ["maker_pay", "courier_estimate", "held_amount"] as const
+
+/**
+ * The same deps, writing through to the real ones while noting every write.
+ * The workflows (`src/workflows/jyt-link`) run every operation through this,
+ * so a step that fails half-way, or is rolled back by a later step, leaves
+ * the orders, the deposit ledger and the credit limit as they were.
+ */
+export function journaled(deps: MakerOrderDeps): { deps: MakerOrderDeps; journal: MakerOrderJournal } {
+  const journal: MakerOrderJournal = {
+    created_orders: [],
+    created_entries: [],
+    orders_before: [],
+    credit_limit_before: null,
+  }
+  const seen = new Set<string>()
+  const tracked: MakerOrderDeps = {
+    ...deps,
+    orders: {
+      ...deps.orders,
+      create: async (row) => {
+        const made = await deps.orders.create(row)
+        journal.created_orders.push(made.id)
+        return made
+      },
+      update: async (id, patch) => {
+        if (!seen.has(id) && !journal.created_orders.includes(id)) {
+          seen.add(id)
+          const [before] = await deps.orders.list({ id })
+          if (before) {
+            const snap: { id: string } & Record<string, any> = { id }
+            for (const f of RESTORED_ORDER_FIELDS) snap[f] = (before as any)[f] ?? null
+            for (const f of RESTORED_MONEY_FIELDS) snap[f] = num((before as any)[f])
+            snap.charged_amount = before.charged_amount == null ? null : num(before.charged_amount)
+            journal.orders_before.push(snap)
+          }
+        }
+        return deps.orders.update(id, patch)
+      },
+    },
+    entries: {
+      ...deps.entries,
+      create: async (row) => {
+        const made = await deps.entries.create(row)
+        journal.created_entries.push(made.id)
+        return made
+      },
+    },
+    saveCreditLimit: deps.saveCreditLimit
+      ? async (partnerId, creditLimit, note) => {
+          if (!journal.credit_limit_before) {
+            journal.credit_limit_before = { partner_id: partnerId, credit_limit: await deps.creditLimit(partnerId) }
+          }
+          return deps.saveCreditLimit!(partnerId, creditLimit, note)
+        }
+      : undefined,
+  }
+  return { deps: tracked, journal }
+}
+
+/** Put back what a journaled operation wrote. Safe to run on an empty or partly written journal. */
+export async function undoJournal(deps: MakerOrderDeps, journal: MakerOrderJournal | null | undefined) {
+  if (!journal) return
+  if (journal.created_entries?.length) await deps.entries.delete?.(journal.created_entries)
+  if (journal.created_orders?.length) await deps.orders.delete?.(journal.created_orders)
+  for (const { id, ...before } of journal.orders_before || []) {
+    await deps.orders.update(id, before as Partial<MakerOrderRow>)
+  }
+  if (journal.credit_limit_before && deps.saveCreditLimit) {
+    await deps.saveCreditLimit(
+      journal.credit_limit_before.partner_id,
+      journal.credit_limit_before.credit_limit,
+      "Restored after a failed change"
+    )
+  }
+}
+
 export function containerMakerOrderDeps(container: MedusaContainer): MakerOrderDeps {
   const svc: any = container.resolve(JYT_LINK_MODULE)
   const locking: any = container.resolve(Modules.LOCKING)
@@ -852,10 +974,16 @@ export function containerMakerOrderDeps(container: MedusaContainer): MakerOrderD
       list: (filters) => svc.listLinkMakerOrders(filters, all),
       create: (row) => svc.createLinkMakerOrders(row),
       update: (id, patch) => svc.updateLinkMakerOrders({ id, ...patch }),
+      delete: async (ids) => {
+        await svc.deleteLinkMakerOrders(ids)
+      },
     },
     entries: {
       list: (filters) => svc.listLinkDepositEntries(filters, all),
       create: (row) => svc.createLinkDepositEntries(row),
+      delete: async (ids) => {
+        await svc.deleteLinkDepositEntries(ids)
+      },
     },
     payment: async (partnerId, txnid) => {
       const [row] = await svc.listLinkPayments({ partner_id: partnerId, txnid }, { take: 1 })

@@ -25,13 +25,14 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 
 import { dedicatedInstanceFor, type DedicatedInstance } from "./instance-pass"
 import type { LinkCaller } from "./jyt-link"
-import { containerMakerOrderDeps, creditDepositTopup } from "./jyt-link-maker-orders"
+import { DEPOSIT_TOPUP_PURPOSE } from "./jyt-link-maker-orders"
 import { signInstanceNotice } from "./jyt-link-notice"
 import { refundPayuPayment, type RefundInitiation } from "./payments/payu-refund"
 import { verifyPayuTransaction, type VerifyResult } from "../api/store/payu/lib/verify-payment"
 import { JYT_LINK_MODULE } from "../modules/jyt_link"
 import { readPayuSalt } from "../modules/partner-payment-config/lib/credentials"
 import { PAYU_CONFIG_PROVIDER_ID } from "../modules/payu-payment/lib/resolve-partner-creds"
+import { creditDepositTopupWorkflow } from "../workflows/jyt-link/maker-orders"
 
 export type PayuMerchant = {
   key: string
@@ -387,7 +388,11 @@ export function containerLinkPayuDeps(container: MedusaContainer): LinkPayuDeps 
       return (rows?.[0] && fromConfig(rows[0])) || jytMerchant()
     },
     jytMerchant: () => jytMerchant(),
-    onCaptured: (row) => creditDepositTopup(containerMakerOrderDeps(container), row),
+    // A confirmed top-up goes onto the deposit through its workflow.
+    onCaptured: async (row) => {
+      if (row.metadata?.purpose !== DEPOSIT_TOPUP_PURPOSE) return
+      await creditDepositTopupWorkflow(container).run({ input: { payment: row } })
+    },
     merchantForPayment: async (row) => {
       if (row.merchant === "jyt") return jytMerchant()
       if (!row.partner_payment_config_id) return null

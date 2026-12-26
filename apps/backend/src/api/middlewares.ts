@@ -628,6 +628,7 @@ import { storeInstanceRouteGuard } from "../lib/instance-profile"
 import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
 import { LinkMakerOrderCancelSchema, LinkMakerOrderSchema } from "./link/maker-orders/validators"
 import { LinkDepositTopupSchema } from "./link/deposit/validators"
+import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
 import { AdminLinkCreditLimitSchema, AdminLinkDepositEntrySchema } from "./admin/partners/[id]/link-deposit/validators"
 import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
 import { LinkPayuRefundSchema, LinkPayuSessionSchema, LinkPayuVerifySchema } from "./link/payu/validators"
@@ -3201,6 +3202,24 @@ export default defineMiddlewares({
       ],
     },
     // Partner Payment Providers
+    // #3062 the partner's prepaid balance with JYT. Served by JYT for every
+    // partner; "jyt-balance" is deliberately not a shop route.
+    {
+      matcher: "/partners/jyt-balance",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/jyt-balance/topup",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerBalanceTopupSchema)),
+      ],
+    },
+    // PayU's browser form post after a top-up: no sign-in, the route asks PayU itself.
+    { matcher: "/partners/jyt-balance/topup/return", method: "POST", middlewares: [] },
     {
       matcher: "/partners/payment-providers",
       method: "GET",

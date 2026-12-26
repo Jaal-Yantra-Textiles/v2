@@ -7,7 +7,22 @@ import { generateKeyPairSync } from "node:crypto"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { __resetLinkJtis, signLinkToken } from "../../src/lib/jyt-link"
-import { containerMakerOrderDeps, recordDepositEntry } from "../../src/lib/jyt-link-maker-orders"
+import { createStep, createWorkflow, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
+import {
+  placeMakerOrderStep,
+  recordDepositEntryWorkflow,
+  type PlaceMakerOrderWorkflowInput,
+} from "../../src/workflows/jyt-link/maker-orders"
+
+// A bigger workflow whose LAST step fails: what the maker-order step wrote must be undone.
+const failAfterPlacingStep = createStep("test-3062-fail-after-placing", async () => {
+  throw new Error("label booking failed")
+})
+const placeThenFailWorkflow = createWorkflow("test-3062-place-then-fail", (input: PlaceMakerOrderWorkflowInput) => {
+  const placed = placeMakerOrderStep(input)
+  failAfterPlacingStep()
+  return new WorkflowResponse(placed)
+})
 import { JYT_LINK_MODULE } from "../../src/modules/jyt_link"
 
 jest.setTimeout(120 * 1000)
@@ -45,6 +60,12 @@ setupSharedTestSuite(() => {
     } catch (e: any) {
       return { status: e.response?.status, data: e.response?.data }
     }
+  }
+
+  /** JYT staff record money, through the workflow the admin route runs. */
+  const recordMoney = async (partnerId: string, entry: { kind: "deposit"; amount: number; reason: string }) => {
+    const { result } = await recordDepositEntryWorkflow(getContainer()).run({ input: { partner_id: partnerId, ...entry } })
+    return result as any
   }
 
   let quiltId: string
@@ -94,12 +115,12 @@ setupSharedTestSuite(() => {
       expect(placed.data.orders[0]).toMatchObject({ status: "awaiting_funds", maker_pay: 2000, needs: 2200, held_amount: 0 })
       expect(placed.data.deposit).toMatchObject({ balance: 0, available: 0 })
 
-      const paid = await recordDepositEntry(containerMakerOrderDeps(getContainer()), SILA.partner_id, {
+      const paid = await recordMoney(SILA.partner_id, {
         kind: "deposit",
         amount: 2500,
         reason: "Bank transfer, test",
       })
-      expect(paid.released.map((o) => o.reference_id)).toEqual(["order_1"])
+      expect(paid.released.map((o: any) => o.reference_id)).toEqual(["order_1"])
 
       const status = await call(SILA, "get", "/link/maker-orders/order_1")
       expect(status.status).toBe(200)
@@ -168,7 +189,7 @@ setupSharedTestSuite(() => {
       expect(placed.status).toBe(200)
       expect(placed.data.orders[0]).toMatchObject({ status: "awaiting_funds", maker_paid_by: "partner", needs: 150, held_amount: 0 })
 
-      const paid = await recordDepositEntry(containerMakerOrderDeps(getContainer()), SILA.partner_id, {
+      const paid = await recordMoney(SILA.partner_id, {
         kind: "deposit",
         amount: 500,
         reason: "Courier balance, test",
@@ -274,9 +295,125 @@ setupSharedTestSuite(() => {
     })
   })
 
+  describe("as workflows", () => {
+    it("a later step failing undoes the order AND the money moved onto the deposit for it", async () => {
+      const svc: any = getContainer().resolve(JYT_LINK_MODULE)
+      await svc.createLinkPayments({
+        partner_id: SILA.partner_id,
+        instance_audience: SILA.audience,
+        txnid: "tx_it_rollback",
+        reference: "payses_r",
+        amount: 3000,
+        merchant: "jyt",
+        status: "captured",
+        verified_amount: 3000,
+      })
+      const { errors } = await placeThenFailWorkflow(getContainer()).run({
+        input: {
+          caller: { partner_id: SILA.partner_id, audience: SILA.audience, api_url: `https://${SILA.audience}` },
+          order: order({ payment_txnid: "tx_it_rollback" }) as any,
+        },
+        throwOnError: false,
+      })
+      expect(errors.map((e: any) => e.error?.message)).toEqual(["label booking failed"])
+      expect(await svc.listLinkMakerOrders({ partner_id: SILA.partner_id })).toHaveLength(0)
+      expect(await svc.listLinkDepositEntries({ partner_id: SILA.partner_id })).toHaveLength(0)
+
+      // Without the failing step the same input does write both.
+      const ok = await call(SILA, "post", "/link/maker-orders", order({ payment_txnid: "tx_it_rollback" }))
+      expect(ok.data.orders[0].status).toBe("released")
+      expect(await svc.listLinkDepositEntries({ partner_id: SILA.partner_id })).toHaveLength(1)
+    })
+  })
+
+  describe("the partner's own view, from the portal", () => {
+    const signedInPartner = async () => {
+      const unique = Date.now()
+      const email = `jyt-balance-${unique}@jyt.test`
+      await api.post("/auth/partner/emailpass/register", { email, password: "supersecret" })
+      const login = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
+      const created = await api.post(
+        "/partners",
+        { name: `Balance ${unique}`, handle: `balance-${unique}`, admin: { email, first_name: "Asha", last_name: "P" } },
+        { headers: { Authorization: `Bearer ${login.data.token}` } }
+      )
+      const relogin = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
+      return { id: created.data.partner.id as string, headers: { headers: { Authorization: `Bearer ${relogin.data.token}` } } }
+    }
+    const attempt = async (p: Promise<any>) => {
+      try {
+        const r = await p
+        return { status: r.status, data: r.data, headers: r.headers }
+      } catch (e: any) {
+        return { status: e.response?.status, data: e.response?.data, headers: e.response?.headers }
+      }
+    }
+
+    it("shows their balance and movements, and only theirs; needs a sign-in", async () => {
+      const me = await signedInPartner()
+      await recordMoney(me.id, { kind: "deposit", amount: 750, reason: "NEFT test" })
+      await recordMoney(SILA.partner_id, { kind: "deposit", amount: 9999, reason: "someone else" })
+
+      const out = await attempt(api.get("/partners/jyt-balance", me.headers))
+      expect(out.status).toBe(200)
+      expect(out.data.balance).toMatchObject({ balance: 750, held: 0, credit_limit: 0, available: 750 })
+      expect(out.data.included_parcels).toEqual({ used: 0, per_month: 5, max_kg: 1 })
+      expect(out.data.entries).toHaveLength(1)
+      expect(out.data.entries[0]).toMatchObject({ kind: "deposit", amount: 750, reason: "NEFT test" })
+      expect(out.data.entries[0]).not.toHaveProperty("created_by")
+
+      expect((await attempt(api.get("/partners/jyt-balance"))).status).toBe(401)
+    })
+
+    it("starts a top-up on JYT's PayU account that returns to JYT's own backend", async () => {
+      const saved = { k: process.env.PAYU_MERCHANT_KEY, s: process.env.PAYU_MERCHANT_SALT }
+      process.env.PAYU_MERCHANT_KEY = "jytkey_test"
+      process.env.PAYU_MERCHANT_SALT = "jytsalt_test"
+      try {
+        const me = await signedInPartner()
+        const tooSmall = await attempt(api.post("/partners/jyt-balance/topup", { amount: 5 }, me.headers))
+        expect(tooSmall.status).toBe(400)
+        const extra = await attempt(api.post("/partners/jyt-balance/topup", { amount: 500, surl: "https://evil.test" }, me.headers))
+        expect(extra.status).toBe(400)
+
+        const out = await attempt(api.post("/partners/jyt-balance/topup", { amount: 500 }, me.headers))
+        expect(out.status).toBe(200)
+        expect(out.data.payment_provider).toBe("payu")
+        expect(out.data.payment_url).toMatch(/payu\.in\/_payment$/)
+        expect(out.data.payment_data).toMatchObject({ key: "jytkey_test", amount: "500.00", firstname: "Asha" })
+        expect(out.data.payment_data.surl).toMatch(/\/partners\/jyt-balance\/topup\/return$/)
+        expect(out.data.payment_data.furl).toBe(out.data.payment_data.surl)
+        expect(JSON.stringify(out.data)).not.toContain("jytsalt_test")
+
+        const svc: any = getContainer().resolve(JYT_LINK_MODULE)
+        const [row] = await svc.listLinkPayments({ txnid: out.data.payment_data.txnid })
+        expect(row).toMatchObject({ partner_id: me.id, merchant: "jyt", status: "pending", instance_audience: "jyt-portal", metadata: { purpose: "deposit_topup" } })
+        // Nothing is credited by starting a payment.
+        expect((await attempt(api.get("/partners/jyt-balance", me.headers))).data.balance.balance).toBe(0)
+      } finally {
+        if (saved.k === undefined) delete process.env.PAYU_MERCHANT_KEY
+        else process.env.PAYU_MERCHANT_KEY = saved.k
+        if (saved.s === undefined) delete process.env.PAYU_MERCHANT_SALT
+        else process.env.PAYU_MERCHANT_SALT = saved.s
+      }
+    })
+
+    it("PayU's return with a txnid JYT never started sends the browser to the portal with an error, no sign-in needed", async () => {
+      const out = await attempt(
+        api.post("/partners/jyt-balance/topup/return", "txnid=tx_made_up&status=success", {
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          maxRedirects: 0,
+          validateStatus: (s: number) => s < 400,
+        })
+      )
+      expect(out.status).toBe(302)
+      expect(out.headers.location).toMatch(/\/settings\/jyt-balance\?payment=error$/)
+    })
+  })
+
   describe("what one instance can see of another's", () => {
     it("nothing: orders read as not found, agreements and deposit are its own", async () => {
-      await recordDepositEntry(containerMakerOrderDeps(getContainer()), SILA.partner_id, { kind: "deposit", amount: 5000, reason: "test" })
+      await recordMoney(SILA.partner_id, { kind: "deposit", amount: 5000, reason: "test" })
       await call(SILA, "post", "/link/maker-orders", order())
 
       expect((await call(OTHER, "get", "/link/maker-orders/order_1")).status).toBe(404)

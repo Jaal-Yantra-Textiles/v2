@@ -4702,6 +4702,14 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     sideEffects: "The credit's remaining balance goes to zero. Cannot be undone; give a new credit instead.",
   },
   {
+    name: "get_jyt_balance",
+    description:
+      "Your prepaid balance with JYT. It pays the courier cost when a JYT maker ships an order for you. Returns `balance` { balance, held, credit_limit, available }, `included_parcels` (how many light parcels this month ship with the courier cost on JYT), `entries` (top-ups and charges, newest first) and `waiting` (orders held back until the balance covers them). `held` is set aside for parcels not shipped yet. Topping up is done from the portal (Settings > JYT balance); there is no tool for it.",
+    method: "GET",
+    path: "/partners/jyt-balance",
+    inputSchema: obj({}),
+  },
+  {
     name: "get_store_credit_settings",
     description:
       "Whether your store accepts JYT's network store credit (`accepts_network_credit`). On unless you switched it off. JYT pays for that credit, so you are paid in full for the order either way. Your own store credit is not affected. Read.",

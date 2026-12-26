@@ -4,7 +4,9 @@ import {
   creditDepositTopup,
   depositPosition,
   depositStatement,
+  journaled,
   monthKeyIST,
+  undoJournal,
   setCreditLimit,
   linkDeposit,
   listMakerItems,
@@ -72,6 +74,9 @@ function harness(opts: { creditLimit?: number } = {}) {
         return r
       }),
       update: jest.fn(async (id: string, patch: any) => Object.assign(orders.find((o) => o.id === id)!, patch)),
+      delete: jest.fn(async (ids: string[]) => {
+        for (const id of ids) orders.splice(orders.findIndex((o) => o.id === id), 1)
+      }),
     },
     entries: {
       list: jest.fn(async (f: any) => entries.filter((e) => matches(e, f))),
@@ -79,6 +84,9 @@ function harness(opts: { creditLimit?: number } = {}) {
         const e = { ...row, id: `lde_${entries.length + 1}` }
         entries.push(e)
         return e
+      }),
+      delete: jest.fn(async (ids: string[]) => {
+        for (const id of ids) entries.splice(entries.findIndex((e) => e.id === id), 1)
       }),
     },
     payment: jest.fn(async (partnerId: string, txnid: string) =>
@@ -690,5 +698,92 @@ describe("maker orders: the real weight at shipping decides", () => {
     await placeMakerOrder(h.deps, SILA, light(1))
     await chargeShippedMakerOrder(h.deps, h.orders[0], { courierCost: 90 })
     expect(h.orders[0]).toMatchObject({ courier_included: true, weight_grams: 300, charged_amount: 0 })
+  })
+})
+
+describe("maker orders: undo, as the workflows use it", () => {
+  // An undo writes an explicit null where the row had no value: the same thing in the database.
+  const snapshot = (h: ReturnType<typeof harness>) =>
+    JSON.stringify({ orders: h.orders, entries: h.entries }, (_k, v) => (v === null ? undefined : v))
+
+  it("a new order funded from a payment is undone completely: the row and the money it moved", async () => {
+    const h = harness()
+    const before = snapshot(h)
+    const { deps, journal } = journaled(h.deps)
+    await placeMakerOrder(deps, SILA, { ...QUILT, payment_txnid: "tx_jyt" })
+    expect(journal).toMatchObject({ created_orders: ["lmo_1"], created_entries: ["lde_1"], orders_before: [] })
+    await undoJournal(h.deps, journal)
+    expect(snapshot(h)).toBe(before)
+  })
+
+  it("an edit is put back exactly: lines, pay, hold and status", async () => {
+    const h = harness()
+    await h.pay(9000)
+    await placeMakerOrder(h.deps, SILA, QUILT)
+    const before = snapshot(h)
+    const { deps, journal } = journaled(h.deps)
+    await placeMakerOrder(deps, SILA, { ...QUILT, lines: [{ item_id: "lmi_quilt", quantity: 3 }] })
+    expect(h.orders[0]).toMatchObject({ maker_pay: 6000, held_amount: 6200 })
+    await undoJournal(h.deps, journal)
+    expect(snapshot(h)).toBe(before)
+  })
+
+  it("a deposit that released a waiting order: both are undone", async () => {
+    const h = harness()
+    await placeMakerOrder(h.deps, SILA, QUILT)
+    const before = snapshot(h)
+    const { deps, journal } = journaled(h.deps)
+    await recordDepositEntry(deps, "ptr_sila", { kind: "deposit", amount: 5000, reason: "transfer" })
+    expect(h.orders[0].status).toBe("released")
+    await undoJournal(h.deps, journal)
+    expect(snapshot(h)).toBe(before)
+    expect(h.orders[0]).toMatchObject({ status: "awaiting_funds", held_amount: 0, released_at: null })
+  })
+
+  it("a charge on shipping is undone: the order is held again and the ledger line is gone", async () => {
+    const h = harness()
+    await h.pay(2200)
+    await placeMakerOrder(h.deps, SILA, QUILT)
+    h.orders[0].status = "label_booked"
+    const before = snapshot(h)
+    const { deps, journal } = journaled(h.deps)
+    await chargeShippedMakerOrder(deps, h.orders[0], { courierCost: 120, weightGrams: 1900 })
+    await undoJournal(h.deps, journal)
+    expect(snapshot(h)).toBe(before)
+  })
+
+  it("a credit limit change is put back", async () => {
+    const h = harness({ creditLimit: 300 })
+    const { deps, journal } = journaled(h.deps)
+    await setCreditLimit(deps, "ptr_sila", { credit_limit: 5000 })
+    expect(journal.credit_limit_before).toEqual({ partner_id: "ptr_sila", credit_limit: 300 })
+    await undoJournal(h.deps, journal)
+    expect(await h.deps.creditLimit("ptr_sila")).toBe(300)
+  })
+
+  it("an operation that fails half-way leaves a journal of what it had written", async () => {
+    const h = harness()
+    await h.pay(9000)
+    const before = snapshot(h)
+    const { deps, journal } = journaled(h.deps)
+    let calls = 0
+    const create = deps.orders.create
+    deps.orders.create = async (row) => {
+      if (++calls === 2) throw new Error("db down")
+      return create(row)
+    }
+    await expect(
+      placeMakerOrder(deps, SILA, { ...QUILT, lines: [{ item_id: "lmi_quilt", quantity: 1 }, { item_id: "lmi_bag", quantity: 1 }] })
+    ).rejects.toThrow("db down")
+    expect(h.orders).toHaveLength(1)
+    await undoJournal(h.deps, journal)
+    expect(snapshot(h)).toBe(before)
+  })
+
+  it("undoing nothing does nothing", async () => {
+    const h = harness()
+    await undoJournal(h.deps, null)
+    await undoJournal(h.deps, journaled(h.deps).journal)
+    expect(h.orders).toHaveLength(0)
   })
 })

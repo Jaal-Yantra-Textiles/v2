@@ -3401,6 +3401,67 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_partner_ledger", "get_partner_credits"],
   },
   {
+    name: "get_partner_jyt_balance",
+    description:
+      "A partner's PREPAID BALANCE WITH JYT (#3062): money the partner has paid JYT in advance, mainly for courier costs on orders a JYT maker ships for them. Returns `deposit` { balance, held, credit_limit, available }, `included_parcels` (light parcels a month whose courier cost is on JYT: used / per_month / max_kg), `entries` (every movement, newest first: top-ups, staff entries, charges when a parcel shipped) and `waiting` (maker orders held back because `available` does not cover them). 🔑 This is money the PARTNER gave JYT. It is NOT `get_partner_credits` (money JYT already gave the partner) and it never appears on the partner ledger. `held` is set aside for parcels not shipped yet; `available` = balance + credit_limit − held.",
+    method: "GET",
+    path: "/admin/partners/:id/link-deposit",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
+    nextSteps: ["record_partner_jyt_balance_entry", "set_partner_jyt_credit_limit"],
+  },
+  {
+    name: "record_partner_jyt_balance_entry",
+    description:
+      "Record money on a partner's prepaid balance with JYT (#3062): a bank transfer JYT RECEIVED from the partner (`kind: deposit`, positive amount), money given back (`refund`, negative) or a correction (`adjustment`, either sign). Sensitive: requires confirm:true. 🔴 Only record a deposit for money that has actually arrived in JYT's account: maker orders waiting on the balance are RELEASED TO THE MAKER the moment it covers them, and a maker who ships is owed real money. ⚠️ A PayU top-up the partner made themselves is credited automatically; do NOT also record it here or it counts twice (check `entries` for `Balance top-up by PayU` first). There is no edit or delete: correct a wrong entry with an `adjustment` of the opposite sign.",
+    method: "POST",
+    path: "/admin/partners/:id/link-deposit",
+    pathParams: ["id"],
+    bodyParams: ["kind", "amount", "reason"],
+    previewPath: "/admin/partners/:id/link-deposit",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        kind: {
+          type: "string",
+          enum: ["deposit", "refund", "adjustment"],
+          description: "deposit = money received (default); refund = money given back; adjustment = a correction.",
+        },
+        amount: NUM("Rupees. Positive adds to the balance, negative takes from it. A deposit must be positive."),
+        reason: STR("What this money is, in words the next person can audit: e.g. 'NEFT 26 Dec, UTR 1234'. Required."),
+      },
+      ["id", "amount", "reason"]
+    ),
+    sideEffects:
+      "Adds one line to the partner's balance and releases, oldest first, every waiting maker order the new balance covers (the maker then sees it). Cannot be edited or deleted; reverse it with an adjustment. A released order is not pulled back by a later negative entry.",
+    nextSteps: ["get_partner_jyt_balance"],
+  },
+  {
+    name: "set_partner_jyt_credit_limit",
+    description:
+      "Set how far BELOW ZERO a partner's prepaid balance with JYT may go (#3062). 0 = pay first (the default for every partner). Raise it only as the partner builds a paying record: it is JYT's money at risk, because maker orders are released against it and JYT pays the courier (and the maker, when JYT pays the maker). Sensitive: requires confirm:true. Lowering it does not pull back orders already released.",
+    method: "POST",
+    path: "/admin/partners/:id/link-deposit/credit-limit",
+    pathParams: ["id"],
+    bodyParams: ["credit_limit", "note"],
+    previewPath: "/admin/partners/:id/link-deposit",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        credit_limit: NUM("Rupees, 0 or more. The whole new limit, not a change to it."),
+        note: STR("Why, e.g. 'three months paid on time'."),
+      },
+      ["id", "credit_limit"]
+    ),
+    sideEffects:
+      "Replaces the partner's credit limit and releases every waiting maker order the new limit covers.",
+    nextSteps: ["get_partner_jyt_balance"],
+  },
+  {
     name: "link_payment_to_payout",
     description:
       "Record that an existing payment SETTLES a payout — the only way a payout can be settled in PART (the payout keeps its status; `paid` on the ledger moves by the payment's share). Sensitive: requires confirm:true. 🔑 ONE payment may pay SEVERAL payouts — call this once per payout (#1712, #2523). Pass `amount` to name this payout's share (e.g. 16,380 to the old bill, the rest to the new one); without it the ledger splits the payment oldest-payout-first. The money is never counted twice: shares are capped by the payment and by what each payout still claims, a named share larger than what the payment has left is REFUSED, and whatever no payout took shows as `unallocated` on get_partner_ledger. 🔴 Only a `Completed` payment settles anything — two production rows are COMMITMENT rows (the exact ordered total, filed the day the order was created) and are not money that moved.",

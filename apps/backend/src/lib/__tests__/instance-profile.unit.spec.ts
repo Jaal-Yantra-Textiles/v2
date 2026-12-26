@@ -39,6 +39,8 @@ describe("instance profile (#343)", () => {
     expect(isNetworkRoute("/admin/crm/contacts")).toBe(true)
     expect(isNetworkRoute("/partners/designs-foo")).toBe(false)
     expect(isNetworkRoute("/partners/orders")).toBe(false)
+    // #3062: the partner's balance with JYT is not a maker-network route.
+    expect(isNetworkRoute("/partners/jyt-balance/topup")).toBe(false)
     expect(isNetworkRoute("/partners/stores/s_1/products")).toBe(false)
     expect(isNetworkRoute("/partners")).toBe(false)
     expect(isNetworkRoute("/store/designs")).toBe(false)

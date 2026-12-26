@@ -181,6 +181,7 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // Store credit a partner gives a customer, and whether JYT credit works in
   // their store. Money ("credit" is money vocabulary), not customer admin.
   ["/partners/store-credits", "money"],
+  ["/partners/jyt-balance", "money"],
   ["/partners/store-credit-settings", "money"],
   ["/partners/payment-collections", "money"],
 ]

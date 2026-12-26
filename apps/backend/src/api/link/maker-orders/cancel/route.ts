@@ -2,10 +2,13 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
 import { linkCaller } from "../../../../lib/jyt-link"
-import { cancelMakerOrder, containerMakerOrderDeps } from "../../../../lib/jyt-link-maker-orders"
+import { cancelMakerOrderWorkflow } from "../../../../workflows/jyt-link/maker-orders"
 import type { LinkMakerOrderCancelBody } from "../validators"
 
 export const POST = async (req: MedusaRequest<LinkMakerOrderCancelBody>, res: MedusaResponse) => {
   const { reference_id } = req.validatedBody as LinkMakerOrderCancelBody
-  res.json(await cancelMakerOrder(containerMakerOrderDeps(req.scope), linkCaller(req), reference_id))
+  const { result } = await cancelMakerOrderWorkflow(req.scope).run({
+    input: { caller: linkCaller(req), reference_id },
+  })
+  res.json(result)
 }
