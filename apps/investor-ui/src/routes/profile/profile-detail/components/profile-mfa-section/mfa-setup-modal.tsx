@@ -62,12 +62,23 @@ export const MfaSetupModal = ({ setup, onClose }: MfaSetupModalProps) => {
 
     setError(null)
 
+    let firstCodes: unknown
     try {
-      await verify({ code: nextCode })
+      const verified = await verify({ code: nextCode })
+      firstCodes = (verified as { recovery_codes?: unknown })?.recovery_codes
       setIsVerified(true)
     } catch (e) {
       setError(e instanceof Error ? e.message : t("profile.mfa.verifyError"))
       setCode("")
+      return
+    }
+
+    // Medusa 2.24: the first recovery codes come back with the verify answer,
+    // and `POST /auth/mfa/recovery-codes` now needs a current code. An older
+    // server returns none here, so ask for them the old way.
+    if (Array.isArray(firstCodes) && firstCodes.length) {
+      setRecoveryCodes(firstCodes.map(String))
+      setStep("recovery-codes")
       return
     }
 

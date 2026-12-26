@@ -70,9 +70,14 @@ export const syncProductsToEtsyWorkflow = createWorkflow(
 
     // Create tracking job tied to transaction id
     const job = createEtsySyncJobStep(
+      // Medusa 2.24 types a transform's second argument as what it really is at
+      // run time: the transaction context ({ payload, invoke, context,
+      // container }), not a step's execution context. The transaction id
+      // lives on `context`. The top-level read is kept as a fallback so the
+      // value is whatever it was before the upgrade if `context` is absent.
       transform({ input }, (data, ctx) => ({
         ...data.input,
-        transaction_id: ctx.transactionId!,
+        transaction_id: (ctx.context?.transactionId ?? (ctx as any).transactionId)!,
       }))
     )
 

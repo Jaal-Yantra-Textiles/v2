@@ -340,11 +340,11 @@ module.exports = defineConfig({
      * module ships a memory provider as its default, so dev needs no Redis.
      * `medusa-config.prod.ts` gives it the Redis provider.
      *
-     * ⚠️ Distinct from `cache-redis` below, which is the DEPRECATED Cache
-     * module and stays registered in prod only because `@medusajs/auth` still
-     * reads it for MFA challenges and OAuth state (#1849). Measured, with
-     * prod's exact module set: registering `caching` leaves `cache` on the
-     * in-memory fallback, and Auth holds that fallback.
+     * Since Medusa 2.24 this is also where `@medusajs/auth` keeps MFA
+     * challenges, failed-attempt counts and OAuth state (it used to read the
+     * deprecated Cache module, #1849), and the deprecated Cache module
+     * (`Modules.CACHE`) is no longer registered unless a config lists it.
+     * Resolve `Modules.CACHING` in app code, never `Modules.CACHE`.
      */
     {
       resolve: "@medusajs/medusa/caching",
@@ -360,14 +360,17 @@ module.exports = defineConfig({
     //
     // ⚠️ These stay OFF here on purpose — a dev machine is one process, so the
     // in-memory fallbacks behave identically and nobody needs Redis running to
-    // boot the app. `medusa-config.prod.ts` DOES register `cache-redis`, and
-    // that divergence is deliberate rather than drift.
+    // boot the app. `medusa-config.prod.ts` puts the CACHING module on Redis,
+    // and that divergence is deliberate rather than drift.
     //
     // 🔴 It is also why the MFA lockout could not reproduce locally: MFA
-    // challenges live in `Modules.CACHE` (`auth:mfa:challenge:<id>`), not in
-    // Postgres, so with two server tasks behind the ALB an in-memory cache
-    // loses the challenge whenever the verify request lands on the other task.
-    // One process here, one cache, always found.
+    // challenges live in a cache (`auth:mfa:challenge:<id>`; the CACHING module
+    // since Medusa 2.24), not in Postgres, so with two server tasks behind the
+    // ALB an in-memory cache loses the challenge whenever the verify request
+    // lands on the other task. One process here, one cache, always found.
+    //
+    // The block below is the DEPRECATED Cache module. Nothing needs it since
+    // 2.24; it is kept commented only as a pointer.
     // {
     //   resolve: "@medusajs/medusa/cache-redis",
     //   options: {

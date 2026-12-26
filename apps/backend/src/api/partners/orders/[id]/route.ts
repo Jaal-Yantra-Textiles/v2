@@ -60,9 +60,20 @@ export const GET = async (
     }
   }
 
+  // Medusa 2.24.1: `getOrderDetailWorkflow` no longer adds the
+  // `payment_collections.*` / `fulfillments.*` wildcards by itself (it did so to
+  // stop the public STORE order route handing out carrier data). This route is
+  // behind partner auth + the ownership check above, and callers that send no
+  // `fields` — the phone app, the partner MCP `get_order` — read the
+  // fulfilment's own columns off it. Ask for them here so the answer keeps the
+  // shape it had.
   const { result } = await getOrderDetailWorkflow(req.scope).run({
     input: {
-      fields: (req as any).queryConfig.fields,
+      fields: [
+        ...((req as any).queryConfig.fields ?? []),
+        "payment_collections.*",
+        "fulfillments.*",
+      ],
       order_id: req.params.id,
       version: (req as any).validatedQuery?.version,
     },

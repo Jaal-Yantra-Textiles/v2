@@ -9,6 +9,9 @@ import { getAuthHeaders, getCacheOptions, getCacheTag } from "./cookies"
 import { HttpTypes } from "@medusajs/types"
 
 const ORDER_FIELDS = [
+  // Medusa 2.24.1 stopped adding the payment collection's own columns to a
+  // store order by itself; the order timeline reads its `created_at`.
+  "*payment_collections",
   "*payment_collections.payments",
   "*items",
   "*items.metadata",

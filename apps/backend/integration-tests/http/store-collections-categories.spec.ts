@@ -407,6 +407,79 @@ setupSharedTestSuite(() => {
       const emptyCats: any = await api.get("/store/product-categories", emptyKey)
       expect(emptyCats.data.product_categories).toHaveLength(0)
     })
+
+    /**
+     * Medusa 2.24.1 prunes expanded `products` to the publishable key's sales
+     * channels in its own handlers for these two paths. Ours replace those
+     * handlers, so the pruning is ours to keep (#3065 U1). The storefronts ask
+     * for `fields=*products` on both lists.
+     */
+    it("lists only the key's own products under a collection or category two channels share", async () => {
+      const container = getContainer()
+      await createAdminUser(container)
+      const adminHeaders = await getAuthHeaders(api)
+
+      const mkChannel = async (name: string) =>
+        ((await api.post("/admin/sales-channels", { name, is_disabled: false }, adminHeaders)) as any)
+          .data.sales_channel.id as string
+      const mkKey = async (title: string, channelId: string) => {
+        const key: any = await api.post("/admin/api-keys", { title, type: "publishable" }, adminHeaders)
+        await api.post(
+          `/admin/api-keys/${key.data.api_key.id}/sales-channels`,
+          { add: [channelId] },
+          adminHeaders
+        )
+        return { headers: { "x-publishable-api-key": key.data.api_key.token } }
+      }
+      const mkProduct = (title: string, channelId: string, collectionId: string, categoryId: string) =>
+        api.post(
+          "/admin/products",
+          {
+            title,
+            collection_id: collectionId,
+            categories: [{ id: categoryId }],
+            status: "published",
+            sales_channels: [{ id: channelId }],
+            options: [{ title: "Default", values: ["Default"] }],
+            variants: [{ title: "Default", options: { Default: "Default" }, prices: [] }],
+          },
+          adminHeaders
+        )
+
+      const mineSc = await mkChannel("Shared-mine SC")
+      const theirsSc = await mkChannel("Shared-theirs SC")
+      const collectionId = ((await api.post(
+        "/admin/collections",
+        { title: "shared-col", handle: "shared-col" },
+        adminHeaders
+      )) as any).data.collection.id as string
+      const categoryId = ((await api.post(
+        "/admin/product-categories",
+        { name: "shared-cat", handle: "shared-cat", is_active: true, is_internal: false },
+        adminHeaders
+      )) as any).data.product_category.id as string
+
+      await mkProduct("Mine In Shared", mineSc, collectionId, categoryId)
+      await mkProduct("Theirs In Shared", theirsSc, collectionId, categoryId)
+
+      const mineKey = await mkKey("shared-mine-pk", mineSc)
+
+      const cols: any = await api.get(
+        "/store/collections?handle=shared-col&fields=id,handle,*products",
+        mineKey
+      )
+      expect(cols.data.collections).toHaveLength(1)
+      expect(cols.data.collections[0].products.map((p: any) => p.title)).toEqual(["Mine In Shared"])
+
+      const cats: any = await api.get(
+        "/store/product-categories?handle=shared-cat&fields=id,handle,*products",
+        mineKey
+      )
+      expect(cats.data.product_categories).toHaveLength(1)
+      expect(cats.data.product_categories[0].products.map((p: any) => p.title)).toEqual([
+        "Mine In Shared",
+      ])
+    })
   })
 })
 

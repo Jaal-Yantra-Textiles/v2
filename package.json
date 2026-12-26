@@ -45,7 +45,7 @@
     "ph": "bash apps/backend/scripts/push.sh"
   },
   "devDependencies": {
-    "@medusajs/types": "2.23.1",
+    "@medusajs/types": "2.24.3",
     "@types/express": "^5.0.6",
     "@semantic-release/changelog": "^6.0.3",
     "@semantic-release/commit-analyzer": "^11.1.0",
