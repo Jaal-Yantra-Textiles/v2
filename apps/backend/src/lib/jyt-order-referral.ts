@@ -77,14 +77,15 @@ export async function sweepOrderReferrals(container: MedusaContainer, request: t
   if (!isLinkConfigured()) return { checked: 0, reported: 0 }
   const knex: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   const { rows } = await knex.raw(
-    `select id from "order"
+    // `??` is the table name: the phantom-import check reads a literal `from "x"` as an import.
+    `select id from ??
       where deleted_at is null
         and created_at >= ?
         and (lower(metadata->>'ref') like ? or lower(metadata->'acquisition'->>'ref') like ?)
         and (metadata->?::text) is null
       order by created_at asc
       limit ?`,
-    [new Date(Date.now() - SWEEP_DAYS * 86_400_000), `${JYT_REF_PREFIX}%`, `${JYT_REF_PREFIX}%`, REFERRAL_ANSWER_KEY, SWEEP_MAX]
+    ["order", new Date(Date.now() - SWEEP_DAYS * 86_400_000), `${JYT_REF_PREFIX}%`, `${JYT_REF_PREFIX}%`, REFERRAL_ANSWER_KEY, SWEEP_MAX]
   )
   let reported = 0
   for (const row of rows || []) {
