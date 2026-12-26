@@ -1,0 +1,639 @@
+/**
+ * #3062 — a JYT maker ships for a partner's dedicated instance.
+ *
+ * The buyer's order lives on the instance. For the lines a JYT maker makes and
+ * ships, the instance asks JYT over the link (`/link/maker-orders`) and JYT
+ * keeps a stand-in (`link_maker_order`), one per maker. Four rules this file
+ * exists to keep:
+ *
+ *  1. PRICES COME FROM JYT. The instance sends an agreement id and a quantity,
+ *     nothing else about money. What the maker is paid is copied from the
+ *     agreement (`link_maker_item`) when the order is sent, and stays fixed.
+ *  2. PAID, OR IT DOES NOT SHIP (founder, 26 Dec 2026). The buyer's money is in
+ *     the partner's own payment account, where JYT cannot reach it, and JYT
+ *     pays the maker. So the partner keeps a prepaid deposit with JYT. An
+ *     order is `released` to the maker only when deposit + credit limit covers
+ *     maker pay + the courier estimate; until then it is `awaiting_funds` and
+ *     the maker never sees it. The credit limit starts at 0 and is raised by
+ *     JYT staff as the partner builds a paying record.
+ *  3. A REPEAT SEND CHANGES NOTHING. The instance retries until JYT answers,
+ *     so the same order arrives more than once: one row per (partner, order
+ *     ref, maker).
+ *  4. THE PARTNER COMES FROM THE LINK TOKEN, never from the body: an instance
+ *     can only use its own agreements and see its own orders and deposit.
+ *
+ * ## Paid automatically from the buyer's payment (founder, 26 Dec 2026)
+ *
+ * When the buyer paid through the JYT link and the money landed in JYT's own
+ * PayU account (`link_payment.merchant = "jyt"`, captured), JYT already holds
+ * it. The instance names that payment (`payment_txnid`) and JYT moves the
+ * maker's share (maker pay + courier estimate, never more than the payment)
+ * onto the deposit by itself, so the order is released with no manual top-up.
+ * JYT checks the payment in its own records: a txnid that is not this
+ * partner's, not captured, or paid into the partner's own PayU account funds
+ * nothing and the order simply waits. A payment funds the deposit once, however
+ * often the order is re-sent (`source_ref`).
+ *
+ * 🔴 Whoever builds the payout of the REST of a JYT-collected payment to the
+ * partner must subtract the entries with that payment's `source_ref`.
+ *
+ * Money set aside for an open order is the row's `held_amount`, not a ledger
+ * entry: the deposit ledger (`link_deposit_entry`) only moves when money
+ * really comes in, or a parcel ships.
+ */
+import type { MedusaContainer } from "@medusajs/framework/types"
+import { MedusaError, Modules } from "@medusajs/framework/utils"
+
+import type { LinkCaller } from "./jyt-link"
+import { JYT_LINK_MODULE } from "../modules/jyt_link"
+
+type Env = Record<string, string | undefined>
+
+export type MakerOrderStatus =
+  | "awaiting_funds"
+  | "released"
+  | "accepted"
+  | "label_booked"
+  | "shipped"
+  | "delivered"
+  | "canceled"
+
+/** Money is set aside for these. Before: nothing held yet. After: it has been charged. */
+const HOLDING: MakerOrderStatus[] = ["released", "accepted", "label_booked"]
+/** The instance may still change or withdraw the order: the maker has not started on it. */
+const EDITABLE: MakerOrderStatus[] = ["awaiting_funds", "released"]
+/** A cancel is still possible: no label exists yet. */
+const CANCELABLE: MakerOrderStatus[] = ["awaiting_funds", "released", "accepted"]
+
+export type MakerItemRow = {
+  id: string
+  partner_id: string
+  maker_partner_id: string
+  title: string
+  unit_price: unknown
+  courier_estimate?: unknown
+  from_location_id?: string | null
+  status: "active" | "paused"
+}
+
+export type MakerOrderLine = {
+  item_id: string
+  title: string
+  quantity: number
+  unit_price: number
+  amount: number
+}
+
+export type MakerOrderAddress = {
+  name: string
+  phone: string
+  email?: string
+  address_1: string
+  address_2?: string
+  city: string
+  state: string
+  pincode: string
+  country?: string
+}
+
+export type MakerOrderRow = {
+  id: string
+  partner_id: string
+  instance_audience: string
+  reference_id: string
+  display_ref: string | null
+  maker_partner_id: string
+  status: MakerOrderStatus
+  ship_to: MakerOrderAddress
+  lines: MakerOrderLine[]
+  maker_pay: unknown
+  courier_estimate: unknown
+  held_amount: unknown
+  charged_amount?: unknown
+  from_location_id?: string | null
+  carrier?: string | null
+  awb?: string | null
+  tracking_url?: string | null
+  released_at?: Date | string | null
+  accepted_at?: Date | string | null
+  shipped_at?: Date | string | null
+  delivered_at?: Date | string | null
+  canceled_at?: Date | string | null
+  created_at?: Date | string | null
+  metadata?: Record<string, any> | null
+}
+
+export type DepositEntryRow = {
+  id: string
+  partner_id: string
+  kind: "deposit" | "charge" | "refund" | "adjustment"
+  amount: unknown
+  maker_order_id?: string | null
+  source_ref?: string | null
+  reason: string
+  created_by?: string | null
+}
+
+/** A buyer payment JYT started over the link, as far as funding needs to know it. */
+export type LinkPaymentForFunding = {
+  txnid: string
+  partner_id: string
+  status: string
+  merchant: string
+  amount: unknown
+  verified_amount?: unknown
+  currency_code?: string | null
+}
+
+export type PaymentFunding = {
+  txnid: string
+  /** Rupees moved onto the deposit by THIS call. */
+  funded: number
+  /** Why nothing (more) was moved, in words; null when the payment covered the order. */
+  reason: string | null
+}
+
+export type MakerOrderDeps = {
+  items: { list(filters: Record<string, unknown>): Promise<MakerItemRow[]> }
+  orders: {
+    list(filters: Record<string, unknown>): Promise<MakerOrderRow[]>
+    create(row: Omit<MakerOrderRow, "id">): Promise<MakerOrderRow>
+    update(id: string, patch: Partial<MakerOrderRow>): Promise<MakerOrderRow>
+  }
+  entries: {
+    list(filters: Record<string, unknown>): Promise<DepositEntryRow[]>
+    create(row: Omit<DepositEntryRow, "id"> & { currency_code?: string }): Promise<DepositEntryRow>
+  }
+  /** A link payment by (partner, txnid), or null. Optional: without it no order is funded from a payment. */
+  payment?(partnerId: string, txnid: string): Promise<LinkPaymentForFunding | null>
+  /** How far below zero this partner's deposit may go. 0 when nothing is set. */
+  creditLimit(partnerId: string): Promise<number>
+  /** Runs `fn` alone for this key: two orders must never both spend the same deposit. */
+  lock<T>(key: string, fn: () => Promise<T>): Promise<T>
+  now?: () => Date
+  env?: Env
+}
+
+export type PlaceMakerOrderInput = {
+  /** The instance's own order id. With the maker, the key a repeat send is recognised by. */
+  reference_id: string
+  display_ref?: string
+  /** The buyer's PayU payment, when it went through the JYT link. Checked on JYT, never trusted. */
+  payment_txnid?: string
+  to: MakerOrderAddress
+  lines: Array<{ item_id: string; quantity: number }>
+}
+
+export type DepositPosition = {
+  currency_code: "inr"
+  /** Money in less money taken. */
+  balance: number
+  /** Set aside for orders the maker has not shipped yet. */
+  held: number
+  credit_limit: number
+  /** What a new order can still use: balance + credit limit − held. */
+  available: number
+}
+
+export const DEFAULT_COURIER_ESTIMATE_INR = 150
+
+const round2 = (n: number) => Math.round(n * 100) / 100
+const num = (v: unknown): number => {
+  const raw = v && typeof v === "object" && "value" in (v as any) ? (v as any).value : v
+  const n = Number(raw ?? 0)
+  return Number.isFinite(n) ? n : 0
+}
+const lockKey = (partnerId: string) => `jyt-link-deposit:${partnerId}`
+const now = (deps: MakerOrderDeps) => (deps.now ? deps.now() : new Date())
+
+const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message)
+const notAllowed = (message: string) => new MedusaError(MedusaError.Types.NOT_ALLOWED, message)
+
+/** PURE — where a partner's deposit stands, from its ledger and its open orders. */
+export function depositPosition(
+  entries: Array<Pick<DepositEntryRow, "amount">>,
+  orders: Array<Pick<MakerOrderRow, "status" | "held_amount">>,
+  creditLimit: number
+): DepositPosition {
+  const balance = round2((entries || []).reduce((s, e) => s + num(e.amount), 0))
+  const held = round2(
+    (orders || []).filter((o) => HOLDING.includes(o.status)).reduce((s, o) => s + num(o.held_amount), 0)
+  )
+  const credit_limit = round2(Math.max(0, num(creditLimit)))
+  return { currency_code: "inr", balance, held, credit_limit, available: round2(balance + credit_limit - held) }
+}
+
+async function loadPosition(deps: MakerOrderDeps, partnerId: string): Promise<DepositPosition> {
+  const [entries, orders, creditLimit] = await Promise.all([
+    deps.entries.list({ partner_id: partnerId }),
+    deps.orders.list({ partner_id: partnerId }),
+    deps.creditLimit(partnerId),
+  ])
+  return depositPosition(entries, orders, creditLimit)
+}
+
+function courierEstimate(items: MakerItemRow[], env: Env | undefined): number {
+  const fromEnv = Number(env?.JYT_LINK_COURIER_ESTIMATE)
+  const fallback = Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_COURIER_ESTIMATE_INR
+  const set = items.map((i) => num(i.courier_estimate)).filter((n) => n > 0)
+  // One parcel per maker: the dearest item's estimate covers it.
+  return round2(set.length ? Math.max(...set) : fallback)
+}
+
+type MakerGroup = {
+  maker_partner_id: string
+  lines: MakerOrderLine[]
+  maker_pay: number
+  courier_estimate: number
+  need: number
+  from_location_id: string | null
+}
+
+/**
+ * PURE — the instance's lines, priced from the partner's OWN agreements and
+ * split by maker. Refuses an agreement that is not this partner's (said the
+ * same way as one that does not exist), or is paused.
+ */
+export function priceMakerLines(
+  partnerId: string,
+  items: MakerItemRow[],
+  lines: PlaceMakerOrderInput["lines"],
+  env?: Env
+): MakerGroup[] {
+  const mine = new Map(items.filter((i) => i.partner_id === partnerId).map((i) => [i.id, i]))
+  const quantities = new Map<string, number>()
+  for (const line of lines || []) {
+    const quantity = Number(line?.quantity)
+    if (!Number.isInteger(quantity) || quantity <= 0) throw invalid("Each line needs a whole quantity above zero.")
+    const item = mine.get(line.item_id)
+    if (!item) throw invalid(`${line.item_id} is not one of your maker items.`)
+    if (item.status !== "active") throw notAllowed(`"${item.title}" is paused: the maker is not taking orders for it.`)
+    if (!(num(item.unit_price) > 0)) throw notAllowed(`"${item.title}" has no price agreed yet.`)
+    quantities.set(item.id, (quantities.get(item.id) ?? 0) + quantity)
+  }
+  if (!quantities.size) throw invalid("Send at least one line.")
+
+  const byMaker = new Map<string, MakerItemRow[]>()
+  for (const id of quantities.keys()) {
+    const item = mine.get(id)!
+    byMaker.set(item.maker_partner_id, [...(byMaker.get(item.maker_partner_id) ?? []), item])
+  }
+  return Array.from(byMaker.entries()).map(([maker_partner_id, makerItems]) => {
+    const priced = makerItems.map((item) => {
+      const quantity = quantities.get(item.id)!
+      const unit_price = round2(num(item.unit_price))
+      return { item_id: item.id, title: item.title, quantity, unit_price, amount: round2(unit_price * quantity) }
+    })
+    const maker_pay = round2(priced.reduce((s, l) => s + l.amount, 0))
+    const courier_estimate = courierEstimate(makerItems, env)
+    return {
+      maker_partner_id,
+      lines: priced,
+      maker_pay,
+      courier_estimate,
+      need: round2(maker_pay + courier_estimate),
+      from_location_id: makerItems.find((i) => i.from_location_id)?.from_location_id ?? null,
+    }
+  })
+}
+
+export const paymentSourceRef = (txnid: string) => `link_payment:${txnid}`
+
+/**
+ * Move the maker's share of a buyer payment JYT holds onto the deposit.
+ * Caller holds the partner's lock. Never throws for a payment that cannot
+ * fund: the order waits for a deposit instead.
+ */
+async function fundFromPayment(
+  deps: MakerOrderDeps,
+  partnerId: string,
+  txnid: string,
+  wanted: number,
+  label: string
+): Promise<PaymentFunding> {
+  const none = (reason: string): PaymentFunding => ({ txnid, funded: 0, reason })
+  const payment = deps.payment ? await deps.payment(partnerId, txnid) : null
+  if (!payment || payment.partner_id !== partnerId) return none("JYT has no payment with that reference for this store.")
+  if (payment.status !== "captured") return none("That payment is not confirmed yet.")
+  if (payment.merchant !== "jyt") return none("That payment went to the store's own PayU account, not to JYT.")
+  if (String(payment.currency_code || "inr").toLowerCase() !== "inr") return none("That payment is not in rupees.")
+
+  const source_ref = paymentSourceRef(txnid)
+  const already = round2(
+    (await deps.entries.list({ partner_id: partnerId, source_ref })).reduce((s, e) => s + num(e.amount), 0)
+  )
+  const paid = num(payment.verified_amount) > 0 ? num(payment.verified_amount) : num(payment.amount)
+  const amount = round2(Math.min(wanted, paid) - already)
+  if (!(amount > 0)) {
+    return none(already > 0 ? "This payment has already been used." : "That payment has no amount.")
+  }
+  await deps.entries.create({
+    partner_id: partnerId,
+    kind: "deposit",
+    amount,
+    currency_code: "inr",
+    source_ref,
+    reason: `Maker's share of buyer payment ${txnid} for order ${label}`,
+  })
+  return { txnid, funded: amount, reason: paid < wanted ? "The payment is smaller than the maker's share." : null }
+}
+
+const sameContent = (row: MakerOrderRow, group: MakerGroup, to: MakerOrderAddress) =>
+  JSON.stringify(
+    (row.lines || []).map((l) => [l.item_id, l.quantity, l.unit_price]).sort()
+  ) === JSON.stringify(group.lines.map((l) => [l.item_id, l.quantity, l.unit_price]).sort()) &&
+  JSON.stringify(Object.entries(row.ship_to || {}).sort()) === JSON.stringify(Object.entries(to || {}).sort())
+
+/** What the instance is shown about one stand-in order. Nothing about the maker beyond their id. */
+export function makerOrderView(row: MakerOrderRow) {
+  const need = round2(num(row.maker_pay) + num(row.courier_estimate))
+  return {
+    id: row.id,
+    reference_id: row.reference_id,
+    display_ref: row.display_ref ?? null,
+    maker_partner_id: row.maker_partner_id,
+    status: row.status,
+    lines: row.lines,
+    maker_pay: round2(num(row.maker_pay)),
+    courier_estimate: round2(num(row.courier_estimate)),
+    /** What the deposit has to cover before the maker is asked. */
+    needs: need,
+    held_amount: round2(num(row.held_amount)),
+    charged_amount: row.charged_amount == null ? null : round2(num(row.charged_amount)),
+    carrier: row.carrier ?? null,
+    awb: row.awb ?? null,
+    tracking_url: row.tracking_url ?? null,
+    released_at: row.released_at ?? null,
+    accepted_at: row.accepted_at ?? null,
+    shipped_at: row.shipped_at ?? null,
+    delivered_at: row.delivered_at ?? null,
+    canceled_at: row.canceled_at ?? null,
+  }
+}
+
+/**
+ * The instance sends (or re-sends, or edits) the maker's part of an order.
+ *
+ * Everything is checked before anything is written, so a refused edit leaves
+ * every row as it was. Lines can change while the maker has not accepted;
+ * after that the instance has to cancel and JYT staff step in.
+ */
+export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, input: PlaceMakerOrderInput) {
+  const itemIds = Array.from(new Set((input.lines || []).map((l) => l.item_id)))
+  const items = itemIds.length ? await deps.items.list({ partner_id: caller.partner_id, id: itemIds }) : []
+  const groups = priceMakerLines(caller.partner_id, items, input.lines, deps.env)
+
+  return deps.lock(lockKey(caller.partner_id), async () => {
+    const existing = await deps.orders.list({ partner_id: caller.partner_id, reference_id: input.reference_id })
+    const byMaker = new Map(existing.map((r) => [r.maker_partner_id, r]))
+
+    // ── check everything first ──
+    for (const group of groups) {
+      const row = byMaker.get(group.maker_partner_id)
+      if (!row) continue
+      if (row.status === "canceled") throw notAllowed("This order was cancelled and cannot be sent again.")
+      if (!sameContent(row, group, input.to) && !EDITABLE.includes(row.status)) {
+        throw notAllowed("The maker has already accepted this order, so it can no longer be changed.")
+      }
+    }
+    const wanted = new Set(groups.map((g) => g.maker_partner_id))
+    const dropped = existing.filter((r) => !wanted.has(r.maker_partner_id) && r.status !== "canceled")
+    for (const row of dropped) {
+      if (!EDITABLE.includes(row.status)) {
+        throw notAllowed("The maker has already accepted part of this order, so those lines can no longer be removed.")
+      }
+    }
+
+    // ── then write ──
+    const at = now(deps)
+    for (const row of dropped) {
+      await deps.orders.update(row.id, { status: "canceled", held_amount: 0, canceled_at: at })
+    }
+    // The buyer already paid JYT: set the maker's share aside from that payment.
+    const payment = input.payment_txnid
+      ? await fundFromPayment(
+          deps,
+          caller.partner_id,
+          input.payment_txnid,
+          round2(groups.reduce((s, g) => s + g.need, 0)),
+          input.display_ref || input.reference_id
+        )
+      : null
+    let { available } = await loadPosition(deps, caller.partner_id)
+
+    const out: MakerOrderRow[] = []
+    for (const group of groups) {
+      const row = byMaker.get(group.maker_partner_id)
+      if (row && !EDITABLE.includes(row.status)) {
+        // Unchanged and already with the maker: a repeat send.
+        out.push(row)
+        continue
+      }
+      // What this row already holds is its own to reuse.
+      const free = round2(available + (row && HOLDING.includes(row.status) ? num(row.held_amount) : 0))
+      const funded = group.need <= free
+      const patch = {
+        display_ref: input.display_ref ?? row?.display_ref ?? null,
+        ship_to: input.to,
+        lines: group.lines,
+        maker_pay: group.maker_pay,
+        courier_estimate: group.courier_estimate,
+        from_location_id: group.from_location_id,
+        status: (funded ? "released" : "awaiting_funds") as MakerOrderStatus,
+        held_amount: funded ? group.need : 0,
+        released_at: funded ? row?.released_at ?? at : null,
+      }
+      available = round2(free - (funded ? group.need : 0))
+      out.push(
+        row
+          ? await deps.orders.update(row.id, patch)
+          : await deps.orders.create({
+              partner_id: caller.partner_id,
+              instance_audience: caller.audience,
+              reference_id: input.reference_id,
+              maker_partner_id: group.maker_partner_id,
+              ...patch,
+            })
+      )
+    }
+    return { orders: out.map(makerOrderView), deposit: await loadPosition(deps, caller.partner_id), payment }
+  })
+}
+
+/** This partner's stand-in orders for one of its own order refs. "Not found" for anyone else's. */
+export async function makerOrderStatus(deps: MakerOrderDeps, caller: LinkCaller, referenceId: string) {
+  const rows = await deps.orders.list({ partner_id: caller.partner_id, reference_id: referenceId })
+  if (!rows.length) throw new MedusaError(MedusaError.Types.NOT_FOUND, "No maker order with that reference")
+  return { orders: rows.map(makerOrderView), deposit: await loadPosition(deps, caller.partner_id) }
+}
+
+/**
+ * The instance withdraws an order (the buyer cancelled). Possible until a
+ * label exists; a parcel already booked or sent is answered `canceled: false`
+ * with the reason, and stays as it is.
+ */
+export async function cancelMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, referenceId: string) {
+  return deps.lock(lockKey(caller.partner_id), async () => {
+    const rows = await deps.orders.list({ partner_id: caller.partner_id, reference_id: referenceId })
+    if (!rows.length) throw new MedusaError(MedusaError.Types.NOT_FOUND, "No maker order with that reference")
+    const at = now(deps)
+    const results: Array<ReturnType<typeof makerOrderView> & { canceled: boolean; reason: string | null }> = []
+    for (const row of rows) {
+      if (row.status === "canceled") {
+        results.push({ ...makerOrderView(row), canceled: true, reason: null })
+      } else if (!CANCELABLE.includes(row.status)) {
+        results.push({
+          ...makerOrderView(row),
+          canceled: false,
+          reason: "The maker has already booked or sent this parcel. Ask JYT to stop it.",
+        })
+      } else {
+        const updated = await deps.orders.update(row.id, { status: "canceled", held_amount: 0, canceled_at: at })
+        results.push({ ...makerOrderView(updated), canceled: true, reason: null })
+      }
+    }
+    // The money a cancelled order held may be what a waiting one needs.
+    await releaseWithinLock(deps, caller.partner_id)
+    return { orders: results, deposit: await loadPosition(deps, caller.partner_id) }
+  })
+}
+
+/** The partner's active agreements: what the instance can mark its own products with. */
+export async function listMakerItems(deps: MakerOrderDeps, caller: LinkCaller) {
+  const rows = await deps.items.list({ partner_id: caller.partner_id })
+  return {
+    items: rows
+      .filter((i) => i.partner_id === caller.partner_id)
+      .map((i) => ({
+        id: i.id,
+        title: i.title,
+        maker_partner_id: i.maker_partner_id,
+        unit_price: round2(num(i.unit_price)),
+        currency_code: "inr" as const,
+        status: i.status,
+      })),
+  }
+}
+
+export async function linkDeposit(deps: MakerOrderDeps, caller: LinkCaller) {
+  return { deposit: await loadPosition(deps, caller.partner_id) }
+}
+
+/** Oldest first, release every waiting order the deposit now covers. Caller holds the partner's lock. */
+async function releaseWithinLock(deps: MakerOrderDeps, partnerId: string): Promise<MakerOrderRow[]> {
+  const waiting = (await deps.orders.list({ partner_id: partnerId, status: "awaiting_funds" })).sort(
+    (a, b) => new Date(a.created_at ?? 0).getTime() - new Date(b.created_at ?? 0).getTime()
+  )
+  if (!waiting.length) return []
+  let { available } = await loadPosition(deps, partnerId)
+  const released: MakerOrderRow[] = []
+  const at = now(deps)
+  for (const row of waiting) {
+    const need = round2(num(row.maker_pay) + num(row.courier_estimate))
+    if (need > available) continue
+    released.push(await deps.orders.update(row.id, { status: "released", held_amount: need, released_at: at }))
+    available = round2(available - need)
+  }
+  return released
+}
+
+/** After money comes in (or a limit is raised): let the waiting orders through. */
+export async function releaseAwaitingMakerOrders(deps: MakerOrderDeps, partnerId: string) {
+  return deps.lock(lockKey(partnerId), () => releaseWithinLock(deps, partnerId))
+}
+
+/**
+ * JYT staff record money on a partner's deposit (a bank transfer received, a
+ * correction). A positive amount adds. Waiting orders are released at once.
+ */
+export async function recordDepositEntry(
+  deps: MakerOrderDeps,
+  partnerId: string,
+  input: { kind: "deposit" | "refund" | "adjustment"; amount: number; reason: string; created_by?: string | null }
+) {
+  const amount = round2(num(input.amount))
+  if (!amount) throw invalid("Enter an amount.")
+  if (input.kind === "deposit" && amount < 0) throw invalid("A deposit adds money. Use an adjustment to take it back.")
+  if (!String(input.reason || "").trim()) throw invalid("Say what this money is for.")
+  return deps.lock(lockKey(partnerId), async () => {
+    const entry = await deps.entries.create({
+      partner_id: partnerId,
+      kind: input.kind,
+      amount,
+      currency_code: "inr",
+      reason: String(input.reason).trim(),
+      created_by: input.created_by ?? null,
+    })
+    const released = await releaseWithinLock(deps, partnerId)
+    return { entry, released: released.map(makerOrderView), deposit: await loadPosition(deps, partnerId) }
+  })
+}
+
+/**
+ * The parcel has left the maker: take maker pay + the courier cost from the
+ * partner's deposit, once. `courierCost` is the real label cost when known,
+ * else the estimate that was held. A second call finds the charge and changes
+ * nothing.
+ */
+export async function chargeShippedMakerOrder(
+  deps: MakerOrderDeps,
+  order: Pick<MakerOrderRow, "id" | "partner_id">,
+  opts: { courierCost?: number | null } = {}
+) {
+  return deps.lock(lockKey(order.partner_id), async () => {
+    const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
+    if (!row) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Maker order not found")
+    const charges = (await deps.entries.list({ partner_id: row.partner_id, maker_order_id: row.id })).filter(
+      (e) => e.kind === "charge"
+    )
+    if (charges.length) return { order: row, charged: false as const }
+    if (!HOLDING.includes(row.status)) {
+      throw notAllowed(`A maker order that is ${row.status.replace("_", " ")} cannot be charged.`)
+    }
+    const courier = opts.courierCost != null && num(opts.courierCost) >= 0 ? num(opts.courierCost) : num(row.courier_estimate)
+    const total = round2(num(row.maker_pay) + courier)
+    await deps.entries.create({
+      partner_id: row.partner_id,
+      kind: "charge",
+      amount: -total,
+      currency_code: "inr",
+      maker_order_id: row.id,
+      reason: `Maker order ${row.display_ref || row.reference_id}: maker ${round2(num(row.maker_pay))} + courier ${round2(courier)}`,
+    })
+    const updated = await deps.orders.update(row.id, {
+      status: "shipped",
+      held_amount: 0,
+      charged_amount: total,
+      shipped_at: row.shipped_at ?? now(deps),
+    })
+    return { order: updated, charged: true as const }
+  })
+}
+
+export function containerMakerOrderDeps(container: MedusaContainer): MakerOrderDeps {
+  const svc: any = container.resolve(JYT_LINK_MODULE)
+  const locking: any = container.resolve(Modules.LOCKING)
+  const all = { take: 5000, order: { created_at: "ASC" } }
+  return {
+    items: { list: (filters) => svc.listLinkMakerItems(filters, all) },
+    orders: {
+      list: (filters) => svc.listLinkMakerOrders(filters, all),
+      create: (row) => svc.createLinkMakerOrders(row),
+      update: (id, patch) => svc.updateLinkMakerOrders({ id, ...patch }),
+    },
+    entries: {
+      list: (filters) => svc.listLinkDepositEntries(filters, all),
+      create: (row) => svc.createLinkDepositEntries(row),
+    },
+    payment: async (partnerId, txnid) => {
+      const [row] = await svc.listLinkPayments({ partner_id: partnerId, txnid }, { take: 1 })
+      return row ?? null
+    },
+    creditLimit: async (partnerId) => {
+      const [account] = await svc.listLinkAccounts({ partner_id: partnerId }, { take: 1 })
+      return Math.max(0, num(account?.credit_limit))
+    },
+    lock: (key, fn) => locking.execute(key, fn),
+    env: process.env,
+  }
+}

@@ -2741,6 +2741,95 @@
       "updated_at"
     ]
   },
+  "LinkAccount (modules/jyt_link/models/link-account.ts)": {
+    "file": "modules/jyt_link/models/link-account.ts",
+    "fields": [
+      "created_at",
+      "credit_limit",
+      "currency_code",
+      "deleted_at",
+      "id",
+      "metadata",
+      "note",
+      "partner_id",
+      "raw_credit_limit",
+      "updated_at"
+    ]
+  },
+  "LinkDepositEntry (modules/jyt_link/models/link-deposit-entry.ts)": {
+    "file": "modules/jyt_link/models/link-deposit-entry.ts",
+    "fields": [
+      "amount",
+      "created_at",
+      "created_by",
+      "currency_code",
+      "deleted_at",
+      "id",
+      "kind",
+      "maker_order_id",
+      "metadata",
+      "partner_id",
+      "raw_amount",
+      "reason",
+      "source_ref",
+      "updated_at"
+    ]
+  },
+  "LinkMakerItem (modules/jyt_link/models/link-maker-item.ts)": {
+    "file": "modules/jyt_link/models/link-maker-item.ts",
+    "fields": [
+      "courier_estimate",
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "from_location_id",
+      "id",
+      "maker_partner_id",
+      "metadata",
+      "partner_id",
+      "raw_courier_estimate",
+      "raw_unit_price",
+      "status",
+      "title",
+      "unit_price",
+      "updated_at"
+    ]
+  },
+  "LinkMakerOrder (modules/jyt_link/models/link-maker-order.ts)": {
+    "file": "modules/jyt_link/models/link-maker-order.ts",
+    "fields": [
+      "accepted_at",
+      "awb",
+      "canceled_at",
+      "carrier",
+      "charged_amount",
+      "courier_estimate",
+      "created_at",
+      "deleted_at",
+      "delivered_at",
+      "display_ref",
+      "from_location_id",
+      "held_amount",
+      "id",
+      "instance_audience",
+      "lines",
+      "maker_partner_id",
+      "maker_pay",
+      "metadata",
+      "partner_id",
+      "raw_charged_amount",
+      "raw_courier_estimate",
+      "raw_held_amount",
+      "raw_maker_pay",
+      "reference_id",
+      "released_at",
+      "ship_to",
+      "shipped_at",
+      "status",
+      "tracking_url",
+      "updated_at"
+    ]
+  },
   "LinkPayment (modules/jyt_link/models/link-payment.ts)": {
     "file": "modules/jyt_link/models/link-payment.ts",
     "fields": [

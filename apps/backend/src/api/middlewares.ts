@@ -625,7 +625,8 @@ import { VerifyWeaverSchema } from "./web/census/verify/validators";
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { storeInstanceRouteGuard } from "../lib/instance-profile"
-import { requireJytLink } from "../lib/jyt-link"
+import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
+import { LinkMakerOrderCancelSchema, LinkMakerOrderSchema } from "./link/maker-orders/validators"
 import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
 import { LinkPayuRefundSchema, LinkPayuSessionSchema, LinkPayuVerifySchema } from "./link/payu/validators"
 
@@ -1305,6 +1306,18 @@ export default defineMiddlewares({
       matcher: "/link/payu/refund",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(LinkPayuRefundSchema))],
+    },
+    // #3062 maker orders: the body decides goods and money, so the token must
+    // be bound to it (requireSignedLinkBody) before it is even validated.
+    {
+      matcher: "/link/maker-orders",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkMakerOrderSchema))],
+    },
+    {
+      matcher: "/link/maker-orders/cancel",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkMakerOrderCancelSchema))],
     },
     {
       // #343, on a dedicated instance: JYT's signed nudge that PayU said

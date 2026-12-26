@@ -1,5 +1,9 @@
 import { MedusaService } from "@medusajs/framework/utils"
 
+import LinkAccount from "./models/link-account"
+import LinkDepositEntry from "./models/link-deposit-entry"
+import LinkMakerItem from "./models/link-maker-item"
+import LinkMakerOrder from "./models/link-maker-order"
 import LinkPayment from "./models/link-payment"
 import LinkShipment from "./models/link-shipment"
 
@@ -7,6 +11,10 @@ import LinkShipment from "./models/link-shipment"
 class JytLinkService extends MedusaService({
   LinkShipment,
   LinkPayment,
+  LinkMakerItem,
+  LinkMakerOrder,
+  LinkDepositEntry,
+  LinkAccount,
 }) {}
 
 export default JytLinkService
