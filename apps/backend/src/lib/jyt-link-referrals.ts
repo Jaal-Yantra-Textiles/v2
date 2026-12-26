@@ -20,7 +20,7 @@
  * then take the mark back, a repeat call does not put it on again. Staff can
  * still mark a sale that had no code. Nothing changes once it is paid on.
  */
-import { randomBytes } from "crypto"
+import { randomInt } from "crypto"
 
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { MedusaError, Modules } from "@medusajs/framework/utils"
@@ -33,11 +33,10 @@ export { JYT_REF_PREFIX }
 
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
 
-/** A new code: the prefix and 10 random characters (no look-alikes). */
-export function newReferralCode(random: (n: number) => Uint8Array = randomBytes): string {
-  const bytes = random(10)
+/** A new code: the prefix and 10 random characters (no look-alikes). `randomInt` picks evenly: no modulo on raw bytes. */
+export function newReferralCode(pick: (max: number) => number = randomInt): string {
   let out = ""
-  for (let i = 0; i < 10; i++) out += ALPHABET[bytes[i] % ALPHABET.length]
+  for (let i = 0; i < 10; i++) out += ALPHABET[pick(ALPHABET.length)]
   return `${JYT_REF_PREFIX}${out}`
 }
 

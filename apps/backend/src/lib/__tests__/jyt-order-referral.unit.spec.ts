@@ -9,7 +9,8 @@ describe("JYT referral codes (#3062)", () => {
     const code = newReferralCode()
     expect(code).toMatch(/^jyt-[a-hj-km-np-z2-9]{10}$/)
     expect(newReferralCode()).not.toBe(code)
-    expect(newReferralCode(() => new Uint8Array(10))).toBe("jyt-aaaaaaaaaa")
+    expect(newReferralCode(() => 0)).toBe("jyt-aaaaaaaaaa")
+    expect(newReferralCode((max) => max - 1)).toBe("jyt-9999999999")
   })
 
   it("only a ref that could be a JYT code is compared, without regard to case", () => {
