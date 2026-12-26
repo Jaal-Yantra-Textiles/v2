@@ -114,3 +114,56 @@ describe("paymentCollectedBy", () => {
     ).toBe("jyt")
   })
 })
+
+describe("a maker order from a dedicated instance, as a payout row (#3062)", () => {
+  const { linkMakerPayableRow } = require("../dropship-supplier-pay")
+  const ROW = {
+    id: "lmo_1",
+    partner_id: "ptr_sila",
+    instance_audience: "sila-api.example.com",
+    reference_id: "order_1",
+    display_ref: "#1001",
+    maker_partner_id: "ptr_maker",
+    status: "shipped",
+    maker_paid_by: "jyt",
+    ship_to: {},
+    lines: [{ item_id: "lmi_1", title: "Quilt", quantity: 2, unit_price: 2000, amount: 4000 }],
+    maker_pay: 4000,
+    courier_estimate: 200,
+    held_amount: 0,
+    awb: "D123",
+    shipped_at: "2026-12-26T09:00:00.000Z",
+  }
+
+  it("JYT pays the maker: the agreed pay is owed, less what is already on payouts", () => {
+    expect(linkMakerPayableRow(ROW, "Sila", 0)).toMatchObject({
+      source: "link",
+      order_id: "lmo_1",
+      display_ref: "#1001",
+      seller_name: "Sila",
+      awb: "D123",
+      status: "shipped",
+      amount: 4000,
+      claimed: 0,
+      payable: 4000,
+      locked: true,
+      collected_by: "jyt",
+      lines: [{ title: "Quilt", quantity: 2, amount: 4000, rule: { mode: "fixed", amount: 2000 } }],
+    })
+    expect(linkMakerPayableRow(ROW, "Sila", 1500).payable).toBe(2500)
+    expect(linkMakerPayableRow(ROW, "Sila", 9000).payable).toBe(0)
+  })
+
+  it("the seller paid the maker directly: JYT owes nothing, whatever the order is worth", () => {
+    expect(linkMakerPayableRow({ ...ROW, maker_paid_by: "partner" }, "Sila", 0)).toMatchObject({
+      amount: 4000,
+      payable: 0,
+      collected_by: "seller",
+    })
+  })
+
+  it("never carries the courier cost or what the seller's balance held", () => {
+    const text = JSON.stringify(linkMakerPayableRow({ ...ROW, courier_estimate: 777, held_amount: 888, charged_amount: 999 }, "Sila", 0))
+    for (const n of ["777", "888", "999"]) expect(text).not.toContain(n)
+  })
+})

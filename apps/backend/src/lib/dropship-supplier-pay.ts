@@ -38,6 +38,7 @@ import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
 import { listPartnerSubmissionItems } from "../workflows/payment_submissions/lib/run-claims"
 import { readDropshipState } from "./dropship"
 import { loadSupplierShipments, type SupplierShipment } from "./dropship-supplier"
+import { containerMakerOrderDeps, makerSideOrders, type MakerOrderRow } from "./jyt-link-maker-orders"
 import {
   DEFAULT_SUPPLIER_PAY,
   normalizeSupplierPayRule,
@@ -384,6 +385,10 @@ export type PayableDropshipShipment = {
    */
   collected_by: "jyt" | "seller"
   lines: SupplierPayLine[]
+  /** `link`: an order from a seller's dedicated instance (#3062); `order_id` is the maker order's id. */
+  source?: "link"
+  /** The seller's own order number, for an instance order. */
+  display_ref?: string | null
 }
 
 /** Live payout claims per drop-ship order for this partner (rejected payouts excluded). */
@@ -412,10 +417,14 @@ export async function listPayableDropshipShipments(
   partnerId: string,
   opts: { orderId?: string; includePaid?: boolean; excludeSubmissionId?: string } = {}
 ): Promise<PayableDropshipShipment[]> {
+  const claims = await dropshipClaimsByOrder(container, partnerId, { excludeSubmissionId: opts.excludeSubmissionId })
+  // #3062 — orders this maker shipped for a seller on a dedicated instance sit in the same list.
+  const fromInstances = await linkMakerPayables(container, partnerId, opts, claims)
+  if (isLinkMakerOrderId(opts.orderId)) return fromInstances
   const shipments = (await loadSupplierShipments(container, partnerId, { orderId: opts.orderId })).filter(
     (s) => s.status === "shipped" || s.status === "delivered"
   )
-  if (!shipments.length) return []
+  if (!shipments.length) return fromInstances
 
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: orders } = await query.graph({
@@ -424,7 +433,6 @@ export async function listPayableDropshipShipments(
     filters: { id: shipments.map((s) => s.order_id) },
   })
   const orderById = new Map<string, any>((orders || []).map((o: any) => [o.id, o]))
-  const claims = await dropshipClaimsByOrder(container, partnerId, { excludeSubmissionId: opts.excludeSubmissionId })
 
   const rows: PayableDropshipShipment[] = []
   for (const s of shipments) {
@@ -455,5 +463,77 @@ export async function listPayableDropshipShipments(
       lines: snap.lines,
     })
   }
-  return rows
+  return [...rows, ...fromInstances]
+}
+
+const isLinkMakerOrderId = (id: unknown) => String(id || "").startsWith("lmo_")
+
+/** PURE — one shipped maker order as a payout row. The pay was fixed by the agreement when the order was sent. */
+export function linkMakerPayableRow(
+  row: MakerOrderRow,
+  sellerName: string | null,
+  claimed: number
+): PayableDropshipShipment {
+  const amount = round2(num(row.maker_pay))
+  // The seller pays the maker directly (and the maker said so by booking the label): JYT owes nothing.
+  const collectedBy = row.maker_paid_by === "jyt" ? ("jyt" as const) : ("seller" as const)
+  const date = (v: unknown) => (v ? new Date(v as any).toISOString() : null)
+  return {
+    source: "link",
+    order_id: row.id,
+    display_id: null,
+    display_ref: row.display_ref ?? null,
+    seller_name: sellerName,
+    fulfillment_id: null,
+    awb: row.awb ?? null,
+    shipped_at: date(row.shipped_at),
+    delivered_at: date(row.delivered_at),
+    status: row.status === "delivered" ? "delivered" : "shipped",
+    currency: "inr",
+    amount,
+    claimed,
+    paid_outside: 0,
+    payable: collectedBy === "seller" ? 0 : round2(Math.max(0, amount - claimed)),
+    locked: true,
+    collected_by: collectedBy,
+    lines: (row.lines || []).map((l) => ({
+      line_id: l.item_id,
+      product_id: null,
+      title: l.title,
+      quantity: Number(l.quantity) || 0,
+      rule: { mode: "fixed", amount: round2(num(l.unit_price)) },
+      goods_value: null,
+      amount: round2(num(l.amount)),
+    })),
+  }
+}
+
+/** This maker's shipped orders from instance sellers, as payout rows. Owed only once the courier has the parcel. */
+async function linkMakerPayables(
+  container: any,
+  partnerId: string,
+  opts: { orderId?: string; includePaid?: boolean },
+  claims: Map<string, number>
+): Promise<PayableDropshipShipment[]> {
+  if (opts.orderId && !isLinkMakerOrderId(opts.orderId)) return []
+  let shipped: MakerOrderRow[]
+  try {
+    shipped = (await makerSideOrders(containerMakerOrderDeps(container), partnerId, { id: opts.orderId })).filter(
+      (r) => r.status === "shipped" || r.status === "delivered"
+    )
+  } catch {
+    // An image without the link module has no such orders.
+    return []
+  }
+  if (!shipped.length) return []
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data: sellers } = await query.graph({
+    entity: "partners",
+    fields: ["id", "name"],
+    filters: { id: Array.from(new Set(shipped.map((r) => r.partner_id))) },
+  })
+  const names = new Map<string, string>((sellers || []).map((p: any) => [p.id, p.name]))
+  return shipped
+    .map((r) => linkMakerPayableRow(r, names.get(r.partner_id) ?? null, claims.get(r.id) ?? 0))
+    .filter((r) => opts.includePaid || r.payable > 0)
 }

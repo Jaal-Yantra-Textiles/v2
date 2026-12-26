@@ -629,6 +629,67 @@ setupSharedTestSuite(() => {
       expect(cancel.data.orders[0]).toMatchObject({ canceled: false })
     })
 
+    it("JYT pays the maker: owed nothing until the courier has the parcel, then it is on the payout list, once", async () => {
+      const { syncMakerOrderTracking } = require("../../src/lib/jyt-link-maker-shipments")
+      const from = await workshop()
+      const { admin, seller, maker, who, made } = await setUp({ from_location_id: from, paid_by: "jyt" })
+      await recordMoney(seller.id, { kind: "deposit", amount: 5000, reason: "NEFT test" })
+      const placed = await send(who, made.data.agreement.id)
+      expect(placed.data.orders[0]).toMatchObject({ status: "released", maker_paid_by: "jyt", needs: 3150 })
+      const orderId = placed.data.orders[0].id
+      const payable = () => attempt(api.get(`/admin/payment-submissions/payable-dropship?partner_id=${maker.id}`, admin))
+
+      const booked = await attempt(api.post(`/partners/dropship-shipments/${orderId}/label`, { carrier: "dtdc", weight_grams: 1800 }, maker.headers))
+      expect(booked.data.shipment).toMatchObject({ status: "label_booked", pay: { paid_by: "jyt", confirmed_at: null } })
+      // The seller's balance paid the maker's 3,000 and the courier's 172.50.
+      expect((await call(who, "get", "/link/deposit")).data.deposit).toMatchObject({ balance: 1827.5, held: 0 })
+      // A label is not a shipped parcel: nothing is owed yet.
+      expect((await payable()).data).toMatchObject({ count: 0, total_payable: 0 })
+      const early = await attempt(api.post("/admin/payment-submissions", { partner_id: maker.id, dropship_lines: [{ order_id: orderId }] }, admin))
+      expect(early.status).toBeGreaterThanOrEqual(400)
+
+      mockCarrier.track.mockResolvedValue({ carrier: "dtdc", awb: "D900123", current_status: "In Transit", events: [] })
+      expect(await syncMakerOrderTracking(getContainer())).toMatchObject({ advanced: 1 })
+      expect((await call(who, "get", "/link/maker-orders/order_m1")).data.orders[0]).toMatchObject({ status: "shipped" })
+
+      const owed = await payable()
+      expect(owed.data).toMatchObject({ count: 1, total_payable: 3000 })
+      expect(owed.data.payable_dropship[0]).toMatchObject({ source: "link", order_id: orderId, display_ref: "#77", seller_name: seller.name, amount: 3000, payable: 3000, collected_by: "jyt" })
+      // The seller is not owed it, and neither is anyone else.
+      expect((await attempt(api.get(`/admin/payment-submissions/payable-dropship?partner_id=${seller.id}`, admin))).data.count).toBe(0)
+
+      const tooMuch = await attempt(api.post("/admin/payment-submissions", { partner_id: maker.id, dropship_lines: [{ order_id: orderId, amount: 3001 }] }, admin))
+      expect(tooMuch.status).toBe(400)
+      const payout = await attempt(api.post("/admin/payment-submissions", { partner_id: maker.id, dropship_lines: [{ order_id: orderId }] }, admin))
+      expect(payout.status).toBeLessThan(300)
+      expect((await payable()).data).toMatchObject({ count: 0, total_payable: 0 })
+      const again = await attempt(api.post("/admin/payment-submissions", { partner_id: maker.id, dropship_lines: [{ order_id: orderId }] }, admin))
+      expect(again.status).toBe(400)
+
+      mockCarrier.track.mockResolvedValue({ carrier: "dtdc", awb: "D900123", current_status: "Delivered", events: [] })
+      await syncMakerOrderTracking(getContainer())
+      expect((await call(who, "get", "/link/maker-orders/order_m1")).data.orders[0]).toMatchObject({ status: "delivered" })
+      // Delivered moved no more money.
+      expect((await call(who, "get", "/link/deposit")).data.deposit).toMatchObject({ balance: 1827.5 })
+    })
+
+    it("the seller paid the maker directly: a shipped order is never on JYT's payout list", async () => {
+      const { syncMakerOrderTracking } = require("../../src/lib/jyt-link-maker-shipments")
+      const from = await workshop()
+      const { admin, seller, maker, who, made } = await setUp({ from_location_id: from })
+      await recordMoney(seller.id, { kind: "deposit", amount: 500, reason: "NEFT test" })
+      const orderId = (await send(who, made.data.agreement.id)).data.orders[0].id
+      await attempt(api.post(`/partners/dropship-shipments/${orderId}/label`, { carrier: "dtdc", weight_grams: 1800 }, maker.headers))
+      mockCarrier.track.mockResolvedValue({ carrier: "dtdc", awb: "D900123", current_status: "In Transit", events: [] })
+      await syncMakerOrderTracking(getContainer())
+      const owed = await attempt(api.get(`/admin/payment-submissions/payable-dropship?partner_id=${maker.id}&include_paid=true`, admin))
+      expect(owed.data).toMatchObject({ count: 1, total_payable: 0 })
+      expect(owed.data.payable_dropship[0]).toMatchObject({ order_id: orderId, collected_by: "seller", payable: 0 })
+      const payout = await attempt(api.post("/admin/payment-submissions", { partner_id: maker.id, dropship_lines: [{ order_id: orderId }] }, admin))
+      expect(payout.status).toBe(400)
+      expect(payout.data.message).toMatch(/seller pays the maker/)
+    })
+
     it("a balance that does not cover the real courier cost: refused, and the courier is never called", async () => {
       const from = await workshop()
       const { seller, maker, who, made } = await setUp({ from_location_id: from })
