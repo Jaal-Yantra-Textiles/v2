@@ -1,6 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { updateStoresWorkflow } from "@medusajs/medusa/core-flows"
+import { assertPartnerStoreDefaults } from "../../../../lib/partner-store-defaults"
 import { validatePartnerStoreAccess } from "../../helpers"
 
 export const GET = async (
@@ -33,13 +34,16 @@ export const POST = async (
   req: AuthenticatedMedusaRequest,
   res: MedusaResponse
 ) => {
-  const { store } = await validatePartnerStoreAccess(
+  const { partner, store } = await validatePartnerStoreAccess(
     req.auth_context,
     req.params.id,
     req.scope
   )
 
-  const body = req.body as Record<string, any>
+  const body = (req.body || {}) as Record<string, any>
+
+  // The three default ids may only name what is already this partner's.
+  await assertPartnerStoreDefaults(req.scope, { partnerId: partner.id, store, update: body })
 
   const { result } = await updateStoresWorkflow(req.scope).run({
     input: {
