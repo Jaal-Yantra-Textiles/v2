@@ -2,6 +2,8 @@ import { ArrowDownTray } from "@medusajs/icons"
 import { Text, clx } from "@medusajs/ui"
 import { ChangeEvent, DragEvent, useRef, useState } from "react"
 
+import { detachFile } from "./detach-file"
+
 export interface FileType {
   id: string
   url: string
@@ -68,7 +70,7 @@ export const FileUpload = ({
     setIsDragOver(false)
   }
 
-  const handleUploaded = (files: FileList | null) => {
+  const handleUploaded = async (files: FileList | null | undefined) => {
     if (!files) {
       return
     }
@@ -78,12 +80,15 @@ export const FileUpload = ({
     const rejectedFiles: RejectedFile[] = []
     const normalizedMaxFileSize = Math.min(maxFileSize, Infinity)
 
-    fileList.forEach((file) => {
-      if (file.size > normalizedMaxFileSize) {
-        rejectedFiles.push({ file, reason: "size" })
-        return
+    for (const picked of fileList) {
+      if (picked.size > normalizedMaxFileSize) {
+        rejectedFiles.push({ file: picked, reason: "size" })
+        continue
       }
 
+      // Read the bytes now: in Safari the picked file stops being readable
+      // once the input below is cleared, and the upload would go out empty.
+      const file = await detachFile(picked)
       const id = Math.random().toString(36).substring(7)
       const previewUrl = URL.createObjectURL(file)
       validFiles.push({
@@ -91,7 +96,7 @@ export const FileUpload = ({
         url: previewUrl,
         file,
       })
-    })
+    }
 
     onUploaded(validFiles, rejectedFiles)
   }
@@ -102,11 +107,12 @@ export const FileUpload = ({
 
     setIsDragOver(false)
 
-    handleUploaded(event.dataTransfer?.files)
+    void handleUploaded(event.dataTransfer?.files)
   }
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    handleUploaded(event.target.files)
+    // Wait for the bytes to be copied before the input is cleared (Safari).
+    await handleUploaded(event.target.files)
     // Reset input value so the same file can be re-selected (important on mobile)
     if (inputRef.current) {
       inputRef.current.value = ""
