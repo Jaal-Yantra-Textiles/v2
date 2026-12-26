@@ -32,6 +32,8 @@ jest.setTimeout(180000)
 
 const PASSWORD = "supersecret"
 const PIN = "482913"
+/** One authenticator time step. */
+const STEP = 30_000
 const ANY = { validateStatus: () => true }
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` })
 
@@ -77,7 +79,12 @@ setupSharedTestSuite(() => {
       const secret = start.data.secret as string
       const on = await api.post(
         `/auth/mfa/factors/${start.data.mfa_factor.id}/verify`,
-        { code: totp(secret) },
+        // Since Medusa 2.24 an authenticator code works ONCE: the server keeps
+        // the time step it accepted and refuses that step and any earlier one.
+        // Turning on therefore spends the PREVIOUS step's code (still inside
+        // the one-step window), which leaves the current code for the
+        // sign-in that follows and the next one for a third use.
+        { code: totp(secret, Date.now() - STEP) },
         { headers: bearer(token), ...ANY }
       )
       expect(on.status).toBe(200)
@@ -138,7 +145,9 @@ setupSharedTestSuite(() => {
       const first = await password()
       expect(first.status).toBe(200)
       expect(first.data.mfa_required).toBe(true)
-      expect(first.data.mfa_challenge.methods).toEqual(["totp"])
+      // Medusa 2.24 hands out recovery codes the moment two-step is turned
+      // on, so the recovery door is offered from the first sign-in.
+      expect(first.data.mfa_challenge.methods).toEqual(["totp", "recovery_code"])
       expect((jwt.decode(first.data.token) as any).actor_id).toBeFalsy()
       // …and it opens no partner route, as a bearer or turned into a cookie session.
       expect((await details(first.data.token)).status).toBe(401)
@@ -158,7 +167,7 @@ setupSharedTestSuite(() => {
       expect(wrong.data.token).toBeUndefined()
 
       // The right one does.
-      const done = await signInWithCode("totp", totp(secret, Date.now() + 30_000))
+      const done = await signInWithCode("totp", totp(secret, Date.now() + STEP))
       expect(done.status).toBe(200)
       const full = done.data.token as string
       expect(jwt.decode(full)).toMatchObject({ actor_id: partnerId, mfa_enabled: true })
@@ -321,7 +330,18 @@ setupSharedTestSuite(() => {
       const { secret, factorId } = await turnOn(before)
       const full = (await signInWithCode("totp", totp(secret))).data.token as string
 
-      const codes = await api.post("/auth/mfa/recovery-codes", {}, { headers: bearer(full), ...ANY })
+      // 🔴 The code that signed in is spent: a second sign-in with it is refused.
+      expect((await signInWithCode("totp", totp(secret))).status).toBeGreaterThanOrEqual(400)
+
+      // 🔴 Since Medusa 2.24 a full session alone cannot mint recovery codes:
+      // the request must carry a current code.
+      const bare = await api.post("/auth/mfa/recovery-codes", {}, { headers: bearer(full), ...ANY })
+      expect(bare.status).toBe(400)
+      const codes = await api.post(
+        "/auth/mfa/recovery-codes",
+        { method: "totp", code: totp(secret, Date.now() + STEP) },
+        { headers: bearer(full), ...ANY }
+      )
       expect(codes.status).toBe(200)
       expect(codes.data.recovery_codes).toHaveLength(10)
       const [one, two] = codes.data.recovery_codes as string[]
@@ -374,7 +394,12 @@ setupSharedTestSuite(() => {
 
       const { secret } = await turnOn(before)
       const full = (await signInWithCode("totp", totp(secret))).data.token as string
-      await api.post("/auth/mfa/recovery-codes", {}, { headers: bearer(full), ...ANY })
+      const minted = await api.post(
+        "/auth/mfa/recovery-codes",
+        { method: "totp", code: totp(secret, Date.now() + STEP) },
+        { headers: bearer(full), ...ANY }
+      )
+      expect(minted.status).toBe(200)
       expect((await password()).data.mfa_required).toBe(true)
 
       // Not for a stranger's email, and not without being an admin.
@@ -406,7 +431,7 @@ setupSharedTestSuite(() => {
       await turnOn(plain.data.token)
       const fresh = await password()
       expect(fresh.data.mfa_required).toBe(true)
-      expect(fresh.data.mfa_challenge.methods).toEqual(["totp"])
+      expect(fresh.data.mfa_challenge.methods).toEqual(["totp", "recovery_code"])
     })
 
     it("accepts a designer invite for a two-step account without handing out a session", async () => {
