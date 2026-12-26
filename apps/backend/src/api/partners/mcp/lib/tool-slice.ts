@@ -182,6 +182,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // their store. Money ("credit" is money vocabulary), not customer admin.
   ["/partners/store-credits", "money"],
   ["/partners/jyt-balance", "money"],
+  // Buying stock from a maker is asked for as stock ("order more stock"), not as money.
+  ["/partners/maker-stock-orders", "inventory"],
   ["/partners/store-credit-settings", "money"],
   ["/partners/payment-collections", "money"],
 ]

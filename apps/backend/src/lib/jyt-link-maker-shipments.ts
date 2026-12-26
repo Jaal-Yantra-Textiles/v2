@@ -17,6 +17,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { alertMaker } from "./dropship-maker-alerts"
+import { makerOrderAttention } from "./jyt-link-maker-items"
 import type { SupplierShipment, SupplierShipmentStatus } from "./dropship-supplier"
 import {
   containerMakerOrderDeps,
@@ -46,6 +47,8 @@ export const MAKER_LABEL_CARRIERS = ["dtdc", "delhivery", "shiprocket", "bluedar
 export type LinkMakerShipment = SupplierShipment & {
   /** Cash the courier collects from the buyer for this parcel, or null. Not the maker's money. */
   cod_amount: number | null
+  /** `stock`: the seller bought these pieces for themselves; the parcel goes to the seller. */
+  purpose: "buyer_order" | "stock"
   source: "link"
   /** The seller's own order number, as text (their instance numbers its orders, not JYT). */
   display_ref: string | null
@@ -146,6 +149,7 @@ export function linkMakerShipmentView(
       note: paidByJyt ? PAID_BY_JYT : PAID_BY_SELLER,
     },
     cod_amount: rupees(row.cod_amount) > 0 ? rupees(row.cod_amount) : null,
+    purpose: row.purpose === "stock" ? "stock" : "buyer_order",
     can_decline: open,
     can_cancel_label: row.status === "label_booked" && !!row.awb,
     returned:
@@ -382,6 +386,39 @@ export async function alertMakersOfReleasedOrders(container: MedusaContainer, se
     logger.warn(`[maker-order-alert] seller ${sellerPartnerId}: ${e?.message || e}`)
     return []
   }
+}
+
+/** After this many days a silent order is staff's to deal with; the maker is not written to again. */
+const REMINDER_MAX_AGE_DAYS = 7
+
+/**
+ * A maker who has not answered an order a day after it reached them gets ONE
+ * reminder (bell, push, WhatsApp; the bell key and the WhatsApp context make
+ * a second one a no-op). The same day the order shows up for JYT staff
+ * (`?attention=true`), who can answer in the maker's place.
+ */
+export async function remindSilentMakers(container: MedusaContainer, opts: { now?: Date } = {}) {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const at = opts.now ?? new Date()
+  const deps = containerMakerOrderDeps(container)
+  const silent = (await deps.orders.list({ status: "released" })).filter(
+    (r) =>
+      makerOrderAttention(r, at) === "maker_silent" &&
+      at.getTime() - new Date(r.released_at as any).getTime() <= REMINDER_MAX_AGE_DAYS * 86_400_000
+  )
+  const reminded: string[] = []
+  for (const row of silent) {
+    try {
+      const [view] = await loadLinkMakerShipments(container, row.maker_partner_id, { orderId: row.id })
+      if (!view) continue
+      const ref = String(row.display_ref || row.reference_id).replace(/^#/, "")
+      await alertMaker(container, row.maker_partner_id, { ...view, display_id: ref as any }, "reminder")
+      reminded.push(row.id)
+    } catch (e: any) {
+      logger.warn(`[maker-order-reminder] ${row.id}: ${e?.message || e}`)
+    }
+  }
+  return reminded
 }
 
 const MAX_TRACKED_PER_RUN = 200

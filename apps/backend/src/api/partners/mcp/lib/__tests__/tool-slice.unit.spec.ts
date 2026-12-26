@@ -396,6 +396,7 @@ describe("partner-mcp per-ask tool slicing", () => {
       "/partners/stores/:id/locations": "add a warehouse location",
       "/partners/customers": "show me my customers",
       "/partners/jyt-balance": "what is my balance with JYT for courier costs",
+      "/partners/maker-stock-orders": "order more stock from my maker",
       "/partners/store-credits": "give this customer 500 rupees of store credit",
       "/partners/store-credit-settings": "does my store accept JYT credit",
       "/partners/customer-groups": "list my customer groups",

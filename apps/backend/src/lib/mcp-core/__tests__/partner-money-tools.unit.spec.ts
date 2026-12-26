@@ -469,3 +469,25 @@ describe("admin: maker agreements and maker orders for a dedicated instance (#30
     }
   })
 })
+
+describe("partner: buying stock from a maker (#3062)", () => {
+  it("reading is not a write; ordering is a sensitive write that forwards exactly what the route reads", () => {
+    expect(partnerTool("list_maker_stock_orders")!.write).toBeFalsy()
+    const order = partnerTool("order_stock_from_maker")!
+    expect(order.path).toBe("/partners/maker-stock-orders")
+    expect(order.write).toBe(true)
+    expect(isSensitive(order)).toBe(true)
+    expect(order.bodyParams).toEqual(["item_id", "quantity", "reference", "to"])
+    expect(order.inputSchema.required).toEqual(["item_id", "quantity", "to"])
+    // The price and the maker are the agreement's, never the caller's.
+    expect(order.bodyParams).not.toContain("unit_price")
+    expect(order.bodyParams).not.toContain("maker_partner_id")
+  })
+
+  it("cancelling names one stock order by its id", () => {
+    const cancel = partnerTool("cancel_maker_stock_order")!
+    expect(cancel.path).toBe("/partners/maker-stock-orders/:id/cancel")
+    expect(cancel.pathParams).toEqual(["id"])
+  })
+})
+

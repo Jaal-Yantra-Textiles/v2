@@ -4710,6 +4710,62 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     inputSchema: obj({}),
   },
   {
+    name: "list_maker_stock_orders",
+    description:
+      "STOCK YOU BOUGHT FROM A MAKER: pieces you ordered from a maker you have an agreement with on JYT, sent to your own address (not to a buyer). Returns `stock_orders` (each with `status`: awaiting_funds = your JYT balance does not cover it yet, the maker cannot see it; released; accepted; label_booked; shipped; delivered; returned; canceled, plus `maker_pay`, `maker_paid_by`, `carrier`, `awb`, `tracking_url`) and `items`: the agreements you can buy from, with the maker's price per piece (`unit_price`) and who pays the maker (`paid_by`: partner = you pay the maker directly and they ship once paid; jyt = JYT pays them from your balance).",
+    method: "GET",
+    path: "/partners/maker-stock-orders",
+    inputSchema: obj({}),
+    nextSteps: ["order_stock_from_maker", "get_jyt_balance"],
+  },
+  {
+    name: "order_stock_from_maker",
+    description:
+      "BUY STOCK FROM A MAKER, sent to your own address. Sensitive: requires confirm:true, because it commits money: the maker is owed `unit_price` x `quantity`, and the courier cost comes from your JYT balance (plus the maker's pay when `paid_by` is jyt). `item_id` is an agreement from list_maker_stock_orders `items`. If your balance does not cover it the order waits (`awaiting_funds`) and the maker is not told until you top up. India only for now. Receiving the pieces does not change your stock count: add the stock yourself when they arrive.",
+    method: "POST",
+    path: "/partners/maker-stock-orders",
+    write: true,
+    sensitive: true,
+    bodyParams: ["item_id", "quantity", "reference", "to"],
+    inputSchema: obj(
+      {
+        item_id: STR("The agreement id (`lmi_...`) from list_maker_stock_orders `items`."),
+        quantity: { type: "integer", description: "How many pieces." },
+        reference: STR("Optional: your own key for this purchase (letters, digits, - and _). Sending the same one again changes nothing."),
+        to: {
+          type: "object",
+          description: "Where the maker sends it: your own address.",
+          properties: {
+            name: { type: "string" },
+            phone: { type: "string" },
+            address_1: { type: "string" },
+            address_2: { type: "string" },
+            city: { type: "string" },
+            state: { type: "string" },
+            pincode: { type: "string" },
+            country: { type: "string", description: "Leave out for India." },
+          },
+          required: ["name", "phone", "address_1", "city", "state", "pincode"],
+        },
+        confirm: BOOL("Must be true to place the order."),
+      },
+      ["item_id", "quantity", "to"]
+    ),
+    sideEffects: "Creates a stock order with the maker and sets money aside on your JYT balance. The maker is told when the balance covers it.",
+    nextSteps: ["list_maker_stock_orders", "get_jyt_balance"],
+  },
+  {
+    name: "cancel_maker_stock_order",
+    description:
+      "Take back a stock order you placed with a maker. Works until the maker books the courier; after that the answer says `canceled: false` and why. The money it set aside on your JYT balance is free again.",
+    method: "POST",
+    path: "/partners/maker-stock-orders/:id/cancel",
+    pathParams: ["id"],
+    write: true,
+    inputSchema: obj({ id: STR("The stock order id (`lmo_...`) from list_maker_stock_orders.") }, ["id"]),
+    nextSteps: ["list_maker_stock_orders"],
+  },
+  {
     name: "get_store_credit_settings",
     description:
       "Whether your store accepts JYT's network store credit (`accepts_network_credit`). On unless you switched it off. JYT pays for that credit, so you are paid in full for the order either way. Your own store credit is not affected. Read.",

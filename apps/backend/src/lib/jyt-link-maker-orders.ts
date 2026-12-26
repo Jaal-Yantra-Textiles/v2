@@ -172,6 +172,7 @@ export type MakerOrderRow = {
   return_settled_at?: Date | string | null
   return_charge?: unknown
   maker_pay_refunded?: boolean | null
+  purpose?: "buyer_order" | "stock" | null
   cod_amount?: unknown
   cod_paid_on_amount?: unknown
   cod_paid_on_at?: Date | string | null
@@ -248,6 +249,8 @@ export type PlaceMakerOrderInput = {
   payment_txnid?: string
   /** Cash on delivery: rupees the maker's parcel collects from the buyer. */
   cod_amount?: number
+  /** `stock`: the seller buys pieces for themselves, sent to their own address. */
+  purpose?: "buyer_order" | "stock"
   to: MakerOrderAddress
   lines: Array<{ item_id: string; quantity: number }>
 }
@@ -476,6 +479,8 @@ export function makerOrderView(row: MakerOrderRow) {
     /** Cash the courier collects from the buyer, or null for a paid order. */
     cod_amount: num(row.cod_amount) > 0 ? round2(num(row.cod_amount)) : null,
     cod_paid_on_at: row.cod_paid_on_at ? new Date(row.cod_paid_on_at as any).toISOString() : null,
+    /** `stock`: the seller bought these pieces for themselves. */
+    purpose: row.purpose === "stock" ? ("stock" as const) : ("buyer_order" as const),
     lines: row.lines,
     maker_pay: round2(num(row.maker_pay)),
     courier_estimate: round2(num(row.courier_estimate)),
@@ -524,6 +529,11 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
   // Two parcels must never each collect the buyer's cash.
   if (cod > 0 && groups.length !== 1) throw notAllowed(COD_ONE_PARCEL)
   if (cod > 0 && input.payment_txnid) throw notAllowed("An order paid online cannot also collect cash on delivery.")
+  const purpose = input.purpose === "stock" ? ("stock" as const) : ("buyer_order" as const)
+  // Stock is the seller's own purchase: there is no buyer to collect from or to have paid.
+  if (purpose === "stock" && (cod > 0 || input.payment_txnid)) {
+    throw notAllowed("A stock order has no buyer: it cannot collect cash or use a buyer's payment.")
+  }
 
   return deps.lock(lockKey(caller.partner_id), async () => {
     const existing = await deps.orders.list({ partner_id: caller.partner_id, reference_id: input.reference_id })
@@ -619,12 +629,30 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
               instance_audience: caller.audience,
               reference_id: input.reference_id,
               maker_partner_id: group.maker_partner_id,
+              purpose,
               ...patch,
             })
       )
     }
     return { orders: out.map(makerOrderView), deposit: await loadPosition(deps, caller.partner_id), payment }
   })
+}
+
+export const STOCK_REFERENCE_PREFIX = "stock_"
+
+/** This seller's stock orders (pieces bought from a maker for themselves), newest first. */
+export async function listStockOrders(deps: MakerOrderDeps, partnerId: string) {
+  const rows = (await deps.orders.list({ partner_id: partnerId, purpose: "stock" })).sort(
+    (a, b) => new Date((b.created_at as any) ?? 0).getTime() - new Date((a.created_at as any) ?? 0).getTime()
+  )
+  return rows.map(makerOrderView)
+}
+
+/** One stock order of this seller, by its JYT id. "Not found" for a buyer's order or anyone else's. */
+export async function stockOrderOf(deps: MakerOrderDeps, partnerId: string, id: string) {
+  const [row] = await deps.orders.list({ id, partner_id: partnerId, purpose: "stock" })
+  if (!row) throw new MedusaError(MedusaError.Types.NOT_FOUND, "No stock order with that id")
+  return row
 }
 
 /** This partner's stand-in orders for one of its own order refs. "Not found" for anyone else's. */

@@ -18,7 +18,7 @@ import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider
 import { setupQuoteFixture, TEST_PARTNER_PASSWORD, type QuoteFixture } from "../helpers/setup-quote-fixture"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { __resetLinkJtis, linkRequest } from "../../src/lib/jyt-link"
-import { syncMakerOrderTracking } from "../../src/lib/jyt-link-maker-shipments"
+import { remindSilentMakers, syncMakerOrderTracking } from "../../src/lib/jyt-link-maker-shipments"
 import { sendMakerOrder, sweepMakerOrders } from "../../src/lib/jyt-maker-fulfilment"
 import { JYT_LINK_MODULE } from "../../src/modules/jyt_link"
 import { PARTNER_MODULE } from "../../src/modules/partner"
@@ -612,6 +612,56 @@ setupSharedTestSuite(() => {
       expect((await owed()).totals).toMatchObject({ payable: 0, paid_on: total })
     })
 
+    it("the seller buys stock from the maker: sent to the seller, shipped like any maker order, cancellable until a label", async () => {
+      const made = await attempt(
+        api().post(
+          `/admin/partners/${seller.partnerId}/link-maker-items`,
+          { maker_partner_id: maker.id, title: "Kantha quilt", unit_price: 1500, weight_grams: 1800, from_location_id: workshopId },
+          admin
+        )
+      )
+      agreementId = made.data.agreement.id
+      const to = { name: "Sila Studio", phone: "+919000000002", address_1: "9 Mall Road", city: "Shimla", state: "HP", pincode: "171001" }
+      const stock = async () => (await api().get("/partners/maker-stock-orders", sellerHeaders)).data
+      const buy = (body: Record<string, unknown>) => attempt(api().post("/partners/maker-stock-orders", body, sellerHeaders))
+      expect((await stock()).items.map((i: any) => [i.id, i.unit_price])).toEqual([[agreementId, 1500]])
+      expect((await stock()).stock_orders).toEqual([])
+
+      // No balance: it waits, the maker is not told.
+      expect((await buy({ item_id: agreementId, quantity: 0, to })).status).toBe(400)
+      expect((await buy({ item_id: agreementId, quantity: 4, to, unit_price: 1 })).status).toBe(400)
+      const first = await buy({ item_id: agreementId, quantity: 4, to, reference: "restock-1" })
+      expect(first.status).toBe(201)
+      expect(first.data.stock_order).toMatchObject({ purpose: "stock", status: "awaiting_funds", maker_pay: 6000, maker_paid_by: "partner" })
+      expect(await makerList()).toEqual([])
+      // The same purchase sent again is the same order.
+      const again = await buy({ item_id: agreementId, quantity: 4, to, reference: "restock-1" })
+      expect(again.data.stock_order.id).toBe(first.data.stock_order.id)
+      expect((await stock()).stock_orders).toHaveLength(1)
+
+      // Money arrives: the maker sees it, addressed to the seller.
+      await api().post(`/admin/partners/${seller.partnerId}/link-deposit`, { kind: "deposit", amount: 1000, reason: "NEFT, stock" }, admin)
+      const id = first.data.stock_order.id as string
+      const seen = (await makerList()).find((r) => r.order_id === id || r.id === id)
+      expect(seen).toMatchObject({ purpose: "stock", ship_to: expect.objectContaining({ city: "Shimla" }) })
+
+      // Another seller cannot cancel it; a second one can be taken back before a label.
+      const second = await buy({ item_id: agreementId, quantity: 1, to })
+      const takenBack = await attempt(api().post(`/partners/maker-stock-orders/${second.data.stock_order.id}/cancel`, {}, sellerHeaders))
+      expect(takenBack.status).toBe(200)
+      expect(takenBack.data.stock_order).toMatchObject({ status: "canceled", canceled: true })
+      expect((await attempt(api().post(`/partners/maker-stock-orders/${id}/cancel`, {}, maker.headers))).status).toBe(404)
+
+      // The maker ships it; after the label it can no longer be taken back.
+      await api().post(`/partners/dropship-shipments/${id}/accept`, {}, maker.headers)
+      const booked = await attempt(api().post(`/partners/dropship-shipments/${id}/label`, { carrier: "dtdc", weight_grams: 6000 }, maker.headers))
+      expect(booked.status).toBe(200)
+      expect(mockCarrier.createShipment.mock.calls.at(-1)[0]).toMatchObject({ payment_mode: "prepaid", to: expect.objectContaining({ city: "Shimla" }) })
+      const late = await attempt(api().post(`/partners/maker-stock-orders/${id}/cancel`, {}, sellerHeaders))
+      expect(late.data.stock_order).toMatchObject({ status: "label_booked", canceled: false })
+      expect((await stock()).stock_orders.map((o: any) => o.status).sort()).toEqual(["canceled", "label_booked"])
+    })
+
     it("when it does not go to plan: the maker declines or stays silent, a label is cancelled, parcels come back, a mixed order", async () => {
       const staffAct = (id: string, body: Record<string, unknown>) =>
         attempt(api().post(`/admin/partners/${seller.partnerId}/link-maker-orders/${id}/act`, body, admin))
@@ -658,6 +708,15 @@ setupSharedTestSuite(() => {
       // A day later it shows up for staff to look at.
       await svc.updateLinkMakerOrders({ id: lmoB, released_at: new Date(Date.now() - 26 * 3_600_000) })
       expect((await staffList("?attention=true")).map((o) => [o.id, o.attention])).toEqual([[lmoB, "maker_silent"]])
+      // The maker is reminded once, however often the hourly job runs.
+      const reminders = async () =>
+        ((await api().get("/partners/notifications?limit=100", maker.headers)).data.notifications as any[]).filter(
+          (n) => n.trigger_type === "dropship.order_reminder" && n.resource_id === lmoB && /^Still waiting/.test(n.data?.title)
+        )
+      expect(await reminders()).toHaveLength(0)
+      expect(await remindSilentMakers(container())).toEqual([lmoB])
+      await remindSilentMakers(container())
+      expect(await reminders()).toHaveLength(1)
       const accepted = await staffAct(lmoB, { action: "accept" })
       expect(accepted.status).toBe(200)
       expect(accepted.data.order).toMatchObject({ status: "accepted", attention: null })

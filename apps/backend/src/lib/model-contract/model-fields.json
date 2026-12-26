@@ -2830,6 +2830,7 @@
       "maker_pay_refunded",
       "metadata",
       "partner_id",
+      "purpose",
       "raw_charged_amount",
       "raw_cod_amount",
       "raw_cod_paid_on_amount",

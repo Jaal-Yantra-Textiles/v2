@@ -635,6 +635,7 @@ import { AdminMakerOrderActionSchema } from "./admin/partners/[id]/link-maker-or
 import { AdminLinkSellerPayoutSchema } from "./admin/partners/[id]/link-payments/validators"
 import { LinkDepositTopupSchema } from "./link/deposit/validators"
 import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
+import { PartnerStockOrderSchema } from "./partners/maker-stock-orders/validators"
 import { AdminLinkCreditLimitSchema, AdminLinkDepositEntrySchema } from "./admin/partners/[id]/link-deposit/validators"
 import {
   AdminMakerAgreementCreateSchema,
@@ -3260,6 +3261,26 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerBalanceTopupSchema)),
       ],
+    },
+    // #3062 a seller buys stock from a maker they have an agreement with. Served by JYT.
+    {
+      matcher: "/partners/maker-stock-orders",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/maker-stock-orders",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerStockOrderSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/maker-stock-orders/:id/cancel",
+      method: "POST",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
     },
     // PayU's browser form post after a top-up: no sign-in, the route asks PayU itself.
     { matcher: "/partners/jyt-balance/topup/return", method: "POST", middlewares: [] },

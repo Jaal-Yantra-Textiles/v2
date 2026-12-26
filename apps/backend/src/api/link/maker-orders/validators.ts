@@ -25,6 +25,8 @@ export const LinkMakerOrderSchema = z.object({
   payment_txnid: z.string().trim().min(1).max(64).optional(),
   /** Cash on delivery: rupees the courier collects from the buyer. Leave out for a paid order. */
   cod_amount: z.number().positive().max(500_000).optional(),
+  /** `stock`: the seller buys pieces for themselves; `to` is their own address. Default: a buyer's order. */
+  purpose: z.enum(["buyer_order", "stock"]).optional(),
   to: address,
   lines: z.array(
     z.object({

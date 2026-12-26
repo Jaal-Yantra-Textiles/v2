@@ -45,7 +45,7 @@ type Env = Record<string, string | undefined>
 const backendUrl = (env: Env) => (env.MEDUSA_BACKEND_URL || "http://localhost:9000").replace(/\/+$/, "")
 const portalUrl = (env: Env) => (env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/+$/, "")
 
-const portalCaller = (partnerId: string, env: Env): LinkCaller => ({
+export const portalCaller = (partnerId: string, env: Env = process.env): LinkCaller => ({
   partner_id: partnerId,
   audience: PORTAL_AUDIENCE,
   api_url: backendUrl(env),
