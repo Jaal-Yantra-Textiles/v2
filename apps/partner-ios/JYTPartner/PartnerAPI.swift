@@ -216,6 +216,16 @@ actor PartnerAPI {
       body: ["method": method.rawValue, "code": code.trimmingCharacters(in: .whitespacesAndNewlines)])
   }
 
+  /// Since Medusa 2.24 the server asks for a current code (authenticator or
+  /// recovery) before it replaces the recovery codes, so a stolen session
+  /// alone cannot make codes that get past two-step sign-in. An empty body
+  /// is a 400.
+  static func twoStepNewCodesRequest(method: TwoStepMethod, code: String) throws -> URLRequest {
+    try twoStepRequest(
+      "POST", "auth/mfa/recovery-codes",
+      body: ["method": method.rawValue, "code": code.trimmingCharacters(in: .whitespacesAndNewlines)])
+  }
+
   /// Begin set-up: the server makes a secret and returns it with the QR
   /// address. A half-finished earlier attempt is cleared first (the server
   /// allows only one at a time, and its secret was never shown again anyway).
@@ -251,9 +261,10 @@ actor PartnerAPI {
     return (parsed?["recovery_codes"] as? [String]) ?? []
   }
 
-  /// POST /auth/mfa/recovery-codes — fresh recovery codes. The old ones stop working.
-  func newTwoStepRecoveryCodes() async throws -> [String] {
-    let data = try await authorizedData(try Self.twoStepRequest("POST", "auth/mfa/recovery-codes", body: [:]))
+  /// POST /auth/mfa/recovery-codes — fresh recovery codes. The old ones stop
+  /// working. The server asks for a current code and refuses a wrong one.
+  func newTwoStepRecoveryCodes(method: TwoStepMethod, code: String) async throws -> [String] {
+    let data = try await authorizedData(try Self.twoStepNewCodesRequest(method: method, code: code))
     let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     return (parsed?["recovery_codes"] as? [String]) ?? []
   }

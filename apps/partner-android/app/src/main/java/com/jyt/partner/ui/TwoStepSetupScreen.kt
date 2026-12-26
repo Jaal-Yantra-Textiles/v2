@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,6 +89,7 @@ fun TwoStepSetupScreen(
             is Stage.Codes -> Unit
             is Stage.Setup -> vm.cancelSetup()
             Stage.TurnOff -> vm.cancelTurnOff()
+            Stage.NewCodes -> vm.cancelNewCodes()
             Stage.Status -> onBack()
         }
     }
@@ -141,7 +141,7 @@ fun TwoStepSetupScreen(
                             error = state.error,
                             onTurnOn = { vm.turnOn(TwoStepSetup.label(email)) },
                             onTurnOff = vm::askTurnOff,
-                            onNewCodes = vm::newRecoveryCodes,
+                            onNewCodes = vm::askNewCodes,
                         )
                         is Stage.Setup -> SetupStage(
                             start = stage.start,
@@ -157,12 +157,37 @@ fun TwoStepSetupScreen(
                             snackbar = snackbar,
                             onDone = vm::codesSaved,
                         )
-                        Stage.TurnOff -> TurnOffStage(
+                        Stage.TurnOff -> CodeStage(
+                            title = "Turn off two-step sign-in",
+                            appBody = "Type the current 6-digit code from your authenticator app. " +
+                                "After this, your password alone signs you in.",
+                            recoveryBody = "Type one of your recovery codes. After this, your password alone signs you in.",
+                            confirmLabel = "Turn off",
+                            danger = true,
+                            tag = "two-step-off",
                             busy = state.busy,
                             error = state.error,
                             onClearError = vm::clearError,
                             onSubmit = vm::turnOff,
                             onCancel = vm::cancelTurnOff,
+                        )
+                        // The server asks for a current code before it replaces
+                        // the recovery codes (Medusa 2.24), so this collects one
+                        // rather than a yes/no.
+                        Stage.NewCodes -> CodeStage(
+                            title = "Get new recovery codes?",
+                            appBody = "Type the current 6-digit code from your authenticator app. " +
+                                "Your old recovery codes stop working straight away.",
+                            recoveryBody = "Type one of your recovery codes. " +
+                                "Your old recovery codes stop working straight away.",
+                            confirmLabel = "Get new codes",
+                            danger = false,
+                            tag = "two-step-new-codes",
+                            busy = state.busy,
+                            error = state.error,
+                            onClearError = vm::clearError,
+                            onSubmit = vm::newRecoveryCodes,
+                            onCancel = vm::cancelNewCodes,
                         )
                     }
                 }
@@ -182,8 +207,6 @@ private fun StatusStage(
     onTurnOff: () -> Unit,
     onNewCodes: () -> Unit,
 ) {
-    var confirmNewCodes by remember { mutableStateOf(false) }
-
     SectionCard(
         "Two-step sign-in",
         action = {
@@ -229,33 +252,12 @@ private fun StatusStage(
                 "If you lose your phone, a recovery code signs you in instead. Each works once. " +
                     "They were shown when you turned this on."
             )
-            ErrorLine(error)
             JytSecondaryButton(
-                onClick = { confirmNewCodes = true },
+                onClick = onNewCodes,
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("two-step-new-codes"),
-            ) { Text(if (busy) "Making new codes…" else "Get new recovery codes") }
+            ) { Text("Get new recovery codes") }
         }
-    }
-
-    if (confirmNewCodes) {
-        AlertDialog(
-            onDismissRequest = { confirmNewCodes = false },
-            title = { Text("Get new recovery codes?") },
-            text = {
-                Text(
-                    "Your old recovery codes stop working straight away. Use this if you have used " +
-                        "them up or lost them."
-                )
-            },
-            confirmButton = {
-                JytTextButton(onClick = {
-                    confirmNewCodes = false
-                    onNewCodes()
-                }) { Text("Get new codes") }
-            },
-            dismissButton = { JytTextButton(onClick = { confirmNewCodes = false }) { Text("Cancel") } },
-        )
     }
 }
 
@@ -408,10 +410,21 @@ private fun CodesStage(
     }
 }
 
-// ── Turning it off: a current code first ─────────────────────────────────
+// ── A current code first: before turning it off, or making new codes ─────
 
+/**
+ * Asks for a current code before something sensitive. An authenticator code,
+ * or a recovery code when the phone is lost. The server checks the code; this
+ * only collects it. [tag] prefixes the test tags.
+ */
 @Composable
-private fun TurnOffStage(
+private fun CodeStage(
+    title: String,
+    appBody: String,
+    recoveryBody: String,
+    confirmLabel: String,
+    danger: Boolean,
+    tag: String,
     busy: Boolean,
     error: String?,
     onClearError: () -> Unit,
@@ -425,11 +438,8 @@ private fun TurnOffStage(
 
     LaunchedEffect(error) { if (error != null) code = "" }
 
-    SectionCard("Turn off two-step sign-in") {
-        Body(
-            if (isRecovery) "Type one of your recovery codes. After this, your password alone signs you in."
-            else "Type the current 6-digit code from your authenticator app. After this, your password alone signs you in."
-        )
+    SectionCard(title) {
+        Body(if (isRecovery) recoveryBody else appBody)
         if (isRecovery) {
             JytTextField(
                 value = code,
@@ -439,7 +449,7 @@ private fun TurnOffStage(
                 enabled = !busy,
                 isError = error != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("two-step-off-recovery"),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tag-recovery"),
             )
         } else {
             JytTextField(
@@ -450,15 +460,25 @@ private fun TurnOffStage(
                 enabled = !busy,
                 isError = error != null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("two-step-off-code"),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("$tag-code"),
             )
         }
         ErrorLine(error)
-        JytDangerButton(
-            onClick = { onSubmit(method, code) },
-            enabled = ready && !busy,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("two-step-off-confirm"),
-        ) { Text(if (busy) "Checking…" else "Turn off") }
+        val confirmModifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("$tag-confirm")
+        val confirmText = if (busy) "Checking…" else confirmLabel
+        if (danger) {
+            JytDangerButton(
+                onClick = { onSubmit(method, code) },
+                enabled = ready && !busy,
+                modifier = confirmModifier,
+            ) { Text(confirmText) }
+        } else {
+            JytPrimaryButton(
+                onClick = { onSubmit(method, code) },
+                enabled = ready && !busy,
+                modifier = confirmModifier,
+            ) { Text(confirmText) }
+        }
         JytTextButton(
             onClick = {
                 method = if (isRecovery) TwoStepMethod.TOTP else TwoStepMethod.RECOVERY_CODE
