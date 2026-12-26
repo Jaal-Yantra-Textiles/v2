@@ -630,6 +630,10 @@ import { LinkMakerOrderCancelSchema, LinkMakerOrderSchema } from "./link/maker-o
 import { LinkDepositTopupSchema } from "./link/deposit/validators"
 import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
 import { AdminLinkCreditLimitSchema, AdminLinkDepositEntrySchema } from "./admin/partners/[id]/link-deposit/validators"
+import {
+  AdminMakerAgreementCreateSchema,
+  AdminMakerAgreementUpdateSchema,
+} from "./admin/partners/[id]/link-maker-items/validators"
 import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
 import { LinkPayuRefundSchema, LinkPayuSessionSchema, LinkPayuVerifySchema } from "./link/payu/validators"
 
@@ -6491,6 +6495,17 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/link-deposit/credit-limit",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminLinkCreditLimitSchema))],
+    },
+    // #3062 maker agreements for a seller on a dedicated instance.
+    {
+      matcher: "/admin/partners/:id/link-maker-items",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMakerAgreementCreateSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/link-maker-items/:itemId",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMakerAgreementUpdateSchema))],
     },
     {
       matcher: "/admin/partners/:id/credits",

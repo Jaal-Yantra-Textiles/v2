@@ -4,8 +4,13 @@ import {
   creditDepositTopup,
   depositPosition,
   depositStatement,
+  acceptMakerOrder,
   journaled,
+  makerSideOrders,
+  markMakerOrderProgress,
   monthKeyIST,
+  recordMakerLabel,
+  reserveMakerLabel,
   undoJournal,
   setCreditLimit,
   linkDeposit,
@@ -785,5 +790,199 @@ describe("maker orders: undo, as the workflows use it", () => {
     await undoJournal(h.deps, null)
     await undoJournal(h.deps, journaled(h.deps).journal)
     expect(h.orders).toHaveLength(0)
+  })
+})
+
+describe("maker orders: the maker's side", () => {
+  // lmi_direct: the seller pays maker C directly; 1,500 g, so the courier (150 by default) is prepaid.
+  const DIRECT = { reference_id: "order_d", display_ref: "#2001", to: TO, lines: [{ item_id: "lmi_direct", quantity: 1 }] }
+  // lmi_light: 300 g for maker D, one of the month's included parcels.
+  const LIGHT = { reference_id: "order_l", to: TO, lines: [{ item_id: "lmi_light", quantity: 1 }] }
+  const LABEL = { carrier: "dtdc", awb: "D123", tracking_url: "https://t/D123", label_url: "https://l/D123", provider_refs: { ref: 1 } }
+
+  it("a maker sees only their own orders, and only once the seller's money covers them", async () => {
+    const h = harness()
+    await placeMakerOrder(h.deps, SILA, DIRECT)
+    expect(await makerSideOrders(h.deps, "ptr_maker_c")).toEqual([])
+    await h.pay(150)
+    expect((await makerSideOrders(h.deps, "ptr_maker_c")).map((o) => o.status)).toEqual(["released"])
+    expect(await makerSideOrders(h.deps, "ptr_maker_a")).toEqual([])
+    await cancelMakerOrder(h.deps, SILA, "order_d")
+    expect(await makerSideOrders(h.deps, "ptr_maker_c")).toEqual([])
+  })
+
+  it("accepting is the maker's, once: another maker and a waiting order read as not found", async () => {
+    const h = harness()
+    await placeMakerOrder(h.deps, SILA, DIRECT)
+    await expect(acceptMakerOrder(h.deps, "ptr_maker_c", "lmo_1")).rejects.toThrow("Shipment not found")
+    await h.pay(150)
+    await expect(acceptMakerOrder(h.deps, "ptr_maker_a", "lmo_1")).rejects.toThrow("Shipment not found")
+    const accepted = await acceptMakerOrder(h.deps, "ptr_maker_c", "lmo_1")
+    expect(accepted).toMatchObject({ status: "accepted" })
+    const at = accepted.accepted_at
+    expect((await acceptMakerOrder(h.deps, "ptr_maker_c", "lmo_1")).accepted_at).toBe(at)
+    // Once accepted the seller can no longer change the lines.
+    await expect(
+      placeMakerOrder(h.deps, SILA, { ...DIRECT, lines: [{ item_id: "lmi_direct", quantity: 2 }] })
+    ).rejects.toThrow()
+  })
+
+  describe("before a label: no balance, no label", () => {
+    it("a courier quote above what was held is set aside when the balance has it", async () => {
+      const h = harness()
+      await h.pay(500)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      expect(h.orders[0].held_amount).toBe(150)
+      const out = await reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", weightGrams: 1800, courierQuote: 180 })
+      expect(out).toMatchObject({ set_aside: 180, courier_included: false })
+      expect(h.orders[0]).toMatchObject({ held_amount: 180, weight_grams: 1800, status: "released" })
+    })
+
+    it("is refused when the balance does not cover the dearer parcel, and nothing changes", async () => {
+      const h = harness()
+      await h.pay(150)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      const before = JSON.stringify(h.orders)
+      await expect(
+        reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", weightGrams: 1800, courierQuote: 400 })
+      ).rejects.toThrow(/balance with JYT does not cover/)
+      expect(JSON.stringify(h.orders)).toBe(before)
+    })
+
+    it("an included parcel that weighs in heavy needs the courier paid: refused with no balance, set aside with one", async () => {
+      const h = harness()
+      await placeMakerOrder(h.deps, SILA, LIGHT)
+      expect(h.orders[0]).toMatchObject({ status: "released", courier_included: true, held_amount: 0 })
+      await expect(
+        reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_d", weightGrams: 1400, courierQuote: 160 })
+      ).rejects.toThrow(/balance with JYT does not cover/)
+      await h.pay(200)
+      const out = await reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_d", weightGrams: 1400, courierQuote: 160 })
+      expect(out).toMatchObject({ set_aside: 160, courier_included: false })
+    })
+
+    it("an included parcel that really is light needs nothing", async () => {
+      const h = harness()
+      await placeMakerOrder(h.deps, SILA, LIGHT)
+      const out = await reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_d", weightGrams: 450, courierQuote: 90 })
+      expect(out).toMatchObject({ set_aside: 0, courier_included: true })
+    })
+
+    it("with no quote the estimate that was held stands", async () => {
+      const h = harness()
+      await h.pay(150)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      const out = await reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", weightGrams: 1800, courierQuote: null })
+      expect(out.set_aside).toBe(150)
+    })
+
+    it("only the order's own maker, only before a label, only with a weight", async () => {
+      const h = harness()
+      await h.pay(500)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      await expect(
+        reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_a", weightGrams: 500 })
+      ).rejects.toThrow("Shipment not found")
+      await expect(
+        reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", weightGrams: 0 })
+      ).rejects.toThrow(/weight/)
+      h.orders[0].status = "label_booked"
+      await expect(
+        reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", weightGrams: 500 })
+      ).rejects.toThrow(/already booked/)
+    })
+  })
+
+  describe("the label is booked", () => {
+    it("seller pays the maker: the label is the maker's word they were paid, and only the real courier cost is charged", async () => {
+      const h = harness()
+      await h.pay(500)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      await reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", weightGrams: 1800, courierQuote: 180 })
+      const out = await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 172.5, weight_grams: 1800 })
+      expect(out.charged).toBe(true)
+      expect(h.orders[0]).toMatchObject({
+        status: "label_booked",
+        carrier: "dtdc",
+        awb: "D123",
+        held_amount: 0,
+        charged_amount: 172.5,
+      })
+      expect(h.orders[0].maker_paid_confirmed_at).toBeTruthy()
+      expect(h.orders[0].accepted_at).toBeTruthy()
+      expect(h.orders[0].shipped_at ?? null).toBeNull()
+      expect(h.orders[0].metadata?.label).toMatchObject({ label_url: "https://l/D123", provider_refs: { ref: 1 }, courier_cost: 172.5 })
+      expect(h.entries.filter((e) => e.kind === "charge").map((e) => e.amount)).toEqual([-172.5])
+      expect((await linkDeposit(h.deps, SILA)).deposit).toMatchObject({ balance: 327.5, held: 0, available: 327.5 })
+    })
+
+    it("recorded twice, it is charged once", async () => {
+      const h = harness()
+      await h.pay(500)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 170, weight_grams: 1800 })
+      const again = await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 170, weight_grams: 1800 })
+      expect(again.charged).toBe(false)
+      expect(h.entries.filter((e) => e.kind === "charge")).toHaveLength(1)
+    })
+
+    it("JYT pays the maker: the maker's pay and the courier are charged, and nothing claims the seller paid", async () => {
+      const h = harness()
+      await h.pay(3000)
+      await placeMakerOrder(h.deps, SILA, QUILT)
+      await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 210, weight_grams: 1500 })
+      expect(h.orders[0]).toMatchObject({ status: "label_booked", charged_amount: 2210 })
+      expect(h.orders[0].maker_paid_confirmed_at ?? null).toBeNull()
+    })
+
+    it("an included light parcel the seller paid the maker for costs the seller nothing", async () => {
+      const h = harness()
+      await placeMakerOrder(h.deps, SILA, LIGHT)
+      const out = await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 80, weight_grams: 400 })
+      expect(out.charged).toBe(false)
+      expect(h.orders[0]).toMatchObject({ status: "label_booked", charged_amount: 0, courier_included: true })
+      expect(h.entries).toHaveLength(0)
+      expect((await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 80, weight_grams: 400 })).charged).toBe(false)
+    })
+
+    it("is undone whole: the label, the confirmation and the charge", async () => {
+      const h = harness()
+      await h.pay(500)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      const snap = () => JSON.stringify({ o: h.orders, e: h.entries }, (_k, v) => (v === null ? undefined : v))
+      const before = snap()
+      const { deps, journal } = journaled(h.deps)
+      await reserveMakerLabel(deps, h.orders[0], { makerPartnerId: "ptr_maker_c", weightGrams: 1800, courierQuote: 180 })
+      await recordMakerLabel(deps, h.orders[0], { ...LABEL, courier_cost: 180, weight_grams: 1800 })
+      expect(snap()).not.toBe(before)
+      await undoJournal(h.deps, journal)
+      expect(snap()).toBe(before)
+    })
+  })
+
+  it("the carrier's word moves a booked parcel forward only, and moves no money", async () => {
+    const h = harness()
+    await h.pay(500)
+    await placeMakerOrder(h.deps, SILA, DIRECT)
+    expect((await markMakerOrderProgress(h.deps, h.orders[0], "shipped")).status).toBe("released")
+    await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 170, weight_grams: 1800 })
+    const entries = h.entries.length
+    expect((await markMakerOrderProgress(h.deps, h.orders[0], "pending")).status).toBe("label_booked")
+    expect(await markMakerOrderProgress(h.deps, h.orders[0], "shipped")).toMatchObject({ status: "shipped" })
+    expect(h.orders[0].shipped_at).toBeTruthy()
+    expect(await markMakerOrderProgress(h.deps, h.orders[0], "delivered")).toMatchObject({ status: "delivered" })
+    expect((await markMakerOrderProgress(h.deps, h.orders[0], "shipped")).status).toBe("delivered")
+    expect(h.entries).toHaveLength(entries)
+  })
+
+  it("a parcel delivered before it was ever seen in transit still gets a shipped date", async () => {
+    const h = harness()
+    await h.pay(500)
+    await placeMakerOrder(h.deps, SILA, DIRECT)
+    await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 170, weight_grams: 1800 })
+    await markMakerOrderProgress(h.deps, h.orders[0], "delivered")
+    expect(h.orders[0]).toMatchObject({ status: "delivered" })
+    expect(h.orders[0].shipped_at).toBeTruthy()
+    expect(h.orders[0].delivered_at).toBeTruthy()
   })
 })

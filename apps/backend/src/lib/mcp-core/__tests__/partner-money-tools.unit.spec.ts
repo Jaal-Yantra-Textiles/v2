@@ -393,3 +393,38 @@ describe("admin: a partner's prepaid balance with JYT (#3062)", () => {
     expect(names).toEqual(expect.arrayContaining(["record_partner_jyt_balance_entry", "set_partner_jyt_credit_limit"]))
   })
 })
+
+describe("admin: maker agreements and maker orders for a dedicated instance (#3062)", () => {
+  it("reading agreements and orders is not a write, and can be read from the maker's side", () => {
+    for (const name of ["list_partner_maker_agreements", "list_partner_maker_orders"]) {
+      const t = adminTool(name)!
+      expect(t.method ?? "GET").toBe("GET")
+      expect(t.write).toBeFalsy()
+      expect(t.queryParams).toContain("role")
+    }
+    expect(adminTool("list_partner_maker_orders")!.queryParams).toEqual(["role", "status"])
+  })
+
+  it("making an agreement is a sensitive write that forwards every field the route reads", () => {
+    const t = adminTool("create_partner_maker_agreement")!
+    expect(t.path).toBe("/admin/partners/:id/link-maker-items")
+    expect(t.write).toBe(true)
+    expect(isSensitive(t)).toBe(true)
+    expect(t.bodyParams).toEqual(["maker_partner_id", "title", "unit_price", "paid_by", "weight_grams", "courier_estimate", "from_location_id"])
+    expect(t.inputSchema.required).toEqual(["id", "maker_partner_id", "title", "unit_price"])
+  })
+
+  it("changing one can pause it but cannot move it to another maker", () => {
+    const t = adminTool("update_partner_maker_agreement")!
+    expect(t.path).toBe("/admin/partners/:id/link-maker-items/:itemId")
+    expect(isSensitive(t)).toBe(true)
+    expect(t.bodyParams).toContain("status")
+    expect(t.bodyParams).not.toContain("maker_partner_id")
+  })
+
+  it("a partner has none of these tools: the maker's price is JYT's to set", () => {
+    for (const name of ["create_partner_maker_agreement", "update_partner_maker_agreement", "list_partner_maker_agreements"]) {
+      expect(partnerTool(name)).toBeUndefined()
+    }
+  })
+})

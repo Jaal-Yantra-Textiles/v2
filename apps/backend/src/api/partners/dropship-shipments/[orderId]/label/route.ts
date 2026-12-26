@@ -5,6 +5,13 @@ import { ensureDropshipManualOption } from "../../../../../lib/dropship"
 import { emailBuyerDropshipPreparing } from "../../../../../lib/dropship-buyer-email"
 import { loadSupplierShipments } from "../../../../../lib/dropship-supplier"
 import { lockSupplierPayBestEffort } from "../../../../../lib/dropship-supplier-pay"
+import { containerMakerOrderDeps, makerSideOrders } from "../../../../../lib/jyt-link-maker-orders"
+import {
+  isLinkMakerOrderId,
+  loadLinkMakerShipments,
+  makerOrderLabelFile,
+  parseMakerLabelRequest,
+} from "../../../../../lib/jyt-link-maker-shipments"
 import { syncStoreFeeLedger } from "../../../../../lib/seller-store-settlement"
 import {
   isSupportedCarrier,
@@ -13,6 +20,7 @@ import {
 } from "../../../../../modules/shipping-providers/resolver"
 import { ensureOrderFulfillment } from "../../../../../workflows/orders/fulfillment-context"
 import { createShiprocketShipmentForFulfillment } from "../../../../../workflows/orders/shiprocket-shipment"
+import { bookMakerOrderLabelWorkflow } from "../../../../../workflows/jyt-link/maker-label"
 
 /**
  * #2732 "Ship for a seller" — the supplier books / fetches the label for a
@@ -40,7 +48,34 @@ const mine = async (req: AuthenticatedMedusaRequest) => {
   return { partnerId, shipment }
 }
 
+/** #3062 — the same two calls for an order from a seller on a dedicated instance (`lmo_` id). */
+const linkOrderLabel = async (req: AuthenticatedMedusaRequest, res: MedusaResponse, book: boolean) => {
+  const partnerId = req.auth_context?.actor_id
+  if (!partnerId) throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Not signed in as a partner")
+  const orderId = req.params.orderId
+  const one = async () => (await loadLinkMakerShipments(req.scope, partnerId, { orderId }))[0]
+  const before = await one()
+  if (!before) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shipment not found")
+  if (!book) {
+    const [row] = await makerSideOrders(containerMakerOrderDeps(req.scope), partnerId, { id: orderId })
+    res.json(await makerOrderLabelFile(req.scope, row))
+    return
+  }
+  if (!before.can_book) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      before.blocked_reason || "A label is already booked for this order."
+    )
+  }
+  await bookMakerOrderLabelWorkflow(req.scope).run({
+    input: { maker_partner_id: partnerId, order_id: orderId, label: parseMakerLabelRequest(req.body) },
+  })
+  const after = (await one()) ?? before
+  res.json({ shipment: after, supplier_pay: { amount: after.pay.amount, currency: "inr" } })
+}
+
 export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
+  if (isLinkMakerOrderId(req.params.orderId)) return linkOrderLabel(req, res, true)
   const { partnerId, shipment } = await mine(req)
   if (!shipment.can_book) {
     throw new MedusaError(
@@ -108,6 +143,7 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
 
 /** GET — the booked label (a URL or the carrier's PDF payload). */
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
+  if (isLinkMakerOrderId(req.params.orderId)) return linkOrderLabel(req, res, false)
   const { shipment } = await mine(req)
   const fid = shipment.shipment?.fulfillment_id
   if (!fid || !shipment.shipment?.awb) {

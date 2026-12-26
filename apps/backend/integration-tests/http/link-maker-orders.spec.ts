@@ -14,6 +14,19 @@ import {
   type PlaceMakerOrderWorkflowInput,
 } from "../../src/workflows/jyt-link/maker-orders"
 
+// The carrier is a stand-in: no real courier is called, and each call is recorded.
+const mockCarrier = {
+  createShipment: jest.fn(),
+  cancelShipment: jest.fn(),
+  getRates: jest.fn(),
+  getLabel: jest.fn(),
+  track: jest.fn(),
+}
+jest.mock("../../src/modules/shipping-providers/resolver", () => ({
+  ...jest.requireActual("../../src/modules/shipping-providers/resolver"),
+  resolveShippingProvider: jest.fn(async () => mockCarrier),
+}))
+
 // A bigger workflow whose LAST step fails: what the maker-order step wrote must be undone.
 const failAfterPlacingStep = createStep("test-3062-fail-after-placing", async () => {
   throw new Error("label booking failed")
@@ -408,6 +421,254 @@ setupSharedTestSuite(() => {
       )
       expect(out.status).toBe(302)
       expect(out.headers.location).toMatch(/\/settings\/jyt-balance\?payment=error$/)
+    })
+  })
+
+  describe("the maker's side: agreement, list, accept, label", () => {
+    const partner = async (tag: string) => {
+      const unique = `${tag}-${Date.now()}-${Math.round(Math.random() * 1e6)}`
+      const email = `${unique}@jyt.test`
+      await api.post("/auth/partner/emailpass/register", { email, password: "supersecret" })
+      const login = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
+      const created = await api.post(
+        "/partners",
+        { name: `P ${unique}`, handle: unique, admin: { email, first_name: "Asha", last_name: "P" } },
+        { headers: { Authorization: `Bearer ${login.data.token}` } }
+      )
+      const relogin = await api.post("/auth/partner/emailpass", { email, password: "supersecret" })
+      return { id: created.data.partner.id as string, name: `P ${unique}`, headers: { headers: { Authorization: `Bearer ${relogin.data.token}` } } }
+    }
+    const attempt = async (p: Promise<any>) => {
+      try {
+        const r = await p
+        return { status: r.status, data: r.data }
+      } catch (e: any) {
+        return { status: e.response?.status, data: e.response?.data }
+      }
+    }
+    const workshop = async () => {
+      const locations: any = getContainer().resolve("stock_location")
+      const loc = await locations.createStockLocations({
+        name: "Maker workshop",
+        address: { address_1: "5 Loom Lane", city: "Jaipur", province: "RJ", postal_code: "302001", country_code: "in", phone: "9000000009" },
+      })
+      return loc.id as string
+    }
+    /** Staff make an agreement for SILA with a real maker; SILA sends one order for it. */
+    const setUp = async (agreement: Record<string, unknown> = {}) => {
+      const { createAdminUser, getAuthHeaders } = require("../helpers/create-admin-user")
+      await createAdminUser(getContainer())
+      const admin = await getAuthHeaders(api)
+      const seller = await partner("seller")
+      const maker = await partner("maker")
+      const who = { ...SILA, partner_id: seller.id }
+      process.env.JYT_DEDICATED_INSTANCES = JSON.stringify([
+        { partner_id: seller.id, audience: SILA.audience, api_url: `https://${SILA.audience}`, instance_public_key: SILA.pub },
+      ])
+      const made = await attempt(
+        api.post(
+          `/admin/partners/${seller.id}/link-maker-items`,
+          { maker_partner_id: maker.id, title: "Direct shawl", unit_price: 1500, weight_grams: 1800, ...agreement },
+          admin
+        )
+      )
+      return { admin, seller, maker, who, made }
+    }
+    const send = (who: typeof SILA, itemId: string) =>
+      call(who, "post", "/link/maker-orders", { reference_id: "order_m1", display_ref: "#77", to: TO, lines: [{ item_id: itemId, quantity: 2 }] })
+
+    beforeEach(() => {
+      for (const fn of Object.values(mockCarrier)) fn.mockReset()
+      mockCarrier.getRates.mockResolvedValue([{ courier_id: 1, amount: 180, currency_code: "inr" }])
+      mockCarrier.createShipment.mockResolvedValue({
+        awb: "D900123",
+        tracking_url: "https://track.test/D900123",
+        label_url: "https://label.test/D900123.pdf",
+        provider_refs: { courier_rate: 172.5 },
+      })
+      mockCarrier.cancelShipment.mockResolvedValue({ success: true })
+      mockCarrier.getLabel.mockResolvedValue({ label_url: "https://label.test/D900123.pdf" })
+    })
+
+    it("staff make, read, change and pause an agreement; a bad one is refused", async () => {
+      const { admin, seller, maker, made } = await setUp()
+      expect(made.status).toBe(201)
+      expect(made.data.agreement).toMatchObject({
+        partner_id: seller.id,
+        maker_partner_id: maker.id,
+        maker_name: maker.name,
+        title: "Direct shawl",
+        unit_price: 1500,
+        paid_by: "partner",
+        weight_grams: 1800,
+        status: "active",
+      })
+      const id = made.data.agreement.id
+
+      const base = `/admin/partners/${seller.id}/link-maker-items`
+      expect((await attempt(api.post(base, { maker_partner_id: seller.id, title: "x", unit_price: 5 }, admin))).status).toBe(400)
+      expect((await attempt(api.post(base, { maker_partner_id: "ptr_nobody", title: "x", unit_price: 5 }, admin))).status).toBe(404)
+      expect((await attempt(api.post(base, { maker_partner_id: maker.id, title: "x", unit_price: 0 }, admin))).status).toBe(400)
+      expect((await attempt(api.post(base, { maker_partner_id: maker.id, title: "x", unit_price: 5, partner_id: "ptr_x" }, admin))).status).toBe(400)
+
+      const asSeller = await attempt(api.get(base, admin))
+      expect(asSeller.data.agreements.map((a: any) => a.id)).toEqual([id])
+      const asMaker = await attempt(api.get(`/admin/partners/${maker.id}/link-maker-items?role=maker`, admin))
+      expect(asMaker.data.agreements.map((a: any) => a.id)).toEqual([id])
+
+      // Another seller cannot be used to change it.
+      expect((await attempt(api.post(`/admin/partners/${maker.id}/link-maker-items/${id}`, { unit_price: 1 }, admin))).status).toBe(404)
+      expect((await attempt(api.post(`${base}/${id}`, { maker_partner_id: "ptr_x" }, admin))).status).toBe(400)
+      const changed = await attempt(api.post(`${base}/${id}`, { unit_price: 1600, status: "paused" }, admin))
+      expect(changed.data.agreement).toMatchObject({ unit_price: 1600, status: "paused", title: "Direct shawl" })
+    })
+
+    it("a maker sees the order only once the seller's balance covers the courier, then accepts it", async () => {
+      const { admin, seller, maker, who, made } = await setUp()
+      const placed = await send(who, made.data.agreement.id)
+      expect(placed.data.orders[0]).toMatchObject({ status: "awaiting_funds", maker_paid_by: "partner", maker_pay: 3000, needs: 150 })
+      const orderId = placed.data.orders[0].id
+
+      expect((await attempt(api.get("/partners/dropship-shipments", maker.headers))).data.shipments).toEqual([])
+      expect((await attempt(api.get(`/partners/dropship-shipments/${orderId}`, maker.headers))).status).toBe(404)
+
+      await recordMoney(seller.id, { kind: "deposit", amount: 500, reason: "NEFT test" })
+      const list = await attempt(api.get("/partners/dropship-shipments", maker.headers))
+      expect(list.data.shipments).toHaveLength(1)
+      expect(list.data.shipments[0]).toMatchObject({
+        source: "link",
+        order_id: orderId,
+        display_ref: "#77",
+        seller_name: seller.name,
+        status: "new",
+        can_accept: true,
+        items: [{ title: "Direct shawl", quantity: 2 }],
+        ship_to: { city: "Pune", postal_code: "411001" },
+        pay: { amount: 3000, paid_by: "seller", confirmed_at: null },
+      })
+      // The maker was told: one bell and one push. More money coming in later does not tell them again.
+      const notes: any = getContainer().resolve("notification")
+      const told = async () => (await notes.listNotifications({ resource_id: orderId })).map((n: any) => n.channel).sort()
+      expect(await told()).toEqual(["feed", "push"])
+      await recordMoney(seller.id, { kind: "deposit", amount: 10, reason: "NEFT test 2" })
+      expect(await told()).toEqual(["feed", "push"])
+
+      // Not the seller's to see as a maker, and not another partner's.
+      expect((await attempt(api.get(`/partners/dropship-shipments/${orderId}`, seller.headers))).status).toBe(404)
+      expect((await attempt(api.post(`/partners/dropship-shipments/${orderId}/accept`, {}, seller.headers))).status).toBe(404)
+
+      const accepted = await attempt(api.post(`/partners/dropship-shipments/${orderId}/accept`, {}, maker.headers))
+      expect(accepted.status).toBe(200)
+      expect(accepted.data).toMatchObject({ shipment: { status: "accepted", can_accept: false }, supplier_pay: { amount: 3000, currency: "inr" } })
+
+      // The seller's instance sees it was accepted; staff see it from both sides.
+      const status = await call(who, "get", "/link/maker-orders/order_m1")
+      expect(status.data.orders[0]).toMatchObject({ status: "accepted" })
+      const staff = await attempt(api.get(`/admin/partners/${maker.id}/link-maker-orders?role=maker&status=accepted`, admin))
+      expect(staff.data.orders).toHaveLength(1)
+      expect(staff.data.orders[0]).toMatchObject({ id: orderId, partner_name: seller.name, maker_name: maker.name, ship_to: { city: "Pune", pincode: "411001" } })
+      expect((await attempt(api.get(`/admin/partners/${seller.id}/link-maker-orders?status=released`, admin))).data.orders).toEqual([])
+    })
+
+    it("no ship-from address: the order can be accepted but a label is refused before any courier is called", async () => {
+      const { seller, maker, who, made } = await setUp()
+      await recordMoney(seller.id, { kind: "deposit", amount: 500, reason: "NEFT test" })
+      const orderId = (await send(who, made.data.agreement.id)).data.orders[0].id
+      const one = await attempt(api.get(`/partners/dropship-shipments/${orderId}`, maker.headers))
+      expect(one.data.shipment).toMatchObject({ can_accept: true, can_book: false })
+      expect(one.data.shipment.blocked_reason).toMatch(/ship-from location/)
+      const label = await attempt(api.post(`/partners/dropship-shipments/${orderId}/label`, { carrier: "dtdc", weight_grams: 1800 }, maker.headers))
+      expect(label.status).toBe(400)
+      expect(mockCarrier.createShipment).not.toHaveBeenCalled()
+    })
+
+    it("booking the label books the courier once, marks the maker as paid by the seller and charges only the courier", async () => {
+      const from = await workshop()
+      const { seller, maker, who, made } = await setUp({ from_location_id: from })
+      await recordMoney(seller.id, { kind: "deposit", amount: 500, reason: "NEFT test" })
+      const orderId = (await send(who, made.data.agreement.id)).data.orders[0].id
+      const url = `/partners/dropship-shipments/${orderId}/label`
+
+      expect((await attempt(api.post(url, { carrier: "dtdc" }, maker.headers))).status).toBe(400)
+      expect((await attempt(api.get(url, maker.headers))).status).toBe(404)
+      expect(mockCarrier.createShipment).not.toHaveBeenCalled()
+
+      const booked = await attempt(api.post(url, { carrier: "dtdc", weight_grams: 1800 }, maker.headers))
+      expect(booked.status).toBe(200)
+      expect(booked.data.shipment).toMatchObject({
+        status: "label_booked",
+        can_book: false,
+        shipment: { carrier: "dtdc", awb: "D900123", tracking_url: "https://track.test/D900123" },
+        pay: { amount: 3000, paid_by: "seller" },
+      })
+      expect(booked.data.shipment.pay.confirmed_at).toBeTruthy()
+      expect(mockCarrier.createShipment).toHaveBeenCalledTimes(1)
+      const sent = mockCarrier.createShipment.mock.calls[0][0]
+      expect(sent).toMatchObject({
+        payment_mode: "prepaid",
+        weight_grams: 1800,
+        from: { city: "Jaipur", pincode: "302001" },
+        to: { city: "Pune", pincode: "411001" },
+      })
+
+      const svc: any = getContainer().resolve(JYT_LINK_MODULE)
+      // Charged from the balance, and NOT also put on the monthly bill.
+      expect(await svc.listLinkShipments({ partner_id: seller.id })).toHaveLength(0)
+      const charges = (await svc.listLinkDepositEntries({ partner_id: seller.id })).filter((e: any) => e.kind === "charge")
+      expect(charges.map((e: any) => Number(e.amount))).toEqual([-172.5])
+      const status = await call(who, "get", "/link/maker-orders/order_m1")
+      expect(status.data.orders[0]).toMatchObject({ status: "label_booked", awb: "D900123", charged_amount: 172.5, held_amount: 0 })
+      expect(status.data.orders[0].maker_paid_confirmed_at).toBeTruthy()
+
+      // A second try books nothing more.
+      expect((await attempt(api.post(url, { carrier: "dtdc", weight_grams: 1800 }, maker.headers))).status).toBe(400)
+      expect(mockCarrier.createShipment).toHaveBeenCalledTimes(1)
+      expect((await attempt(api.get(url, maker.headers))).data).toMatchObject({ label_url: "https://label.test/D900123.pdf", tracking_number: "D900123" })
+      // The seller can no longer cancel it.
+      const cancel = await call(who, "post", "/link/maker-orders/cancel", { reference_id: "order_m1" })
+      expect(cancel.data.orders[0]).toMatchObject({ canceled: false })
+    })
+
+    it("a balance that does not cover the real courier cost: refused, and the courier is never called", async () => {
+      const from = await workshop()
+      const { seller, maker, who, made } = await setUp({ from_location_id: from })
+      await recordMoney(seller.id, { kind: "deposit", amount: 150, reason: "NEFT test" })
+      const orderId = (await send(who, made.data.agreement.id)).data.orders[0].id
+      mockCarrier.getRates.mockResolvedValue([{ courier_id: 1, amount: 420, currency_code: "inr" }])
+      const out = await attempt(api.post(`/partners/dropship-shipments/${orderId}/label`, { carrier: "dtdc", weight_grams: 4000 }, maker.headers))
+      expect(out.status).toBe(400)
+      expect(out.data.message).toMatch(/balance with JYT does not cover/)
+      expect(mockCarrier.createShipment).not.toHaveBeenCalled()
+      const svc: any = getContainer().resolve(JYT_LINK_MODULE)
+      const [row] = await svc.listLinkMakerOrders({ id: orderId })
+      expect(row).toMatchObject({ status: "released", awb: null })
+      expect(Number(row.held_amount)).toBe(150)
+    })
+
+    it("the courier booked but the order could not be written: the booking is cancelled and the money set aside goes back", async () => {
+      const from = await workshop()
+      const { seller, maker, who, made } = await setUp({ from_location_id: from })
+      await recordMoney(seller.id, { kind: "deposit", amount: 500, reason: "NEFT test" })
+      const orderId = (await send(who, made.data.agreement.id)).data.orders[0].id
+      const svc: any = getContainer().resolve(JYT_LINK_MODULE)
+      // The carrier answers, then the ledger write fails.
+      const original = svc.createLinkDepositEntries.bind(svc)
+      const spy = jest.spyOn(svc, "createLinkDepositEntries").mockImplementation(async (row: any) => {
+        if (row.kind === "charge") throw new Error("ledger down")
+        return original(row)
+      })
+      try {
+        const out = await attempt(api.post(`/partners/dropship-shipments/${orderId}/label`, { carrier: "dtdc", weight_grams: 1800 }, maker.headers))
+        expect(out.status).toBeGreaterThanOrEqual(400)
+      } finally {
+        spy.mockRestore()
+      }
+      expect(mockCarrier.createShipment).toHaveBeenCalledTimes(1)
+      expect(mockCarrier.cancelShipment).toHaveBeenCalledWith(expect.objectContaining({ awb: "D900123" }))
+      const [row] = await svc.listLinkMakerOrders({ id: orderId })
+      expect(row).toMatchObject({ status: "released", awb: null, maker_paid_confirmed_at: null })
+      expect(Number(row.held_amount)).toBe(150)
+      expect((await svc.listLinkDepositEntries({ partner_id: seller.id })).filter((e: any) => e.kind === "charge")).toHaveLength(0)
     })
   })
 

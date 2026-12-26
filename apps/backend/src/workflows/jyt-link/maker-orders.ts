@@ -16,9 +16,16 @@
  * (one pending row, nothing to undo) is a plain call.
  */
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { createStep, createWorkflow, StepResponse, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
+import {
+  createStep,
+  createWorkflow,
+  StepResponse,
+  transform,
+  WorkflowResponse,
+} from "@medusajs/framework/workflows-sdk"
 
 import type { LinkCaller } from "../../lib/jyt-link"
+import { alertMakersOfReleasedOrders } from "../../lib/jyt-link-maker-shipments"
 import {
   cancelMakerOrder,
   chargeShippedMakerOrder,
@@ -36,7 +43,7 @@ import {
 } from "../../lib/jyt-link-maker-orders"
 
 /** Run one library operation with its writes noted; undo them at once if it throws. */
-async function runJournaled<T>(container: MedusaContainer, operation: (deps: MakerOrderDeps) => Promise<T>) {
+export async function runJournaled<T>(container: MedusaContainer, operation: (deps: MakerOrderDeps) => Promise<T>) {
   const real = containerMakerOrderDeps(container)
   const { deps, journal } = journaled(real)
   try {
@@ -49,9 +56,20 @@ async function runJournaled<T>(container: MedusaContainer, operation: (deps: Mak
   }
 }
 
-const compensate = async (journal: MakerOrderJournal | undefined, { container }: { container: MedusaContainer }) => {
+export const compensateJournal = async (journal: MakerOrderJournal | undefined, { container }: { container: MedusaContainer }) => {
   await undoJournal(containerMakerOrderDeps(container), journal)
 }
+
+/**
+ * After money or an order came in: tell each maker about this seller's orders
+ * that are now theirs to ship. Once per (order, maker), never throws, and has
+ * nothing to undo: a message cannot be unsent.
+ */
+export const alertMakersOfReleasedStep = createStep(
+  "alert-makers-of-released-link-orders",
+  async (input: { partner_id: string }, { container }) =>
+    new StepResponse(await alertMakersOfReleasedOrders(container, input.partner_id))
+)
 
 // ─── Maker orders ───────────────────────────────────────────────────────────
 
@@ -61,13 +79,17 @@ export const placeMakerOrderStep = createStep(
   "place-link-maker-order",
   async (input: PlaceMakerOrderWorkflowInput, { container }) =>
     runJournaled(container, (deps) => placeMakerOrder(deps, input.caller, input.order)),
-  compensate
+  compensateJournal
 )
 
 /** An instance sends (or re-sends, or edits) the lines a JYT maker ships. */
 export const placeMakerOrderWorkflow = createWorkflow(
   "place-link-maker-order",
-  (input: PlaceMakerOrderWorkflowInput) => new WorkflowResponse(placeMakerOrderStep(input))
+  (input: PlaceMakerOrderWorkflowInput) => {
+    const placed = placeMakerOrderStep(input)
+    alertMakersOfReleasedStep(transform({ input }, (d) => ({ partner_id: d.input.caller.partner_id })))
+    return new WorkflowResponse(placed)
+  }
 )
 
 export type CancelMakerOrderWorkflowInput = { caller: LinkCaller; reference_id: string }
@@ -76,13 +98,18 @@ export const cancelMakerOrderStep = createStep(
   "cancel-link-maker-order",
   async (input: CancelMakerOrderWorkflowInput, { container }) =>
     runJournaled(container, (deps) => cancelMakerOrder(deps, input.caller, input.reference_id)),
-  compensate
+  compensateJournal
 )
 
 /** The instance withdraws a maker order; money it held may release a waiting one. */
 export const cancelMakerOrderWorkflow = createWorkflow(
   "cancel-link-maker-order",
-  (input: CancelMakerOrderWorkflowInput) => new WorkflowResponse(cancelMakerOrderStep(input))
+  (input: CancelMakerOrderWorkflowInput) => {
+    const canceled = cancelMakerOrderStep(input)
+    // The money a cancelled order held may have released a waiting one.
+    alertMakersOfReleasedStep(transform({ input }, (d) => ({ partner_id: d.input.caller.partner_id })))
+    return new WorkflowResponse(canceled)
+  }
 )
 
 export type ChargeShippedMakerOrderWorkflowInput = {
@@ -97,7 +124,7 @@ export const chargeShippedMakerOrderStep = createStep(
     runJournaled(container, (deps) =>
       chargeShippedMakerOrder(deps, input.order, { courierCost: input.courier_cost, weightGrams: input.weight_grams })
     ),
-  compensate
+  compensateJournal
 )
 
 /** The parcel left the maker: take what JYT is owed from the deposit, once. */
@@ -120,13 +147,17 @@ export const recordDepositEntryStep = createStep(
   "record-link-deposit-entry",
   async (input: RecordDepositEntryWorkflowInput, { container }) =>
     runJournaled(container, (deps) => recordDepositEntry(deps, input.partner_id, input)),
-  compensate
+  compensateJournal
 )
 
 /** JYT staff record money on a partner's deposit; waiting orders it covers are released. */
 export const recordDepositEntryWorkflow = createWorkflow(
   "record-link-deposit-entry",
-  (input: RecordDepositEntryWorkflowInput) => new WorkflowResponse(recordDepositEntryStep(input))
+  (input: RecordDepositEntryWorkflowInput) => {
+    const recorded = recordDepositEntryStep(input)
+    alertMakersOfReleasedStep(transform({ input }, (d) => ({ partner_id: d.input.partner_id })))
+    return new WorkflowResponse(recorded)
+  }
 )
 
 export type SetCreditLimitWorkflowInput = { partner_id: string; credit_limit: number; note?: string | null }
@@ -135,13 +166,17 @@ export const setCreditLimitStep = createStep(
   "set-link-credit-limit",
   async (input: SetCreditLimitWorkflowInput, { container }) =>
     runJournaled(container, (deps) => setCreditLimit(deps, input.partner_id, input)),
-  compensate
+  compensateJournal
 )
 
 /** JYT staff set how far below zero a partner's deposit may go. */
 export const setCreditLimitWorkflow = createWorkflow(
   "set-link-credit-limit",
-  (input: SetCreditLimitWorkflowInput) => new WorkflowResponse(setCreditLimitStep(input))
+  (input: SetCreditLimitWorkflowInput) => {
+    const set = setCreditLimitStep(input)
+    alertMakersOfReleasedStep(transform({ input }, (d) => ({ partner_id: d.input.partner_id })))
+    return new WorkflowResponse(set)
+  }
 )
 
 export type CreditDepositTopupWorkflowInput = { payment: LinkPaymentForFunding }
@@ -150,11 +185,15 @@ export const creditDepositTopupStep = createStep(
   "credit-link-deposit-topup",
   async (input: CreditDepositTopupWorkflowInput, { container }) =>
     runJournaled(container, (deps) => creditDepositTopup(deps, input.payment)),
-  compensate
+  compensateJournal
 )
 
 /** PayU confirmed a top-up into JYT's account: put it on the deposit, once. */
 export const creditDepositTopupWorkflow = createWorkflow(
   "credit-link-deposit-topup",
-  (input: CreditDepositTopupWorkflowInput) => new WorkflowResponse(creditDepositTopupStep(input))
+  (input: CreditDepositTopupWorkflowInput) => {
+    const credited = creditDepositTopupStep(input)
+    alertMakersOfReleasedStep(transform({ input }, (d) => ({ partner_id: d.input.payment.partner_id })))
+    return new WorkflowResponse(credited)
+  }
 )

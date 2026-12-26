@@ -3,6 +3,8 @@ import { MedusaError } from "@medusajs/framework/utils"
 
 import { acceptSupplierShipment, loadSupplierShipments } from "../../../../../lib/dropship-supplier"
 import { lockSupplierPayBestEffort } from "../../../../../lib/dropship-supplier-pay"
+import { containerMakerOrderDeps, acceptMakerOrder } from "../../../../../lib/jyt-link-maker-orders"
+import { isLinkMakerOrderId, loadLinkMakerShipments } from "../../../../../lib/jyt-link-maker-shipments"
 import { syncStoreFeeLedger } from "../../../../../lib/seller-store-settlement"
 
 /**
@@ -13,6 +15,15 @@ import { syncStoreFeeLedger } from "../../../../../lib/seller-store-settlement"
 export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const partnerId = req.auth_context?.actor_id
   if (!partnerId) throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Not signed in as a partner")
+  if (isLinkMakerOrderId(req.params.orderId)) {
+    // #3062 — an order from a dedicated instance. One row changes and nothing
+    // needs undoing, so a plain call; the pay was fixed by the agreement.
+    await acceptMakerOrder(containerMakerOrderDeps(req.scope), partnerId, req.params.orderId)
+    const [after] = await loadLinkMakerShipments(req.scope, partnerId, { orderId: req.params.orderId })
+    if (!after) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shipment not found")
+    res.json({ shipment: after, supplier_pay: { amount: after.pay.amount, currency: "inr" } })
+    return
+  }
   const [shipment] = await loadSupplierShipments(req.scope, partnerId, { orderId: req.params.orderId })
   if (!shipment) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shipment not found")
   if (!shipment.can_accept && shipment.status === "new") {

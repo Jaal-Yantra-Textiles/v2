@@ -703,6 +703,12 @@ export async function chargeShippedMakerOrder(
     courierCost?: number | null
     /** The parcel's real weight, as recorded when the label was booked. Decides whether it is an included one. */
     weightGrams?: number | null
+    /**
+     * `label`: charged the moment the maker books the label (JYT's courier
+     * account is spent then); the order reads "label booked" until the carrier
+     * picks it up. `ship` (default): charged as the parcel leaves.
+     */
+    at?: "label" | "ship"
   } = {}
 ) {
   return deps.lock(lockKey(order.partner_id), async () => {
@@ -711,26 +717,19 @@ export async function chargeShippedMakerOrder(
     const charges = (await deps.entries.list({ partner_id: row.partner_id, maker_order_id: row.id })).filter(
       (e) => e.kind === "charge"
     )
-    if (charges.length || row.status === "shipped" || row.status === "delivered") {
+    if (charges.length || row.charged_amount != null || row.status === "shipped" || row.status === "delivered") {
       return { order: row, charged: false as const }
     }
+    const after =
+      opts.at === "label"
+        ? { status: "label_booked" as const }
+        : { status: "shipped" as const, shipped_at: row.shipped_at ?? now(deps) }
     if (!HOLDING.includes(row.status)) {
       throw notAllowed(`A maker order that is ${row.status.replace("_", " ")} cannot be charged.`)
     }
     // The real weight, once known, decides inclusion for good.
-    let included = !!row.courier_included
     const realWeight = Number(opts.weightGrams) > 0 ? Math.round(Number(opts.weightGrams)) : null
-    if (realWeight != null) {
-      if (!isLightParcel(realWeight)) included = false
-      else if (!included) {
-        const month = monthKeyIST(row.created_at ?? now(deps))
-        const used = (await deps.orders.list({ partner_id: row.partner_id })).filter(
-          (o) =>
-            o.id !== row.id && o.courier_included && o.status !== "canceled" && monthKeyIST(o.created_at ?? now(deps)) === month
-        ).length
-        included = used < SHIPMENTS_INCLUDED_PER_MONTH
-      }
-    }
+    const included = await includedAtRealWeight(deps, row, realWeight)
     const weighed = realWeight != null ? { weight_grams: realWeight, courier_included: included } : {}
     const courier = included
       ? 0
@@ -742,13 +741,7 @@ export async function chargeShippedMakerOrder(
     const total = round2(makerPay + courier)
     if (!(total > 0)) {
       // Seller paid the maker, and the parcel is an included one: nothing is owed.
-      const free = await deps.orders.update(row.id, {
-        ...weighed,
-        status: "shipped",
-        held_amount: 0,
-        charged_amount: 0,
-        shipped_at: row.shipped_at ?? now(deps),
-      })
+      const free = await deps.orders.update(row.id, { ...weighed, ...after, held_amount: 0, charged_amount: 0 })
       return { order: free, charged: false as const }
     }
     await deps.entries.create({
@@ -762,14 +755,156 @@ export async function chargeShippedMakerOrder(
           ? `Maker order ${row.display_ref || row.reference_id}: maker ${round2(makerPay)} + courier ${round2(courier)}`
           : `Maker order ${row.display_ref || row.reference_id}: courier ${round2(courier)} (maker paid by the seller)`,
     })
-    const updated = await deps.orders.update(row.id, {
-      ...weighed,
-      status: "shipped",
-      held_amount: 0,
-      charged_amount: total,
-      shipped_at: row.shipped_at ?? now(deps),
-    })
+    const updated = await deps.orders.update(row.id, { ...weighed, ...after, held_amount: 0, charged_amount: total })
     return { order: updated, charged: true as const }
+  })
+}
+
+/** Is this parcel one of the month's included ones, now its real weight is known? Unknown weight changes nothing. */
+async function includedAtRealWeight(deps: MakerOrderDeps, row: MakerOrderRow, realWeight: number | null) {
+  let included = !!row.courier_included
+  if (realWeight == null) return included
+  if (!isLightParcel(realWeight)) return false
+  if (included) return true
+  const month = monthKeyIST(row.created_at ?? now(deps))
+  const used = (await deps.orders.list({ partner_id: row.partner_id })).filter(
+    (o) => o.id !== row.id && o.courier_included && o.status !== "canceled" && monthKeyIST(o.created_at ?? now(deps)) === month
+  ).length
+  return used < SHIPMENTS_INCLUDED_PER_MONTH
+}
+
+// ─── The maker's side ───────────────────────────────────────────────────────
+
+/** What a maker is ever shown: orders the seller's money already covers, onward. Never a waiting or cancelled one. */
+const MAKER_VISIBLE: MakerOrderStatus[] = ["released", "accepted", "label_booked", "shipped", "delivered"]
+
+/** This maker's orders from instance sellers, newest first; with `id`, that one (empty when it is not theirs). */
+export async function makerSideOrders(deps: MakerOrderDeps, makerPartnerId: string, opts: { id?: string } = {}) {
+  const rows = await deps.orders.list({ maker_partner_id: makerPartnerId, ...(opts.id ? { id: opts.id } : {}) })
+  return rows
+    .filter((r) => r.maker_partner_id === makerPartnerId && MAKER_VISIBLE.includes(r.status))
+    .sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())
+}
+
+const makerOrderNotFound = () => new MedusaError(MedusaError.Types.NOT_FOUND, "Shipment not found")
+
+/** The maker says they will pack it. From then on the seller can no longer edit the lines. A repeat changes nothing. */
+export async function acceptMakerOrder(deps: MakerOrderDeps, makerPartnerId: string, orderId: string) {
+  const [seen] = await makerSideOrders(deps, makerPartnerId, { id: orderId })
+  if (!seen) throw makerOrderNotFound()
+  // Under the seller's lock: an accept must not cross a cancel.
+  return deps.lock(lockKey(seen.partner_id), async () => {
+    const [row] = await deps.orders.list({ id: orderId, maker_partner_id: makerPartnerId })
+    if (!row || !MAKER_VISIBLE.includes(row.status)) throw makerOrderNotFound()
+    if (row.status !== "released") return row
+    return deps.orders.update(row.id, { status: "accepted", accepted_at: now(deps) })
+  })
+}
+
+/**
+ * Before a label is booked: with the parcel's REAL weight and the courier's
+ * quote, make sure the seller's deposit covers it, and set that much aside.
+ * No balance, no label: a parcel that turned out heavier than an included one,
+ * or dearer than was held, is refused here, before any courier is called.
+ */
+export async function reserveMakerLabel(
+  deps: MakerOrderDeps,
+  order: Pick<MakerOrderRow, "id" | "partner_id">,
+  opts: { makerPartnerId: string; weightGrams: number; courierQuote?: number | null }
+) {
+  return deps.lock(lockKey(order.partner_id), async () => {
+    const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
+    if (!row || row.maker_partner_id !== opts.makerPartnerId || !MAKER_VISIBLE.includes(row.status)) {
+      throw makerOrderNotFound()
+    }
+    if (row.status !== "released" && row.status !== "accepted") {
+      throw notAllowed("A label is already booked for this order.")
+    }
+    const realWeight = Math.round(Number(opts.weightGrams))
+    if (!(realWeight > 0)) throw invalid("Enter the packed parcel's weight in grams.")
+    const included = await includedAtRealWeight(deps, row, realWeight)
+    const quote = opts.courierQuote != null && num(opts.courierQuote) > 0 ? num(opts.courierQuote) : num(row.courier_estimate)
+    const need = round2((row.maker_paid_by === "jyt" ? num(row.maker_pay) : 0) + (included ? 0 : quote))
+    const held = num(row.held_amount)
+    if (need > held) {
+      const { available } = await loadPosition(deps, row.partner_id)
+      if (round2(need - held) > available) {
+        throw notAllowed(
+          "The seller's balance with JYT does not cover the courier for this parcel yet. A label can be booked once they add money."
+        )
+      }
+    }
+    const updated = await deps.orders.update(row.id, {
+      weight_grams: realWeight,
+      courier_included: included,
+      held_amount: need,
+    })
+    return { order: updated, courier_included: included, set_aside: need }
+  })
+}
+
+export type MakerLabel = {
+  carrier: string
+  awb: string | null
+  tracking_url?: string | null
+  label_url?: string | null
+  provider_refs?: Record<string, any> | null
+  /** What the courier costs JYT for this parcel, when known. */
+  courier_cost?: number | null
+  weight_grams?: number | null
+}
+
+/**
+ * The courier took the booking: write the label on the order and charge the
+ * seller's deposit. For an order the seller pays the maker for directly, this
+ * is also the moment the maker confirms they were paid (founder, 26 Dec 2026:
+ * a maker does not ship unpaid, so a booked label means paid in full).
+ */
+export async function recordMakerLabel(
+  deps: MakerOrderDeps,
+  order: Pick<MakerOrderRow, "id" | "partner_id">,
+  label: MakerLabel
+) {
+  const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
+  if (!row) throw makerOrderNotFound()
+  const at = now(deps)
+  await deps.orders.update(row.id, {
+    carrier: label.carrier,
+    awb: label.awb,
+    tracking_url: label.tracking_url ?? null,
+    accepted_at: row.accepted_at ?? at,
+    maker_paid_confirmed_at: row.maker_paid_by === "jyt" ? row.maker_paid_confirmed_at ?? null : row.maker_paid_confirmed_at ?? at,
+    metadata: {
+      ...(row.metadata || {}),
+      label: {
+        label_url: label.label_url ?? null,
+        provider_refs: label.provider_refs ?? null,
+        courier_cost: label.courier_cost ?? null,
+        booked_at: at,
+      },
+    },
+  })
+  return chargeShippedMakerOrder(deps, order, {
+    courierCost: label.courier_cost,
+    weightGrams: label.weight_grams,
+    at: "label",
+  })
+}
+
+/** The carrier's word on a booked parcel. Forward only: delivered never goes back to shipped. */
+export async function markMakerOrderProgress(
+  deps: MakerOrderDeps,
+  row: MakerOrderRow,
+  state: "shipped" | "delivered" | "pending"
+) {
+  if (state === "pending" || !row.awb) return row
+  if (row.status !== "label_booked" && row.status !== "shipped") return row
+  if (state === "shipped" && row.status === "shipped") return row
+  const at = now(deps)
+  return deps.orders.update(row.id, {
+    status: state,
+    shipped_at: row.shipped_at ?? at,
+    ...(state === "delivered" ? { delivered_at: at } : {}),
   })
 }
 
@@ -886,6 +1021,7 @@ const RESTORED_ORDER_FIELDS = [
   "shipped_at",
   "delivered_at",
   "canceled_at",
+  "metadata",
 ] as const
 const RESTORED_MONEY_FIELDS = ["maker_pay", "courier_estimate", "held_amount"] as const
 

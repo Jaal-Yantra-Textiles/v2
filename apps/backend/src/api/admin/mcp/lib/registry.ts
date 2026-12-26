@@ -3462,6 +3462,105 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_partner_jyt_balance"],
   },
   {
+    name: "list_partner_maker_agreements",
+    description:
+      "MAKER AGREEMENTS of a seller on a dedicated instance (#3062): each is ONE item a JYT maker makes and ships for that seller, the rupee price the MAKER is paid per piece, and who pays the maker (`paid_by`: `partner` = the seller pays the maker directly, outside JYT, and the maker books the label only once paid; `jyt` = JYT pays the maker from the seller's prepaid balance). The seller's own instance marks its product with the agreement `id`; the price always comes from here, never from what the instance sends. Pass `role: maker` to read the agreements where this partner is the MAKER. This is not drop-ship between two stores that both live on JYT (that is a product setting, no agreement).",
+    method: "GET",
+    path: "/admin/partners/:id/link-maker-items",
+    pathParams: ["id"],
+    queryParams: ["role"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id: the seller, or the maker when role is 'maker'."),
+        role: { type: "string", enum: ["seller", "maker"], description: "Whose side to read. Default seller." },
+      },
+      ["id"]
+    ),
+    nextSteps: ["create_partner_maker_agreement", "update_partner_maker_agreement", "list_partner_maker_orders"],
+  },
+  {
+    name: "create_partner_maker_agreement",
+    description:
+      "Make a maker agreement (#3062): from now on the seller's dedicated instance may send orders for this item to this JYT maker. Sensitive: requires confirm:true, because `unit_price` is real money the maker is owed per piece, every order. `id` is the SELLER (the partner on the dedicated instance); `maker_partner_id` is the JYT maker who makes and ships it. `paid_by` defaults to `partner` (the seller pays the maker directly; JYT only takes the courier cost from the seller's prepaid balance). Choose `jyt` only when the seller asked JYT to pay the maker from their balance. A buyer payment that came through JYT's own PayU always makes JYT the payer for that order, whatever this says. After creating, give the seller the returned agreement `id` to put on their product.",
+    method: "POST",
+    path: "/admin/partners/:id/link-maker-items",
+    pathParams: ["id"],
+    bodyParams: ["maker_partner_id", "title", "unit_price", "paid_by", "weight_grams", "courier_estimate", "from_location_id"],
+    previewPath: "/admin/partners/:id/link-maker-items",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        maker_partner_id: STR("The MAKER's partner id. Must be a different partner."),
+        title: STR("What the item is, as the maker knows it, e.g. 'Kantha quilt, double'."),
+        unit_price: NUM("Rupees the maker is paid per piece."),
+        paid_by: {
+          type: "string",
+          enum: ["partner", "jyt"],
+          description: "Who pays the maker when the buyer's money did not come through JYT. Default partner.",
+        },
+        weight_grams: INT("Packed weight of ONE piece in grams. Decides whether a parcel can be one of the 5 included ones a month (up to 1 kg). Leave out when unknown."),
+        courier_estimate: NUM("Rupees held per order for the courier until the real label cost is known. Leave out for the default (150)."),
+        from_location_id: STR("The maker's stock location the parcel ships from. Leave out to use the maker's own ship-from."),
+      },
+      ["id", "maker_partner_id", "title", "unit_price"]
+    ),
+    sideEffects:
+      "Creates one active agreement. Nothing is sent to anyone: the seller's instance can use it once its product carries the agreement id.",
+    nextSteps: ["list_partner_maker_agreements"],
+  },
+  {
+    name: "update_partner_maker_agreement",
+    description:
+      "Change or pause one maker agreement (#3062). Sensitive: requires confirm:true. Only the fields you send change. `status: paused` stops NEW orders for the item (the seller's instance is refused); orders already sent are untouched and keep the price and the payer they were placed with. The maker cannot be changed: pause this agreement and create a new one.",
+    method: "POST",
+    path: "/admin/partners/:id/link-maker-items/:itemId",
+    pathParams: ["id", "itemId"],
+    bodyParams: ["title", "unit_price", "paid_by", "weight_grams", "courier_estimate", "from_location_id", "status"],
+    previewPath: "/admin/partners/:id/link-maker-items",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        itemId: STR("Agreement id (`lmi_...`) from list_partner_maker_agreements."),
+        title: STR("New title."),
+        unit_price: NUM("New rupees per piece for the maker. Applies to orders sent from now on."),
+        paid_by: { type: "string", enum: ["partner", "jyt"], description: "Who pays the maker." },
+        weight_grams: INT("Packed weight of one piece in grams."),
+        courier_estimate: NUM("Rupees held per order for the courier."),
+        from_location_id: STR("The maker's stock location the parcel ships from."),
+        status: { type: "string", enum: ["active", "paused"], description: "paused = no new orders." },
+      },
+      ["id", "itemId"]
+    ),
+    sideEffects: "Updates the one agreement. Orders already sent do not change.",
+    nextSteps: ["list_partner_maker_agreements"],
+  },
+  {
+    name: "list_partner_maker_orders",
+    description:
+      "MAKER ORDERS (#3062): orders a seller's dedicated instance sent for a JYT maker to ship. By default this partner's as the SELLER; `role: maker` lists the ones this partner ships. Each has `status` (awaiting_funds = held back because the seller's prepaid balance does not cover it, the maker cannot see it yet; released = the maker can see it; accepted; label_booked; shipped; delivered; canceled), `maker_paid_by`, `maker_pay`, `needs` / `held_amount` / `charged_amount` (what the seller's balance must cover, has set aside, was charged), `courier_included`, `carrier`, `awb`, the destination town and both partners' names. 🔑 `maker_paid_confirmed_at` is set when the maker booked the label on an order the SELLER pays for: the maker's word that they were paid in full. An order stuck on awaiting_funds needs money on the seller's balance: see get_partner_jyt_balance.",
+    method: "GET",
+    path: "/admin/partners/:id/link-maker-orders",
+    pathParams: ["id"],
+    queryParams: ["role", "status"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id: the seller, or the maker when role is 'maker'."),
+        role: { type: "string", enum: ["seller", "maker"], description: "Whose side to read. Default seller." },
+        status: {
+          type: "string",
+          enum: ["awaiting_funds", "released", "accepted", "label_booked", "shipped", "delivered", "canceled"],
+          description: "Only orders in this status.",
+        },
+      },
+      ["id"]
+    ),
+    nextSteps: ["get_partner_jyt_balance", "list_partner_maker_agreements"],
+  },
+  {
     name: "link_payment_to_payout",
     description:
       "Record that an existing payment SETTLES a payout — the only way a payout can be settled in PART (the payout keeps its status; `paid` on the ledger moves by the payment's share). Sensitive: requires confirm:true. 🔑 ONE payment may pay SEVERAL payouts — call this once per payout (#1712, #2523). Pass `amount` to name this payout's share (e.g. 16,380 to the old bill, the rest to the new one); without it the ledger splits the payment oldest-payout-first. The money is never counted twice: shares are capped by the payment and by what each payout still claims, a named share larger than what the payment has left is REFUSED, and whatever no payout took shows as `unallocated` on get_partner_ledger. 🔴 Only a `Completed` payment settles anything — two production rows are COMMITMENT rows (the exact ordered total, filed the day the order was created) and are not money that moved.",
