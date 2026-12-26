@@ -2793,7 +2793,8 @@
       "status",
       "title",
       "unit_price",
-      "updated_at"
+      "updated_at",
+      "weight_grams"
     ]
   },
   "LinkMakerOrder (modules/jyt_link/models/link-maker-order.ts)": {
@@ -2805,6 +2806,7 @@
       "carrier",
       "charged_amount",
       "courier_estimate",
+      "courier_included",
       "created_at",
       "deleted_at",
       "delivered_at",
@@ -2830,7 +2832,8 @@
       "shipped_at",
       "status",
       "tracking_url",
-      "updated_at"
+      "updated_at",
+      "weight_grams"
     ]
   },
   "LinkPayment (modules/jyt_link/models/link-payment.ts)": {

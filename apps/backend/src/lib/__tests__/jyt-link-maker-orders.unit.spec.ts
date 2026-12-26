@@ -1,7 +1,11 @@
 import {
   cancelMakerOrder,
   chargeShippedMakerOrder,
+  creditDepositTopup,
   depositPosition,
+  depositStatement,
+  monthKeyIST,
+  setCreditLimit,
   linkDeposit,
   listMakerItems,
   makerOrderStatus,
@@ -30,9 +34,16 @@ const ITEMS: MakerItemRow[] = [
 
 // Everything above the "seller pays the maker directly" block is about orders JYT pays for.
 for (const item of ITEMS) item.paid_by = "jyt"
+// ...and about parcels too heavy to be one of the month's included ones.
+const HEAVY = 1500
 ITEMS.push(
   { id: "lmi_direct", partner_id: "ptr_sila", maker_partner_id: "ptr_maker_c", title: "Direct shawl", unit_price: 1500, status: "active" },
   { id: "lmi_direct_2", partner_id: "ptr_sila", maker_partner_id: "ptr_maker_c", title: "Direct stole", unit_price: 700, paid_by: "partner", status: "active" }
+)
+for (const item of ITEMS) item.weight_grams = HEAVY
+ITEMS.push(
+  { id: "lmi_light", partner_id: "ptr_sila", maker_partner_id: "ptr_maker_d", title: "Light scarf", unit_price: 400, weight_grams: 300, status: "active" },
+  { id: "lmi_noweight", partner_id: "ptr_sila", maker_partner_id: "ptr_maker_e", title: "Unweighed", unit_price: 400, status: "active" }
 )
 
 const matches = (row: any, filters: Record<string, unknown>) =>
@@ -47,8 +58,10 @@ function harness(opts: { creditLimit?: number } = {}) {
     { txnid: "tx_pending", partner_id: "ptr_sila", status: "pending", merchant: "jyt", amount: 3000 },
     { txnid: "tx_own", partner_id: "ptr_sila", status: "captured", merchant: "partner", amount: 3000 },
     { txnid: "tx_theirs", partner_id: "ptr_other", status: "captured", merchant: "jyt", amount: 3000 },
+    { txnid: "tx_topup", partner_id: "ptr_sila", status: "captured", merchant: "jyt", amount: 1000, verified_amount: 1000, metadata: { purpose: "deposit_topup" } },
   ]
   let tick = 0
+  let limit = opts.creditLimit ?? 0
   const deps: MakerOrderDeps = {
     items: { list: jest.fn(async (f: any) => ITEMS.filter((i) => matches(i, f))) },
     orders: {
@@ -71,13 +84,18 @@ function harness(opts: { creditLimit?: number } = {}) {
     payment: jest.fn(async (partnerId: string, txnid: string) =>
       payments.find((p) => p.partner_id === partnerId && p.txnid === txnid) ?? null
     ),
-    creditLimit: jest.fn(async () => opts.creditLimit ?? 0),
+    creditLimit: jest.fn(async () => limit),
+    saveCreditLimit: jest.fn(async (_p: string, l: number) => {
+      limit = l
+    }),
     lock: async (_key, fn) => fn(),
+    // Pinned to the month the rows are created in, so the monthly count does not depend on today's date.
+    now: () => new Date(2026, 11, 26, 12),
     env: {},
   }
   const pay = (amount: number, partnerId = "ptr_sila") =>
     recordDepositEntry(deps, partnerId, { kind: "deposit", amount, reason: "Bank transfer" })
-  return { deps, orders, entries, pay }
+  return { deps, orders, entries, pay, payments }
 }
 
 const QUILT = { reference_id: "order_1", display_ref: "#1001", to: TO, lines: [{ item_id: "lmi_quilt", quantity: 1 }] }
@@ -359,6 +377,8 @@ describe("maker orders: what an instance can read", () => {
       ["lmi_paused", "jyt"],
       ["lmi_direct", "partner"],
       ["lmi_direct_2", "partner"],
+      ["lmi_light", "partner"],
+      ["lmi_noweight", "partner"],
     ])
   })
 
@@ -496,5 +516,133 @@ describe("maker orders: the seller pays the maker directly (the default)", () =>
     const out = await placeMakerOrder(h.deps, SILA, { ...DIRECT, payment_txnid: "tx_own" })
     expect(out.payment).toMatchObject({ funded: 0, held_by_jyt: false })
     expect(out.orders[0]).toMatchObject({ status: "released", maker_paid_by: "partner", held_amount: 150 })
+  })
+})
+
+describe("maker orders: included parcels (the monthly bill's allowance: 5 a month, up to 1 kg)", () => {
+  const light = (n: number, quantity = 1) => ({ reference_id: `light_${n}`, to: TO, lines: [{ item_id: "lmi_light", quantity }] })
+
+  it("a light parcel needs no balance at all and ships with no charge", async () => {
+    const h = harness()
+    const out = await placeMakerOrder(h.deps, SILA, light(1))
+    expect(out.orders[0]).toMatchObject({ status: "released", courier_included: true, needs: 0, held_amount: 0, weight_grams: 300 })
+    const shipped = await chargeShippedMakerOrder(h.deps, h.orders[0], { courierCost: 90 })
+    expect(shipped).toMatchObject({ charged: false, order: { status: "shipped", charged_amount: 0 } })
+    expect(h.entries).toHaveLength(0)
+    expect((await chargeShippedMakerOrder(h.deps, h.orders[0])).charged).toBe(false)
+  })
+
+  it("the sixth light parcel in a month is paid for", async () => {
+    const h = harness()
+    for (let n = 1; n <= 5; n++) await placeMakerOrder(h.deps, SILA, light(n))
+    const sixth = await placeMakerOrder(h.deps, SILA, light(6))
+    expect(h.orders.slice(0, 5).every((o) => o.courier_included)).toBe(true)
+    expect(sixth.orders[0]).toMatchObject({ status: "awaiting_funds", courier_included: false, needs: 150 })
+  })
+
+  it("a cancelled parcel gives its place back, and last month's parcels do not count", async () => {
+    const h = harness()
+    for (let n = 1; n <= 5; n++) await placeMakerOrder(h.deps, SILA, light(n))
+    await cancelMakerOrder(h.deps, SILA, "light_1")
+    expect((await placeMakerOrder(h.deps, SILA, light(6))).orders[0].courier_included).toBe(true)
+
+    const h2 = harness()
+    for (let n = 1; n <= 5; n++) await placeMakerOrder(h2.deps, SILA, light(n))
+    h2.deps.now = () => new Date(2027, 0, 15)
+    expect((await placeMakerOrder(h2.deps, SILA, light(6))).orders[0].courier_included).toBe(true)
+  })
+
+  it("a re-send keeps its included place without taking a second", async () => {
+    const h = harness()
+    for (let n = 1; n <= 5; n++) await placeMakerOrder(h.deps, SILA, light(n))
+    const again = await placeMakerOrder(h.deps, SILA, light(3))
+    expect(again.orders[0].courier_included).toBe(true)
+    expect(h.orders.filter((o) => o.courier_included)).toHaveLength(5)
+  })
+
+  it("over 1 kg is paid for and does not use up an included place", async () => {
+    const h = harness()
+    const heavy = await placeMakerOrder(h.deps, SILA, light(1, 4)) // 1.2 kg
+    expect(heavy.orders[0]).toMatchObject({ courier_included: false, needs: 150, status: "awaiting_funds" })
+    for (let n = 2; n <= 6; n++) await placeMakerOrder(h.deps, SILA, light(n))
+    expect(h.orders.filter((o) => o.courier_included)).toHaveLength(5)
+  })
+
+  it("a parcel with no recorded weight counts as light", async () => {
+    const h = harness()
+    const out = await placeMakerOrder(h.deps, SILA, { reference_id: "nw", to: TO, lines: [{ item_id: "lmi_noweight", quantity: 9 }] })
+    expect(out.orders[0]).toMatchObject({ courier_included: true, weight_grams: null })
+  })
+
+  it("when JYT pays the maker, an included parcel holds the maker's pay only", async () => {
+    const h = harness()
+    const out = await placeMakerOrder(h.deps, SILA, { ...light(1), payment_txnid: "tx_jyt" })
+    expect(out.orders[0]).toMatchObject({ maker_paid_by: "jyt", courier_included: true, needs: 400, held_amount: 400 })
+    await chargeShippedMakerOrder(h.deps, h.orders[0], { courierCost: 90 })
+    expect(h.orders[0].charged_amount).toBe(400)
+  })
+
+  it("months are counted in India time", () => {
+    expect(monthKeyIST("2026-12-31T18:29:59Z")).toBe("2026-12")
+    expect(monthKeyIST("2026-12-31T18:30:00Z")).toBe("2027-01")
+  })
+})
+
+describe("maker orders: adding to the deposit", () => {
+  it("a confirmed PayU top-up is credited once and releases a waiting order", async () => {
+    const h = harness()
+    await placeMakerOrder(h.deps, SILA, { reference_id: "order_d", to: TO, lines: [{ item_id: "lmi_direct", quantity: 1 }] })
+    const topup = h.payments.find((p) => p.txnid === "tx_topup")!
+    const out = await creditDepositTopup(h.deps, topup)
+    expect(out).toMatchObject({ credited: 1000 })
+    expect(out!.released.map((o) => o.reference_id)).toEqual(["order_d"])
+    expect(h.entries[0]).toMatchObject({ kind: "deposit", amount: 1000, source_ref: "link_payment:tx_topup" })
+    // The webhook and the instance's own verify both land here.
+    expect(await creditDepositTopup(h.deps, topup)).toMatchObject({ credited: 0 })
+    expect(h.entries).toHaveLength(1)
+  })
+
+  it.each([
+    ["a buyer's payment", { metadata: null }],
+    ["an unconfirmed top-up", { status: "pending" }],
+    ["a top-up into the partner's own account", { merchant: "partner" }],
+  ])("%s is not credited", async (_name, patch) => {
+    const h = harness()
+    const topup = { ...h.payments.find((p) => p.txnid === "tx_topup")!, ...patch }
+    expect(await creditDepositTopup(h.deps, topup as any)).toBeNull()
+    expect(h.entries).toHaveLength(0)
+  })
+
+  it("a top-up cannot be named as a buyer's payment to make JYT the payer", async () => {
+    const h = harness()
+    const out = await placeMakerOrder(h.deps, SILA, {
+      reference_id: "order_d",
+      to: TO,
+      lines: [{ item_id: "lmi_direct", quantity: 1 }],
+      payment_txnid: "tx_topup",
+    })
+    expect(out.payment).toMatchObject({ funded: 0, held_by_jyt: false })
+    expect(out.payment!.reason).toMatch(/top-up/)
+    expect(out.orders[0].maker_paid_by).toBe("partner")
+  })
+
+  it("raising the credit limit releases waiting orders; it cannot go below zero", async () => {
+    const h = harness()
+    await placeMakerOrder(h.deps, SILA, QUILT)
+    const out = await setCreditLimit(h.deps, "ptr_sila", { credit_limit: 2500, note: "Three months paid on time" })
+    expect(out.released.map((o) => o.reference_id)).toEqual(["order_1"])
+    expect(out.deposit).toMatchObject({ balance: 0, credit_limit: 2500, held: 2200, available: 300 })
+    await expect(setCreditLimit(h.deps, "ptr_sila", { credit_limit: -1 })).rejects.toThrow(/below zero/)
+  })
+
+  it("the staff statement shows the position, movements newest first, and what is waiting", async () => {
+    const h = harness()
+    await h.pay(100)
+    await h.pay(50)
+    await placeMakerOrder(h.deps, SILA, QUILT)
+    const st = await depositStatement(h.deps, "ptr_sila")
+    expect(st.deposit).toMatchObject({ balance: 150, available: 150 })
+    expect(st.entries.map((e) => e.amount)).toEqual([50, 100])
+    expect(st.waiting.map((o) => o.reference_id)).toEqual(["order_1"])
   })
 })

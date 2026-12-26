@@ -627,6 +627,8 @@ import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { storeInstanceRouteGuard } from "../lib/instance-profile"
 import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
 import { LinkMakerOrderCancelSchema, LinkMakerOrderSchema } from "./link/maker-orders/validators"
+import { LinkDepositTopupSchema } from "./link/deposit/validators"
+import { AdminLinkCreditLimitSchema, AdminLinkDepositEntrySchema } from "./admin/partners/[id]/link-deposit/validators"
 import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
 import { LinkPayuRefundSchema, LinkPayuSessionSchema, LinkPayuVerifySchema } from "./link/payu/validators"
 
@@ -1318,6 +1320,11 @@ export default defineMiddlewares({
       matcher: "/link/maker-orders/cancel",
       method: "POST",
       middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkMakerOrderCancelSchema))],
+    },
+    {
+      matcher: "/link/deposit/topup",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkDepositTopupSchema))],
     },
     {
       // #343, on a dedicated instance: JYT's signed nudge that PayU said
@@ -6454,6 +6461,17 @@ export default defineMiddlewares({
       middlewares: [
         validateAndTransformBody(wrapSchema(GrantPartnerBillingOfferSchema)),
       ],
+    },
+    // #3062 an instance partner's deposit with JYT for maker orders.
+    {
+      matcher: "/admin/partners/:id/link-deposit",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminLinkDepositEntrySchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/link-deposit/credit-limit",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminLinkCreditLimitSchema))],
     },
     {
       matcher: "/admin/partners/:id/credits",

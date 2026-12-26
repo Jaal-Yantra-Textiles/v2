@@ -25,6 +25,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 
 import { dedicatedInstanceFor, type DedicatedInstance } from "./instance-pass"
 import type { LinkCaller } from "./jyt-link"
+import { containerMakerOrderDeps, creditDepositTopup } from "./jyt-link-maker-orders"
 import { signInstanceNotice } from "./jyt-link-notice"
 import { refundPayuPayment, type RefundInitiation } from "./payments/payu-refund"
 import { verifyPayuTransaction, type VerifyResult } from "../api/store/payu/lib/verify-payment"
@@ -58,11 +59,17 @@ export type LinkPaymentRow = {
   refunds?: any[] | null
   last_notified_at?: Date | string | null
   created_at?: Date | string
+  /** `{ purpose: "deposit_topup" }` for a payment the partner made to add to their deposit (#3062). */
+  metadata?: Record<string, any> | null
 }
 
 export type LinkPayuDeps = {
   /** The account a NEW payment for this partner goes to. Null: PayU is not set up. */
   merchantFor(partnerId: string): Promise<PayuMerchant | null>
+  /** JYT's own account. A deposit top-up always goes here, whatever account the partner's sales use. */
+  jytMerchant?(): PayuMerchant | null
+  /** PayU itself has confirmed this payment (called on every re-check, so it must be safe to repeat). */
+  onCaptured?(row: LinkPaymentRow): Promise<unknown>
   /** The account an EXISTING payment was taken on (to verify / refund it). */
   merchantForPayment(row: LinkPaymentRow): Promise<PayuMerchant | null>
   payments: {
@@ -139,7 +146,13 @@ export function allowedReturnOrigins(caller: LinkCaller, instance: DedicatedInst
 
 const money = (n: unknown) => Math.round(Number(n) * 100) / 100
 
-export async function linkPayuSession(deps: LinkPayuDeps, caller: LinkCaller, input: LinkPayuSessionInput) {
+export async function linkPayuSession(
+  deps: LinkPayuDeps,
+  caller: LinkCaller,
+  input: LinkPayuSessionInput,
+  /** #3062: a top-up of the partner's deposit with JYT. Always taken on JYT's own account. */
+  opts: { purpose?: string } = {}
+) {
   if (String(input.currency_code || "").toLowerCase() !== "inr") {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "PayU through JYT takes INR only")
   }
@@ -157,8 +170,11 @@ export async function linkPayuSession(deps: LinkPayuDeps, caller: LinkCaller, in
     }
   }
 
-  const m = await deps.merchantFor(caller.partner_id)
+  const m = opts.purpose ? deps.jytMerchant?.() ?? null : await deps.merchantFor(caller.partner_id)
   if (!m) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "PayU is not set up for this store")
+  if (opts.purpose && m.merchant !== "jyt") {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "A balance top-up can only be paid to JYT")
+  }
 
   const txnid = newLinkTxnid()
   const amount = amountNum.toFixed(2)
@@ -181,6 +197,7 @@ export async function linkPayuSession(deps: LinkPayuDeps, caller: LinkCaller, in
     mode: m.mode,
     status: "pending",
     mihpayid: null,
+    ...(opts.purpose ? { metadata: { purpose: opts.purpose } } : {}),
   })
 
   return {
@@ -224,6 +241,14 @@ async function refreshFromPayu(deps: LinkPayuDeps, row: LinkPaymentRow) {
     verified_amount: v.amount,
     verified_at: new Date(),
   })
+  if (v.paid && deps.onCaptured) {
+    // Best effort here; the next re-check (webhook or the instance's verify) tries again.
+    try {
+      await deps.onCaptured({ ...row, status: "captured", mihpayid, verified_amount: v.amount })
+    } catch (e: any) {
+      deps.logger?.warn?.(`[jyt-link payu] after-capture step failed for ${row.txnid}: ${e?.message}`)
+    }
+  }
   return { v, status, mihpayid }
 }
 
@@ -361,6 +386,8 @@ export function containerLinkPayuDeps(container: MedusaContainer): LinkPayuDeps 
       // if it is complete, else JYT's merchant.
       return (rows?.[0] && fromConfig(rows[0])) || jytMerchant()
     },
+    jytMerchant: () => jytMerchant(),
+    onCaptured: (row) => creditDepositTopup(containerMakerOrderDeps(container), row),
     merchantForPayment: async (row) => {
       if (row.merchant === "jyt") return jytMerchant()
       if (!row.partner_payment_config_id) return null

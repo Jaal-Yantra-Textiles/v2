@@ -20,6 +20,8 @@ const LinkMakerItem = model.define("link_maker_item", {
   currency_code: model.text().default("inr"),
   /** The maker's stock location the parcel ships from. Null = the maker's home location. */
   from_location_id: model.text().nullable(),
+  /** Packed weight of one piece. Decides whether a parcel can be one of the month's included ones. Null = unknown. */
+  weight_grams: model.number().nullable(),
   /** Courier cost held per order until the real label cost is known, INR. */
   courier_estimate: model.bigNumber().nullable(),
   /**

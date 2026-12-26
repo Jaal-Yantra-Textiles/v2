@@ -50,6 +50,23 @@
  * 🔴 Whoever builds the payout of the REST of a JYT-collected payment to the
  * partner must subtract the entries with that payment's `source_ref`.
  *
+ * ## Included parcels
+ *
+ * The same allowance a partner has on JYT's monthly bill
+ * (`SHIPMENTS_INCLUDED_PER_MONTH` parcels a month, each up to
+ * `INCLUDED_SHIPMENT_MAX_KG`): for those the courier cost is on JYT, so
+ * nothing is held or charged for it. Past the count, or heavier, the courier
+ * cost is prepaid as above. A parcel whose weight is unknown counts as light,
+ * as on the bill. 🔴 This count is separate from the bill's own: a partner
+ * who ships both ways gets the allowance on each until the two are joined.
+ *
+ * ## Adding money
+ *
+ * The deposit grows three ways: JYT staff record money they received
+ * (`recordDepositEntry`), the partner tops up by PayU into JYT's account
+ * (`/link/deposit/topup`, credited by `creditDepositTopup` once PayU itself
+ * confirms it), or the maker's share of a buyer payment JYT holds.
+ *
  * Money set aside for an open order is the row's `held_amount`, not a ledger
  * entry: the deposit ledger (`link_deposit_entry`) only moves when money
  * really comes in, or a parcel ships.
@@ -58,7 +75,11 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { MedusaError, Modules } from "@medusajs/framework/utils"
 
 import type { LinkCaller } from "./jyt-link"
+import { INCLUDED_SHIPMENT_MAX_KG, SHIPMENTS_INCLUDED_PER_MONTH } from "./partner-bill"
 import { JYT_LINK_MODULE } from "../modules/jyt_link"
+
+/** `link_payment.metadata.purpose` of a PayU payment the partner made to add to their deposit. */
+export const DEPOSIT_TOPUP_PURPOSE = "deposit_topup"
 
 type Env = Record<string, string | undefined>
 
@@ -85,6 +106,7 @@ export type MakerItemRow = {
   title: string
   unit_price: unknown
   courier_estimate?: unknown
+  weight_grams?: number | null
   from_location_id?: string | null
   paid_by?: "partner" | "jyt" | null
   status: "active" | "paused"
@@ -124,6 +146,8 @@ export type MakerOrderRow = {
   lines: MakerOrderLine[]
   maker_pay: unknown
   courier_estimate: unknown
+  weight_grams?: number | null
+  courier_included?: boolean | null
   held_amount: unknown
   charged_amount?: unknown
   from_location_id?: string | null
@@ -159,6 +183,7 @@ export type LinkPaymentForFunding = {
   amount: unknown
   verified_amount?: unknown
   currency_code?: string | null
+  metadata?: Record<string, any> | null
 }
 
 export type PaymentFunding = {
@@ -186,6 +211,8 @@ export type MakerOrderDeps = {
   payment?(partnerId: string, txnid: string): Promise<LinkPaymentForFunding | null>
   /** How far below zero this partner's deposit may go. 0 when nothing is set. */
   creditLimit(partnerId: string): Promise<number>
+  /** Store a new credit limit. Optional: only JYT staff routes need it. */
+  saveCreditLimit?(partnerId: string, creditLimit: number, note: string | null): Promise<void>
   /** Runs `fn` alone for this key: two orders must never both spend the same deposit. */
   lock<T>(key: string, fn: () => Promise<T>): Promise<T>
   now?: () => Date
@@ -221,9 +248,26 @@ const num = (v: unknown): number => {
   const n = Number(raw ?? 0)
   return Number.isFinite(n) ? n : 0
 }
-/** What the deposit must cover before the maker is asked: everything when JYT pays the maker, else the courier only. */
-const needOf = (row: Pick<MakerOrderRow, "maker_paid_by" | "maker_pay" | "courier_estimate">) =>
-  round2((row.maker_paid_by === "jyt" ? num(row.maker_pay) : 0) + num(row.courier_estimate))
+/**
+ * What the deposit must cover before the maker is asked: the maker's pay when
+ * JYT pays the maker, plus the courier unless the parcel is an included one.
+ */
+const needOf = (
+  row: Pick<MakerOrderRow, "maker_paid_by" | "maker_pay" | "courier_estimate" | "courier_included">
+) =>
+  round2(
+    (row.maker_paid_by === "jyt" ? num(row.maker_pay) : 0) + (row.courier_included ? 0 : num(row.courier_estimate))
+  )
+
+/** The calendar month in India a moment falls in, e.g. "2026-12". */
+export function monthKeyIST(at: Date | string | null | undefined): string {
+  const d = new Date(new Date(at ?? 0).getTime() + 5.5 * 3600 * 1000)
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`
+}
+
+/** PURE — light enough to be an included parcel. Unknown weight counts as light, as on the monthly bill. */
+export const isLightParcel = (weightGrams: number | null | undefined) =>
+  weightGrams == null || weightGrams <= INCLUDED_SHIPMENT_MAX_KG * 1000
 const lockKey = (partnerId: string) => `jyt-link-deposit:${partnerId}`
 const now = (deps: MakerOrderDeps) => (deps.now ? deps.now() : new Date())
 
@@ -268,6 +312,8 @@ type MakerGroup = {
   courier_estimate: number
   need: number
   from_location_id: string | null
+  /** Parcel weight from the agreements; null when any piece has no weight recorded. */
+  weight_grams: number | null
   /** What the agreements say. A buyer payment JYT holds turns `partner` into `jyt` for the order. */
   paid_by: "partner" | "jyt"
 }
@@ -316,6 +362,9 @@ export function priceMakerLines(
       courier_estimate,
       need: round2(maker_pay + courier_estimate),
       from_location_id: makerItems.find((i) => i.from_location_id)?.from_location_id ?? null,
+      weight_grams: makerItems.every((i) => Number(i.weight_grams) > 0)
+        ? makerItems.reduce((s, i) => s + Number(i.weight_grams) * quantities.get(i.id)!, 0)
+        : null,
       // One parcel, one answer: if any of its items is on "JYT pays", the whole parcel is.
       paid_by: makerItems.some((i) => i.paid_by === "jyt") ? ("jyt" as const) : ("partner" as const),
     }
@@ -341,6 +390,8 @@ async function fundFromPayment(
   if (!payment || payment.partner_id !== partnerId) return none("JYT has no payment with that reference for this store.")
   if (payment.status !== "captured") return none("That payment is not confirmed yet.")
   if (payment.merchant !== "jyt") return none("That payment went to the store's own PayU account, not to JYT.")
+  // A top-up is already on the deposit in full; it is not a buyer's payment.
+  if (payment.metadata?.purpose === DEPOSIT_TOPUP_PURPOSE) return none("That payment is a balance top-up, not a buyer's payment.")
   if (String(payment.currency_code || "inr").toLowerCase() !== "inr") return none("That payment is not in rupees.")
 
   const source_ref = paymentSourceRef(txnid)
@@ -390,6 +441,9 @@ export function makerOrderView(row: MakerOrderRow) {
     lines: row.lines,
     maker_pay: round2(num(row.maker_pay)),
     courier_estimate: round2(num(row.courier_estimate)),
+    /** One of the month's included parcels: the courier cost is on JYT. */
+    courier_included: !!row.courier_included,
+    weight_grams: row.weight_grams ?? null,
     /** What the deposit has to cover before the maker is asked: the courier only when the seller pays the maker directly. */
     needs: need,
     held_amount: round2(num(row.held_amount)),
@@ -456,6 +510,17 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
       : null
     let { available } = await loadPosition(deps, caller.partner_id)
 
+    // Included parcels already taken this month (other orders only: this
+    // order's own rows are decided again below).
+    const month = monthKeyIST(at)
+    let includedUsed = (await deps.orders.list({ partner_id: caller.partner_id })).filter(
+      (o) =>
+        o.courier_included &&
+        o.status !== "canceled" &&
+        o.reference_id !== input.reference_id &&
+        monthKeyIST(o.created_at ?? at) === month
+    ).length
+
     const out: MakerOrderRow[] = []
     for (const group of groups) {
       const row = byMaker.get(group.maker_partner_id)
@@ -468,8 +533,11 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
       // or when this order was already set up that way (money may sit on the
       // deposit for it: a later re-send must not turn it back).
       const jytPays = group.paid_by === "jyt" || !!payment?.held_by_jyt || row?.maker_paid_by === "jyt"
-      // The seller pays the maker directly: only the courier is JYT's to collect.
-      const need = jytPays ? group.need : group.courier_estimate
+      const included = isLightParcel(group.weight_grams) && includedUsed < SHIPMENTS_INCLUDED_PER_MONTH
+      if (included) includedUsed++
+      // The seller pays the maker directly: only the courier is JYT's to
+      // collect, and not even that for an included parcel.
+      const need = round2((jytPays ? group.maker_pay : 0) + (included ? 0 : group.courier_estimate))
       // What this row already holds is its own to reuse.
       const free = round2(available + (row && HOLDING.includes(row.status) ? num(row.held_amount) : 0))
       const funded = need <= free
@@ -480,6 +548,8 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
         lines: group.lines,
         maker_pay: group.maker_pay,
         courier_estimate: group.courier_estimate,
+        weight_grams: group.weight_grams,
+        courier_included: included,
         from_location_id: group.from_location_id,
         status: (funded ? "released" : "awaiting_funds") as MakerOrderStatus,
         held_amount: funded ? need : 0,
@@ -630,14 +700,30 @@ export async function chargeShippedMakerOrder(
     const charges = (await deps.entries.list({ partner_id: row.partner_id, maker_order_id: row.id })).filter(
       (e) => e.kind === "charge"
     )
-    if (charges.length) return { order: row, charged: false as const }
+    if (charges.length || row.status === "shipped" || row.status === "delivered") {
+      return { order: row, charged: false as const }
+    }
     if (!HOLDING.includes(row.status)) {
       throw notAllowed(`A maker order that is ${row.status.replace("_", " ")} cannot be charged.`)
     }
-    const courier = opts.courierCost != null && num(opts.courierCost) >= 0 ? num(opts.courierCost) : num(row.courier_estimate)
+    const courier = row.courier_included
+      ? 0
+      : opts.courierCost != null && num(opts.courierCost) >= 0
+        ? num(opts.courierCost)
+        : num(row.courier_estimate)
     // The seller paid the maker directly: only the courier is taken.
     const makerPay = row.maker_paid_by === "jyt" ? num(row.maker_pay) : 0
     const total = round2(makerPay + courier)
+    if (!(total > 0)) {
+      // Seller paid the maker, and the parcel is an included one: nothing is owed.
+      const free = await deps.orders.update(row.id, {
+        status: "shipped",
+        held_amount: 0,
+        charged_amount: 0,
+        shipped_at: row.shipped_at ?? now(deps),
+      })
+      return { order: free, charged: false as const }
+    }
     await deps.entries.create({
       partner_id: row.partner_id,
       kind: "charge",
@@ -656,6 +742,78 @@ export async function chargeShippedMakerOrder(
       shipped_at: row.shipped_at ?? now(deps),
     })
     return { order: updated, charged: true as const }
+  })
+}
+
+/**
+ * A PayU top-up the partner made into JYT's account has been confirmed by PayU
+ * itself: put it on the deposit, once, and let waiting orders through. Called
+ * every time the payment is re-checked (webhook, and the instance's own
+ * verify), so it must be safe to repeat. Anything that is not a confirmed
+ * top-up into JYT's account returns null and writes nothing.
+ */
+export async function creditDepositTopup(deps: MakerOrderDeps, payment: LinkPaymentForFunding) {
+  if (payment?.metadata?.purpose !== DEPOSIT_TOPUP_PURPOSE) return null
+  if (payment.status !== "captured" || payment.merchant !== "jyt") return null
+  const paid = num(payment.verified_amount) > 0 ? num(payment.verified_amount) : num(payment.amount)
+  const source_ref = paymentSourceRef(payment.txnid)
+  return deps.lock(lockKey(payment.partner_id), async () => {
+    const already = round2(
+      (await deps.entries.list({ partner_id: payment.partner_id, source_ref })).reduce((s, e) => s + num(e.amount), 0)
+    )
+    const amount = round2(paid - already)
+    if (!(amount > 0)) return { credited: 0, released: [] as ReturnType<typeof makerOrderView>[] }
+    await deps.entries.create({
+      partner_id: payment.partner_id,
+      kind: "deposit",
+      amount,
+      currency_code: "inr",
+      source_ref,
+      reason: `Balance top-up by PayU, ${payment.txnid}`,
+    })
+    const released = await releaseWithinLock(deps, payment.partner_id)
+    return { credited: amount, released: released.map(makerOrderView) }
+  })
+}
+
+/** JYT staff: the partner's deposit, its movements, and the orders waiting on it. */
+export async function depositStatement(deps: MakerOrderDeps, partnerId: string) {
+  const [entries, orders, creditLimit] = await Promise.all([
+    deps.entries.list({ partner_id: partnerId }),
+    deps.orders.list({ partner_id: partnerId }),
+    deps.creditLimit(partnerId),
+  ])
+  return {
+    deposit: depositPosition(entries, orders, creditLimit),
+    entries: entries
+      .map((e) => ({
+        id: e.id,
+        kind: e.kind,
+        amount: round2(num(e.amount)),
+        reason: e.reason,
+        maker_order_id: e.maker_order_id ?? null,
+        source_ref: e.source_ref ?? null,
+        created_by: e.created_by ?? null,
+        created_at: (e as any).created_at ?? null,
+      }))
+      .reverse(),
+    waiting: orders.filter((o) => o.status === "awaiting_funds").map(makerOrderView),
+  }
+}
+
+/** JYT staff raise (or lower) how far below zero a partner's deposit may go; waiting orders are re-checked. */
+export async function setCreditLimit(
+  deps: MakerOrderDeps,
+  partnerId: string,
+  input: { credit_limit: number; note?: string | null }
+) {
+  const limit = round2(num(input.credit_limit))
+  if (limit < 0) throw invalid("A credit limit cannot be below zero.")
+  if (!deps.saveCreditLimit) throw new Error("saveCreditLimit is not wired")
+  return deps.lock(lockKey(partnerId), async () => {
+    await deps.saveCreditLimit!(partnerId, limit, input.note ? String(input.note).trim() : null)
+    const released = await releaseWithinLock(deps, partnerId)
+    return { released: released.map(makerOrderView), deposit: await loadPosition(deps, partnerId) }
   })
 }
 
@@ -681,6 +839,11 @@ export function containerMakerOrderDeps(container: MedusaContainer): MakerOrderD
     creditLimit: async (partnerId) => {
       const [account] = await svc.listLinkAccounts({ partner_id: partnerId }, { take: 1 })
       return Math.max(0, num(account?.credit_limit))
+    },
+    saveCreditLimit: async (partnerId, creditLimit, note) => {
+      const [account] = await svc.listLinkAccounts({ partner_id: partnerId }, { take: 1 })
+      if (account) await svc.updateLinkAccounts({ id: account.id, credit_limit: creditLimit, note })
+      else await svc.createLinkAccounts({ partner_id: partnerId, credit_limit: creditLimit, note })
     },
     lock: (key, fn) => locking.execute(key, fn),
     env: process.env,

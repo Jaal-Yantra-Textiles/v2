@@ -4,6 +4,7 @@
  * the partner's lock, and the "paid, or it does not ship" rule.
  */
 import { generateKeyPairSync } from "node:crypto"
+import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { setupSharedTestSuite, getSharedTestEnv } from "./shared-test-setup"
 import { __resetLinkJtis, signLinkToken } from "../../src/lib/jyt-link"
 import { containerMakerOrderDeps, recordDepositEntry } from "../../src/lib/jyt-link-maker-orders"
@@ -65,6 +66,7 @@ setupSharedTestSuite(() => {
       title: "Quilt",
       unit_price: 2000,
       courier_estimate: 200,
+      weight_grams: 1800,
       paid_by: "jyt",
     })
     quiltId = item.id
@@ -159,6 +161,7 @@ setupSharedTestSuite(() => {
         maker_partner_id: "ptr_maker_b",
         title: "Shawl",
         unit_price: 1500,
+        weight_grams: 1400,
       })
       expect(shawl.paid_by).toBe("partner")
       const placed = await call(SILA, "post", "/link/maker-orders", order({ lines: [{ item_id: shawl.id, quantity: 1 }] }))
@@ -174,6 +177,100 @@ setupSharedTestSuite(() => {
       const status = await call(SILA, "get", "/link/maker-orders/order_1")
       expect(status.data.orders[0]).toMatchObject({ status: "released", held_amount: 150 })
       expect(status.data.deposit).toMatchObject({ balance: 500, held: 150, available: 350 })
+    })
+  })
+
+  describe("included parcels and adding to the deposit", () => {
+    it("a light parcel is released with no balance at all", async () => {
+      const svc: any = getContainer().resolve(JYT_LINK_MODULE)
+      const scarf = await svc.createLinkMakerItems({
+        partner_id: SILA.partner_id,
+        maker_partner_id: "ptr_maker_b",
+        title: "Scarf",
+        unit_price: 400,
+        weight_grams: 300,
+      })
+      const placed = await call(SILA, "post", "/link/maker-orders", order({ lines: [{ item_id: scarf.id, quantity: 2 }] }))
+      expect(placed.data.orders[0]).toMatchObject({ status: "released", courier_included: true, weight_grams: 600, needs: 0 })
+    })
+
+    it("a PayU top-up is started on JYT's account and marked as a top-up; nothing is credited until PayU confirms", async () => {
+      const saved = { k: process.env.PAYU_MERCHANT_KEY, s: process.env.PAYU_MERCHANT_SALT }
+      process.env.PAYU_MERCHANT_KEY = "jytkey_test"
+      process.env.PAYU_MERCHANT_SALT = "jytsalt_test"
+      try {
+        const body = {
+          amount: 1000,
+          firstname: "Sila",
+          email: "owner@sila.test",
+          surl: `https://${SILA.audience}/payu/ok`,
+          furl: `https://${SILA.audience}/payu/fail`,
+        }
+        const started = await call(SILA, "post", "/link/deposit/topup", body)
+        expect(started.status).toBe(200)
+        expect(started.data).toMatchObject({ merchant: "jyt", key: "jytkey_test", amount: "1000.00" })
+        expect(JSON.stringify(started.data)).not.toContain("jytsalt_test")
+        const svc: any = getContainer().resolve(JYT_LINK_MODULE)
+        const [row] = await svc.listLinkPayments({ txnid: started.data.txnid })
+        expect(row).toMatchObject({ partner_id: SILA.partner_id, merchant: "jyt", status: "pending", metadata: { purpose: "deposit_topup" } })
+        expect((await call(SILA, "get", "/link/deposit")).data.deposit.balance).toBe(0)
+      } finally {
+        if (saved.k === undefined) delete process.env.PAYU_MERCHANT_KEY
+        else process.env.PAYU_MERCHANT_KEY = saved.k
+        if (saved.s === undefined) delete process.env.PAYU_MERCHANT_SALT
+        else process.env.PAYU_MERCHANT_SALT = saved.s
+      }
+    })
+
+    it("JYT staff can record money and set a credit limit, only for a real partner", async () => {
+      await createAdminUser(getContainer())
+      const headers = await getAuthHeaders(api)
+      const admin = async (method: "get" | "post", path: string, body?: unknown) => {
+        try {
+          const r = method === "get" ? await api.get(path, headers) : await api.post(path, body, headers)
+          return { status: r.status, data: r.data }
+        } catch (e: any) {
+          return { status: e.response?.status, data: e.response?.data }
+        }
+      }
+      const ghost = await admin("post", "/admin/partners/ptr_nobody/link-deposit", { amount: 500, reason: "Bank transfer" })
+      expect(ghost.status).toBe(404)
+
+      const partners: any = getContainer().resolve("partner")
+      const partner = await partners.createPartners({ name: "Sila Test", handle: `sila-test-${Date.now()}` })
+      const svc: any = getContainer().resolve(JYT_LINK_MODULE)
+      await svc.createLinkMakerOrders({
+        partner_id: partner.id,
+        instance_audience: "x",
+        reference_id: "order_w",
+        maker_partner_id: "ptr_maker_a",
+        status: "awaiting_funds",
+        maker_paid_by: "partner",
+        ship_to: TO,
+        lines: [],
+        maker_pay: 0,
+        courier_estimate: 150,
+        held_amount: 0,
+      })
+
+      const noReason = await admin("post", `/admin/partners/${partner.id}/link-deposit`, { amount: 500 })
+      expect(noReason.status).toBe(400)
+
+      const paid = await admin("post", `/admin/partners/${partner.id}/link-deposit`, { amount: 100, reason: "Bank transfer 26 Dec" })
+      expect(paid.status).toBe(201)
+      expect(paid.data.released).toHaveLength(0)
+      expect(paid.data.deposit).toMatchObject({ balance: 100, available: 100 })
+
+      const limit = await admin("post", `/admin/partners/${partner.id}/link-deposit/credit-limit`, { credit_limit: 100, note: "trial" })
+      expect(limit.status).toBe(200)
+      expect(limit.data.released.map((o: any) => o.reference_id)).toEqual(["order_w"])
+
+      const statement = await admin("get", `/admin/partners/${partner.id}/link-deposit`)
+      expect(statement.status).toBe(200)
+      expect(statement.data.deposit).toMatchObject({ balance: 100, credit_limit: 100, held: 150, available: 50 })
+      expect(statement.data.entries).toHaveLength(1)
+      expect(statement.data.entries[0].created_by).toBeTruthy()
+      expect(statement.data.waiting).toHaveLength(0)
     })
   })
 

@@ -43,6 +43,13 @@ const LinkMakerOrder = model.define("link_maker_order", {
   maker_pay: model.bigNumber(),
   /** Courier cost set aside until the real cost is known, INR. */
   courier_estimate: model.bigNumber(),
+  /** Packed weight of the parcel from the agreements. Null = unknown. */
+  weight_grams: model.number().nullable(),
+  /**
+   * One of the month's included parcels (light, and within the monthly count):
+   * its courier cost is on JYT, nothing is held or charged for it.
+   */
+  courier_included: model.boolean().default(false),
   /** What this order holds from the partner's deposit while it is open (0 while awaiting funds). */
   held_amount: model.bigNumber(),
   /** What was finally taken from the deposit, set when it ships. */
