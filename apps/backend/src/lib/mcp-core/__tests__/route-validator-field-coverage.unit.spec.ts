@@ -76,6 +76,8 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    * pins the tool's forward list to those names.
    */
   "admin:create_inventory_order_shipment",
+  /** #3062 — revoking a JYT referral code takes no body: the code is in the path. */
+  "admin:revoke_partner_link_referral",
   /**
    * The inventory-shipment cancel validates in the handler with its own zod
    * (`reason`, `force`), like the booking route above it. No matcher binds it.

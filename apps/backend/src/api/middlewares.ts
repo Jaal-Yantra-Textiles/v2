@@ -634,6 +634,8 @@ import {
 import { AdminMakerOrderActionSchema } from "./admin/partners/[id]/link-maker-orders/validators"
 import { AdminLinkJytBroughtSchema, AdminLinkSellerPayoutSchema } from "./admin/partners/[id]/link-payments/validators"
 import { LinkDepositTopupSchema } from "./link/deposit/validators"
+import { LinkReferralClaimSchema } from "./link/referrals/validators"
+import { AdminLinkReferralCreateSchema } from "./admin/partners/[id]/link-referrals/validators"
 import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
 import { PartnerStockOrderSchema } from "./partners/maker-stock-orders/validators"
 import { AdminLinkCreditLimitSchema, AdminLinkDepositEntrySchema } from "./admin/partners/[id]/link-deposit/validators"
@@ -1320,6 +1322,13 @@ export default defineMiddlewares({
       matcher: "/link/payu/refund",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(LinkPayuRefundSchema))],
+    },
+    // #3062 the `ref` a paid sale arrived with: it can cost the seller the
+    // commission, so the token is bound to the body.
+    {
+      matcher: "/link/referrals/claim",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkReferralClaimSchema))],
     },
     // #3062 maker orders: the body decides goods and money, so the token must
     // be bound to it (requireSignedLinkBody) before it is even validated.
@@ -6566,6 +6575,12 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/link-maker-items/:itemId",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminMakerAgreementUpdateSchema))],
+    },
+    // #3062 a JYT referral code for a dedicated store.
+    {
+      matcher: "/admin/partners/:id/link-referrals",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminLinkReferralCreateSchema))],
     },
     // #3062 which of those sales JYT brought (they pay commission).
     {

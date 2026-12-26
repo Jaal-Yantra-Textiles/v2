@@ -3569,7 +3569,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_partner_link_payments",
     description:
-      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `jyt_brought` + `commission` (🔑 a sale JYT BROUGHT to the store also pays commission, the partner's rate or 15%, on what the buyer paid less refunds; nothing can tell who brought a sale, so staff mark it with mark_partner_link_payments_jyt_brought BEFORE paying), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. CASH ON DELIVERY is listed too (`kind: cod`, `txnid` is then the maker order id `lmo_...`): the courier is on JYT's account so the buyer's cash reaches JYT; it is owed in full (no gateway fee) 7 days after the courier marked the parcel delivered. 🔴 JYT goes by the courier's tracking, not its remittance statement: check the courier really remitted before paying a large one. Pay by bank transfer, then record it with record_partner_link_payout.",
+      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `jyt_brought` + `commission` (🔑 a sale JYT BROUGHT to the store also pays commission, the partner's rate or 15%, on what the buyer paid less refunds; a sale that arrived with a JYT referral code is marked by itself and shows the code in `jyt_ref`, see list_partner_link_referrals; any other sale JYT brought, staff mark with mark_partner_link_payments_jyt_brought BEFORE paying), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. CASH ON DELIVERY is listed too (`kind: cod`, `txnid` is then the maker order id `lmo_...`): the courier is on JYT's account so the buyer's cash reaches JYT; it is owed in full (no gateway fee) 7 days after the courier marked the parcel delivered. 🔴 JYT goes by the courier's tracking, not its remittance statement: check the courier really remitted before paying a large one. Pay by bank transfer, then record it with record_partner_link_payout.",
     method: "GET",
     path: "/admin/partners/:id/link-payments",
     pathParams: ["id"],
@@ -3581,12 +3581,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       },
       ["id"]
     ),
-    nextSteps: ["mark_partner_link_payments_jyt_brought", "record_partner_link_payout", "get_partner_jyt_balance"],
+    nextSteps: ["mark_partner_link_payments_jyt_brought", "record_partner_link_payout", "list_partner_link_referrals", "get_partner_jyt_balance"],
   },
   {
     name: "mark_partner_link_payments_jyt_brought",
     description:
-      "SAY WHICH SALES JYT BROUGHT to a dedicated-instance seller's store (#3062). Sensitive: requires confirm:true, because it changes what the seller is paid: a marked sale has the commission (the partner's rate, or 15%) kept on top of the 2% gateway fee; an unmarked one pays only the gateway fee. `jyt_brought: false` takes the mark back. Ask the founder which sales JYT brought; never guess. Do it BEFORE record_partner_link_payout: a payment already paid on is refused, and one refused payment refuses the whole call. Returns the list with the new `commission` and `owed`.",
+      "SAY WHICH SALES JYT BROUGHT to a dedicated-instance seller's store (#3062). Sensitive: requires confirm:true, because it changes what the seller is paid: a marked sale has the commission (the partner's rate, or 15%) kept on top of the 2% gateway fee; an unmarked one pays only the gateway fee. `jyt_brought: false` takes the mark back. A sale that arrived through a JYT referral link is already marked (`jyt_ref`); this is for the others. Ask the founder which sales JYT brought; never guess. Do it BEFORE record_partner_link_payout: a payment already paid on is refused, and one refused payment refuses the whole call. Returns the list with the new `commission` and `owed`.",
     method: "POST",
     path: "/admin/partners/:id/link-payments/mark",
     pathParams: ["id"],
@@ -3604,6 +3604,52 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ),
     sideEffects: "Sets or clears the mark on each named payment. Changes what the seller is owed for them.",
     nextSteps: ["list_partner_link_payments", "record_partner_link_payout"],
+  },
+  {
+    name: "list_partner_link_referrals",
+    description:
+      "JYT REFERRAL CODES OF A DEDICATED STORE (#3062). A buyer who arrives at the seller's store with `?ref=<code>` is a buyer JYT brought: the store keeps `ref` on the cart and the order, and when the sale is paid JYT marks it `jyt_brought` BY ITSELF, so commission is kept at payout with no staff mark. Per code: `code`, `label` (where it is shared), `query` (what to add to any page address of the store), `active`, `sales` (how many sales it marked). A made-up or revoked code marks nothing.",
+    method: "GET",
+    path: "/admin/partners/:id/link-referrals",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("The SELLER's partner id.") }, ["id"]),
+    nextSteps: ["create_partner_link_referral", "list_partner_link_payments"],
+  },
+  {
+    name: "create_partner_link_referral",
+    description:
+      "MAKE A JYT REFERRAL CODE for a dedicated store (#3062). Sensitive: requires confirm:true, because sales that arrive with it pay commission. Use one code per place JYT shares the store from (a campaign, our shop page, a person), named in `label`, so `sales` later shows what each brought. Returns `code` and `query`: add `?ref=<code>` to any page address of the seller's store and share THAT link. Every paid sale that arrives through it pays the seller commission (their rate, or 15%) on top of the 2% gateway fee, automatically. 🔴 Only JYT's own links should carry it: do not give the code to the seller to put on their own ads.",
+    method: "POST",
+    path: "/admin/partners/:id/link-referrals",
+    pathParams: ["id"],
+    bodyParams: ["label"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        label: STR("Where this link will be shared, e.g. 'Instagram Diwali campaign'."),
+      },
+      ["id", "label"]
+    ),
+    sideEffects: "Creates one referral code. Sales that arrive with it are marked as brought by JYT.",
+    nextSteps: ["list_partner_link_referrals"],
+  },
+  {
+    name: "revoke_partner_link_referral",
+    description:
+      "STOP A JYT REFERRAL CODE counting for new sales (#3062). Sensitive: requires confirm:true. Sales it already marked stay marked (take one back with mark_partner_link_payments_jyt_brought). Links already shared keep opening the store; they just no longer mark sales. Safe to repeat.",
+    method: "POST",
+    path: "/admin/partners/:id/link-referrals/:code/revoke",
+    pathParams: ["id", "code"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      { id: STR("The SELLER's partner id."), code: STR("The referral code, e.g. jyt-ab12cd34ef.") },
+      ["id", "code"]
+    ),
+    sideEffects: "Marks the code revoked. New sales arriving with it are no longer marked as brought by JYT.",
+    nextSteps: ["list_partner_link_referrals"],
   },
   {
     name: "record_partner_link_payout",

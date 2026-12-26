@@ -2808,6 +2808,7 @@
       "cod_amount",
       "cod_commission_amount",
       "cod_jyt_brought",
+      "cod_jyt_ref",
       "cod_paid_on_amount",
       "cod_paid_on_at",
       "cod_paid_on_by",
@@ -2866,6 +2867,7 @@
       "id",
       "instance_audience",
       "jyt_brought",
+      "jyt_ref",
       "last_notified_at",
       "merchant",
       "metadata",
@@ -2891,6 +2893,22 @@
       "updated_at",
       "verified_amount",
       "verified_at"
+    ]
+  },
+  "LinkReferral (modules/jyt_link/models/link-referral.ts)": {
+    "file": "modules/jyt_link/models/link-referral.ts",
+    "fields": [
+      "code",
+      "created_at",
+      "created_by",
+      "deleted_at",
+      "id",
+      "label",
+      "metadata",
+      "partner_id",
+      "revoked_at",
+      "revoked_by",
+      "updated_at"
     ]
   },
   "LinkShipment (modules/jyt_link/models/link-shipment.ts)": {

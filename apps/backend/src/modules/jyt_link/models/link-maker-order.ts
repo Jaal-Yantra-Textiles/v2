@@ -92,6 +92,8 @@ const LinkMakerOrder = model.define("link_maker_order", {
   cod_paid_on_by: model.text().nullable(),
   /** JYT brought this cash-on-delivery sale: commission is kept from the cash. Staff set it. */
   cod_jyt_brought: model.boolean().default(false),
+  /** The JYT referral code the buyer of a cash-on-delivery order arrived with, if one. Set once. */
+  cod_jyt_ref: model.text().nullable(),
   cod_commission_amount: model.bigNumber().nullable(),
   /** `stock`: the seller buys pieces from the maker, sent to the seller's own address. No buyer. */
   purpose: model.enum(["buyer_order", "stock"]).default("buyer_order"),

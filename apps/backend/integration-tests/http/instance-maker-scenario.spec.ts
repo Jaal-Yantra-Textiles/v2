@@ -20,6 +20,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { __resetLinkJtis, linkRequest } from "../../src/lib/jyt-link"
 import { remindSilentMakers, syncMakerOrderTracking } from "../../src/lib/jyt-link-maker-shipments"
 import { sendMakerOrder, sweepMakerOrders } from "../../src/lib/jyt-maker-fulfilment"
+import { reportOrderReferral } from "../../src/lib/jyt-order-referral"
 import { JYT_LINK_MODULE } from "../../src/modules/jyt_link"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 
@@ -555,6 +556,97 @@ setupSharedTestSuite(() => {
       expect(Number(broughtRow.seller_commission_amount)).toBe(300)
       // Paid on: the mark can no longer change.
       expect((await mark({ txnids: ["tx_brought"], jyt_brought: false })).status).toBeGreaterThanOrEqual(400)
+    })
+
+    it("a sale that arrives with a JYT referral code marks itself as brought by JYT; a made-up or revoked code marks nothing", async () => {
+      const svc: any = container().resolve(JYT_LINK_MODULE)
+      const refs = async () => (await api().get(`/admin/partners/${seller.partnerId}/link-referrals`, admin)).data.referrals as any[]
+      const owed = async () => (await api().get(`/admin/partners/${seller.partnerId}/link-payments`, admin)).data
+      const made = await attempt(api().post(`/admin/partners/${seller.partnerId}/link-referrals`, { label: "Diwali campaign" }, admin))
+      expect(made.status).toBe(200)
+      const code = made.data.referral.code as string
+      expect(code).toMatch(/^jyt-[a-z0-9]{10}$/)
+      expect(made.data.referral.query).toBe(`?ref=${code}`)
+      expect((await attempt(api().post(`/admin/partners/${seller.partnerId}/link-referrals`, {}, admin))).status).toBe(400)
+
+      const payment = (txnid: string, amount: number, extra: Record<string, unknown> = {}) =>
+        svc.createLinkPayments({
+          partner_id: seller.partnerId,
+          instance_audience: AUDIENCE,
+          txnid,
+          reference: `payses_${txnid}`,
+          amount,
+          merchant: "jyt",
+          mode: "test",
+          status: "captured",
+          verified_amount: amount,
+          verified_at: new Date(Date.now() - 8 * 86_400_000),
+          ...extra,
+        })
+      await payment("tx_ref", 2000)
+      await payment("tx_fake", 2000)
+      await payment("tx_topup2", 500, { metadata: { purpose: "deposit_topup" } })
+      // What the store's server holds for a paid order: the cart's `ref`, and the PayU payment.
+      const paidOrder = (id: string, ref: string, txnid: string) => ({
+        id,
+        metadata: { ref },
+        payment_collections: [{ payments: [{ provider_id: "pp_jyt-link-payu_jyt-link-payu", data: { txnid } }] }],
+      })
+      const one = async (txnid: string) => (await owed()).payments.find((p: any) => p.txnid === txnid)
+
+      // A ref the buyer made up, and the seller's own ref: nothing is marked.
+      expect(await reportOrderReferral(container(), paidOrder("order_f", "jyt-notarealcode", "tx_fake"))).toMatchObject({ jyt_brought: false, marked: [] })
+      expect(await reportOrderReferral(container(), paidOrder("order_f", "insta-bio", "tx_fake"))).toBeNull()
+      expect(await one("tx_fake")).toMatchObject({ jyt_brought: false, commission: 0, owed: 1960 })
+
+      // The real code (typed in capitals): the sale is marked, with no staff step. 2% + 15% of 2,000.
+      const claimed = await reportOrderReferral(container(), paidOrder("order_r", code.toUpperCase(), "tx_ref"))
+      expect(claimed).toMatchObject({ jyt_brought: true, marked: ["tx_ref"] })
+      expect(await one("tx_ref")).toMatchObject({ jyt_brought: true, jyt_ref: code, gateway_fee: 40, commission: 300, owed: 1660 })
+      expect((await svc.listLinkPayments({ txnid: "tx_ref" }))[0]).toMatchObject({ jyt_brought: true, jyt_ref: code })
+      expect((await refs())[0]).toMatchObject({ code, label: "Diwali campaign", active: true, sales: 1 })
+      // A balance top-up is not a sale, even with the code.
+      await reportOrderReferral(container(), paidOrder("order_t", code, "tx_topup2"))
+      expect((await svc.listLinkPayments({ txnid: "tx_topup2" }))[0].jyt_brought).toBe(false)
+
+      // Staff take the mark back: a repeat report does not put it on again.
+      await api().post(`/admin/partners/${seller.partnerId}/link-payments/mark`, { txnids: ["tx_ref"], jyt_brought: false }, admin)
+      expect(await reportOrderReferral(container(), paidOrder("order_r", code, "tx_ref"))).toMatchObject({ marked: [] })
+      expect(await one("tx_ref")).toMatchObject({ jyt_brought: false, owed: 1960 })
+
+      // Another seller's server cannot use this seller's payments: the link token names the partner.
+      const direct = await linkRequest("/link/referrals/claim", { body: { ref: code, txnids: ["tx_does_not_exist"] } })
+      expect(direct).toMatchObject({ jyt_brought: true, marked: [] })
+
+      // ── Cash on delivery: the maker order is marked when the store sends it ──
+      const item = await attempt(
+        api().post(
+          `/admin/partners/${seller.partnerId}/link-maker-items`,
+          { maker_partner_id: maker.id, title: "Kantha quilt", unit_price: 1500, weight_grams: 1800, from_location_id: workshopId },
+          admin
+        )
+      )
+      await api().post(`/partners/products/${seller.productId}/maker-item`, { item_id: item.data.agreement.id }, sellerHeaders)
+      await api().post(`/admin/partners/${seller.partnerId}/link-deposit`, { kind: "deposit", amount: 1000, reason: "NEFT, referral scenario" }, admin)
+      const orderId = await buyerOrders(1)
+      const lmo = (await untilHeard(orderId, (s) => s.ships_from_maker && s.state === "sent")).orders[0].id as string
+      expect((await svc.listLinkMakerOrders({ id: lmo }))[0].cod_jyt_brought).toBe(false)
+      // The storefront stamps both at checkout; the test cart cannot.
+      const orderModule: any = container().resolve(Modules.ORDER)
+      const placed = await orderModule.retrieveOrder(orderId, { select: ["id", "metadata"] })
+      await orderModule.updateOrders([{ id: orderId, metadata: { ...(placed.metadata || {}), payment_mode: "cod", ref: code } }])
+      await sendMakerOrder(container(), orderId)
+      expect((await svc.listLinkMakerOrders({ id: lmo }))[0]).toMatchObject({ cod_jyt_brought: true, cod_jyt_ref: code })
+      expect((await refs())[0].sales).toBe(2)
+
+      // ── Revoked: the link still opens the store, but marks no new sale ──────
+      const revoked = await attempt(api().post(`/admin/partners/${seller.partnerId}/link-referrals/${code}/revoke`, {}, admin))
+      expect(revoked.status).toBe(200)
+      expect(revoked.data.referral.active).toBe(false)
+      await payment("tx_late", 1000)
+      expect(await reportOrderReferral(container(), paidOrder("order_l", code, "tx_late"))).toMatchObject({ jyt_brought: false, marked: [] })
+      expect((await svc.listLinkPayments({ txnid: "tx_late" }))[0].jyt_brought).toBe(false)
+      expect((await attempt(api().post(`/admin/partners/${seller.partnerId}/link-referrals/jyt-nosuchcode/revoke`, {}, admin))).status).toBe(404)
     })
 
     it("cash on delivery: the parcel collects it, JYT pays it on after delivery; an order going abroad is refused", async () => {

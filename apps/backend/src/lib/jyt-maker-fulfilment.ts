@@ -22,6 +22,7 @@ import { updateProductsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { isLinkConfigured, JytLinkError, linkRequest } from "./jyt-link"
 import { isCodOrder } from "../modules/shipping-providers/shiprocket/payment-mode"
+import { reportOrderReferral } from "./jyt-order-referral"
 import { attachExternalAwb } from "../workflows/orders/external-awb"
 import { ensureOrderFulfillment } from "../workflows/orders/fulfillment-context"
 import { syncOrderShipmentTrackingWorkflow } from "../workflows/orders/sync-order-shipment-tracking"
@@ -377,6 +378,9 @@ export async function sendMakerOrder(container: MedusaContainer, orderId: string
   } else {
     try {
       outcome = await request<{ orders: any[] }>("/link/maker-orders", { body: makerOrderRequest(order, lines) })
+      // A cash-on-delivery sale has no payment to mark when it is placed: its
+      // maker order exists only now. Tell JYT the referral code it arrived with.
+      await reportOrderReferral(container, order, request)
     } catch (error) {
       outcome = { error }
     }

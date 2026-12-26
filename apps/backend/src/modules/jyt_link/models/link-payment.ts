@@ -44,6 +44,8 @@ const LinkPayment = model.define("link_payment", {
   /** JYT brought this sale to the store: commission is kept on top of the gateway fee (founder, 2026-12-26). Staff set it. */
   jyt_brought: model.boolean().default(false),
   seller_commission_amount: model.bigNumber().nullable(),
+  /** The JYT referral code the buyer arrived with, if one. Set once, by the store's server; it is what marked the sale. */
+  jyt_ref: model.text().nullable(),
   metadata: model.json().nullable(),
 })
 

@@ -16,9 +16,10 @@
  * Fees (founder, 2026-12-26): the gateway fee, `PLATFORM_GATEWAY_FEE_BPS`
  * (default 2%) of what the buyer paid, on every payment JYT collected; and
  * the commission (the partner's own rate, else 15%) ONLY on a sale JYT
- * brought to the store. Nothing here can tell who brought a sale, so staff
- * mark it (`markJytBrought`) before paying; the commission is on what the
- * buyer paid less refunds.
+ * brought to the store. A sale that arrived with a JYT referral code is
+ * marked by itself (jyt-link-referrals.ts, `jyt_ref`); any other sale JYT
+ * brought, staff mark (`markJytBrought`) before paying. The commission is on
+ * what the buyer paid less refunds.
  *
  * It becomes payable `SELLER_REMAINDER_HOLD_DAYS` after PayU confirmed the
  * payment, so a refund can still be raised first. The money itself is sent by
@@ -70,6 +71,8 @@ export type SellerRemainder = {
   gateway_fee: number
   /** JYT brought this sale: commission is kept. */
   jyt_brought: boolean
+  /** The JYT referral code the buyer arrived with, when that is what marked it. Null when staff marked it, or nobody did. */
+  jyt_ref: string | null
   commission: number
   /** What the seller gets for this payment in all. */
   share: number
@@ -103,6 +106,7 @@ type PaymentRow = {
   seller_paid_at?: Date | string | null
   seller_payout_ref?: string | null
   jyt_brought?: boolean | null
+  jyt_ref?: string | null
   seller_commission_amount?: unknown
 }
 
@@ -157,6 +161,7 @@ export function sellerRemainder(
     moved_to_balance: moved,
     gateway_fee: fee,
     jyt_brought: brought,
+    jyt_ref: payment.jyt_ref ?? null,
     commission,
     share,
     paid_on: paidOn,
@@ -180,6 +185,7 @@ type CodOrderRow = {
   cod_paid_on_at?: Date | string | null
   cod_payout_ref?: string | null
   cod_jyt_brought?: boolean | null
+  cod_jyt_ref?: string | null
   cod_commission_amount?: unknown
 }
 
@@ -205,6 +211,7 @@ export function codRemainder(order: CodOrderRow, opts: { commissionBps?: number;
       seller_paid_at: order.cod_paid_on_at,
       seller_payout_ref: order.cod_payout_ref,
       jyt_brought: order.cod_jyt_brought,
+      jyt_ref: order.cod_jyt_ref,
       seller_commission_amount: order.cod_commission_amount,
     },
     { movedToBalance: 0, gatewayBps: 0, commissionBps: opts.commissionBps, now: opts.now }
