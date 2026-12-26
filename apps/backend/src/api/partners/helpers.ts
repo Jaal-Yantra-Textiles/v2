@@ -306,6 +306,7 @@ export type PartnerScopedEntity =
     | "customers"
     | "customer_groups"
     | "price_lists"
+    | "product_tags"
 
 /**
  * The store an ownership check runs against. With `storeId` (routes under
@@ -825,6 +826,71 @@ export const assertStoreOwnsProduct = async (
     }
     if (opts.variantId && !((product.variants || []) as any[]).some((v) => v?.id === opts.variantId)) {
         throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found on this product")
+    }
+}
+
+/**
+ * PURE: which of `variantIds` are NOT variants of a product the store sells.
+ * `variants` is what the lookup returned (a row is missing for an id that does
+ * not exist), `storeProductIds` the products in the store's channel.
+ */
+export const variantsOutsideStore = (
+    variantIds: Array<string | null | undefined>,
+    variants: Array<{ id?: string | null; product_id?: string | null } | null | undefined>,
+    storeProductIds: Array<string | null | undefined>,
+): string[] => {
+    const inStore = new Set(storeProductIds.filter(Boolean) as string[])
+    const owned = (variants || [])
+        .filter((v) => v?.id && v.product_id && inStore.has(v.product_id))
+        .map((v) => v!.id)
+    return missingOwnedIds(owned, variantIds)
+}
+
+/**
+ * The list form of `assertStoreOwnsProduct`: EVERY variant id named in a
+ * request body must be a variant of a product sold in this store's channel.
+ * Two lookups however many ids are named (variant → product, then product →
+ * channel). NOT_FOUND, with the same message whether an id is unknown or
+ * simply not in this store.
+ */
+export const assertStoreOwnsVariants = async (
+    store: { default_sales_channel_id?: string | null },
+    variantIds: Array<string | null | undefined>,
+    container: MedusaContainer,
+): Promise<void> => {
+    const ids = [...new Set((variantIds || []).filter(Boolean) as string[])]
+    if (!ids.length) {
+        return
+    }
+    const notFound = (missing: string[]) =>
+        new MedusaError(MedusaError.Types.NOT_FOUND, `Variant not found: ${missing.join(", ")}`)
+    if (!store?.default_sales_channel_id) {
+        throw notFound(ids)
+    }
+
+    const query = container.resolve(ContainerRegistrationKeys.QUERY) as any
+    const { data: variants } = await query.graph({
+        entity: "product_variant",
+        fields: ["id", "product_id"],
+        filters: { id: ids },
+    })
+    const productIds = [
+        ...new Set(((variants || []) as any[]).map((v) => v?.product_id).filter(Boolean)),
+    ] as string[]
+
+    let storeProductIds: string[] = []
+    if (productIds.length) {
+        const { data: rows } = await query.graph({
+            entity: "product_sales_channel",
+            fields: ["product_id"],
+            filters: { product_id: productIds, sales_channel_id: store.default_sales_channel_id },
+        })
+        storeProductIds = ((rows || []) as any[]).map((r) => r?.product_id)
+    }
+
+    const missing = variantsOutsideStore(ids, variants || [], storeProductIds)
+    if (missing.length) {
+        throw notFound(missing)
     }
 }
 

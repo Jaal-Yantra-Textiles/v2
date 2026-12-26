@@ -2,7 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { createPriceListsWorkflow, deletePriceListsWorkflow } from "@medusajs/medusa/core-flows"
 import { getPartnerStore, tryGetPartnerStore } from "../helpers"
-import { validatePriceListRules } from "./helpers"
+import { validatePriceListPrices, validatePriceListRules } from "./helpers"
 
 /**
  * Price lists are global in core. Everything here reads and writes through the
@@ -44,6 +44,7 @@ export const POST = async (
 
   const body = req.validatedBody as any
   await validatePriceListRules(req.auth_context, body?.rules, req.scope)
+  await validatePriceListPrices(store, body?.prices, req.scope)
 
   const { result } = await createPriceListsWorkflow(req.scope).run({
     input: { price_lists_data: [body] },

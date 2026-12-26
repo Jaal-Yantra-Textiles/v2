@@ -1,38 +1,9 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
+import { MedusaError } from "@medusajs/framework/utils"
 import { createApiKeysWorkflow, linkSalesChannelsToApiKeyWorkflow } from "@medusajs/medusa/core-flows"
+import { listApiKeysForChannels, listPartnerSalesChannelIds } from "../../../lib/partner-api-keys"
 import { getPartnerFromAuthContext } from "../helpers"
 import { PartnerCreateApiKeyReq } from "./validators"
-
-async function getPartnerSalesChannelIds(partner: any, container: any): Promise<string[]> {
-  const query = container.resolve(ContainerRegistrationKeys.QUERY)
-  const { data } = await query.graph({
-    entity: "partners",
-    fields: ["id", "stores.*"],
-    filters: { id: partner.id },
-  })
-
-  const stores = data?.[0]?.stores || []
-  return stores
-    .map((s: any) => s.default_sales_channel_id)
-    .filter(Boolean)
-}
-
-async function getApiKeysForSalesChannels(salesChannelIds: string[], container: any): Promise<any[]> {
-  if (!salesChannelIds.length) return []
-
-  const query = container.resolve(ContainerRegistrationKeys.QUERY)
-  const { data: apiKeys } = await query.graph({
-    entity: "api_keys",
-    fields: ["*", "sales_channels.*"],
-    filters: { type: "publishable" },
-  })
-
-  return (apiKeys || []).filter((key: any) => {
-    const keySalesChannels = key.sales_channels || []
-    return keySalesChannels.some((sc: any) => salesChannelIds.includes(sc.id))
-  })
-}
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -46,8 +17,8 @@ export const GET = async (
     )
   }
 
-  const salesChannelIds = await getPartnerSalesChannelIds(partner, req.scope)
-  const apiKeys = await getApiKeysForSalesChannels(salesChannelIds, req.scope)
+  const salesChannelIds = await listPartnerSalesChannelIds(req.scope, partner.id)
+  const apiKeys = await listApiKeysForChannels(req.scope, salesChannelIds)
 
   res.json({
     api_keys: apiKeys,
@@ -71,7 +42,7 @@ export const POST = async (
 
   const body = PartnerCreateApiKeyReq.parse(req.body)
 
-  const salesChannelIds = await getPartnerSalesChannelIds(partner, req.scope)
+  const salesChannelIds = await listPartnerSalesChannelIds(req.scope, partner.id)
   if (!salesChannelIds.length) {
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,

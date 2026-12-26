@@ -1,6 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { MedusaError } from "@medusajs/framework/utils"
 import { revokeApiKeysWorkflow } from "@medusajs/medusa/core-flows"
+import { assertPartnerCanManageApiKey } from "../../../../../lib/partner-api-keys"
 import { getPartnerFromAuthContext } from "../../../helpers"
 
 export const POST = async (
@@ -16,37 +17,7 @@ export const POST = async (
   }
 
   const { id } = req.params
-  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
-
-  // Validate ownership
-  const { data: partnerData } = await query.graph({
-    entity: "partners",
-    fields: ["id", "stores.*"],
-    filters: { id: partner.id },
-  })
-  const stores = partnerData?.[0]?.stores || []
-  const salesChannelIds = stores
-    .map((s: any) => s.default_sales_channel_id)
-    .filter(Boolean)
-
-  const { data: apiKeys } = await query.graph({
-    entity: "api_keys",
-    fields: ["*", "sales_channels.*"],
-    filters: { id },
-  })
-
-  if (!apiKeys?.length) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, `API key ${id} not found`)
-  }
-
-  const apiKey = apiKeys[0]
-  const ownsKey = (apiKey.sales_channels || []).some(
-    (sc: any) => salesChannelIds.includes(sc.id)
-  )
-
-  if (!ownsKey) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, `API key ${id} not found`)
-  }
+  await assertPartnerCanManageApiKey(req.scope, partner.id, id)
 
   const { result } = await revokeApiKeysWorkflow(req.scope).run({
     input: {
