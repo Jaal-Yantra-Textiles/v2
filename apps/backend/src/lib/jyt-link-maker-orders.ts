@@ -147,6 +147,9 @@ export type MakerOrderRow = {
   status: MakerOrderStatus
   maker_paid_by?: "partner" | "jyt" | null
   maker_paid_confirmed_at?: Date | string | null
+  stock_received_at?: Date | string | null
+  stock_added?: boolean | null
+  stock_note?: string | null
   ship_to: MakerOrderAddress
   lines: MakerOrderLine[]
   maker_pay: unknown
@@ -481,6 +484,10 @@ export function makerOrderView(row: MakerOrderRow) {
     cod_paid_on_at: row.cod_paid_on_at ? new Date(row.cod_paid_on_at as any).toISOString() : null,
     /** `stock`: the seller bought these pieces for themselves. */
     purpose: row.purpose === "stock" ? ("stock" as const) : ("buyer_order" as const),
+    /** Stock orders: null until the delivered pieces were taken in; then whether they were added to the product's stock, and if not, why. */
+    stock_received_at: row.stock_received_at ?? null,
+    stock_added: row.stock_added ?? null,
+    stock_note: row.stock_note ?? null,
     lines: row.lines,
     maker_pay: round2(num(row.maker_pay)),
     courier_estimate: round2(num(row.courier_estimate)),

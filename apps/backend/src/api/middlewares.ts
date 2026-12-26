@@ -635,6 +635,7 @@ import { AdminMakerOrderActionSchema } from "./admin/partners/[id]/link-maker-or
 import { AdminLinkJytBroughtSchema, AdminLinkSellerPayoutSchema } from "./admin/partners/[id]/link-payments/validators"
 import { LinkDepositTopupSchema } from "./link/deposit/validators"
 import { LinkReferralClaimSchema } from "./link/referrals/validators"
+import { LinkStockReceivedSchema } from "./link/stock-orders/validators"
 import { AdminLinkReferralCreateSchema } from "./admin/partners/[id]/link-referrals/validators"
 import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
 import { PartnerStockOrderSchema } from "./partners/maker-stock-orders/validators"
@@ -1322,6 +1323,12 @@ export default defineMiddlewares({
       matcher: "/link/payu/refund",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(LinkPayuRefundSchema))],
+    },
+    // #3062 a delivered stock order, taken in by the seller's server.
+    {
+      matcher: "/link/stock-orders/received",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(LinkStockReceivedSchema))],
     },
     // #3062 the `ref` a paid sale arrived with: it can cost the seller the
     // commission, so the token is bound to the body.

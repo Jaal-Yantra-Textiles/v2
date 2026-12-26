@@ -1,16 +1,32 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
 
 import { sweepMakerOrders } from "../lib/jyt-maker-fulfilment"
+import { receiveMakerStock } from "../lib/jyt-maker-stock"
+import { sweepOrderReferrals } from "../lib/jyt-order-referral"
 
 /**
  * #3062 — on a dedicated instance, every 10 minutes: send JYT any order with
  * maker lines it has not received yet, withdraw cancelled ones, and read how
  * the rest are going (released, label booked, shipped, delivered), putting
- * the maker's parcel on the buyer's order. A no-op where the link is not set
- * up.
+ * the maker's parcel on the buyer's order. Then two smaller catch-ups: tell
+ * JYT about a referral code it never heard of, and add stock the seller
+ * bought from a maker once it is delivered. A no-op where the link is not set
+ * up. Each part is on its own: one failing never stops the others.
  */
 export default async function syncJytMakerOrdersJob(container: MedusaContainer) {
-  return sweepMakerOrders(container)
+  const logger: any = container.resolve("logger")
+  const part = async <T>(name: string, run: () => Promise<T>): Promise<T | null> => {
+    try {
+      return await run()
+    } catch (e: any) {
+      logger?.warn?.(`[jyt-link] ${name} failed: ${e?.message || e}`)
+      return null
+    }
+  }
+  const orders = await part("maker orders", () => sweepMakerOrders(container))
+  const referrals = await part("referral reports", () => sweepOrderReferrals(container))
+  const stock = await part("stock received", () => receiveMakerStock(container))
+  return { orders, referrals, stock }
 }
 
 export const config = {

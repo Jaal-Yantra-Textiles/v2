@@ -2852,6 +2852,9 @@
       "ship_to",
       "shipped_at",
       "status",
+      "stock_added",
+      "stock_note",
+      "stock_received_at",
       "tracking_url",
       "updated_at",
       "weight_grams"

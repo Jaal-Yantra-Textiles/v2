@@ -20,7 +20,8 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { __resetLinkJtis, linkRequest } from "../../src/lib/jyt-link"
 import { remindSilentMakers, syncMakerOrderTracking } from "../../src/lib/jyt-link-maker-shipments"
 import { sendMakerOrder, sweepMakerOrders } from "../../src/lib/jyt-maker-fulfilment"
-import { reportOrderReferral } from "../../src/lib/jyt-order-referral"
+import { receiveMakerStock } from "../../src/lib/jyt-maker-stock"
+import { reportOrderReferral, sweepOrderReferrals } from "../../src/lib/jyt-order-referral"
 import { JYT_LINK_MODULE } from "../../src/modules/jyt_link"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 
@@ -635,6 +636,19 @@ setupSharedTestSuite(() => {
       const orderModule: any = container().resolve(Modules.ORDER)
       const placed = await orderModule.retrieveOrder(orderId, { select: ["id", "metadata"] })
       await orderModule.updateOrders([{ id: orderId, metadata: { ...(placed.metadata || {}), payment_mode: "cod", ref: code } }])
+
+      // ── JYT could not be reached when the order was placed: the job tells it later ──
+      const answer = async () => (await orderModule.retrieveOrder(orderId, { select: ["id", "metadata"] })).metadata?.jyt_referral
+      linkDown()
+      expect(await sweepOrderReferrals(container())).toEqual({ checked: 1, reported: 0 })
+      expect(await answer()).toBeUndefined()
+      linkUp()
+      expect(await sweepOrderReferrals(container())).toEqual({ checked: 1, reported: 1 })
+      expect(await answer()).toMatchObject({ jyt_brought: true, code })
+      // Heard once: not asked again. The rest of the order's metadata is untouched.
+      expect(await sweepOrderReferrals(container())).toEqual({ checked: 0, reported: 0 })
+      expect((await orderModule.retrieveOrder(orderId, { select: ["id", "metadata"] })).metadata).toMatchObject({ payment_mode: "cod", ref: code })
+
       await sendMakerOrder(container(), orderId)
       expect((await svc.listLinkMakerOrders({ id: lmo }))[0]).toMatchObject({ cod_jyt_brought: true, cod_jyt_ref: code })
       expect((await refs())[0].sales).toBe(2)
@@ -775,6 +789,43 @@ setupSharedTestSuite(() => {
       const late = await attempt(api().post(`/partners/maker-stock-orders/${id}/cancel`, {}, sellerHeaders))
       expect(late.data.stock_order).toMatchObject({ status: "label_booked", canceled: false })
       expect((await stock()).stock_orders.map((o: any) => o.status).sort()).toEqual(["canceled", "label_booked"])
+
+      // ── It arrives: the seller's server adds the pieces to the product, once ──
+      const products: any = container().resolve(Modules.PRODUCT)
+      const inventory: any = container().resolve(Modules.INVENTORY)
+      const link: any = container().resolve(ContainerRegistrationKeys.LINK)
+      const [quilt] = await products.createProducts([
+        {
+          title: "Kantha quilt (stocked)",
+          status: "published",
+          metadata: { jyt_maker_item_id: agreementId },
+          options: [{ title: "Size", values: ["One"] }],
+          variants: [{ title: "One", sku: `KQ-${seller.unique}`, manage_inventory: true, options: { Size: "One" } }],
+        },
+      ])
+      const [stockItem] = await inventory.createInventoryItems([{ sku: `KQ-${seller.unique}` }])
+      await inventory.createInventoryLevels([{ inventory_item_id: stockItem.id, location_id: seller.locationId, stocked_quantity: 2 }])
+      await link.create({ [Modules.PRODUCT]: { variant_id: quilt.variants[0].id }, [Modules.INVENTORY]: { inventory_item_id: stockItem.id } })
+      const onHand = async () =>
+        Number((await inventory.listInventoryLevels({ inventory_item_id: stockItem.id, location_id: seller.locationId }))[0].stocked_quantity)
+
+      // Still on the road: nothing to take in.
+      expect(await receiveMakerStock(container())).toEqual({ received: 0, added: 0 })
+      expect(await onHand()).toBe(2)
+      mockCarrier.track.mockResolvedValue({ carrier: "dtdc", awb: "x", current_status: "Delivered", events: [] })
+      await syncMakerOrderTracking(container())
+      expect(await receiveMakerStock(container())).toEqual({ received: 1, added: 1 })
+      expect(await onHand()).toBe(6)
+      // The job runs every 10 minutes: the same pieces are never added again.
+      expect(await receiveMakerStock(container())).toEqual({ received: 0, added: 0 })
+      expect(await onHand()).toBe(6)
+      expect((await linkRequest("/link/stock-orders/received", { body: { id } })) as any).toMatchObject({ claimed: false })
+      const arrived = (await stock()).stock_orders.find((o: any) => o.id === id)
+      expect(arrived).toMatchObject({ status: "delivered", stock_added: true, stock_note: null })
+      expect(arrived.stock_received_at).toBeTruthy()
+      // A buyer's order is not stock: it cannot be taken in.
+      const notStock = await linkRequest("/link/stock-orders/received", { body: { id: "lmo_nope" } }).then(() => null, (e: any) => e)
+      expect(notStock?.status).toBe(404)
     })
 
     it("when it does not go to plan: the maker declines or stays silent, a label is cancelled, parcels come back, a mixed order", async () => {

@@ -213,6 +213,17 @@ describe("computePartnerBill — shipping (5 included a month, up to 1 kg)", () 
     expect(b.shipment_fulfillment_ids).toHaveLength(6)
   })
 
+  it("parcels a maker order already took count against the same five (#3062)", () => {
+    const b = bill({ period: JAN, now: FEB1, shipments: [1, 2, 3].map((i) => parcel(i)), included_already: 4 })
+    const ship = b.lines.filter((l) => l.type === "shipping") as any[]
+    expect(ship.map((l) => l.included)).toEqual([true, false, false])
+    expect(ship[0].label).toMatch(/included \(5 of 5\)/)
+    expect(b.shipping_amount).toBe(200)
+    // All five already used elsewhere: every parcel here is billed.
+    const none = bill({ period: JAN, now: FEB1, shipments: [parcel(1)], included_already: 7 })
+    expect((none.lines.filter((l) => l.type === "shipping") as any[])[0]).toMatchObject({ included: false, amount: 100 })
+  })
+
   it("a parcel over 1 kg is billed and leaves its included slot for a lighter one", () => {
     const b = jan([parcel(1, { weight_kg: 2.5, amount: 300 }), ...[2, 3, 4, 5, 6].map((i) => parcel(i))])
     expect(b.shipping_amount).toBe(300)

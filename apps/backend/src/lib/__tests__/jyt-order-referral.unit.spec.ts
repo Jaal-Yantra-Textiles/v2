@@ -38,7 +38,8 @@ describe("JYT referral codes (#3062)", () => {
 
   describe("reporting", () => {
     const saved = { ...process.env }
-    const container: any = { resolve: () => ({ warn: jest.fn() }) }
+    const raw = jest.fn(async () => ({ rows: [] }))
+    const container: any = { resolve: () => ({ warn: jest.fn(), raw }) }
     afterEach(() => {
       process.env = { ...saved }
     })
@@ -61,6 +62,9 @@ describe("JYT referral codes (#3062)", () => {
       const request = jest.fn(async () => ({ jyt_brought: true, marked: ["t1"] }))
       expect(await reportOrderReferral(container, order({ ref: "jyt-abc" }, [payu("t1")]), request as any)).toEqual({ jyt_brought: true, marked: ["t1"] })
       expect(request).toHaveBeenCalledWith("/link/referrals/claim", { body: { ref: "jyt-abc", reference_id: "order_1", txnids: ["t1"] } })
+      // JYT's answer is written on the order, so the job does not ask again.
+      expect(raw).toHaveBeenCalledTimes(1)
+      expect((raw.mock.calls[0] as any[])[1]).toEqual(["jyt_referral", expect.stringContaining('"jyt_brought":true'), "order_1"])
       request.mockClear()
       expect(await reportOrderReferral(container, order({ ref: "friend" }, [payu("t1")]), request as any)).toBeNull()
       expect(request).not.toHaveBeenCalled()

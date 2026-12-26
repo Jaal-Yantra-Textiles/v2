@@ -7,8 +7,9 @@
  * maker's part is sent (cash on delivery: the maker order exists only then).
  * Both are safe to repeat.
  *
- * 🔴 If JYT cannot be reached the sale stays unmarked and staff mark it by
- * hand; the next send for the order tries again.
+ * JYT's answer is written on the order (`metadata.jyt_referral`). An order
+ * with a JYT `ref` and no answer yet was never heard by JYT: the 10-minute
+ * job (`sweepOrderReferrals`) sends it again for a week.
  */
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
@@ -48,6 +49,50 @@ export function referralClaimOf(order: any): { ref: string; reference_id: string
   return { ref, reference_id: String(order.id), ...(txnids.length ? { txnids } : {}) }
 }
 
+/** The key JYT's answer is kept under on the order. Its presence means "JYT heard". */
+export const REFERRAL_ANSWER_KEY = "jyt_referral"
+const SWEEP_DAYS = 7
+const SWEEP_MAX = 50
+
+/** One statement, so it cannot clobber what another order.placed handler writes at the same moment. */
+async function stampAnswer(container: MedusaContainer, orderId: string, answer: any) {
+  const knex: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const record = {
+    jyt_brought: !!answer?.jyt_brought,
+    code: answer?.code ?? null,
+    marked: Array.isArray(answer?.marked) ? answer.marked : [],
+    reported_at: new Date().toISOString(),
+  }
+  await knex.raw(
+    `update "order" set metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object(?::text, ?::jsonb) where id = ?`,
+    [REFERRAL_ANSWER_KEY, JSON.stringify(record), orderId]
+  )
+}
+
+/**
+ * The job: orders of the last week that carry a JYT `ref` and no answer from
+ * JYT (it could not be reached when the order was placed). A no-op on JYT.
+ */
+export async function sweepOrderReferrals(container: MedusaContainer, request: typeof linkRequest = linkRequest) {
+  if (!isLinkConfigured()) return { checked: 0, reported: 0 }
+  const knex: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const { rows } = await knex.raw(
+    `select id from "order"
+      where deleted_at is null
+        and created_at >= ?
+        and (lower(metadata->>'ref') like ? or lower(metadata->'acquisition'->>'ref') like ?)
+        and (metadata->?::text) is null
+      order by created_at asc
+      limit ?`,
+    [new Date(Date.now() - SWEEP_DAYS * 86_400_000), `${JYT_REF_PREFIX}%`, `${JYT_REF_PREFIX}%`, REFERRAL_ANSWER_KEY, SWEEP_MAX]
+  )
+  let reported = 0
+  for (const row of rows || []) {
+    if (await reportOrderReferral(container, String(row.id), request)) reported++
+  }
+  return { checked: (rows || []).length, reported }
+}
+
 /** Tell JYT about the order's referral code. Never throws: a sale must not fail on it. */
 export async function reportOrderReferral(
   container: MedusaContainer,
@@ -69,7 +114,12 @@ export async function reportOrderReferral(
     }
     const claim = referralClaimOf(order)
     if (!claim) return null
-    return await request("/link/referrals/claim", { body: claim })
+    const answer = await request<{ jyt_brought: boolean; code?: string | null; marked: string[] }>("/link/referrals/claim", { body: claim })
+    // JYT heard: a stamp that fails only means the job asks once more (the claim is safe to repeat).
+    await stampAnswer(container, claim.reference_id, answer).catch((e: any) =>
+      logger?.warn?.(`[jyt-link] referral answer not saved on order ${claim.reference_id}: ${e?.message || e}`)
+    )
+    return answer
   } catch (e: any) {
     logger?.warn?.(`[jyt-link] referral not reported for order ${orderOrId?.id ?? orderOrId}: ${e?.message || e}`)
     return null
