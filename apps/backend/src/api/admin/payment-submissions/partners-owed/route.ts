@@ -5,6 +5,7 @@ import { listPayableInventoryOrders } from "../../../../workflows/payment_submis
 import { listPayableRuns } from "../../../../workflows/payment_submissions/lib/payable-runs"
 import { DROPSHIP_POINT_KEY } from "../../../../lib/dropship"
 import { listPayableDropshipShipments } from "../../../../lib/dropship-supplier-pay"
+import { JYT_LINK_MODULE } from "../../../../modules/jyt_link"
 import { listStoreSaleSettlements } from "../../../../lib/seller-store-settlement"
 import partnerStoresLink from "../../../../links/partner-stores-link"
 import { readPartnerLedger } from "../../payments/partners/[id]/ledger/read-ledger"
@@ -87,6 +88,17 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       .filter(Boolean)
       .map(String)
   )
+  // #3062 — makers who ship for a seller on a dedicated instance can be owed too, point or no point.
+  try {
+    const link: any = req.scope.resolve(JYT_LINK_MODULE)
+    const shipped = await link.listLinkMakerOrders(
+      { status: ["shipped", "delivered"], maker_paid_by: "jyt" },
+      { select: ["maker_partner_id"], take: 5000 }
+    )
+    for (const o of shipped || []) if (o?.maker_partner_id) dropshipSuppliers.add(String(o.maker_partner_id))
+  } catch {
+    // No link module in this image: nothing to add.
+  }
   // Only partners that own a store can be owed for a store sale.
   const { data: storeLinks } = await query.graph({
     entity: partnerStoresLink.entryPoint,

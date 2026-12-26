@@ -3401,6 +3401,328 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_partner_ledger", "get_partner_credits"],
   },
   {
+    name: "get_partner_jyt_balance",
+    description:
+      "A partner's PREPAID BALANCE WITH JYT (#3062): money the partner has paid JYT in advance, mainly for courier costs on orders a JYT maker ships for them. Returns `deposit` { balance, held, credit_limit, available }, `included_parcels` (light parcels a month whose courier cost is on JYT: used / per_month / max_kg), `entries` (every movement, newest first: top-ups, staff entries, charges when a parcel shipped) and `waiting` (maker orders held back because `available` does not cover them). 🔑 This is money the PARTNER gave JYT. It is NOT `get_partner_credits` (money JYT already gave the partner) and it never appears on the partner ledger. `held` is set aside for parcels not shipped yet; `available` = balance + credit_limit − held.",
+    method: "GET",
+    path: "/admin/partners/:id/link-deposit",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
+    nextSteps: ["record_partner_jyt_balance_entry", "set_partner_jyt_credit_limit"],
+  },
+  {
+    name: "record_partner_jyt_balance_entry",
+    description:
+      "Record money on a partner's prepaid balance with JYT (#3062): a bank transfer JYT RECEIVED from the partner (`kind: deposit`, positive amount), money given back (`refund`, negative) or a correction (`adjustment`, either sign). Sensitive: requires confirm:true. 🔴 Only record a deposit for money that has actually arrived in JYT's account: maker orders waiting on the balance are RELEASED TO THE MAKER the moment it covers them, and a maker who ships is owed real money. ⚠️ A PayU top-up the partner made themselves is credited automatically; do NOT also record it here or it counts twice (check `entries` for `Balance top-up by PayU` first). There is no edit or delete: correct a wrong entry with an `adjustment` of the opposite sign.",
+    method: "POST",
+    path: "/admin/partners/:id/link-deposit",
+    pathParams: ["id"],
+    bodyParams: ["kind", "amount", "reason"],
+    previewPath: "/admin/partners/:id/link-deposit",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        kind: {
+          type: "string",
+          enum: ["deposit", "refund", "adjustment"],
+          description: "deposit = money received (default); refund = money given back; adjustment = a correction.",
+        },
+        amount: NUM("Rupees. Positive adds to the balance, negative takes from it. A deposit must be positive."),
+        reason: STR("What this money is, in words the next person can audit: e.g. 'NEFT 26 Dec, UTR 1234'. Required."),
+      },
+      ["id", "amount", "reason"]
+    ),
+    sideEffects:
+      "Adds one line to the partner's balance and releases, oldest first, every waiting maker order the new balance covers (the maker then sees it). Cannot be edited or deleted; reverse it with an adjustment. A released order is not pulled back by a later negative entry.",
+    nextSteps: ["get_partner_jyt_balance"],
+  },
+  {
+    name: "set_partner_jyt_credit_limit",
+    description:
+      "Set how far BELOW ZERO a partner's prepaid balance with JYT may go (#3062). 0 = pay first (the default for every partner). Raise it only as the partner builds a paying record: it is JYT's money at risk, because maker orders are released against it and JYT pays the courier (and the maker, when JYT pays the maker). Sensitive: requires confirm:true. Lowering it does not pull back orders already released.",
+    method: "POST",
+    path: "/admin/partners/:id/link-deposit/credit-limit",
+    pathParams: ["id"],
+    bodyParams: ["credit_limit", "note"],
+    previewPath: "/admin/partners/:id/link-deposit",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        credit_limit: NUM("Rupees, 0 or more. The whole new limit, not a change to it."),
+        note: STR("Why, e.g. 'three months paid on time'."),
+      },
+      ["id", "credit_limit"]
+    ),
+    sideEffects:
+      "Replaces the partner's credit limit and releases every waiting maker order the new limit covers.",
+    nextSteps: ["get_partner_jyt_balance"],
+  },
+  {
+    name: "list_partner_maker_agreements",
+    description:
+      "MAKER AGREEMENTS of a seller on a dedicated instance (#3062): each is ONE item a JYT maker makes and ships for that seller, the rupee price the MAKER is paid per piece, and who pays the maker (`paid_by`: `partner` = the seller pays the maker directly, outside JYT, and the maker books the label only once paid; `jyt` = JYT pays the maker from the seller's prepaid balance). The seller's own instance marks its product with the agreement `id`; the price always comes from here, never from what the instance sends. Pass `role: maker` to read the agreements where this partner is the MAKER. This is not drop-ship between two stores that both live on JYT (that is a product setting, no agreement).",
+    method: "GET",
+    path: "/admin/partners/:id/link-maker-items",
+    pathParams: ["id"],
+    queryParams: ["role"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id: the seller, or the maker when role is 'maker'."),
+        role: { type: "string", enum: ["seller", "maker"], description: "Whose side to read. Default seller." },
+      },
+      ["id"]
+    ),
+    nextSteps: ["create_partner_maker_agreement", "update_partner_maker_agreement", "list_partner_maker_orders"],
+  },
+  {
+    name: "create_partner_maker_agreement",
+    description:
+      "Make a maker agreement (#3062): from now on the seller's dedicated instance may send orders for this item to this JYT maker. Sensitive: requires confirm:true, because `unit_price` is real money the maker is owed per piece, every order. `id` is the SELLER (the partner on the dedicated instance); `maker_partner_id` is the JYT maker who makes and ships it. `paid_by` defaults to `partner` (the seller pays the maker directly; JYT only takes the courier cost from the seller's prepaid balance). Choose `jyt` only when the seller asked JYT to pay the maker from their balance. A buyer payment that came through JYT's own PayU always makes JYT the payer for that order, whatever this says. After creating, give the seller the returned agreement `id` to put on their product.",
+    method: "POST",
+    path: "/admin/partners/:id/link-maker-items",
+    pathParams: ["id"],
+    bodyParams: ["maker_partner_id", "title", "unit_price", "paid_by", "weight_grams", "courier_estimate", "from_location_id"],
+    previewPath: "/admin/partners/:id/link-maker-items",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        maker_partner_id: STR("The MAKER's partner id. Must be a different partner."),
+        title: STR("What the item is, as the maker knows it, e.g. 'Kantha quilt, double'."),
+        unit_price: NUM("Rupees the maker is paid per piece."),
+        paid_by: {
+          type: "string",
+          enum: ["partner", "jyt"],
+          description: "Who pays the maker when the buyer's money did not come through JYT. Default partner.",
+        },
+        weight_grams: INT("Packed weight of ONE piece in grams. Decides whether a parcel can be one of the 5 included ones a month (up to 1 kg). Leave out when unknown."),
+        courier_estimate: NUM("Rupees held per order for the courier until the real label cost is known. Leave out for the default (150)."),
+        from_location_id: STR("The maker's stock location the parcel ships from. Leave out to use the maker's own ship-from."),
+      },
+      ["id", "maker_partner_id", "title", "unit_price"]
+    ),
+    sideEffects:
+      "Creates one active agreement. Nothing is sent to anyone: the seller's instance can use it once its product carries the agreement id.",
+    nextSteps: ["list_partner_maker_agreements"],
+  },
+  {
+    name: "update_partner_maker_agreement",
+    description:
+      "Change or pause one maker agreement (#3062). Sensitive: requires confirm:true. Only the fields you send change. `status: paused` stops NEW orders for the item (the seller's instance is refused); orders already sent are untouched and keep the price and the payer they were placed with. The maker cannot be changed: pause this agreement and create a new one.",
+    method: "POST",
+    path: "/admin/partners/:id/link-maker-items/:itemId",
+    pathParams: ["id", "itemId"],
+    bodyParams: ["title", "unit_price", "paid_by", "weight_grams", "courier_estimate", "from_location_id", "status"],
+    previewPath: "/admin/partners/:id/link-maker-items",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        itemId: STR("Agreement id (`lmi_...`) from list_partner_maker_agreements."),
+        title: STR("New title."),
+        unit_price: NUM("New rupees per piece for the maker. Applies to orders sent from now on."),
+        paid_by: { type: "string", enum: ["partner", "jyt"], description: "Who pays the maker." },
+        weight_grams: INT("Packed weight of one piece in grams."),
+        courier_estimate: NUM("Rupees held per order for the courier."),
+        from_location_id: STR("The maker's stock location the parcel ships from."),
+        status: { type: "string", enum: ["active", "paused"], description: "paused = no new orders." },
+      },
+      ["id", "itemId"]
+    ),
+    sideEffects: "Updates the one agreement. Orders already sent do not change.",
+    nextSteps: ["list_partner_maker_agreements"],
+  },
+  {
+    name: "list_partner_maker_orders",
+    description:
+      "MAKER ORDERS (#3062): orders a seller's dedicated instance sent for a JYT maker to ship. By default this partner's as the SELLER; `role: maker` lists the ones this partner ships. Each has `status` (awaiting_funds = held back because the seller's prepaid balance does not cover it, the maker cannot see it yet; released = the maker can see it; accepted; label_booked; shipped; delivered; canceled), `maker_paid_by`, `maker_pay`, `cod_amount` (cash the courier collects from the buyer, null for a paid order), `needs` / `held_amount` / `charged_amount` (what the seller's balance must cover, has set aside, was charged), `courier_included`, `carrier`, `awb`, the destination town and both partners' names. 🔑 `maker_paid_confirmed_at` is set when the maker booked the label on an order the SELLER pays for: the maker's word that they were paid in full. An order stuck on awaiting_funds needs money on the seller's balance: see get_partner_jyt_balance.",
+    method: "GET",
+    path: "/admin/partners/:id/link-maker-orders",
+    pathParams: ["id"],
+    queryParams: ["role", "status", "attention"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id: the seller, or the maker when role is 'maker'."),
+        role: { type: "string", enum: ["seller", "maker"], description: "Whose side to read. Default seller." },
+        status: {
+          type: "string",
+          enum: ["awaiting_funds", "released", "accepted", "label_booked", "shipped", "delivered", "returned", "canceled"],
+          description: "Only orders in this status.",
+        },
+        attention: {
+          type: "string",
+          enum: ["true"],
+          description:
+            "Only the orders someone at JYT should look at now. Each says why in `attention`: maker_silent (released a day ago, the maker has not accepted), label_overdue (accepted 3 days ago, no label), return_open (the parcel came back and is not settled).",
+        },
+      },
+      ["id"]
+    ),
+    nextSteps: ["act_on_partner_maker_order", "get_partner_jyt_balance", "list_partner_maker_agreements"],
+  },
+  {
+    name: "list_partner_link_payments",
+    description:
+      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `jyt_brought` + `commission` (🔑 a sale JYT BROUGHT to the store also pays commission, the partner's rate or 15%, on what the buyer paid less refunds; a sale that arrived with a JYT referral code is marked by itself and shows the code in `jyt_ref`, see list_partner_link_referrals; any other sale JYT brought, staff mark with mark_partner_link_payments_jyt_brought BEFORE paying), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. CASH ON DELIVERY is listed too (`kind: cod`, `txnid` is then the maker order id `lmo_...`): the courier is on JYT's account so the buyer's cash reaches JYT; it is owed in full (no gateway fee) 7 days after the courier marked the parcel delivered. 🔴 JYT goes by the courier's tracking, not its remittance statement: check the courier really remitted before paying a large one. Pay by bank transfer, then record it with record_partner_link_payout.",
+    method: "GET",
+    path: "/admin/partners/:id/link-payments",
+    pathParams: ["id"],
+    queryParams: ["include_all"],
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        include_all: { type: "string", enum: ["true"], description: "Also list payments already paid on or with nothing owed." },
+      },
+      ["id"]
+    ),
+    nextSteps: ["mark_partner_link_payments_jyt_brought", "record_partner_link_payout", "list_partner_link_referrals", "get_partner_jyt_balance"],
+  },
+  {
+    name: "mark_partner_link_payments_jyt_brought",
+    description:
+      "SAY WHICH SALES JYT BROUGHT to a dedicated-instance seller's store (#3062). Sensitive: requires confirm:true, because it changes what the seller is paid: a marked sale has the commission (the partner's rate, or 15%) kept on top of the 2% gateway fee; an unmarked one pays only the gateway fee. `jyt_brought: false` takes the mark back. A sale that arrived through a JYT referral link is already marked (`jyt_ref`); this is for the others. Ask the founder which sales JYT brought; never guess. Do it BEFORE record_partner_link_payout: a payment already paid on is refused, and one refused payment refuses the whole call. Returns the list with the new `commission` and `owed`.",
+    method: "POST",
+    path: "/admin/partners/:id/link-payments/mark",
+    pathParams: ["id"],
+    bodyParams: ["txnids", "jyt_brought"],
+    previewPath: "/admin/partners/:id/link-payments",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        txnids: { type: "array", items: { type: "string" }, description: "The payments to mark, by `txnid` (for cash on delivery, the `lmo_...` id)." },
+        jyt_brought: { type: "boolean", description: "true = JYT brought these sales (commission is kept); false = take the mark back." },
+      },
+      ["id", "txnids", "jyt_brought"]
+    ),
+    sideEffects: "Sets or clears the mark on each named payment. Changes what the seller is owed for them.",
+    nextSteps: ["list_partner_link_payments", "record_partner_link_payout"],
+  },
+  {
+    name: "list_partner_link_referrals",
+    description:
+      "JYT REFERRAL CODES OF A DEDICATED STORE (#3062). A buyer who arrives at the seller's store with `?ref=<code>` is a buyer JYT brought: the store keeps `ref` on the cart and the order, and when the sale is paid JYT marks it `jyt_brought` BY ITSELF, so commission is kept at payout with no staff mark. Per code: `code`, `label` (where it is shared), `query` (what to add to any page address of the store), `active`, `sales` (how many sales it marked). A made-up or revoked code marks nothing.",
+    method: "GET",
+    path: "/admin/partners/:id/link-referrals",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("The SELLER's partner id.") }, ["id"]),
+    nextSteps: ["create_partner_link_referral", "list_partner_link_payments"],
+  },
+  {
+    name: "create_partner_link_referral",
+    description:
+      "MAKE A JYT REFERRAL CODE for a dedicated store (#3062). Sensitive: requires confirm:true, because sales that arrive with it pay commission. Use one code per place JYT shares the store from (a campaign, our shop page, a person), named in `label`, so `sales` later shows what each brought. Returns `code` and `query`: add `?ref=<code>` to any page address of the seller's store and share THAT link. Every paid sale that arrives through it pays the seller commission (their rate, or 15%) on top of the 2% gateway fee, automatically. 🔴 Only JYT's own links should carry it: do not give the code to the seller to put on their own ads.",
+    method: "POST",
+    path: "/admin/partners/:id/link-referrals",
+    pathParams: ["id"],
+    bodyParams: ["label"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        label: STR("Where this link will be shared, e.g. 'Instagram Diwali campaign'."),
+      },
+      ["id", "label"]
+    ),
+    sideEffects: "Creates one referral code. Sales that arrive with it are marked as brought by JYT.",
+    nextSteps: ["list_partner_link_referrals"],
+  },
+  {
+    name: "revoke_partner_link_referral",
+    description:
+      "STOP A JYT REFERRAL CODE counting for new sales (#3062). Sensitive: requires confirm:true. Sales it already marked stay marked (take one back with mark_partner_link_payments_jyt_brought). Links already shared keep opening the store; they just no longer mark sales. Safe to repeat.",
+    method: "POST",
+    path: "/admin/partners/:id/link-referrals/:code/revoke",
+    pathParams: ["id", "code"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      { id: STR("The SELLER's partner id."), code: STR("The referral code, e.g. jyt-ab12cd34ef.") },
+      ["id", "code"]
+    ),
+    sideEffects: "Marks the code revoked. New sales arriving with it are no longer marked as brought by JYT.",
+    nextSteps: ["list_partner_link_referrals"],
+  },
+  {
+    name: "record_partner_link_payout",
+    description:
+      "RECORD THAT A DEDICATED-INSTANCE SELLER WAS PAID the rest of buyer payments JYT collected (#3062). Sensitive: requires confirm:true. Do the bank transfer FIRST for exactly the `owed` total of the chosen payments (list_partner_link_payments), then call this with their `txnids` and the transfer's `reference` (UTR). It moves no money itself: it writes the transfer onto each payment so it is never paid twice. All or nothing: a payment already paid on, with nothing owed, or still on hold refuses the whole call. `include_on_hold: true` pays inside the 7-day refund window; only when the founder said so, because a later refund then has to be taken back from the seller.",
+    method: "POST",
+    path: "/admin/partners/:id/link-payments/payout",
+    pathParams: ["id"],
+    bodyParams: ["txnids", "reference", "include_on_hold"],
+    previewPath: "/admin/partners/:id/link-payments",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        txnids: { type: "array", items: { type: "string" }, description: "The payments this one transfer pays, by `txnid` (for cash on delivery, the `lmo_...` id)." },
+        reference: STR("The bank reference (UTR) of the transfer."),
+        include_on_hold: { type: "boolean", description: "Also pay payments still inside the refund window. Default false." },
+      },
+      ["id", "txnids", "reference"]
+    ),
+    sideEffects: "Marks each named payment as paid on to the seller, with the amount, the gateway fee kept and the reference. Cannot be redone for the same payment.",
+    nextSteps: ["list_partner_link_payments"],
+  },
+  {
+    name: "act_on_partner_maker_order",
+    description:
+      "JYT STAFF ACT ON ONE MAKER ORDER (#3062). Sensitive: requires confirm:true. `id` is the SELLER, `orderId` the maker order (`lmo_...`) from list_partner_maker_orders. One `action` per call: " +
+      "`accept` = accept it in the maker's place (they have not answered). " +
+      "`decline` (+`reason`, the seller reads it) = say no in the maker's place; the order closes, the money it held is free, the seller ships it themselves. Only before a label is booked. " +
+      "`book_label` (+`carrier`: dtdc | delhivery | shiprocket | bluedart, +`weight_grams` of the PACKED parcel) = book the courier in the maker's place. 🔴 A real courier booking: it costs money and charges the seller's balance. Refused when the balance does not cover it. " +
+      "`cancel_label` = cancel a booked label BEFORE the courier picks it up; the charge goes back to the seller's balance and a new label can be booked. If the courier refuses to cancel, nothing changes. " +
+      "`record_return` (+`kind`: rto = the courier could not deliver and is bringing it back; buyer_return = the buyer sent it back) = mark the parcel as returned. Moves no money. The courier's own tracking marks an rto by itself. " +
+      "`settle_return` (+`return_courier` rupees, 0 when nothing is charged) = close a return: that amount is taken from the seller's balance. `refund_maker_pay: true` also gives the maker's pay back to the seller; only possible when JYT pays this maker (`maker_paid_by: jyt`) and has not paid it out yet. What a seller paid a maker directly is between the two of them. Once, and it cannot be redone. " +
+      "`adjust_courier` (+`amount`, +`note` saying why, e.g. 'DTDC re-weighed to 2.4 kg') = the courier billed a different amount than the label was charged at: above zero is taken from the seller's balance, below zero given back (never more than was charged). Only for a parcel with a label. " +
+      "Until a return is settled the maker is not paid out for that order. Every action is written on the order with who did it (`staff_actions`).",
+    method: "POST",
+    path: "/admin/partners/:id/link-maker-orders/:orderId/act",
+    pathParams: ["id", "orderId"],
+    bodyParams: ["action", "reason", "carrier", "weight_grams", "dimensions_cm", "kind", "return_courier", "refund_maker_pay", "note", "amount"],
+    previewPath: "/admin/partners/:id/link-maker-orders",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        orderId: STR("Maker order id (`lmo_...`)."),
+        action: {
+          type: "string",
+          enum: ["accept", "decline", "book_label", "cancel_label", "record_return", "settle_return", "adjust_courier"],
+          description: "What to do. See the tool description for what each needs.",
+        },
+        amount: NUM("adjust_courier: rupees the courier billed OVER (+, taken from the seller) or UNDER (-, given back) what the label was charged at. Never 0."),
+        reason: STR("decline: why (required, the seller reads it). cancel_label / record_return: optional note."),
+        carrier: { type: "string", enum: ["dtdc", "delhivery", "shiprocket", "bluedart"], description: "book_label: the courier." },
+        weight_grams: INT("book_label: the packed parcel's weight in grams."),
+        dimensions_cm: {
+          type: "object",
+          description: "book_label, optional: the box in cm.",
+          properties: { length: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
+        },
+        kind: { type: "string", enum: ["rto", "buyer_return"], description: "record_return: how it came back." },
+        return_courier: NUM("settle_return: rupees the return courier cost, taken from the seller's balance. 0 for none."),
+        refund_maker_pay: { type: "boolean", description: "settle_return: give the maker's pay back to the seller (JYT-paid orders not yet paid out only)." },
+        note: STR("settle_return: optional note for the ledger line. adjust_courier: why (required)."),
+      },
+      ["id", "orderId", "action"]
+    ),
+    sideEffects:
+      "Changes the one maker order. book_label books a real courier parcel and charges the seller's balance; cancel_label cancels it with the courier and gives the charge back; settle_return writes to the seller's balance and cannot be redone.",
+    nextSteps: ["list_partner_maker_orders", "get_partner_jyt_balance"],
+  },
+  {
     name: "link_payment_to_payout",
     description:
       "Record that an existing payment SETTLES a payout — the only way a payout can be settled in PART (the payout keeps its status; `paid` on the ledger moves by the payment's share). Sensitive: requires confirm:true. 🔑 ONE payment may pay SEVERAL payouts — call this once per payout (#1712, #2523). Pass `amount` to name this payout's share (e.g. 16,380 to the old bill, the rest to the new one); without it the ledger splits the payment oldest-payout-first. The money is never counted twice: shares are capped by the payment and by what each payout still claims, a named share larger than what the payment has left is REFUSED, and whatever no payout took shows as `unallocated` on get_partner_ledger. 🔴 Only a `Completed` payment settles anything — two production rows are COMMITMENT rows (the exact ordered total, filed the day the order was created) and are not money that moved.",

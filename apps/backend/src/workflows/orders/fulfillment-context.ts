@@ -83,6 +83,12 @@ export async function ensureOrderFulfillment(
      * whatever location the manual option happens to sit on.
      */
     locationId?: string
+    /**
+     * #3062 — fulfil ONLY these order lines, as a parcel of its own (a maker
+     * ships part of the order, the seller the rest). Never reuses another
+     * fulfilment. Throws when none of the lines is left to fulfil.
+     */
+    itemIds?: string[]
   }
 ): Promise<string> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -95,6 +101,7 @@ export async function ensureOrderFulfillment(
       // Order line-item `quantity` is computed from raw_quantity and does NOT
       // populate when selected by name; read it off the `detail` relation.
       "items.detail.quantity",
+      "items.detail.fulfilled_quantity",
       "items.product_id",
       "fulfillments.id",
       "fulfillments.data",
@@ -119,16 +126,33 @@ export async function ensureOrderFulfillment(
     )
   const existing: string | undefined =
     active.find((f: any) => f.data?.carrier === "shiprocket")?.id ?? active[0]?.id
-  if (existing) {
+  const only = opts?.itemIds?.length ? new Set(opts.itemIds) : null
+  if (existing && !only) {
     return existing
   }
 
-  const items = (order.items || []).map((i: any) => ({
-    id: i.id,
-    quantity: Number(i.detail?.quantity ?? i.quantity) || 1,
-  }))
+  const items = only
+    ? (order.items || [])
+        .filter((i: any) => only.has(i.id))
+        .map((i: any) => ({
+          id: i.id,
+          quantity: (Number(i.detail?.quantity ?? i.quantity) || 0) - (Number(i.detail?.fulfilled_quantity) || 0),
+        }))
+        .filter((i: any) => i.quantity > 0)
+    : (order.items || []).map((i: any) => ({
+        id: i.id,
+        quantity: Number(i.detail?.quantity ?? i.quantity) || 1,
+      }))
+  if (only && !items.length) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Those items are already fulfilled on this order.")
+  }
   const productIds = Array.from(
-    new Set((order.items || []).map((i: any) => i.product_id).filter(Boolean))
+    new Set(
+      (order.items || [])
+        .filter((i: any) => !only || only.has(i.id))
+        .map((i: any) => i.product_id)
+        .filter(Boolean)
+    )
   ) as string[]
   let shippingProfileIds: string[] = []
   if (productIds.length) {

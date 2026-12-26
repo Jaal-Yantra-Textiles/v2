@@ -46,6 +46,7 @@ export const ShipForSellerDetail = () => {
         <ActivitySection s={shipment} />
       </TwoColumnPage.Main>
       <TwoColumnPage.Sidebar>
+        {shipment.pay && <PaySection pay={shipment.pay} />}
         <ShipToSection s={shipment} />
         <CollectedFromSection s={shipment} />
         {shipment.shipment?.awb && <CourierSection s={shipment} />}
@@ -54,12 +55,34 @@ export const ShipForSellerDetail = () => {
   )
 }
 
+/** PURE: the order as the maker names it. An order from a seller's own server carries the seller's number. */
+export const shipmentHeading = (s: Pick<SupplierShipment, "display_id" | "display_ref">) =>
+  s.display_id ? `Order #${s.display_id}` : s.display_ref ? `Order ${s.display_ref}` : "Order"
+
+const rupees = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(n)
+
+/** #3062 — what the maker is paid for an order from a seller's own server, and who pays it. */
+const PaySection = ({ pay }: { pay: NonNullable<SupplierShipment["pay"]> }) => (
+  <Container className="divide-y p-0">
+    <div className="px-6 py-4">
+      <Heading level="h2">Your payment</Heading>
+    </div>
+    <Row label="For this order" value={rupees(pay.amount)} />
+    <Row label="Paid by" value={pay.paid_by === "jyt" ? "JYT, after the parcel is picked up" : "The seller, directly to you"} />
+    {pay.note && (
+      <div className="px-6 py-4">
+        <Text size="small" className="text-ui-fg-subtle">{pay.note}</Text>
+      </div>
+    )}
+  </Container>
+)
+
 const GeneralSection = ({ s }: { s: SupplierShipment }) => (
   <Container className="divide-y p-0">
     <div className="flex flex-col gap-y-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex flex-col gap-y-1">
         <div className="flex items-center gap-x-2">
-          <Heading>{s.display_id ? `Order #${s.display_id}` : "Order"}</Heading>
+          <Heading>{shipmentHeading(s)}</Heading>
           <ShipmentStatusBadge status={s.status} />
         </div>
         <Text size="small" className="text-ui-fg-subtle">

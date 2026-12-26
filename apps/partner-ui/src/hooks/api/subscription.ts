@@ -129,7 +129,7 @@ export const useCancelSubscription = () => {
  * PayU requires a form POST submission (not a simple redirect).
  * Creates a hidden form with all payment data and auto-submits it.
  */
-function redirectToPayU(url: string, data: Record<string, any>) {
+export function redirectToPayU(url: string, data: Record<string, any>) {
   const form = document.createElement("form")
   form.method = "POST"
   form.action = url

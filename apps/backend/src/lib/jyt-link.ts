@@ -15,10 +15,17 @@
  *     partner id.
  * Removing the entry (or its key) cuts the instance off at the next request.
  *
+ * #3062 — the token can also carry `bh`, a fingerprint of the request body.
+ * Without it the token proves WHO is asking but not WHAT they asked: anyone
+ * holding a fresh token could swap the body. Routes that move money or goods
+ * (`/link/maker-orders`) mount `requireSignedLinkBody` and refuse a request
+ * whose body does not match. Older routes accept a token without it, so an
+ * instance on older code keeps working.
+ *
  * Env on the instance: JYT_LINK_PRIVATE_KEY, JYT_LINK_PARTNER_ID,
  * JYT_INSTANCE_AUDIENCE (shared with sign-on), JYT_LINK_URL (optional).
  */
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import jwt from "jsonwebtoken"
 
@@ -49,7 +56,7 @@ export type LinkCaller = {
 }
 
 export type LinkVerifyResult =
-  | { ok: true; caller: LinkCaller; jti: string; exp: number }
+  | { ok: true; caller: LinkCaller; jti: string; exp: number; body_hash: string | null }
   | { ok: false; status: 401; message: string }
 
 const refuse = (message: string): LinkVerifyResult => ({ ok: false, status: 401, message })
@@ -101,6 +108,7 @@ export function verifyLinkToken(token: string): LinkVerifyResult {
     ok: true,
     jti: claims.jti,
     exp: claims.exp,
+    body_hash: typeof claims.bh === "string" && claims.bh ? claims.bh : null,
     caller: {
       partner_id: instance.partner_id,
       audience: instance.audience,
@@ -158,6 +166,39 @@ export function requireJytLink(req: MedusaRequest, res: MedusaResponse, next: Me
     return
   }
   ;(req as any).jyt_link = result.caller
+  ;(req as any).jyt_link_body_hash = result.body_hash
+  next()
+}
+
+/** Keys sorted at every level, so both sides hash the same text whatever order the keys were written in. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value as object).sort()) out[key] = canonical((value as any)[key])
+    return out
+  }
+  return value
+}
+
+/** PURE — the fingerprint of a JSON body. `undefined` fields are dropped first, as JSON would on the wire. */
+export function linkBodyHash(body: unknown): string {
+  const wire = body === undefined ? null : JSON.parse(JSON.stringify(body))
+  return createHash("sha256").update(JSON.stringify(canonical(wire))).digest("base64url")
+}
+
+/**
+ * After `requireJytLink`, on routes where the body decides money or goods:
+ * the token must carry the body's fingerprint and it must match what arrived.
+ * Reads `req.body` (what was parsed off the wire), never the validated copy,
+ * which a schema may have trimmed.
+ */
+export function requireSignedLinkBody(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const claimed = (req as any).jyt_link_body_hash as string | null | undefined
+  if (!claimed || claimed !== linkBodyHash((req as any).body)) {
+    res.status(401).json({ type: "unauthorized", message: "Link token does not match this request" })
+    return
+  }
   next()
 }
 
@@ -175,8 +216,8 @@ export function linkBaseUrl(): string {
   return (process.env.JYT_LINK_URL || DEFAULT_LINK_URL).replace(/\/+$/, "")
 }
 
-/** A fresh one-minute token for one request. */
-export function signLinkToken(): string {
+/** A fresh one-minute token for one request. With a body, the token is bound to it (`bh`). */
+export function signLinkToken(body?: unknown): string {
   const key = pem(process.env.JYT_LINK_PRIVATE_KEY)
   const audience = process.env.JYT_INSTANCE_AUDIENCE
   const partnerId = process.env.JYT_LINK_PARTNER_ID
@@ -185,7 +226,7 @@ export function signLinkToken(): string {
       "JYT link is not set up on this store (JYT_LINK_PRIVATE_KEY, JYT_INSTANCE_AUDIENCE, JYT_LINK_PARTNER_ID)"
     )
   }
-  return jwt.sign({}, key, {
+  return jwt.sign(body === undefined ? {} : { bh: linkBodyHash(body) }, key, {
     algorithm: "ES256",
     issuer: audience,
     audience: LINK_AUDIENCE,
@@ -214,7 +255,7 @@ export async function linkRequest<T = any>(
   const res = await fetchImpl(url, {
     method: init.method ?? (init.body === undefined ? "GET" : "POST"),
     headers: {
-      authorization: `Bearer ${signLinkToken()}`,
+      authorization: `Bearer ${signLinkToken(init.body)}`,
       "content-type": "application/json",
       accept: "application/json",
       "user-agent": "jyt-link/1",
