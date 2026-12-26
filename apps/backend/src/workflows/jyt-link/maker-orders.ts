@@ -36,6 +36,7 @@ import {
   placeMakerOrder,
   recordDepositEntry,
   setCreditLimit,
+  adjustMakerOrderCourier,
   settleMakerOrderReturn,
   undoJournal,
   type LinkPaymentForFunding,
@@ -251,6 +252,32 @@ export const settleMakerOrderReturnStep = createStep(
       })
     ),
   compensateJournal
+)
+
+export type AdjustMakerOrderCourierWorkflowInput = {
+  order: { id: string; partner_id: string }
+  amount: number
+  note: string
+  by?: string | null
+}
+
+export const adjustMakerOrderCourierStep = createStep(
+  "adjust-link-maker-order-courier",
+  async (input: AdjustMakerOrderCourierWorkflowInput, { container }) =>
+    runJournaled(container, (deps) =>
+      adjustMakerOrderCourier(deps, input.order, { amount: input.amount, note: input.note, by: input.by })
+    ),
+  compensateJournal
+)
+
+/** Staff correct a parcel's courier charge (a ledger line and the order together); money given back re-checks waiting orders. */
+export const adjustMakerOrderCourierWorkflow = createWorkflow(
+  "adjust-link-maker-order-courier",
+  (input: AdjustMakerOrderCourierWorkflowInput) => {
+    const adjusted = adjustMakerOrderCourierStep(input)
+    alertMakersOfReleasedStep(transform({ input }, (d) => ({ partner_id: d.input.order.partner_id })))
+    return new WorkflowResponse(adjusted)
+  }
 )
 
 /** Staff close a return: the return courier is charged, the maker's pay may go back, waiting orders are re-checked. */

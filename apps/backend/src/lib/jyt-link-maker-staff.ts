@@ -20,10 +20,11 @@ import {
 import { listMakerOrdersForStaff } from "./jyt-link-maker-items"
 import { parseMakerLabelRequest } from "./jyt-link-maker-shipments"
 import { bookMakerOrderLabelWorkflow, cancelMakerOrderLabelWorkflow } from "../workflows/jyt-link/maker-label"
-import { declineMakerOrderWorkflow, settleMakerOrderReturnWorkflow } from "../workflows/jyt-link/maker-orders"
+import { declineMakerOrderWorkflow, settleMakerOrderReturnWorkflow, adjustMakerOrderCourierWorkflow } from "../workflows/jyt-link/maker-orders"
 
 export type StaffMakerOrderAction = {
-  action: "accept" | "decline" | "book_label" | "cancel_label" | "record_return" | "settle_return"
+  action: "accept" | "decline" | "book_label" | "cancel_label" | "record_return" | "settle_return" | "adjust_courier"
+  amount?: number
   reason?: string | null
   carrier?: string
   weight_grams?: number
@@ -88,6 +89,11 @@ export async function actOnMakerOrderForStaff(
       })
       break
     }
+    case "adjust_courier":
+      await adjustMakerOrderCourierWorkflow(container).run({
+        input: { order, amount: Number(body.amount), note: String(body.note || ""), by },
+      })
+      break
   }
   const after = (await listMakerOrdersForStaff(container, sellerPartnerId, {})).find((o) => o.id === orderId)
   return after ?? null

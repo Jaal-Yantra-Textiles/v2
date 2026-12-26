@@ -433,6 +433,7 @@ describe("admin: maker agreements and maker orders for a dedicated instance (#30
       "return_courier",
       "refund_maker_pay",
       "note",
+      "amount",
     ])
     expect(t.inputSchema.required).toEqual(["id", "orderId", "action"])
     expect((t.inputSchema.properties as any).action.enum).toEqual([
@@ -442,6 +443,7 @@ describe("admin: maker agreements and maker orders for a dedicated instance (#30
       "cancel_label",
       "record_return",
       "settle_return",
+      "adjust_courier",
     ])
     expect(partnerTool("act_on_partner_maker_order")).toBeUndefined()
   })
@@ -488,6 +490,38 @@ describe("partner: buying stock from a maker (#3062)", () => {
     const cancel = partnerTool("cancel_maker_stock_order")!
     expect(cancel.path).toBe("/partners/maker-stock-orders/:id/cancel")
     expect(cancel.pathParams).toEqual(["id"])
+  })
+})
+
+describe("admin: which sales JYT brought (#3062)", () => {
+  it("marking is a sensitive write, forwards exactly the two fields, and no partner has it", () => {
+    const t = adminTool("mark_partner_link_payments_jyt_brought")!
+    expect(t.path).toBe("/admin/partners/:id/link-payments/mark")
+    expect(t.write).toBe(true)
+    expect(isSensitive(t)).toBe(true)
+    expect(t.bodyParams).toEqual(["txnids", "jyt_brought"])
+    expect(t.inputSchema.required).toEqual(["id", "txnids", "jyt_brought"])
+    expect(partnerTool("mark_partner_link_payments_jyt_brought")).toBeUndefined()
+  })
+})
+
+describe("partner: shipping for sellers (#3062)", () => {
+  it("booking a label and declining are sensitive; reading and accepting are not", () => {
+    expect(partnerTool("list_seller_shipments")!.write).toBeFalsy()
+    expect(isSensitive(partnerTool("accept_seller_shipment")!)).toBe(false)
+    const label = partnerTool("book_seller_shipment_label")!
+    expect(isSensitive(label)).toBe(true)
+    expect(label.bodyParams).toEqual(["carrier", "weight_grams", "dimensions_cm"])
+    expect(label.inputSchema.required).toEqual(["orderId", "carrier", "weight_grams"])
+    const decline = partnerTool("decline_seller_shipment")!
+    expect(isSensitive(decline)).toBe(true)
+    expect(decline.bodyParams).toEqual(["reason"])
+  })
+
+  it("cancelling a label is a DELETE on the label, not on the order", () => {
+    const t = partnerTool("cancel_seller_shipment_label")!
+    expect(t.method).toBe("DELETE")
+    expect(t.path).toBe("/partners/dropship-shipments/:orderId/label")
   })
 })
 

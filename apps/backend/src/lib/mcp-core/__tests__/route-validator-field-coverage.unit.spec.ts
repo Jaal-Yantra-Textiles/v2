@@ -262,6 +262,17 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    * validator. The tools' `bodyParams` were written from those schemas, and
    * `partner-mcp-oauth.spec.ts` calls each tool through to its route.
    */
+  /**
+   * #3062 — "Ship for sellers" and stock orders. The label route parses its
+   * own body (`parseMakerLabelRequest`: carrier, weight_grams, dimensions_cm),
+   * decline reads `reason` off the body, accept / cancel-label / cancel-stock
+   * take no body. `partner-money-tools.unit.spec.ts` pins the forward lists.
+   */
+  "partner:accept_seller_shipment",
+  "partner:book_seller_shipment_label",
+  "partner:decline_seller_shipment",
+  "partner:cancel_seller_shipment_label",
+  "partner:cancel_maker_stock_order",
   "partner:send_pieces_to_next_stage",
   "partner:confirm_pieces_received",
   "partner:confirm_material_received",

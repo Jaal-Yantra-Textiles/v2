@@ -78,6 +78,32 @@ describe("the rest of a buyer payment JYT collected, owed to the seller", () => 
     expect(isJytHeldBuyerPayment({ ...PAYMENT, currency_code: "usd" })).toBe(false)
   })
 
+  describe("a sale JYT brought to the store", () => {
+    const at = (p: any, moved = 0) => sellerRemainder(p, { movedToBalance: moved, gatewayBps: 200, commissionBps: 1500, now: NOW })
+
+    it("pays 15% commission on top of the 2% gateway fee", () => {
+      expect(at({ ...PAYMENT, jyt_brought: true })).toMatchObject({ gateway_fee: 100, jyt_brought: true, commission: 750, share: 4150, owed: 4150 })
+    })
+
+    it("a sale the seller brought themselves pays only the gateway fee, whatever the rate", () => {
+      expect(at(PAYMENT)).toMatchObject({ gateway_fee: 100, jyt_brought: false, commission: 0, share: 4900 })
+    })
+
+    it("commission is on what the buyer kept paying: a refund lowers it", () => {
+      expect(at({ ...PAYMENT, jyt_brought: true, refunds: [{ amount: 1000, accepted: true }] })).toMatchObject({ commission: 600, share: 3300 })
+    })
+
+    it("once paid on, the commission is the one it was paid with", () => {
+      const paid = { ...PAYMENT, jyt_brought: true, seller_paid_amount: 4150, seller_fee_amount: 100, seller_commission_amount: 750, seller_paid_at: daysAgo(1) }
+      expect(sellerRemainder(paid, { movedToBalance: 0, gatewayBps: 200, commissionBps: 3000, now: NOW })).toMatchObject({ commission: 750, share: 4150, overpaid: 0 })
+    })
+
+    it("cash on delivery: commission, still no gateway fee", () => {
+      const cod = { id: "lmo_1", status: "delivered", reference_id: "order_1", delivered_at: daysAgo(8), cod_amount: 2000, cod_jyt_brought: true }
+      expect(codRemainder(cod, { commissionBps: 1500, now: NOW })).toMatchObject({ gateway_fee: 0, commission: 300, owed: 1700 })
+    })
+  })
+
   describe("cash on delivery", () => {
     const COD = { id: "lmo_1", status: "delivered", reference_id: "order_1", display_ref: "#12", delivered_at: daysAgo(8), cod_amount: 2400 }
 

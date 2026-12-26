@@ -13,9 +13,12 @@
  *        − moved to the seller's JYT balance (maker's share)
  *        − the payment gateway fee
  *
- * The gateway fee is `PLATFORM_GATEWAY_FEE_BPS` (default 2%) of what the buyer
- * paid. No commission is taken here: a dedicated instance pays its plan.
- * (Both are this file's defaults until the founder says otherwise.)
+ * Fees (founder, 2026-12-26): the gateway fee, `PLATFORM_GATEWAY_FEE_BPS`
+ * (default 2%) of what the buyer paid, on every payment JYT collected; and
+ * the commission (the partner's own rate, else 15%) ONLY on a sale JYT
+ * brought to the store. Nothing here can tell who brought a sale, so staff
+ * mark it (`markJytBrought`) before paying; the commission is on what the
+ * buyer paid less refunds.
  *
  * It becomes payable `SELLER_REMAINDER_HOLD_DAYS` after PayU confirmed the
  * payment, so a refund can still be raised first. The money itself is sent by
@@ -38,7 +41,7 @@ import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { DEPOSIT_TOPUP_PURPOSE, paymentSourceRef } from "./jyt-link-maker-orders"
 import { JYT_LINK_MODULE } from "../modules/jyt_link"
 import { parsePlatformFeeBps } from "../modules/partner_billing/compute-fee"
-import { PLATFORM_DEFAULT_GATEWAY_BPS } from "../modules/partner_billing/resolve-fee-rate"
+import { PLATFORM_DEFAULT_GATEWAY_BPS, resolveRetailFeeRates } from "../modules/partner_billing/resolve-fee-rate"
 
 export const SELLER_REMAINDER_HOLD_DAYS = 7
 
@@ -65,6 +68,9 @@ export type SellerRemainder = {
   /** Moved to the seller's JYT balance to pay the maker and the courier. */
   moved_to_balance: number
   gateway_fee: number
+  /** JYT brought this sale: commission is kept. */
+  jyt_brought: boolean
+  commission: number
   /** What the seller gets for this payment in all. */
   share: number
   /** Already sent to the seller. */
@@ -96,6 +102,8 @@ type PaymentRow = {
   seller_fee_amount?: unknown
   seller_paid_at?: Date | string | null
   seller_payout_ref?: string | null
+  jyt_brought?: boolean | null
+  seller_commission_amount?: unknown
 }
 
 /** PURE — is this a buyer's payment that JYT itself holds? */
@@ -108,7 +116,7 @@ export const isJytHeldBuyerPayment = (p: Pick<PaymentRow, "status" | "merchant" 
 /** PURE — what the seller is owed for one payment. */
 export function sellerRemainder(
   payment: PaymentRow,
-  opts: { movedToBalance: number; gatewayBps: number; now?: Date }
+  opts: { movedToBalance: number; gatewayBps: number; commissionBps?: number; now?: Date }
 ): SellerRemainder {
   const at = opts.now ?? new Date()
   const paid = round2(num(payment.verified_amount) > 0 ? num(payment.verified_amount) : num(payment.amount))
@@ -119,7 +127,14 @@ export function sellerRemainder(
   const wasPaidOn = payment.seller_paid_at != null
   // The fee is fixed at the moment of payout; before that it follows the rate.
   const fee = wasPaidOn ? round2(num(payment.seller_fee_amount)) : round2((paid * Math.max(0, opts.gatewayBps)) / 10_000)
-  const share = round2(Math.max(0, paid - refunded - moved - fee))
+  const brought = !!payment.jyt_brought
+  // Like the fee: fixed at payout, before that it follows the rate and the refunds.
+  const commission = wasPaidOn
+    ? round2(num(payment.seller_commission_amount))
+    : brought
+      ? round2((Math.max(0, paid - refunded) * Math.max(0, opts.commissionBps ?? 0)) / 10_000)
+      : 0
+  const share = round2(Math.max(0, paid - refunded - moved - fee - commission))
   const paidOn = wasPaidOn ? round2(num(payment.seller_paid_amount)) : 0
   const iso = (v: unknown) => (v ? new Date(v as any).toISOString() : null)
   const captured = payment.verified_at ? new Date(payment.verified_at as any) : null
@@ -141,6 +156,8 @@ export function sellerRemainder(
     refunded,
     moved_to_balance: moved,
     gateway_fee: fee,
+    jyt_brought: brought,
+    commission,
     share,
     paid_on: paidOn,
     owed,
@@ -162,6 +179,8 @@ type CodOrderRow = {
   cod_paid_on_amount?: unknown
   cod_paid_on_at?: Date | string | null
   cod_payout_ref?: string | null
+  cod_jyt_brought?: boolean | null
+  cod_commission_amount?: unknown
 }
 
 /** PURE — did the courier hand this parcel over and take the buyer's cash? */
@@ -169,7 +188,7 @@ export const isCollectedCod = (o: Pick<CodOrderRow, "status" | "cod_amount" | "d
   o.status === "delivered" && num(o.cod_amount) > 0 && !!o.delivered_at
 
 /** PURE — the cash of one delivered COD maker order, as a remainder row. */
-export function codRemainder(order: CodOrderRow, opts: { now?: Date } = {}): SellerRemainder {
+export function codRemainder(order: CodOrderRow, opts: { commissionBps?: number; now?: Date } = {}): SellerRemainder {
   const row = sellerRemainder(
     {
       id: order.id,
@@ -185,8 +204,10 @@ export function codRemainder(order: CodOrderRow, opts: { now?: Date } = {}): Sel
       seller_fee_amount: 0,
       seller_paid_at: order.cod_paid_on_at,
       seller_payout_ref: order.cod_payout_ref,
+      jyt_brought: order.cod_jyt_brought,
+      seller_commission_amount: order.cod_commission_amount,
     },
-    { movedToBalance: 0, gatewayBps: 0, now: opts.now }
+    { movedToBalance: 0, gatewayBps: 0, commissionBps: opts.commissionBps, now: opts.now }
   )
   return { ...row, kind: "cod" }
 }
@@ -202,7 +223,8 @@ async function load(container: MedusaContainer, partnerId: string, now?: Date) {
   const codOrders: CodOrderRow[] = (
     await svc.listLinkMakerOrders({ partner_id: partnerId, status: "delivered" }, { take: 5000, order: { created_at: "DESC" } })
   ).filter(isCollectedCod)
-  const cod = codOrders.map((order) => ({ order, remainder: codRemainder(order, { now }) }))
+  const commissionBps = (await resolveRetailFeeRates(container, { partnerId })).commission_bps
+  const cod = codOrders.map((order) => ({ order, remainder: codRemainder(order, { commissionBps, now }) }))
   const entries: any[] = payments.length
     ? await svc.listLinkDepositEntries(
         { partner_id: partnerId, source_ref: payments.map((p) => paymentSourceRef(p.txnid)) },
@@ -214,11 +236,17 @@ async function load(container: MedusaContainer, partnerId: string, now?: Date) {
   const bps = gatewayBps()
   return {
     svc,
+    commissionBps,
     rows: [
       ...payments.map((payment) => ({
         payment: payment as PaymentRow | null,
         order: null as CodOrderRow | null,
-        remainder: sellerRemainder(payment, { movedToBalance: moved.get(paymentSourceRef(payment.txnid)) ?? 0, gatewayBps: bps, now }),
+        remainder: sellerRemainder(payment, {
+          movedToBalance: moved.get(paymentSourceRef(payment.txnid)) ?? 0,
+          gatewayBps: bps,
+          commissionBps,
+          now,
+        }),
       })),
       ...cod.map(({ order, remainder }) => ({ payment: null as PaymentRow | null, order: order as CodOrderRow | null, remainder })),
     ],
@@ -231,7 +259,7 @@ export async function listSellerRemainders(
   partnerId: string,
   opts: { includeAll?: boolean; now?: Date } = {}
 ) {
-  const { rows } = await load(container, partnerId, opts.now)
+  const { rows, commissionBps } = await load(container, partnerId, opts.now)
   const all = rows.map((r) => r.remainder)
   const sum = (status: SellerRemainderStatus) => round2(all.filter((r) => r.status === status).reduce((s, r) => s + r.owed, 0))
   return {
@@ -245,6 +273,8 @@ export async function listSellerRemainders(
     },
     hold_days: SELLER_REMAINDER_HOLD_DAYS,
     gateway_fee_bps: gatewayBps(),
+    /** Kept only on sales marked as brought by JYT. */
+    commission_bps: commissionBps,
   }
 }
 
@@ -298,6 +328,7 @@ export async function recordSellerPayout(container: MedusaContainer, partnerId: 
           await svc.updateLinkMakerOrders({
             id: order.id,
             cod_paid_on_amount: remainder.owed,
+            cod_commission_amount: remainder.commission,
             cod_paid_on_at: at,
             cod_payout_ref: reference,
             cod_paid_on_by: input.by ?? null,
@@ -308,6 +339,7 @@ export async function recordSellerPayout(container: MedusaContainer, partnerId: 
             id: payment.id,
             seller_paid_amount: remainder.owed,
             seller_fee_amount: remainder.gateway_fee,
+            seller_commission_amount: remainder.commission,
             seller_paid_at: at,
             seller_payout_ref: reference,
             seller_paid_by: input.by ?? null,
@@ -327,6 +359,7 @@ export async function recordSellerPayout(container: MedusaContainer, partnerId: 
         txnid: r.remainder.txnid,
         amount: r.remainder.owed,
         gateway_fee: r.remainder.gateway_fee,
+        commission: r.remainder.commission,
       })),
       undo,
     }
@@ -342,6 +375,7 @@ export async function undoSellerPayout(container: MedusaContainer, undo: SellerP
       await svc.updateLinkMakerOrders({
         id,
         cod_paid_on_amount: null,
+        cod_commission_amount: null,
         cod_paid_on_at: null,
         cod_payout_ref: null,
         cod_paid_on_by: null,
@@ -352,9 +386,45 @@ export async function undoSellerPayout(container: MedusaContainer, undo: SellerP
       id,
       seller_paid_amount: null,
       seller_fee_amount: null,
+      seller_commission_amount: null,
       seller_paid_at: null,
       seller_payout_ref: null,
       seller_paid_by: null,
     })
   }
+}
+
+/**
+ * Staff say which sales JYT brought to the store (or take the mark back):
+ * those pay commission. Checked first, then written: a payment already paid
+ * on, or not this seller's, refuses the whole call. Setting a mark to what it
+ * already is changes nothing, so a repeat is safe and needs no undo.
+ */
+export async function markJytBrought(
+  container: MedusaContainer,
+  partnerId: string,
+  input: { txnids: string[]; jyt_brought: boolean }
+) {
+  const wanted = Array.from(new Set((input.txnids || []).map((t) => String(t).trim()).filter(Boolean)))
+  if (!wanted.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, "Name the payments to mark.")
+  const locking: any = container.resolve(Modules.LOCKING)
+  return locking.execute(`jyt-link-seller-payout:${partnerId}`, async () => {
+    const { svc, rows } = await load(container, partnerId)
+    const byTxn = new Map(rows.map((r) => [r.remainder.txnid, r]))
+    const chosen = wanted.map((txnid) => {
+      const row = byTxn.get(txnid)
+      if (!row) {
+        throw new MedusaError(MedusaError.Types.NOT_FOUND, `No payment or delivered cash-on-delivery order ${txnid} that JYT holds for this seller.`)
+      }
+      if (row.remainder.status === "paid") {
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `Payment ${txnid} was already paid on: its commission can no longer change.`)
+      }
+      return row
+    })
+    for (const { payment, order } of chosen) {
+      if (order) await svc.updateLinkMakerOrders({ id: order.id, cod_jyt_brought: !!input.jyt_brought })
+      else if (payment) await svc.updateLinkPayments({ id: payment.id, jyt_brought: !!input.jyt_brought })
+    }
+    return { marked: wanted, jyt_brought: !!input.jyt_brought }
+  })
 }

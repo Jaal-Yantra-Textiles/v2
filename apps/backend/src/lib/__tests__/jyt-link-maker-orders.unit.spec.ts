@@ -1291,3 +1291,45 @@ describe("maker orders: the seller buys stock (#3062)", () => {
   })
 })
 
+describe("maker orders: the courier billed something else (#3062)", () => {
+  const { adjustMakerOrderCourier } = require("../jyt-link-maker-orders")
+  const labelled = async (charged: number, status = "shipped") => {
+    const h = harness()
+    await h.deps.entries.create({ partner_id: "ptr_sila", kind: "deposit", amount: 20000, reason: "NEFT" })
+    const [placed] = (await placeMakerOrder(h.deps, SILA, QUILT)).orders
+    await h.deps.orders.update(placed.id, { status: status as any, awb: "D1", carrier: "dtdc", held_amount: 0, charged_amount: charged })
+    await h.deps.entries.create({ partner_id: "ptr_sila", kind: "charge", amount: -charged, maker_order_id: placed.id, reason: "label" })
+    return { h, order: { id: placed.id, partner_id: "ptr_sila" } }
+  }
+  const balance = async (h: any) => (await h.deps.entries.list({ partner_id: "ptr_sila" })).reduce((s: number, e: any) => s + Number(e.amount), 0)
+
+  it("more than the label: the difference is taken from the seller and added to what was charged", async () => {
+    const { h, order } = await labelled(180)
+    const out = await adjustMakerOrderCourier(h.deps, order, { amount: 65.5, note: "DTDC re-weighed to 2.4 kg", by: "user_1" })
+    expect(Number(out.order.charged_amount)).toBe(245.5)
+    expect(await balance(h)).toBe(20000 - 245.5)
+    expect(out.order.metadata.staff_actions.at(-1)).toMatchObject({ action: "adjust_courier", by: "user_1" })
+  })
+
+  it("less than the label: given back, but never more than was charged", async () => {
+    const { h, order } = await labelled(180)
+    await expect(adjustMakerOrderCourier(h.deps, order, { amount: -200, note: "credit note" })).rejects.toThrow(/no more than that/)
+    const out = await adjustMakerOrderCourier(h.deps, order, { amount: -30, note: "DTDC credit note" })
+    expect(Number(out.order.charged_amount)).toBe(150)
+    expect(await balance(h)).toBe(20000 - 150)
+  })
+
+  it("needs a difference, a reason, and a parcel that has a label", async () => {
+    const { h, order } = await labelled(180)
+    await expect(adjustMakerOrderCourier(h.deps, order, { amount: 0, note: "x y z" })).rejects.toThrow(/difference/)
+    await expect(adjustMakerOrderCourier(h.deps, order, { amount: 10, note: "" })).rejects.toThrow(/why/)
+    const fresh = harness()
+    await fresh.deps.entries.create({ partner_id: "ptr_sila", kind: "deposit", amount: 20000, reason: "NEFT" })
+    const [placed] = (await placeMakerOrder(fresh.deps, SILA, QUILT)).orders
+    await expect(
+      adjustMakerOrderCourier(fresh.deps, { id: placed.id, partner_id: "ptr_sila" }, { amount: 10, note: "re-weigh" })
+    ).rejects.toThrow(/label/)
+    expect(await balance(fresh)).toBe(20000)
+  })
+})
+

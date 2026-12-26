@@ -13,11 +13,14 @@ const NEEDS: Record<string, { required: string[]; optional: string[] }> = {
   cancel_label: { required: [], optional: ["reason"] },
   record_return: { required: ["kind"], optional: ["reason"] },
   settle_return: { required: ["return_courier"], optional: ["refund_maker_pay", "note"] },
+  adjust_courier: { required: ["amount", "note"], optional: [] },
 }
 
 export const AdminMakerOrderActionSchema = z
   .object({
-    action: z.enum(["accept", "decline", "book_label", "cancel_label", "record_return", "settle_return"]),
+    action: z.enum(["accept", "decline", "book_label", "cancel_label", "record_return", "settle_return", "adjust_courier"]),
+    /** adjust_courier: rupees the courier billed over (+) or under (-) what was charged. Never 0. */
+    amount: z.number().min(-100_000).max(100_000).refine((n) => n !== 0, "The difference cannot be 0").optional(),
     reason: z.string().trim().min(3).max(500).nullish(),
     carrier: z.string().trim().min(1).max(40).optional(),
     weight_grams: z.number().int().positive().max(100_000).optional(),

@@ -84,6 +84,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
 
   // ---- orders: fulfilment + the whole post-purchase lifecycle ----
   ["/partners/orders", "orders"],
+  // "Ship for sellers": orders this partner makes and ships for another seller.
+  ["/partners/dropship-shipments", "orders"],
   ["/partners/order-edits", "orders"],
   ["/partners/returns", "orders"],
   ["/partners/claims", "orders"],

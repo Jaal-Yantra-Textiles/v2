@@ -3569,7 +3569,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_partner_link_payments",
     description:
-      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. CASH ON DELIVERY is listed too (`kind: cod`, `txnid` is then the maker order id `lmo_...`): the courier is on JYT's account so the buyer's cash reaches JYT; it is owed in full (no gateway fee) 7 days after the courier marked the parcel delivered. 🔴 JYT goes by the courier's tracking, not its remittance statement: check the courier really remitted before paying a large one. Pay by bank transfer, then record it with record_partner_link_payout.",
+      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `jyt_brought` + `commission` (🔑 a sale JYT BROUGHT to the store also pays commission, the partner's rate or 15%, on what the buyer paid less refunds; nothing can tell who brought a sale, so staff mark it with mark_partner_link_payments_jyt_brought BEFORE paying), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. CASH ON DELIVERY is listed too (`kind: cod`, `txnid` is then the maker order id `lmo_...`): the courier is on JYT's account so the buyer's cash reaches JYT; it is owed in full (no gateway fee) 7 days after the courier marked the parcel delivered. 🔴 JYT goes by the courier's tracking, not its remittance statement: check the courier really remitted before paying a large one. Pay by bank transfer, then record it with record_partner_link_payout.",
     method: "GET",
     path: "/admin/partners/:id/link-payments",
     pathParams: ["id"],
@@ -3581,7 +3581,29 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       },
       ["id"]
     ),
-    nextSteps: ["record_partner_link_payout", "get_partner_jyt_balance"],
+    nextSteps: ["mark_partner_link_payments_jyt_brought", "record_partner_link_payout", "get_partner_jyt_balance"],
+  },
+  {
+    name: "mark_partner_link_payments_jyt_brought",
+    description:
+      "SAY WHICH SALES JYT BROUGHT to a dedicated-instance seller's store (#3062). Sensitive: requires confirm:true, because it changes what the seller is paid: a marked sale has the commission (the partner's rate, or 15%) kept on top of the 2% gateway fee; an unmarked one pays only the gateway fee. `jyt_brought: false` takes the mark back. Ask the founder which sales JYT brought; never guess. Do it BEFORE record_partner_link_payout: a payment already paid on is refused, and one refused payment refuses the whole call. Returns the list with the new `commission` and `owed`.",
+    method: "POST",
+    path: "/admin/partners/:id/link-payments/mark",
+    pathParams: ["id"],
+    bodyParams: ["txnids", "jyt_brought"],
+    previewPath: "/admin/partners/:id/link-payments",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        txnids: { type: "array", items: { type: "string" }, description: "The payments to mark, by `txnid` (for cash on delivery, the `lmo_...` id)." },
+        jyt_brought: { type: "boolean", description: "true = JYT brought these sales (commission is kept); false = take the mark back." },
+      },
+      ["id", "txnids", "jyt_brought"]
+    ),
+    sideEffects: "Sets or clears the mark on each named payment. Changes what the seller is owed for them.",
+    nextSteps: ["list_partner_link_payments", "record_partner_link_payout"],
   },
   {
     name: "record_partner_link_payout",
@@ -3616,11 +3638,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "`cancel_label` = cancel a booked label BEFORE the courier picks it up; the charge goes back to the seller's balance and a new label can be booked. If the courier refuses to cancel, nothing changes. " +
       "`record_return` (+`kind`: rto = the courier could not deliver and is bringing it back; buyer_return = the buyer sent it back) = mark the parcel as returned. Moves no money. The courier's own tracking marks an rto by itself. " +
       "`settle_return` (+`return_courier` rupees, 0 when nothing is charged) = close a return: that amount is taken from the seller's balance. `refund_maker_pay: true` also gives the maker's pay back to the seller; only possible when JYT pays this maker (`maker_paid_by: jyt`) and has not paid it out yet. What a seller paid a maker directly is between the two of them. Once, and it cannot be redone. " +
+      "`adjust_courier` (+`amount`, +`note` saying why, e.g. 'DTDC re-weighed to 2.4 kg') = the courier billed a different amount than the label was charged at: above zero is taken from the seller's balance, below zero given back (never more than was charged). Only for a parcel with a label. " +
       "Until a return is settled the maker is not paid out for that order. Every action is written on the order with who did it (`staff_actions`).",
     method: "POST",
     path: "/admin/partners/:id/link-maker-orders/:orderId/act",
     pathParams: ["id", "orderId"],
-    bodyParams: ["action", "reason", "carrier", "weight_grams", "dimensions_cm", "kind", "return_courier", "refund_maker_pay", "note"],
+    bodyParams: ["action", "reason", "carrier", "weight_grams", "dimensions_cm", "kind", "return_courier", "refund_maker_pay", "note", "amount"],
     previewPath: "/admin/partners/:id/link-maker-orders",
     write: true,
     sensitive: true,
@@ -3630,9 +3653,10 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         orderId: STR("Maker order id (`lmo_...`)."),
         action: {
           type: "string",
-          enum: ["accept", "decline", "book_label", "cancel_label", "record_return", "settle_return"],
+          enum: ["accept", "decline", "book_label", "cancel_label", "record_return", "settle_return", "adjust_courier"],
           description: "What to do. See the tool description for what each needs.",
         },
+        amount: NUM("adjust_courier: rupees the courier billed OVER (+, taken from the seller) or UNDER (-, given back) what the label was charged at. Never 0."),
         reason: STR("decline: why (required, the seller reads it). cancel_label / record_return: optional note."),
         carrier: { type: "string", enum: ["dtdc", "delhivery", "shiprocket", "bluedart"], description: "book_label: the courier." },
         weight_grams: INT("book_label: the packed parcel's weight in grams."),
@@ -3644,7 +3668,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         kind: { type: "string", enum: ["rto", "buyer_return"], description: "record_return: how it came back." },
         return_courier: NUM("settle_return: rupees the return courier cost, taken from the seller's balance. 0 for none."),
         refund_maker_pay: { type: "boolean", description: "settle_return: give the maker's pay back to the seller (JYT-paid orders not yet paid out only)." },
-        note: STR("settle_return: optional note for the ledger line."),
+        note: STR("settle_return: optional note for the ledger line. adjust_courier: why (required)."),
       },
       ["id", "orderId", "action"]
     ),

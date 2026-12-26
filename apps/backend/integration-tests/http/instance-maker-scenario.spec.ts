@@ -532,6 +532,29 @@ setupSharedTestSuite(() => {
       const after = await read()
       expect(after.totals).toMatchObject({ overpaid: 500 })
       expect(after.payments.map((p: any) => [p.txnid, p.overpaid])).toEqual([["tx_new", 500]])
+
+      // A sale JYT brought to the store also pays commission (15%), once staff say so.
+      await payment("tx_brought", 2000)
+      const mark = (body: Record<string, unknown>) =>
+        attempt(api().post(`/admin/partners/${seller.partnerId}/link-payments/mark`, body, admin))
+      const brought = async () => (await read()).payments.find((p: any) => p.txnid === "tx_brought")
+      expect(await brought()).toMatchObject({ jyt_brought: false, gateway_fee: 40, commission: 0, owed: 1960 })
+      // One already paid on in the batch: nothing is marked.
+      expect((await mark({ txnids: ["tx_brought", "tx_old"], jyt_brought: true })).status).toBeGreaterThanOrEqual(400)
+      expect(await brought()).toMatchObject({ jyt_brought: false, owed: 1960 })
+      const marked = await mark({ txnids: ["tx_brought"], jyt_brought: true })
+      expect(marked.status).toBe(200)
+      expect(marked.data.commission_bps).toBe(1500)
+      expect(await brought()).toMatchObject({ jyt_brought: true, gateway_fee: 40, commission: 300, owed: 1660 })
+      expect((await mark({ txnids: ["tx_brought"], jyt_brought: false })).status).toBe(200)
+      expect(await brought()).toMatchObject({ commission: 0, owed: 1960 })
+      await mark({ txnids: ["tx_brought"], jyt_brought: true })
+      const paidBrought = await pay({ txnids: ["tx_brought"], reference: "UTR-4" })
+      expect(paidBrought.data.payout).toMatchObject({ amount: 1660, payments: [{ txnid: "tx_brought", gateway_fee: 40, commission: 300 }] })
+      const [broughtRow] = await svc.listLinkPayments({ txnid: "tx_brought" })
+      expect(Number(broughtRow.seller_commission_amount)).toBe(300)
+      // Paid on: the mark can no longer change.
+      expect((await mark({ txnids: ["tx_brought"], jyt_brought: false })).status).toBeGreaterThanOrEqual(400)
     })
 
     it("cash on delivery: the parcel collects it, JYT pays it on after delivery; an order going abroad is refused", async () => {
@@ -726,6 +749,15 @@ setupSharedTestSuite(() => {
       expect(bookedB.status).toBe(200)
       expect(bookedB.data.order).toMatchObject({ status: "label_booked", awb: "D900555", charged_amount: 172.5 })
       expect(bookedB.data.order.staff_actions.map((a: any) => a.action)).toEqual(["accept", "book_label"])
+      expect(await money()).toMatchObject({ balance: 827.5, held: 0 })
+      // The courier re-weighed it: staff take the difference, then a credit note gives it back.
+      expect((await staffAct(lmoB, { action: "adjust_courier", amount: 20 })).status).toBe(400)
+      const more = await staffAct(lmoB, { action: "adjust_courier", amount: 20, note: "DTDC re-weighed to 2.1 kg" })
+      expect(more.status).toBe(200)
+      expect(more.data.order).toMatchObject({ charged_amount: 192.5 })
+      expect(await money()).toMatchObject({ balance: 807.5 })
+      expect((await staffAct(lmoB, { action: "adjust_courier", amount: -500, note: "too much" })).status).toBeGreaterThanOrEqual(400)
+      await staffAct(lmoB, { action: "adjust_courier", amount: -20, note: "DTDC credit note" })
       expect(await money()).toMatchObject({ balance: 827.5, held: 0 })
       await sweepMakerOrders(container())
       expect((await fulfilments(orderB))[0].labels.map((l: any) => l.tracking_number)).toEqual(["D900555"])

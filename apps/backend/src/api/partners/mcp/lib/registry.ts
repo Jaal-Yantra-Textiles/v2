@@ -4710,6 +4710,92 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     inputSchema: obj({}),
   },
   {
+    name: "list_seller_shipments",
+    description:
+      "SHIP FOR SELLERS: orders another seller's store took that YOU make and ship. Each has `status` (new = waiting for you to accept; accepted; label_booked; shipped; delivered), `seller_name`, `items`, `ship_to`, `pay` { amount, paid_by: seller | jyt, note } (🔑 when the SELLER pays you, book the label only once you have been paid: booking it tells the seller and JYT you were paid in full), `cod_amount` (cash the courier collects from the buyer; not your money), `purpose` (stock = the seller bought the pieces for themselves), `can_book`, `can_decline`, `can_cancel_label`, `returned`.",
+    method: "GET",
+    path: "/partners/dropship-shipments",
+    inputSchema: obj({}),
+    nextSteps: ["accept_seller_shipment", "book_seller_shipment_label", "decline_seller_shipment"],
+  },
+  {
+    name: "get_seller_shipment",
+    description: "One order you ship for a seller, with the same fields as list_seller_shipments.",
+    method: "GET",
+    path: "/partners/dropship-shipments/:orderId",
+    pathParams: ["orderId"],
+    inputSchema: obj({ orderId: STR("The shipment's `order_id` from list_seller_shipments.") }, ["orderId"]),
+  },
+  {
+    name: "accept_seller_shipment",
+    description:
+      "Tell the seller you will pack this order. It moves no stock and books nothing; it only stops the reminders and lets the seller see you have it.",
+    method: "POST",
+    path: "/partners/dropship-shipments/:orderId/accept",
+    pathParams: ["orderId"],
+    write: true,
+    inputSchema: obj({ orderId: STR("The shipment's `order_id` from list_seller_shipments.") }, ["orderId"]),
+    nextSteps: ["book_seller_shipment_label"],
+  },
+  {
+    name: "book_seller_shipment_label",
+    description:
+      "BOOK THE COURIER for an order you ship for a seller. Sensitive: requires confirm:true. 🔴 A real courier booking that costs money, and when the seller pays you directly it is your word that you were PAID IN FULL: ask the maker before booking. `weight_grams` is the PACKED parcel on a scale, never a guess. Refused when the seller's balance with JYT does not cover the courier.",
+    method: "POST",
+    path: "/partners/dropship-shipments/:orderId/label",
+    pathParams: ["orderId"],
+    bodyParams: ["carrier", "weight_grams", "dimensions_cm"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        orderId: STR("The shipment's `order_id` from list_seller_shipments."),
+        carrier: { type: "string", enum: ["dtdc", "delhivery", "shiprocket", "bluedart"], description: "The courier." },
+        weight_grams: { type: "integer", description: "The packed parcel's weight in grams." },
+        dimensions_cm: {
+          type: "object",
+          description: "Optional: the box in cm.",
+          properties: { length: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
+        },
+        confirm: BOOL("Must be true to book."),
+      },
+      ["orderId", "carrier", "weight_grams"]
+    ),
+    sideEffects: "Books a real parcel with the courier and charges the courier cost.",
+    nextSteps: ["get_seller_shipment"],
+  },
+  {
+    name: "decline_seller_shipment",
+    description:
+      "Say NO to an order a seller's own server sent you (ids starting `lmo_`; `can_decline` is true). Only before a label is booked. The seller reads your `reason` and ships it themselves. It cannot be taken back: ask the maker first.",
+    method: "POST",
+    path: "/partners/dropship-shipments/:orderId/decline",
+    pathParams: ["orderId"],
+    bodyParams: ["reason"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        orderId: STR("The shipment's `order_id` (`lmo_...`)."),
+        reason: STR("Why you cannot make or ship it. The seller reads this."),
+        confirm: BOOL("Must be true to decline."),
+      },
+      ["orderId", "reason"]
+    ),
+    sideEffects: "Closes the order for you. The seller is told and the money it held on their balance is freed.",
+  },
+  {
+    name: "cancel_seller_shipment_label",
+    description:
+      "Cancel a label you booked for a seller's order (ids starting `lmo_`; `can_cancel_label` is true), before the courier picks the parcel up. The courier charge goes back to the seller and you can book another label. If the courier refuses to cancel, nothing changes.",
+    method: "DELETE",
+    path: "/partners/dropship-shipments/:orderId/label",
+    pathParams: ["orderId"],
+    write: true,
+    inputSchema: obj({ orderId: STR("The shipment's `order_id` (`lmo_...`).") }, ["orderId"]),
+    nextSteps: ["book_seller_shipment_label"],
+  },
+  {
     name: "list_maker_stock_orders",
     description:
       "STOCK YOU BOUGHT FROM A MAKER: pieces you ordered from a maker you have an agreement with on JYT, sent to your own address (not to a buyer). Returns `stock_orders` (each with `status`: awaiting_funds = your JYT balance does not cover it yet, the maker cannot see it; released; accepted; label_booked; shipped; delivered; returned; canceled, plus `maker_pay`, `maker_paid_by`, `carrier`, `awb`, `tracking_url`) and `items`: the agreements you can buy from, with the maker's price per piece (`unit_price`) and who pays the maker (`paid_by`: partner = you pay the maker directly and they ship once paid; jyt = JYT pays them from your balance).",

@@ -363,6 +363,7 @@ describe("partner-mcp per-ask tool slicing", () => {
     /** Realistic ask -> the route family it must reach. Core is always on. */
     const FAMILY_ASKS: Record<string, string> = {
       "/partners/orders": "show me my open orders",
+      "/partners/dropship-shipments": "which orders do I have to ship for other sellers",
       "/partners/order-edits": "request an order edit for this one",
       "/partners/returns": "create a return for this order",
       "/partners/claims": "is there a claim open on this order",

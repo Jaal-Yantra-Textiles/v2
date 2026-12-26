@@ -632,7 +632,7 @@ import {
   LinkMakerOrderSchema,
 } from "./link/maker-orders/validators"
 import { AdminMakerOrderActionSchema } from "./admin/partners/[id]/link-maker-orders/validators"
-import { AdminLinkSellerPayoutSchema } from "./admin/partners/[id]/link-payments/validators"
+import { AdminLinkJytBroughtSchema, AdminLinkSellerPayoutSchema } from "./admin/partners/[id]/link-payments/validators"
 import { LinkDepositTopupSchema } from "./link/deposit/validators"
 import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
 import { PartnerStockOrderSchema } from "./partners/maker-stock-orders/validators"
@@ -6566,6 +6566,12 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/link-maker-items/:itemId",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminMakerAgreementUpdateSchema))],
+    },
+    // #3062 which of those sales JYT brought (they pay commission).
+    {
+      matcher: "/admin/partners/:id/link-payments/mark",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminLinkJytBroughtSchema))],
     },
     // #3062 the rest of a buyer payment JYT collected, paid on to the seller.
     {

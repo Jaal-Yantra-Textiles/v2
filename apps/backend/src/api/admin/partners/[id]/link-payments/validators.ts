@@ -6,4 +6,11 @@ export const AdminLinkSellerPayoutSchema = z.object({
   reference: z.string().trim().min(3).max(120),
   include_on_hold: z.boolean().optional(),
 }).strict()
+
+/** #3062 — staff say which sales JYT brought to the store: those pay commission. */
+export const AdminLinkJytBroughtSchema = z.object({
+  txnids: z.array(z.string().trim().min(1).max(100)).min(1).max(200),
+  jyt_brought: z.boolean(),
+}).strict()
+export type AdminLinkJytBroughtBody = z.infer<typeof AdminLinkJytBroughtSchema>
 export type AdminLinkSellerPayoutBody = z.infer<typeof AdminLinkSellerPayoutSchema>

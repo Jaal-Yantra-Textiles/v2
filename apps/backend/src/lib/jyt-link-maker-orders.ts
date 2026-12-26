@@ -1118,6 +1118,52 @@ export async function settleMakerOrderReturn(
 }
 
 /**
+ * The courier billed a different amount than the label was charged at (it
+ * re-weighed the parcel, or gave some back). Staff enter the difference:
+ * above zero is taken from the seller's balance, below zero is given back.
+ * Only for a parcel that has a label; never below what was charged in all.
+ */
+export async function adjustMakerOrderCourier(
+  deps: MakerOrderDeps,
+  order: Pick<MakerOrderRow, "id" | "partner_id">,
+  opts: { amount: number; note: string; by?: string | null }
+) {
+  const amount = round2(num(opts.amount))
+  const note = String(opts.note || "").trim()
+  if (!amount) throw invalid("Enter the difference in rupees: above zero to charge more, below zero to give back.")
+  if (note.length < 3) throw invalid("Say why, e.g. what the courier re-weighed the parcel to.")
+  return deps.lock(lockKey(order.partner_id), async () => {
+    const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
+    if (!row) throw makerOrderNotFound()
+    if (!["label_booked", "shipped", "delivered", "returned"].includes(row.status) || !row.awb) {
+      throw notAllowed("Only a parcel with a label has a courier charge to correct.")
+    }
+    const charged = round2(num(row.charged_amount))
+    if (charged + amount < 0) {
+      throw notAllowed(`Only ${charged} was charged for this parcel's courier: no more than that can be given back.`)
+    }
+    const ref = row.display_ref || row.reference_id
+    await deps.entries.create({
+      partner_id: row.partner_id,
+      kind: amount > 0 ? "charge" : "refund",
+      amount: -amount,
+      currency_code: "inr",
+      maker_order_id: row.id,
+      reason: `Maker order ${ref}: courier charge corrected (${note})`,
+      created_by: opts.by ?? null,
+    })
+    const updated = await deps.orders.update(row.id, {
+      charged_amount: round2(charged + amount),
+      // A parcel the courier charged more for was not one of the included ones after all.
+      ...(amount > 0 && row.courier_included ? { courier_included: false } : {}),
+      ...(opts.by ? { metadata: staffNote(deps, row, "adjust_courier", opts.by, `${amount > 0 ? "+" : ""}${amount}: ${note}`) } : {}),
+    })
+    const released = amount < 0 ? await releaseWithinLock(deps, row.partner_id) : []
+    return { order: updated, released, deposit: await loadPosition(deps, row.partner_id) }
+  })
+}
+
+/**
  * PURE — is JYT's payment to the maker for this order on hold, and why.
  * `null`: pay as usual.
  */
