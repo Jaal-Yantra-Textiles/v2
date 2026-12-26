@@ -646,3 +646,49 @@ describe("maker orders: adding to the deposit", () => {
     expect(st.waiting.map((o) => o.reference_id)).toEqual(["order_1"])
   })
 })
+
+describe("maker orders: the real weight at shipping decides", () => {
+  const light = (n: number) => ({ reference_id: `light_${n}`, to: TO, lines: [{ item_id: "lmi_light", quantity: 1 }] })
+
+  it("an 'included' parcel that weighs over 1 kg is charged its courier cost, even with nothing held", async () => {
+    const h = harness()
+    await placeMakerOrder(h.deps, SILA, light(1))
+    expect(h.orders[0]).toMatchObject({ courier_included: true, held_amount: 0 })
+    const out = await chargeShippedMakerOrder(h.deps, h.orders[0], { courierCost: 180, weightGrams: 1400 })
+    expect(out.charged).toBe(true)
+    expect(h.orders[0]).toMatchObject({ courier_included: false, weight_grams: 1400, charged_amount: 180 })
+    // The balance goes below zero and shows it: the next paid order waits.
+    expect((await linkDeposit(h.deps, SILA)).deposit).toMatchObject({ balance: -180, available: -180 })
+    // Its included place is free again for the month.
+    for (let n = 2; n <= 6; n++) await placeMakerOrder(h.deps, SILA, light(n))
+    expect(h.orders.filter((o) => o.courier_included)).toHaveLength(5)
+  })
+
+  it("a parcel thought heavy that weighs in light takes an included place when one is left", async () => {
+    const h = harness()
+    await h.pay(150)
+    await placeMakerOrder(h.deps, SILA, { reference_id: "order_d", to: TO, lines: [{ item_id: "lmi_direct", quantity: 1 }] })
+    expect(h.orders[0]).toMatchObject({ courier_included: false, held_amount: 150 })
+    const out = await chargeShippedMakerOrder(h.deps, h.orders[0], { courierCost: 90, weightGrams: 800 })
+    expect(out.charged).toBe(false)
+    expect(h.orders[0]).toMatchObject({ courier_included: true, weight_grams: 800, charged_amount: 0, held_amount: 0 })
+    expect((await linkDeposit(h.deps, SILA)).deposit).toMatchObject({ balance: 150, held: 0, available: 150 })
+  })
+
+  it("...but not when the month's five are already taken", async () => {
+    const h = harness()
+    await h.pay(150)
+    for (let n = 1; n <= 5; n++) await placeMakerOrder(h.deps, SILA, light(n))
+    await placeMakerOrder(h.deps, SILA, { reference_id: "order_d", to: TO, lines: [{ item_id: "lmi_direct", quantity: 1 }] })
+    const row = h.orders.find((o) => o.reference_id === "order_d")!
+    await chargeShippedMakerOrder(h.deps, row, { courierCost: 90, weightGrams: 800 })
+    expect(row).toMatchObject({ courier_included: false, charged_amount: 90 })
+  })
+
+  it("with no weight given, what was decided when the order was sent stands", async () => {
+    const h = harness()
+    await placeMakerOrder(h.deps, SILA, light(1))
+    await chargeShippedMakerOrder(h.deps, h.orders[0], { courierCost: 90 })
+    expect(h.orders[0]).toMatchObject({ courier_included: true, weight_grams: 300, charged_amount: 0 })
+  })
+})

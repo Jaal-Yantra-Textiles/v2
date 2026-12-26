@@ -57,7 +57,11 @@
  * `INCLUDED_SHIPMENT_MAX_KG`): for those the courier cost is on JYT, so
  * nothing is held or charged for it. Past the count, or heavier, the courier
  * cost is prepaid as above. A parcel whose weight is unknown counts as light,
- * as on the bill. 🔴 This count is separate from the bill's own: a partner
+ * as on the bill. When the order is sent the weight is the agreement's; the
+ * REAL weight is recorded when the parcel ships (a label needs one) and
+ * decides for good (founder, 26 Dec 2026): a parcel that turns out over the
+ * limit is charged its courier cost even though nothing was held for it, and
+ * one that turns out light takes an included place if the month has one left. 🔴 This count is separate from the bill's own: a partner
  * who ships both ways gets the allowance on each until the two are joined.
  *
  * ## Adding money
@@ -692,7 +696,11 @@ export async function recordDepositEntry(
 export async function chargeShippedMakerOrder(
   deps: MakerOrderDeps,
   order: Pick<MakerOrderRow, "id" | "partner_id">,
-  opts: { courierCost?: number | null } = {}
+  opts: {
+    courierCost?: number | null
+    /** The parcel's real weight, as recorded when the label was booked. Decides whether it is an included one. */
+    weightGrams?: number | null
+  } = {}
 ) {
   return deps.lock(lockKey(order.partner_id), async () => {
     const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
@@ -706,7 +714,22 @@ export async function chargeShippedMakerOrder(
     if (!HOLDING.includes(row.status)) {
       throw notAllowed(`A maker order that is ${row.status.replace("_", " ")} cannot be charged.`)
     }
-    const courier = row.courier_included
+    // The real weight, once known, decides inclusion for good.
+    let included = !!row.courier_included
+    const realWeight = Number(opts.weightGrams) > 0 ? Math.round(Number(opts.weightGrams)) : null
+    if (realWeight != null) {
+      if (!isLightParcel(realWeight)) included = false
+      else if (!included) {
+        const month = monthKeyIST(row.created_at ?? now(deps))
+        const used = (await deps.orders.list({ partner_id: row.partner_id })).filter(
+          (o) =>
+            o.id !== row.id && o.courier_included && o.status !== "canceled" && monthKeyIST(o.created_at ?? now(deps)) === month
+        ).length
+        included = used < SHIPMENTS_INCLUDED_PER_MONTH
+      }
+    }
+    const weighed = realWeight != null ? { weight_grams: realWeight, courier_included: included } : {}
+    const courier = included
       ? 0
       : opts.courierCost != null && num(opts.courierCost) >= 0
         ? num(opts.courierCost)
@@ -717,6 +740,7 @@ export async function chargeShippedMakerOrder(
     if (!(total > 0)) {
       // Seller paid the maker, and the parcel is an included one: nothing is owed.
       const free = await deps.orders.update(row.id, {
+        ...weighed,
         status: "shipped",
         held_amount: 0,
         charged_amount: 0,
@@ -736,6 +760,7 @@ export async function chargeShippedMakerOrder(
           : `Maker order ${row.display_ref || row.reference_id}: courier ${round2(courier)} (maker paid by the seller)`,
     })
     const updated = await deps.orders.update(row.id, {
+      ...weighed,
       status: "shipped",
       held_amount: 0,
       charged_amount: total,
