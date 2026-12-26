@@ -1,4 +1,9 @@
-import { linkMakerShipmentView, isLinkMakerOrderId, parseMakerLabelRequest } from "../jyt-link-maker-shipments"
+import {
+  isLinkMakerOrderId,
+  isReturningToSender,
+  linkMakerShipmentView,
+  parseMakerLabelRequest,
+} from "../jyt-link-maker-shipments"
 import type { MakerOrderRow } from "../jyt-link-maker-orders"
 
 const ROW: MakerOrderRow = {
@@ -119,5 +124,44 @@ describe("what a maker sends to book a label", () => {
     [undefined, /Choose a carrier/],
   ])("refuses %j", (body, message) => {
     expect(() => parseMakerLabelRequest(body)).toThrow(message)
+  })
+})
+
+describe("a maker order: what the maker can still do, and a parcel coming back", () => {
+  it("can decline until a label is booked, can cancel a label until pickup", () => {
+    expect(linkMakerShipmentView(ROW, "Sila", FROM)).toMatchObject({ can_decline: true, can_cancel_label: false, returned: null })
+    expect(linkMakerShipmentView({ ...ROW, status: "label_booked", awb: "D1", carrier: "dtdc" }, "Sila", FROM)).toMatchObject({
+      can_decline: false,
+      can_cancel_label: true,
+    })
+    expect(linkMakerShipmentView({ ...ROW, status: "shipped", awb: "D1", carrier: "dtdc" }, "Sila", FROM)).toMatchObject({
+      can_decline: false,
+      can_cancel_label: false,
+    })
+  })
+
+  it("a returned parcel stays in the maker's list and says it is coming back", () => {
+    const view = linkMakerShipmentView(
+      { ...ROW, status: "returned", awb: "D1", carrier: "dtdc", return_kind: "rto", returned_at: "2026-12-27T06:00:00.000Z" },
+      "Sila",
+      FROM
+    )
+    expect(view).toMatchObject({
+      status: "shipped",
+      returned: { kind: "rto", at: "2026-12-27T06:00:00.000Z", settled: false },
+    })
+  })
+
+  it.each([
+    ["RTO In Transit", true],
+    ["RTO Delivered", true],
+    ["Returned to origin", true],
+    ["Returning to Shipper", true],
+    ["In Transit", false],
+    ["Delivered", false],
+    ["Out for delivery", false],
+    ["", false],
+  ])("the courier's word %p means coming back: %p", (word, back) => {
+    expect(isReturningToSender(word)).toBe(back)
   })
 })

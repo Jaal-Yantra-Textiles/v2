@@ -402,7 +402,35 @@ describe("admin: maker agreements and maker orders for a dedicated instance (#30
       expect(t.write).toBeFalsy()
       expect(t.queryParams).toContain("role")
     }
-    expect(adminTool("list_partner_maker_orders")!.queryParams).toEqual(["role", "status"])
+    expect(adminTool("list_partner_maker_orders")!.queryParams).toEqual(["role", "status", "attention"])
+  })
+
+  it("staff acting on a maker order is a sensitive write that forwards every field the route reads", () => {
+    const t = adminTool("act_on_partner_maker_order")!
+    expect(t.path).toBe("/admin/partners/:id/link-maker-orders/:orderId/act")
+    expect(t.write).toBe(true)
+    expect(isSensitive(t)).toBe(true)
+    expect(t.bodyParams).toEqual([
+      "action",
+      "reason",
+      "carrier",
+      "weight_grams",
+      "dimensions_cm",
+      "kind",
+      "return_courier",
+      "refund_maker_pay",
+      "note",
+    ])
+    expect(t.inputSchema.required).toEqual(["id", "orderId", "action"])
+    expect((t.inputSchema.properties as any).action.enum).toEqual([
+      "accept",
+      "decline",
+      "book_label",
+      "cancel_label",
+      "record_return",
+      "settle_return",
+    ])
+    expect(partnerTool("act_on_partner_maker_order")).toBeUndefined()
   })
 
   it("making an agreement is a sensitive write that forwards every field the route reads", () => {

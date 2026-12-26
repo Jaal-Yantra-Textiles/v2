@@ -37,3 +37,10 @@ export const LinkMakerOrderCancelSchema = z.object({
   reference_id: z.string().trim().min(1).max(64),
 }).strict()
 export type LinkMakerOrderCancelBody = z.infer<typeof LinkMakerOrderCancelSchema>
+
+/** #3062 — the seller's server says the buyer returned what the maker shipped. */
+export const LinkMakerOrderReturnSchema = z.object({
+  reference_id: z.string().trim().min(1).max(64),
+  reason: z.string().trim().max(500).optional(),
+}).strict()
+export type LinkMakerOrderReturnBody = z.infer<typeof LinkMakerOrderReturnSchema>

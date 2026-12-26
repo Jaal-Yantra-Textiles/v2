@@ -3545,20 +3545,72 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     method: "GET",
     path: "/admin/partners/:id/link-maker-orders",
     pathParams: ["id"],
-    queryParams: ["role", "status"],
+    queryParams: ["role", "status", "attention"],
     inputSchema: obj(
       {
         id: STR("Partner id: the seller, or the maker when role is 'maker'."),
         role: { type: "string", enum: ["seller", "maker"], description: "Whose side to read. Default seller." },
         status: {
           type: "string",
-          enum: ["awaiting_funds", "released", "accepted", "label_booked", "shipped", "delivered", "canceled"],
+          enum: ["awaiting_funds", "released", "accepted", "label_booked", "shipped", "delivered", "returned", "canceled"],
           description: "Only orders in this status.",
+        },
+        attention: {
+          type: "string",
+          enum: ["true"],
+          description:
+            "Only the orders someone at JYT should look at now. Each says why in `attention`: maker_silent (released a day ago, the maker has not accepted), label_overdue (accepted 3 days ago, no label), return_open (the parcel came back and is not settled).",
         },
       },
       ["id"]
     ),
-    nextSteps: ["get_partner_jyt_balance", "list_partner_maker_agreements"],
+    nextSteps: ["act_on_partner_maker_order", "get_partner_jyt_balance", "list_partner_maker_agreements"],
+  },
+  {
+    name: "act_on_partner_maker_order",
+    description:
+      "JYT STAFF ACT ON ONE MAKER ORDER (#3062). Sensitive: requires confirm:true. `id` is the SELLER, `orderId` the maker order (`lmo_...`) from list_partner_maker_orders. One `action` per call: " +
+      "`accept` = accept it in the maker's place (they have not answered). " +
+      "`decline` (+`reason`, the seller reads it) = say no in the maker's place; the order closes, the money it held is free, the seller ships it themselves. Only before a label is booked. " +
+      "`book_label` (+`carrier`: dtdc | delhivery | shiprocket | bluedart, +`weight_grams` of the PACKED parcel) = book the courier in the maker's place. 🔴 A real courier booking: it costs money and charges the seller's balance. Refused when the balance does not cover it. " +
+      "`cancel_label` = cancel a booked label BEFORE the courier picks it up; the charge goes back to the seller's balance and a new label can be booked. If the courier refuses to cancel, nothing changes. " +
+      "`record_return` (+`kind`: rto = the courier could not deliver and is bringing it back; buyer_return = the buyer sent it back) = mark the parcel as returned. Moves no money. The courier's own tracking marks an rto by itself. " +
+      "`settle_return` (+`return_courier` rupees, 0 when nothing is charged) = close a return: that amount is taken from the seller's balance. `refund_maker_pay: true` also gives the maker's pay back to the seller; only possible when JYT pays this maker (`maker_paid_by: jyt`) and has not paid it out yet. What a seller paid a maker directly is between the two of them. Once, and it cannot be redone. " +
+      "Until a return is settled the maker is not paid out for that order. Every action is written on the order with who did it (`staff_actions`).",
+    method: "POST",
+    path: "/admin/partners/:id/link-maker-orders/:orderId/act",
+    pathParams: ["id", "orderId"],
+    bodyParams: ["action", "reason", "carrier", "weight_grams", "dimensions_cm", "kind", "return_courier", "refund_maker_pay", "note"],
+    previewPath: "/admin/partners/:id/link-maker-orders",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        orderId: STR("Maker order id (`lmo_...`)."),
+        action: {
+          type: "string",
+          enum: ["accept", "decline", "book_label", "cancel_label", "record_return", "settle_return"],
+          description: "What to do. See the tool description for what each needs.",
+        },
+        reason: STR("decline: why (required, the seller reads it). cancel_label / record_return: optional note."),
+        carrier: { type: "string", enum: ["dtdc", "delhivery", "shiprocket", "bluedart"], description: "book_label: the courier." },
+        weight_grams: INT("book_label: the packed parcel's weight in grams."),
+        dimensions_cm: {
+          type: "object",
+          description: "book_label, optional: the box in cm.",
+          properties: { length: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
+        },
+        kind: { type: "string", enum: ["rto", "buyer_return"], description: "record_return: how it came back." },
+        return_courier: NUM("settle_return: rupees the return courier cost, taken from the seller's balance. 0 for none."),
+        refund_maker_pay: { type: "boolean", description: "settle_return: give the maker's pay back to the seller (JYT-paid orders not yet paid out only)." },
+        note: STR("settle_return: optional note for the ledger line."),
+      },
+      ["id", "orderId", "action"]
+    ),
+    sideEffects:
+      "Changes the one maker order. book_label books a real courier parcel and charges the seller's balance; cancel_label cancels it with the courier and gives the charge back; settle_return writes to the seller's balance and cannot be redone.",
+    nextSteps: ["list_partner_maker_orders", "get_partner_jyt_balance"],
   },
   {
     name: "link_payment_to_payout",

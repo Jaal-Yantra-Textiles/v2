@@ -2,6 +2,11 @@ import {
   cancelMakerOrder,
   chargeShippedMakerOrder,
   creditDepositTopup,
+  declineMakerOrder,
+  makerPayHold,
+  recordMakerOrderReturn,
+  releaseMakerLabel,
+  settleMakerOrderReturn,
   depositPosition,
   depositStatement,
   acceptMakerOrder,
@@ -25,6 +30,7 @@ import {
   type MakerOrderDeps,
   type MakerOrderRow,
 } from "../jyt-link-maker-orders"
+import { makerOrderAttention } from "../jyt-link-maker-items"
 
 const SILA = { partner_id: "ptr_sila", audience: "sila-api.example.com", api_url: "https://sila-api.example.com" }
 const OTHER = { partner_id: "ptr_other", audience: "other-api.example.com", api_url: "https://other-api.example.com" }
@@ -984,5 +990,228 @@ describe("maker orders: the maker's side", () => {
     expect(h.orders[0]).toMatchObject({ status: "delivered" })
     expect(h.orders[0].shipped_at).toBeTruthy()
     expect(h.orders[0].delivered_at).toBeTruthy()
+  })
+})
+
+describe("maker orders: when it does not go to plan", () => {
+  const DIRECT = { reference_id: "order_d", display_ref: "#2001", to: TO, lines: [{ item_id: "lmi_direct", quantity: 1 }] }
+  const LABEL = { carrier: "dtdc", awb: "D123", tracking_url: "https://t/D123", label_url: "https://l/D123", provider_refs: { ref: 1 } }
+  const balance = async (h: ReturnType<typeof harness>) => (await linkDeposit(h.deps, SILA)).deposit
+
+  describe("the maker says no", () => {
+    it("closes the order with the reason, frees what it held, and lets a waiting order through", async () => {
+      const h = harness()
+      await h.pay(150)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      await placeMakerOrder(h.deps, SILA, { ...DIRECT, reference_id: "order_e" })
+      expect(h.orders.map((o) => o.status)).toEqual(["released", "awaiting_funds"])
+      const out = await declineMakerOrder(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", reason: "Out of stock" })
+      expect(out.declined).toBe(true)
+      expect(h.orders[0]).toMatchObject({ status: "canceled", held_amount: 0, decline_reason: "Out of stock" })
+      expect(h.orders[0].declined_at).toBeTruthy()
+      expect(out.released.map((o) => o.id)).toEqual(["lmo_2"])
+      expect(await makerSideOrders(h.deps, "ptr_maker_c")).toHaveLength(1)
+      // Said twice, it changes nothing.
+      expect((await declineMakerOrder(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", reason: "Again" })).declined).toBe(false)
+      expect(h.orders[0].decline_reason).toBe("Out of stock")
+    })
+
+    it("needs a reason, is the maker's own, and is too late once a label is booked", async () => {
+      const h = harness()
+      await h.pay(500)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      await expect(declineMakerOrder(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", reason: " " })).rejects.toThrow(/why/)
+      await expect(declineMakerOrder(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_a", reason: "No" })).rejects.toThrow("Shipment not found")
+      await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 170, weight_grams: 1800 })
+      await expect(declineMakerOrder(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", reason: "No" })).rejects.toThrow(/Cancel the label first/)
+    })
+
+    it("JYT staff say it for a silent maker, and that is written on the order", async () => {
+      const h = harness()
+      await h.pay(150)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      await declineMakerOrder(h.deps, h.orders[0], { reason: "Maker did not answer in 3 days", by: "user_staff" })
+      expect(h.orders[0].metadata?.staff_actions).toEqual([
+        expect.objectContaining({ action: "decline", by: "user_staff", note: "Maker did not answer in 3 days" }),
+      ])
+      const h2 = harness()
+      await h2.pay(150)
+      await placeMakerOrder(h2.deps, SILA, DIRECT)
+      await acceptMakerOrder(h2.deps, "ptr_maker_c", "lmo_1", { by: "user_staff" })
+      expect(h2.orders[0]).toMatchObject({ status: "accepted" })
+      expect(h2.orders[0].metadata?.staff_actions?.[0]).toMatchObject({ action: "accept", by: "user_staff" })
+    })
+
+    it("an order waiting for money was never the maker's to decline", async () => {
+      const h = harness()
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      await expect(declineMakerOrder(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", reason: "No" })).rejects.toThrow("Shipment not found")
+    })
+  })
+
+  describe("a booked label is cancelled", () => {
+    const booked = async () => {
+      const h = harness()
+      await h.pay(500)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      await reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", weightGrams: 1800, courierQuote: 180 })
+      await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 172.5, weight_grams: 1800 })
+      return h
+    }
+
+    it("the charge goes back and is set aside again; the order waits for a new label", async () => {
+      const h = await booked()
+      expect(await balance(h)).toMatchObject({ balance: 327.5, held: 0, available: 327.5 })
+      const out = await releaseMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c" })
+      expect(out).toMatchObject({ refunded: 172.5, label: { carrier: "dtdc", awb: "D123", provider_refs: { ref: 1 } } })
+      expect(h.orders[0]).toMatchObject({ status: "accepted", held_amount: 172.5, charged_amount: null, awb: null, carrier: null })
+      expect(h.orders[0].metadata?.label).toBeNull()
+      expect(h.orders[0].metadata?.canceled_labels).toEqual([expect.objectContaining({ awb: "D123", refunded: 172.5 })])
+      expect(await balance(h)).toMatchObject({ balance: 500, held: 172.5, available: 327.5 })
+      // The maker was paid; a cancelled label does not take that back.
+      expect(h.orders[0].maker_paid_confirmed_at).toBeTruthy()
+    })
+
+    it("a second label is charged again, once", async () => {
+      const h = await booked()
+      await releaseMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c" })
+      await reserveMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c", weightGrams: 1200, courierQuote: 95 })
+      const again = await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, awb: "D456", courier_cost: 95, weight_grams: 1200 })
+      expect(again.charged).toBe(true)
+      expect(h.orders[0]).toMatchObject({ status: "label_booked", awb: "D456", charged_amount: 95, held_amount: 0 })
+      expect(h.entries.map((e) => [e.kind, e.amount])).toEqual([
+        ["deposit", 500],
+        ["charge", -172.5],
+        ["refund", 172.5],
+        ["charge", -95],
+      ])
+      expect(await balance(h)).toMatchObject({ balance: 405, held: 0 })
+      expect((await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, awb: "D456", courier_cost: 95 })).charged).toBe(false)
+    })
+
+    it("not without a label, not once the courier has the parcel, not by another maker", async () => {
+      const h = await booked()
+      await expect(releaseMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_a" })).rejects.toThrow("Shipment not found")
+      await markMakerOrderProgress(h.deps, h.orders[0], "shipped")
+      await expect(releaseMakerLabel(h.deps, h.orders[0], { makerPartnerId: "ptr_maker_c" })).rejects.toThrow(/before pickup/)
+      const h2 = harness()
+      await h2.pay(500)
+      await placeMakerOrder(h2.deps, SILA, DIRECT)
+      await expect(releaseMakerLabel(h2.deps, h2.orders[0], {})).rejects.toThrow(/No label/)
+    })
+
+    it("is undone whole when the courier will not cancel", async () => {
+      const h = await booked()
+      const snap = () => JSON.stringify({ o: h.orders, e: h.entries }, (_k, v) => (v === null ? undefined : v))
+      const before = snap()
+      const { deps, journal } = journaled(h.deps)
+      await releaseMakerLabel(deps, h.orders[0], { by: "user_staff", reason: "Wrong weight" })
+      expect(snap()).not.toBe(before)
+      await undoJournal(h.deps, journal)
+      expect(snap()).toBe(before)
+    })
+  })
+
+  describe("the parcel comes back", () => {
+    const shipped = async (item: typeof DIRECT = DIRECT, deposit = 500) => {
+      const h = harness()
+      await h.pay(deposit)
+      await placeMakerOrder(h.deps, SILA, item)
+      await recordMakerLabel(h.deps, h.orders[0], { ...LABEL, courier_cost: 170, weight_grams: 1800 })
+      await markMakerOrderProgress(h.deps, h.orders[0], "shipped")
+      return h
+    }
+
+    it("the courier's word 'returning' marks it once and moves no money", async () => {
+      const h = await shipped()
+      const entries = h.entries.length
+      const after = await markMakerOrderProgress(h.deps, h.orders[0], "rto")
+      expect(after).toMatchObject({ status: "returned", return_kind: "rto" })
+      expect(after.returned_at).toBeTruthy()
+      expect(h.entries).toHaveLength(entries)
+      // Later tracking words change nothing.
+      expect((await markMakerOrderProgress(h.deps, h.orders[0], "delivered")).status).toBe("returned")
+      expect((await recordMakerOrderReturn(h.deps, h.orders[0], { kind: "rto" })).recorded).toBe(false)
+    })
+
+    it("a buyer can only return what was sent", async () => {
+      const h = harness()
+      await h.pay(500)
+      await placeMakerOrder(h.deps, SILA, DIRECT)
+      await expect(recordMakerOrderReturn(h.deps, h.orders[0], { kind: "buyer_return" })).rejects.toThrow(/sent/)
+      const s = await shipped()
+      await markMakerOrderProgress(s.deps, s.orders[0], "delivered")
+      const out = await recordMakerOrderReturn(s.deps, s.orders[0], { kind: "buyer_return", reason: "Wrong colour" })
+      expect(out.order).toMatchObject({ status: "returned", return_kind: "buyer_return", return_reason: "Wrong colour" })
+    })
+
+    it("settling charges the return courier to the seller, once", async () => {
+      const h = await shipped()
+      await markMakerOrderProgress(h.deps, h.orders[0], "rto")
+      await expect(settleMakerOrderReturn(h.deps, h.orders[0], { returnCourier: -1 })).rejects.toThrow(/below zero/)
+      const out = await settleMakerOrderReturn(h.deps, h.orders[0], { returnCourier: 140, note: "DTDC RTO", by: "user_staff" })
+      expect(out.order).toMatchObject({ return_charge: 140, maker_pay_refunded: false })
+      expect(out.order.return_settled_at).toBeTruthy()
+      expect(out.deposit).toMatchObject({ balance: 190 })
+      expect(h.entries[h.entries.length - 1]).toMatchObject({ kind: "charge", amount: -140, source_ref: "maker_return:lmo_1", created_by: "user_staff" })
+      await expect(settleMakerOrderReturn(h.deps, h.orders[0], { returnCourier: 140 })).rejects.toThrow(/already settled/)
+    })
+
+    it("an order that has not come back cannot be settled", async () => {
+      const h = await shipped()
+      await expect(settleMakerOrderReturn(h.deps, h.orders[0], { returnCourier: 100 })).rejects.toThrow(/not come back/)
+    })
+
+    it("JYT pays the maker: the pay can go back to the seller, unless the maker was already paid", async () => {
+      const h = await shipped(QUILT as any, 3000)
+      await markMakerOrderProgress(h.deps, h.orders[0], "rto")
+      expect(await balance(h)).toMatchObject({ balance: 830 })
+      await expect(
+        settleMakerOrderReturn(h.deps, h.orders[0], { returnCourier: 100, refundMakerPay: true, makerAlreadyPaid: true })
+      ).rejects.toThrow(/already paid the maker/)
+      expect(await balance(h)).toMatchObject({ balance: 830 })
+      const out = await settleMakerOrderReturn(h.deps, h.orders[0], { returnCourier: 100, refundMakerPay: true })
+      expect(out.order).toMatchObject({ maker_pay_refunded: true, return_charge: 100 })
+      expect(out.deposit).toMatchObject({ balance: 2730 })
+    })
+
+    it("the seller paid the maker directly: that pay is not JYT's to give back", async () => {
+      const h = await shipped()
+      await markMakerOrderProgress(h.deps, h.orders[0], "rto")
+      await expect(settleMakerOrderReturn(h.deps, h.orders[0], { returnCourier: 0, refundMakerPay: true })).rejects.toThrow(/between the two/)
+    })
+
+    it("the maker is not paid out while a return is open, and never for pay given back", () => {
+      expect(makerPayHold({ status: "shipped", return_settled_at: null, maker_pay_refunded: false })).toBeNull()
+      expect(makerPayHold({ status: "returned", return_settled_at: null, maker_pay_refunded: false })).toBe("return_open")
+      expect(makerPayHold({ status: "returned", return_settled_at: new Date(), maker_pay_refunded: false })).toBeNull()
+      expect(makerPayHold({ status: "returned", return_settled_at: new Date(), maker_pay_refunded: true })).toBe("pay_given_back")
+    })
+
+    it("a settled return is undone whole", async () => {
+      const h = await shipped(QUILT as any, 3000)
+      await markMakerOrderProgress(h.deps, h.orders[0], "rto")
+      const snap = () => JSON.stringify({ o: h.orders, e: h.entries }, (_k, v) => (v === null || v === false ? undefined : v))
+      const before = snap()
+      const { deps, journal } = journaled(h.deps)
+      await settleMakerOrderReturn(deps, h.orders[0], { returnCourier: 100, refundMakerPay: true, by: "user_staff" })
+      expect(snap()).not.toBe(before)
+      await undoJournal(h.deps, journal)
+      expect(snap()).toBe(before)
+    })
+  })
+
+  describe("what staff are shown to look at", () => {
+    const at = new Date("2026-12-26T12:00:00Z")
+    const ago = (h: number) => new Date(at.getTime() - h * 3_600_000)
+    it("a maker silent for a day, a label three days overdue, an open return", () => {
+      expect(makerOrderAttention({ status: "released", released_at: ago(23) }, at)).toBeNull()
+      expect(makerOrderAttention({ status: "released", released_at: ago(25) }, at)).toBe("maker_silent")
+      expect(makerOrderAttention({ status: "accepted", accepted_at: ago(71) }, at)).toBeNull()
+      expect(makerOrderAttention({ status: "accepted", accepted_at: ago(73) }, at)).toBe("label_overdue")
+      expect(makerOrderAttention({ status: "returned" }, at)).toBe("return_open")
+      expect(makerOrderAttention({ status: "returned", return_settled_at: at }, at)).toBeNull()
+      expect(makerOrderAttention({ status: "delivered" }, at)).toBeNull()
+    })
   })
 })

@@ -38,7 +38,7 @@ import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
 import { listPartnerSubmissionItems } from "../workflows/payment_submissions/lib/run-claims"
 import { readDropshipState } from "./dropship"
 import { loadSupplierShipments, type SupplierShipment } from "./dropship-supplier"
-import { containerMakerOrderDeps, makerSideOrders, type MakerOrderRow } from "./jyt-link-maker-orders"
+import { containerMakerOrderDeps, makerPayHold, makerSideOrders, type MakerOrderRow } from "./jyt-link-maker-orders"
 import {
   DEFAULT_SUPPLIER_PAY,
   normalizeSupplierPayRule,
@@ -389,6 +389,8 @@ export type PayableDropshipShipment = {
   source?: "link"
   /** The seller's own order number, for an instance order. */
   display_ref?: string | null
+  /** #3062 — why an instance order's pay is not owed now: the parcel came back and is not settled, or the pay went back to the seller. */
+  hold?: "return_open" | "pay_given_back" | null
 }
 
 /** Live payout claims per drop-ship order for this partner (rejected payouts excluded). */
@@ -478,6 +480,7 @@ export function linkMakerPayableRow(
   // The seller pays the maker directly (and the maker said so by booking the label): JYT owes nothing.
   const collectedBy = row.maker_paid_by === "jyt" ? ("jyt" as const) : ("seller" as const)
   const date = (v: unknown) => (v ? new Date(v as any).toISOString() : null)
+  const hold = makerPayHold(row)
   return {
     source: "link",
     order_id: row.id,
@@ -493,7 +496,10 @@ export function linkMakerPayableRow(
     amount,
     claimed,
     paid_outside: 0,
-    payable: collectedBy === "seller" ? 0 : round2(Math.max(0, amount - claimed)),
+    // A parcel that came back is not paid out until staff settle the return;
+    // pay given back to the seller is never owed.
+    payable: collectedBy === "seller" || hold ? 0 : round2(Math.max(0, amount - claimed)),
+    hold,
     locked: true,
     collected_by: collectedBy,
     lines: (row.lines || []).map((l) => ({
@@ -519,7 +525,7 @@ async function linkMakerPayables(
   let shipped: MakerOrderRow[]
   try {
     shipped = (await makerSideOrders(containerMakerOrderDeps(container), partnerId, { id: opts.orderId })).filter(
-      (r) => r.status === "shipped" || r.status === "delivered"
+      (r) => r.status === "shipped" || r.status === "delivered" || (r.status === "returned" && !!r.shipped_at)
     )
   } catch {
     // An image without the link module has no such orders.

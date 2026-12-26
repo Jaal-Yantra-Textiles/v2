@@ -10,7 +10,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
-import { containerMakerOrderDeps, makerOrderView } from "./jyt-link-maker-orders"
+import { containerMakerOrderDeps, makerOrderView, type MakerOrderRow } from "./jyt-link-maker-orders"
 import { requirePartner } from "./require-partner"
 import { JYT_LINK_MODULE } from "../modules/jyt_link"
 
@@ -126,11 +126,32 @@ export async function updateMakerAgreement(
   return makerAgreementView(updated, names)
 }
 
+/** How long an order may sit before staff should look at it. */
+export const MAKER_SILENT_HOURS = 24
+export const LABEL_OVERDUE_HOURS = 72
+
+/**
+ * PURE — does this order need someone at JYT to look at it, and why.
+ * `maker_silent`: the maker has seen nothing or done nothing for a day.
+ * `label_overdue`: accepted three days ago, still no label.
+ * `return_open`: the parcel came back and nobody has settled it.
+ */
+export function makerOrderAttention(
+  row: Pick<MakerOrderRow, "status" | "released_at" | "accepted_at" | "return_settled_at">,
+  at: Date = new Date()
+): "maker_silent" | "label_overdue" | "return_open" | null {
+  const hoursSince = (v: unknown) => (v ? (at.getTime() - new Date(v as any).getTime()) / 3_600_000 : 0)
+  if (row.status === "returned") return row.return_settled_at ? null : "return_open"
+  if (row.status === "released" && hoursSince(row.released_at) >= MAKER_SILENT_HOURS) return "maker_silent"
+  if (row.status === "accepted" && hoursSince(row.accepted_at) >= LABEL_OVERDUE_HOURS) return "label_overdue"
+  return null
+}
+
 /** Maker orders for staff: this partner's as the seller (default) or as the maker, newest first. */
 export async function listMakerOrdersForStaff(
   container: MedusaContainer,
   partnerId: string,
-  opts: { role?: "seller" | "maker"; status?: string } = {}
+  opts: { role?: "seller" | "maker"; status?: string; attention?: boolean } = {}
 ) {
   const deps = containerMakerOrderDeps(container)
   const rows = (
@@ -140,12 +161,18 @@ export async function listMakerOrdersForStaff(
     })
   ).sort((a, b) => new Date(b.created_at ?? 0).getTime() - new Date(a.created_at ?? 0).getTime())
   const names = await partnerNames(container, rows.flatMap((r) => [r.partner_id, r.maker_partner_id]))
-  return rows.map((r) => ({
-    ...makerOrderView(r),
-    partner_id: r.partner_id,
-    partner_name: names.get(r.partner_id) ?? null,
-    maker_name: names.get(r.maker_partner_id) ?? null,
-    ship_to: { city: r.ship_to?.city ?? null, pincode: r.ship_to?.pincode ?? null },
-    created_at: r.created_at ?? null,
-  }))
+  return rows
+    .map((r) => ({
+      ...makerOrderView(r),
+      partner_id: r.partner_id,
+      partner_name: names.get(r.partner_id) ?? null,
+      maker_name: names.get(r.maker_partner_id) ?? null,
+      ship_to: { city: r.ship_to?.city ?? null, pincode: r.ship_to?.pincode ?? null },
+      created_at: r.created_at ?? null,
+      /** Why someone at JYT should look at it now, or null. */
+      attention: makerOrderAttention(r),
+      /** What staff did in the maker's place, and who. */
+      staff_actions: (r.metadata?.staff_actions as any[]) ?? [],
+    }))
+    .filter((o) => !opts.attention || o.attention)
 }

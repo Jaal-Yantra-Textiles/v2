@@ -20,7 +20,7 @@ import {
 } from "../../../../../modules/shipping-providers/resolver"
 import { ensureOrderFulfillment } from "../../../../../workflows/orders/fulfillment-context"
 import { createShiprocketShipmentForFulfillment } from "../../../../../workflows/orders/shiprocket-shipment"
-import { bookMakerOrderLabelWorkflow } from "../../../../../workflows/jyt-link/maker-label"
+import { bookMakerOrderLabelWorkflow, cancelMakerOrderLabelWorkflow } from "../../../../../workflows/jyt-link/maker-label"
 
 /**
  * #2732 "Ship for a seller" — the supplier books / fetches the label for a
@@ -169,4 +169,25 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     tracking_number: shipment.shipment.awb,
     packing_slip: label.raw ?? label.data ?? null,
   })
+}
+
+/**
+ * DELETE — #3062: the maker cancels a label they booked for an order from a
+ * seller's own server (wrong weight, wrong courier), before the courier picks
+ * it up. The courier charge goes back to the seller's balance and a new label
+ * can be booked.
+ */
+export const DELETE = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
+  const partnerId = req.auth_context?.actor_id
+  if (!partnerId) throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Not signed in as a partner")
+  if (!isLinkMakerOrderId(req.params.orderId)) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This label cannot be cancelled here. Ask JYT to cancel it.")
+  }
+  const [row] = await makerSideOrders(containerMakerOrderDeps(req.scope), partnerId, { id: req.params.orderId })
+  if (!row) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shipment not found")
+  await cancelMakerOrderLabelWorkflow(req.scope).run({
+    input: { order: { id: row.id, partner_id: row.partner_id }, maker_partner_id: partnerId },
+  })
+  const [after] = await loadLinkMakerShipments(req.scope, partnerId, { orderId: row.id })
+  res.json({ shipment: after })
 }

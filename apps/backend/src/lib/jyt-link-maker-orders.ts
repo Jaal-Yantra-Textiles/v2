@@ -94,6 +94,7 @@ export type MakerOrderStatus =
   | "label_booked"
   | "shipped"
   | "delivered"
+  | "returned"
   | "canceled"
 
 /** Money is set aside for these. Before: nothing held yet. After: it has been charged. */
@@ -163,6 +164,14 @@ export type MakerOrderRow = {
   shipped_at?: Date | string | null
   delivered_at?: Date | string | null
   canceled_at?: Date | string | null
+  declined_at?: Date | string | null
+  decline_reason?: string | null
+  returned_at?: Date | string | null
+  return_kind?: "rto" | "buyer_return" | null
+  return_reason?: string | null
+  return_settled_at?: Date | string | null
+  return_charge?: unknown
+  maker_pay_refunded?: boolean | null
   created_at?: Date | string | null
   metadata?: Record<string, any> | null
 }
@@ -463,6 +472,16 @@ export function makerOrderView(row: MakerOrderRow) {
     shipped_at: row.shipped_at ?? null,
     delivered_at: row.delivered_at ?? null,
     canceled_at: row.canceled_at ?? null,
+    /** The maker said no (the order is `canceled`): ship it yourself or choose another maker. */
+    declined_at: row.declined_at ?? null,
+    decline_reason: row.decline_reason ?? null,
+    /** The parcel came back: `rto` (could not be delivered) or `buyer_return`. */
+    returned_at: row.returned_at ?? null,
+    return_kind: row.return_kind ?? null,
+    return_reason: row.return_reason ?? null,
+    return_settled_at: row.return_settled_at ?? null,
+    return_charge: row.return_charge == null ? null : round2(num(row.return_charge)),
+    maker_pay_refunded: !!row.maker_pay_refunded,
   }
 }
 
@@ -714,10 +733,10 @@ export async function chargeShippedMakerOrder(
   return deps.lock(lockKey(order.partner_id), async () => {
     const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
     if (!row) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Maker order not found")
-    const charges = (await deps.entries.list({ partner_id: row.partner_id, maker_order_id: row.id })).filter(
-      (e) => e.kind === "charge"
-    )
-    if (charges.length || row.charged_amount != null || row.status === "shipped" || row.status === "delivered") {
+    // A cancelled label gives its charge back, so "already charged" is what is
+    // still taken net of that, not "a charge once existed".
+    const taken = await netLabelCharge(deps, row)
+    if (taken > 0 || row.charged_amount != null || ["shipped", "delivered", "returned"].includes(row.status)) {
       return { order: row, charged: false as const }
     }
     const after =
@@ -760,6 +779,15 @@ export async function chargeShippedMakerOrder(
   })
 }
 
+/** Entries a return wrote carry this, so they are never mistaken for the label's own charge. */
+export const returnSourceRef = (orderId: string) => `maker_return:${orderId}`
+
+/** What is still taken from the deposit for this order's label: charges less the refunds of cancelled labels. */
+async function netLabelCharge(deps: MakerOrderDeps, row: Pick<MakerOrderRow, "id" | "partner_id">) {
+  const entries = await deps.entries.list({ partner_id: row.partner_id, maker_order_id: row.id })
+  return round2(-entries.filter((e) => !e.source_ref).reduce((s, e) => s + num(e.amount), 0))
+}
+
 /** Is this parcel one of the month's included ones, now its real weight is known? Unknown weight changes nothing. */
 async function includedAtRealWeight(deps: MakerOrderDeps, row: MakerOrderRow, realWeight: number | null) {
   let included = !!row.courier_included
@@ -776,7 +804,7 @@ async function includedAtRealWeight(deps: MakerOrderDeps, row: MakerOrderRow, re
 // ─── The maker's side ───────────────────────────────────────────────────────
 
 /** What a maker is ever shown: orders the seller's money already covers, onward. Never a waiting or cancelled one. */
-const MAKER_VISIBLE: MakerOrderStatus[] = ["released", "accepted", "label_booked", "shipped", "delivered"]
+const MAKER_VISIBLE: MakerOrderStatus[] = ["released", "accepted", "label_booked", "shipped", "delivered", "returned"]
 
 /** This maker's orders from instance sellers, newest first; with `id`, that one (empty when it is not theirs). */
 export async function makerSideOrders(deps: MakerOrderDeps, makerPartnerId: string, opts: { id?: string } = {}) {
@@ -789,7 +817,12 @@ export async function makerSideOrders(deps: MakerOrderDeps, makerPartnerId: stri
 const makerOrderNotFound = () => new MedusaError(MedusaError.Types.NOT_FOUND, "Shipment not found")
 
 /** The maker says they will pack it. From then on the seller can no longer edit the lines. A repeat changes nothing. */
-export async function acceptMakerOrder(deps: MakerOrderDeps, makerPartnerId: string, orderId: string) {
+export async function acceptMakerOrder(
+  deps: MakerOrderDeps,
+  makerPartnerId: string,
+  orderId: string,
+  opts: { by?: string | null } = {}
+) {
   const [seen] = await makerSideOrders(deps, makerPartnerId, { id: orderId })
   if (!seen) throw makerOrderNotFound()
   // Under the seller's lock: an accept must not cross a cancel.
@@ -797,8 +830,244 @@ export async function acceptMakerOrder(deps: MakerOrderDeps, makerPartnerId: str
     const [row] = await deps.orders.list({ id: orderId, maker_partner_id: makerPartnerId })
     if (!row || !MAKER_VISIBLE.includes(row.status)) throw makerOrderNotFound()
     if (row.status !== "released") return row
-    return deps.orders.update(row.id, { status: "accepted", accepted_at: now(deps) })
+    return deps.orders.update(row.id, {
+      status: "accepted",
+      accepted_at: now(deps),
+      ...(opts.by ? { metadata: staffNote(deps, row, "accept", opts.by) } : {}),
+    })
   })
+}
+
+/**
+ * When JYT staff act for a maker who has not answered, it is written on the
+ * order who did what. A record for people to read; nothing is decided from it.
+ */
+function staffNote(deps: MakerOrderDeps, row: MakerOrderRow, action: string, by: string, note?: string | null) {
+  const meta = row.metadata || {}
+  return {
+    ...meta,
+    staff_actions: [...(meta.staff_actions || []), { action, by, note: note ? String(note).trim() : null, at: now(deps) }],
+  }
+}
+
+/** One order, for staff acting on it: it must be this seller's. */
+export async function staffMakerOrder(deps: MakerOrderDeps, sellerPartnerId: string, orderId: string) {
+  const [row] = await deps.orders.list({ id: orderId, partner_id: sellerPartnerId })
+  if (!row || row.partner_id !== sellerPartnerId) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Maker order not found")
+  return row
+}
+
+/**
+ * The maker says no (out of stock, cannot make it in time), or JYT staff say
+ * it for a maker who never answered. Possible until a label is booked: after
+ * that the label is cancelled first. The money it held is free again, and the
+ * seller sees the order declined with the reason, to ship it themselves.
+ */
+export async function declineMakerOrder(
+  deps: MakerOrderDeps,
+  order: Pick<MakerOrderRow, "id" | "partner_id">,
+  opts: { makerPartnerId?: string; reason: string; by?: string | null }
+) {
+  const reason = String(opts.reason || "").trim()
+  if (!reason) throw invalid("Say why this order is declined. The seller reads it.")
+  return deps.lock(lockKey(order.partner_id), async () => {
+    const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
+    if (!row || (opts.makerPartnerId && row.maker_partner_id !== opts.makerPartnerId)) throw makerOrderNotFound()
+    if (row.status === "canceled") {
+      if (row.declined_at) return { order: row, declined: false as const, released: [] as MakerOrderRow[] }
+      throw makerOrderNotFound()
+    }
+    if (row.status !== "released" && row.status !== "accepted") {
+      if (opts.makerPartnerId && !MAKER_VISIBLE.includes(row.status)) throw makerOrderNotFound()
+      throw notAllowed("A label is already booked for this order. Cancel the label first.")
+    }
+    const at = now(deps)
+    const updated = await deps.orders.update(row.id, {
+      status: "canceled",
+      held_amount: 0,
+      canceled_at: at,
+      declined_at: at,
+      decline_reason: reason.slice(0, 500),
+      ...(opts.by ? { metadata: staffNote(deps, row, "decline", opts.by, reason) } : {}),
+    })
+    // What it held may be what a waiting order needs.
+    const released = await releaseWithinLock(deps, row.partner_id)
+    return { order: updated, declined: true as const, released }
+  })
+}
+
+/**
+ * Take a booked label off the order, in the books: the charge goes back to the
+ * seller's deposit and is set aside again, and the order is "accepted" once
+ * more, ready for a new label. Only before the courier has picked the parcel
+ * up. The caller cancels the booking with the carrier (workflow
+ * `cancelMakerOrderLabelWorkflow`); this returns what to cancel.
+ */
+export async function releaseMakerLabel(
+  deps: MakerOrderDeps,
+  order: Pick<MakerOrderRow, "id" | "partner_id">,
+  opts: { makerPartnerId?: string; by?: string | null; reason?: string | null } = {}
+) {
+  return deps.lock(lockKey(order.partner_id), async () => {
+    const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
+    if (!row || (opts.makerPartnerId && row.maker_partner_id !== opts.makerPartnerId) || !MAKER_VISIBLE.includes(row.status)) {
+      throw makerOrderNotFound()
+    }
+    if (row.status !== "label_booked" || !row.awb) {
+      throw notAllowed(
+        row.status === "released" || row.status === "accepted"
+          ? "No label is booked for this order."
+          : "The courier already has this parcel. A label can only be cancelled before pickup."
+      )
+    }
+    const at = now(deps)
+    const taken = await netLabelCharge(deps, row)
+    if (taken > 0) {
+      await deps.entries.create({
+        partner_id: row.partner_id,
+        kind: "refund",
+        amount: taken,
+        currency_code: "inr",
+        maker_order_id: row.id,
+        reason: `Maker order ${row.display_ref || row.reference_id}: label ${row.awb} cancelled`,
+        created_by: opts.by ?? null,
+      })
+    }
+    const label = {
+      carrier: String(row.carrier || ""),
+      awb: row.awb,
+      provider_refs: row.metadata?.label?.provider_refs ?? null,
+    }
+    const meta: Record<string, any> = opts.by
+      ? staffNote(deps, row, "cancel_label", opts.by, opts.reason)
+      : { ...(row.metadata || {}) }
+    const updated = await deps.orders.update(row.id, {
+      status: "accepted",
+      // Set aside again: a new label for the same parcel must still be covered.
+      held_amount: taken,
+      charged_amount: null,
+      carrier: null,
+      awb: null,
+      tracking_url: null,
+      metadata: {
+        ...meta,
+        label: null,
+        canceled_labels: [...(meta.canceled_labels || []), { ...label, canceled_at: at, refunded: taken }],
+      },
+    })
+    return { order: updated, label, refunded: taken }
+  })
+}
+
+/**
+ * The parcel is coming back. `rto`: the courier's own word (the tracking job)
+ * or staff. `buyer_return`: the seller's server says the buyer returned it.
+ * Nothing is charged here: staff settle what it costs (`settleMakerOrderReturn`),
+ * and until then the maker is not paid out for it. A repeat changes nothing.
+ */
+export async function recordMakerOrderReturn(
+  deps: MakerOrderDeps,
+  order: Pick<MakerOrderRow, "id" | "partner_id">,
+  opts: { kind: "rto" | "buyer_return"; reason?: string | null; by?: string | null }
+) {
+  return deps.lock(lockKey(order.partner_id), async () => {
+    const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
+    if (!row) throw makerOrderNotFound()
+    if (row.status === "returned") return { order: row, recorded: false as const }
+    const allowed: MakerOrderStatus[] = opts.kind === "rto" ? ["label_booked", "shipped"] : ["shipped", "delivered"]
+    if (!allowed.includes(row.status) || !row.awb) {
+      throw notAllowed(
+        opts.kind === "rto"
+          ? "Only a parcel on its way can come back undelivered."
+          : "Only a parcel that was sent can be returned by the buyer."
+      )
+    }
+    const reason = opts.reason ? String(opts.reason).trim().slice(0, 500) : null
+    const updated = await deps.orders.update(row.id, {
+      status: "returned",
+      returned_at: now(deps),
+      return_kind: opts.kind,
+      return_reason: reason,
+      ...(opts.by ? { metadata: staffNote(deps, row, `return_${opts.kind}`, opts.by, reason) } : {}),
+    })
+    return { order: updated, recorded: true as const }
+  })
+}
+
+/**
+ * JYT staff close a return: what the return courier cost (taken from the
+ * seller's deposit), and whether the maker keeps their pay. Giving the pay
+ * back is only possible when JYT was the one paying the maker and has not
+ * paid it out yet (`makerAlreadyPaid`); what a seller paid a maker directly
+ * is between the two of them. Once, and it cannot be redone.
+ */
+export async function settleMakerOrderReturn(
+  deps: MakerOrderDeps,
+  order: Pick<MakerOrderRow, "id" | "partner_id">,
+  opts: { returnCourier: number; refundMakerPay?: boolean; makerAlreadyPaid?: boolean; note?: string | null; by?: string | null }
+) {
+  const courier = round2(num(opts.returnCourier))
+  if (courier < 0) throw invalid("The return courier cost cannot be below zero.")
+  return deps.lock(lockKey(order.partner_id), async () => {
+    const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
+    if (!row) throw makerOrderNotFound()
+    if (row.status !== "returned") throw notAllowed("This order has not come back.")
+    if (row.return_settled_at) throw notAllowed("This return is already settled.")
+    const makerPay = round2(num(row.maker_pay))
+    if (opts.refundMakerPay) {
+      if (row.maker_paid_by !== "jyt") {
+        throw notAllowed("The seller paid this maker directly. That money is between the two of them.")
+      }
+      if (opts.makerAlreadyPaid) {
+        throw notAllowed("JYT has already paid the maker for this order. Take it back from the maker first.")
+      }
+    }
+    const ref = row.display_ref || row.reference_id
+    const source_ref = returnSourceRef(row.id)
+    if (courier > 0) {
+      await deps.entries.create({
+        partner_id: row.partner_id,
+        kind: "charge",
+        amount: -courier,
+        currency_code: "inr",
+        maker_order_id: row.id,
+        source_ref,
+        reason: `Maker order ${ref}: return courier${opts.note ? ` (${String(opts.note).trim()})` : ""}`,
+        created_by: opts.by ?? null,
+      })
+    }
+    if (opts.refundMakerPay && makerPay > 0) {
+      await deps.entries.create({
+        partner_id: row.partner_id,
+        kind: "refund",
+        amount: makerPay,
+        currency_code: "inr",
+        maker_order_id: row.id,
+        source_ref,
+        reason: `Maker order ${ref}: returned, maker's pay given back`,
+        created_by: opts.by ?? null,
+      })
+    }
+    const updated = await deps.orders.update(row.id, {
+      return_settled_at: now(deps),
+      return_charge: courier,
+      maker_pay_refunded: !!opts.refundMakerPay,
+      ...(opts.by ? { metadata: staffNote(deps, row, "settle_return", opts.by, opts.note) } : {}),
+    })
+    // Money given back may let a waiting order through.
+    const released = await releaseWithinLock(deps, row.partner_id)
+    return { order: updated, released, deposit: await loadPosition(deps, row.partner_id) }
+  })
+}
+
+/**
+ * PURE — is JYT's payment to the maker for this order on hold, and why.
+ * `null`: pay as usual.
+ */
+export function makerPayHold(row: Pick<MakerOrderRow, "status" | "return_settled_at" | "maker_pay_refunded">): "return_open" | "pay_given_back" | null {
+  if (row.maker_pay_refunded) return "pay_given_back"
+  if (row.status === "returned" && !row.return_settled_at) return "return_open"
+  return null
 }
 
 /**
@@ -863,7 +1132,8 @@ export type MakerLabel = {
 export async function recordMakerLabel(
   deps: MakerOrderDeps,
   order: Pick<MakerOrderRow, "id" | "partner_id">,
-  label: MakerLabel
+  label: MakerLabel,
+  opts: { by?: string | null } = {}
 ) {
   const [row] = await deps.orders.list({ id: order.id, partner_id: order.partner_id })
   if (!row) throw makerOrderNotFound()
@@ -875,7 +1145,7 @@ export async function recordMakerLabel(
     accepted_at: row.accepted_at ?? at,
     maker_paid_confirmed_at: row.maker_paid_by === "jyt" ? row.maker_paid_confirmed_at ?? null : row.maker_paid_confirmed_at ?? at,
     metadata: {
-      ...(row.metadata || {}),
+      ...(opts.by ? staffNote(deps, row, "book_label", opts.by) : row.metadata || {}),
       label: {
         label_url: label.label_url ?? null,
         provider_refs: label.provider_refs ?? null,
@@ -895,8 +1165,14 @@ export async function recordMakerLabel(
 export async function markMakerOrderProgress(
   deps: MakerOrderDeps,
   row: MakerOrderRow,
-  state: "shipped" | "delivered" | "pending"
+  state: "shipped" | "delivered" | "pending" | "rto"
 ) {
+  if (state === "rto") {
+    // The courier is bringing it back. Recorded once; staff settle what it costs.
+    if (!row.awb || (row.status !== "label_booked" && row.status !== "shipped")) return row
+    const { order } = await recordMakerOrderReturn(deps, row, { kind: "rto", reason: "The courier could not deliver it" })
+    return order
+  }
   if (state === "pending" || !row.awb) return row
   if (row.status !== "label_booked" && row.status !== "shipped") return row
   if (state === "shipped" && row.status === "shipped") return row
@@ -1021,6 +1297,13 @@ const RESTORED_ORDER_FIELDS = [
   "shipped_at",
   "delivered_at",
   "canceled_at",
+  "declined_at",
+  "decline_reason",
+  "returned_at",
+  "return_kind",
+  "return_reason",
+  "return_settled_at",
+  "maker_pay_refunded",
   "metadata",
 ] as const
 const RESTORED_MONEY_FIELDS = ["maker_pay", "courier_estimate", "held_amount"] as const
@@ -1057,6 +1340,7 @@ export function journaled(deps: MakerOrderDeps): { deps: MakerOrderDeps; journal
             for (const f of RESTORED_ORDER_FIELDS) snap[f] = (before as any)[f] ?? null
             for (const f of RESTORED_MONEY_FIELDS) snap[f] = num((before as any)[f])
             snap.charged_amount = before.charged_amount == null ? null : num(before.charged_amount)
+            snap.return_charge = before.return_charge == null ? null : num(before.return_charge)
             journal.orders_before.push(snap)
           }
         }

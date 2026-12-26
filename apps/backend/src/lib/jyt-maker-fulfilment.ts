@@ -44,6 +44,13 @@ export type MakerHubOrder = {
   carrier: string | null
   awb: string | null
   tracking_url: string | null
+  /** The agreements this parcel holds: which of the order's lines are in it. */
+  item_ids: string[]
+  /** The maker said no (JYT shows the order as canceled). */
+  declined_at: string | null
+  decline_reason: string | null
+  /** The parcel came back: could not be delivered, or the buyer returned it. */
+  return_kind: "rto" | "buyer_return" | null
 }
 
 export type MakerOrderState = {
@@ -54,9 +61,11 @@ export type MakerOrderState = {
   last_tried_at: string | null
   sent_at: string | null
   checked_at: string | null
-  /** The order also has lines the seller ships: the buyer's tracking is then set by hand. */
+  /** The order also has lines the seller ships: the maker's lines get a parcel of their own. */
   mixed: boolean
   orders: MakerHubOrder[]
+  /** Per JYT order: the fulfilment here that carries its parcel, and the waybill last written on it. */
+  parcels?: Record<string, { fulfillment_id: string; awb: string }>
   /** Why the buyer's tracking could not be set on this order, if it could not. */
   fulfilment_error?: string | null
 }
@@ -123,6 +132,12 @@ const hubOrder = (o: any): MakerHubOrder => ({
   carrier: o.carrier ?? null,
   awb: o.awb ?? null,
   tracking_url: o.tracking_url ?? null,
+  item_ids: Array.isArray(o.item_ids)
+    ? o.item_ids.map(String)
+    : Array.from(new Set(((o.lines as any[]) || []).map((l) => String(l?.item_id)).filter(Boolean))),
+  declined_at: o.declined_at ?? null,
+  decline_reason: o.decline_reason ?? null,
+  return_kind: o.return_kind === "rto" || o.return_kind === "buyer_return" ? o.return_kind : null,
 })
 
 /** A link error JYT will answer the same way next time: the order as sent is wrong (bad address, paused agreement). */
@@ -173,6 +188,10 @@ export function makerShippingSummary(state: MakerOrderState | null | undefined) 
     balance_needed: Math.round(waiting.reduce((s, o) => s + o.needs, 0) * 100) / 100,
     /** You pay this maker directly and they have not yet booked a label: pay them, they ship once paid. */
     pay_the_maker: unpaid.length > 0,
+    /** A maker said no: these lines are yours to ship, or choose another maker for the product. */
+    declined: state.orders.filter((o) => o.declined_at).map((o) => ({ id: o.id, reason: o.decline_reason })),
+    /** A parcel came back (could not be delivered, or the buyer returned it). JYT settles what it costs. */
+    returned: state.orders.filter((o) => o.status === "returned").map((o) => ({ id: o.id, kind: o.return_kind })),
     orders: state.orders,
     fulfilment_error: state.fulfilment_error ?? null,
   }
@@ -189,6 +208,7 @@ const ORDER_FIELDS = [
   "items.product_id",
   "items.quantity",
   "items.detail.quantity",
+  "items.detail.fulfilled_quantity",
   "shipping_address.first_name",
   "shipping_address.last_name",
   "shipping_address.address_1",
@@ -244,49 +264,87 @@ async function saveState(container: MedusaContainer, orderId: string, state: Mak
 }
 
 /**
- * Put the maker's parcel on the buyer's order here, so the buyer gets the
- * tracking and the usual shipped / delivered mails. Only when the WHOLE order
- * is one maker's: a mixed order is the seller's to fulfil by hand. Never
- * throws: the reason is kept on the state.
+ * Put each maker's parcel on the buyer's order here, so the buyer gets the
+ * tracking and the usual shipped / delivered mails.
+ *
+ * When the whole order is one maker's, the order's one fulfilment carries the
+ * parcel. Otherwise (the seller ships some lines, or two makers ship) each
+ * maker's lines get a fulfilment of their own. Never throws: the reason is
+ * kept on the state. A waybill that changed (the label was cancelled and
+ * booked again) is written over the old one on the same fulfilment.
  */
 async function reflectOnOrder(container: MedusaContainer, order: any, state: MakerOrderState): Promise<string | null> {
   const live = state.orders.filter((o) => o.status !== "canceled")
-  if (state.mixed || live.length !== 1 || !live[0].awb || !live[0].carrier) return null
-  const parcel = live[0]
-  try {
-    const active = (order.fulfillments || []).filter((f: any) => !f.canceled_at)
-    const awbOf = (f: any) => String(f?.data?.waybill || f?.data?.tracking_number || "")
-    let fulfillment = active.find((f: any) => awbOf(f) === parcel.awb)
-    if (!fulfillment) {
-      // The seller already shipped it some other way: leave their parcel alone.
-      if (active.some((f: any) => awbOf(f))) return null
-      const fulfillmentId = active[0]?.id ?? (await ensureOrderFulfillment(container, order.id))
-      await attachExternalAwb(container, {
-        orderId: order.id,
-        fulfillmentId,
-        awb: parcel.awb!,
-        carrier: parcel.carrier!,
-        trackingUrl: parcel.tracking_url ?? undefined,
-        markShipped: false,
-        notes: "Booked by the maker, through JYT",
-      })
-      fulfillment = { id: fulfillmentId }
+  const whole = !state.mixed && live.length === 1
+  const parcels = { ...(state.parcels || {}) }
+  state.parcels = parcels
+  const active = (order.fulfillments || []).filter((f: any) => !f.canceled_at)
+  const awbOf = (f: any) => String(f?.data?.waybill || f?.data?.tracking_number || "")
+  const makerItems = whole
+    ? new Map<string, string>()
+    : await makerItemsOfProducts(container, (order.items || []).map((i: any) => i.product_id))
+  let problem: string | null = null
+
+  for (const parcel of live) {
+    if (!parcel.awb || !parcel.carrier) continue
+    try {
+      const known = parcels[parcel.id]
+      let fulfillment = active.find((f: any) => awbOf(f) === parcel.awb) ?? null
+      if (!fulfillment) {
+        let fulfillmentId: string | undefined = known && active.some((f: any) => f.id === known.fulfillment_id)
+          ? known.fulfillment_id
+          : undefined
+        if (!fulfillmentId) {
+          if (whole) {
+            // The seller already shipped it some other way: leave their parcel alone.
+            if (active.some((f: any) => awbOf(f))) continue
+            fulfillmentId = active[0]?.id ?? (await ensureOrderFulfillment(container, order.id))
+          } else {
+            const itemIds = (order.items || [])
+              .filter((i: any) => parcel.item_ids.includes(String(makerItems.get(i.product_id) ?? "")))
+              .map((i: any) => i.id)
+            const left = (order.items || []).filter(
+              (i: any) =>
+                itemIds.includes(i.id) &&
+                (Number(i.detail?.quantity ?? i.quantity) || 0) > (Number(i.detail?.fulfilled_quantity) || 0)
+            )
+            // The seller already fulfilled these lines themselves: leave it.
+            if (!left.length) continue
+            fulfillmentId = await ensureOrderFulfillment(container, order.id, { itemIds })
+          }
+        }
+        await attachExternalAwb(container, {
+          orderId: order.id,
+          fulfillmentId: fulfillmentId!,
+          awb: parcel.awb,
+          carrier: parcel.carrier,
+          trackingUrl: parcel.tracking_url ?? undefined,
+          markShipped: false,
+          // The waybill we last wrote here was cancelled on JYT before this one was booked.
+          ...(known && known.fulfillment_id === fulfillmentId && known.awb !== parcel.awb
+            ? { replacesCanceledAwb: known.awb }
+            : {}),
+          notes: "Booked by the maker, through JYT",
+        })
+        fulfillment = active.find((f: any) => f.id === fulfillmentId) ?? { id: fulfillmentId }
+      }
+      parcels[parcel.id] = { fulfillment_id: fulfillment.id, awb: parcel.awb }
+      const reached = parcel.status === "delivered" ? "Delivered" : parcel.status === "shipped" ? "In Transit" : null
+      const already = parcel.status === "delivered" ? fulfillment.delivered_at : fulfillment.shipped_at
+      if (reached && !already) {
+        await syncOrderShipmentTrackingWorkflow(container).run({
+          input: {
+            tracking: { carrier: parcel.carrier, awb: parcel.awb, current_status: reached },
+            fulfillment_id: fulfillment.id,
+            notify_customer: true,
+          } as any,
+        })
+      }
+    } catch (e: any) {
+      problem = String(e?.message || e).slice(0, 500)
     }
-    const reached = parcel.status === "delivered" ? "Delivered" : parcel.status === "shipped" ? "In Transit" : null
-    const already = parcel.status === "delivered" ? fulfillment.delivered_at : fulfillment.shipped_at
-    if (reached && !already) {
-      await syncOrderShipmentTrackingWorkflow(container).run({
-        input: {
-          tracking: { carrier: parcel.carrier!, awb: parcel.awb!, current_status: reached },
-          fulfillment_id: fulfillment.id,
-          notify_customer: true,
-        } as any,
-      })
-    }
-    return null
-  } catch (e: any) {
-    return String(e?.message || e).slice(0, 500)
   }
+  return problem
 }
 
 /** Send one order's maker lines to JYT (or send them again). Returns the new state, or null when nothing in it ships from a maker. */
@@ -354,6 +412,33 @@ export async function withdrawMakerOrder(container: MedusaContainer, orderId: st
   }
 }
 
+/**
+ * The buyer returned what the maker shipped: tell JYT, so the return is
+ * settled there (return courier, the maker's pay). Refunding the buyer is done
+ * here on the seller's server, as for any order.
+ */
+export async function reportMakerOrderReturn(
+  container: MedusaContainer,
+  orderId: string,
+  reason: string | null,
+  request: Request = linkRequest
+) {
+  if (!isLinkConfigured()) throw notOnAnInstance()
+  const [order] = await loadOrders(container, { id: orderId })
+  const prev = stateOf(order)
+  if (!order || !prev || prev.state !== "sent") {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "No JYT maker shipped anything on this order.")
+  }
+  const out = await request<{ orders: any[] }>("/link/maker-orders/return", {
+    body: { reference_id: order.id, ...(reason ? { reason } : {}) },
+  })
+  const refused = (out.orders || []).filter((o) => o.recorded === false)
+  if (refused.length && refused.length === (out.orders || []).length) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, String(refused[0].reason_not || "Nothing was sent yet."))
+  }
+  return saveState(container, order.id, { ...prev, checked_at: iso(), orders: (out.orders || []).map(hubOrder) })
+}
+
 /** One order, whatever it needs next: send, send again, withdraw, or read its progress. */
 export async function syncMakerOrder(container: MedusaContainer, orderId: string, request: Request = linkRequest) {
   if (!isLinkConfigured()) return null
@@ -367,7 +452,7 @@ export async function syncMakerOrder(container: MedusaContainer, orderId: string
   return state
 }
 
-const DONE = new Set(["delivered", "canceled"])
+const DONE = new Set(["delivered", "canceled", "returned"])
 const LOOKBACK_DAYS = 30
 const MAX_PER_RUN = 300
 

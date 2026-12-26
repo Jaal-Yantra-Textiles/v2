@@ -49,6 +49,12 @@ export type LinkMakerShipment = SupplierShipment & {
   display_ref: string | null
   /** What the MAKER is paid for this order, and by whom. */
   pay: { amount: number; currency: "inr"; paid_by: "seller" | "jyt"; confirmed_at: string | null; note: string }
+  /** Until a label is booked the maker can say no. */
+  can_decline: boolean
+  /** A booked label can be cancelled until the courier picks the parcel up. */
+  can_cancel_label: boolean
+  /** The parcel came back: could not be delivered (`rto`) or the buyer returned it. */
+  returned: { kind: "rto" | "buyer_return"; at: string | null; reason: string | null; settled: boolean } | null
 }
 
 const STATUS: Partial<Record<MakerOrderRow["status"], SupplierShipmentStatus>> = {
@@ -57,6 +63,8 @@ const STATUS: Partial<Record<MakerOrderRow["status"], SupplierShipmentStatus>> =
   label_booked: "label_booked",
   shipped: "shipped",
   delivered: "delivered",
+  // A parcel on its way back still reads "shipped" in the list; `returned` says the rest.
+  returned: "shipped",
 }
 
 const NO_SHIP_FROM =
@@ -135,6 +143,17 @@ export function linkMakerShipmentView(
       confirmed_at: iso(row.maker_paid_confirmed_at),
       note: paidByJyt ? PAID_BY_JYT : PAID_BY_SELLER,
     },
+    can_decline: open,
+    can_cancel_label: row.status === "label_booked" && !!row.awb,
+    returned:
+      row.status === "returned"
+        ? {
+            kind: row.return_kind === "buyer_return" ? "buyer_return" : "rto",
+            at: iso(row.returned_at),
+            reason: row.return_reason ?? null,
+            settled: !!row.return_settled_at,
+          }
+        : null,
   }
 }
 
@@ -293,6 +312,29 @@ export async function cancelMakerCarrierLabel(container: MedusaContainer, label:
   }
 }
 
+/** Cancel a booking with the carrier and THROW when it will not: the caller then keeps the label as it was. */
+export async function cancelMakerCarrierBooking(
+  container: MedusaContainer,
+  label: Pick<MakerLabel, "carrier" | "awb" | "provider_refs">
+) {
+  if (!label?.awb) return
+  let ok = false
+  let why = "the courier did not confirm"
+  try {
+    const provider = await resolveShippingProvider(container, label.carrier)
+    const out = await provider.cancelShipment({ awb: label.awb, provider_refs: label.provider_refs ?? undefined })
+    ok = !!out?.success
+  } catch (e: any) {
+    why = String(e?.message || e)
+  }
+  if (!ok) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      `The courier would not cancel label ${label.awb} (${why}). The label stands; nothing was changed.`
+    )
+  }
+}
+
 /** The booked label for a maker order (a URL, or the carrier's PDF payload). */
 export async function makerOrderLabelFile(container: MedusaContainer, row: MakerOrderRow) {
   if (!row.awb || !row.carrier) throw new MedusaError(MedusaError.Types.NOT_FOUND, "No label booked yet")
@@ -338,6 +380,10 @@ export async function alertMakersOfReleasedOrders(container: MedusaContainer, se
 
 const MAX_TRACKED_PER_RUN = 200
 
+/** PURE — the carrier says the parcel is going back to the sender ("RTO In Transit", "Returned to origin"). */
+export const isReturningToSender = (status: unknown) =>
+  /\brto\b|return(ed|ing)?\s+to\s+(origin|sender|shipper)/i.test(String(status || ""))
+
 /** Ask the carrier about every booked, undelivered maker order and move it on (shipped, delivered). */
 export async function syncMakerOrderTracking(container: MedusaContainer) {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
@@ -354,7 +400,7 @@ export async function syncMakerOrderTracking(container: MedusaContainer) {
         tracking?.current_status_code != null ? Number(tracking.current_status_code) : undefined,
         tracking?.current_status
       )
-      const after = await markMakerOrderProgress(deps, row, state)
+      const after = await markMakerOrderProgress(deps, row, isReturningToSender(tracking?.current_status) ? "rto" : state)
       if (after.status !== row.status) advanced++
     } catch (e: any) {
       logger.warn(`[maker-order-tracking] AWB ${row.awb} failed: ${e?.message || e}`)

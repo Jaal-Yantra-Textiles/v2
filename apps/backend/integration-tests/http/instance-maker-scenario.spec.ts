@@ -102,14 +102,15 @@ setupSharedTestSuite(() => {
     }
 
     /** A real buyer checkout on the seller's storefront. Returns the order id. */
-    const buyerOrders = async (quantity: number) => {
+    const buyerOrders = async (what: number | Array<{ variant_id: string; quantity: number }>) => {
+      const items = typeof what === "number" ? [{ variant_id: seller.variantA.id, quantity: what }] : what
       const cart = (
         await api().post(
           "/store/carts",
           {
             region_id: seller.regionId,
             email: `buyer-${seller.unique}@jaalyantra.test`,
-            items: [{ variant_id: seller.variantA.id, quantity }],
+            items,
             shipping_address: {
               first_name: "Quilt",
               last_name: "Buyer",
@@ -154,7 +155,17 @@ setupSharedTestSuite(() => {
       const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
       const { data } = await query.graph({
         entity: "order",
-        fields: ["id", "fulfillments.id", "fulfillments.canceled_at", "fulfillments.shipped_at", "fulfillments.delivered_at", "fulfillments.data", "fulfillments.labels.tracking_number"],
+        fields: [
+          "id",
+          "fulfillments.id",
+          "fulfillments.canceled_at",
+          "fulfillments.shipped_at",
+          "fulfillments.delivered_at",
+          "fulfillments.data",
+          "fulfillments.labels.tracking_number",
+          "fulfillments.items.line_item_id",
+          "fulfillments.items.quantity",
+        ],
         filters: { id: orderId },
       })
       return ((data?.[0]?.fulfillments || []) as any[]).filter((f) => !f.canceled_at)
@@ -441,6 +452,230 @@ setupSharedTestSuite(() => {
           throw e
         }
       }
+    })
+
+    it("when it does not go to plan: the maker declines or stays silent, a label is cancelled, parcels come back, a mixed order", async () => {
+      const staffAct = (id: string, body: Record<string, unknown>) =>
+        attempt(api().post(`/admin/partners/${seller.partnerId}/link-maker-orders/${id}/act`, body, admin))
+      const staffList = async (query = "") =>
+        (await api().get(`/admin/partners/${seller.partnerId}/link-maker-orders${query}`, admin)).data.orders as any[]
+      const money = async () => (await api().get("/partners/jyt-balance", sellerHeaders)).data.balance
+      const sent = async (id: string) => (await untilHeard(id, (s) => s.ships_from_maker && s.state === "sent")).orders[0].id as string
+      const track = async (status: string) => {
+        mockCarrier.track.mockResolvedValue({ carrier: "dtdc", awb: "x", current_status: status, events: [] })
+        await syncMakerOrderTracking(container())
+      }
+      const svc: any = container().resolve(JYT_LINK_MODULE)
+      const hubRow = async (id: string) => (await svc.listLinkMakerOrders({ id }))[0]
+
+      const made = await attempt(
+        api().post(
+          `/admin/partners/${seller.partnerId}/link-maker-items`,
+          { maker_partner_id: maker.id, title: "Kantha quilt", unit_price: 1500, weight_grams: 1800, from_location_id: workshopId },
+          admin
+        )
+      )
+      agreementId = made.data.agreement.id
+      await api().post(`/partners/products/${seller.productId}/maker-item`, { item_id: agreementId }, sellerHeaders)
+      await api().post(`/admin/partners/${seller.partnerId}/link-deposit`, { kind: "deposit", amount: 1000, reason: "NEFT, scenario 2" }, admin)
+
+      // ── A. The maker says no ────────────────────────────────────────────────
+      const orderA = await buyerOrders(1)
+      const lmoA = await sent(orderA)
+      expect((await attempt(api().post(`/partners/dropship-shipments/${lmoA}/decline`, { reason: "" }, maker.headers))).status).toBe(400)
+      const declined = await attempt(api().post(`/partners/dropship-shipments/${lmoA}/decline`, { reason: "Out of indigo this month" }, maker.headers))
+      expect(declined.status).toBe(200)
+      expect(await makerList()).toEqual([])
+      expect(await money()).toMatchObject({ balance: 1000, held: 0 })
+      const toldA = await checkNow(orderA)
+      expect(toldA.declined).toEqual([{ id: lmoA, reason: "Out of indigo this month" }])
+      expect(toldA.orders[0]).toMatchObject({ status: "canceled" })
+      // A declined order is closed: the maker cannot take it back up.
+      expect((await attempt(api().post(`/partners/dropship-shipments/${lmoA}/accept`, {}, maker.headers))).status).toBe(404)
+
+      // ── B. The maker stays silent: staff accept and book the label for them ──
+      const orderB = await buyerOrders(1)
+      const lmoB = await sent(orderB)
+      expect(await staffList("?attention=true")).toEqual([])
+      // A day later it shows up for staff to look at.
+      await svc.updateLinkMakerOrders({ id: lmoB, released_at: new Date(Date.now() - 26 * 3_600_000) })
+      expect((await staffList("?attention=true")).map((o) => [o.id, o.attention])).toEqual([[lmoB, "maker_silent"]])
+      const accepted = await staffAct(lmoB, { action: "accept" })
+      expect(accepted.status).toBe(200)
+      expect(accepted.data.order).toMatchObject({ status: "accepted", attention: null })
+      expect(accepted.data.order.staff_actions).toEqual([expect.objectContaining({ action: "accept" })])
+      expect((await staffAct(lmoB, { action: "book_label", carrier: "dtdc" })).status).toBe(400)
+      const bookedB = await staffAct(lmoB, { action: "book_label", carrier: "dtdc", weight_grams: 1800 })
+      expect(bookedB.status).toBe(200)
+      expect(bookedB.data.order).toMatchObject({ status: "label_booked", awb: "D900555", charged_amount: 172.5 })
+      expect(bookedB.data.order.staff_actions.map((a: any) => a.action)).toEqual(["accept", "book_label"])
+      expect(await money()).toMatchObject({ balance: 827.5, held: 0 })
+      await sweepMakerOrders(container())
+      expect((await fulfilments(orderB))[0].labels.map((l: any) => l.tracking_number)).toEqual(["D900555"])
+
+      // ── C. The maker cancels that label and books another ───────────────────
+      const one = async (id: string) => (await api().get(`/partners/dropship-shipments/${id}`, maker.headers)).data.shipment
+      expect(await one(lmoB)).toMatchObject({ can_cancel_label: true, can_decline: false })
+      const cancelled = await attempt(api().delete(`/partners/dropship-shipments/${lmoB}/label`, maker.headers))
+      expect(cancelled.status).toBe(200)
+      expect(cancelled.data.shipment).toMatchObject({ status: "accepted", can_book: true, shipment: null })
+      expect(mockCarrier.cancelShipment).toHaveBeenCalledTimes(1)
+      expect(mockCarrier.cancelShipment.mock.calls[0][0]).toMatchObject({ awb: "D900555" })
+      // The charge is back, and set aside again for the next label.
+      expect(await money()).toMatchObject({ balance: 1000, held: 172.5, available: 827.5 })
+
+      mockCarrier.createShipment.mockResolvedValueOnce({
+        awb: "D900556",
+        tracking_url: "https://track.test/D900556",
+        label_url: "https://label.test/D900556.pdf",
+        provider_refs: { courier_rate: 160 },
+      })
+      const rebooked = await attempt(api().post(`/partners/dropship-shipments/${lmoB}/label`, { carrier: "dtdc", weight_grams: 1600 }, maker.headers))
+      expect(rebooked.data.shipment).toMatchObject({ status: "label_booked", shipment: { awb: "D900556" } })
+      expect(await money()).toMatchObject({ balance: 840, held: 0 })
+
+      // The courier will not cancel this one: the label and the books stay as they are.
+      mockCarrier.cancelShipment.mockResolvedValueOnce({ success: false })
+      const refused = await attempt(api().delete(`/partners/dropship-shipments/${lmoB}/label`, maker.headers))
+      expect(refused.status).toBeGreaterThanOrEqual(400)
+      expect(await hubRow(lmoB)).toMatchObject({ status: "label_booked", awb: "D900556" })
+      expect(await money()).toMatchObject({ balance: 840, held: 0 })
+
+      // The buyer's order follows the new waybill, on the same fulfilment.
+      await sweepMakerOrders(container())
+      const fsB = await fulfilments(orderB)
+      expect(fsB).toHaveLength(1)
+      expect((await makerShipping(orderB)).fulfilment_error).toBeNull()
+      expect(fsB[0].data).toMatchObject({ waybill: "D900556" })
+
+      // ── D. The courier brings it back (RTO); staff settle what that costs ───
+      await track("In Transit")
+      expect(await hubRow(lmoB)).toMatchObject({ status: "shipped" })
+      await track("RTO In Transit")
+      const back = await hubRow(lmoB)
+      expect(back).toMatchObject({ status: "returned", return_kind: "rto" })
+      expect(await money()).toMatchObject({ balance: 840 })
+      expect((await staffList("?attention=true")).map((o) => [o.id, o.attention])).toEqual([[lmoB, "return_open"]])
+      expect(await one(lmoB)).toMatchObject({ returned: { kind: "rto", settled: false } })
+      await sweepMakerOrders(container())
+      expect((await checkNow(orderB)).returned).toEqual([{ id: lmoB, kind: "rto" }])
+      // The seller paid this maker themselves: that pay is not JYT's to give back.
+      const notOurs = await staffAct(lmoB, { action: "settle_return", return_courier: 140, refund_maker_pay: true })
+      expect(notOurs.status).toBeGreaterThanOrEqual(400)
+      expect(await money()).toMatchObject({ balance: 840 })
+      const settled = await staffAct(lmoB, { action: "settle_return", return_courier: 140, note: "DTDC RTO charge" })
+      expect(settled.status).toBe(200)
+      expect(settled.data.order).toMatchObject({ status: "returned", return_charge: 140, attention: null })
+      expect(await money()).toMatchObject({ balance: 700 })
+      expect((await staffAct(lmoB, { action: "settle_return", return_courier: 140 })).status).toBeGreaterThanOrEqual(400)
+      expect(await money()).toMatchObject({ balance: 700 })
+
+      // ── E. A mixed order: the maker ships one line, the seller the other ────
+      const own = await api().post(
+        "/partners/products",
+        {
+          store_id: seller.storeId,
+          product: {
+            title: `Own stole ${seller.unique}`,
+            handle: `own-stole-${seller.unique}`,
+            status: "published",
+            weight: 200,
+            options: [{ title: "Size", values: ["One"] }],
+            variants: [
+              {
+                title: "One",
+                sku: `OWN-${seller.unique}`,
+                options: { Size: "One" },
+                manage_inventory: false,
+                weight: 200,
+                prices: [{ amount: 900, currency_code: seller.currencyCode }],
+              },
+            ],
+          },
+        },
+        sellerHeaders
+      )
+      const ownProduct = own.data.product
+      const link: any = container().resolve(ContainerRegistrationKeys.LINK)
+      await link
+        .create({ [Modules.PRODUCT]: { product_id: ownProduct.id }, [Modules.SALES_CHANNEL]: { sales_channel_id: seller.salesChannelId } })
+        .catch(() => undefined)
+      const orderE = await buyerOrders([
+        { variant_id: seller.variantA.id, quantity: 1 },
+        { variant_id: ownProduct.variants[0].id, quantity: 2 },
+      ])
+      const heardE = await untilHeard(orderE, (s) => s.ships_from_maker && s.state === "sent")
+      expect(heardE).toMatchObject({ mixed: true })
+      const lmoE = heardE.orders[0].id
+      // JYT got the maker's line only.
+      expect((await hubRow(lmoE)).lines.map((l: any) => [l.item_id, l.quantity])).toEqual([[agreementId, 1]])
+      mockCarrier.createShipment.mockResolvedValueOnce({
+        awb: "D900557",
+        tracking_url: "https://track.test/D900557",
+        label_url: "https://label.test/D900557.pdf",
+        provider_refs: { courier_rate: 150 },
+      })
+      await api().post(`/partners/dropship-shipments/${lmoE}/accept`, {}, maker.headers)
+      await api().post(`/partners/dropship-shipments/${lmoE}/label`, { carrier: "dtdc", weight_grams: 1800 }, maker.headers)
+      await sweepMakerOrders(container())
+      expect((await makerShipping(orderE)).fulfilment_error).toBeNull()
+      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
+      const { data: [orderERow] } = await query.graph({ entity: "order", fields: ["id", "items.id", "items.product_id"], filters: { id: orderE } })
+      const makerLine = orderERow.items.find((i: any) => i.product_id === seller.productId).id
+      let fsE = await fulfilments(orderE)
+      // One parcel, holding the maker's line only. The seller's stole is still theirs to ship.
+      expect(fsE).toHaveLength(1)
+      expect(fsE[0].items.map((i: any) => [i.line_item_id, Number(i.quantity)])).toEqual([[makerLine, 1]])
+      expect(fsE[0].labels.map((l: any) => l.tracking_number)).toEqual(["D900557"])
+      await sweepMakerOrders(container())
+      expect(await fulfilments(orderE)).toHaveLength(1)
+
+      // ── F. Delivered, then the buyer returns it: the seller's server tells JYT
+      const early = await attempt(api().post(`/partners/orders/${orderA}/maker-shipping/return`, { reason: "x" }, sellerHeaders))
+      expect(early.status).toBeGreaterThanOrEqual(400)
+      await track("Delivered")
+      await sweepMakerOrders(container())
+      fsE = await fulfilments(orderE)
+      expect(fsE[0].delivered_at).toBeTruthy()
+      const returned = await attempt(api().post(`/partners/orders/${orderE}/maker-shipping/return`, { reason: "Wrong colour" }, sellerHeaders))
+      expect(returned.status).toBe(200)
+      expect(returned.data.maker_shipping.returned).toEqual([{ id: lmoE, kind: "buyer_return" }])
+      expect(await hubRow(lmoE)).toMatchObject({ status: "returned", return_kind: "buyer_return", return_reason: "Wrong colour" })
+      // Said twice, nothing changes.
+      expect((await attempt(api().post(`/partners/orders/${orderE}/maker-shipping/return`, {}, sellerHeaders))).status).toBe(200)
+
+      // ── G. JYT pays the maker: a returned parcel is not paid out until settled
+      await api().post(`/admin/partners/${seller.partnerId}/link-maker-items/${agreementId}`, { paid_by: "jyt" }, admin)
+      await api().post(`/admin/partners/${seller.partnerId}/link-deposit`, { kind: "deposit", amount: 2000, reason: "NEFT, for JYT-paid order" }, admin)
+      const before = (await money()).balance
+      const orderG = await buyerOrders(1)
+      const lmoG = await sent(orderG)
+      mockCarrier.createShipment.mockResolvedValueOnce({
+        awb: "D900558",
+        tracking_url: "https://track.test/D900558",
+        label_url: "https://label.test/D900558.pdf",
+        provider_refs: { courier_rate: 150 },
+      })
+      await api().post(`/partners/dropship-shipments/${lmoG}/accept`, {}, maker.headers)
+      await api().post(`/partners/dropship-shipments/${lmoG}/label`, { carrier: "dtdc", weight_grams: 1800 }, maker.headers)
+      expect((await money()).balance).toBe(before - 1650)
+      const payable = async () =>
+        (await api().get(`/admin/payment-submissions/payable-dropship?partner_id=${maker.id}&include_paid=true`, admin)).data
+          .payable_dropship.find((r: any) => r.order_id === lmoG)
+      await svc.updateLinkMakerOrders({ id: lmoE, status: "delivered" }) // keep the tracking job on G only
+      await track("In Transit")
+      expect(await payable()).toMatchObject({ amount: 1500, payable: 1500, collected_by: "jyt" })
+      await track("RTO In Transit")
+      expect(await payable()).toMatchObject({ payable: 0, hold: "return_open" })
+      const paidAnyway = await attempt(
+        api().post("/admin/payment-submissions", { partner_id: maker.id, dropship_lines: [{ order_id: lmoG }] }, admin)
+      )
+      expect(paidAnyway.status).toBeGreaterThanOrEqual(400)
+      const gaveBack = await staffAct(lmoG, { action: "settle_return", return_courier: 150, refund_maker_pay: true })
+      expect(gaveBack.status).toBe(200)
+      expect(gaveBack.data.order).toMatchObject({ maker_pay_refunded: true, return_charge: 150 })
+      expect((await money()).balance).toBe(before - 1650 - 150 + 1500)
+      expect(await payable()).toMatchObject({ payable: 0, hold: "pay_given_back" })
     })
   })
 })

@@ -24,11 +24,13 @@ import {
   containerMakerOrderDeps,
   makerSideOrders,
   recordMakerLabel,
+  releaseMakerLabel,
   reserveMakerLabel,
   type MakerLabel,
 } from "../../lib/jyt-link-maker-orders"
 import {
   bookMakerCarrierLabel,
+  cancelMakerCarrierBooking,
   cancelMakerCarrierLabel,
   quoteMakerCourier,
   resolveMakerShipFrom,
@@ -36,7 +38,13 @@ import {
 } from "../../lib/jyt-link-maker-shipments"
 import { compensateJournal, runJournaled } from "./maker-orders"
 
-export type BookMakerOrderLabelInput = { maker_partner_id: string; order_id: string; label: MakerLabelRequest }
+export type BookMakerOrderLabelInput = {
+  maker_partner_id: string
+  order_id: string
+  label: MakerLabelRequest
+  /** JYT staff booking it for a maker who has not: who. */
+  by?: string | null
+}
 
 /** The maker's own order and where it ships from, or the reason a label cannot be booked. */
 async function orderAndShipFrom(container: any, input: BookMakerOrderLabelInput) {
@@ -82,8 +90,8 @@ export const bookMakerCarrierLabelStep = createStep(
 
 export const recordMakerLabelStep = createStep(
   "record-link-maker-label",
-  async (input: { order: { id: string; partner_id: string }; label: MakerLabel }, { container }) =>
-    runJournaled(container, (deps) => recordMakerLabel(deps, input.order, input.label)),
+  async (input: { order: { id: string; partner_id: string }; label: MakerLabel; by?: string | null }, { container }) =>
+    runJournaled(container, (deps) => recordMakerLabel(deps, input.order, input.label, { by: input.by })),
   compensateJournal
 )
 
@@ -93,11 +101,52 @@ export const bookMakerOrderLabelWorkflow = createWorkflow(
     const reserved = reserveMakerLabelStep(input)
     const label = bookMakerCarrierLabelStep(input)
     const recorded = recordMakerLabelStep(
-      transform({ reserved, label }, (d) => ({
+      transform({ reserved, label, input }, (d) => ({
         order: { id: d.reserved.order.id, partner_id: d.reserved.order.partner_id },
         label: d.label,
+        by: d.input.by ?? null,
       }))
     )
     return new WorkflowResponse(recorded)
+  }
+)
+
+export type CancelMakerOrderLabelInput = {
+  order: { id: string; partner_id: string }
+  /** Set when the maker cancels their own label; left out when JYT staff do. */
+  maker_partner_id?: string
+  by?: string | null
+  reason?: string | null
+}
+
+export const releaseMakerLabelStep = createStep(
+  "release-link-maker-label",
+  async (input: CancelMakerOrderLabelInput, { container }) =>
+    runJournaled(container, (deps) =>
+      releaseMakerLabel(deps, input.order, { makerPartnerId: input.maker_partner_id, by: input.by, reason: input.reason })
+    ),
+  compensateJournal
+)
+
+export const cancelCarrierBookingStep = createStep(
+  "cancel-link-maker-carrier-booking",
+  async (label: { carrier: string; awb: string; provider_refs?: Record<string, any> | null }, { container }) => {
+    // Throws when the carrier refuses: the books are then put back as they were.
+    await cancelMakerCarrierBooking(container, label)
+    return new StepResponse({ canceled: true })
+  }
+)
+
+/**
+ * Cancel a booked label before pickup. The books first (charge back to the
+ * seller's balance, order "accepted" again), then the carrier: if the carrier
+ * will not cancel, the books go back and the label stands.
+ */
+export const cancelMakerOrderLabelWorkflow = createWorkflow(
+  "cancel-link-maker-order-label",
+  (input: CancelMakerOrderLabelInput) => {
+    const released = releaseMakerLabelStep(input)
+    cancelCarrierBookingStep(transform({ released }, (d) => d.released.label))
+    return new WorkflowResponse(released)
   }
 )

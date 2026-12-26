@@ -626,7 +626,12 @@ import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options"
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { storeInstanceRouteGuard } from "../lib/instance-profile"
 import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
-import { LinkMakerOrderCancelSchema, LinkMakerOrderSchema } from "./link/maker-orders/validators"
+import {
+  LinkMakerOrderCancelSchema,
+  LinkMakerOrderReturnSchema,
+  LinkMakerOrderSchema,
+} from "./link/maker-orders/validators"
+import { AdminMakerOrderActionSchema } from "./admin/partners/[id]/link-maker-orders/validators"
 import { LinkDepositTopupSchema } from "./link/deposit/validators"
 import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
 import { AdminLinkCreditLimitSchema, AdminLinkDepositEntrySchema } from "./admin/partners/[id]/link-deposit/validators"
@@ -1325,6 +1330,11 @@ export default defineMiddlewares({
       matcher: "/link/maker-orders/cancel",
       method: "POST",
       middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkMakerOrderCancelSchema))],
+    },
+    {
+      matcher: "/link/maker-orders/return",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkMakerOrderReturnSchema))],
     },
     {
       matcher: "/link/deposit/topup",
@@ -2504,7 +2514,8 @@ export default defineMiddlewares({
     {
       // #2732 "Ship for a seller": a supplier's drop-ship shipments + label.
       matcher: "/partners/dropship-shipments*",
-      method: ["GET", "POST"],
+      // DELETE: #3062, a maker cancels a label they booked.
+      method: ["GET", "POST", "DELETE"],
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
@@ -2541,6 +2552,15 @@ export default defineMiddlewares({
       // #3062: on a dedicated instance, how the maker's part of an order is going.
       matcher: "/partners/orders/:id/maker-shipping",
       method: ["GET", "POST"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #3062: the buyer returned what a JYT maker shipped.
+      matcher: "/partners/orders/:id/maker-shipping/return",
+      method: "POST",
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
@@ -6524,6 +6544,12 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/link-maker-items/:itemId",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminMakerAgreementUpdateSchema))],
+    },
+    // #3062 staff act on a maker order (for a silent maker, or to close a return).
+    {
+      matcher: "/admin/partners/:id/link-maker-orders/:orderId/act",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMakerOrderActionSchema))],
     },
     {
       matcher: "/admin/partners/:id/credits",

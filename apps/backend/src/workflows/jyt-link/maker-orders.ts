@@ -31,10 +31,12 @@ import {
   chargeShippedMakerOrder,
   containerMakerOrderDeps,
   creditDepositTopup,
+  declineMakerOrder,
   journaled,
   placeMakerOrder,
   recordDepositEntry,
   setCreditLimit,
+  settleMakerOrderReturn,
   undoJournal,
   type LinkPaymentForFunding,
   type MakerOrderDeps,
@@ -195,5 +197,68 @@ export const creditDepositTopupWorkflow = createWorkflow(
     const credited = creditDepositTopupStep(input)
     alertMakersOfReleasedStep(transform({ input }, (d) => ({ partner_id: d.input.payment.partner_id })))
     return new WorkflowResponse(credited)
+  }
+)
+
+// ─── When it does not go to plan ────────────────────────────────────────────
+
+export type DeclineMakerOrderWorkflowInput = {
+  order: { id: string; partner_id: string }
+  /** Set when the maker declines; left out when JYT staff decline for them. */
+  maker_partner_id?: string
+  reason: string
+  by?: string | null
+}
+
+export const declineMakerOrderStep = createStep(
+  "decline-link-maker-order",
+  async (input: DeclineMakerOrderWorkflowInput, { container }) =>
+    runJournaled(container, (deps) =>
+      declineMakerOrder(deps, input.order, { makerPartnerId: input.maker_partner_id, reason: input.reason, by: input.by })
+    ),
+  compensateJournal
+)
+
+/** The maker (or staff for them) says no: the order closes and the money it held may release a waiting one. */
+export const declineMakerOrderWorkflow = createWorkflow(
+  "decline-link-maker-order",
+  (input: DeclineMakerOrderWorkflowInput) => {
+    const declined = declineMakerOrderStep(input)
+    alertMakersOfReleasedStep(transform({ input }, (d) => ({ partner_id: d.input.order.partner_id })))
+    return new WorkflowResponse(declined)
+  }
+)
+
+export type SettleMakerOrderReturnWorkflowInput = {
+  order: { id: string; partner_id: string }
+  return_courier: number
+  refund_maker_pay?: boolean
+  maker_already_paid?: boolean
+  note?: string | null
+  by?: string | null
+}
+
+export const settleMakerOrderReturnStep = createStep(
+  "settle-link-maker-order-return",
+  async (input: SettleMakerOrderReturnWorkflowInput, { container }) =>
+    runJournaled(container, (deps) =>
+      settleMakerOrderReturn(deps, input.order, {
+        returnCourier: input.return_courier,
+        refundMakerPay: input.refund_maker_pay,
+        makerAlreadyPaid: input.maker_already_paid,
+        note: input.note,
+        by: input.by,
+      })
+    ),
+  compensateJournal
+)
+
+/** Staff close a return: the return courier is charged, the maker's pay may go back, waiting orders are re-checked. */
+export const settleMakerOrderReturnWorkflow = createWorkflow(
+  "settle-link-maker-order-return",
+  (input: SettleMakerOrderReturnWorkflowInput) => {
+    const settled = settleMakerOrderReturnStep(input)
+    alertMakersOfReleasedStep(transform({ input }, (d) => ({ partner_id: d.input.order.partner_id })))
+    return new WorkflowResponse(settled)
   }
 )

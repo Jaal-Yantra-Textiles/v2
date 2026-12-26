@@ -12,6 +12,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   await requirePartner(req.scope, String(req.params.id))
   const role = req.query.role === "maker" ? "maker" : "seller"
   const status = typeof req.query.status === "string" && req.query.status ? req.query.status : undefined
-  const orders = await listMakerOrdersForStaff(req.scope, String(req.params.id), { role, status })
+  // `?attention=true`: only the ones someone at JYT should look at (silent maker, overdue label, open return).
+  const attention = req.query.attention === "true"
+  const orders = await listMakerOrdersForStaff(req.scope, String(req.params.id), { role, status, attention })
   res.json({ orders, count: orders.length, role })
 }

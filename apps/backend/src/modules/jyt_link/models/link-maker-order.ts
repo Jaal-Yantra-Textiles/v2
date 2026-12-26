@@ -24,7 +24,7 @@ const LinkMakerOrder = model.define("link_maker_order", {
   display_ref: model.text().nullable(),
   maker_partner_id: model.text().index(),
   status: model
-    .enum(["awaiting_funds", "released", "accepted", "label_booked", "shipped", "delivered", "canceled"])
+    .enum(["awaiting_funds", "released", "accepted", "label_booked", "shipped", "delivered", "returned", "canceled"])
     .default("awaiting_funds"),
   /**
    * Who pays the maker for THIS order, decided when it is sent. `partner`:
@@ -63,6 +63,23 @@ const LinkMakerOrder = model.define("link_maker_order", {
   shipped_at: model.dateTime().nullable(),
   delivered_at: model.dateTime().nullable(),
   canceled_at: model.dateTime().nullable(),
+  /** The maker (or JYT staff for them) said no. The order is `canceled`; this says why it was. */
+  declined_at: model.dateTime().nullable(),
+  decline_reason: model.text().nullable(),
+  /**
+   * The parcel came back. `rto`: the courier could not deliver and is taking
+   * it back to the maker. `buyer_return`: the buyer sent it back after delivery.
+   * The order is `returned`; the maker is not paid out for it until staff settle it.
+   */
+  returned_at: model.dateTime().nullable(),
+  return_kind: model.enum(["rto", "buyer_return"]).nullable(),
+  return_reason: model.text().nullable(),
+  /** Staff decided what the return costs the seller and whether the maker keeps the pay. */
+  return_settled_at: model.dateTime().nullable(),
+  /** Return courier taken from the seller's deposit, INR. */
+  return_charge: model.bigNumber().nullable(),
+  /** The maker's pay went back to the seller's deposit: JYT owes the maker nothing for this order. */
+  maker_pay_refunded: model.boolean().default(false),
   metadata: model.json().nullable(),
 }).indexes([
   {
