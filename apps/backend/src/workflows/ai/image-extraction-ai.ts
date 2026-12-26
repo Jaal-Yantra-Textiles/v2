@@ -10,8 +10,9 @@
  * step HAS the container, so the extract step now resolves the provider and
  * logs its usage itself — the hand-off map is no longer used from here.
  *
- * Still calls the Mastra image-extraction agent (it carries Mastra memory);
- * agents move off Mastra in PR 2 of #2781.
+ * Still calls the Mastra image-extraction agent: this step passes a memory
+ * thread and resource to it, so it moves with conversation memory (#3068
+ * slice 5), not with the other agents (slice 2).
  */
 import {
   createStep,

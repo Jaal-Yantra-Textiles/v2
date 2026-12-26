@@ -5,9 +5,9 @@
  * `textileProductExtractionWorkflow` (#2781). Same steps, same prompts, same
  * provider ladder.
  *
- * Still builds Mastra agents from `mastra/agents/textileExtractionAgent`, and
- * still receives the admin-resolved vision models through its per-run map
- * keyed by `run_id`; agents move off Mastra in PR 2 of #2781.
+ * The agents from `mastra/agents/textileExtractionAgent` are plain AI SDK
+ * calls now (#3068 slice 2), not Mastra agents. The admin-resolved vision
+ * models still arrive through its per-run map keyed by `run_id`.
  */
 import {
   createStep,
@@ -477,12 +477,15 @@ const runVisionExtraction = async <T>(
 
     while (retryCount < MAX_RETRIES) {
       try {
-        const agent = await createTextileAgentWithModel(currentModel, false);
+        const agent = await createTextileAgentWithModel(currentModel);
         logger.info(`[${label}] Attempting with model: ${currentModel} (attempt ${retryCount + 1})`);
 
-        const response = await agent.generate(messages, {
-          output: outputSchema,
-        } as any);
+        // Plain text, read as JSON below. `outputSchema` is NOT sent to the
+        // model: this call used to pass `{ output: outputSchema }` to a Mastra
+        // agent, and Mastra 1.x ignored that option (it only reads
+        // `structuredOutput`), so the free models were never schema-constrained.
+        // Kept that way on purpose — several of them reject or ignore schemas.
+        const response = await agent.generate(messages);
 
         const parsed = readModelJsonOrThrow(response, `${label}(${currentModel})`) as T;
         logger.info(`[${label}] Successfully extracted with model: ${currentModel}`);

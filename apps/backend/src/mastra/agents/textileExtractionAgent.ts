@@ -1,11 +1,17 @@
 // @ts-nocheck - Ignore all TypeScript errors in this file
-import { Agent } from "@mastra/core/agent";
+/**
+ * The textile-extraction "agent": one set of instructions, asked of whichever
+ * vision model the caller hands over.
+ *
+ * No Mastra here any more (#3068 slice 2). An agent is now a plain object with
+ * `generate(messages)`, backed by the AI SDK through `lib/ai/generate-agent-text`.
+ * The two factories keep their names because the textile workflow builds one
+ * per attempt.
+ */
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
-import { getVisionModelId, getFreeVisionModels } from "../providers/openrouter";
-import { memory } from "../memory";
 
-// Default vision model (fallback)
-const DEFAULT_VISION_MODEL = "google/gemini-2.0-flash-exp:free";
+import { generateAgentText } from "../../lib/ai/generate-agent-text";
+import { getFreeVisionModels } from "../providers/openrouter";
 
 // Rate limit handling config
 const MAX_RETRIES = 3;
@@ -59,58 +65,30 @@ Guidelines:
 - Price estimates should be reasonable for the product category
 - SEO keywords should be relevant for e-commerce search`;
 
-/**
- * Static textile extraction agent (for backward compatibility)
- */
-export const textileExtractionAgent = new Agent({
+/** What the textile workflow calls: instructions + a model, asked one message list. */
+export type TextileAgent = {
+  name: string;
+  generate: (messages: any) => Promise<{ text: string }>;
+};
+
+const textileAgent = (model: any): TextileAgent => ({
   name: "textile-extraction-agent",
-  model: createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY })(DEFAULT_VISION_MODEL) as any,
-  instructions: TEXTILE_EXTRACTION_INSTRUCTIONS,
-  memory,
+  generate: (messages) =>
+    generateAgentText({
+      model,
+      instructions: TEXTILE_EXTRACTION_INSTRUCTIONS,
+      messages,
+    }),
 });
 
 /**
- * Factory function to create a TextileExtractionAgent with dynamically selected model
- * Use this when you need the best available free vision model
- */
-export async function createTextileExtractionAgent(): Promise<Agent> {
-  const modelId = await getVisionModelId();
-  console.log(`[TextileExtractionAgent] Using dynamic model: ${modelId}`);
-
-  const openrouter = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
-
-  return new Agent({
-    name: "textile-extraction-agent",
-    model: openrouter(modelId) as any,
-    instructions: TEXTILE_EXTRACTION_INSTRUCTIONS,
-    memory,
-  });
-}
-
-/**
- * Create agent with a specific model ID
+ * Create agent with a specific OpenRouter model ID (the free fallback ladder).
  * @param modelId - The model ID to use
- * @param useMemory - Whether to use memory (default: false for one-shot extractions)
  */
-export async function createTextileAgentWithModel(
-  modelId: string,
-  useMemory: boolean = false
-): Promise<Agent> {
+export async function createTextileAgentWithModel(modelId: string): Promise<TextileAgent> {
   const openrouter = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
-  console.log(`[TextileExtractionAgent] Creating agent with model: ${modelId}, memory: ${useMemory}`);
-
-  const config: any = {
-    name: "textile-extraction-agent",
-    model: openrouter(modelId) as any,
-    instructions: TEXTILE_EXTRACTION_INSTRUCTIONS,
-  };
-
-  // Only add memory if requested
-  if (useMemory) {
-    config.memory = memory;
-  }
-
-  return new Agent(config);
+  console.log(`[TextileExtractionAgent] Creating agent with model: ${modelId}`);
+  return textileAgent(openrouter(modelId));
 }
 
 /**
@@ -137,23 +115,18 @@ export async function getTextileFallbackModels(): Promise<string[]> {
  *
  * The Medusa layer resolves the admin-configured vision providers
  * (Cloudflare / Groq / custom OpenAI-compatible) and hands the built models
- * down to the Mastra workflow via the per-run registry below — the Mastra
- * runtime has no Medusa container, so it cannot resolve them itself.
+ * down to the extraction steps via the per-run registry below.
  */
-export async function createTextileAgentFromModel(model: any): Promise<Agent> {
-  return new Agent({
-    name: "textile-extraction-agent",
-    model: model as any,
-    instructions: TEXTILE_EXTRACTION_INSTRUCTIONS,
-  });
+export async function createTextileAgentFromModel(model: any): Promise<TextileAgent> {
+  return textileAgent(model);
 }
 
 /**
  * Per-run hand-off registry for resolved vision MODELS (not agents).
  *
- * Mirrors `setExtractionAgentForRun` in agents/index.ts, but stores the raw
- * model list so BOTH extraction passes (observation + derivation) in a single
- * Mastra run can build their own agent off the same resolved providers.
+ * Stores the raw model list so BOTH extraction passes (observation +
+ * derivation) in a single run can build their own agent off the same resolved
+ * providers.
  */
 const _textileModelsByRun = new Map<string, any[]>()
 

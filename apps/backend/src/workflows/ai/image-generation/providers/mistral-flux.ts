@@ -1,63 +1,71 @@
 /**
- * Mistral FLUX1.1 Provider
+ * Mistral image provider
  *
- * Uses Mastra Agent's generate method with image_generation tool
- * Model: mistral-medium-latest (text model with image generation capability)
+ * Asks `mistral-medium-latest` on Mistral's chat API (https://api.mistral.ai/v1,
+ * `MISTRAL_API_KEY`) through the AI SDK, and looks for an image URL in the tool
+ * results of the answer.
  *
- * Mistral is a text model that can generate images via the built-in
- * image_generation tool through their Conversations/Agents API.
+ * ⚠️ This provider has not been able to return an image, before or after it
+ * left Mastra (#3068 slice 2). Mistral's `image_generation` tool exists only on
+ * their Agents / Conversations API, not on the chat API this calls, so the
+ * answer carries no tool results and the function reports "No image generated
+ * in response" — the caller then moves to the next provider. The Mastra version
+ * named the tool as `tools: ['image_generation']`, which Mastra did not turn
+ * into a real tool either. Making it work means calling the Conversations API,
+ * which is a separate piece of work; this file only stops loading Mastra.
  *
  * @see https://docs.mistral.ai/agents/tools/built-in/image_generation
  */
+import { createOpenAI } from "@ai-sdk/openai";
 
-// @ts-nocheck 
-import { Agent } from "@mastra/core/agent";
-import { GenerationResult } from "./index";
+import { generateAgentText } from "../../../../lib/ai/generate-agent-text";
+import type { GenerationResult } from "./index";
 
 const PROVIDER_NAME = "mistral" as const;
 
+/** Same endpoint and model Mastra's `"mistral/mistral-medium-latest"` resolved to. */
+const MISTRAL_BASE_URL = "https://api.mistral.ai/v1";
+const MISTRAL_MODEL = "mistral-medium-latest";
+
+export const MISTRAL_IMAGE_INSTRUCTIONS =
+  "You are a fashion design image generator. Generate high-quality fashion design images based on the provided prompt. Always use the image_generation tool to create the image.";
+
 /**
- * Generate an image using Mistral's text model with image_generation tool
- *
- * Uses Mastra's Agent.generate() which will route through the appropriate API.
+ * Ask Mistral for an image.
  *
  * @param prompt - The text prompt for image generation
- * @returns GenerationResult with base64 data URL on success
+ * @returns GenerationResult with the image URL on success
  */
 export async function generateWithMistralFlux(
   prompt: string
 ): Promise<GenerationResult> {
   try {
-    console.log(`[ImageGen:Mistral] Generating image via Mastra Agent...`);
+    console.log(`[ImageGen:Mistral] Generating image via the AI SDK...`);
     console.log(`[ImageGen:Mistral] Prompt: ${prompt.substring(0, 100)}...`);
 
-    // Create agent with image_generation tool
-    const imageGeneratorAgent = new Agent({
-      name: "mistral-image-gen",
-      model: "mistral/mistral-medium-latest",
-      instructions:
-        "You are a fashion design image generator. Generate high-quality fashion design images based on the provided prompt. Always use the image_generation tool to create the image.",
-        tools: ['image_generation']
+    // 🔴 No key, no call. `createOpenAI` with an undefined `apiKey` falls back
+    // to OPENAI_API_KEY — which would send our OpenAI key to Mistral.
+    const apiKey = process.env.MISTRAL_API_KEY;
+    if (!apiKey) {
+      throw new Error("MISTRAL_API_KEY is not set");
+    }
+
+    const mistral = createOpenAI({ baseURL: MISTRAL_BASE_URL, apiKey });
+
+    const response = await generateAgentText({
+      model: mistral.chat(MISTRAL_MODEL),
+      instructions: MISTRAL_IMAGE_INSTRUCTIONS,
+      messages: {
+        role: "user",
+        content: [
+          {
+            type: "text",
+            text: `You are to produce an image using ${prompt}`,
+          },
+        ],
+      },
     });
 
-    // Generate with the agent
-    const response = await imageGeneratorAgent.generate(
-      
-        {
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text:
-                `You are to produce an image using ${prompt}`
-            },
-            
-          ],
-        },
-      
-    );
-
-    console.log(`[ImageGen:Mistral] Agent response received`, JSON.stringify(response, null, 2));
     console.log(
       `[ImageGen:Mistral] Tool calls:`,
       JSON.stringify(response.toolCalls, null, 2)
@@ -72,7 +80,8 @@ export async function generateWithMistralFlux(
 
     if (response.toolResults && response.toolResults.length > 0) {
       for (const result of response.toolResults) {
-        const toolResult = result.result as {
+        // The AI SDK names a tool's return value `output`.
+        const toolResult = (result as { output?: unknown }).output as {
           imageUrl?: string;
           error?: string;
         };
@@ -84,7 +93,7 @@ export async function generateWithMistralFlux(
     }
 
     if (imageUrl) {
-      console.log(`[ImageGen:Mistral] Successfully generated image via Agent`);
+      console.log(`[ImageGen:Mistral] Successfully generated image`);
       return {
         success: true,
         imageUrl,
@@ -138,16 +147,21 @@ export async function generateWithMistralFlux(
 function isMistralRateLimitError(error: unknown): boolean {
   if (error instanceof Error) {
     const message = error.message.toLowerCase();
-    return (
+    if (
       message.includes("429") ||
       message.includes("rate limit") ||
       message.includes("too many requests")
-    );
+    ) {
+      return true;
+    }
+    // Not a return: an AI SDK error is an Error AND carries the status below.
   }
   if (typeof error === "object" && error !== null) {
     const anyError = error as Record<string, unknown>;
     if (anyError.status === 429) return true;
     if (anyError.code === 429) return true;
+    // The AI SDK's provider errors carry the HTTP status as `statusCode`.
+    if (anyError.statusCode === 429) return true;
   }
   return false;
 }
@@ -158,8 +172,10 @@ function isMistralRateLimitError(error: unknown): boolean {
 function isServerError(error: unknown): boolean {
   if (typeof error === "object" && error !== null) {
     const anyError = error as Record<string, unknown>;
-    if (typeof anyError.status === "number") {
-      return anyError.status >= 500 && anyError.status < 600;
+    // The AI SDK's provider errors carry the HTTP status as `statusCode`.
+    const status = anyError.status ?? anyError.statusCode;
+    if (typeof status === "number") {
+      return status >= 500 && status < 600;
     }
   }
   return false;
