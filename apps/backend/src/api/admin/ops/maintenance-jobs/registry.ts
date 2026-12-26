@@ -169,6 +169,7 @@ import { backfillInventoryOrderPaymentLinksJob } from "./backfill-inventory-orde
 import { backfillSubmissionPaidAtJob } from "./backfill-submission-paid-at-job"
 import { clearFalsePageNotFoundFlagsJob } from "./clear-false-page-not-found-flags-job"
 import { removeDeclaredBotVisitsJob } from "./remove-declared-bot-visits-job"
+import { removePriceListsOfRemovedStoresJob } from "./remove-price-lists-of-removed-stores-job"
 import { clearUnpriceableDesignCostsJob } from "./clear-unpriceable-design-costs-job"
 import { backfillDesignCostCurrencyJob } from "./backfill-design-cost-currency-job"
 import { recordPaymentLineRunJob } from "./record-payment-line-run-job"
@@ -6751,6 +6752,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   purgeAbandonedCartsJob,
   cloneAiPlatformRoleJob,
   backfillCapabilitySearchJob,
+  removePriceListsOfRemovedStoresJob,
 ]
 
 export const getMaintenanceJob = (id: string): MaintenanceJob | undefined =>
