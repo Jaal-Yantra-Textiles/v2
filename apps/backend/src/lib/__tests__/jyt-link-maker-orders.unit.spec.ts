@@ -1231,7 +1231,7 @@ describe("maker orders: cash on delivery, and abroad (#3062)", () => {
 
   it("a cash-on-delivery order keeps the amount the parcel collects", async () => {
     const h = harness()
-    await h.deps.entries.create({ partner_id: "ptr_sila", kind: "deposit", amount: 5000 })
+    await h.deps.entries.create({ partner_id: "ptr_sila", kind: "deposit", amount: 5000, reason: "NEFT" })
     const out = await placeMakerOrder(h.deps, SILA, { ...QUILT, cod_amount: 2499.5 })
     expect(out.orders[0]).toMatchObject({ status: "released", cod_amount: 2499.5 })
     // A paid order says null, not 0.
@@ -1265,7 +1265,7 @@ describe("maker orders: the seller buys stock (#3062)", () => {
 
   it("is a maker order with no buyer: same price, same balance rules, marked as stock", async () => {
     const h = harness()
-    await h.deps.entries.create({ partner_id: "ptr_sila", kind: "deposit", amount: 20000 })
+    await h.deps.entries.create({ partner_id: "ptr_sila", kind: "deposit", amount: 20000, reason: "NEFT" })
     const out = await placeMakerOrder(h.deps, SILA, { ...QUILT, reference_id: "stock_abc", purpose: "stock", lines: [{ item_id: "lmi_quilt", quantity: 3 }] })
     expect(out.orders[0]).toMatchObject({ purpose: "stock", status: "released", maker_pay: 6000 })
     // A buyer's order says so too, and is not in the stock list.
@@ -1282,7 +1282,7 @@ describe("maker orders: the seller buys stock (#3062)", () => {
 
   it("only the seller's own STOCK order is found by id: never a buyer's order, never another seller's", async () => {
     const h = harness()
-    await h.deps.entries.create({ partner_id: "ptr_sila", kind: "deposit", amount: 9000 })
+    await h.deps.entries.create({ partner_id: "ptr_sila", kind: "deposit", amount: 9000, reason: "NEFT" })
     const stock = (await placeMakerOrder(h.deps, SILA, { ...QUILT, reference_id: "stock_abc", purpose: "stock" })).orders[0]
     const buyer = (await placeMakerOrder(h.deps, SILA, QUILT)).orders[0]
     expect((await stockOrderOf(h.deps, "ptr_sila", stock.id)).id).toBe(stock.id)
