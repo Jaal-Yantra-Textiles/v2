@@ -44,6 +44,8 @@ export const isLinkMakerOrderId = (id: unknown) => String(id || "").startsWith("
 export const MAKER_LABEL_CARRIERS = ["dtdc", "delhivery", "shiprocket", "bluedart"] as const
 
 export type LinkMakerShipment = SupplierShipment & {
+  /** Cash the courier collects from the buyer for this parcel, or null. Not the maker's money. */
+  cod_amount: number | null
   source: "link"
   /** The seller's own order number, as text (their instance numbers its orders, not JYT). */
   display_ref: string | null
@@ -143,6 +145,7 @@ export function linkMakerShipmentView(
       confirmed_at: iso(row.maker_paid_confirmed_at),
       note: paidByJyt ? PAID_BY_JYT : PAID_BY_SELLER,
     },
+    cod_amount: rupees(row.cod_amount) > 0 ? rupees(row.cod_amount) : null,
     can_decline: open,
     can_cancel_label: row.status === "label_booked" && !!row.awb,
     returned:
@@ -235,9 +238,12 @@ const bookInput = (row: MakerOrderRow, req: MakerLabelRequest): LinkBookInput =>
   items: (row.lines || []).map((l) => ({ name: l.title, quantity: l.quantity, unit_price: Number(l.unit_price) || 0 })),
   weight_grams: req.weight_grams,
   dimensions_cm: req.dimensions_cm,
-  // The buyer paid the seller at checkout: the parcel never collects cash.
-  payment_mode: "prepaid",
-  sub_total: rupees(row.maker_pay),
+  // Paid at checkout: the parcel collects nothing. Cash on delivery: it
+  // collects what the seller's server said the buyer owes.
+  ...(rupees(row.cod_amount) > 0
+    ? { payment_mode: "cod" as const, cod_amount: rupees(row.cod_amount) }
+    : { payment_mode: "prepaid" as const }),
+  sub_total: rupees(row.cod_amount) > 0 ? rupees(row.cod_amount) : rupees(row.maker_pay),
 })
 
 /** What this carrier would charge for the parcel, or null when it cannot say. Asked before the seller's money is set aside. */

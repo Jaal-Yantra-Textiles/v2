@@ -1215,3 +1215,47 @@ describe("maker orders: when it does not go to plan", () => {
     })
   })
 })
+
+describe("maker orders: cash on delivery, and abroad (#3062)", () => {
+  const { COD_ONE_PARCEL, INTERNATIONAL_NOT_OPEN, isDomesticAddress } = require("../jyt-link-maker-orders")
+
+  it("an order going outside India is refused in words, and nothing is written", async () => {
+    const h = harness()
+    await expect(placeMakerOrder(h.deps, SILA, { ...QUILT, to: { ...TO, country: "us" } })).rejects.toThrow(INTERNATIONAL_NOT_OPEN)
+    expect(await h.deps.orders.list({})).toEqual([])
+    expect(isDomesticAddress({ country: "IN" })).toBe(true)
+    expect(isDomesticAddress({ country: "India" })).toBe(true)
+    expect(isDomesticAddress({})).toBe(true)
+    expect(isDomesticAddress({ country: "ae" })).toBe(false)
+  })
+
+  it("a cash-on-delivery order keeps the amount the parcel collects", async () => {
+    const h = harness()
+    await h.deps.entries.create({ partner_id: "ptr_sila", kind: "deposit", amount: 5000 })
+    const out = await placeMakerOrder(h.deps, SILA, { ...QUILT, cod_amount: 2499.5 })
+    expect(out.orders[0]).toMatchObject({ status: "released", cod_amount: 2499.5 })
+    // A paid order says null, not 0.
+    const paid = await placeMakerOrder(h.deps, SILA, { ...QUILT, reference_id: "order_paid" })
+    expect(paid.orders[0].cod_amount).toBeNull()
+  })
+
+  it("cash on delivery with two makers is refused: two parcels must not each collect the cash", async () => {
+    const h = harness()
+    await expect(
+      placeMakerOrder(h.deps, SILA, {
+        ...QUILT,
+        cod_amount: 3000,
+        lines: [
+          { item_id: "lmi_quilt", quantity: 1 },
+          { item_id: "lmi_bag", quantity: 1 },
+        ],
+      })
+    ).rejects.toThrow(COD_ONE_PARCEL)
+    expect(await h.deps.orders.list({})).toEqual([])
+  })
+
+  it("an order paid online cannot also collect cash", async () => {
+    const h = harness()
+    await expect(placeMakerOrder(h.deps, SILA, { ...QUILT, cod_amount: 3000, payment_txnid: "tx1" })).rejects.toThrow(/cannot also collect cash/)
+  })
+})

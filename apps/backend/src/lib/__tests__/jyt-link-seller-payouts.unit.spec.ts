@@ -1,4 +1,4 @@
-import { isJytHeldBuyerPayment, sellerRemainder } from "../jyt-link-seller-payouts"
+import { codRemainder, isCollectedCod, isJytHeldBuyerPayment, sellerRemainder } from "../jyt-link-seller-payouts"
 
 const NOW = new Date("2026-12-26T12:00:00Z")
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000)
@@ -76,5 +76,37 @@ describe("the rest of a buyer payment JYT collected, owed to the seller", () => 
     expect(isJytHeldBuyerPayment({ ...PAYMENT, status: "pending" })).toBe(false)
     expect(isJytHeldBuyerPayment({ ...PAYMENT, metadata: { purpose: "deposit_topup" } } as any)).toBe(false)
     expect(isJytHeldBuyerPayment({ ...PAYMENT, currency_code: "usd" })).toBe(false)
+  })
+
+  describe("cash on delivery", () => {
+    const COD = { id: "lmo_1", status: "delivered", reference_id: "order_1", display_ref: "#12", delivered_at: daysAgo(8), cod_amount: 2400 }
+
+    it("is owed in full, with no gateway fee, 7 days after delivery", () => {
+      expect(codRemainder(COD, { now: NOW })).toMatchObject({
+        kind: "cod",
+        txnid: "lmo_1",
+        reference: "#12",
+        paid: 2400,
+        gateway_fee: 0,
+        moved_to_balance: 0,
+        owed: 2400,
+        status: "payable",
+      })
+      expect(codRemainder({ ...COD, delivered_at: daysAgo(2) }, { now: NOW }).status).toBe("hold")
+    })
+
+    it("only a DELIVERED parcel collected cash: a returned or shipped one did not", () => {
+      expect(isCollectedCod(COD)).toBe(true)
+      expect(isCollectedCod({ ...COD, status: "returned" })).toBe(false)
+      expect(isCollectedCod({ ...COD, status: "shipped" })).toBe(false)
+      expect(isCollectedCod({ ...COD, cod_amount: null })).toBe(false)
+      expect(isCollectedCod({ ...COD, delivered_at: null })).toBe(false)
+    })
+
+    it("once paid on it is not owed again", () => {
+      expect(
+        codRemainder({ ...COD, cod_paid_on_amount: 2400, cod_paid_on_at: daysAgo(1), cod_payout_ref: "UTR9" }, { now: NOW })
+      ).toMatchObject({ status: "paid", owed: 0, paid_on: 2400, payout_ref: "UTR9" })
+    })
   })
 })

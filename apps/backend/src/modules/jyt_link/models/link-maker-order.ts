@@ -80,6 +80,16 @@ const LinkMakerOrder = model.define("link_maker_order", {
   return_charge: model.bigNumber().nullable(),
   /** The maker's pay went back to the seller's deposit: JYT owes the maker nothing for this order. */
   maker_pay_refunded: model.boolean().default(false),
+  /**
+   * Cash on delivery (#3062): what the courier collects from the buyer, in
+   * rupees. The courier is on JYT's account, so that cash reaches JYT; it is
+   * the seller's, and the `cod_paid_on_*` fields say when it was sent on.
+   */
+  cod_amount: model.bigNumber().nullable(),
+  cod_paid_on_amount: model.bigNumber().nullable(),
+  cod_paid_on_at: model.dateTime().nullable(),
+  cod_payout_ref: model.text().nullable(),
+  cod_paid_on_by: model.text().nullable(),
   metadata: model.json().nullable(),
 }).indexes([
   {

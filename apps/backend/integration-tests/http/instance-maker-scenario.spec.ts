@@ -17,9 +17,9 @@ import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
 import { setupQuoteFixture, TEST_PARTNER_PASSWORD, type QuoteFixture } from "../helpers/setup-quote-fixture"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
-import { __resetLinkJtis } from "../../src/lib/jyt-link"
+import { __resetLinkJtis, linkRequest } from "../../src/lib/jyt-link"
 import { syncMakerOrderTracking } from "../../src/lib/jyt-link-maker-shipments"
-import { sweepMakerOrders } from "../../src/lib/jyt-maker-fulfilment"
+import { sendMakerOrder, sweepMakerOrders } from "../../src/lib/jyt-maker-fulfilment"
 import { JYT_LINK_MODULE } from "../../src/modules/jyt_link"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 
@@ -532,6 +532,84 @@ setupSharedTestSuite(() => {
       const after = await read()
       expect(after.totals).toMatchObject({ overpaid: 500 })
       expect(after.payments.map((p: any) => [p.txnid, p.overpaid])).toEqual([["tx_new", 500]])
+    })
+
+    it("cash on delivery: the parcel collects it, JYT pays it on after delivery; an order going abroad is refused", async () => {
+      const svc: any = container().resolve(JYT_LINK_MODULE)
+      const hubRow = async (id: string) => (await svc.listLinkMakerOrders({ id }))[0]
+      const owed = async () => (await api().get(`/admin/partners/${seller.partnerId}/link-payments`, admin)).data
+      const made = await attempt(
+        api().post(
+          `/admin/partners/${seller.partnerId}/link-maker-items`,
+          { maker_partner_id: maker.id, title: "Kantha quilt", unit_price: 1500, weight_grams: 1800, from_location_id: workshopId },
+          admin
+        )
+      )
+      agreementId = made.data.agreement.id
+      await api().post(`/partners/products/${seller.productId}/maker-item`, { item_id: agreementId }, sellerHeaders)
+      await api().post(`/admin/partners/${seller.partnerId}/link-deposit`, { kind: "deposit", amount: 1000, reason: "NEFT, COD scenario" }, admin)
+
+      // ── Abroad: not open yet. Refused in words, nothing written on JYT. ─────
+      const abroad = await linkRequest("/link/maker-orders", {
+        body: {
+          reference_id: "order_abroad",
+          to: { name: "Far Buyer", phone: "+14155550100", address_1: "1 Market St", city: "San Francisco", state: "CA", pincode: "94105", country: "us" },
+          lines: [{ item_id: agreementId, quantity: 1 }],
+        },
+      }).then(
+        () => null,
+        (e: any) => e
+      )
+      expect(abroad?.status).toBeGreaterThanOrEqual(400)
+      expect(String(abroad?.message)).toMatch(/outside India is not open yet/)
+      expect(await svc.listLinkMakerOrders({ reference_id: "order_abroad" })).toEqual([])
+
+      // ── Cash on delivery ────────────────────────────────────────────────────
+      const orderId = await buyerOrders(1)
+      const lmo = (await untilHeard(orderId, (s) => s.ships_from_maker && s.state === "sent")).orders[0].id as string
+      // The storefront stamps this at checkout; the test cart cannot, so it is
+      // stamped here and the order sent again, as the instance's retry would.
+      const orderModule: any = container().resolve(Modules.ORDER)
+      const placed = await orderModule.retrieveOrder(orderId, { select: ["id", "metadata"] })
+      await orderModule.updateOrders([{ id: orderId, metadata: { ...(placed.metadata || {}), payment_mode: "cod" } }])
+      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
+      const total = Number((await query.graph({ entity: "order", fields: ["id", "total"], filters: { id: orderId } })).data[0].total)
+      expect(total).toBeGreaterThan(0)
+      await sendMakerOrder(container(), orderId)
+      expect(Number((await hubRow(lmo)).cod_amount)).toBe(total)
+
+      // The maker sees it is a cash parcel, and the label is booked as one.
+      const mine = (await makerList()).find((r) => r.order_id === lmo || r.id === lmo)
+      expect(mine).toMatchObject({ cod_amount: total })
+      await api().post(`/partners/dropship-shipments/${lmo}/accept`, {}, maker.headers)
+      mockCarrier.createShipment.mockClear()
+      const booked = await attempt(api().post(`/partners/dropship-shipments/${lmo}/label`, { carrier: "dtdc", weight_grams: 1800 }, maker.headers))
+      expect(booked.status).toBe(200)
+      expect(mockCarrier.createShipment).toHaveBeenCalledTimes(1)
+      expect(mockCarrier.createShipment.mock.calls[0][0]).toMatchObject({ payment_mode: "cod", cod_amount: total })
+
+      // Not delivered: no cash was collected, nothing is owed.
+      expect((await owed()).payments).toEqual([])
+      mockCarrier.track.mockResolvedValue({ carrier: "dtdc", awb: "x", current_status: "Delivered", events: [] })
+      await syncMakerOrderTracking(container())
+      expect((await hubRow(lmo)).status).toBe("delivered")
+      const held = await owed()
+      expect(held.payments).toEqual([expect.objectContaining({ kind: "cod", txnid: lmo, paid: total, gateway_fee: 0, owed: total, status: "hold" })])
+      const pay = (body: Record<string, unknown>) =>
+        attempt(api().post(`/admin/partners/${seller.partnerId}/link-payments/payout`, body, admin))
+      expect((await pay({ txnids: [lmo], reference: "UTR-COD" })).status).toBeGreaterThanOrEqual(400)
+
+      // A week after delivery it is payable, once.
+      await svc.updateLinkMakerOrders({ id: lmo, delivered_at: new Date(Date.now() - 8 * 86_400_000) })
+      expect((await owed()).totals).toMatchObject({ payable: total, on_hold: 0 })
+      const paid = await pay({ txnids: [lmo], reference: "UTR-COD" })
+      expect(paid.status).toBe(201)
+      expect(paid.data.payout).toMatchObject({ amount: total, payments: [{ kind: "cod", txnid: lmo, amount: total, gateway_fee: 0 }] })
+      const row = await hubRow(lmo)
+      expect(Number(row.cod_paid_on_amount)).toBe(total)
+      expect(row.cod_payout_ref).toBe("UTR-COD")
+      expect((await pay({ txnids: [lmo], reference: "UTR-COD-2" })).status).toBeGreaterThanOrEqual(400)
+      expect((await owed()).totals).toMatchObject({ payable: 0, paid_on: total })
     })
 
     it("when it does not go to plan: the maker declines or stays silent, a label is cancelled, parcels come back, a mixed order", async () => {

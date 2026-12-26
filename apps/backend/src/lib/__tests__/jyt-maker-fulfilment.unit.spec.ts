@@ -143,3 +143,24 @@ describe("on the instance: a product's mark", () => {
     expect(productMakerItem(undefined)).toBeNull()
   })
 })
+
+describe("on the instance: cash on delivery", () => {
+  const ORDER = {
+    id: "order_cod",
+    display_id: 7,
+    total: 2499.5,
+    metadata: { payment_mode: "cod" },
+    shipping_address: { first_name: "A", last_name: "B", phone: "9", address_1: "x", city: "c", province: "p", postal_code: "190002", country_code: "in" },
+  }
+  const LINES = [{ item_id: "lmi_1", quantity: 1 }]
+
+  it("sends what the parcel must collect: the order's total", () => {
+    expect(makerOrderRequest(ORDER, LINES)).toMatchObject({ cod_amount: 2499.5 })
+    expect(makerOrderRequest({ ...ORDER, total: { value: "1200" } }, LINES)).toMatchObject({ cod_amount: 1200 })
+  })
+
+  it("a paid order sends no cash amount, whatever its total", () => {
+    expect(makerOrderRequest({ ...ORDER, metadata: {} }, LINES)).not.toHaveProperty("cod_amount")
+    expect(makerOrderRequest({ ...ORDER, metadata: null }, LINES)).not.toHaveProperty("cod_amount")
+  })
+})

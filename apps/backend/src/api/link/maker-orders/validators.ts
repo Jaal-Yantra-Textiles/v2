@@ -23,6 +23,8 @@ export const LinkMakerOrderSchema = z.object({
   display_ref: z.string().trim().max(40).optional(),
   /** The PayU txnid of the buyer's payment, when it went through the JYT link. JYT checks it; it is not trusted. */
   payment_txnid: z.string().trim().min(1).max(64).optional(),
+  /** Cash on delivery: rupees the courier collects from the buyer. Leave out for a paid order. */
+  cod_amount: z.number().positive().max(500_000).optional(),
   to: address,
   lines: z.array(
     z.object({

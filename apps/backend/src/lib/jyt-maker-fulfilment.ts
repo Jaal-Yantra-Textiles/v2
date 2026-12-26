@@ -21,6 +21,7 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import { updateProductsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { isLinkConfigured, JytLinkError, linkRequest } from "./jyt-link"
+import { isCodOrder } from "../modules/shipping-providers/shiprocket/payment-mode"
 import { attachExternalAwb } from "../workflows/orders/external-awb"
 import { ensureOrderFulfillment } from "../workflows/orders/fulfillment-context"
 import { syncOrderShipmentTrackingWorkflow } from "../workflows/orders/sync-order-shipment-tracking"
@@ -96,6 +97,11 @@ export function linkPayuTxnidOf(order: any): string | undefined {
   return undefined
 }
 
+const orderTotal = (order: any) => {
+  const n = Number(order?.total?.value ?? order?.total?.numeric ?? order?.total)
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0
+}
+
 /** PURE — what the instance sends JYT for this order. No price, no maker, no ship-from: those are JYT's. */
 export function makerOrderRequest(order: any, lines: Array<{ item_id: string; quantity: number }>) {
   const a = order?.shipping_address || {}
@@ -108,6 +114,8 @@ export function makerOrderRequest(order: any, lines: Array<{ item_id: string; qu
     reference_id: String(order.id),
     display_ref: order.display_id != null ? `#${order.display_id}` : undefined,
     ...(txnid ? { payment_txnid: txnid } : {}),
+    // Cash on delivery: the maker's parcel collects what the buyer owes.
+    ...(isCodOrder(order) && orderTotal(order) > 0 ? { cod_amount: orderTotal(order) } : {}),
     to: {
       name: [a.first_name, a.last_name].filter(Boolean).join(" ").trim(),
       phone: String(a.phone ?? "").trim(),
@@ -197,9 +205,13 @@ export function makerShippingSummary(state: MakerOrderState | null | undefined) 
   }
 }
 
+export const COD_MIXED_NOT_SENT =
+  "This cash-on-delivery order also has items you ship yourself, so it was not sent to the maker. Ship all of it yourself."
+
 const ORDER_FIELDS = [
   "id",
   "display_id",
+  "total",
   "status",
   "canceled_at",
   "created_at",
@@ -358,10 +370,16 @@ export async function sendMakerOrder(container: MedusaContainer, orderId: string
   )
   if (!lines.length) return null
   let outcome: { orders: any[] } | { error: unknown }
-  try {
-    outcome = await request<{ orders: any[] }>("/link/maker-orders", { body: makerOrderRequest(order, lines) })
-  } catch (error) {
-    outcome = { error }
+  if (isCodOrder(order) && mixed) {
+    // The maker's parcel would collect the whole order's cash while part of it
+    // ships from here. Not sent: said once, in words, and never retried.
+    outcome = { error: new JytLinkError(422, COD_MIXED_NOT_SENT) }
+  } else {
+    try {
+      outcome = await request<{ orders: any[] }>("/link/maker-orders", { body: makerOrderRequest(order, lines) })
+    } catch (error) {
+      outcome = { error }
+    }
   }
   return saveState(container, order.id, stateAfterSend(stateOf(order), outcome, mixed))
 }

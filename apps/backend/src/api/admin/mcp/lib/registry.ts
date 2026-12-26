@@ -3541,7 +3541,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_partner_maker_orders",
     description:
-      "MAKER ORDERS (#3062): orders a seller's dedicated instance sent for a JYT maker to ship. By default this partner's as the SELLER; `role: maker` lists the ones this partner ships. Each has `status` (awaiting_funds = held back because the seller's prepaid balance does not cover it, the maker cannot see it yet; released = the maker can see it; accepted; label_booked; shipped; delivered; canceled), `maker_paid_by`, `maker_pay`, `needs` / `held_amount` / `charged_amount` (what the seller's balance must cover, has set aside, was charged), `courier_included`, `carrier`, `awb`, the destination town and both partners' names. 🔑 `maker_paid_confirmed_at` is set when the maker booked the label on an order the SELLER pays for: the maker's word that they were paid in full. An order stuck on awaiting_funds needs money on the seller's balance: see get_partner_jyt_balance.",
+      "MAKER ORDERS (#3062): orders a seller's dedicated instance sent for a JYT maker to ship. By default this partner's as the SELLER; `role: maker` lists the ones this partner ships. Each has `status` (awaiting_funds = held back because the seller's prepaid balance does not cover it, the maker cannot see it yet; released = the maker can see it; accepted; label_booked; shipped; delivered; canceled), `maker_paid_by`, `maker_pay`, `cod_amount` (cash the courier collects from the buyer, null for a paid order), `needs` / `held_amount` / `charged_amount` (what the seller's balance must cover, has set aside, was charged), `courier_included`, `carrier`, `awb`, the destination town and both partners' names. 🔑 `maker_paid_confirmed_at` is set when the maker booked the label on an order the SELLER pays for: the maker's word that they were paid in full. An order stuck on awaiting_funds needs money on the seller's balance: see get_partner_jyt_balance.",
     method: "GET",
     path: "/admin/partners/:id/link-maker-orders",
     pathParams: ["id"],
@@ -3569,7 +3569,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_partner_link_payments",
     description:
-      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. Pay by bank transfer, then record it with record_partner_link_payout.",
+      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. CASH ON DELIVERY is listed too (`kind: cod`, `txnid` is then the maker order id `lmo_...`): the courier is on JYT's account so the buyer's cash reaches JYT; it is owed in full (no gateway fee) 7 days after the courier marked the parcel delivered. 🔴 JYT goes by the courier's tracking, not its remittance statement: check the courier really remitted before paying a large one. Pay by bank transfer, then record it with record_partner_link_payout.",
     method: "GET",
     path: "/admin/partners/:id/link-payments",
     pathParams: ["id"],
@@ -3597,7 +3597,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj(
       {
         id: STR("The SELLER's partner id."),
-        txnids: { type: "array", items: { type: "string" }, description: "The payments this one transfer pays, by `txnid`." },
+        txnids: { type: "array", items: { type: "string" }, description: "The payments this one transfer pays, by `txnid` (for cash on delivery, the `lmo_...` id)." },
         reference: STR("The bank reference (UTR) of the transfer."),
         include_on_hold: { type: "boolean", description: "Also pay payments still inside the refund window. Default false." },
       },

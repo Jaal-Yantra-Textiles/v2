@@ -172,6 +172,11 @@ export type MakerOrderRow = {
   return_settled_at?: Date | string | null
   return_charge?: unknown
   maker_pay_refunded?: boolean | null
+  cod_amount?: unknown
+  cod_paid_on_amount?: unknown
+  cod_paid_on_at?: Date | string | null
+  cod_payout_ref?: string | null
+  cod_paid_on_by?: string | null
   created_at?: Date | string | null
   metadata?: Record<string, any> | null
 }
@@ -241,6 +246,8 @@ export type PlaceMakerOrderInput = {
   display_ref?: string
   /** The buyer's PayU payment, when it went through the JYT link. Checked on JYT, never trusted. */
   payment_txnid?: string
+  /** Cash on delivery: rupees the maker's parcel collects from the buyer. */
+  cod_amount?: number
   to: MakerOrderAddress
   lines: Array<{ item_id: string; quantity: number }>
 }
@@ -435,7 +442,19 @@ async function fundFromPayment(
   }
 }
 
-const sameContent = (row: MakerOrderRow, group: MakerGroup, to: MakerOrderAddress) =>
+/** PURE — is this address in India? An empty country is India (every order so far). */
+export const isDomesticAddress = (to: Pick<MakerOrderAddress, "country"> | null | undefined) => {
+  const c = String(to?.country ?? "").trim().toLowerCase()
+  return !c || c === "in" || c === "ind" || c === "india"
+}
+
+export const INTERNATIONAL_NOT_OPEN =
+  "Maker shipping outside India is not open yet. Ship this order yourself."
+export const COD_ONE_PARCEL =
+  "A cash-on-delivery order can only be sent when one maker ships all of it. Ship this order yourself."
+
+const sameContent = (row: MakerOrderRow, group: MakerGroup, to: MakerOrderAddress, cod: number) =>
+  round2(num(row.cod_amount)) === cod &&
   JSON.stringify(
     (row.lines || []).map((l) => [l.item_id, l.quantity, l.unit_price]).sort()
   ) === JSON.stringify(group.lines.map((l) => [l.item_id, l.quantity, l.unit_price]).sort()) &&
@@ -454,6 +473,9 @@ export function makerOrderView(row: MakerOrderRow) {
     /** `partner`: you pay the maker directly and they ship once paid. `jyt`: JYT pays from your deposit. */
     maker_paid_by: jytPays ? ("jyt" as const) : ("partner" as const),
     maker_paid_confirmed_at: row.maker_paid_confirmed_at ?? null,
+    /** Cash the courier collects from the buyer, or null for a paid order. */
+    cod_amount: num(row.cod_amount) > 0 ? round2(num(row.cod_amount)) : null,
+    cod_paid_on_at: row.cod_paid_on_at ? new Date(row.cod_paid_on_at as any).toISOString() : null,
     lines: row.lines,
     maker_pay: round2(num(row.maker_pay)),
     courier_estimate: round2(num(row.courier_estimate)),
@@ -496,6 +518,12 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
   const itemIds = Array.from(new Set((input.lines || []).map((l) => l.item_id)))
   const items = itemIds.length ? await deps.items.list({ partner_id: caller.partner_id, id: itemIds }) : []
   const groups = priceMakerLines(caller.partner_id, items, input.lines, deps.env)
+  // International is work in progress (customs papers, duties, other carriers): refused, in words the seller reads.
+  if (!isDomesticAddress(input.to)) throw notAllowed(INTERNATIONAL_NOT_OPEN)
+  const cod = round2(Math.max(0, num(input.cod_amount)))
+  // Two parcels must never each collect the buyer's cash.
+  if (cod > 0 && groups.length !== 1) throw notAllowed(COD_ONE_PARCEL)
+  if (cod > 0 && input.payment_txnid) throw notAllowed("An order paid online cannot also collect cash on delivery.")
 
   return deps.lock(lockKey(caller.partner_id), async () => {
     const existing = await deps.orders.list({ partner_id: caller.partner_id, reference_id: input.reference_id })
@@ -506,7 +534,7 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
       const row = byMaker.get(group.maker_partner_id)
       if (!row) continue
       if (row.status === "canceled") throw notAllowed("This order was cancelled and cannot be sent again.")
-      if (!sameContent(row, group, input.to) && !EDITABLE.includes(row.status)) {
+      if (!sameContent(row, group, input.to, cod) && !EDITABLE.includes(row.status)) {
         throw notAllowed("The maker has already accepted this order, so it can no longer be changed.")
       }
     }
@@ -577,6 +605,7 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
         weight_grams: group.weight_grams,
         courier_included: included,
         from_location_id: group.from_location_id,
+        cod_amount: cod > 0 ? cod : null,
         status: (funded ? "released" : "awaiting_funds") as MakerOrderStatus,
         held_amount: funded ? need : 0,
         released_at: funded ? row?.released_at ?? at : null,
@@ -1341,6 +1370,7 @@ export function journaled(deps: MakerOrderDeps): { deps: MakerOrderDeps; journal
             for (const f of RESTORED_MONEY_FIELDS) snap[f] = num((before as any)[f])
             snap.charged_amount = before.charged_amount == null ? null : num(before.charged_amount)
             snap.return_charge = before.return_charge == null ? null : num(before.return_charge)
+            snap.cod_amount = before.cod_amount == null ? null : num(before.cod_amount)
             journal.orders_before.push(snap)
           }
         }

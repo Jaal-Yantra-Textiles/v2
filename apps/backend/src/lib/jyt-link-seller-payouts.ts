@@ -22,6 +22,15 @@
  * bank transfer; `recordSellerPayout` writes down that it was, once per
  * payment. A payment into the seller's OWN PayU account is theirs already
  * and never appears here, and neither does a balance top-up.
+ *
+ * CASH ON DELIVERY is the same money by another road: the courier is on
+ * JYT's account, so the buyer's cash reaches JYT. A delivered maker order
+ * with a `cod_amount` is listed here too (`kind: "cod"`, keyed by the maker
+ * order id), with no gateway fee (the courier's COD fee is in the label cost
+ * the seller already paid) and the same 7 days, counted from delivery.
+ * 🔴 "Delivered" is the courier's tracking; the courier's own remittance
+ * statement is not read. A parcel that came back collected nothing and is
+ * never listed.
  */
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { MedusaError, Modules } from "@medusajs/framework/utils"
@@ -43,6 +52,9 @@ const num = (v: unknown): number => {
 export type SellerRemainderStatus = "hold" | "payable" | "paid" | "nothing_owed"
 
 export type SellerRemainder = {
+  /** `payu`: paid online through JYT's PayU. `cod`: cash the courier collected. */
+  kind: "payu" | "cod"
+  /** The PayU txnid, or for cash on delivery the maker order id (`lmo_...`). */
   txnid: string
   /** The instance's own reference for the payment (its payment session). */
   reference: string | null
@@ -121,6 +133,7 @@ export function sellerRemainder(
         ? "payable"
         : "hold"
   return {
+    kind: "payu",
     txnid: payment.txnid,
     reference: payment.reference ?? null,
     captured_at: iso(payment.verified_at),
@@ -139,6 +152,45 @@ export function sellerRemainder(
   }
 }
 
+type CodOrderRow = {
+  id: string
+  status: string
+  display_ref?: string | null
+  reference_id: string
+  delivered_at?: Date | string | null
+  cod_amount?: unknown
+  cod_paid_on_amount?: unknown
+  cod_paid_on_at?: Date | string | null
+  cod_payout_ref?: string | null
+}
+
+/** PURE — did the courier hand this parcel over and take the buyer's cash? */
+export const isCollectedCod = (o: Pick<CodOrderRow, "status" | "cod_amount" | "delivered_at">) =>
+  o.status === "delivered" && num(o.cod_amount) > 0 && !!o.delivered_at
+
+/** PURE — the cash of one delivered COD maker order, as a remainder row. */
+export function codRemainder(order: CodOrderRow, opts: { now?: Date } = {}): SellerRemainder {
+  const row = sellerRemainder(
+    {
+      id: order.id,
+      txnid: order.id,
+      partner_id: "",
+      reference: order.display_ref || order.reference_id,
+      status: "captured",
+      merchant: "jyt",
+      amount: order.cod_amount,
+      verified_amount: order.cod_amount,
+      verified_at: order.delivered_at,
+      seller_paid_amount: order.cod_paid_on_amount,
+      seller_fee_amount: 0,
+      seller_paid_at: order.cod_paid_on_at,
+      seller_payout_ref: order.cod_payout_ref,
+    },
+    { movedToBalance: 0, gatewayBps: 0, now: opts.now }
+  )
+  return { ...row, kind: "cod" }
+}
+
 const gatewayBps = (env: Record<string, string | undefined> = process.env) =>
   parsePlatformFeeBps(env.PLATFORM_GATEWAY_FEE_BPS, PLATFORM_DEFAULT_GATEWAY_BPS)
 
@@ -147,20 +199,29 @@ async function load(container: MedusaContainer, partnerId: string, now?: Date) {
   const payments: PaymentRow[] = (
     await svc.listLinkPayments({ partner_id: partnerId, status: "captured" }, { take: 5000, order: { created_at: "DESC" } })
   ).filter(isJytHeldBuyerPayment)
-  if (!payments.length) return { svc, rows: [] as Array<{ payment: PaymentRow; remainder: SellerRemainder }> }
-  const entries: any[] = await svc.listLinkDepositEntries(
-    { partner_id: partnerId, source_ref: payments.map((p) => paymentSourceRef(p.txnid)) },
-    { take: 20000 }
-  )
+  const codOrders: CodOrderRow[] = (
+    await svc.listLinkMakerOrders({ partner_id: partnerId, status: "delivered" }, { take: 5000, order: { created_at: "DESC" } })
+  ).filter(isCollectedCod)
+  const cod = codOrders.map((order) => ({ order, remainder: codRemainder(order, { now }) }))
+  const entries: any[] = payments.length
+    ? await svc.listLinkDepositEntries(
+        { partner_id: partnerId, source_ref: payments.map((p) => paymentSourceRef(p.txnid)) },
+        { take: 20000 }
+      )
+    : []
   const moved = new Map<string, number>()
   for (const e of entries) moved.set(e.source_ref, (moved.get(e.source_ref) ?? 0) + num(e.amount))
   const bps = gatewayBps()
   return {
     svc,
-    rows: payments.map((payment) => ({
-      payment,
-      remainder: sellerRemainder(payment, { movedToBalance: moved.get(paymentSourceRef(payment.txnid)) ?? 0, gatewayBps: bps, now }),
-    })),
+    rows: [
+      ...payments.map((payment) => ({
+        payment: payment as PaymentRow | null,
+        order: null as CodOrderRow | null,
+        remainder: sellerRemainder(payment, { movedToBalance: moved.get(paymentSourceRef(payment.txnid)) ?? 0, gatewayBps: bps, now }),
+      })),
+      ...cod.map(({ order, remainder }) => ({ payment: null as PaymentRow | null, order: order as CodOrderRow | null, remainder })),
+    ],
   }
 }
 
@@ -196,7 +257,7 @@ export type SellerPayoutInput = {
   include_on_hold?: boolean
 }
 
-export type SellerPayoutUndo = Array<{ id: string }>
+export type SellerPayoutUndo = Array<{ id: string; cod?: boolean }>
 
 /**
  * Write down that these payments' remainders were sent to the seller in one
@@ -212,10 +273,12 @@ export async function recordSellerPayout(container: MedusaContainer, partnerId: 
   const locking: any = container.resolve(Modules.LOCKING)
   return locking.execute(`jyt-link-seller-payout:${partnerId}`, async () => {
     const { svc, rows } = await load(container, partnerId)
-    const byTxn = new Map(rows.map((r) => [r.payment.txnid, r]))
+    const byTxn = new Map(rows.map((r) => [r.remainder.txnid, r]))
     const chosen = wanted.map((txnid) => {
       const row = byTxn.get(txnid)
-      if (!row) throw new MedusaError(MedusaError.Types.NOT_FOUND, `No payment ${txnid} that JYT holds for this seller.`)
+      if (!row) {
+        throw new MedusaError(MedusaError.Types.NOT_FOUND, `No payment or delivered cash-on-delivery order ${txnid} that JYT holds for this seller.`)
+      }
       const { status } = row.remainder
       if (status === "paid") throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `Payment ${txnid} was already paid on.`)
       if (status === "nothing_owed") throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `Nothing is owed on payment ${txnid}.`)
@@ -230,16 +293,27 @@ export async function recordSellerPayout(container: MedusaContainer, partnerId: 
     const at = new Date()
     const undo: SellerPayoutUndo = []
     try {
-      for (const { payment, remainder } of chosen) {
-        await svc.updateLinkPayments({
-          id: payment.id,
-          seller_paid_amount: remainder.owed,
-          seller_fee_amount: remainder.gateway_fee,
-          seller_paid_at: at,
-          seller_payout_ref: reference,
-          seller_paid_by: input.by ?? null,
-        })
-        undo.push({ id: payment.id })
+      for (const { payment, order, remainder } of chosen) {
+        if (order) {
+          await svc.updateLinkMakerOrders({
+            id: order.id,
+            cod_paid_on_amount: remainder.owed,
+            cod_paid_on_at: at,
+            cod_payout_ref: reference,
+            cod_paid_on_by: input.by ?? null,
+          })
+          undo.push({ id: order.id, cod: true })
+        } else if (payment) {
+          await svc.updateLinkPayments({
+            id: payment.id,
+            seller_paid_amount: remainder.owed,
+            seller_fee_amount: remainder.gateway_fee,
+            seller_paid_at: at,
+            seller_payout_ref: reference,
+            seller_paid_by: input.by ?? null,
+          })
+          undo.push({ id: payment.id })
+        }
       }
     } catch (e) {
       await undoSellerPayout(container, undo).catch(() => undefined)
@@ -248,7 +322,12 @@ export async function recordSellerPayout(container: MedusaContainer, partnerId: 
     return {
       reference,
       amount: round2(chosen.reduce((s, r) => s + r.remainder.owed, 0)),
-      payments: chosen.map((r) => ({ txnid: r.payment.txnid, amount: r.remainder.owed, gateway_fee: r.remainder.gateway_fee })),
+      payments: chosen.map((r) => ({
+        kind: r.remainder.kind,
+        txnid: r.remainder.txnid,
+        amount: r.remainder.owed,
+        gateway_fee: r.remainder.gateway_fee,
+      })),
       undo,
     }
   })
@@ -258,7 +337,17 @@ export async function recordSellerPayout(container: MedusaContainer, partnerId: 
 export async function undoSellerPayout(container: MedusaContainer, undo: SellerPayoutUndo | undefined) {
   if (!undo?.length) return
   const svc: any = container.resolve(JYT_LINK_MODULE)
-  for (const { id } of undo) {
+  for (const { id, cod } of undo) {
+    if (cod) {
+      await svc.updateLinkMakerOrders({
+        id,
+        cod_paid_on_amount: null,
+        cod_paid_on_at: null,
+        cod_payout_ref: null,
+        cod_paid_on_by: null,
+      })
+      continue
+    }
     await svc.updateLinkPayments({
       id,
       seller_paid_amount: null,
