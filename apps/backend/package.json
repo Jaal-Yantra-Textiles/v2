@@ -91,6 +91,7 @@
     "@medusajs/caching": "2.24.3",
     "@medusajs/caching-redis": "2.24.3",
     "@medusajs/cli": "2.24.3",
+    "@medusajs/cloud": "2.24.3",
     "@medusajs/dashboard": "2.24.3",
     "@medusajs/draft-order": "2.24.3",
     "@medusajs/framework": "2.24.3",

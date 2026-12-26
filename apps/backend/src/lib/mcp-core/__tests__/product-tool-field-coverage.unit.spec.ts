@@ -154,6 +154,9 @@ const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
     add: "links whole options (an id, a new option, or an option-with-values) onto the product — a different operation from editing an option's values, and one the admin UI owns",
     remove:
       "unlinks whole options, stripping the option from every variant matched to it — a catalogue-wide change this tool deliberately does not offer",
+    // New in Medusa 2.24.2 (ordered product options).
+    ranks:
+      "sets the display order of the product's options ({ option id: position }) — presentation only, and the admin UI's drag-to-reorder owns it",
   },
 }
 
