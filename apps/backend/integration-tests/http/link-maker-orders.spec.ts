@@ -65,6 +65,7 @@ setupSharedTestSuite(() => {
       title: "Quilt",
       unit_price: 2000,
       courier_estimate: 200,
+      paid_by: "jyt",
     })
     quiltId = item.id
   })
@@ -147,6 +148,23 @@ setupSharedTestSuite(() => {
       const theirs = await call(OTHER, "post", "/link/maker-orders", order())
       expect(theirs.status).toBe(400)
       expect(theirs.data.message).toMatch(/not one of your maker items/)
+    })
+  })
+
+  describe("the seller pays the maker directly (the default for an agreement)", () => {
+    it("goes to the maker at once and holds nothing", async () => {
+      const svc: any = getContainer().resolve(JYT_LINK_MODULE)
+      const shawl = await svc.createLinkMakerItems({
+        partner_id: SILA.partner_id,
+        maker_partner_id: "ptr_maker_b",
+        title: "Shawl",
+        unit_price: 1500,
+      })
+      expect(shawl.paid_by).toBe("partner")
+      const placed = await call(SILA, "post", "/link/maker-orders", order({ lines: [{ item_id: shawl.id, quantity: 1 }] }))
+      expect(placed.status).toBe(200)
+      expect(placed.data.orders[0]).toMatchObject({ status: "released", maker_paid_by: "partner", needs: 0, held_amount: 0 })
+      expect(await svc.listLinkDepositEntries({ partner_id: SILA.partner_id })).toHaveLength(0)
     })
   })
 

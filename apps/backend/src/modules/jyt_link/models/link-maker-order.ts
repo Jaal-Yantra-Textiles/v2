@@ -8,9 +8,11 @@ import { model } from "@medusajs/framework/utils"
  * One live row per (partner, instance order ref, maker): a repeat send from
  * the instance finds it instead of making a second.
  *
- * `awaiting_funds` → `released` (the partner's deposit covers it; the maker
- * can see it) → `accepted` → `label_booked` → `shipped` → `delivered`.
- * A maker never sees an `awaiting_funds` row: paid, or it does not ship.
+ * `awaiting_funds` → `released` (the maker can see it) → `accepted` →
+ * `label_booked` → `shipped` → `delivered`. Only an order JYT pays the maker
+ * for can wait for funds, and a maker never sees it while it does. An order
+ * the seller pays for directly is released at once: the maker holds the
+ * parcel until they are paid.
  */
 const LinkMakerOrder = model.define("link_maker_order", {
   id: model.id({ prefix: "lmo" }).primaryKey(),
@@ -24,6 +26,15 @@ const LinkMakerOrder = model.define("link_maker_order", {
   status: model
     .enum(["awaiting_funds", "released", "accepted", "label_booked", "shipped", "delivered", "canceled"])
     .default("awaiting_funds"),
+  /**
+   * Who pays the maker for THIS order, decided when it is sent. `partner`:
+   * the seller pays the maker directly, nothing is held or charged here and
+   * JYT owes the maker nothing; the maker booking the label is their word
+   * that they were paid in full (`maker_paid_confirmed_at`). `jyt`: paid from
+   * the seller's deposit / the buyer payment JYT holds.
+   */
+  maker_paid_by: model.enum(["partner", "jyt"]).default("partner"),
+  maker_paid_confirmed_at: model.dateTime().nullable(),
   /** Buyer's delivery address. */
   ship_to: model.json(),
   /** [{ item_id, title, quantity, unit_price, amount }] — prices copied from the agreements at send time. */

@@ -28,6 +28,13 @@ const ITEMS: MakerItemRow[] = [
   { id: "lmi_theirs", partner_id: "ptr_other", maker_partner_id: "ptr_maker_a", title: "Their shawl", unit_price: 100, status: "active" },
 ]
 
+// Everything above the "seller pays the maker directly" block is about orders JYT pays for.
+for (const item of ITEMS) item.paid_by = "jyt"
+ITEMS.push(
+  { id: "lmi_direct", partner_id: "ptr_sila", maker_partner_id: "ptr_maker_c", title: "Direct shawl", unit_price: 1500, status: "active" },
+  { id: "lmi_direct_2", partner_id: "ptr_sila", maker_partner_id: "ptr_maker_c", title: "Direct stole", unit_price: 700, paid_by: "partner", status: "active" }
+)
+
 const matches = (row: any, filters: Record<string, unknown>) =>
   Object.entries(filters).every(([k, v]) => (Array.isArray(v) ? v.includes(row[k]) : row[k] === v))
 
@@ -345,7 +352,14 @@ describe("maker orders: what an instance can read", () => {
   it("lists only its own agreements", async () => {
     const h = harness()
     const out = await listMakerItems(h.deps, SILA)
-    expect(out.items.map((i) => i.id)).toEqual(["lmi_quilt", "lmi_scarf", "lmi_bag", "lmi_paused"])
+    expect(out.items.map((i) => [i.id, i.paid_by])).toEqual([
+      ["lmi_quilt", "jyt"],
+      ["lmi_scarf", "jyt"],
+      ["lmi_bag", "jyt"],
+      ["lmi_paused", "jyt"],
+      ["lmi_direct", "partner"],
+      ["lmi_direct_2", "partner"],
+    ])
   })
 
   it("depositPosition counts holds only for orders the maker has and has not shipped", () => {
@@ -369,7 +383,7 @@ describe("maker orders: funded from a buyer payment JYT already holds", () => {
   it("a captured payment in JYT's account sets the maker's share aside and releases the order", async () => {
     const h = harness()
     const out = await placeMakerOrder(h.deps, SILA, { ...QUILT, payment_txnid: "tx_jyt" })
-    expect(out.payment).toEqual({ txnid: "tx_jyt", funded: 2200, reason: null })
+    expect(out.payment).toEqual({ txnid: "tx_jyt", funded: 2200, reason: null, held_by_jyt: true })
     expect(out.orders[0].status).toBe("released")
     expect(h.entries[0]).toMatchObject({ kind: "deposit", amount: 2200, source_ref: "link_payment:tx_jyt" })
     // Only the maker's share moves, not the whole 3000.
@@ -414,5 +428,64 @@ describe("maker orders: funded from a buyer payment JYT already holds", () => {
     expect(out.payment!.reason).toMatch(why)
     expect(h.entries).toHaveLength(0)
     expect(out.orders[0].status).toBe("awaiting_funds")
+  })
+})
+
+describe("maker orders: the seller pays the maker directly (the default)", () => {
+  const DIRECT = { reference_id: "order_d", to: TO, lines: [{ item_id: "lmi_direct", quantity: 2 }] }
+
+  it("goes to the maker at once with no deposit, holding nothing", async () => {
+    const h = harness()
+    const out = await placeMakerOrder(h.deps, SILA, DIRECT)
+    expect(out.orders[0]).toMatchObject({
+      status: "released",
+      maker_paid_by: "partner",
+      maker_pay: 3000,
+      needs: 0,
+      held_amount: 0,
+    })
+    expect(out.deposit).toMatchObject({ balance: 0, held: 0, available: 0 })
+    expect(h.entries).toHaveLength(0)
+  })
+
+  it("shipping it moves no money", async () => {
+    const h = harness()
+    await h.pay(10000)
+    await placeMakerOrder(h.deps, SILA, DIRECT)
+    h.orders[0].status = "label_booked"
+    const out = await chargeShippedMakerOrder(h.deps, h.orders[0], { courierCost: 120 })
+    expect(out).toMatchObject({ charged: false, order: { status: "shipped" } })
+    expect(h.entries.filter((e) => e.kind === "charge")).toHaveLength(0)
+    expect((await linkDeposit(h.deps, SILA)).deposit.balance).toBe(10000)
+    // And again: still nothing.
+    expect((await chargeShippedMakerOrder(h.deps, h.orders[0])).charged).toBe(false)
+  })
+
+  it("but when JYT holds the buyer's payment, JYT pays: the share is set aside and charged on ship", async () => {
+    const h = harness()
+    const out = await placeMakerOrder(h.deps, SILA, {
+      ...DIRECT,
+      lines: [{ item_id: "lmi_direct_2", quantity: 1 }],
+      payment_txnid: "tx_jyt",
+    })
+    expect(out.orders[0]).toMatchObject({ status: "released", maker_paid_by: "jyt", needs: 850, held_amount: 850 })
+    expect(out.payment).toMatchObject({ funded: 850, held_by_jyt: true })
+    await chargeShippedMakerOrder(h.deps, h.orders[0])
+    expect(h.orders[0]).toMatchObject({ status: "shipped", charged_amount: 850 })
+  })
+
+  it("a re-send without the payment reference does not turn a JYT-paid order back", async () => {
+    const h = harness()
+    const one = { ...DIRECT, lines: [{ item_id: "lmi_direct", quantity: 1 }] }
+    await placeMakerOrder(h.deps, SILA, { ...one, payment_txnid: "tx_jyt" })
+    const again = await placeMakerOrder(h.deps, SILA, one)
+    expect(again.orders[0]).toMatchObject({ status: "released", maker_paid_by: "jyt", held_amount: 1650 })
+  })
+
+  it("a payment that went to the seller's own account leaves it as the seller's to pay", async () => {
+    const h = harness()
+    const out = await placeMakerOrder(h.deps, SILA, { ...DIRECT, payment_txnid: "tx_own" })
+    expect(out.payment).toMatchObject({ funded: 0, held_by_jyt: false })
+    expect(out.orders[0]).toMatchObject({ status: "released", maker_paid_by: "partner", held_amount: 0 })
   })
 })

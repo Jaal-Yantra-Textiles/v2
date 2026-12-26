@@ -22,6 +22,14 @@ const LinkMakerItem = model.define("link_maker_item", {
   from_location_id: model.text().nullable(),
   /** Courier cost held per order until the real label cost is known, INR. */
   courier_estimate: model.bigNumber().nullable(),
+  /**
+   * Who pays the maker when the buyer's money did NOT come through JYT.
+   * `partner` (the default): the seller pays the maker directly, outside JYT;
+   * the maker books the label only once paid. `jyt`: the seller asked JYT to
+   * pay, from their deposit. A buyer payment JYT itself holds always means
+   * JYT pays, whatever this says.
+   */
+  paid_by: model.enum(["partner", "jyt"]).default("partner"),
   status: model.enum(["active", "paused"]).default("active"),
   metadata: model.json().nullable(),
 })
