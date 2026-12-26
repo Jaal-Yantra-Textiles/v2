@@ -13,6 +13,11 @@ export type SupplierShipmentStatus = "new" | "accepted" | "label_booked" | "ship
 export type SupplierShipment = {
   order_id: string
   display_id: number | null
+  /** #3062 — set for an order from a seller's own server (`source: "link"`): the seller's order number. */
+  display_ref?: string | null
+  source?: "link"
+  /** #3062 — only on such an order: what you are paid for it and by whom. */
+  pay?: { amount: number; currency: "inr"; paid_by: "seller" | "jyt"; confirmed_at: string | null; note: string }
   created_at: string
   seller_name: string | null
   ship_from: { location_id: string; name: string }

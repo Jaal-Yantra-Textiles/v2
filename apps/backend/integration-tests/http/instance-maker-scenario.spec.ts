@@ -296,6 +296,17 @@ setupSharedTestSuite(() => {
         ship_to: { city: "Srinagar", postal_code: "190002" },
         pay: { amount: 3000, paid_by: "seller", confirmed_at: null },
       })
+      // The portal's Orders list (Type: Ship for sellers) is where the maker opens it from.
+      const inOrders = await attempt(api().get("/partners/orders?kind=ship_for_sellers", maker.headers))
+      expect(inOrders.status).toBe(200)
+      expect(inOrders.data.orders).toEqual([
+        expect.objectContaining({
+          id: makerOrderId,
+          order_kind: "dropship",
+          link: `/orders/ship-for-sellers/${makerOrderId}`,
+          title: expect.stringContaining("2 pieces"),
+        }),
+      ])
       const notes: any = container().resolve(Modules.NOTIFICATION)
       const told = (await notes.listNotifications({ receiver_id: maker.id })).filter((n: any) => n.resource_id === makerOrderId)
       expect(told.map((n: any) => n.channel).sort()).toEqual(["feed", "push"])

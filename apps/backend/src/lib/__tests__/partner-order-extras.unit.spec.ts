@@ -3,6 +3,7 @@ jest.mock("../../api/partners/lib/partner-home-location", () => ({
   resolvePartnerHomeLocationById: jest.fn(),
 }))
 jest.mock("../dropship-supplier", () => ({ loadSupplierShipments: jest.fn() }))
+jest.mock("../jyt-link-maker-shipments", () => ({ loadLinkMakerShipments: jest.fn() }))
 jest.mock("../design-thumbnail", () => ({ resolveDesignThumbnail: () => "thumb.jpg" }))
 
 import {
@@ -68,6 +69,24 @@ describe("#2948 extra rows in the one Orders list", () => {
     expect(
       unorderedDesigns(owned, new Set(["has_run"]), new Set(["on_order"])).map((d) => d.id)
     ).toEqual(["free"])
+  })
+
+  it("#3062: an order from a seller's own server shows the seller's order number", () => {
+    const row = dropshipRow({
+      order_id: "lmo_1",
+      display_id: null,
+      display_ref: "#42",
+      seller_name: "Sila",
+      status: "new",
+      items: [{ quantity: 2 }],
+    })
+    expect(row).toMatchObject({
+      id: "lmo_1",
+      display_id: null,
+      link: "/orders/ship-for-sellers/lmo_1",
+      title: "For Sila · order #42 · 2 pieces",
+    })
+    expect(matchesQ(row, "#42")).toBe(true)
   })
 
   it("search matches title, number or id", () => {

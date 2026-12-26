@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { SidebarLink } from "../../../../../components/common/sidebar-link/sidebar-link";
 import { ActionMenu } from "../../../../../components/common/action-menu";
 import { ProductDropshipSection } from "../product-dropship-section";
+import { ProductMakerItemSection } from "../product-maker-item-section";
 
 type ProductShippingProfileSectionProps = {
   product: HttpTypes.AdminProduct & {
@@ -51,6 +52,8 @@ export const ProductShippingProfileSection = ({
       </Container>
       {/* #2745: right under the profile it switches. */}
       <ProductDropshipSection product={product} />
+      {/* #3062: the same idea for a shop on its own server. */}
+      <ProductMakerItemSection product={product} />
     </>
   );
 };

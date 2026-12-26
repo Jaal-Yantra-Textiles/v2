@@ -3780,7 +3780,8 @@
       "payments": "Payments",
       "paymentConfig": "Payment Config",
       "planBilling": "Plan & Billing",
-      "dedicated": "Dedicated server"
+      "dedicated": "Dedicated server",
+      "jytBalance": "JYT balance"
     },
     "home": {
       "dashboard": "Dashboard",
@@ -5302,6 +5303,44 @@
           "linked": "Booked through JYT's courier accounts.",
           "notLinked": "Not connected to JYT's couriers yet. Please ask JYT."
         }
+      }
+    },
+    "jytBalance": {
+      "heading": "JYT balance",
+      "subHeading": "Money you keep with JYT. It pays the courier when a JYT maker ships one of your orders.",
+      "available": "Available",
+      "creditHint": "Includes {{amount}} of credit from JYT.",
+      "held": "Set aside",
+      "heldHint": "For parcels the maker has not booked yet.",
+      "included": "Included parcels this month",
+      "includedValue": "{{used}} of {{total}} used",
+      "includedHint": "Parcels up to {{kg}} kg. The weight is taken when the parcel is booked.",
+      "waiting": {
+        "heading": "Waiting for money",
+        "body": "These orders are not with the maker yet. Add {{amount}} or more and they go out by themselves.",
+        "order": "Order {{ref}}"
+      },
+      "add": {
+        "heading": "Add money",
+        "body": "Pay by UPI, card or net banking. Between {{min}} and {{max}} at a time.",
+        "placeholder": "Amount in ₹",
+        "button": "Add money",
+        "errorEmpty": "Enter an amount.",
+        "errorMin": "The least you can add is {{amount}}.",
+        "errorMax": "The most you can add at a time is {{amount}}."
+      },
+      "movements": {
+        "heading": "Money in and out",
+        "empty": "Nothing yet.",
+        "deposit": "Money added",
+        "charge": "Courier",
+        "refund": "Refund",
+        "adjustment": "Adjustment"
+      },
+      "toast": {
+        "added": "Money added to your JYT balance.",
+        "pending": "The payment is not confirmed yet. Your balance updates as soon as it is.",
+        "failed": "The payment did not go through. Nothing was added."
       }
     }
   },
