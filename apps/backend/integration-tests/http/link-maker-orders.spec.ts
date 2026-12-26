@@ -152,7 +152,7 @@ setupSharedTestSuite(() => {
   })
 
   describe("the seller pays the maker directly (the default for an agreement)", () => {
-    it("goes to the maker at once and holds nothing", async () => {
+    it("holds only the courier cost: no balance, no label", async () => {
       const svc: any = getContainer().resolve(JYT_LINK_MODULE)
       const shawl = await svc.createLinkMakerItems({
         partner_id: SILA.partner_id,
@@ -163,8 +163,17 @@ setupSharedTestSuite(() => {
       expect(shawl.paid_by).toBe("partner")
       const placed = await call(SILA, "post", "/link/maker-orders", order({ lines: [{ item_id: shawl.id, quantity: 1 }] }))
       expect(placed.status).toBe(200)
-      expect(placed.data.orders[0]).toMatchObject({ status: "released", maker_paid_by: "partner", needs: 0, held_amount: 0 })
-      expect(await svc.listLinkDepositEntries({ partner_id: SILA.partner_id })).toHaveLength(0)
+      expect(placed.data.orders[0]).toMatchObject({ status: "awaiting_funds", maker_paid_by: "partner", needs: 150, held_amount: 0 })
+
+      const paid = await recordDepositEntry(containerMakerOrderDeps(getContainer()), SILA.partner_id, {
+        kind: "deposit",
+        amount: 500,
+        reason: "Courier balance, test",
+      })
+      expect(paid.released).toHaveLength(1)
+      const status = await call(SILA, "get", "/link/maker-orders/order_1")
+      expect(status.data.orders[0]).toMatchObject({ status: "released", held_amount: 150 })
+      expect(status.data.deposit).toMatchObject({ balance: 500, held: 150, available: 350 })
     })
   })
 

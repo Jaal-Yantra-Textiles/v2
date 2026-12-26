@@ -10,9 +10,9 @@ import { model } from "@medusajs/framework/utils"
  *
  * `awaiting_funds` → `released` (the maker can see it) → `accepted` →
  * `label_booked` → `shipped` → `delivered`. Only an order JYT pays the maker
- * for can wait for funds, and a maker never sees it while it does. An order
- * the seller pays for directly is released at once: the maker holds the
- * parcel until they are paid.
+ * waits for funds until the deposit covers what JYT is owed for it (maker
+ * pay + courier when JYT pays the maker, the courier alone when the seller
+ * pays the maker directly), and a maker never sees it while it waits.
  */
 const LinkMakerOrder = model.define("link_maker_order", {
   id: model.id({ prefix: "lmo" }).primaryKey(),
@@ -28,8 +28,8 @@ const LinkMakerOrder = model.define("link_maker_order", {
     .default("awaiting_funds"),
   /**
    * Who pays the maker for THIS order, decided when it is sent. `partner`:
-   * the seller pays the maker directly, nothing is held or charged here and
-   * JYT owes the maker nothing; the maker booking the label is their word
+   * the seller pays the maker directly and JYT owes the maker nothing (only
+   * the courier cost is held and charged); the maker booking the label is their word
    * that they were paid in full (`maker_paid_confirmed_at`). `jyt`: paid from
    * the seller's deposit / the buyer payment JYT holds.
    */

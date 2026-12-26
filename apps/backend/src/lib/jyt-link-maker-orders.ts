@@ -15,9 +15,13 @@
  *         account, where JYT cannot reach it, so the partner pays the maker
  *         directly, outside JYT. The order is released at once; the maker
  *         simply does not book the label until they are paid, and booking it
- *         is their word that they were paid in full. Nothing is held or
- *         charged here, JYT owes the maker nothing, and the courier cost goes
- *         on the partner's monthly bill like any other link parcel.
+ *         is their word that they were paid in full. JYT owes the maker
+ *         nothing. The parcel still goes on JYT's courier account, so the
+ *         COURIER cost alone is prepaid (founder, 26 Dec 2026: "no balance,
+ *         no label"): the order is released when the deposit covers the
+ *         courier estimate, and the real cost is taken when it ships.
+ *         🔴 The label for such an order must NOT also be written as a billed
+ *         `link_shipment`, or the partner pays for the courier twice.
  *       - `jyt` — JYT pays the maker: because the buyer's money came through
  *         JYT (see below), or because the agreement says the partner asked
  *         JYT to pay from their deposit. The order is `released` only when
@@ -217,6 +221,9 @@ const num = (v: unknown): number => {
   const n = Number(raw ?? 0)
   return Number.isFinite(n) ? n : 0
 }
+/** What the deposit must cover before the maker is asked: everything when JYT pays the maker, else the courier only. */
+const needOf = (row: Pick<MakerOrderRow, "maker_paid_by" | "maker_pay" | "courier_estimate">) =>
+  round2((row.maker_paid_by === "jyt" ? num(row.maker_pay) : 0) + num(row.courier_estimate))
 const lockKey = (partnerId: string) => `jyt-link-deposit:${partnerId}`
 const now = (deps: MakerOrderDeps) => (deps.now ? deps.now() : new Date())
 
@@ -370,7 +377,7 @@ const sameContent = (row: MakerOrderRow, group: MakerGroup, to: MakerOrderAddres
 /** What the instance is shown about one stand-in order. Nothing about the maker beyond their id. */
 export function makerOrderView(row: MakerOrderRow) {
   const jytPays = row.maker_paid_by === "jyt"
-  const need = jytPays ? round2(num(row.maker_pay) + num(row.courier_estimate)) : 0
+  const need = needOf(row)
   return {
     id: row.id,
     reference_id: row.reference_id,
@@ -383,7 +390,7 @@ export function makerOrderView(row: MakerOrderRow) {
     lines: row.lines,
     maker_pay: round2(num(row.maker_pay)),
     courier_estimate: round2(num(row.courier_estimate)),
-    /** What the deposit has to cover before the maker is asked. 0 when the seller pays the maker directly. */
+    /** What the deposit has to cover before the maker is asked: the courier only when the seller pays the maker directly. */
     needs: need,
     held_amount: round2(num(row.held_amount)),
     charged_amount: row.charged_amount == null ? null : round2(num(row.charged_amount)),
@@ -461,11 +468,11 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
       // or when this order was already set up that way (money may sit on the
       // deposit for it: a later re-send must not turn it back).
       const jytPays = group.paid_by === "jyt" || !!payment?.held_by_jyt || row?.maker_paid_by === "jyt"
-      const need = jytPays ? group.need : 0
+      // The seller pays the maker directly: only the courier is JYT's to collect.
+      const need = jytPays ? group.need : group.courier_estimate
       // What this row already holds is its own to reuse.
       const free = round2(available + (row && HOLDING.includes(row.status) ? num(row.held_amount) : 0))
-      // The seller pays the maker directly: nothing to wait for here.
-      const funded = !jytPays || need <= free
+      const funded = need <= free
       const patch = {
         maker_paid_by: (jytPays ? "jyt" : "partner") as "jyt" | "partner",
         display_ref: input.display_ref ?? row?.display_ref ?? null,
@@ -565,7 +572,7 @@ async function releaseWithinLock(deps: MakerOrderDeps, partnerId: string): Promi
   const released: MakerOrderRow[] = []
   const at = now(deps)
   for (const row of waiting) {
-    const need = round2(num(row.maker_pay) + num(row.courier_estimate))
+    const need = needOf(row)
     if (need > available) continue
     released.push(await deps.orders.update(row.id, { status: "released", held_amount: need, released_at: at }))
     available = round2(available - need)
@@ -606,9 +613,9 @@ export async function recordDepositEntry(
 }
 
 /**
- * The parcel has left the maker. When JYT pays the maker: take maker pay + the
- * courier cost from the partner's deposit, once. When the seller paid the
- * maker directly: just mark it shipped, no money moves. `courierCost` is the real label cost when known,
+ * The parcel has left the maker: take what JYT is owed from the partner's
+ * deposit, once. Maker pay + courier when JYT pays the maker; the courier
+ * alone when the seller paid the maker directly. `courierCost` is the real label cost when known,
  * else the estimate that was held. A second call finds the charge and changes
  * nothing.
  */
@@ -624,28 +631,23 @@ export async function chargeShippedMakerOrder(
       (e) => e.kind === "charge"
     )
     if (charges.length) return { order: row, charged: false as const }
-    if (row.maker_paid_by !== "jyt") {
-      // The seller paid the maker directly: JYT took no money for this order
-      // and takes none now. The courier cost reaches the monthly bill instead.
-      if (row.status === "shipped" || row.status === "delivered") return { order: row, charged: false as const }
-      if (!HOLDING.includes(row.status)) {
-        throw notAllowed(`A maker order that is ${row.status.replace("_", " ")} cannot be marked shipped.`)
-      }
-      const shipped = await deps.orders.update(row.id, { status: "shipped", shipped_at: row.shipped_at ?? now(deps) })
-      return { order: shipped, charged: false as const }
-    }
     if (!HOLDING.includes(row.status)) {
       throw notAllowed(`A maker order that is ${row.status.replace("_", " ")} cannot be charged.`)
     }
     const courier = opts.courierCost != null && num(opts.courierCost) >= 0 ? num(opts.courierCost) : num(row.courier_estimate)
-    const total = round2(num(row.maker_pay) + courier)
+    // The seller paid the maker directly: only the courier is taken.
+    const makerPay = row.maker_paid_by === "jyt" ? num(row.maker_pay) : 0
+    const total = round2(makerPay + courier)
     await deps.entries.create({
       partner_id: row.partner_id,
       kind: "charge",
       amount: -total,
       currency_code: "inr",
       maker_order_id: row.id,
-      reason: `Maker order ${row.display_ref || row.reference_id}: maker ${round2(num(row.maker_pay))} + courier ${round2(courier)}`,
+      reason:
+        row.maker_paid_by === "jyt"
+          ? `Maker order ${row.display_ref || row.reference_id}: maker ${round2(makerPay)} + courier ${round2(courier)}`
+          : `Maker order ${row.display_ref || row.reference_id}: courier ${round2(courier)} (maker paid by the seller)`,
     })
     const updated = await deps.orders.update(row.id, {
       status: "shipped",
