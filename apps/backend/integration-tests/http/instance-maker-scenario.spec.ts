@@ -454,6 +454,86 @@ setupSharedTestSuite(() => {
       }
     })
 
+    it("buyer payments JYT collected: the maker's share goes to the balance, the rest is paid on to the seller once", async () => {
+      const svc: any = container().resolve(JYT_LINK_MODULE)
+      const days = (n: number) => new Date(Date.now() - n * 86_400_000)
+      const payment = (txnid: string, amount: number, extra: Record<string, unknown> = {}) =>
+        svc.createLinkPayments({
+          partner_id: seller.partnerId,
+          instance_audience: AUDIENCE,
+          txnid,
+          reference: `payses_${txnid}`,
+          amount,
+          merchant: "jyt",
+          mode: "test",
+          status: "captured",
+          verified_amount: amount,
+          verified_at: days(8),
+          ...extra,
+        })
+      await payment("tx_old", 5000)
+      await payment("tx_new", 2000, { verified_at: days(1) })
+      await payment("tx_refunded", 1000, { refunds: [{ amount: 1000, accepted: true }] })
+      await payment("tx_own", 3000, { merchant: "partner" })
+      await payment("tx_topup", 500, { metadata: { purpose: "deposit_topup" } })
+      // 1,650 of tx_old already went to the seller's JYT balance for a maker order.
+      await svc.createLinkDepositEntries({
+        partner_id: seller.partnerId,
+        kind: "deposit",
+        amount: 1650,
+        currency_code: "inr",
+        source_ref: "link_payment:tx_old",
+        reason: "Maker's share of buyer payment tx_old",
+      })
+
+      const read = async (q = "") => (await api().get(`/admin/partners/${seller.partnerId}/link-payments${q}`, admin)).data
+      const first = await read()
+      expect(first.payments.map((p: any) => [p.txnid, p.status, p.owed]).sort()).toEqual([
+        ["tx_new", "hold", 1960],
+        ["tx_old", "payable", 3250],
+      ])
+      expect(first.payments.find((p: any) => p.txnid === "tx_old")).toMatchObject({
+        paid: 5000,
+        moved_to_balance: 1650,
+        gateway_fee: 100,
+        share: 3250,
+      })
+      expect(first.totals).toMatchObject({ payable: 3250, on_hold: 1960, paid_on: 0 })
+      expect((await read("?include_all=true")).payments.map((p: any) => p.txnid).sort()).toEqual(["tx_new", "tx_old", "tx_refunded"])
+
+      const pay = (body: Record<string, unknown>) =>
+        attempt(api().post(`/admin/partners/${seller.partnerId}/link-payments/payout`, body, admin))
+      // One on hold in the batch: nothing at all is written.
+      const mixedBatch = await pay({ txnids: ["tx_old", "tx_new"], reference: "UTR-1" })
+      expect(mixedBatch.status).toBeGreaterThanOrEqual(400)
+      expect((await read()).totals).toMatchObject({ payable: 3250, paid_on: 0 })
+      expect((await pay({ txnids: ["tx_own"], reference: "UTR-1" })).status).toBe(404)
+      expect((await pay({ txnids: ["tx_refunded"], reference: "UTR-1" })).status).toBeGreaterThanOrEqual(400)
+      expect((await pay({ txnids: ["tx_old"] })).status).toBe(400)
+
+      const paid = await pay({ txnids: ["tx_old"], reference: "UTR-1" })
+      expect(paid.status).toBe(201)
+      expect(paid.data.payout).toMatchObject({ reference: "UTR-1", amount: 3250, payments: [{ txnid: "tx_old", amount: 3250, gateway_fee: 100 }] })
+      expect(paid.data.totals).toMatchObject({ payable: 0, on_hold: 1960, paid_on: 3250 })
+      // The row itself says so (read back, not the response).
+      const [row] = await svc.listLinkPayments({ txnid: "tx_old" })
+      expect(Number(row.seller_paid_amount)).toBe(3250)
+      expect(row.seller_payout_ref).toBe("UTR-1")
+      // Never twice.
+      expect((await pay({ txnids: ["tx_old"], reference: "UTR-2" })).status).toBeGreaterThanOrEqual(400)
+      expect((await svc.listLinkPayments({ txnid: "tx_old" }))[0].seller_payout_ref).toBe("UTR-1")
+
+      // Staff may pay inside the refund window, only by saying so.
+      const early = await pay({ txnids: ["tx_new"], reference: "UTR-3", include_on_hold: true })
+      expect(early.status).toBe(201)
+      expect(early.data.totals).toMatchObject({ payable: 0, on_hold: 0, paid_on: 5210 })
+      // Refunded to the buyer after it was paid on: the seller owes it back.
+      await svc.updateLinkPayments({ id: (await svc.listLinkPayments({ txnid: "tx_new" }))[0].id, refunds: [{ amount: 500, accepted: true }] })
+      const after = await read()
+      expect(after.totals).toMatchObject({ overpaid: 500 })
+      expect(after.payments.map((p: any) => [p.txnid, p.overpaid])).toEqual([["tx_new", 500]])
+    })
+
     it("when it does not go to plan: the maker declines or stays silent, a label is cancelled, parcels come back, a mixed order", async () => {
       const staffAct = (id: string, body: Record<string, unknown>) =>
         attempt(api().post(`/admin/partners/${seller.partnerId}/link-maker-orders/${id}/act`, body, admin))

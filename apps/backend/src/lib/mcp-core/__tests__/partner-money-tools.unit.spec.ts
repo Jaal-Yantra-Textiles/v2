@@ -405,6 +405,19 @@ describe("admin: maker agreements and maker orders for a dedicated instance (#30
     expect(adminTool("list_partner_maker_orders")!.queryParams).toEqual(["role", "status", "attention"])
   })
 
+  it("recording a seller's payout is a sensitive write; reading what is owed is not; a partner has neither", () => {
+    const read = adminTool("list_partner_link_payments")!
+    expect(read.write).toBeFalsy()
+    expect(read.path).toBe("/admin/partners/:id/link-payments")
+    const pay = adminTool("record_partner_link_payout")!
+    expect(pay.write).toBe(true)
+    expect(isSensitive(pay)).toBe(true)
+    expect(pay.bodyParams).toEqual(["txnids", "reference", "include_on_hold"])
+    expect(pay.inputSchema.required).toEqual(["id", "txnids", "reference"])
+    expect(partnerTool("record_partner_link_payout")).toBeUndefined()
+    expect(partnerTool("list_partner_link_payments")).toBeUndefined()
+  })
+
   it("staff acting on a maker order is a sensitive write that forwards every field the route reads", () => {
     const t = adminTool("act_on_partner_maker_order")!
     expect(t.path).toBe("/admin/partners/:id/link-maker-orders/:orderId/act")

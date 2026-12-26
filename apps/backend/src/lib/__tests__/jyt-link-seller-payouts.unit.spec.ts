@@ -1,0 +1,80 @@
+import { isJytHeldBuyerPayment, sellerRemainder } from "../jyt-link-seller-payouts"
+
+const NOW = new Date("2026-12-26T12:00:00Z")
+const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000)
+const PAYMENT = {
+  id: "lpay_1",
+  txnid: "tx1",
+  partner_id: "ptr_sila",
+  reference: "payses_1",
+  status: "captured",
+  merchant: "jyt",
+  amount: 5000,
+  verified_amount: 5000,
+  verified_at: daysAgo(8),
+  currency_code: "inr",
+}
+const owed = (p: any, moved = 0, bps = 200) => sellerRemainder(p, { movedToBalance: moved, gatewayBps: bps, now: NOW })
+
+describe("the rest of a buyer payment JYT collected, owed to the seller", () => {
+  it("is what the buyer paid, less the maker's share already on the balance, less the 2% gateway fee", () => {
+    expect(owed(PAYMENT, 1650)).toMatchObject({
+      paid: 5000,
+      refunded: 0,
+      moved_to_balance: 1650,
+      gateway_fee: 100,
+      share: 3250,
+      owed: 3250,
+      status: "payable",
+    })
+  })
+
+  it("waits 7 days after PayU confirmed it, in case of a refund", () => {
+    const fresh = owed({ ...PAYMENT, verified_at: daysAgo(6) })
+    expect(fresh).toMatchObject({ status: "hold", owed: 4900 })
+    expect(fresh.releasable_at).toBe(new Date(daysAgo(6).getTime() + 7 * 86_400_000).toISOString())
+    expect(owed({ ...PAYMENT, verified_at: daysAgo(7) }).status).toBe("payable")
+    // Never confirmed with a date: never payable by itself.
+    expect(owed({ ...PAYMENT, verified_at: null }).status).toBe("hold")
+  })
+
+  it("a refund to the buyer comes off; a refused refund does not", () => {
+    expect(owed({ ...PAYMENT, refunds: [{ amount: 1000, accepted: true }, { amount: 700, accepted: false }] })).toMatchObject({
+      refunded: 1000,
+      share: 3900,
+    })
+  })
+
+  it("never goes below zero, and then nothing is owed", () => {
+    expect(owed({ ...PAYMENT, refunds: [{ amount: 5000, accepted: true }] })).toMatchObject({ share: 0, owed: 0, status: "nothing_owed" })
+    expect(owed(PAYMENT, 9999)).toMatchObject({ share: 0, status: "nothing_owed" })
+  })
+
+  it("once paid on it is never owed again, and keeps the fee it was paid with", () => {
+    const paid = { ...PAYMENT, seller_paid_amount: 3250, seller_fee_amount: 100, seller_paid_at: daysAgo(1), seller_payout_ref: "UTR1" }
+    expect(owed(paid, 1650, 500)).toMatchObject({ status: "paid", owed: 0, paid_on: 3250, gateway_fee: 100, overpaid: 0, payout_ref: "UTR1" })
+  })
+
+  it("paid on, then refunded to the buyer: the seller owes it back", () => {
+    const paid = {
+      ...PAYMENT,
+      seller_paid_amount: 3250,
+      seller_fee_amount: 100,
+      seller_paid_at: daysAgo(1),
+      refunds: [{ amount: 1000, accepted: true }],
+    }
+    expect(owed(paid, 1650)).toMatchObject({ status: "paid", owed: 0, share: 2250, overpaid: 1000 })
+  })
+
+  it("uses the amount PayU confirmed, not the amount asked for", () => {
+    expect(owed({ ...PAYMENT, amount: 5000, verified_amount: 4000 })).toMatchObject({ paid: 4000, gateway_fee: 80 })
+  })
+
+  it("only a buyer's payment in JYT's own account counts", () => {
+    expect(isJytHeldBuyerPayment(PAYMENT)).toBe(true)
+    expect(isJytHeldBuyerPayment({ ...PAYMENT, merchant: "partner" })).toBe(false)
+    expect(isJytHeldBuyerPayment({ ...PAYMENT, status: "pending" })).toBe(false)
+    expect(isJytHeldBuyerPayment({ ...PAYMENT, metadata: { purpose: "deposit_topup" } } as any)).toBe(false)
+    expect(isJytHeldBuyerPayment({ ...PAYMENT, currency_code: "usd" })).toBe(false)
+  })
+})

@@ -31,6 +31,16 @@ const LinkPayment = model.define("link_payment", {
   /** PayU refund requests made through the link: [{ amount, token, request_id, accepted, at }]. */
   refunds: model.json().nullable(),
   last_notified_at: model.dateTime().nullable(),
+  /**
+   * #3062 — when JYT's own PayU account took a buyer's money (`merchant: jyt`),
+   * the seller is owed the rest of it. Set once, when staff record that it was
+   * paid on: the amount sent, the gateway fee JYT kept, the bank reference.
+   */
+  seller_paid_amount: model.bigNumber().nullable(),
+  seller_fee_amount: model.bigNumber().nullable(),
+  seller_paid_at: model.dateTime().nullable(),
+  seller_payout_ref: model.text().nullable(),
+  seller_paid_by: model.text().nullable(),
   metadata: model.json().nullable(),
 })
 

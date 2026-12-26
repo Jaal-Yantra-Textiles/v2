@@ -3567,6 +3567,46 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["act_on_partner_maker_order", "get_partner_jyt_balance", "list_partner_maker_agreements"],
   },
   {
+    name: "list_partner_link_payments",
+    description:
+      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. Pay by bank transfer, then record it with record_partner_link_payout.",
+    method: "GET",
+    path: "/admin/partners/:id/link-payments",
+    pathParams: ["id"],
+    queryParams: ["include_all"],
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        include_all: { type: "string", enum: ["true"], description: "Also list payments already paid on or with nothing owed." },
+      },
+      ["id"]
+    ),
+    nextSteps: ["record_partner_link_payout", "get_partner_jyt_balance"],
+  },
+  {
+    name: "record_partner_link_payout",
+    description:
+      "RECORD THAT A DEDICATED-INSTANCE SELLER WAS PAID the rest of buyer payments JYT collected (#3062). Sensitive: requires confirm:true. Do the bank transfer FIRST for exactly the `owed` total of the chosen payments (list_partner_link_payments), then call this with their `txnids` and the transfer's `reference` (UTR). It moves no money itself: it writes the transfer onto each payment so it is never paid twice. All or nothing: a payment already paid on, with nothing owed, or still on hold refuses the whole call. `include_on_hold: true` pays inside the 7-day refund window; only when the founder said so, because a later refund then has to be taken back from the seller.",
+    method: "POST",
+    path: "/admin/partners/:id/link-payments/payout",
+    pathParams: ["id"],
+    bodyParams: ["txnids", "reference", "include_on_hold"],
+    previewPath: "/admin/partners/:id/link-payments",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The SELLER's partner id."),
+        txnids: { type: "array", items: { type: "string" }, description: "The payments this one transfer pays, by `txnid`." },
+        reference: STR("The bank reference (UTR) of the transfer."),
+        include_on_hold: { type: "boolean", description: "Also pay payments still inside the refund window. Default false." },
+      },
+      ["id", "txnids", "reference"]
+    ),
+    sideEffects: "Marks each named payment as paid on to the seller, with the amount, the gateway fee kept and the reference. Cannot be redone for the same payment.",
+    nextSteps: ["list_partner_link_payments"],
+  },
+  {
     name: "act_on_partner_maker_order",
     description:
       "JYT STAFF ACT ON ONE MAKER ORDER (#3062). Sensitive: requires confirm:true. `id` is the SELLER, `orderId` the maker order (`lmo_...`) from list_partner_maker_orders. One `action` per call: " +

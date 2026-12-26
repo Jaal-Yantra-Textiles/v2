@@ -632,6 +632,7 @@ import {
   LinkMakerOrderSchema,
 } from "./link/maker-orders/validators"
 import { AdminMakerOrderActionSchema } from "./admin/partners/[id]/link-maker-orders/validators"
+import { AdminLinkSellerPayoutSchema } from "./admin/partners/[id]/link-payments/validators"
 import { LinkDepositTopupSchema } from "./link/deposit/validators"
 import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
 import { AdminLinkCreditLimitSchema, AdminLinkDepositEntrySchema } from "./admin/partners/[id]/link-deposit/validators"
@@ -6544,6 +6545,12 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/link-maker-items/:itemId",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminMakerAgreementUpdateSchema))],
+    },
+    // #3062 the rest of a buyer payment JYT collected, paid on to the seller.
+    {
+      matcher: "/admin/partners/:id/link-payments/payout",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminLinkSellerPayoutSchema))],
     },
     // #3062 staff act on a maker order (for a silent maker, or to close a return).
     {
