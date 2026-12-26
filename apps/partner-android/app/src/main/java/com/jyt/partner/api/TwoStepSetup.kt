@@ -84,6 +84,7 @@ object TwoStepSetup {
     const val CONFIRM_FAILED = "Could not turn it on. Please try again."
     const val TURN_OFF_WRONG = "That code did not match."
     const val TURN_OFF_FAILED = "That did not work. Please try again."
+    const val NEW_CODES_WRONG = "That code did not match."
     const val NEW_CODES_FAILED = "Could not make new codes. Please try again."
 
     /*
@@ -103,7 +104,11 @@ object TwoStepSetup {
         if (serverMessage != null && wrongOrMissingCode.containsMatchIn(serverMessage)) TURN_OFF_WRONG
         else serverMessage.orFallback(TURN_OFF_FAILED)
 
-    fun newCodesError(serverMessage: String?): String = serverMessage.orFallback(NEW_CODES_FAILED)
+    /** New recovery codes need a current code too (Medusa 2.24), so a wrong
+     *  one reads the same as it does when turning off. */
+    fun newCodesError(serverMessage: String?): String =
+        if (serverMessage != null && wrongOrMissingCode.containsMatchIn(serverMessage)) NEW_CODES_WRONG
+        else serverMessage.orFallback(NEW_CODES_FAILED)
 
     private fun String?.orFallback(fallback: String): String = this?.trim().orEmpty().ifEmpty { fallback }
 }

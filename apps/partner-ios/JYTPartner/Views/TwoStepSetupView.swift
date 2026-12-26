@@ -23,10 +23,9 @@ struct TwoStepSetupView: View {
   /// Recovery codes being shown, this once.
   @State private var shownCodes: ShownCodes?
   @State private var starting = false
-  @State private var makingCodes = false
   @State private var actionError: String?
   @State private var notice: String?
-  @State private var confirmNewCodes = false
+  @State private var askingNewCodes = false
   @State private var turningOff = false
 
   var body: some View {
@@ -115,16 +114,12 @@ struct TwoStepSetupView: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
             Button {
-              confirmNewCodes = true
+              notice = nil
+              askingNewCodes = true
             } label: {
-              HStack(spacing: 8) {
-                if makingCodes { ProgressView() }
-                Text("Get new recovery codes")
-              }
+              Text("Get new recovery codes")
             }
-            .disabled(makingCodes)
             .accessibilityIdentifier("two-step-new-codes")
-            errorLine
           } header: {
             Text("Recovery codes")
           }
@@ -135,7 +130,7 @@ struct TwoStepSetupView: View {
             } label: {
               Text("Turn off")
             }
-            .disabled(factorId == nil || makingCodes)
+            .disabled(factorId == nil)
             .accessibilityIdentifier("two-step-turn-off")
           } footer: {
             Text("This covers your own sign-in. Each person on your team turns it on for themselves.")
@@ -157,15 +152,35 @@ struct TwoStepSetupView: View {
     }
     .listStyle(.insetGrouped)
     .refreshable { await load() }
-    .alert("Get new recovery codes?", isPresented: $confirmNewCodes) {
-      Button("Get new codes") { newCodes() }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("Your old recovery codes stop working straight away. Use this if you have used them up or lost them.")
+    // The server asks for a current code before it replaces the recovery
+    // codes (Medusa 2.24), so this collects one rather than a yes/no.
+    .sheet(isPresented: $askingNewCodes) {
+      TwoStepCodeSheet(
+        title: "Get new recovery codes?",
+        appBody:
+          "Type the current 6-digit code from your authenticator app. Your old recovery codes stop working straight away.",
+        recoveryBody: "Type one of your recovery codes. Your old recovery codes stop working straight away.",
+        confirmLabel: "Get new codes",
+        destructive: false,
+        failure: TwoStepSetup.newCodesFailure
+      ) { method, code in
+        let codes = try await PartnerAPI.shared.newTwoStepRecoveryCodes(method: method, code: code)
+        askingNewCodes = false
+        shownCodes = ShownCodes(codes: codes, fresh: true)
+      }
     }
     .sheet(isPresented: $turningOff) {
       if let status, case .on(let factorId?) = TwoStepSetup.screen(for: status) {
-        TwoStepTurnOffSheet(factorId: factorId) {
+        TwoStepCodeSheet(
+          title: "Turn off two-step sign-in",
+          appBody:
+            "Type the current 6-digit code from your authenticator app. After this, your password alone signs you in.",
+          recoveryBody: "Type one of your recovery codes. After this, your password alone signs you in.",
+          confirmLabel: "Turn off",
+          destructive: true,
+          failure: TwoStepSetup.turnOffFailure
+        ) { method, code in
+          try await PartnerAPI.shared.turnOffTwoStep(factorId: factorId, method: method, code: code)
           turningOff = false
           notice = "Two-step sign-in is off."
           Task { await load() }
@@ -224,23 +239,6 @@ struct TwoStepSetupView: View {
     }
   }
 
-  private func newCodes() {
-    guard !makingCodes else { return }
-    makingCodes = true
-    actionError = nil
-    notice = nil
-    Task {
-      defer { makingCodes = false }
-      do {
-        let codes = try await PartnerAPI.shared.newTwoStepRecoveryCodes()
-        shownCodes = ShownCodes(codes: codes, fresh: true)
-      } catch {
-        actionError = TwoStepSetup.text(for: error) { status, message in
-          TwoStepSetup.failureText(status: status, message: message, fallback: TwoStepSetup.newCodesFailed)
-        }
-      }
-    }
-  }
 }
 
 /// Recovery codes on screen. `fresh` = made again for an account already on.
@@ -484,13 +482,23 @@ private struct TwoStepCodesView: View {
   }
 }
 
-// MARK: - Turning it off
+// MARK: - A current code first
 
-/// The server asks for a current code before it turns two-step off: one from
-/// the app, or a recovery code when the phone with the app is gone.
-private struct TwoStepTurnOffSheet: View {
-  let factorId: String
-  let onTurnedOff: () -> Void
+/// The server asks for a current code before it turns two-step off or makes
+/// new recovery codes: one from the app, or a recovery code when the phone
+/// with the app is gone. The server checks the code; this only collects it.
+private struct TwoStepCodeSheet: View {
+  let title: String
+  /// Shown above the 6-digit field.
+  let appBody: String
+  /// Shown above the recovery-code field.
+  let recoveryBody: String
+  let confirmLabel: String
+  let destructive: Bool
+  /// Reads a refusal into the line to show.
+  let failure: (Int?, String) -> String
+  /// Do the thing with this code. Throw to stay on this step.
+  let action: @MainActor (TwoStepMethod, String) async throws -> Void
 
   @Environment(\.dismiss) private var dismiss
   @State private var method: TwoStepMethod = .totp
@@ -506,11 +514,7 @@ private struct TwoStepTurnOffSheet: View {
     NavigationStack {
       List {
         Section {
-          Text(
-            isRecovery
-              ? "Type one of your recovery codes. After this, your password alone signs you in."
-              : "Type the current 6-digit code from your authenticator app. After this, your password alone signs you in."
-          )
+          Text(isRecovery ? recoveryBody : appBody)
           .font(.subheadline)
           .foregroundStyle(.secondary)
           if isRecovery {
@@ -544,12 +548,12 @@ private struct TwoStepTurnOffSheet: View {
         }
 
         Section {
-          Button(role: .destructive) {
+          Button(role: destructive ? .destructive : nil) {
             submit()
           } label: {
             HStack(spacing: 8) {
               if busy { ProgressView() }
-              Text("Turn off")
+              Text(confirmLabel)
             }
             .frame(maxWidth: .infinity)
           }
@@ -572,7 +576,7 @@ private struct TwoStepTurnOffSheet: View {
         }
       }
       .listStyle(.insetGrouped)
-      .navigationTitle("Turn off two-step sign-in")
+      .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
@@ -593,14 +597,14 @@ private struct TwoStepTurnOffSheet: View {
     errorText = nil
     Task {
       do {
-        try await PartnerAPI.shared.turnOffTwoStep(factorId: factorId, method: method, code: code)
+        // Sent once and not kept: each code works one time.
+        try await action(method, code)
         busy = false
-        onTurnedOff()
       } catch {
         busy = false
         // A wrong code stays on this step: clear it and ask again.
         self.code = ""
-        errorText = TwoStepSetup.text(for: error, TwoStepSetup.turnOffFailure)
+        errorText = TwoStepSetup.text(for: error, failure)
         codeFocused = true
       }
     }
