@@ -192,6 +192,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
    * Longer prefix wins, and this is the whole reason the match is longest-wins.
    */
   ["/admin/partners/:id/credits", "money"],
+  // #3062 the partner's prepaid balance with JYT is money too.
+  ["/admin/partners/:id/link-deposit", "money"],
   // Store credit given to a CUSTOMER to spend at checkout: money too.
   ["/admin/store-credits", "money"],
   /**

@@ -182,7 +182,7 @@ export async function linkRates(deps: LinkShippingDeps, caller: LinkCaller, inpu
 }
 
 /** The courier cost of a booking: what the carrier said, else a quote for the same parcel. */
-async function bookingCost(
+export async function bookingCost(
   provider: ShippingProviderClient,
   refs: Record<string, any> | undefined,
   query: { origin: string; input: LinkBookInput }

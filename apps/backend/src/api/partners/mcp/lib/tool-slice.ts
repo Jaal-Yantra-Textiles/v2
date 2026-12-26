@@ -84,6 +84,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
 
   // ---- orders: fulfilment + the whole post-purchase lifecycle ----
   ["/partners/orders", "orders"],
+  // "Ship for sellers": orders this partner makes and ships for another seller.
+  ["/partners/dropship-shipments", "orders"],
   ["/partners/order-edits", "orders"],
   ["/partners/returns", "orders"],
   ["/partners/claims", "orders"],
@@ -181,6 +183,9 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // Store credit a partner gives a customer, and whether JYT credit works in
   // their store. Money ("credit" is money vocabulary), not customer admin.
   ["/partners/store-credits", "money"],
+  ["/partners/jyt-balance", "money"],
+  // Buying stock from a maker is asked for as stock ("order more stock"), not as money.
+  ["/partners/maker-stock-orders", "inventory"],
   ["/partners/store-credit-settings", "money"],
   ["/partners/payment-collections", "money"],
 ]

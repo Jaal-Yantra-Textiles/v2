@@ -108,7 +108,8 @@ export function dropshipBellText(s: Pick<SupplierShipment, "seller_name" | "disp
 
 type Kind = "new" | "reminder"
 
-async function alertMaker(container: any, makerId: string, s: SupplierShipment, kind: Kind) {
+/** One maker, one shipment: bell + push + WhatsApp, each once per (order, maker). `order_id` may be a link maker order's id (#3062). */
+export async function alertMaker(container: any, makerId: string, s: SupplierShipment, kind: Kind) {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const key = `dropship:${kind}:${s.order_id}:${makerId}`
   const bell = dropshipBellText(s, kind === "reminder")

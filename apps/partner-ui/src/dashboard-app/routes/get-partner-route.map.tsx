@@ -1424,6 +1424,11 @@ export function getPartnerRouteMap(): RouteObject[] {
                   path: "plan",
                   lazy: () => import("../../routes/settings/plan"),
                 },
+                // #3062 — prepaid balance with JYT (courier on maker orders).
+                {
+                  path: "jyt-balance",
+                  lazy: () => import("../../routes/settings/jyt-balance"),
+                },
                 {
                   path: "terms",
                   lazy: () => import("../../routes/settings/terms"),

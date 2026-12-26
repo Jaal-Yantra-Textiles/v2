@@ -625,7 +625,24 @@ import { VerifyWeaverSchema } from "./web/census/verify/validators";
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { storeInstanceRouteGuard } from "../lib/instance-profile"
-import { requireJytLink } from "../lib/jyt-link"
+import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
+import {
+  LinkMakerOrderCancelSchema,
+  LinkMakerOrderReturnSchema,
+  LinkMakerOrderSchema,
+} from "./link/maker-orders/validators"
+import { AdminMakerOrderActionSchema } from "./admin/partners/[id]/link-maker-orders/validators"
+import { AdminLinkJytBroughtSchema, AdminLinkSellerPayoutSchema } from "./admin/partners/[id]/link-payments/validators"
+import { LinkDepositTopupSchema } from "./link/deposit/validators"
+import { LinkReferralClaimSchema } from "./link/referrals/validators"
+import { AdminLinkReferralCreateSchema } from "./admin/partners/[id]/link-referrals/validators"
+import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
+import { PartnerStockOrderSchema } from "./partners/maker-stock-orders/validators"
+import { AdminLinkCreditLimitSchema, AdminLinkDepositEntrySchema } from "./admin/partners/[id]/link-deposit/validators"
+import {
+  AdminMakerAgreementCreateSchema,
+  AdminMakerAgreementUpdateSchema,
+} from "./admin/partners/[id]/link-maker-items/validators"
 import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
 import { LinkPayuRefundSchema, LinkPayuSessionSchema, LinkPayuVerifySchema } from "./link/payu/validators"
 
@@ -1305,6 +1322,35 @@ export default defineMiddlewares({
       matcher: "/link/payu/refund",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(LinkPayuRefundSchema))],
+    },
+    // #3062 the `ref` a paid sale arrived with: it can cost the seller the
+    // commission, so the token is bound to the body.
+    {
+      matcher: "/link/referrals/claim",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkReferralClaimSchema))],
+    },
+    // #3062 maker orders: the body decides goods and money, so the token must
+    // be bound to it (requireSignedLinkBody) before it is even validated.
+    {
+      matcher: "/link/maker-orders",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkMakerOrderSchema))],
+    },
+    {
+      matcher: "/link/maker-orders/cancel",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkMakerOrderCancelSchema))],
+    },
+    {
+      matcher: "/link/maker-orders/return",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkMakerOrderReturnSchema))],
+    },
+    {
+      matcher: "/link/deposit/topup",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkDepositTopupSchema))],
     },
     {
       // #343, on a dedicated instance: JYT's signed nudge that PayU said
@@ -2479,7 +2525,8 @@ export default defineMiddlewares({
     {
       // #2732 "Ship for a seller": a supplier's drop-ship shipments + label.
       matcher: "/partners/dropship-shipments*",
-      method: ["GET", "POST"],
+      // DELETE: #3062, a maker cancels a label they booked.
+      method: ["GET", "POST", "DELETE"],
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
@@ -2498,6 +2545,33 @@ export default defineMiddlewares({
       // #2732: credit the people who made a product (owner or maker).
       matcher: "/partners/products/:id/people",
       method: ["GET", "POST", "DELETE"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #3062: on a dedicated instance, a product made and shipped by a JYT maker.
+      matcher: "/partners/products/:id/maker-item",
+      method: ["GET", "POST", "DELETE"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #3062: on a dedicated instance, how the maker's part of an order is going.
+      matcher: "/partners/orders/:id/maker-shipping",
+      method: ["GET", "POST"],
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // #3062: the buyer returned what a JYT maker shipped.
+      matcher: "/partners/orders/:id/maker-shipping/return",
+      method: "POST",
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
@@ -3181,6 +3255,44 @@ export default defineMiddlewares({
       ],
     },
     // Partner Payment Providers
+    // #3062 the partner's prepaid balance with JYT. Served by JYT for every
+    // partner; "jyt-balance" is deliberately not a shop route.
+    {
+      matcher: "/partners/jyt-balance",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/jyt-balance/topup",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerBalanceTopupSchema)),
+      ],
+    },
+    // #3062 a seller buys stock from a maker they have an agreement with. Served by JYT.
+    {
+      matcher: "/partners/maker-stock-orders",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/maker-stock-orders",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerStockOrderSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/maker-stock-orders/:id/cancel",
+      method: "POST",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    // PayU's browser form post after a top-up: no sign-in, the route asks PayU itself.
+    { matcher: "/partners/jyt-balance/topup/return", method: "POST", middlewares: [] },
     {
       matcher: "/partners/payment-providers",
       method: "GET",
@@ -6441,6 +6553,52 @@ export default defineMiddlewares({
       middlewares: [
         validateAndTransformBody(wrapSchema(GrantPartnerBillingOfferSchema)),
       ],
+    },
+    // #3062 an instance partner's deposit with JYT for maker orders.
+    {
+      matcher: "/admin/partners/:id/link-deposit",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminLinkDepositEntrySchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/link-deposit/credit-limit",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminLinkCreditLimitSchema))],
+    },
+    // #3062 maker agreements for a seller on a dedicated instance.
+    {
+      matcher: "/admin/partners/:id/link-maker-items",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMakerAgreementCreateSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/link-maker-items/:itemId",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMakerAgreementUpdateSchema))],
+    },
+    // #3062 a JYT referral code for a dedicated store.
+    {
+      matcher: "/admin/partners/:id/link-referrals",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminLinkReferralCreateSchema))],
+    },
+    // #3062 which of those sales JYT brought (they pay commission).
+    {
+      matcher: "/admin/partners/:id/link-payments/mark",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminLinkJytBroughtSchema))],
+    },
+    // #3062 the rest of a buyer payment JYT collected, paid on to the seller.
+    {
+      matcher: "/admin/partners/:id/link-payments/payout",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminLinkSellerPayoutSchema))],
+    },
+    // #3062 staff act on a maker order (for a silent maker, or to close a return).
+    {
+      matcher: "/admin/partners/:id/link-maker-orders/:orderId/act",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMakerOrderActionSchema))],
     },
     {
       matcher: "/admin/partners/:id/credits",

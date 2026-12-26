@@ -12539,6 +12539,9 @@
             },
             "dedicated": {
               "type": "string"
+            },
+            "jytBalance": {
+              "type": "string"
             }
           },
           "required": [
@@ -12556,7 +12559,8 @@
             "payments",
             "paymentConfig",
             "planBilling",
-            "dedicated"
+            "dedicated",
+            "jytBalance"
           ],
           "additionalProperties": false
         },
@@ -16872,6 +16876,162 @@
             "providers"
           ],
           "additionalProperties": false
+        },
+        "jytBalance": {
+          "type": "object",
+          "properties": {
+            "heading": {
+              "type": "string"
+            },
+            "subHeading": {
+              "type": "string"
+            },
+            "available": {
+              "type": "string"
+            },
+            "creditHint": {
+              "type": "string"
+            },
+            "held": {
+              "type": "string"
+            },
+            "heldHint": {
+              "type": "string"
+            },
+            "included": {
+              "type": "string"
+            },
+            "includedValue": {
+              "type": "string"
+            },
+            "includedHint": {
+              "type": "string"
+            },
+            "waiting": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "order": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "heading",
+                "body",
+                "order"
+              ],
+              "additionalProperties": false
+            },
+            "add": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "body": {
+                  "type": "string"
+                },
+                "placeholder": {
+                  "type": "string"
+                },
+                "button": {
+                  "type": "string"
+                },
+                "errorEmpty": {
+                  "type": "string"
+                },
+                "errorMin": {
+                  "type": "string"
+                },
+                "errorMax": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "heading",
+                "body",
+                "placeholder",
+                "button",
+                "errorEmpty",
+                "errorMin",
+                "errorMax"
+              ],
+              "additionalProperties": false
+            },
+            "movements": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "empty": {
+                  "type": "string"
+                },
+                "deposit": {
+                  "type": "string"
+                },
+                "charge": {
+                  "type": "string"
+                },
+                "refund": {
+                  "type": "string"
+                },
+                "adjustment": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "heading",
+                "empty",
+                "deposit",
+                "charge",
+                "refund",
+                "adjustment"
+              ],
+              "additionalProperties": false
+            },
+            "toast": {
+              "type": "object",
+              "properties": {
+                "added": {
+                  "type": "string"
+                },
+                "pending": {
+                  "type": "string"
+                },
+                "failed": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "added",
+                "pending",
+                "failed"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "heading",
+            "subHeading",
+            "available",
+            "creditHint",
+            "held",
+            "heldHint",
+            "included",
+            "includedValue",
+            "includedHint",
+            "waiting",
+            "add",
+            "movements",
+            "toast"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -16891,7 +17051,8 @@
         "paymentProviders",
         "onboardingSettings",
         "designs",
-        "dedicated"
+        "dedicated",
+        "jytBalance"
       ],
       "additionalProperties": false
     }

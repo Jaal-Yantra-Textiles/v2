@@ -4,8 +4,10 @@ import jwt from "jsonwebtoken"
 import {
   __resetLinkJtis,
   JytLinkError,
+  linkBodyHash,
   linkRequest,
   requireJytLink,
+  requireSignedLinkBody,
   signLinkToken,
   verifyLinkToken,
 } from "../jyt-link"
@@ -219,5 +221,56 @@ describe("instance side: signLinkToken + linkRequest", () => {
   it("without its key the instance refuses to sign", () => {
     delete process.env.JYT_LINK_PRIVATE_KEY
     expect(() => signLinkToken()).toThrow(/not set up/)
+  })
+})
+
+describe("link body fingerprint (#3062)", () => {
+  const run = (token: string, body: unknown) => {
+    const req: any = { headers: { authorization: `Bearer ${token}` }, body }
+    const res: any = { status: jest.fn(() => res), json: jest.fn() }
+    const next = jest.fn()
+    requireJytLink(req, res, () => requireSignedLinkBody(req, res, next))
+    return { res, next }
+  }
+  beforeEach(() => {
+    process.env.JYT_LINK_PRIVATE_KEY = SILA.priv
+    process.env.JYT_INSTANCE_AUDIENCE = "sila-api.example.com"
+    process.env.JYT_LINK_PARTNER_ID = "ptr_sila"
+  })
+
+  it("is the same whatever order the keys were written in, and differs when a value does", () => {
+    expect(linkBodyHash({ a: 1, b: { c: [1, 2], d: "x" } })).toBe(linkBodyHash({ b: { d: "x", c: [1, 2] }, a: 1 }))
+    expect(linkBodyHash({ a: 1, skip: undefined })).toBe(linkBodyHash({ a: 1 }))
+    expect(linkBodyHash({ a: 1 })).not.toBe(linkBodyHash({ a: 2 }))
+    expect(linkBodyHash({ lines: [1, 2] })).not.toBe(linkBodyHash({ lines: [2, 1] }))
+  })
+
+  it("lets through the body the token was signed for", () => {
+    const body = { reference_id: "order_1", lines: [{ item_id: "lmi_1", quantity: 1 }] }
+    const { next, res } = run(signLinkToken(body), JSON.parse(JSON.stringify(body)))
+    expect(next).toHaveBeenCalled()
+    expect(res.status).not.toHaveBeenCalled()
+  })
+
+  it("refuses a body that was changed after signing", () => {
+    const { next, res } = run(signLinkToken({ lines: [{ item_id: "lmi_1", quantity: 1 }] }), {
+      lines: [{ item_id: "lmi_1", quantity: 100 }],
+    })
+    expect(next).not.toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(401)
+  })
+
+  it("refuses a token that carries no fingerprint at all", () => {
+    const { next, res } = run(signLinkToken(), { lines: [] })
+    expect(next).not.toHaveBeenCalled()
+    expect(res.status).toHaveBeenCalledWith(401)
+  })
+
+  it("linkRequest binds its token to the body it sends", async () => {
+    const fetchImpl = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => "" }))
+    await linkRequest("/link/maker-orders", { body: { b: 2, a: 1 } }, fetchImpl as any)
+    const [, init] = fetchImpl.mock.calls[0] as any
+    const token = init.headers.authorization.slice(7)
+    expect((jwt.decode(token) as any).bh).toBe(linkBodyHash(JSON.parse(init.body)))
   })
 })

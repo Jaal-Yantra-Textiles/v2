@@ -346,3 +346,182 @@ describe("admin: apply_partner_credit", () => {
     expect(def().nextSteps).toContain("get_partner_ledger")
   })
 })
+
+describe("admin: a partner's prepaid balance with JYT (#3062)", () => {
+  const read = () => adminTool("get_partner_jyt_balance")!
+  const entry = () => adminTool("record_partner_jyt_balance_entry")!
+  const limit = () => adminTool("set_partner_jyt_credit_limit")!
+
+  it("the read wraps the statement route and is not a write", () => {
+    expect(read().path).toBe("/admin/partners/:id/link-deposit")
+    expect(read().method ?? "GET").toBe("GET")
+    expect(read().write).toBeFalsy()
+  })
+
+  it("recording money is a sensitive write that forwards every field the route reads", () => {
+    expect(entry().method).toBe("POST")
+    expect(entry().path).toBe("/admin/partners/:id/link-deposit")
+    expect(entry().write).toBe(true)
+    expect(isSensitive(entry())).toBe(true)
+    expect(entry().bodyParams).toEqual(["kind", "amount", "reason"])
+    expect(entry().inputSchema.required).toEqual(expect.arrayContaining(["id", "amount", "reason"]))
+  })
+
+  it("the credit limit is a sensitive write too: it is JYT's money at risk", () => {
+    expect(limit().path).toBe("/admin/partners/:id/link-deposit/credit-limit")
+    expect(limit().write).toBe(true)
+    expect(isSensitive(limit())).toBe(true)
+    expect(limit().bodyParams).toEqual(["credit_limit", "note"])
+  })
+
+  it("both writes point back at the statement, where the change shows", () => {
+    expect(entry().nextSteps).toContain("get_partner_jyt_balance")
+    expect(limit().nextSteps).toContain("get_partner_jyt_balance")
+  })
+
+  /** A partner able to write their own balance could release their own orders unpaid. */
+  it("a partner can read their balance and nothing more", () => {
+    expect(partnerTool("get_jyt_balance")!.path).toBe("/partners/jyt-balance")
+    expect(partnerTool("get_jyt_balance")!.write).toBeFalsy()
+    expect(partnerTool("record_partner_jyt_balance_entry")).toBeUndefined()
+    expect(partnerTool("set_partner_jyt_credit_limit")).toBeUndefined()
+    expect(PARTNER_MCP_TOOLS.filter((t) => String(t.path || "").startsWith("/partners/jyt-balance") && t.write)).toEqual([])
+  })
+
+  it("an operator's own words reach them", () => {
+    const names = selectAdminToolSlice("record the partner's balance top up and credit limit", ADMIN_MCP_TOOLS).names
+    expect(names).toEqual(expect.arrayContaining(["record_partner_jyt_balance_entry", "set_partner_jyt_credit_limit"]))
+  })
+})
+
+describe("admin: maker agreements and maker orders for a dedicated instance (#3062)", () => {
+  it("reading agreements and orders is not a write, and can be read from the maker's side", () => {
+    for (const name of ["list_partner_maker_agreements", "list_partner_maker_orders"]) {
+      const t = adminTool(name)!
+      expect(t.method ?? "GET").toBe("GET")
+      expect(t.write).toBeFalsy()
+      expect(t.queryParams).toContain("role")
+    }
+    expect(adminTool("list_partner_maker_orders")!.queryParams).toEqual(["role", "status", "attention"])
+  })
+
+  it("recording a seller's payout is a sensitive write; reading what is owed is not; a partner has neither", () => {
+    const read = adminTool("list_partner_link_payments")!
+    expect(read.write).toBeFalsy()
+    expect(read.path).toBe("/admin/partners/:id/link-payments")
+    const pay = adminTool("record_partner_link_payout")!
+    expect(pay.write).toBe(true)
+    expect(isSensitive(pay)).toBe(true)
+    expect(pay.bodyParams).toEqual(["txnids", "reference", "include_on_hold"])
+    expect(pay.inputSchema.required).toEqual(["id", "txnids", "reference"])
+    expect(partnerTool("record_partner_link_payout")).toBeUndefined()
+    expect(partnerTool("list_partner_link_payments")).toBeUndefined()
+  })
+
+  it("staff acting on a maker order is a sensitive write that forwards every field the route reads", () => {
+    const t = adminTool("act_on_partner_maker_order")!
+    expect(t.path).toBe("/admin/partners/:id/link-maker-orders/:orderId/act")
+    expect(t.write).toBe(true)
+    expect(isSensitive(t)).toBe(true)
+    expect(t.bodyParams).toEqual([
+      "action",
+      "reason",
+      "carrier",
+      "weight_grams",
+      "dimensions_cm",
+      "kind",
+      "return_courier",
+      "refund_maker_pay",
+      "note",
+      "amount",
+    ])
+    expect(t.inputSchema.required).toEqual(["id", "orderId", "action"])
+    expect((t.inputSchema.properties as any).action.enum).toEqual([
+      "accept",
+      "decline",
+      "book_label",
+      "cancel_label",
+      "record_return",
+      "settle_return",
+      "adjust_courier",
+    ])
+    expect(partnerTool("act_on_partner_maker_order")).toBeUndefined()
+  })
+
+  it("making an agreement is a sensitive write that forwards every field the route reads", () => {
+    const t = adminTool("create_partner_maker_agreement")!
+    expect(t.path).toBe("/admin/partners/:id/link-maker-items")
+    expect(t.write).toBe(true)
+    expect(isSensitive(t)).toBe(true)
+    expect(t.bodyParams).toEqual(["maker_partner_id", "title", "unit_price", "paid_by", "weight_grams", "courier_estimate", "from_location_id"])
+    expect(t.inputSchema.required).toEqual(["id", "maker_partner_id", "title", "unit_price"])
+  })
+
+  it("changing one can pause it but cannot move it to another maker", () => {
+    const t = adminTool("update_partner_maker_agreement")!
+    expect(t.path).toBe("/admin/partners/:id/link-maker-items/:itemId")
+    expect(isSensitive(t)).toBe(true)
+    expect(t.bodyParams).toContain("status")
+    expect(t.bodyParams).not.toContain("maker_partner_id")
+  })
+
+  it("a partner has none of these tools: the maker's price is JYT's to set", () => {
+    for (const name of ["create_partner_maker_agreement", "update_partner_maker_agreement", "list_partner_maker_agreements"]) {
+      expect(partnerTool(name)).toBeUndefined()
+    }
+  })
+})
+
+describe("partner: buying stock from a maker (#3062)", () => {
+  it("reading is not a write; ordering is a sensitive write that forwards exactly what the route reads", () => {
+    expect(partnerTool("list_maker_stock_orders")!.write).toBeFalsy()
+    const order = partnerTool("order_stock_from_maker")!
+    expect(order.path).toBe("/partners/maker-stock-orders")
+    expect(order.write).toBe(true)
+    expect(isSensitive(order)).toBe(true)
+    expect(order.bodyParams).toEqual(["item_id", "quantity", "reference", "to"])
+    expect(order.inputSchema.required).toEqual(["item_id", "quantity", "to"])
+    // The price and the maker are the agreement's, never the caller's.
+    expect(order.bodyParams).not.toContain("unit_price")
+    expect(order.bodyParams).not.toContain("maker_partner_id")
+  })
+
+  it("cancelling names one stock order by its id", () => {
+    const cancel = partnerTool("cancel_maker_stock_order")!
+    expect(cancel.path).toBe("/partners/maker-stock-orders/:id/cancel")
+    expect(cancel.pathParams).toEqual(["id"])
+  })
+})
+
+describe("admin: which sales JYT brought (#3062)", () => {
+  it("marking is a sensitive write, forwards exactly the two fields, and no partner has it", () => {
+    const t = adminTool("mark_partner_link_payments_jyt_brought")!
+    expect(t.path).toBe("/admin/partners/:id/link-payments/mark")
+    expect(t.write).toBe(true)
+    expect(isSensitive(t)).toBe(true)
+    expect(t.bodyParams).toEqual(["txnids", "jyt_brought"])
+    expect(t.inputSchema.required).toEqual(["id", "txnids", "jyt_brought"])
+    expect(partnerTool("mark_partner_link_payments_jyt_brought")).toBeUndefined()
+  })
+})
+
+describe("partner: shipping for sellers (#3062)", () => {
+  it("booking a label and declining are sensitive; reading and accepting are not", () => {
+    expect(partnerTool("list_seller_shipments")!.write).toBeFalsy()
+    expect(isSensitive(partnerTool("accept_seller_shipment")!)).toBe(false)
+    const label = partnerTool("book_seller_shipment_label")!
+    expect(isSensitive(label)).toBe(true)
+    expect(label.bodyParams).toEqual(["carrier", "weight_grams", "dimensions_cm"])
+    expect(label.inputSchema.required).toEqual(["orderId", "carrier", "weight_grams"])
+    const decline = partnerTool("decline_seller_shipment")!
+    expect(isSensitive(decline)).toBe(true)
+    expect(decline.bodyParams).toEqual(["reason"])
+  })
+
+  it("cancelling a label is a DELETE on the label, not on the order", () => {
+    const t = partnerTool("cancel_seller_shipment_label")!
+    expect(t.method).toBe("DELETE")
+    expect(t.path).toBe("/partners/dropship-shipments/:orderId/label")
+  })
+})
+

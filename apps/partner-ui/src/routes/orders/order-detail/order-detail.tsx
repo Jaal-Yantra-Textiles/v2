@@ -44,6 +44,7 @@ import { OrderBalanceSection } from "./components/order-balance-section"
 import { OrderCustomerSection } from "./components/order-customer-section"
 import { OrderFulfillmentSection } from "./components/order-fulfillment-section"
 import { OrderGeneralSection } from "./components/order-general-section"
+import { OrderMakerShippingSection } from "./components/order-maker-shipping-section"
 import { OrderPaymentSection } from "./components/order-payment-section"
 import { OrderSummarySection } from "./components/order-summary-section"
 import { WorkOrderStatusSection } from "./components/work-order-status-section"
@@ -193,6 +194,8 @@ export const OrderDetail = () => {
             <ActiveOrderExchangeSection orderPreview={orderPreview!} />
             <ActiveOrderReturnSection orderPreview={orderPreview!} />
             <OrderGeneralSection order={order} />
+            {/* #3062: only shows for an order a JYT maker ships (dedicated server). */}
+            <OrderMakerShippingSection orderId={order.id} />
             <OrderSummarySection order={order} plugins={plugins} />
             <OrderPaymentSection order={order} plugins={plugins} />
             <OrderFulfillmentSection order={order} />
