@@ -266,7 +266,8 @@ setupSharedTestSuite(() => {
       // JYT's page shows them, each link carrying JYT's code for this seller and place.
       const page = await shown()
       expect(page.count).toBe(rows.length)
-      expect(page.listings[0].url).toMatch(new RegExp(`^https://${SHOP.replace(/\./g, "\\.")}/products/.+\\?ref=jyt-[a-z2-9]{10}$`))
+      expect(page.listings[0].url.startsWith(`https://${SHOP}/products/`)).toBe(true)
+      expect(page.listings[0].url).toMatch(/\?ref=jyt-[a-z2-9]{10}$/)
       // The code is the seller's own, made for this place (read the row back).
       const refs: any[] = await jyt.listLinkReferrals({ partner_id: seller.partnerId })
       const code = page.listings[0].url.split("ref=")[1]
