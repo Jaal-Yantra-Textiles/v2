@@ -393,6 +393,7 @@ describe("partner-mcp per-ask tool slicing", () => {
       "/partners/assigned-tasks": "what tasks am I assigned",
       "/partners/inventory-items": "how much stock is on this inventory item",
       "/partners/inventory-orders": "raise an inventory order for more fabric",
+      "/partners/purchases": "buy raw material from a supplier and send it to my stitcher's inventory",
       "/partners/reservations": "list the stock reservations",
       "/partners/stores/:id/locations": "add a warehouse location",
       "/partners/customers": "show me my customers",

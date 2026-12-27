@@ -112,6 +112,7 @@ import { getPartnerFromAuthContext, assertPartnerOwnsInventoryOrder } from "../.
 import { partnerCompleteInventoryOrderWorkflow } from "../../../../../workflows/inventory_orders/partner-complete-inventory-order";
 import { createInventoryOrderShipmentWorkflow } from "../../../../../workflows/inventory_orders/create-inventory-order-shipment";
 import { findOpenBooking, openBookingMessage } from "../../../../../workflows/inventory_orders/lib/manual-carriers";
+import { notifyProducerSupplierSent } from "../../../../../lib/supplier-to-maker";
 
 // Accept both snake_case and camelCase for backward compatibility, then normalize
 const requestBodySchema = z.object({
@@ -199,6 +200,10 @@ export async function POST(
             // 4xx via the framework error handler; only genuine failures 500.
             throw errors[0].error
         }
+
+        // #3062 slice 3 — a producer's purchase going straight to their maker:
+        // the producer hears it has left the supplier (once; never throws).
+        await notifyProducerSupplierSent(req.scope, orderId);
 
         // #772 — opt-in carrier shipment. Runs only after the completion
         // succeeded, in its own workflow. Non-fatal: a shipment failure must

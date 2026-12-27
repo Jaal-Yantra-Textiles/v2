@@ -85,6 +85,74 @@ receiver's count does), repoints reservations, stamps the transfer delivered.
 
 `GET /partners/production-runs/:id/transfers` is now readable by the producer too.
 
+## Supplier → maker: a purchase delivered straight to the maker (#3062 slice 3)
+
+The case: sila buys silk from Woven (a supplier partner), Woven ships it to
+maker B, and maker B stitches sila's design. Before this, the purchase went to
+sila's own warehouse and a second hop (`material-handoffs`) carried it on.
+
+```
+producer (buyer, owner)          supplier                 maker
+───────────────────────          ────────                 ─────
+POST /partners/purchases
+  deliver_to {maker, design} ──▶ (order Pending, unseen)
+pay the purchase bill ─────────▶ order sent  ───────────▶ told: "Fabric is coming to you from <supplier> for <design>"
+                                 ship_to = maker name + city
+                                 start → complete (sends)
+told: "on its way" ◀──────────── supplier stock −sent
+                                                          counts it in (Incoming deliveries)
+told: "counted in, set aside" ◀────────────────────────── stock +counted at the maker, held for the job
+JYT quality check ──▶ what the supplier may bill (existing rule)
+                                                          the job uses it; leftovers stay at the maker
+```
+
+- **API.** `POST /partners/purchases` takes an optional
+  `deliver_to: { maker_partner_id, design_id, run_id? }`. The server checks the
+  caller owns the design (`assertPartnerOwnsDesign`) and finds the maker's open
+  run of the caller's on it (`pickMakerJobRun`: run `partner_id` = maker and
+  `metadata.producer_partner_id` = caller, or a run under the caller's parent
+  run; status approved / sent_to_partner / in_progress). The destination is the
+  maker's home warehouse (`resolvePartnerHomeLocationById`), never a body field.
+  No job → 404, finished/cancelled job → 404 in plain words, two open jobs → 400
+  asking for `run_id`. The purchase response (and `GET /partners/purchases`)
+  carries `deliver_to { maker_partner_id, maker_name, production_run_id }`.
+- **Columns, not metadata.** `inventory_orders.deliver_to_partner_id` and
+  `for_production_run_id` (migration `Migration20261228093000`).
+- **Count-in reuses Incoming deliveries.** The order's destination is the
+  maker's warehouse, so it is on the maker's `/partners/incoming-deliveries`
+  and only the maker can receive it (anyone else 404). A Pending (unpaid)
+  delivered-to-maker order is hidden from that screen. The receive route now
+  runs under a `Modules.LOCKING` lock per order, so a double tap counts once
+  (the second sees the first receipt and is refused as over-receipt).
+- **Held for the job.** `readRunLoans` also returns the counted-in lines of
+  orders with `for_production_run_id` as loan rows (`return_to_origin` false),
+  so the run's reservation reconciler holds them for the job and releases them
+  as consumption is applied; the consumption apply licenses that shelf for the
+  run the same way it does a loan. After count-in the receive route calls
+  `afterSupplierToMakerReceipt` (sync the hold, tell the producer).
+- **Job ended before delivery.** The stock still lands at the maker (the maker
+  counts what arrived), nothing holds it, and the producer (and the admin feed)
+  is told the fabric is at the maker with no job to use it — point it at
+  another job or have JYT bring it back. No automatic return.
+- **Supplier stock.** On these orders only, the supplier's Complete takes what
+  they sent off their own warehouse (`takeSupplierStockForMakerDeliveryStep`
+  in `partner-complete-inventory-order`, undone if a later step fails).
+  Ordinary purchases keep the #2289 rule (the supplier's Complete moves no
+  stock).
+- **Double-tap create.** One create per producer + job at a time
+  (`Modules.LOCKING`); within that lock an identical unpaid order made in the
+  last two minutes is returned (`200`, `duplicate: true`) instead of a second.
+- **Money.** Unchanged: the producer pays the purchase bill as usual; the
+  supplier may bill the lower of (received × price) and (ordered total − JYT's
+  quality credit).
+- **Messages (each once).** Maker: "Fabric is coming…" when the paid order goes
+  to the supplier (feed + WhatsApp, idempotency key per order). Producer: "on
+  its way" on the supplier's Complete; "counted in" on each count (keyed by the
+  quantity counted so far). Supplier: `ship_to { name, city }` of the maker on
+  `GET /partners/inventory-orders/:id`.
+- **Partner MCP.** `buy_materials` (`POST /partners/purchases`) with
+  `deliver_to` in its `bodyParams`.
+
 ## Bugs found while battle-testing (fixed, each with a test that went red on main)
 
 - #3107 (JYT fabric): withdraw while in use at the maker / after a free
@@ -104,4 +172,5 @@ receiver's count does), repoints reservations, stamps the transfer delivered.
 pnpm test:integration:http:shared ./integration-tests/http/producer-receives-maker-goods
 pnpm test:integration:http:shared ./integration-tests/http/producer-material-hardening
 pnpm test:integration:http:shared ./integration-tests/http/producer-money-hardening
+pnpm test:integration:http:shared ./integration-tests/http/supplier-to-maker-scenario
 ```

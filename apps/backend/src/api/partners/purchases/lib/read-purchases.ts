@@ -18,6 +18,9 @@ const PURCHASE_FIELDS = [
   "metadata",
   "buyer_partner_id",
   "supplier_partner_id",
+  // #3062 slice 3 — delivered straight to a maker, for one of the buyer's jobs.
+  "deliver_to_partner_id",
+  "for_production_run_id",
   "bill.id",
   "bill.status",
   // #2732 S1c-b — a replacement points at the purchase that failed.
@@ -72,6 +75,14 @@ function shape(o: any, supplierNames: Map<string, string>, replacedBy: Map<strin
     supplier: o.supplier_partner_id
       ? { id: o.supplier_partner_id, name: supplierNames.get(o.supplier_partner_id) ?? null }
       : null,
+    // Who it is going to: null = the buyer's own warehouse.
+    deliver_to: o.deliver_to_partner_id
+      ? {
+          maker_partner_id: o.deliver_to_partner_id,
+          maker_name: supplierNames.get(o.deliver_to_partner_id) ?? null,
+          production_run_id: o.for_production_run_id ?? null,
+        }
+      : null,
     lines: (o.orderlines ?? []).filter(Boolean).map((l: any) => {
       const ordered = Number(l.quantity) || 0
       const received = (l.line_fulfillments ?? []).reduce(
@@ -106,7 +117,9 @@ async function replacementsFor(query: any, orders: any[]): Promise<Map<string, s
 }
 
 async function supplierNamesFor(query: any, orders: any[]): Promise<Map<string, string>> {
-  const ids = Array.from(new Set(orders.map((o) => o.supplier_partner_id).filter(Boolean)))
+  const ids = Array.from(
+    new Set(orders.flatMap((o) => [o.supplier_partner_id, o.deliver_to_partner_id]).filter(Boolean))
+  )
   if (!ids.length) return new Map()
   const { data } = await query.graph({ entity: "partners", fields: ["id", "name"], filters: { id: ids } })
   return new Map((data ?? []).map((p: any) => [p.id, p.name]))

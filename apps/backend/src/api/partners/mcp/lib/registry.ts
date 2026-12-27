@@ -4600,6 +4600,49 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["list_estimate_requests"],
   },
 
+  // ===== #2732 / #3062 slice 3 — buy material from a supplier partner =======
+  {
+    name: "buy_materials",
+    description:
+      "Order material from a supplier partner (producer plan). By default it is delivered to YOUR warehouse. With `deliver_to` it goes STRAIGHT to a maker who is working one of your jobs on that design (e.g. silk from a weaver to your stitcher): the maker's warehouse is looked up by the server, the maker counts it in, and it is set aside for their job. You stay the buyer: the order waits until you pay it on a purchase bill, then goes to the supplier. A repeat of the same order within two minutes returns the first one. Sensitive: it creates an order you will be billed for.",
+    method: "POST",
+    path: "/partners/purchases",
+    bodyParams: ["supplier_partner_id", "order_lines", "currency_code", "expected_delivery_date", "notes", "deliver_to"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        supplier_partner_id: STR("The supplier's partner id."),
+        order_lines: {
+          type: "array",
+          description: "What to buy: one line per material.",
+          items: obj(
+            {
+              inventory_item_id: STR("The material (iitem_...) the supplier stocks."),
+              quantity: NUM("How much, in the material's unit."),
+              price: NUM("The agreed price per unit."),
+            },
+            ["inventory_item_id", "quantity", "price"]
+          ),
+        },
+        currency_code: STR("Three letters, e.g. inr. Default inr."),
+        expected_delivery_date: STR("When you expect it (ISO date)."),
+        notes: STR("A note for the supplier."),
+        deliver_to: obj(
+          {
+            maker_partner_id: STR("The maker it should go to."),
+            design_id: STR("Your design the maker is working on."),
+            run_id: STR("Only if that maker has more than one open job of yours on the design."),
+          },
+          ["maker_partner_id", "design_id"]
+        ),
+      },
+      ["supplier_partner_id", "order_lines"]
+    ),
+    sideEffects: "Creates a Pending order; nothing reaches the supplier (or the maker) until you pay it.",
+    nextSteps: [],
+  },
+
   // ===== #2990 — JYT's own fabric, set aside for a design ==================
   {
     name: "list_jyt_materials",
