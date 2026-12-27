@@ -114,9 +114,18 @@ const planReceiptStep = createStep(
       )
     }
 
+    // #3131 r2 — what the supplier recorded sending caps what can be counted.
+    // An order with no dispatch record at all keeps the ordered cap.
+    const dispatchRows = await (container.resolve(FULLFILLED_ORDERS_MODULE) as any).listInventoryDispatches(
+      { inventory_order_id: input.orderId },
+      { take: null }
+    )
+    const dispatchedByLine = dispatchRows.length ? sumDispatchedByLine(dispatchRows) : null
+
     const lines = ((order as any).orderlines ?? [])
       .filter(Boolean)
       .map((ol: any) => ({
+        dispatched: dispatchedByLine ? dispatchedByLine.get(String(ol.id)) ?? 0 : null,
         id: String(ol.id),
         quantity: ol.quantity ?? 0,
         received: ((ol.line_fulfillments || []) as any[]).reduce(
