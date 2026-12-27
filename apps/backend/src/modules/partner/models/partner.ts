@@ -124,6 +124,13 @@ const Partner = model.define("partner", {
     // means nobody has decided and stays refused. Never a magic big number.
     materials_on_account_unlimited: model.boolean().default(false),
 
+    // #3095 — how much of each run payout is HELD until quality is known, in
+    // basis points (1500 = 15%). NULL = the production-run policy default
+    // (15%, founder 2026-12-27: every maker until staff mark them trusted);
+    // 0 = trusted, nothing held. Set by STAFF only — never the partner, never
+    // a plan. Typed column, not metadata — it decides money.
+    payout_retention_bps: model.number().nullable(),
+
     // Relationships
     admins: model.hasMany(() => PartnerAdmin),
 

@@ -190,7 +190,9 @@ setupSharedTestSuite(() => {
         { headers: { Authorization: `Bearer ${l1.data.token}` } }
       )
       const id = p.data.partner.id as string
-      await (container().resolve(PARTNER_MODULE) as any).updatePartners({ id, status: "active" })
+      // Trusted (0% held): this scenario is about WHAT a run pays, once. How
+      // much is held back until quality is known is run-qa-retention-scenario.
+      await (container().resolve(PARTNER_MODULE) as any).updatePartners({ id, status: "active", payout_retention_bps: 0 })
       const stock: any = container().resolve(Modules.STOCK_LOCATION)
       const wh = await stock.createStockLocations({
         name: `Maker workshop ${unique}`,

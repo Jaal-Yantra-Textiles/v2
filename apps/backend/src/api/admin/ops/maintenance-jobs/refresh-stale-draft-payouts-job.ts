@@ -1,6 +1,7 @@
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../../modules/payment_submissions"
 import { assessRunPayout } from "../../../../workflows/production-runs/lib/run-payable"
 import { hydrateRunKind } from "../../../../workflows/production-runs/lib/run-kind"
+import { listHeldPayoutsForRun } from "../../../../workflows/payment_submissions/lib/apply-run-retention"
 import {
   assessDraftLine,
   summarizeDraftSweep,
@@ -108,6 +109,7 @@ export const refreshStaleDraftPayoutsJob: MaintenanceJob = {
     // One run lookup per run, not per line — a design with many drafts would
     // otherwise re-fetch the same run for each of them.
     const payoutCache = new Map<string, ExpectedPayout | null>()
+    const heldRunCache = new Map<string, boolean>()
 
     for (const item of items || []) {
       // Draft is the only status this job may consider AT ALL, so the filter
@@ -180,6 +182,30 @@ export const refreshStaleDraftPayoutsJob: MaintenanceJob = {
           continue
         }
         if (cached) expected = cached
+      }
+
+      /**
+       * 🔴 #3095 — a run whose payout is split for retention: its pay-now line
+       * was lowered by the held share ON PURPOSE. Re-pricing it back to the
+       * run's full figure would pay the held share twice (once here, once on
+       * the held payout). Left for a human, and said so.
+       */
+      if (runId) {
+        if (!heldRunCache.has(runId)) {
+          heldRunCache.set(runId, (await listHeldPayoutsForRun(container, runId)).length > 0)
+        }
+        if (heldRunCache.get(runId)) {
+          skipped++
+          changes.push({
+            entity: "payment_submission_item",
+            id: line.item_id,
+            field: "skipped",
+            before: line.amount,
+            after: line.amount,
+            reason: `run ${runId} has part of its payout held (retention, #3095); re-pricing one half alone would pay the held share twice.`,
+          } as MaintenanceChange)
+          continue
+        }
       }
 
       const verdict = assessDraftLine(line, expected)

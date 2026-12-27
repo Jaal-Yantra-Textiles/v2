@@ -262,6 +262,12 @@ import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema, adminWaiveBillS
 import { adminMaterialLeftoverSchema, adminMaterialQualityFailureSchema, adminMaterialSettleCutSchema } from "./admin/material-earmarks/validators";
 import { AdminCreateDyeJobReq, AdminCreateDyeJobDraftReq, AdminDyeJobCheckReq, AdminDyeJobSettleReq, AdminSendDyeJobReq } from "./admin/dye-jobs/validators";
 import { partnerEstimateJobCheckSchema } from "./partners/estimate-jobs/validators";
+import { partnerRecordRunQualityFailureSchema } from "./partners/production-runs/[id]/quality-failures/validators";
+import {
+  adminRecordRunQualityFailureSchema,
+  adminResolveRunQualityFailureSchema,
+} from "./admin/production-runs/[id]/quality-failures/validators";
+import { adminCancelPartnerCreditSchema } from "./admin/partners/[id]/credits/[creditId]/cancel/validators";
 import { partnerAttachJytMaterialSchema, partnerJytMaterialMakerSchema } from "./partners/designs/[designId]/jyt-materials/validators";
 import { partnerReceiveIncomingMaterialSchema } from "./partners/incoming-materials/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
@@ -5089,6 +5095,21 @@ export default defineMiddlewares({
         validateAndTransformBody(wrapSchema(partnerReceiveIncomingMaterialSchema)),
       ],
     },
+    // #3095 — the maker reports a quality problem on their own completed run.
+    {
+      matcher: "/partners/production-runs/:id/quality-failures",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/production-runs/:id/quality-failures",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerRecordRunQualityFailureSchema)),
+      ],
+    },
     {
       // #2753 QC — the producer passes or fails a maker's finished work.
       matcher: "/partners/estimate-jobs/:jobId/quality-check",
@@ -6391,6 +6412,22 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(wrapSchema(adminMaterialSettleCutSchema))],
     },
     // #2753 QC — JYT decides a maker job's check; switch off an unpaid bill link.
+    // #3095 — run quality failures, rework, and settling them.
+    {
+      matcher: "/admin/production-runs/:id/quality-failures",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminRecordRunQualityFailureSchema))],
+    },
+    {
+      matcher: "/admin/production-runs/:id/quality-failures/:failureId/resolve",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminResolveRunQualityFailureSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/credits/:creditId/cancel",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminCancelPartnerCreditSchema))],
+    },
     {
       matcher: "/admin/estimate-jobs/:jobId/quality-check",
       method: "POST",
