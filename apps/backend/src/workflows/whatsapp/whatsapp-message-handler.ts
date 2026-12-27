@@ -54,6 +54,7 @@ import {
   handleDropshipButton,
   handleDropshipWeightReply,
   pendingLabelAsk,
+  claimConversationAsk,
 } from "../../lib/dropship-whatsapp-actions"
 import {
   handleDropshipConfirmText,
@@ -608,6 +609,7 @@ export async function handleIncomingMessage(
           partnerId: partner.partnerId,
           meta: conversationMeta,
           saveMeta: (m) => updateConversationMetadata(scope, conversationId, m),
+          claimMeta: (key, askedAt) => claimConversationAsk(scope, conversationId, key, askedAt),
         },
         message.buttonReplyId
       )
@@ -675,6 +677,7 @@ export async function handleIncomingMessage(
         partnerId: partner.partnerId,
         meta: conversationMeta,
         saveMeta: (m) => updateConversationMetadata(scope, conversationId, m),
+          claimMeta: (key, askedAt) => claimConversationAsk(scope, conversationId, key, askedAt),
       },
       message.text
     )
@@ -690,6 +693,7 @@ export async function handleIncomingMessage(
         partnerId: partner.partnerId,
         meta: conversationMeta,
         saveMeta: (m) => updateConversationMetadata(scope, conversationId, m),
+          claimMeta: (key, askedAt) => claimConversationAsk(scope, conversationId, key, askedAt),
       },
       message.text
     )
@@ -718,6 +722,7 @@ export async function handleIncomingMessage(
           partnerId: partner.partnerId,
           meta: conversationMeta,
           saveMeta: (m) => updateConversationMetadata(scope, conversationId, m),
+          claimMeta: (key, askedAt) => claimConversationAsk(scope, conversationId, key, askedAt),
         },
         {
           action: intent.action,

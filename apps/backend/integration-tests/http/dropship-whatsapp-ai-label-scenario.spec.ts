@@ -166,6 +166,34 @@ setupSharedTestSuite(() => {
       expect(await liveFulfilments(orderId)).toHaveLength(1)
     })
 
+    it("two 'Yes' taps at the same moment book ONE waybill (#3104 review)", async () => {
+      const maker = await ds.makeMaker()
+      const orderId = await ds.orderFromMaker(seller, sellerHeaders, storeHeaders, maker)
+      const n = (await ds.myShipment(maker, orderId)).display_id as number
+      await newOrderAlerts(maker.phone, 1)
+      await ds.inbound(maker.phone, { button: { id: `ds_acc_${orderId}`, title: "Accept" } })
+      const ask = await ds.inbound(maker.phone, { text: say(`${n} ready 900 g`, { action: "ds_book_label", order_ref: String(n), weight_grams: 900 }) })
+      expect(ask[0].payload.action.buttons[0].reply.id).toBe(`ds_cy_${orderId}`)
+
+      // Two taps, fired together (two webhook calls, two message ids).
+      const before = ds.sentTo(maker.phone).length
+      await Promise.all([
+        ds.inbound(maker.phone, { button: { id: `ds_cy_${orderId}`, title: "Yes" } }),
+        ds.inbound(maker.phone, { button: { id: `ds_cy_${orderId}`, title: "Yes" } }),
+      ])
+      // Wait for both replies (the second may land after the first's courier call).
+      for (let i = 0; i < 80 && ds.sentTo(maker.phone).length < before + 2; i++) await new Promise((r) => setTimeout(r, 250))
+      const replies = ds.sentTo(maker.phone).slice(before).map((m) => String(m.payload))
+      expect(replies).toHaveLength(2)
+
+      const after = await ds.myShipment(maker, orderId)
+      expect(after.status).toBe("label_booked")
+      expect(await liveFulfilments(orderId)).toHaveLength(1)
+      expect(replies.filter((r) => r.startsWith(`Label booked for order #${n}`))).toHaveLength(1)
+      // The other tap is told it is in hand / already booked; never a second label.
+      expect(replies.filter((r) => /^(Already working on order|A label is already booked for order)/.test(r))).toHaveLength(1)
+    })
+
     it("'my last order' with two open → asks which; typed YES books; an expired ask books nothing; 'help' still goes the run way", async () => {
       const maker = await ds.makeMaker()
       const a = await ds.orderFromMaker(seller, sellerHeaders, storeHeaders, maker)

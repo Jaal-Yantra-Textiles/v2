@@ -130,3 +130,42 @@ describe("bookDropshipLabel books one waybill per order, however many callers ra
     expect(book).toHaveBeenCalledTimes(2)
   })
 })
+
+import { claimConversationAsk } from "../dropship-whatsapp-actions"
+
+describe("claimConversationAsk — two messages answering one ask: one wins", () => {
+  const scopeWith = (store: { metadata: Record<string, any> }) => {
+    const pg = pgWithLocks()
+    const messaging = {
+      retrieveMessagingConversation: async () => {
+        await new Promise((r) => setTimeout(r, 10))
+        return { id: "conv_1", metadata: { ...store.metadata } }
+      },
+      updateMessagingConversations: async ({ metadata }: any) => {
+        await new Promise((r) => setTimeout(r, 10))
+        store.metadata = metadata
+      },
+    }
+    return {
+      resolve: (k: string) =>
+        k === ContainerRegistrationKeys.PG_CONNECTION ? pg : k === "messaging" ? messaging : (() => { throw new Error(k) })(),
+    }
+  }
+
+  it("two concurrent claims of the same ask: exactly one true, and the ask is gone", async () => {
+    const store = { metadata: { other: 1, pending_dropship_confirm: { order_id: "o", asked_at: "2026-12-28T10:00:00.000Z" } } }
+    const scope = scopeWith(store)
+    const out = await Promise.all([
+      claimConversationAsk(scope, "conv_1", "pending_dropship_confirm", "2026-12-28T10:00:00.000Z"),
+      claimConversationAsk(scope, "conv_1", "pending_dropship_confirm", "2026-12-28T10:00:00.000Z"),
+    ])
+    expect(out.filter(Boolean)).toHaveLength(1)
+    expect(store.metadata).toEqual({ other: 1, pending_dropship_confirm: null })
+  })
+
+  it("an ask replaced by a newer one is not taken by the old message", async () => {
+    const store = { metadata: { pending_dropship_confirm: { order_id: "o", asked_at: "2026-12-28T10:05:00.000Z" } } }
+    expect(await claimConversationAsk(scopeWith(store), "conv_1", "pending_dropship_confirm", "2026-12-28T10:00:00.000Z")).toBe(false)
+    expect(store.metadata.pending_dropship_confirm).not.toBeNull()
+  })
+})

@@ -19,6 +19,8 @@
  */
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { MESSAGING_MODULE } from "../modules/messaging"
+
 import { dropshipOrderLink } from "./dropship-maker-alerts"
 import {
   acceptDropship,
@@ -109,6 +111,48 @@ export type DsCtx = {
   partnerId: string
   meta: Record<string, any>
   saveMeta: (meta: Record<string, any>) => Promise<void>
+  /**
+   * Take a pending ask out of the conversation ONLY if it is still the one this
+   * message saw (same `asked_at`). True for exactly one of several racing
+   * messages. The handler supplies the locked version (`claimConversationAsk`);
+   * without it, the ask is cleared unconditionally (tests, old callers).
+   */
+  claimMeta?: (key: string, askedAt: string) => Promise<boolean>
+}
+
+/** Clear a pending ask; false when another message already took it. */
+export async function claimAsk(ctx: DsCtx, key: string, askedAt: string): Promise<boolean> {
+  if (ctx.claimMeta) return ctx.claimMeta(key, askedAt)
+  const { [key]: _drop, ...rest } = ctx.meta
+  await ctx.saveMeta({ ...rest, [key]: null })
+  return true
+}
+
+/**
+ * 🔴 Two WhatsApp messages answering the same ask (two "Yes" taps, two weight
+ * replies) arrive as two webhook calls with different message ids, and a
+ * read-then-write of the metadata lets BOTH see the ask (#3104 review). Under
+ * a per-conversation advisory lock, re-read the conversation and clear the
+ * ask only when it is still the one the caller saw. The second caller finds
+ * it gone and does nothing.
+ */
+export async function claimConversationAsk(
+  scope: any,
+  conversationId: string | null,
+  key: string,
+  askedAt: string
+): Promise<boolean> {
+  if (!conversationId) return false
+  const pg: any = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const messaging: any = scope.resolve(MESSAGING_MODULE)
+  return pg.transaction(async (trx: any) => {
+    await trx.raw(`select pg_advisory_xact_lock(hashtext(?))`, [`wa-ask:${conversationId}`])
+    const conv = await messaging.retrieveMessagingConversation(conversationId)
+    const meta = (conv?.metadata || {}) as Record<string, any>
+    if (!meta[key] || meta[key].asked_at !== askedAt) return false
+    await messaging.updateMessagingConversations({ id: conversationId, metadata: { ...meta, [key]: null } })
+    return true
+  })
 }
 
 const errText = (e: any) => String(e?.message || e || "Something went wrong").slice(0, 300)
@@ -246,9 +290,9 @@ export async function handleDropshipWeightReply(ctx: DsCtx, text: string): Promi
   if (!ask) return null
   const grams = parseWeightGrams(text)
   if (grams == null) return null
-  // One reply books once: the ask is cleared BEFORE the courier is called.
-  const { [PENDING_LABEL_KEY]: _drop, ...rest } = ctx.meta
-  await ctx.saveMeta(rest)
+  // One reply books once: the ask is taken BEFORE the courier is called, and
+  // only one of two racing replies can take it.
+  if (!(await claimAsk(ctx, PENDING_LABEL_KEY, ask.asked_at))) return "ds_label_ask_taken"
   return bookLabelAndReply(ctx, ask.order_id, ask.carrier, grams)
 }
 
