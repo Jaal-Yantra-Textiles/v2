@@ -42,7 +42,11 @@ export const sendNotificationEmailStep = createStep(
         _template_html_content: input.templateData.html_content,
         _template_from: input.templateData.from,
         _template_processed: input.templateData.processed,
-      })
+      }),
+      // A dedicated store's reply address, unless the sender named its own.
+      ...(input.templateData?.reply_to && !(input.data as any)?._template_reply_to
+        ? { _template_reply_to: input.templateData.reply_to }
+        : {}),
     }
 
 

@@ -28,6 +28,8 @@ export interface ProcessedEmailTemplateData {
   subject: string
   html_content: string
   from?: string
+  /** Where a buyer's reply goes (a dedicated store's own address). */
+  reply_to?: string
   processed: boolean
 }
 
