@@ -173,7 +173,7 @@ const markSubmissionPaidOnSettleStep = createStep(
 const emitSubmissionPaidStep = createStep(
   "emit-submission-paid-on-settle",
   async (
-    input: { submission_id: string; partner_id: string | null },
+    input: { submission_id: string; partner_id: string | null; amount?: number | string | null },
     { container }
   ) => {
     const submissionService: PaymentSubmissionsService = container.resolve(
@@ -224,7 +224,9 @@ const emitSubmissionPaidStep = createStep(
         data: {
           payment_submission_id: input.submission_id,
           partner_id: input.partner_id ?? submission.partner_id,
-          total_amount: submission.total_amount,
+          // #3095 — what was SENT (the reconciliation's figure, after any
+          // applied credit), not the payout's gross total.
+          total_amount: input.amount ?? submission.total_amount,
           currency: submission.currency,
           rejection_reason: null,
           payment_type: paymentType,
@@ -263,6 +265,7 @@ export const settlePaymentReconciliationWorkflow = createWorkflow(
       emitSubmissionPaidStep({
         submission_id: submissionId,
         partner_id: settled.partner_id,
+        amount: settled.actual_amount,
       })
     )
 

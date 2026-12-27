@@ -150,7 +150,13 @@ setupSharedTestSuite(() => {
           .payment_submissions as any[]
         payNow = list.find((s) => (s.items || []).some((it: any) => (it.production_run_ids || []).includes(runId))) ?? null
         held = list.filter((s) => s.hold_reason === "retention" && s.held_for_run_id === runId)
-        if (payNow && (!wantHeld || held.length)) break
+        // The split writes the held payout first, then lowers the pay-now line:
+        // wait until the pay-now line carries its retention note too.
+        const lines = (payNow?.items || []) as any[]
+        const settledTotal =
+          Math.abs(lines.reduce((a: number, it: any) => a + Number(it.amount), 0) - Number(payNow?.total_amount)) < 0.01
+        const split = lines.some((it: any) => it.cost_breakdown?.retention) && settledTotal
+        if (payNow && (!wantHeld || (held.length && split))) break
         await sleep(250)
       }
       return { payNow, held }
@@ -200,6 +206,27 @@ setupSharedTestSuite(() => {
     /** SERVICE CALL — the daily job, run by its default export exactly as the scheduler runs it. */
     const runReleaseJob = async () => releaseHeldRunPayoutsJob(container() as any)
     const statusOf = async (id: string) => (await readPayout(id)).status as string
+    const reconciliationOf = async (submissionId: string) =>
+      ((await api.get(`/admin/payment_reports/reconciliation`, adminHeaders)).data.reconciliations as any[]).find(
+        (r) => r.reference_id === submissionId
+      )
+    const owedRow = async (partnerId: string) =>
+      (
+        (await api.get(`/admin/payment-submissions/partners-owed?include_test=true&include_settled=true`, adminHeaders)).data
+          .partners_owed as any[]
+      ).find((r) => r.partner_id === partnerId)
+    /** Every live (not Rejected) payout that bills this run — its own line, or held for it. */
+    const liveRunTotal = async (partnerId: string, runId: string) => {
+      const list = (await api.get(`/admin/payment-submissions?partner_id=${partnerId}&limit=100`, adminHeaders)).data
+        .payment_submissions as any[]
+      return list
+        .filter((s) => s.status !== "Rejected")
+        .filter(
+          (s) =>
+            s.held_for_run_id === runId || (s.items || []).some((it: any) => (it.production_run_ids || []).includes(runId))
+        )
+        .reduce((acc, s) => acc + Number(s.total_amount), 0)
+    }
 
     beforeAll(async () => {
       await createAdminUser(container())
@@ -367,6 +394,22 @@ setupSharedTestSuite(() => {
       const entry = (ledger.entries as any[]).find((e) => e.kind === "payout" && (e.id === nextPayout.id || e.submission_id === nextPayout.id))
       expect(Number(ledger.totals.credited)).toBe(3360)
       if (entry && entry.outstanding !== undefined) expect(Number(entry.outstanding)).toBe(2640)
+
+      // 🔴 The credit lowers the money actually PAID, not only the ledger.
+      // "Who to pay" agrees first: run 1's ₹8,160 + ₹6,000 − ₹3,360 = ₹10,800.
+      expect(Number((await owedRow(maker.id)).billed_unpaid)).toBe(10800)
+      expect((await api.post(`/admin/payment-submissions/${nextPayout.id}/submit`, {}, adminHeaders).catch(fail)).status).toBe(200)
+      await addBankAccount(maker.id)
+      const approvedNext = await api
+        .post(`/admin/payment-submissions/${nextPayout.id}/review`, { action: "approve" }, adminHeaders)
+        .catch(fail)
+      expect(approvedNext.status).toBe(200)
+      const recon = await reconciliationOf(nextPayout.id)
+      expect([Number(recon.expected_amount), Number(recon.actual_amount), recon.status]).toEqual([2640, 2640, "Matched"])
+      const settledRecon = await api.post(`/admin/payment_reports/reconciliation/${recon.id}/settle`, {}, adminHeaders).catch(fail)
+      expect(settledRecon.status).toBe(200)
+      expect(Number(settledRecon.data.reconciliation.actual_amount)).toBe(2640)
+      expect(await statusOf(nextPayout.id)).toBe("Paid")
     })
 
     it("a trusted maker (0%): one payout, nothing held — a failed rework is all recorded as owed, and staff can write it off", async () => {
@@ -398,6 +441,184 @@ setupSharedTestSuite(() => {
       // Another partner's id in the URL cannot reach it.
       const other = await makeMaker("other", 0)
       expect((await api.post(`/admin/partners/${other.id}/credits/${owed.id}/cancel`, { reason: "nope" }, adminHeaders).catch(fail)).status).toBe(404)
+
+      // A credit applied AFTER approval still comes off what is sent: ₹9,600 − ₹500.
+      expect((await api.post(`/admin/payment-submissions/${payNow.id}/submit`, {}, adminHeaders).catch(fail)).status).toBe(200)
+      await addBankAccount(maker.id)
+      expect(
+        (await api.post(`/admin/payment-submissions/${payNow.id}/review`, { action: "approve" }, adminHeaders).catch(fail)).status
+      ).toBe(200)
+      expect(Number((await reconciliationOf(payNow.id)).actual_amount)).toBe(9600)
+      const late = await api
+        .post(`/admin/partners/${maker.id}/credits`, { amount: 500, source_type: "adjustment", reason: "owed from an earlier job" }, adminHeaders)
+        .catch(fail)
+      expect(late.status).toBe(201)
+      const lateApplied = await api
+        .post(`/admin/partners/${maker.id}/credits/${late.data.credit.id}/apply`, { submission_id: payNow.id }, adminHeaders)
+        .catch(fail)
+      expect(lateApplied.status).toBe(200)
+      const recon = await reconciliationOf(payNow.id)
+      expect([Number(recon.expected_amount), Number(recon.actual_amount)]).toEqual([9100, 9100])
+      const settled2 = await api.post(`/admin/payment_reports/reconciliation/${recon.id}/settle`, {}, adminHeaders).catch(fail)
+      expect(Number(settled2.data.reconciliation.actual_amount)).toBe(9100)
+    })
+
+    it("an explicit amount_override is the final amount paid; credits as large as the payout are refused", async () => {
+      const maker = await makeMaker("override", 0)
+      await addBankAccount(maker.id)
+      const newCredit = async (amount: number) => {
+        const c = await api
+          .post(`/admin/partners/${maker.id}/credits`, { amount, source_type: "adjustment", reason: "owed for failed pieces" }, adminHeaders)
+          .catch(fail)
+        expect(c.status).toBe(201)
+        return c.data.credit.id as string
+      }
+      const apply = (creditId: string, submissionId: string) =>
+        api.post(`/admin/partners/${maker.id}/credits/${creditId}/apply`, { submission_id: submissionId }, adminHeaders).catch(fail)
+
+      // ₹6,000 payout, ₹3,360 owed applied, staff still type the reduced ₹2,640: paid ₹2,640, not ₹2,640 − ₹3,360.
+      const a = await completedRun(maker, { ordered: 5, made: 5, rejected: 0, rate: 1200 })
+      const { payNow: pa } = await payouts(maker.id, a.runId, false)
+      expect(Number(pa.total_amount)).toBe(6000)
+      expect((await apply(await newCredit(3360), pa.id)).status).toBe(200)
+      expect((await api.post(`/admin/payment-submissions/${pa.id}/submit`, {}, adminHeaders).catch(fail)).status).toBe(200)
+      const okA = await api
+        .post(`/admin/payment-submissions/${pa.id}/review`, { action: "approve", amount_override: 2640 }, adminHeaders)
+        .catch(fail)
+      expect(okA.status).toBe(200)
+      const ra = await reconciliationOf(pa.id)
+      expect([Number(ra.expected_amount), Number(ra.actual_amount), ra.status]).toEqual([2640, 2640, "Matched"])
+
+      // A payout lowered after its credit was applied: ₹3,360 credit on a ₹3,000 payout is refused, never paid as ₹0 or less.
+      const b = await completedRun(maker, { ordered: 5, made: 5, rejected: 0, rate: 1200 })
+      const { payNow: pb } = await payouts(maker.id, b.runId, false)
+      expect((await apply(await newCredit(3360), pb.id)).status).toBe(200)
+      const lineB = pb.items.find((i: any) => (i.production_run_ids || []).includes(b.runId))
+      expect((await api.patch(`/admin/payment-submissions/${pb.id}/items/${lineB.id}`, { amount: 3000 }, adminHeaders).catch(fail)).status).toBe(200)
+      expect(Number((await readPayout(pb.id)).total_amount)).toBe(3000)
+      expect((await api.post(`/admin/payment-submissions/${pb.id}/submit`, {}, adminHeaders).catch(fail)).status).toBe(200)
+      const refused = await api.post(`/admin/payment-submissions/${pb.id}/review`, { action: "approve" }, adminHeaders).catch(fail)
+      expect(refused.status).toBe(400)
+      expect(String(refused.data.message)).toMatch(/nothing would be left to pay/)
+      expect(await statusOf(pb.id)).toBe("Pending")
+      expect(await reconciliationOf(pb.id)).toBeUndefined()
+    })
+
+    it("the held part goes with its pay-now half: reject, delete or re-price can never pay a run more than its figure", async () => {
+      const maker = await makeMaker("pair")
+      const { runId, designId } = await completedRun(maker, { ordered: 10, made: 8, rejected: 2, rate: 1200 })
+      const { payNow, held } = await payouts(maker.id, runId)
+      expect([Number(payNow.total_amount), Number(held[0].total_amount)]).toEqual([8160, 1440])
+      const payLine = payNow.items.find((i: any) => (i.production_run_ids || []).includes(runId))
+
+      // Re-pricing one half alone is refused (either half).
+      const repriced = await api
+        .patch(`/admin/payment-submissions/${payNow.id}/items/${payLine.id}`, { unit_amount: 1200 }, adminHeaders)
+        .catch(fail)
+      expect(repriced.status).toBe(400)
+      const heldEdit = await api
+        .patch(`/admin/payment-submissions/${held[0].id}/items/${held[0].items[0].id}`, { amount: 9600 }, adminHeaders)
+        .catch(fail)
+      expect(heldEdit.status).toBe(400)
+      expect(Number((await readPayout(payNow.id)).total_amount)).toBe(8160)
+      expect(Number((await readPayout(held[0].id)).total_amount)).toBe(1440)
+
+      // Reject the pay-now half → the held half is rejected with it.
+      expect((await api.post(`/admin/payment-submissions/${payNow.id}/submit`, {}, adminHeaders).catch(fail)).status).toBe(200)
+      const rejected = await api
+        .post(`/admin/payment-submissions/${payNow.id}/review`, { action: "reject", rejection_reason: "wrong figure" }, adminHeaders)
+        .catch(fail)
+      expect(rejected.status).toBe(200)
+      expect(await statusOf(held[0].id)).toBe("Rejected")
+      expect(await liveRunTotal(maker.id, runId)).toBe(0)
+
+      // The run is billed again as ONE figure: 8 × ₹1,200 = ₹9,600, never ₹9,600 + ₹1,440.
+      const rebill = await api
+        .post(
+          "/admin/payment-submissions",
+          {
+            partner_id: maker.id,
+            design_ids: [designId],
+            quantities: { [designId]: 8 },
+            unit_amounts: { [designId]: 1200 },
+            production_run_ids: { [designId]: [runId] },
+          },
+          adminHeaders
+        )
+        .catch(fail)
+      expect(rebill.status).toBe(201)
+      expect(Number(rebill.data.payment_submission.total_amount)).toBe(9600)
+      expect(await liveRunTotal(maker.id, runId)).toBe(9600)
+      // The old held part cannot be released on top.
+      await endHold(held[0].id)
+      await runReleaseJob()
+      expect(await statusOf(held[0].id)).toBe("Rejected")
+
+      // Deleting a pay-now Draft takes its held half too.
+      const second = await completedRun(maker, { ordered: 2, made: 2, rejected: 0, rate: 1000 })
+      const pair2 = await payouts(maker.id, second.runId)
+      expect([Number(pair2.payNow.total_amount), Number(pair2.held[0].total_amount)]).toEqual([1700, 300])
+      expect((await api.delete(`/admin/payment-submissions/${pair2.payNow.id}`, adminHeaders).catch(fail)).status).toBe(200)
+      expect(await statusOf(pair2.held[0].id)).toBe("Rejected")
+      expect(await liveRunTotal(maker.id, second.runId)).toBe(0)
+    })
+
+    it("two settles at once share the held part (never both take from the same ₹1,440); failures cap at the pieces PAID", async () => {
+      const maker = await makeMaker("race")
+      const { runId } = await completedRun(maker, { ordered: 10, made: 8, rejected: 2, rate: 1200 })
+      const { held } = await payouts(maker.id, runId)
+      const heldId = held[0].id as string
+      const a = await recordAsStaff(runId, { quantity: 1, fault: "maker", reason: "hole" })
+      const b = await recordAsStaff(runId, { quantity: 1, fault: "maker", reason: "stain" })
+      expect([a.status, b.status]).toEqual([201, 201])
+      const [ra, rb] = await Promise.all([
+        resolve(runId, a.data.quality_failure.id, "rework_failed"),
+        resolve(runId, b.data.quality_failure.id, "rework_failed"),
+      ])
+      expect([ra.status, rb.status]).toEqual([200, 200])
+      const fromHeld = [ra.data.settlement.from_held, rb.data.settlement.from_held].sort((x, y) => x - y)
+      expect(fromHeld).toEqual([240, 1200])
+      expect((await readPayout(heldId)).status).toBe("Rejected")
+      const owed = (await credits(maker.id)).filter((c) => c.source_type === "adjustment")
+      expect(owed.map((c) => [c.status, Number(c.amount)])).toEqual([["Open", 960]])
+
+      // Ordered 10, made 12: only 10 were paid for, so at most 10 can fail.
+      const over = await completedRun(maker, { ordered: 10, made: 12, rejected: 0, rate: 100 })
+      expect((await recordAsStaff(over.runId, { quantity: 11, fault: "not_maker", reason: "too many" })).status).toBe(400)
+      expect((await recordAsStaff(over.runId, { quantity: 10, fault: "not_maker", reason: "dye batch" })).status).toBe(201)
+    })
+
+    it("a maker's own 'not my fault' report alerts staff once, cannot block staff, and staff can change the fault", async () => {
+      const maker = await makeMaker("selfreport")
+      const { runId } = await completedRun(maker, { ordered: 10, made: 8, rejected: 2, rate: 1200 })
+      await payouts(maker.id, runId)
+      const own = await api
+        .post(`/partners/production-runs/${runId}/quality-failures`, { quantity: 8, fault: "not_maker", reason: "fabric was bad" }, maker.headers)
+        .catch(fail)
+      expect(own.status).toBe(201)
+      const fid = own.data.quality_failure.id as string
+      expect(own.data.quality_failure).toMatchObject({ fault: "not_maker", status: "open", recorded_by_type: "partner" })
+
+      // Staff are told once, on the admin feed.
+      let alerts: any[] = []
+      for (let i = 0; i < 20 && !alerts.length; i++) {
+        const feed = (await api.get(`/admin/notifications?channel=feed&limit=200`, adminHeaders)).data.notifications as any[]
+        alerts = feed.filter((n) => n.data?.metadata?.run_quality_failure_id === fid)
+        if (!alerts.length) await sleep(250)
+      }
+      expect(alerts).toHaveLength(1)
+      expect(alerts[0].data.metadata.kind).toBe("run_quality_failure_self_not_maker")
+
+      // The maker's 8 do not stop staff recording what they found.
+      const staff = await recordAsStaff(runId, { quantity: 1, fault: "maker", reason: "loose seam" })
+      expect(staff.status).toBe(201)
+
+      // Staff change the maker's report to the maker's fault → it goes to rework.
+      const changed = await resolve(runId, fid, "fault_is_maker")
+      expect(changed.status).toBe(200)
+      expect(changed.data.quality_failure).toMatchObject({ fault: "maker", status: "rework", rework_tries: 1 })
+      expect(changed.data.quality_failure.rework_task_id).toBeTruthy()
+      expect((await resolve(runId, fid, "fault_is_maker")).status).toBeGreaterThanOrEqual(400)
     })
 
     it("not the maker's fault never touches their pay; a waived failure moves nothing; rework is capped at two tries", async () => {

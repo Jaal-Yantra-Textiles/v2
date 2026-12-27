@@ -9,6 +9,7 @@ import type { Link } from "@medusajs/framework/modules-sdk"
 
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../modules/payment_submissions"
 import PaymentSubmissionsService from "../../modules/payment_submissions/service"
+import { rejectHeldTwinsStep } from "./lib/reject-held-twins-step"
 
 /**
  * Remove a Draft payment submission (#1604).
@@ -151,6 +152,8 @@ export const deletePaymentSubmissionWorkflow = createWorkflow(
   (input: DeletePaymentSubmissionInput) => {
     const submission = validateSubmissionForDeleteStep(input)
 
+    // #3095 — a deleted pay-now Draft takes its held twin with it.
+    rejectHeldTwinsStep({ submission_id: input.submission_id, why: "deleted" })
     softDeleteSubmissionStep({ submission_id: input.submission_id })
     dismissSubmissionLinksStep({ id: input.submission_id })
 

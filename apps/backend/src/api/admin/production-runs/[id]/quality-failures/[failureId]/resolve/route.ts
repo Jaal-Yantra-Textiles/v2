@@ -6,6 +6,8 @@
  * - `rework_failed` — settle against the maker: the held part of the run's
  *   payout first, anything beyond recorded as owed (an Open partner credit).
  * - `waive` — nothing moves.
+ * - `fault_is_maker` — staff correct a "not the maker's fault" report (often
+ *   the maker's own) to the maker's fault; it then goes to rework.
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
@@ -14,6 +16,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../../../../../../modules/production_
 import {
   describeDeduction,
   notifyMaker,
+  setRunQualityFailureFaultToMaker,
   startRunRework,
   waiveRunQualityFailure,
 } from "../../../../../../../workflows/production-runs/lib/run-quality-failures"
@@ -32,6 +35,11 @@ export const POST = async (req: AuthenticatedMedusaRequest<AdminResolveRunQualit
   if (action === "waive") {
     const waived = await waiveRunQualityFailure(req.scope, failure.id, actorId)
     return res.json({ quality_failure: waived })
+  }
+
+  if (action === "fault_is_maker") {
+    const changed = await setRunQualityFailureFaultToMaker(req.scope, failure.id, actorId)
+    return res.json({ quality_failure: changed })
   }
 
   if (action === "rework_again") {

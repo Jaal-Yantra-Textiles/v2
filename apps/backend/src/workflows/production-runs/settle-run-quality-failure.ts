@@ -9,7 +9,6 @@ import {
 import type { Link } from "@medusajs/modules-sdk"
 
 import { INTERNAL_PAYMENTS_MODULE } from "../../modules/internal_payments"
-import { PAYMENT_SUBMISSIONS_MODULE } from "../../modules/payment_submissions"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { TASKS_MODULE } from "../../modules/tasks"
 import { listHeldPayoutsForRun } from "../payment_submissions/lib/apply-run-retention"
@@ -62,58 +61,101 @@ const loadFailureStep = createStep(
   }
 )
 
-type HeldBefore = { submission_id: string; item_id: string; amount: number; total: number; status: string } | null
+type HeldTaken = { submission_id: string; item_id: string; from_held: number; rejected: boolean; prev_status: string } | null
 
+const rawMoney = (n: number) => JSON.stringify({ value: String(n), precision: 20 })
+
+/**
+ * 🔴 Two settles at once must not both read the same held amount. Each one
+ * lowers the held payout with ONE conditional UPDATE guarded on the total it
+ * read (`where total_amount = before and status = before`); the loser finds
+ * 0 rows, re-reads and allocates again from what is really left. F1 and F2
+ * (₹1,200 each) against ₹1,440 held end as ₹1,200 + ₹240 from held and ₹960
+ * owed — never ₹240 left twice.
+ */
 const deductFromHeldStep = createStep(
   "settle-rqf-deduct-held",
   async (input: { failure: any }, { container }) => {
     const { failure } = input
-    const held = (await listHeldPayoutsForRun(container, failure.production_run_id)).filter((s) =>
-      ["Draft", "Pending"].includes(String(s.status))
-    )
-    // Exactly one live held payout, with exactly one line, or nothing is lowered.
-    const target = held.length === 1 && (held[0].items || []).length === 1 ? held[0] : null
-    const heldRemaining = target ? Number(target.total_amount) || 0 : 0
-    const { from_held, to_credit } = allocateDeduction(failure.amount, heldRemaining)
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
 
-    if (!target || !(from_held > 0)) {
-      return new StepResponse({ from_held: 0, to_credit: allocateDeduction(failure.amount, 0).to_credit, submission_id: null as string | null }, null as HeldBefore)
-    }
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const held = (await listHeldPayoutsForRun(container, failure.production_run_id)).filter((s) =>
+        ["Draft", "Pending"].includes(String(s.status))
+      )
+      // Exactly one live held payout, with exactly one line, or nothing is lowered.
+      const target = held.length === 1 && (held[0].items || []).length === 1 ? held[0] : null
+      const before = target ? Number(target.total_amount) || 0 : 0
+      const { from_held, to_credit } = allocateDeduction(failure.amount, before)
 
-    const service: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
-    const line = target.items[0]
-    const before: HeldBefore = {
-      submission_id: String(target.id),
-      item_id: String(line.id),
-      amount: Number(line.amount),
-      total: Number(target.total_amount),
-      status: String(target.status),
+      if (!target || !(from_held > 0)) {
+        return new StepResponse(
+          { from_held: 0, to_credit: allocateDeduction(failure.amount, 0).to_credit, submission_id: null as string | null },
+          null as HeldTaken
+        )
+      }
+
+      const line = target.items[0]
+      const status = String(target.status)
+      const left = Math.round((before - from_held) * 100) / 100
+      const won =
+        left > 0
+          ? await pg.raw(
+              `update payment_submission set total_amount = ?, raw_total_amount = ?, updated_at = now()
+                where id = ? and total_amount = ? and status = ? and deleted_at is null returning id`,
+              [left, rawMoney(left), target.id, before, status]
+            )
+          : // Never a 0 line that reads as a real payout: the held part is used
+            // up, so the payout is closed, with the reason written on it.
+            await pg.raw(
+              `update payment_submission set status = 'Rejected', rejection_reason = ?, updated_at = now()
+                where id = ? and total_amount = ? and status = ? and deleted_at is null returning id`,
+              [
+                `The whole held amount (${before}) was used by a quality failure the maker could not rework (${failure.id}).`,
+                target.id,
+                before,
+                status,
+              ]
+            )
+      if (!(won?.rows ?? []).length) continue // someone else moved it first: read again
+
+      if (left > 0) {
+        await pg.raw(
+          `update payment_submission_item set amount = ?, raw_amount = ?, updated_at = now() where id = ?`,
+          [left, rawMoney(left), line.id]
+        )
+      }
+      return new StepResponse(
+        { from_held, to_credit, submission_id: String(target.id) },
+        { submission_id: String(target.id), item_id: String(line.id), from_held, rejected: !(left > 0), prev_status: status } as HeldTaken
+      )
     }
-    const left = Math.round((before.amount - from_held) * 100) / 100
-    if (left > 0) {
-      await service.updatePaymentSubmissionItems({ id: line.id, amount: left })
-      await service.updatePaymentSubmissions({ id: target.id, total_amount: left })
-    } else {
-      // Never a 0 line that reads as a real payout: the held part is used up,
-      // so the payout is closed, with the reason written on it.
-      await service.updatePaymentSubmissions({
-        id: target.id,
-        status: "Rejected",
-        rejection_reason: `The whole held amount (${before.amount}) was used by a quality failure the maker could not rework (${failure.id}).`,
-      })
-    }
-    return new StepResponse({ from_held, to_credit, submission_id: before.submission_id }, before)
+    throw new MedusaError(MedusaError.Types.CONFLICT, "The held payout kept changing while this was settled — try again.")
   },
-  async (before: HeldBefore, { container }) => {
-    if (!before) return
-    const service: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
-    await service.updatePaymentSubmissionItems({ id: before.item_id, amount: before.amount })
-    await service.updatePaymentSubmissions({
-      id: before.submission_id,
-      total_amount: before.total,
-      status: before.status,
-      rejection_reason: null,
-    })
+  // Undo by giving back exactly what was taken (never by writing an old
+  // figure, which would erase a deduction another settle made meanwhile).
+  async (taken: HeldTaken, { container }) => {
+    if (!taken) return
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    if (taken.rejected) {
+      await pg.raw(
+        `update payment_submission set status = ?, rejection_reason = null, updated_at = now() where id = ? and status = 'Rejected'`,
+        [taken.prev_status, taken.submission_id]
+      )
+      return
+    }
+    await pg.raw(
+      `update payment_submission set total_amount = total_amount + ?,
+              raw_total_amount = jsonb_build_object('value', (total_amount + ?)::text, 'precision', 20), updated_at = now()
+        where id = ?`,
+      [taken.from_held, taken.from_held, taken.submission_id]
+    )
+    await pg.raw(
+      `update payment_submission_item set amount = amount + ?,
+              raw_amount = jsonb_build_object('value', (amount + ?)::text, 'precision', 20), updated_at = now()
+        where id = ?`,
+      [taken.from_held, taken.from_held, taken.item_id]
+    )
   }
 )
 

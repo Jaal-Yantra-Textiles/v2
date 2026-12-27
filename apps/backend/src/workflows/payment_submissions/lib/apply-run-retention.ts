@@ -198,3 +198,49 @@ export const retentionBpsForPartner = async (
 
   return { applied: true, bps, pay_now, held, held_submission_id: heldSubmission.id, held_until }
 }
+
+/** The held payouts split off a pay-now payout, read off its lines' `cost_breakdown.retention`. */
+export const heldTwinIdsOf = (payNowItems: any[] | null | undefined): string[] => [
+  ...new Set(
+    (payNowItems || [])
+      .map((i) => (i?.cost_breakdown as any)?.retention?.held_submission_id)
+      .filter(Boolean)
+      .map(String)
+  ),
+]
+
+export type HeldTwinUndo = Array<{ id: string; status: string; rejection_reason: string | null }>
+
+/**
+ * 🔴 #3095 — the held part goes with its pay-now half. When a pay-now payout is
+ * rejected or deleted, a held twin still in Draft or Pending is Rejected with
+ * it, so the run is billed afresh as ONE figure and the held part can never be
+ * released on top of a replacement. A twin already Approved or Paid stays: its
+ * money moved, and its line keeps the run claimed (see `priorRunLineFromItem`).
+ */
+export const rejectHeldTwins = async (
+  container: MedusaContainer,
+  payNowSubmissionId: string,
+  reason: string
+): Promise<HeldTwinUndo> => {
+  const service: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
+  const items = (await service.listPaymentSubmissionItems({ submission_id: [payNowSubmissionId] })) as any[]
+  const ids = heldTwinIdsOf(items)
+  if (!ids.length) return []
+  const twins = (await service.listPaymentSubmissions({ id: ids, hold_reason: "retention" })) as any[]
+  const undo: HeldTwinUndo = []
+  for (const twin of twins || []) {
+    if (!["Draft", "Pending"].includes(String(twin.status))) continue
+    undo.push({ id: String(twin.id), status: String(twin.status), rejection_reason: twin.rejection_reason ?? null })
+    await service.updatePaymentSubmissions({ id: twin.id, status: "Rejected", rejection_reason: reason })
+  }
+  return undo
+}
+
+export const restoreHeldTwins = async (container: MedusaContainer, undo: HeldTwinUndo | null | undefined) => {
+  if (!undo?.length) return
+  const service: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
+  for (const u of undo) {
+    await service.updatePaymentSubmissions({ id: u.id, status: u.status, rejection_reason: u.rejection_reason })
+  }
+}

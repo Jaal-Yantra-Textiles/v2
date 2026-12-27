@@ -1,4 +1,4 @@
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { createPartnerNotification } from "../../../lib/notifications/create-partner-notification"
 import { PRODUCTION_RUNS_MODULE } from "../../../modules/production_runs"
@@ -81,17 +81,37 @@ export const notifyMaker = async (
   }
 }
 
-/** Pieces of a run already counted as failed and not cleared (reworked or waived pieces are cleared). */
-export const failedPiecesOutstanding = (failures: Array<{ quantity?: number | null; status?: string | null }>) =>
+/** A failure the maker reported as not their fault, not yet looked at by staff. */
+export const isSelfReportedNotMaker = (f: { fault?: string | null; recorded_by_type?: string | null }) =>
+  f.fault === "not_maker" && f.recorded_by_type === "partner"
+
+/**
+ * Pieces of a run already counted as failed and not cleared (reworked or waived
+ * pieces are cleared). When STAFF record, a maker's own "not my fault" report
+ * does not count against them: it costs nothing, and letting it fill the cap
+ * would let a maker block staff from recording the real failure.
+ */
+export const failedPiecesOutstanding = (
+  failures: Array<{ quantity?: number | null; status?: string | null; fault?: string | null; recorded_by_type?: string | null }>,
+  opts?: { forStaff?: boolean }
+) =>
   (failures || [])
     .filter((f) => f.status !== "waived" && f.status !== "reworked")
+    .filter((f) => !(opts?.forStaff && isSelfReportedNotMaker(f)))
     .reduce((s, f) => s + (Number(f.quantity) || 0), 0)
 
+/**
+ * The most pieces a run can have failed: what was made AND paid for —
+ * min(made, ordered). 🔴 Not `made` alone: ordered 10, made 12 bills 10, and a
+ * cap of 12 would deduct 2 pieces the maker was never paid for.
+ */
 export const madeQuantity = (run: any): number => {
-  const made = Number(run?.produced_quantity)
-  if (Number.isFinite(made) && made >= 0 && run?.produced_quantity != null) return made
-  const ordered = Number(run?.quantity)
-  return Number.isFinite(ordered) && ordered > 0 ? ordered : 0
+  const orderedRaw = Number(run?.quantity)
+  const ordered = Number.isFinite(orderedRaw) && orderedRaw > 0 ? orderedRaw : null
+  const madeRaw = Number(run?.produced_quantity)
+  const made = run?.produced_quantity != null && Number.isFinite(madeRaw) && madeRaw >= 0 ? madeRaw : null
+  if (made != null && ordered != null) return Math.min(made, ordered)
+  return made ?? ordered ?? 0
 }
 
 export async function listRunQualityFailures(container: any, runId: string) {
@@ -126,11 +146,13 @@ export async function recordRunQualityFailure(container: any, input: RecordFailu
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "quantity must be a whole number of pieces above 0")
   }
   const made = madeQuantity(run)
-  const already = failedPiecesOutstanding(await listRunQualityFailures(container, run.id))
+  const already = failedPiecesOutstanding(await listRunQualityFailures(container, run.id), {
+    forStaff: input.actor.type === "admin",
+  })
   if (already + quantity > made) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
-      `This run made ${made} piece(s) and ${already} are already recorded as failed — ${quantity} more is too many.`
+      `This run was paid for ${made} piece(s) and ${already} are already recorded as failed — ${quantity} more is too many.`
     )
   }
 
@@ -159,6 +181,7 @@ export async function recordRunQualityFailure(container: any, input: RecordFailu
   if (input.fault === "maker") {
     await startRunRework(container, failure.id)
   } else {
+    if (input.actor.type === "partner") await alertStaffSelfReportedNotMaker(container, failure, run)
     await notifyMaker(container, {
       partner_id: run.partner_id,
       run_id: run.id,
@@ -316,6 +339,62 @@ export async function onRunReworkTaskCompleted(container: any, taskId: string) {
     whatsapp: `thanks — your ${row.quantity} reworked piece(s) are recorded. Nothing comes off your pay for them.`,
   })
   return { reworked: true as const, failure_id: String(row.id) }
+}
+
+/**
+ * A maker said "not my fault": staff are told once (the admin feed, keyed by
+ * the failure) so they can confirm it or change the fault.
+ */
+async function alertStaffSelfReportedNotMaker(container: any, failure: any, run: any) {
+  try {
+    await container.resolve(Modules.NOTIFICATION).createNotifications({
+      to: "",
+      channel: "feed",
+      template: "admin-ui",
+      idempotency_key: `run_quality_failure:${failure.id}:self_not_maker`,
+      data: {
+        title: `A maker reported ${failure.quantity} failed piece(s) as not their fault`,
+        description:
+          `Run ${run.id}: "${failure.reason}". Check it — if it was the maker's fault, change the fault on the failure ` +
+          `(it then goes to rework), or waive it and record the right count.`,
+        metadata: {
+          kind: "run_quality_failure_self_not_maker",
+          production_run_id: run.id,
+          run_quality_failure_id: failure.id,
+          partner_id: run.partner_id,
+          severity: "warning",
+          action_required: true,
+        },
+      },
+    })
+  } catch {
+    /* best-effort */
+  }
+}
+
+/**
+ * Staff change a failure's fault from "not the maker's" to the maker's — the
+ * correction for a maker's own report. One conditional UPDATE, then it goes to
+ * rework like any maker-fault failure. (The other way round is a waive.)
+ */
+export async function setRunQualityFailureFaultToMaker(container: any, failureId: string, actorId: string | null) {
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const done = await pg.raw(
+    `update run_quality_failure
+        set fault = 'maker', metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('fault_changed_by', ?::text, 'fault_changed_at', now()::text, 'fault_was', 'not_maker'),
+            updated_at = now()
+      where id = ? and fault = 'not_maker' and status = 'open' and deleted_at is null
+      returning id`,
+    [actorId ?? "admin", failureId]
+  )
+  if (!(done?.rows ?? []).length) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "Only an open failure recorded as not the maker's fault can be changed to the maker's fault."
+    )
+  }
+  await startRunRework(container, failureId)
+  return (await (container.resolve(PRODUCTION_RUNS_MODULE) as any).retrieveRunQualityFailure(failureId)) as any
 }
 
 /** Staff waive a failure: nothing moves; an open rework task is cancelled. */

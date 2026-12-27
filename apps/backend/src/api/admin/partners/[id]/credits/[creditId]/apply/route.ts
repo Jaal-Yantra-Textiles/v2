@@ -37,6 +37,7 @@ import {
 } from "../../../../../../../modules/internal_payments/lib/apply-credit"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../../../../../modules/payment_submissions"
 import type PaymentSubmissionsService from "../../../../../../../modules/payment_submissions/service"
+import { lowerUnsettledReconciliation } from "../../../../../../../workflows/payment_submissions/lib/applied-credits"
 import { readPartnerLedger } from "../../../../../payments/partners/[id]/ledger/read-ledger"
 
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
@@ -157,6 +158,15 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     applied_to_submission_id: submissionId,
     applied_at: appliedAt,
   })
+
+  /**
+   * #3095 — an Approved payout already has the figure to pay written on its
+   * reconciliation; the credit must come off THAT figure, or it lowers only
+   * the ledger and the full amount is still sent.
+   */
+  if (String(submission.status) === "Approved") {
+    await lowerUnsettledReconciliation(req.scope as any, submissionId, Number(credit.amount) || 0)
+  }
 
   return res.status(200).json({
     credit: Array.isArray(updated) ? updated[0] : updated,

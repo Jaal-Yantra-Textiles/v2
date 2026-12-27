@@ -11,6 +11,7 @@ import {
 
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../modules/payment_submissions"
 import PaymentSubmissionsService from "../../modules/payment_submissions/service"
+import { heldTwinIdsOf } from "./lib/apply-run-retention"
 import {
   designsBilledWithoutRunEvidence,
   runlessResubmitMessage,
@@ -128,6 +129,36 @@ const validateItemEditStep = createStep(
         MedusaError.Types.NOT_FOUND,
         `Payment submission item not found on this submission: ${input.item_id}`
       )
+    }
+
+    /**
+     * 🔴 #3095 — the two halves of a split run payout move together or not at
+     * all. Re-pricing the pay-now half alone left the held half at its old
+     * share (an edit to ₹9,600 plus ₹1,440 held paid the run 115%), and raising
+     * the held line pays the same pieces twice. The figure is corrected where
+     * it comes from — the run's rate, which re-splits both Draft halves — or by
+     * rejecting the payout, which takes the held half with it.
+     */
+    const touchesMoney =
+      (input as any).amount !== undefined ||
+      (input as any).unit_amount !== undefined ||
+      input.quantity !== undefined ||
+      input.production_run_ids !== undefined
+    if (touchesMoney && String(item.source_type) === "retention") {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This line is the held part of a run payout. Its figure follows the run's rate — correct the rate, or reject the run's payout and bill it again."
+      )
+    }
+    const twinIds = heldTwinIdsOf([item])
+    if (touchesMoney && twinIds.length) {
+      const twins = (await service.listPaymentSubmissions({ id: twinIds })) as any[]
+      if ((twins || []).some((t: any) => String(t.status) !== "Rejected")) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "Part of this run payout is held (retention), so its line cannot be re-priced on its own. Correct the run's rate (both halves re-split), or reject this payout — the held part goes with it — and bill the run again."
+        )
+      }
     }
 
     /**

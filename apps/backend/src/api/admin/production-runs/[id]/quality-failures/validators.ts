@@ -16,6 +16,6 @@ export type AdminRecordRunQualityFailureReq = z.infer<typeof adminRecordRunQuali
  * owed), or waive it.
  */
 export const adminResolveRunQualityFailureSchema = z.object({
-  action: z.enum(["rework_again", "rework_failed", "waive"]),
+  action: z.enum(["rework_again", "rework_failed", "waive", "fault_is_maker"]),
 })
 export type AdminResolveRunQualityFailureReq = z.infer<typeof adminResolveRunQualityFailureSchema>
