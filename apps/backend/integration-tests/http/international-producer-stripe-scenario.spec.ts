@@ -197,6 +197,22 @@ setupSharedTestSuite(() => {
       return ((data[0]?.payment_collections ?? []) as any[]).flatMap((c) => c.payments ?? [])
     }
 
+    const balanceCollectionPaymentsFull = async (orderId: string) => {
+      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
+      const { data } = await query.graph({
+        entity: "order",
+        fields: [
+          "id",
+          "payment_collections.payments.id",
+          "payment_collections.payments.amount",
+          "payment_collections.payments.captured_at",
+          "payment_collections.payments.captures.amount",
+        ],
+        filters: { id: orderId },
+      })
+      return ((data[0]?.payment_collections ?? []) as any[]).flatMap((c) => c.payments ?? [])
+    }
+
     it("an Australian buyer's quote: deposit and balance on Stripe in AUD cents; the balance paid by webhook, once", async () => {
       const { orderId, scheduleId, deposit, total } = await paidAudDepositOrder()
       expect(deposit).toBeCloseTo(total * 0.3, 0)
@@ -231,13 +247,46 @@ setupSharedTestSuite(() => {
       expect(balancePayments).toHaveLength(1)
     })
 
-    // 🔴 Known bug: a balance intent Stripe captured SHORT is still read as paid.
-    // The webhook passes `amount_received` through correctly (A$10 short here),
-    // but the reconcile counts a captured payment at its full `amount`, not at
-    // what was captured — lib/payments/balance-collection.ts:299-305
-    // (`captured += amount - refunded` whenever `captured_at` is set). Seen with
-    // the stub: balance A$X, `amount_received` X-10 → schedule `balance_status: paid`.
-    it.todo("underpaid: a balance intent captured short never marks the balance paid")
+    // #3097: the webhook passes Stripe's `amount_received` through (A$10 short
+    // here). The reconcile used to count the captured payment at its full
+    // `amount`, so the schedule read `balance_status: paid`.
+    it("underpaid: a balance intent captured short never marks the balance paid", async () => {
+      const { orderId, scheduleId } = await paidAudDepositOrder()
+      expect((await attempt(api().post(`/admin/orders/${orderId}/balance`, { confirm: true }, admin))).status).toBe(200)
+      const prepared = await attempt(api().post(`/store/payment-schedules/${scheduleId}/prepare-balance`, {}, store))
+      expect(prepared.data.state).toBe("pay")
+      const balance = Number(prepared.data.balance.amount)
+      const intent = stripeFake.bySecret(prepared.data.payment_session.client_secret)!
+      expect(intent.amount).toBe(cents(balance))
+
+      // Stripe took A$10 less than the balance.
+      stripeFake.succeed(intent.id, { amount: cents(balance) - 1000 })
+      expect((await webhook("stripe_stripe", intent.id)).status).toBe(200)
+
+      // Wait for the capture to land on the balance's payment (the webhook is
+      // processed off the request), so the check below reads real money.
+      const balanceCaptured = async () =>
+        (await balanceCollectionPaymentsFull(orderId))
+          .filter((p: any) => Math.abs(Number(p.amount) - balance) < 0.01)
+          .reduce((sum: number, p: any) => sum + (p.captures ?? []).reduce((s: number, c: any) => s + Number(c.amount), 0), 0)
+      // Medusa records the capture at the payment's full amount — which is
+      // exactly why the reconcile cannot trust it alone.
+      expect(await until(balanceCaptured, (v) => v > 0, 120)).toBeGreaterThan(0)
+
+      // The buyer's page and the sweep both read the balance as still owed.
+      const after = await attempt(api().post(`/store/payment-schedules/${scheduleId}/prepare-balance`, {}, store))
+      expect(after.data?.state).not.toBe("paid")
+      const schedule = await schedules().retrievePaymentSchedule(scheduleId)
+      expect(schedule.balance_status).not.toBe("paid")
+
+      // Staff are told, once, with what is still owed.
+      const notifications: any = container().resolve(Modules.NOTIFICATION)
+      const alerts = (await notifications.listNotifications({ channel: "feed" }, { take: 200 })).filter(
+        (n: any) => n.data?.metadata?.kind === "balance_paid_short" && n.data?.metadata?.payment_schedule_id === scheduleId
+      )
+      expect(alerts).toHaveLength(1)
+      expect(Number(alerts[0].data.metadata.owed)).toBeCloseTo(10, 2)
+    })
 
     /** A buyer on the partner's own Australian store: cart with shipping, ready to pay. */
     const audCart = async (qty = 2) => {
