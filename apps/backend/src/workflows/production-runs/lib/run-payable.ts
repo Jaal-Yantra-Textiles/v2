@@ -44,6 +44,11 @@ export type RunForPayout = {
    * null until counted). See `estimatePieces`.
    */
   arrived_quantity?: number | null
+  /**
+   * Pieces the maker handed over (shipped on a courier transfer, counted on a
+   * hand-carried one). Paid on this when set. See `estimatePieces`.
+   */
+  handed_over_quantity?: number | null
 }
 
 /**
@@ -143,13 +148,17 @@ const countOrNull = (value: unknown): number | null => {
  */
 export const estimatePieces = (
   run: (RunForPayout & { produced_quantity?: number | null }) | null | undefined
-): { pieces: number; ordered: number | null; basis: "arrived" | "produced" | "ordered" } | null => {
+): { pieces: number; ordered: number | null; basis: "handed_over" | "arrived" | "produced" | "ordered" } | null => {
   if (!run) return null
+  // Founder, 2026-12-28: paid for what the maker HANDED OVER. A piece a
+  // courier lost is a transit loss (courier claim or JYT), never the maker's.
+  const handedOver = countOrNull(run.handed_over_quantity)
   const arrived = countOrNull(run.arrived_quantity)
-  if (!isEstimateJobRun(run) && arrived === null) return null
+  if (!isEstimateJobRun(run) && arrived === null && handedOver === null) return null
   const orderedRaw = Number(run.quantity)
   const ordered = Number.isFinite(orderedRaw) && orderedRaw > 0 ? orderedRaw : null
   const cap = (n: number) => (ordered === null ? n : Math.min(n, ordered))
+  if (handedOver !== null) return { pieces: cap(handedOver), ordered, basis: "handed_over" }
   if (arrived !== null) return { pieces: cap(arrived), ordered, basis: "arrived" }
   const produced = countOrNull(run.produced_quantity)
   if (produced !== null && produced > 0) return { pieces: cap(produced), ordered, basis: "produced" }
@@ -205,7 +214,7 @@ export type RunPayableOffer = {
    * enforces (#1676).
    */
   quantity: number
-  quantity_basis: "produced" | "ordered" | "arrived"
+  quantity_basis: "produced" | "ordered" | "arrived" | "handed_over"
   /**
    * What is owed.
    *
@@ -259,7 +268,7 @@ export const runPayableOffer = (
   // An estimate job counts what ARRIVED once it is counted (founder, 2026-12-28).
   const piecesForJob = estimatePieces(run)
   const quantity = piecesForJob ? piecesForJob.pieces : generalQuantity
-  const quantity_basis: "produced" | "ordered" | "arrived" = piecesForJob ? piecesForJob.basis : generalBasis
+  const quantity_basis: "produced" | "ordered" | "arrived" | "handed_over" = piecesForJob ? piecesForJob.basis : generalBasis
 
   const agreed = Number(run?.partner_cost_estimate)
   const hasAgreed = Number.isFinite(agreed) && agreed > 0

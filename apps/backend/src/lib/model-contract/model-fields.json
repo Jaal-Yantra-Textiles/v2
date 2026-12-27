@@ -4534,6 +4534,7 @@
       "execution_mode",
       "finish_notes",
       "finished_at",
+      "handed_over_quantity",
       "id",
       "last_reminded_at",
       "lifecycle_transaction_id",
@@ -5334,6 +5335,39 @@
       "updated_at",
       "visual_observations",
       "weave_or_knit"
+    ]
+  },
+  "TransitLoss (modules/fullfilled_orders/models/transit_loss.ts)": {
+    "file": "modules/fullfilled_orders/models/transit_loss.ts",
+    "fields": [
+      "absorbed_by_jyt_amount",
+      "amount",
+      "awb",
+      "carrier",
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "goods_transfer_id",
+      "id",
+      "insured",
+      "metadata",
+      "partner_id",
+      "pieces_lost",
+      "production_run_id",
+      "raw_absorbed_by_jyt_amount",
+      "raw_amount",
+      "raw_recovered_amount",
+      "raw_unit_value",
+      "received_quantity",
+      "recovered_amount",
+      "resolution_note",
+      "resolved_at",
+      "resolved_by",
+      "shipment_id",
+      "shipped_quantity",
+      "status",
+      "unit_value",
+      "updated_at"
     ]
   },
   "UnifiedOrderKind (modules/unified_order_kind/models/unified-order-kind.ts)": {

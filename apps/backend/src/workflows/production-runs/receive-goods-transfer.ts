@@ -16,6 +16,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
 import productionRunReservationsLink from "../../links/production-run-reservations-link"
 import { resolveRunVariant } from "./lib/run-variant"
+import { recordTransitLoss, runHandedOverQuantity } from "../../lib/transit-loss"
 
 /**
  * #891 S3 — receiving a goods transfer is what actually moves the inventory.
@@ -528,8 +529,16 @@ async function recordEstimateArrival(container: MedusaContainer, run: any, logge
     const counted = delivered.reduce((sum, t) => sum + (Number(t?.received_quantity) || 0), 0)
     const ordered = Number(run.quantity)
     const arrived = Number.isFinite(ordered) && ordered > 0 ? Math.min(counted, ordered) : counted
-    if (Number(run.arrived_quantity) === arrived && run.arrived_quantity != null) return
-    await runService.updateProductionRuns({ id: run.id, arrived_quantity: arrived })
+    // Founder, 2026-12-28: the maker is paid for what they HANDED OVER. A piece
+    // the courier lost is a transit loss (courier claim or JYT), not theirs.
+    const handedOver = runHandedOverQuantity(delivered, ordered)
+    if (
+      run.arrived_quantity != null &&
+      Number(run.arrived_quantity) === arrived &&
+      run.handed_over_quantity != null &&
+      Number(run.handed_over_quantity) === handedOver
+    ) return
+    await runService.updateProductionRuns({ id: run.id, arrived_quantity: arrived, handed_over_quantity: handedOver })
 
     // Loaded on first use: the payout code pulls in the payment workflows.
     const { refreshUnclaimedDraftPayouts } = require("../payment_submissions/lib/refresh-draft-payouts") as typeof import("../payment_submissions/lib/refresh-draft-payouts")
@@ -538,18 +547,79 @@ async function recordEstimateArrival(container: MedusaContainer, run: any, logge
     // Only worth a person's time when fewer arrived than were made: a full
     // arrival changes nothing a submitted payout asked for.
     const made = Number(run.produced_quantity)
-    const short = Number.isFinite(made) && made > 0 ? arrived < Math.min(made, Number.isFinite(ordered) && ordered > 0 ? ordered : made) : false
+    const short = Number.isFinite(made) && made > 0 ? handedOver < Math.min(made, Number.isFinite(ordered) && ordered > 0 ? ordered : made) : false
     if (live.length && short) {
       const { alertAdmin } = require("../../lib/payments/purchase-bill-payu") as typeof import("../../lib/payments/purchase-bill-payu")
       await alertAdmin(
         container,
-        "Pieces arrived short on a maker's job — check the payout",
-        `Run ${run.id}: ${arrived} of ${Number.isFinite(ordered) ? ordered : "?"} pieces arrived. The maker is paid only for the pieces that arrived, but payout(s) ${live.join(", ")} were already submitted, approved or paid, so they were not changed. Check the amount before paying.`
+        "A maker handed over fewer pieces than made — check the payout",
+        `Run ${run.id}: the maker handed over ${handedOver} of ${Number.isFinite(ordered) ? ordered : "?"} pieces (${arrived} counted in). The maker is paid only for the pieces they handed over, but payout(s) ${live.join(", ")} were already submitted, approved or paid, so they were not changed. Check the amount before paying.`
       )
     }
   } catch (e: any) {
     logger.warn(`[goods-transfer] run ${run?.id}: arrived count not recorded: ${e?.message ?? e}`)
   }
+}
+
+/**
+ * PURE: refuse a count-in that cannot be true (#3103 round 2).
+ *
+ *  - More than the transfer carried: 40 counted on a box of 4 used to record 6
+ *    (the run's accepted count). Nobody can count in pieces that were never
+ *    shipped; it is a typing mistake, and recording it inflated what the maker
+ *    was paid for.
+ *  - More than the run made, across the run's transfers out of the same place:
+ *    a 6-piece run sent as two transfers of 6 counted in 12. Hops further on
+ *    (finishing → stock) leave from a different location and are not summed.
+ *
+ * Arrived ≤ handed over ≤ made (or ordered, before anything was recorded made).
+ */
+export function countInProblem(input: {
+  shipped: number
+  counted: number
+  earlier_from_same_origin: number
+  made?: number | null
+  ordered?: number | null
+}): string | null {
+  const counted = Number(input.counted)
+  const shipped = Number(input.shipped)
+  if (Number.isFinite(shipped) && counted > shipped) {
+    return `Counted ${counted}, but this transfer carried ${shipped}. Count what is in the box: it can be fewer than were sent, never more.`
+  }
+  const made = Number(input.made)
+  const ordered = Number(input.ordered)
+  const limits = [made, ordered].filter((n) => Number.isFinite(n) && n > 0)
+  if (!limits.length) return null
+  const cap = Math.min(...limits)
+  const total = Number(input.earlier_from_same_origin || 0) + counted
+  if (total > cap) {
+    return `Counting in ${counted} would make ${total} of this run's pieces received from this place, but the run made ${cap}. Check the earlier count-ins first.`
+  }
+  return null
+}
+
+async function assertCountFits(transferService: any, run: any, transfer: any, receivedQuantity?: number | null) {
+  // Only run OUTPUT is capped by what the run made; material hops are not.
+  if (!transfer?.production_run_id) return
+  const shipped = Number(transfer.quantity ?? 0)
+  const counted =
+    receivedQuantity == null || Number.isNaN(Number(receivedQuantity)) ? shipped : Number(receivedQuantity)
+  const siblings: any[] = await transferService.listGoodsTransfers({
+    production_run_id: transfer.production_run_id,
+    from_location_id: transfer.from_location_id,
+    status: "delivered",
+  })
+  const earlier = siblings
+    .filter((t) => t?.id !== transfer.id)
+    .reduce((sum, t) => sum + (Number(t?.received_quantity) || 0), 0)
+  const problem = countInProblem({
+    shipped,
+    counted,
+    earlier_from_same_origin: earlier,
+    made: run?.produced_quantity,
+    ordered: run?.quantity,
+  })
+  if (problem) throw new MedusaError(MedusaError.Types.INVALID_DATA, problem)
 }
 
 export async function receiveGoodsTransfer(
@@ -566,6 +636,8 @@ export async function receiveGoodsTransfer(
   assertReceivableTransfer(transfer, input.run_id, input.transfer_id)
 
   const run = await runService.retrieveProductionRun(input.run_id)
+
+  await assertCountFits(transferService, run, transfer, input.received_quantity)
 
   const plan = planTransferMove(transfer, input.received_quantity, run)
   const shortfall = transferShortfall(transfer.quantity, plan.quantity)
@@ -627,6 +699,17 @@ export async function receiveGoodsTransfer(
   })
 
   await recordReceiptActivity(container, run, transfer, result, input.notes)
+
+  // A courier transfer counted in short: the missing pieces are a transit loss
+  // (founder, 2026-12-28), claimed from the courier when insured, absorbed by
+  // JYT when not. Best-effort: the receipt itself is already saved.
+  if (shortfall > 0) {
+    try {
+      await recordTransitLoss(container, run, transfer, plan.quantity)
+    } catch (e: any) {
+      logger.error(`[goods-transfer] ${transfer.id}: ${shortfall} piece(s) short but the transit loss was not recorded: ${e?.message ?? e}`)
+    }
+  }
 
   await recordEstimateArrival(container, run, logger)
 

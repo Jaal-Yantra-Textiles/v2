@@ -36,7 +36,7 @@ export type PartnerExpenseRun = {
   completed_at: string | null
   /** Units the expense covers, on the same basis the payable screens use. */
   quantity: number
-  quantity_basis: "produced" | "ordered" | "arrived"
+  quantity_basis: "produced" | "ordered" | "arrived" | "handed_over"
   unit_amount: number
   unit_is_derived: boolean
   /** What the PARTNER spends. Never what we owe. */
