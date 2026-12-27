@@ -276,7 +276,7 @@ export async function analyticsTopPages(container: any, scope: AnalyticsScope, r
 export async function analyticsTopProducts(container: any, scope: AnalyticsScope, range: AnalyticsRange, limit: number) {
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   // knex reads every `?` as a binding: the regex's literal ones are escaped (`\\?`).
-  const handleExpr = `substring(e.pathname from '(\\?:^|/)products/([^/\\?#]+)')`
+  const handleExpr = `substring(e.pathname, '(\\?:^|/)products/([^/\\?#]+)')`
   const products = new Map<string, { handle: string; views: number; visitors: number; add_to_cart: number; orders: number; units: number }>()
   const row = (handle: string) => {
     let p = products.get(handle)
@@ -329,7 +329,7 @@ export async function analyticsSources(container: any, scope: AnalyticsScope, ra
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   const w = eventWhere(scope, range)
   // Literal `?` escaped for knex (see top-products).
-  const domain = `coalesce(lower(substring(e.referrer from '^[a-zA-Z][a-zA-Z0-9+.-]*://(\\?:www\\.)\\?([^/:\\?#]+)')), 'direct')`
+  const domain = `coalesce(lower(substring(e.referrer, '^[a-zA-Z][a-zA-Z0-9+.-]*://(\\?:www\\.)\\?([^/:\\?#]+)')), 'direct')`
   const refs = await pg.raw(
     `select ${domain} as domain, count(distinct e.session_id)::int as sessions, count(distinct e.visitor_id)::int as visitors
        from analytics_event e where ${w.sql}
