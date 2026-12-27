@@ -613,12 +613,86 @@ setupSharedTestSuite(() => {
       const staff = await recordAsStaff(runId, { quantity: 1, fault: "maker", reason: "loose seam" })
       expect(staff.status).toBe(201)
 
+      // The maker's 8 + staff's 1 would be 9 maker-fault pieces on 8 made: the
+      // change is refused until staff waive their own (the same pieces).
+      const tooMany = await resolve(runId, fid, "fault_is_maker")
+      expect(tooMany.status).toBe(400)
+      expect(String(tooMany.data.message)).toMatch(/too many/)
+      expect((await resolve(runId, staff.data.quality_failure.id, "waive")).status).toBe(200)
+
       // Staff change the maker's report to the maker's fault → it goes to rework.
       const changed = await resolve(runId, fid, "fault_is_maker")
       expect(changed.status).toBe(200)
       expect(changed.data.quality_failure).toMatchObject({ fault: "maker", status: "rework", rework_tries: 1 })
       expect(changed.data.quality_failure.rework_task_id).toBeTruthy()
       expect((await resolve(runId, fid, "fault_is_maker")).status).toBeGreaterThanOrEqual(400)
+    })
+
+    /** Maker-fault pieces that still count (not waived, not reworked) and the money settled on the run. */
+    const countedMakerPieces = async (runId: string) =>
+      (await failures(runId))
+        .filter((f) => f.fault === "maker" && !["waived", "reworked"].includes(f.status))
+        .reduce((s, f) => s + Number(f.quantity), 0)
+    const settledOnRun = async (runId: string) =>
+      (await failures(runId))
+        .filter((f) => f.status === "deducted")
+        .reduce((s, f) => s + Number(f.deducted_from_held || 0) + Number(f.credited_amount || 0), 0)
+
+    it("#3131: changing a maker's own report to the maker's fault cannot push failed pieces past what was made, and settling never takes more than was paid", async () => {
+      // Ordered 8, made 8 at ₹1,200, nothing held → ₹9,600 paid for 8 pieces.
+      const maker = await makeMaker("flipcap", 0)
+      const { runId } = await completedRun(maker, { ordered: 8, made: 8, rejected: 0, rate: 1200 })
+
+      const own = await api
+        .post(`/partners/production-runs/${runId}/quality-failures`, { quantity: 8, fault: "not_maker", reason: "fabric shade off" }, maker.headers)
+        .catch(fail)
+      expect(own.status).toBe(201)
+      // Staff record the real failure on the same 8 — a self-report must not block staff.
+      const staff = await recordAsStaff(runId, { quantity: 8, fault: "maker", reason: "seams open" })
+      expect(staff.status).toBe(201)
+
+      // Changing the maker's 8 to the maker's fault would make 16 on 8 made: refused.
+      const flip = await resolve(runId, own.data.quality_failure.id, "fault_is_maker")
+      expect(flip.status).toBe(400)
+      expect(await countedMakerPieces(runId)).toBe(8)
+      expect((await failures(runId)).find((f) => f.id === own.data.quality_failure.id)).toMatchObject({ fault: "not_maker", status: "open" })
+
+      // Staff's 8 cannot be reworked → settled: exactly 8 × ₹1,200, never more than the ₹9,600 paid.
+      const settled = await resolve(runId, staff.data.quality_failure.id, "rework_failed")
+      expect(settled.status).toBe(200)
+      expect(settled.data.settlement.from_held + settled.data.settlement.to_credit).toBe(9600)
+      // The maker's own report still cannot become a second 8 after the settle.
+      expect((await resolve(runId, own.data.quality_failure.id, "fault_is_maker")).status).toBe(400)
+      expect(await settledOnRun(runId)).toBe(9600)
+      const owed = (await credits(maker.id)).filter((c) => c.source_type === "adjustment")
+      expect(owed.reduce((s, c) => s + Number(c.amount), 0)).toBe(9600)
+    })
+
+    it("#3131: a reworked failure sent back to rework, or settled, must still fit beside failures recorded since", async () => {
+      const maker = await makeMaker("reopencap", 0)
+      const { runId } = await completedRun(maker, { ordered: 8, made: 8, rejected: 0, rate: 1200 })
+
+      // 8 fail, the maker reworks them → cleared, they no longer count.
+      const first = await recordAsStaff(runId, { quantity: 8, fault: "maker", reason: "hems uneven" })
+      expect(first.status).toBe(201)
+      const fid = first.data.quality_failure.id as string
+      expect((await api.post(`/partners/assigned-tasks/${first.data.quality_failure.rework_task_id}/finish`, {}, maker.headers).catch(fail)).status).toBe(200)
+      expect((await failures(runId)).find((f) => f.id === fid)).toMatchObject({ status: "reworked" })
+
+      // Staff then find 8 more failed (allowed: the first 8 were cleared).
+      const second = await recordAsStaff(runId, { quantity: 8, fault: "maker", reason: "stains" })
+      expect(second.status).toBe(201)
+
+      // Sending the first 8 back to rework, or settling them, would count 16 on 8 made: refused.
+      expect((await resolve(runId, fid, "rework_again")).status).toBe(400)
+      expect((await resolve(runId, fid, "rework_failed")).status).toBe(400)
+      expect((await failures(runId)).find((f) => f.id === fid)).toMatchObject({ status: "reworked" })
+      expect(await countedMakerPieces(runId)).toBe(8)
+
+      // Settle the second 8: ₹9,600 at most, never ₹19,200.
+      expect((await resolve(runId, second.data.quality_failure.id, "rework_failed")).status).toBe(200)
+      expect(await settledOnRun(runId)).toBe(9600)
+      expect((await credits(maker.id)).filter((c) => c.source_type === "adjustment").reduce((s, c) => s + Number(c.amount), 0)).toBe(9600)
     })
 
     it("not the maker's fault never touches their pay; a waived failure moves nothing; rework is capped at two tries", async () => {

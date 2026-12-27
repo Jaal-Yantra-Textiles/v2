@@ -114,6 +114,44 @@ export const madeQuantity = (run: any): number => {
   return made ?? ordered ?? 0
 }
 
+/**
+ * 🔴 Every change that can add pieces to a run's failed count (record, change
+ * the fault, send back to rework, settle) runs holding this run's lock, then
+ * re-reads the failures. Two staff at once — or a staff member and the maker —
+ * cannot each pass the cap on their own and together go past it. The lock
+ * lives on one pooled connection; `fn`'s writes use the normal connections and
+ * commit on their own, so the next holder's re-read sees them.
+ */
+export async function withRunFailureLock<T>(container: any, runId: string, fn: () => Promise<T>): Promise<T> {
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  return pg.transaction(async (trx: any) => {
+    await trx.raw(`select pg_advisory_xact_lock(hashtext(?))`, [`run_quality_failure:${runId}`])
+    return fn()
+  })
+}
+
+/**
+ * Refuse a change that would count `failure` against the run while the run's
+ * other counted failures already fill the cap (min(made, ordered)). Used when a
+ * failure that did NOT count starts counting: a maker's own "not my fault"
+ * report changed to the maker's fault, or a reworked (cleared) failure sent back
+ * to rework or settled. Call it holding `withRunFailureLock`.
+ */
+export async function assertFailureFitsRunCap(container: any, failure: { id: string; production_run_id: string; quantity: number }) {
+  const run: any = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).retrieveProductionRun(failure.production_run_id)
+  const made = madeQuantity(run)
+  const others = (await listRunQualityFailures(container, failure.production_run_id)).filter((f) => String(f.id) !== String(failure.id))
+  const already = failedPiecesOutstanding(others, { forStaff: true })
+  const quantity = Number(failure.quantity) || 0
+  if (already + quantity > made) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      `This run was paid for ${made} piece(s) and ${already} are already counted as failed — these ${quantity} more would be too many. ` +
+        `If they are the same pieces, waive one of the failures first.`
+    )
+  }
+}
+
 export async function listRunQualityFailures(container: any, runId: string) {
   return (await (container.resolve(PRODUCTION_RUNS_MODULE) as any).listRunQualityFailures(
     { production_run_id: runId },
@@ -146,20 +184,20 @@ export async function recordRunQualityFailure(container: any, input: RecordFailu
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "quantity must be a whole number of pieces above 0")
   }
   const made = madeQuantity(run)
-  const already = failedPiecesOutstanding(await listRunQualityFailures(container, run.id), {
-    forStaff: input.actor.type === "admin",
-  })
-  if (already + quantity > made) {
-    throw new MedusaError(
-      MedusaError.Types.INVALID_DATA,
-      `This run was paid for ${made} piece(s) and ${already} are already recorded as failed — ${quantity} more is too many.`
-    )
-  }
-
   const rate = failurePieceRate(run) ?? 0
   const amount = Math.round(rate * quantity * 100) / 100
 
-  const created = await runs.createRunQualityFailures({
+  const created = await withRunFailureLock(container, run.id, async () => {
+    const already = failedPiecesOutstanding(await listRunQualityFailures(container, run.id), {
+      forStaff: input.actor.type === "admin",
+    })
+    if (already + quantity > made) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `This run was paid for ${made} piece(s) and ${already} are already recorded as failed — ${quantity} more is too many.`
+      )
+    }
+    return runs.createRunQualityFailures({
     production_run_id: run.id,
     partner_id: run.partner_id,
     design_id: run.design_id ?? null,
@@ -175,6 +213,7 @@ export async function recordRunQualityFailure(container: any, input: RecordFailu
     rate,
     amount,
     currency_code: String(run.currency_code || run.cost_currency || "inr").toLowerCase(),
+    })
   })
   const failure = Array.isArray(created) ? created[0] : created
 
@@ -237,12 +276,17 @@ export async function startRunRework(container: any, failureId: string) {
   }
 
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
-  const claimed = await pg.raw(
-    `update run_quality_failure set status = 'rework', rework_tries = rework_tries + 1, rework_task_id = null, updated_at = now()
-      where id = ? and status in ('open', 'reworked') and rework_tries = ? and deleted_at is null
-      returning rework_tries`,
-    [failureId, Number(failure.rework_tries)]
-  )
+  // A reworked failure is cleared from the count; sending it back makes it
+  // count again, so it must still fit (staff may have recorded more since).
+  const claimed = await withRunFailureLock(container, String(failure.production_run_id), async () => {
+    if (String(failure.status) === "reworked") await assertFailureFitsRunCap(container, failure)
+    return pg.raw(
+      `update run_quality_failure set status = 'rework', rework_tries = rework_tries + 1, rework_task_id = null, updated_at = now()
+        where id = ? and status = ? and rework_tries = ? and deleted_at is null
+        returning rework_tries`,
+      [failureId, String(failure.status), Number(failure.rework_tries)]
+    )
+  })
   const row = (claimed?.rows ?? [])[0]
   if (!row) {
     throw new MedusaError(MedusaError.Types.CONFLICT, "This failure was changed by someone else just now — reload it.")
@@ -379,14 +423,22 @@ async function alertStaffSelfReportedNotMaker(container: any, failure: any, run:
  */
 export async function setRunQualityFailureFaultToMaker(container: any, failureId: string, actorId: string | null) {
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
-  const done = await pg.raw(
-    `update run_quality_failure
-        set fault = 'maker', metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('fault_changed_by', ?::text, 'fault_changed_at', now()::text, 'fault_was', 'not_maker'),
-            updated_at = now()
-      where id = ? and fault = 'not_maker' and status = 'open' and deleted_at is null
-      returning id`,
-    [actorId ?? "admin", failureId]
-  )
+  const failure: any = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).retrieveRunQualityFailure(failureId)
+  // 🔴 A maker's own "not my fault" report does not count against staff's cap
+  // (it costs nothing). Once it is the maker's fault it does — so it must fit
+  // beside what staff already recorded, or 8 made could carry 16 maker-fault
+  // pieces and settle twice what the maker was paid (#3131).
+  const done = await withRunFailureLock(container, String(failure.production_run_id), async () => {
+    if (failure.fault === "not_maker" && failure.status === "open") await assertFailureFitsRunCap(container, failure)
+    return pg.raw(
+      `update run_quality_failure
+          set fault = 'maker', metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('fault_changed_by', ?::text, 'fault_changed_at', now()::text, 'fault_was', 'not_maker'),
+              updated_at = now()
+        where id = ? and fault = 'not_maker' and status = 'open' and deleted_at is null
+        returning id`,
+      [actorId ?? "admin", failureId]
+    )
+  })
   if (!(done?.rows ?? []).length) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
