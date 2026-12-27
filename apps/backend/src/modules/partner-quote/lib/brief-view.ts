@@ -18,6 +18,7 @@ import { fibreView, loadFibreMaterials } from "./brief-fibre"
 import { timelineOption } from "./brief-timeline"
 import { houseStorefrontOrigin } from "./quote-link"
 import { producerStorefrontUrl } from "./quote-producer"
+import { jytStorefrontLink } from "../../../lib/jyt-storefront-link"
 
 const STALE_AFTER_DAYS = 180
 
@@ -360,13 +361,17 @@ export const buildBriefView = async (
       [...partnerById.values()]
         .filter((p) => offered.has(p.id))
         .map(async (p) => {
-          const store_url = (() => {
+          const plainStoreUrl = (() => {
             try {
               return producerStorefrontUrl(p)
             } catch {
               return null
             }
           })()
+          // A dedicated store's link carries JYT's code (#3062).
+          const store_url = plainStoreUrl
+            ? await jytStorefrontLink(container, p.id, plainStoreUrl, "quote-brief")
+            : null
           let profile: any = null
           if (p.is_public && p.handle) {
             profile = await loadPartnerProfile(container, p.handle, []).catch(() => null)

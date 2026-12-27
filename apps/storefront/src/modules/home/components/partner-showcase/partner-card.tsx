@@ -6,6 +6,7 @@ import { ShowcasePartner } from "@lib/data/partner-showcase"
 import imageLoader from "@lib/util/image-loader"
 import LocalizedClientLink from "@modules/common/components/localized-client-link"
 import { Text } from "@medusajs/ui"
+import { withJytRef } from "@lib/util/with-jyt-ref"
 
 function formatPrice(
   price: { amount: number; currency_code: string } | null
@@ -58,7 +59,7 @@ export function PartnerCard({ partner }: { partner: ShowcasePartner }) {
         </div>
         {partner.storefront_url && (
           <a
-            href={partner.storefront_url}
+            href={withJytRef(partner.storefront_url, partner.jyt_ref)}
             target="_blank"
             rel="noopener noreferrer"
             className="shrink-0 rounded-full border border-neutral-200 px-3 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-50 transition-colors"
@@ -120,7 +121,7 @@ export function PartnerCard({ partner }: { partner: ShowcasePartner }) {
               return (
                 <a
                   key={product.id}
-                  href={`${base}/products/${product.handle}`}
+                  href={withJytRef(`${base}/products/${product.handle}`, partner.jyt_ref)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group flex flex-col gap-y-1.5"

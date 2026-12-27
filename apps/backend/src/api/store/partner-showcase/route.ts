@@ -1,5 +1,6 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { jytReferralCodeFor } from "../../../lib/jyt-storefront-link"
 
 /**
  * GET /store/partner-showcase
@@ -116,6 +117,14 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       // #2444 — the shop links to /partners/<handle> only when this is on.
       is_public: !!partner.is_public,
       storefront_url: storefrontUrl,
+      /**
+       * JYT's code for a DEDICATED store (#3062), null otherwise. Kept apart
+       * from storefront_url because the shop appends paths to that address;
+       * the shop adds `?ref=` to every link it builds from it.
+       */
+      jyt_ref: storefrontUrl
+        ? await jytReferralCodeFor(req.scope, partner.id, "cicilabel-showcase")
+        : null,
       store: {
         id: store.id,
         name: store.name,

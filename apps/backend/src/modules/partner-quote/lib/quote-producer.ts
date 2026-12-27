@@ -1,4 +1,5 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { jytStorefrontLink } from "../../../lib/jyt-storefront-link"
 
 /**
  * "Who is producing this", and the rule for when it is worth saying (#1428).
@@ -214,7 +215,12 @@ export async function resolveQuoteProducer(
       logo: partner.logo ?? null,
       country_code: partner.country_code ?? null,
       is_verified: Boolean(partner.is_verified),
-      url: producerStorefrontUrl(partner),
+      // A dedicated store's link carries JYT's code: a buyer sent from a JYT
+      // quote page is a buyer JYT brought (#3062).
+      url: await (async () => {
+        const url = producerStorefrontUrl(partner)
+        return url ? jytStorefrontLink(scope, partner.id, url, "quote-page") : url
+      })(),
       // Filled by the caller: the story lives in the provenance resolver, and
       // resolving it a second time here would be a second answer to one
       // question. Null until then, never a placeholder.
