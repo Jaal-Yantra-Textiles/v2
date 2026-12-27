@@ -120,6 +120,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // ---- storefront: store channels + the public site + store configuration ----
   ["/partners/stores", "storefront"],
   ["/partners/storefront", "storefront"],
+  // #3062 slice 7 — store visitor analytics.
+  ["/partners/analytics", "storefront"],
 
   // Sub-trees of /partners/stores that belong to ANOTHER domain by meaning.
   //
@@ -290,6 +292,7 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
   ],
   storefront: [
     "store", "stores", "storefront", "website", "web site", "page", "pages",
+    "analytics", "visitors", "traffic", "page views", "conversion",
     "block", "blocks", "domain", "provision", "provisioning", "deploy",
     "redeploy", "seed", "region", "regions",
     "homepage", "home page", "landing", "hero",

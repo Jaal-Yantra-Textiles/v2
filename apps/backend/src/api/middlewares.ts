@@ -8877,6 +8877,42 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerStockLocationUpdate))],
     },
+    // #3062 slice 7 — store visitor analytics (aggregates, scoped; see lib/partner-analytics.ts).
+    {
+      matcher: "/partners/analytics/overview",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/analytics/timeseries",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/analytics/top-pages",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/analytics/top-products",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/analytics/sources",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/analytics/countries",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/analytics/devices",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
     // #3062 slice 5 — partner media library (scoped to the caller; see lib/partner-media.ts).
     {
       matcher: "/partners/media",
