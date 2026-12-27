@@ -90,6 +90,21 @@ export function conversionRate(orders: number, sessions: number): number {
   return Math.round((orders / sessions) * 10000) / 100
 }
 
+/**
+ * PURE: of the websites on a partner's storefront domain, the ones that are
+ * theirs — none when another partner claims the same domain, and never one
+ * another partner owns by its typed `website_id`.
+ */
+export function websiteIdsOwnedByDomain(
+  partner: { id: string; storefront_domain?: string | null },
+  websitesOnDomain: Array<{ id: string }>,
+  claimants: Array<{ id: string; website_id?: string | null; storefront_domain?: string | null }>
+): string[] {
+  const others = claimants.filter((c) => c.id !== partner.id)
+  if (partner.storefront_domain && others.some((c) => c.storefront_domain === partner.storefront_domain)) return []
+  return websitesOnDomain.map((w) => w.id).filter((id) => !others.some((c) => c.website_id === id))
+}
+
 export type AnalyticsScope = {
   website_ids: string[]
   sales_channel_ids: string[]
@@ -119,12 +134,29 @@ export async function resolveAnalyticsScope(
     const { data: channels } = await query.graph({ entity: "sales_channel", fields: ["id"] })
     channelIds = (channels ?? []).map((c: any) => c.id)
   } else {
+    // 🔴 Only websites the partner provably owns (#3131):
+    //   - their typed `website_id` (set by the system, never by the partner);
+    //   - the website on their JYT-issued `storefront_domain` — unless another
+    //     partner owns that website by `website_id`, or claims the same domain.
+    // Never `custom_domain`: a partner can type any domain there before it is
+    // verified (and "already on this project" counts as verified on the shared
+    // project), so matching it read JYT's or another store's visitors. A
+    // connected custom domain is a WebsiteDomain row on the partner's OWN
+    // website, so its visits are already under `website_id`.
     const ids = new Set<string>()
     if (partner.website_id) ids.add(partner.website_id)
-    const domains = [partner.storefront_domain, partner.custom_domain].filter((d): d is string => !!d)
-    if (domains.length) {
-      const byDomain = await websites.listWebsites({ domain: domains }, { select: ["id"] })
-      for (const w of byDomain) ids.add(w.id)
+    if (partner.storefront_domain) {
+      const byDomain = await websites.listWebsites({ domain: partner.storefront_domain }, { select: ["id"] })
+      if (byDomain.length) {
+        const { data: claimants } = await query.graph({
+          entity: "partners",
+          fields: ["id", "website_id", "storefront_domain"],
+          filters: {
+            $or: [{ website_id: byDomain.map((w: any) => w.id) }, { storefront_domain: partner.storefront_domain }],
+          },
+        })
+        for (const w of websiteIdsOwnedByDomain(partner, byDomain, claimants ?? [])) ids.add(w)
+      }
     }
     websiteIds = [...ids]
     const { data } = await query.graph({
