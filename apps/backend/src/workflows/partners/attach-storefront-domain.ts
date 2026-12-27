@@ -12,6 +12,7 @@ import type WebsiteService from "../../modules/website/service"
 import { PARTNER_MODULE } from "../../modules/partner"
 import {
   partnerIsOnSharedProject,
+  resolveDomainHostingForPartner,
   resolveHostingProviderForPartner,
 } from "../../modules/deployment/providers/resolve-partner-provider"
 
@@ -88,7 +89,7 @@ const addProviderDomainPairStep = createStep(
     // Cloudflare Pages for new partners) and drive its own domain methods.
     const partnerService: any = container.resolve(PARTNER_MODULE)
     const partner = await partnerService.retrievePartner(input.partner_id)
-    const { provider, projectRef } = await resolveHostingProviderForPartner(
+    const { provider, projectRef } = await resolveDomainHostingForPartner(
       partner,
       container
     )
@@ -152,7 +153,7 @@ const addProviderDomainPairStep = createStep(
     const partnerService: any = container.resolve(PARTNER_MODULE)
     const partner = await partnerService.retrievePartner(comp.partner_id).catch(() => null)
     if (!partner) return
-    const { provider, projectRef } = await resolveHostingProviderForPartner(
+    const { provider, projectRef } = await resolveDomainHostingForPartner(
       partner,
       container
     ).catch(() => ({ provider: null as any, projectRef: null }))
@@ -187,6 +188,19 @@ const setBaseUrlEnvStep = createStep(
     // worker and broke hr-handloom + all tenants.)
     if (await partnerIsOnSharedProject(partner, container)) {
       return new StepResponse({ set: false, skipped: "shared" as const })
+    }
+
+    /**
+     * 🔴 Router mode: stores are served by the shared Cloudflare router, which
+     * finds the store from the Host header. There is no per-store project to
+     * hold NEXT_PUBLIC_BASE_URL, and `setEnvVars` on a Cloudflare worker
+     * re-uploads it, which would take EVERY store down.
+     */
+    const domainHosting = await resolveDomainHostingForPartner(partner, container).catch(
+      () => null
+    )
+    if (domainHosting?.router) {
+      return new StepResponse({ set: false, skipped: "router" as const })
     }
 
     const { provider, projectRef } = await resolveHostingProviderForPartner(

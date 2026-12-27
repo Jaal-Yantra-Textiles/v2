@@ -13,7 +13,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { getPartnerInspectionRecord } from "../../../lib/partner-inspection"
 import { DEPLOYMENT_MODULE } from "../../../../../../../modules/deployment"
 import type DeploymentService from "../../../../../../../modules/deployment/service"
-import { resolveHostingProviderForPartner } from "../../../../../../../modules/deployment/providers/resolve-partner-provider"
+import { resolveDomainHostingForPartner } from "../../../../../../../modules/deployment/providers/resolve-partner-provider"
 import updatePartnerWorkflow from "../../../../../../../workflows/partners/update-partner"
 import {
   deriveDomainPair,
@@ -36,7 +36,7 @@ export const POST = async (
   const partner = await getPartnerInspectionRecord(partnerId, req.scope)
 
   const { providerName, provider, projectRef } =
-    await resolveHostingProviderForPartner(partner, req.scope)
+    await resolveDomainHostingForPartner(partner, req.scope)
   const customDomain = partnerCustomDomain(partner)
 
   if (!projectRef || !customDomain) {
