@@ -35,6 +35,7 @@ import { BlueDartProviderAdapter } from "./bluedart/adapter"
 import { DhlUnifiedTrackingClient } from "./dhl-unified-tracking"
 import { DtdcProviderAdapter } from "@jytextiles/medusa-plugin-dtdc-shipping/providers/dtdc/adapter"
 import { dtdcDescription } from "./dtdc-description"
+import { relabelDtdcTracking } from "./dtdc-scan-type"
 import { trackDtdcB2b } from "./dtdc-b2b-tracking"
 import {
   dtdcB2bWire,
@@ -489,6 +490,10 @@ export async function resolveShippingProvider(
         (cfg.default_service_type as any) ||
         process.env.DTDC_DEFAULT_SERVICE_TYPE,
     } as any) as unknown as ShippingProviderClient
+    // The published plugin labels "Pickup Awaited" / "Not Picked" as picked up
+    // and "Not Delivered" as delivered. Re-label its events (dtdc-scan-type.ts).
+    const trackRetail = dtdc.track.bind(dtdc)
+    dtdc.track = async (ref) => relabelDtdcTracking(await trackRetail(ref))
     // The plugin joins every item name into the description, and DTDC refuses
     // one of 250+ characters — so cap it here, for every DTDC caller.
     const createShipment = dtdc.createShipment.bind(dtdc)

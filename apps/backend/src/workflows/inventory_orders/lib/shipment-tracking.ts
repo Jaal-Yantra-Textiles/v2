@@ -64,7 +64,11 @@ export function shipmentStatusFromTracking(
   if (/\bNOT\s+PICKED\b/.test(label) || /\bPICK-?UP\b/.test(label)) {
     return code === 42 || code === 6 ? "picked_up" : "pickup_scheduled"
   }
-  if (code === 7 || (label.includes("DELIVERED") && !label.includes("UNDELIVERED"))) {
+  // A failed attempt ("NOT DELIVERED", "UNDELIVERED", "NON DELIVERY", "DELIVERY
+  // ATTEMPTED") is not a delivery. "NOT DELIVERED" used to read as delivered,
+  // and a delivered material transfer counts the fabric in (#3107).
+  const failedAttempt = /UNDELIVER|NOT\s+DELIVERED|NON[\s-]?DELIVER|DELIVERY\s+(FAILED|ATTEMPTED|NOT)|ATTEMPTED/.test(label)
+  if (code === 7 || (label.includes("DELIVERED") && !failedAttempt)) {
     return "delivered"
   }
   if (label.includes("OUT FOR DELIVERY")) return "out_for_delivery"
