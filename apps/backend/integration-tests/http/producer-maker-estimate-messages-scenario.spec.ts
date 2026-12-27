@@ -134,7 +134,23 @@ setupSharedTestSuite(() => {
     const heard = async (partnerId: string) => {
       const n: any = getContainer().resolve(Modules.NOTIFICATION)
       const rows = (await n.listNotifications({ receiver_id: partnerId }, { take: 500, order: { created_at: "ASC" } })) as any[]
-      return rows.map((r) => [r.channel, r.trigger_type, r.data?.title])
+      const out = rows.map((r) => [r.channel, r.trigger_type, r.data?.title])
+      // One notice is written as a feed row and a push row at the same moment, in
+      // either order; lay each run of the same notice out as feed/push pairs so the
+      // test reads what was sent, not which insert won the race.
+      for (let i = 0; i < out.length; ) {
+        let j = i + 1
+        while (j < out.length && out[j][1] === out[i][1] && out[j][2] === out[i][2]) j++
+        // Lay the run out as notice pairs (feed, push, feed, push…), whatever order the inserts landed in.
+        const run = out.slice(i, j)
+        const channels = [...new Set(run.map((r) => String(r[0])))].sort()
+        const byChannel = channels.map((c) => run.filter((r) => String(r[0]) === c))
+        const paired: any[] = []
+        for (let k = 0; paired.length < run.length; k++) for (const list of byChannel) if (list[k]) paired.push(list[k])
+        out.splice(i, j - i, ...paired)
+        i = j
+      }
+      return out
     }
     /** The rows of one trigger for one partner (feed + push). */
     const rowsOf = async (partnerId: string, trigger: string) => {
