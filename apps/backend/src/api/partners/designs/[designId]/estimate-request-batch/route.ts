@@ -23,7 +23,7 @@ import {
   createEstimateRequestWorkflow,
 } from "../../../../../workflows/design-inquiries/create-estimate-request"
 import { assertPartnerOwnsDesign } from "../../helpers"
-import { listEstimateRequests } from "../estimate-requests/route"
+import { listEstimateRequests } from "../../../../../lib/producer-estimate-requests"
 import type { PartnerCreateEstimateRequestBatchReq } from "../estimate-requests/validators"
 
 export const POST = async (
