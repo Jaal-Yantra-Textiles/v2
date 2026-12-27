@@ -100,6 +100,16 @@ const InventoryOrder = model.define("inventory_orders", {
    * Following it back gives the try number; we stop after two.
    */
   replaces_order_id: model.text().nullable(),
+  /**
+   * #3062 slice 3 — a producer's purchase delivered STRAIGHT to a maker
+   * working one of the producer's jobs (Woven → maker B), not to the
+   * producer's own warehouse. The maker counts it in; the producer still owns
+   * it, and it is set aside for `for_production_run_id` once counted.
+   * Typed columns, not metadata: they decide who may receive the goods and
+   * which run the stock is held for.
+   */
+  deliver_to_partner_id: model.text().nullable(),
+  for_production_run_id: model.text().nullable(),
 }).cascades({
   delete: ['orderlines']
 });

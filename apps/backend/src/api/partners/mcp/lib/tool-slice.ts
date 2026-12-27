@@ -170,6 +170,9 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // ---- inventory: items, levels, raw materials, inventory orders, reservations ----
   ["/partners/inventory-items", "inventory"],
   ["/partners/inventory-orders", "inventory"],
+  // #3062 slice 3 — buying material from a supplier (optionally delivered
+  // straight to a maker) is an inventory order the producer places.
+  ["/partners/purchases", "inventory"],
   ["/partners/reservations", "inventory"],
   // #3062 slice 6 — full inventory scoped to the partner.
   ["/partners/inventory", "inventory"],

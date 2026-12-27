@@ -68,6 +68,9 @@ export interface CreateInventoryOrderInput {
   // we are the buyer, as for every admin order.
   buyer_partner_id?: string | null;
   supplier_partner_id?: string | null;
+  // #3062 slice 3 — delivered straight to a maker, for one of the buyer's runs.
+  deliver_to_partner_id?: string | null;
+  for_production_run_id?: string | null;
 }
 
 // --- Inventory Orders Steps ---

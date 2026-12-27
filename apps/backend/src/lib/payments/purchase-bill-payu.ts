@@ -135,6 +135,10 @@ export async function sendBillOrdersToSuppliers(container: any, billId: string):
         },
       })
       sent.push(o.id)
+      // #3062 slice 3 — delivered straight to a maker: they hear it is coming.
+      // Required when first needed: supplier-to-maker pulls in the run-material
+      // readers, which must not load while this file is still loading.
+      await (require("../supplier-to-maker") as typeof import("../supplier-to-maker")).notifyMakerFabricComing(container, o.id)
     } catch (e: any) {
       logger?.error?.(`[purchase-bill] bill=${billId} paid but order=${o.id} could not be sent: ${e?.message ?? e}`)
       await alertAdmin(
