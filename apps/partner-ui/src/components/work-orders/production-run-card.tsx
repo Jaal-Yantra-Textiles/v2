@@ -477,8 +477,14 @@ export const ProductionRunCard = ({
                 </Text>
                 <Text size="xsmall" weight="plus">
                   {formatCost(run.partner_cost_estimate, (design as any)?.cost_currency)}
+                  {/* #3095 — what you are paid: the pieces made, never more
+                      than were ordered (the same figure as your payout). */}
                   {run.cost_type === "per_unit" && run.produced_quantity
-                    ? ` × ${run.produced_quantity} = ${formatCost(Math.round(run.partner_cost_estimate * run.produced_quantity * 100) / 100, (design as any)?.cost_currency)}`
+                    ? (() => {
+                        const ordered = Number(run.quantity) || 0
+                        const billed = ordered > 0 ? Math.min(run.produced_quantity, ordered) : run.produced_quantity
+                        return ` × ${billed} = ${formatCost(Math.round(run.partner_cost_estimate * billed * 100) / 100, (design as any)?.cost_currency)}`
+                      })()
                     : ""
                   }
                 </Text>

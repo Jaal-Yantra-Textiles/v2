@@ -93,7 +93,7 @@ export const refreshUnclaimedDraftPayouts = async (
     const unchanged =
       Number(item.amount) === payout.amount &&
       Number(item.quantity) === payout.quantity &&
-      Number(item.unit_amount) === payout.unit_amount
+      (item.unit_amount == null ? null : Number(item.unit_amount)) === payout.unit_amount
     if (unchanged) {
       continue
     }

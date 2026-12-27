@@ -38,6 +38,8 @@ export type RunCeilingInput = {
   /** Ordered quantity — `production_runs.quantity`. */
   quantity?: number | string | null
   produced_quantity?: number | string | null
+  /** Pieces rejected during the run — final; they will not be made (#3095). */
+  rejected_quantity?: number | string | null
   short_closed_at?: Date | string | null
 }
 
@@ -58,6 +60,18 @@ export const runBillableCeiling = (run: RunCeilingInput | null | undefined): num
   const ordered = finitePositive(run.quantity)
 
   if (!run.short_closed_at) {
+    /**
+     * 🔴 #3095 — every ordered piece accounted for. When made + rejected
+     * reaches the order, no more pieces are coming, so the ceiling is what was
+     * made. Without this, paying for the 8 made (of 10, 2 rejected) left 2
+     * units billable — the 2 rejects, ₹2,400 for nothing. A run still short of
+     * its order keeps the ordered ceiling, so pieces made later stay billable.
+     */
+    const made = finitePositive(run.produced_quantity)
+    const rejected = finitePositive(run.rejected_quantity) ?? 0
+    if (ordered != null && made != null && made + rejected >= ordered) {
+      return Math.min(ordered, made)
+    }
     return ordered
   }
 

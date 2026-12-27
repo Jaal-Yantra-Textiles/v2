@@ -135,7 +135,7 @@ export const refreshStaleDraftPayoutsJob: MaintenanceJob = {
         eligible: false,
         amount: 0,
         quantity: 0,
-        unit_amount: 0,
+        unit_amount: null,
       }
 
       if (runId && line.run_provenance === "recorded") {
@@ -160,9 +160,9 @@ export const refreshStaleDraftPayoutsJob: MaintenanceJob = {
                     eligible: true,
                     amount: Number(payout.amount) || 0,
                     quantity: Number(payout.quantity) || 0,
-                    unit_amount: Number(payout.unit_amount) || 0,
+                    unit_amount: payout.unit_amount,
                   }
-                : { eligible: false, amount: 0, quantity: 0, unit_amount: 0 }
+                : { eligible: false, amount: 0, quantity: 0, unit_amount: null }
             )
           } catch (e: any) {
             // A named run we cannot read is a REPORTED failure, not a silent

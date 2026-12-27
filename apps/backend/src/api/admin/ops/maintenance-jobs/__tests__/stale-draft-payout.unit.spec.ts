@@ -226,3 +226,13 @@ describe("summarizeDraftSweep", () => {
     expect(wet).not.toContain("would be")
   })
 })
+
+describe("#3095 a total carries no rate", () => {
+  it("a line with no rate matches a total with no rate: current, not stale", () => {
+    const verdict = assessDraftLine(
+      { item_id: "i", submission_id: "s", design_id: "d", production_run_ids: ["r"], run_provenance: "recorded", amount: 10000, quantity: 9, unit_amount: null },
+      { eligible: true, amount: 10000, quantity: 9, unit_amount: null }
+    )
+    expect(verdict).toEqual({ verdict: "current" })
+  })
+})

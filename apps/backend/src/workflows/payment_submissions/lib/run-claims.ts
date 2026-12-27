@@ -314,6 +314,7 @@ export function requestedRunQuantities(
 export type RunCeiling = {
   quantity?: number | string | null
   produced_quantity?: number | string | null
+  rejected_quantity?: number | string | null
   short_closed_at?: Date | string | null
   ceiling: number | null
 }
@@ -651,7 +652,7 @@ export async function listRunOrderedQuantities(
      * query never asked for always sees `undefined` — here that would silently
      * ignore every short close and keep offering units nobody will make.
      */
-    fields: ["id", "quantity", "produced_quantity", "short_closed_at"],
+    fields: ["id", "quantity", "produced_quantity", "rejected_quantity", "short_closed_at"],
     filters: { id: ids },
   })
 
@@ -661,6 +662,7 @@ export async function listRunOrderedQuantities(
       {
         quantity: run.quantity,
         produced_quantity: run.produced_quantity,
+        rejected_quantity: run.rejected_quantity,
         short_closed_at: run.short_closed_at,
         ceiling: runBillableCeiling(run),
       },

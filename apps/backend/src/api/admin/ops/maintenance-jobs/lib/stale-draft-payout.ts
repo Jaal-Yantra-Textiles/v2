@@ -42,7 +42,8 @@ export type ExpectedPayout = {
   eligible: boolean
   amount: number
   quantity: number
-  unit_amount: number
+  /** Null for a total: no agreed rate stands behind it (#3095). */
+  unit_amount: number | null
 }
 
 export type StaleDraftVerdict =
@@ -125,7 +126,9 @@ export function assessDraftLine(
   if (!near(line.quantity, expected.quantity)) {
     diffs.push(`quantity ${fmt(line.quantity)} → ${fmt(expected.quantity)}`)
   }
-  if (!near(line.unit_amount, expected.unit_amount)) {
+  // Both unset (a total, #3095) is a match; otherwise compare the numbers.
+  const bothUnset = line.unit_amount == null && expected.unit_amount == null
+  if (!bothUnset && !near(line.unit_amount, expected.unit_amount)) {
     diffs.push(`unit ${fmt(line.unit_amount)} → ${fmt(expected.unit_amount)}`)
   }
 

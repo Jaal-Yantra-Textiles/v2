@@ -172,9 +172,13 @@ export const autoDraftRunPayout = async (
          * the double-pay guard as "no run recorded" (#1565).
          */
         production_run_ids: { [payout.design_id]: [runId] },
-        /** The money, as typed inputs rather than through `metadata` (#1554). */
-        unit_amounts: { [payout.design_id]: payout.unit_amount },
-        quantities: { [payout.design_id]: payout.quantity },
+        /**
+         * 🔴 #3095 — no typed rate or quantity: the line is priced FROM THE
+         * RUN it names (`production_run_ids` above), by the same helper the
+         * payable screen offers from. Passing our own rate × quantity is how a
+         * total of ₹10,000 over 9 pieces came out as ₹9,999.99, and how the
+         * draft and the screen disagreed in the first place.
+         */
         metadata: {
           auto_drafted: true,
           source,
@@ -199,7 +203,7 @@ export const autoDraftRunPayout = async (
     const submissionId = String((result as any)?.submission?.id ?? "")
     logger.info(
       `[auto-draft-payment-submission] run ${runId}: drafted submission ${submissionId} ` +
-        `for design ${payout.design_id} (${payout.quantity} x ${payout.unit_amount} = ${payout.amount}) via ${source}`
+        `for design ${payout.design_id} (${payout.quantity} x ${payout.unit_amount ?? "total"} = ${payout.amount}) via ${source}`
     )
     return {
       drafted: true,

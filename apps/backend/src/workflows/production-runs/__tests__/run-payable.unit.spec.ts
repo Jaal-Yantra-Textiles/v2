@@ -126,30 +126,67 @@ describe("assessRunPayout", () => {
   // The breakdown exists so a payment line can say "4 x 100". If it did not
   // reconcile with the total it would be worse than absent: a partner would be
   // shown arithmetic that does not produce the number they were paid.
-  it("returns a breakdown that reproduces the total, for both cost types", () => {
+  it("a per-unit rate × quantity reproduces the total; a total carries no rate (#3095)", () => {
     const perUnit = assessRunPayout(completed)
-    const total = assessRunPayout({
-      ...completed,
-      cost_type: "total",
-      partner_cost_estimate: 400,
-    })
+    if (!perUnit.eligible) throw new Error("expected an eligible payout")
+    expect(perUnit.unit_amount! * perUnit.quantity).toBeCloseTo(perUnit.amount, 2)
 
-    for (const payout of [perUnit, total]) {
-      if (!payout.eligible) throw new Error("expected an eligible payout")
-      expect(payout.unit_amount * payout.quantity).toBeCloseTo(payout.amount, 2)
-    }
+    const total = assessRunPayout({ ...completed, cost_type: "total", partner_cost_estimate: 400 })
+    if (!total.eligible) throw new Error("expected an eligible payout")
+    expect(total.amount).toBe(400)
+    expect(total.unit_amount).toBeNull()
   })
 
-  it("divides a total back out to a per-unit rate", () => {
+  it("a total stays the agreed total, never a rounded rate × quantity (#1596, #3095)", () => {
     const payout = assessRunPayout({
       ...completed,
       cost_type: "total",
-      quantity: 4,
-      partner_cost_estimate: 7650,
-    })
+      quantity: 9,
+      produced_quantity: 9,
+      partner_cost_estimate: 10000,
+    } as any)
     if (!payout.eligible) throw new Error("expected an eligible payout")
-    expect(payout.amount).toBe(7650)
-    expect(payout.unit_amount).toBe(1912.5)
+    expect(payout).toMatchObject({ amount: 10000, quantity: 9, unit_amount: null })
+  })
+
+  describe("#3095 pays for what was MADE, never more than was ordered", () => {
+    it("ordered 10, made 8 at 1,200 → 9,600, not 12,000", () => {
+      const payout = assessRunPayout({
+        ...completed,
+        cost_type: "per_unit",
+        quantity: 10,
+        produced_quantity: 8,
+        partner_cost_estimate: 1200,
+      } as any)
+      expect(payout).toMatchObject({ eligible: true, amount: 9600, quantity: 8, unit_amount: 1200 })
+    })
+    it("made more than ordered → billed at the ordered quantity", () => {
+      const payout = assessRunPayout({
+        ...completed,
+        cost_type: "per_unit",
+        quantity: 10,
+        produced_quantity: 12,
+        partner_cost_estimate: 1200,
+      } as any)
+      expect(payout).toMatchObject({ amount: 12000, quantity: 10 })
+    })
+    it("no output recorded → the ordered quantity stands in", () => {
+      const payout = assessRunPayout({
+        ...completed,
+        cost_type: "per_unit",
+        quantity: 10,
+        produced_quantity: null,
+        partner_cost_estimate: 1200,
+      } as any)
+      expect(payout).toMatchObject({ amount: 12000, quantity: 10 })
+    })
+    it("the draft's figure is the payable screen's figure", () => {
+      const run = { ...completed, cost_type: "per_unit", quantity: 10, produced_quantity: 7, partner_cost_estimate: 850 } as any
+      const payout = assessRunPayout(run)
+      const offer = runPayableOffer(run)
+      if (!payout.eligible) throw new Error("expected an eligible payout")
+      expect([payout.amount, payout.quantity]).toEqual([offer.amount, offer.quantity])
+    })
   })
 
   // A per-unit run with no quantity bills one unit (runPayableAmount's own

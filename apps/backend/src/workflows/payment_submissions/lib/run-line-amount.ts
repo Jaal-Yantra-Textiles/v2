@@ -73,14 +73,13 @@ export function resolveRunLineAmount(input: {
     throw new Error("A run-sourced line must name at least one production run.")
   }
 
-  const producedTotal = runs.reduce(
-    (sum, run) =>
-      sum +
-      (run.produced_quantity != null
-        ? num(run.produced_quantity)
-        : num(run.quantity)),
-    0
-  )
+  // Made where recorded, else ordered — and never above ordered (#1676,
+  // #3095), the same quantity the derived amount is priced on.
+  const producedTotal = runs.reduce((sum, run) => {
+    const made = run.produced_quantity != null ? num(run.produced_quantity) : num(run.quantity)
+    const ordered = num(run.quantity)
+    return sum + (ordered > 0 ? Math.min(made, ordered) : made)
+  }, 0)
 
   const quantity =
     input.quantity != null && num(input.quantity) > 0
