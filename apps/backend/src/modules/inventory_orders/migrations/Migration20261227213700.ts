@@ -16,7 +16,7 @@ export class Migration20261227213700 extends Migration {
       do $$
       begin
         if exists (
-          select 1 from "inventory_purchase_bill_payment"
+          select 1 from inventory_purchase_bill_payment
            where "payu_txnid" is not null and "deleted_at" is null
            group by "payu_txnid" having count(*) > 1
         ) then
