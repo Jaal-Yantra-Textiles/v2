@@ -1178,6 +1178,104 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     inputSchema: obj({ id: STR("Media file id.") }, ["id"]),
   },
   {
+    name: "get_store_analytics_overview",
+    description:
+      "The partner's store traffic in a date range: unique visitors, sessions, page views, bounce rate (share of one-page sessions), orders on their store and conversion (orders / sessions, %). Aggregates only, never who the visitors were.",
+    method: "GET",
+    path: "/partners/analytics/overview",
+    queryParams: ["from", "to", "website_id"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+    }),
+  },
+  {
+    name: "get_store_analytics_timeseries",
+    description:
+      "One store-traffic number per day or per week (quiet days show 0): page views, visitors, sessions or orders.",
+    method: "GET",
+    path: "/partners/analytics/timeseries",
+    queryParams: ["from", "to", "website_id", "bucket", "metric"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      bucket: { type: "string", enum: ["day", "week"], description: "Group by day (default) or ISO week." },
+      metric: { type: "string", enum: ["pageviews", "visitors", "sessions", "orders"], description: "Which number (default pageviews)." },
+    }),
+  },
+  {
+    name: "get_store_top_pages",
+    description:
+      "The partner store's most-viewed pages: path, page views, visitors.",
+    method: "GET",
+    path: "/partners/analytics/top-pages",
+    queryParams: ["from", "to", "website_id", "limit"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      limit: NUM("How many rows (1-100, default 10)."),
+    }),
+  },
+  {
+    name: "get_store_top_products",
+    description:
+      "The partner store's most-viewed product pages, by product handle: views, visitors, add-to-cart events, orders and pieces sold in the range.",
+    method: "GET",
+    path: "/partners/analytics/top-products",
+    queryParams: ["from", "to", "website_id", "limit"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      limit: NUM("How many rows (1-100, default 10)."),
+    }),
+  },
+  {
+    name: "get_store_traffic_sources",
+    description:
+      "Where the partner store's visitors came from: referring site (domain only; 'direct' when none) and utm campaigns (source / medium / campaign), with sessions and visitors.",
+    method: "GET",
+    path: "/partners/analytics/sources",
+    queryParams: ["from", "to", "website_id", "limit"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      limit: NUM("How many rows (1-100, default 10)."),
+    }),
+  },
+  {
+    name: "get_store_visitor_countries",
+    description:
+      "The partner store's visitors by country (ISO code; 'unknown' when not known).",
+    method: "GET",
+    path: "/partners/analytics/countries",
+    queryParams: ["from", "to", "website_id", "limit"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      limit: NUM("How many rows (1-100, default 10)."),
+    }),
+  },
+  {
+    name: "get_store_visitor_devices",
+    description:
+      "The partner store's visitors by device type, browser and operating system.",
+    method: "GET",
+    path: "/partners/analytics/devices",
+    queryParams: ["from", "to", "website_id", "limit"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      limit: NUM("How many rows (1-100, default 10)."),
+    }),
+  },
+  {
     name: "list_media_folders",
     description: "The partner's own media folders (flat list; parent_folder_id gives the tree).",
     method: "GET",
