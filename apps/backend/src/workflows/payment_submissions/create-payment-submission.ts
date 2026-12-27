@@ -53,7 +53,7 @@ import { orderPayableCeiling } from "../../modules/inventory_orders/lib/order-ch
 import { orderBillableLimit } from "../../modules/inventory_orders/lib/payment-terms"
 import {
   resolveRunLinePrice,
-  runPayableAmount,
+  runPayableOffer,
   type RunForPayout,
 } from "../production-runs/lib/run-payable"
 import { PARTNER_MODULE } from "../../modules/partner"
@@ -822,6 +822,8 @@ const validateDesignsForSubmissionStep = createStep(
            * close is ignored on this path.
            */
           "short_closed_at",
+          // #3095 — the ceiling closes once made + rejected reaches the order.
+          "rejected_quantity",
           "partner_cost_estimate",
           "cost_type",
         ],
@@ -1261,6 +1263,7 @@ const validateRunLinesStep = createStep(
         // #1596 short-close — read by `runBillableCeiling` inside
         // `assessRunClaims` below. Omit it and every close is ignored here.
         "short_closed_at",
+        "rejected_quantity",
         "partner_cost_estimate",
         "cost_type",
         "order_id",
@@ -1363,7 +1366,8 @@ const validateRunLinesStep = createStep(
           runs: lineRuns,
           amount: line.amount,
           quantity: line.quantity,
-          deriveAmount: (run) => runPayableAmount(run as any),
+          // #3095 — the payable screen's figure: made, capped at ordered.
+          deriveAmount: (run) => runPayableOffer(run as any).amount,
         })
       } catch (e: any) {
         throw new MedusaError(MedusaError.Types.INVALID_DATA, e.message)

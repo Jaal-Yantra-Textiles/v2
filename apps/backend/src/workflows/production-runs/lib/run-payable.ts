@@ -297,11 +297,11 @@ export type PayoutEligibility =
       partner_id: string
       /** What the run is worth in total — already multiplied. */
       amount: number
-      /** Units the total covers, and the rate per unit, so a payment line can
-       *  say "9 x 850" instead of a bare 7650. Both are derived from the same
-       *  figures `amount` is, so they always reconcile. */
+      /** Units the total covers (made, capped at ordered), and the AGREED rate
+       *  per unit so a payment line can say "9 x 850" instead of a bare 7650.
+       *  `unit_amount` is null for a total: there is no agreed rate behind it. */
       quantity: number
-      unit_amount: number
+      unit_amount: number | null
     }
   | { eligible: false; reason: string }
 
@@ -384,24 +384,30 @@ export const assessRunPayout = (
     return { eligible: false, reason: "aggregate_run" }
   }
 
-  const amount = runPayableAmount(run)
-  if (amount <= 0) {
+  /**
+   * 🔴 #3095 — the SAME figure `payable-runs` offers: what was made, never
+   * more than was ordered; a total stays the agreed total.
+   *
+   * This used to bill the ORDERED quantity (`runPayableAmount`), so a run of
+   * 10 that made 8 drafted ₹12,000 while the payable screen said ₹9,600 —
+   * the draft paid for pieces that were never made. Founder, 2026-12-27: pay
+   * is for what was made. `produced_quantity` already excludes the pieces
+   * rejected during the run (they are reported beside it), so nothing more is
+   * subtracted here. `runPayableAmount` itself is unchanged: the unified-order
+   * projection still reads the ordered figure.
+   */
+  const offer = runPayableOffer(run as RunForPayout & { produced_quantity?: number | null })
+  if (!offer.payable || offer.amount <= 0) {
     return { eligible: false, reason: "no_cost" }
   }
-
-  // The ordered quantity, matching runPayableAmount's multiplier exactly — a
-  // second, differently-derived quantity here would let the breakdown disagree
-  // with the total it is supposed to explain.
-  const ordered = Number(run.quantity)
-  const quantity = Number.isFinite(ordered) && ordered > 0 ? ordered : 1
-
-  // For a "total" cost_type the rate is the total divided back out; for
-  // "per_unit" it is what the partner typed. Either way unit x quantity
-  // reproduces `amount`.
-  const unit_amount =
-    run.cost_type === "per_unit"
-      ? Number(run.partner_cost_estimate)
-      : Math.round((amount / quantity) * 100) / 100
+  const amount = offer.amount
+  const quantity = offer.quantity
+  /**
+   * A rate only when one was AGREED (per unit). For a total the rate would be
+   * derived, and writing it down states a price nobody agreed to: ₹10,000 over
+   * 9 pieces is 1,111.11 × 9 = ₹9,999.99 against a line of ₹10,000 (#1596).
+   */
+  const unit_amount = offer.unit_is_derived ? null : offer.unit_amount
 
   return {
     eligible: true,

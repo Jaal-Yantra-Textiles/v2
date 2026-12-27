@@ -510,26 +510,29 @@ setupSharedTestSuite(() => {
       )
       expect((await payableRuns(stranger.id)).some((r) => r.run_id === runId)).toBe(false)
 
-      // Completion pre-fills ONE Draft payout for the run (auto-draft).
-      // 🔴 It bills the ORDERED 10, not the 8 made: `runPayableAmount` bills
-      // ordered by design (#456), while the payable screen above offers
-      // produced. Pinned here as it is today; see the it.todo below.
+      // Completion pre-fills ONE Draft payout for the run (auto-draft), at the
+      // SAME figure the payable screen offers: the 8 made, not the 10 ordered
+      // (#3095, founder 2026-12-27: pay for what was made).
       const draftId = row.billed.submission_id as string
-      expect(row.billed).toEqual(expect.objectContaining({ status: "Draft", quantity: 10, claimed_quantity: 10 }))
+      expect(row.billed).toEqual(expect.objectContaining({ status: "Draft", quantity: 8, claimed_quantity: 8 }))
       const draft = (await api().get(`/admin/payment-submissions/${draftId}`, adminHeaders)).data.payment_submission
       expect(draft.partner_id).toBe(maker.id)
-      expect(Number(draft.total_amount)).toBe(12000)
+      expect(Number(draft.total_amount)).toBe(9600)
+      const [line] = (draft.items ?? []) as any[]
+      expect(line).toEqual(expect.objectContaining({ quantity: 8 }))
+      expect(Number(line.amount)).toBe(9600)
+      expect(Number(line.unit_amount)).toBe(1200)
 
       // Already claimed: a second payout for the run is refused, and the
       // stranger cannot be paid for it at all.
-      const again = (partnerId: string) =>
+      const again = (partnerId: string, quantity = 8) =>
         api()
           .post(
             "/admin/payment-submissions",
             {
               partner_id: partnerId,
               design_ids: [row.design_id],
-              quantities: { [row.design_id]: 8 },
+              quantities: { [row.design_id]: quantity },
               unit_amounts: { [row.design_id]: 1200 },
               production_run_ids: { [row.design_id]: [runId] },
             },
@@ -538,6 +541,9 @@ setupSharedTestSuite(() => {
           .catch(fail)
       expect((await again(maker.id)).status).toBe(400)
       expect((await again(stranger.id)).status).toBe(400)
+      // #3095 — and the 2 rejected pieces can't be billed by hand either: all
+      // 10 ordered are accounted for (8 made + 2 rejected), so nothing is left.
+      expect((await again(maker.id, 2)).status).toBe(400)
 
       // Staff send the draft for review and approve it (bank details first).
       const submitted = await api().post(`/admin/payment-submissions/${draftId}/submit`, {}, adminHeaders).catch(fail)
@@ -550,8 +556,5 @@ setupSharedTestSuite(() => {
       expect((await again(maker.id)).status).toBe(400)
     })
 
-    it.todo(
-      "the payout auto-drafted at run completion bills what was MADE (8 × 1,200 = 9,600), like the payable screen — today it bills the ordered 10 (12,000, #456)"
-    )
   })
 })

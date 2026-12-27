@@ -84,9 +84,12 @@ describe("autoDraftRunPayout — a rollup is never drafted", () => {
     expect(out.reason).toBe("drafted")
     expect(out.drafted).toBe(true)
     expect(runMock).toHaveBeenCalledTimes(1)
-    // 10 units at 850 — the guard must not have changed what an ordinary run pays.
+    // #3095 — the line names its run and is priced from it (the payable
+    // screen's figure), with no typed rate or quantity of its own.
     const input = runMock.mock.calls[0][0].input
-    expect(input.quantities).toEqual({ des_1: 10 })
-    expect(input.unit_amounts).toEqual({ des_1: 850 })
+    expect(input.production_run_ids).toEqual({ des_1: ["run_solo"] })
+    expect(input.quantities).toBeUndefined()
+    expect(input.unit_amounts).toBeUndefined()
+    expect(input.metadata.payable_amount).toBe(8500)
   })
 })

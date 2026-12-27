@@ -118,3 +118,18 @@ describe("isOpenEndedRun (#1676)", () => {
     ).toBe(4)
   })
 })
+
+describe("#3095 the ceiling closes once every ordered piece is accounted for", () => {
+  it("ordered 10, made 8, rejected 2 → 8 (the rejects cannot be billed)", () => {
+    expect(runBillableCeiling({ quantity: 10, produced_quantity: 8, rejected_quantity: 2 })).toBe(8)
+  })
+  it("ordered 10, made 8, nothing rejected → still 10 (2 may yet be made)", () => {
+    expect(runBillableCeiling({ quantity: 10, produced_quantity: 8, rejected_quantity: 0 })).toBe(10)
+  })
+  it("made more than ordered → ordered", () => {
+    expect(runBillableCeiling({ quantity: 10, produced_quantity: 12, rejected_quantity: 1 })).toBe(10)
+  })
+  it("nothing made → ordered, never a penalty", () => {
+    expect(runBillableCeiling({ quantity: 10, produced_quantity: null, rejected_quantity: 10 })).toBe(10)
+  })
+})
