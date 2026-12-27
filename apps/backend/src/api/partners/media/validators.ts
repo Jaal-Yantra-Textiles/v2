@@ -1,5 +1,7 @@
 import { z } from "@medusajs/framework/zod"
 
+import { isOwnStorageUrl } from "../../../lib/own-storage-url"
+
 /** GET /partners/media — every value narrows the caller's own files. */
 export const PartnerMediaListQuery = z.object({
   q: z.string().optional(),
@@ -19,7 +21,12 @@ export const PartnerMediaListQuery = z.object({
  * send the returned location here.
  */
 export const PartnerMediaCreate = z.object({
-  url: z.string().min(1),
+  // 🔴 Only a file in our own storage (#3131): this URL lands on designs and
+  // product images. `javascript:`, `data:`, paths and other sites are refused.
+  url: z
+    .string()
+    .min(1)
+    .refine((u) => isOwnStorageUrl(u), "url must be the address our upload routes returned (a file in our storage)"),
   name: z.string().min(1),
   mime_type: z.string().min(1),
   size: z.coerce.number().int().min(0),
