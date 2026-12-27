@@ -4,6 +4,8 @@ import { uploadFilesWorkflow } from "@medusajs/medusa/core-flows"
 import { ORDER_APPROVAL_MODULE } from "../modules/order-approval"
 import { ORDER_DESK_EMAIL } from "./order-approval/order-approval"
 import { DEFAULT_REPLY_TO, UPDATES_FROM_EMAIL } from "./email-senders"
+import { isStoreInstance } from "./instance-profile"
+import { storeEmailSendContext } from "./store-email-templates/send-context"
 
 /**
  * #2732 — the buyer's 7-day claim: damage in transit, or a piece that does not
@@ -183,7 +185,8 @@ export async function fileDeliveryClaim(
   return claim
 }
 
-async function alertDesk(container: any, order: any, claim: any, logger: any, now: Date) {
+/** Exported for the unit test. */
+export async function alertDesk(container: any, order: any, claim: any, logger: any, now: Date) {
   const label = CLAIM_KIND_LABEL[claim.kind as ClaimKind] || claim.kind
   const name = order?.shipping_address?.first_name || order?.email || "A buyer"
   const title = `${name} reported a problem with order #${order.display_id ?? ""}: ${label}`
@@ -209,7 +212,13 @@ async function alertDesk(container: any, order: any, claim: any, logger: any, no
     logger?.warn?.(`[delivery-claim] feed alert failed for ${claim.id}: ${e?.message ?? e}`)
   }
 
-  const to = process.env.ADMIN_NOTIFY_EMAIL || ORDER_DESK_EMAIL
+  const storeContext = await storeEmailSendContext(container)
+  const envelope = deliveryClaimDeskEnvelope({
+    storeInstance: isStoreInstance(),
+    shopEmail: storeContext?.store?.support_email ?? null,
+    buyerEmail: claim.contact_email || order.email || null,
+  })
+  const to = envelope.to
   const backendUrl = process.env.MEDUSA_ADMIN_BACKEND_URL || process.env.BACKEND_URL || ""
   const orderUrl = backendUrl ? `${backendUrl.replace(/\/$/, "")}/app/orders/${order.id}` : ""
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!)
@@ -223,6 +232,10 @@ async function alertDesk(container: any, order: any, claim: any, logger: any, no
     `<p style="white-space:pre-wrap">${esc(claim.description)}</p><div>${photosHtml}</div>` +
     (orderUrl ? `<p><a href="${esc(orderUrl)}">Open the order</a></p>` : "") +
     `<p style="font-size:12px;color:#71717a">Claim ${esc(claim.id)} · ${now.getFullYear()}</p></div>`
+  if (!to) {
+    logger?.warn?.(`[delivery-claim] no shop address to email claim ${claim.id} to (set STORE_SUPPORT_EMAIL)`)
+    return
+  }
   try {
     await container.resolve(Modules.NOTIFICATION).createNotifications({
       to,
@@ -232,13 +245,41 @@ async function alertDesk(container: any, order: any, claim: any, logger: any, no
       data: {
         _template_subject: title,
         _template_html_content: html,
-        _template_from: UPDATES_FROM_EMAIL,
-        _template_reply_to: claim.contact_email || DEFAULT_REPLY_TO,
+        _template_from: envelope.from,
+        _template_reply_to: envelope.reply_to,
         _template_processed: true,
       },
     } as any)
   } catch (e: any) {
     logger?.warn?.(`[delivery-claim] desk email failed for ${claim.id}: ${e?.message ?? e}`)
+  }
+}
+
+/**
+ * PURE: who the "a buyer filed a delivery claim" email goes to and from.
+ *
+ * On JYT: to the order desk, from the updates address. On a dedicated store
+ * the claim is the shop's to decide, so it goes to the shop's own address and
+ * from the instance's own sender (an empty template sender makes the provider
+ * use RESEND_FROM_EMAIL / MAILJET_FROM_EMAIL, as #3105's shop emails do). It
+ * used to go to JYT's desk from JYT's address on every store.
+ * Replies go to the buyer either way.
+ */
+export function deliveryClaimDeskEnvelope(input: {
+  storeInstance: boolean
+  shopEmail: string | null
+  buyerEmail: string | null
+  env?: Record<string, string | undefined>
+}): { to: string; from: string; reply_to: string } {
+  const env = input.env ?? process.env
+  if (input.storeInstance) {
+    const to = (env.ADMIN_NOTIFY_EMAIL || "").trim() || input.shopEmail || ""
+    return { to, from: "", reply_to: input.buyerEmail || input.shopEmail || "" }
+  }
+  return {
+    to: env.ADMIN_NOTIFY_EMAIL || ORDER_DESK_EMAIL,
+    from: UPDATES_FROM_EMAIL,
+    reply_to: input.buyerEmail || DEFAULT_REPLY_TO,
   }
 }
 
