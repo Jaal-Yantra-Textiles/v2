@@ -1,6 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { sellsDirect } from "../../../../../../lib/partner-capabilities"
+import { jytStorefrontLink } from "../../../../../../lib/jyt-storefront-link"
 
 type RawPartner = {
   id: string
@@ -126,7 +127,9 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
 
         brands.push({
           ...base,
-          storefront_url: `https://${primaryHost}`,
+          // A dedicated store's link carries JYT's code (#3062): jaalyantra.com
+          // uses this as a plain link, so the code can sit in the address.
+          storefront_url: await jytStorefrontLink(req.scope, p.id, `https://${primaryHost}`, "jyt-brands"),
           is_live: true,
           domains,
         })
