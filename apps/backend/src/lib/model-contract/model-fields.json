@@ -2633,6 +2633,25 @@
       "updated_at"
     ]
   },
+  "JytNetworkSetting (modules/jyt_network/models/jyt-network-setting.ts)": {
+    "file": "modules/jyt_network/models/jyt-network-setting.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "id",
+      "last_error",
+      "metadata",
+      "report_sales",
+      "share_products",
+      "shared_at",
+      "shared_count",
+      "shared_hash",
+      "status_sent_at",
+      "status_sent_hash",
+      "updated_at",
+      "withdrawn_at"
+    ]
+  },
   "KitBroadcast (modules/kit/models/kit-broadcast.ts)": {
     "file": "modules/kit/models/kit-broadcast.ts",
     "fields": [
@@ -2750,6 +2769,9 @@
       "deleted_at",
       "id",
       "metadata",
+      "network_report_sales",
+      "network_reported_at",
+      "network_share_products",
       "note",
       "partner_id",
       "raw_credit_limit",
@@ -2773,6 +2795,27 @@
       "reason",
       "source_ref",
       "updated_at"
+    ]
+  },
+  "LinkListing (modules/jyt_link/models/link-listing.ts)": {
+    "file": "modules/jyt_link/models/link-listing.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "description",
+      "handle",
+      "id",
+      "images",
+      "metadata",
+      "partner_id",
+      "prices",
+      "product_ref",
+      "subtitle",
+      "synced_at",
+      "thumbnail",
+      "title",
+      "updated_at",
+      "url"
     ]
   },
   "LinkMakerItem (modules/jyt_link/models/link-maker-item.ts)": {

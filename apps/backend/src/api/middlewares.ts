@@ -635,6 +635,9 @@ import { AdminMakerOrderActionSchema } from "./admin/partners/[id]/link-maker-or
 import { AdminLinkJytBroughtSchema, AdminLinkSellerPayoutSchema } from "./admin/partners/[id]/link-payments/validators"
 import { LinkDepositTopupSchema } from "./link/deposit/validators"
 import { LinkReferralClaimSchema } from "./link/referrals/validators"
+import { LinkListingsPushSchema, LinkListingsWithdrawSchema } from "./link/listings/validators"
+import { LinkNetworkStatusSchema } from "./link/network/validators"
+import { PartnerJytNetworkSchema } from "./partners/jyt-network/validators"
 import { LinkStockReceivedSchema } from "./link/stock-orders/validators"
 import { AdminLinkReferralCreateSchema } from "./admin/partners/[id]/link-referrals/validators"
 import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
@@ -1332,6 +1335,24 @@ export default defineMiddlewares({
     },
     // #3062 the `ref` a paid sale arrived with: it can cost the seller the
     // commission, so the token is bound to the body.
+    // #3090 a store's network switches decide whether JYT sends it buyers.
+    {
+      matcher: "/link/network",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkNetworkStatusSchema))],
+    },
+    // #3090 products a dedicated store shares: the body decides what JYT shows
+    // under that seller's name, so the token is bound to it.
+    {
+      matcher: "/link/listings",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkListingsPushSchema))],
+    },
+    {
+      matcher: "/link/listings/withdraw",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkListingsWithdrawSchema))],
+    },
     {
       matcher: "/link/referrals/claim",
       method: "POST",
@@ -9160,6 +9181,21 @@ export default defineMiddlewares({
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(voidStoreCreditSchema)),
+      ],
+    },
+    // #3090 the seller's JYT network switches (dedicated store only).
+    {
+      matcher: "/partners/jyt-network",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/jyt-network",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerJytNetworkSchema)),
       ],
     },
     {

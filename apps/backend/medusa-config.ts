@@ -984,6 +984,11 @@ module.exports = defineConfig({
     resolve: "./src/modules/jyt_link",
   },
   {
+    // #3090 — a dedicated store's JYT network switches (share products,
+    // report JYT-brought sales). Empty on JYT itself.
+    resolve: "./src/modules/jyt_network",
+  },
+  {
     resolve: "./src/modules/marketing",
   },
   {

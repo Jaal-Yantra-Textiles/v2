@@ -14,6 +14,7 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { networkSettings } from "./jyt-network"
 import { isLinkConfigured, linkRequest } from "./jyt-link"
 
 /** Every JYT referral code starts with this, so a store only asks JYT about a `ref` that could be one. */
@@ -103,6 +104,10 @@ export async function reportOrderReferral(
   if (!isLinkConfigured()) return null
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   try {
+    // #3090 the seller switched reporting off: report nothing (JYT then sends
+    // them no buyers). An unreadable setting counts as on, the default.
+    const settings = await networkSettings(container).catch(() => null)
+    if (settings?.report_sales === false) return null
     let order = orderOrId
     if (typeof orderOrId === "string") {
       const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
