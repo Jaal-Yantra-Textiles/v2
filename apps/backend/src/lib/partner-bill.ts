@@ -174,6 +174,12 @@ export function computePartnerBill(input: {
   fees: BillFeeRow[]
   /** parcels not on an earlier bill */
   shipments?: BillShipment[]
+  /**
+   * Included parcels this partner already used in the period somewhere else:
+   * maker orders on the JYT link decide theirs when the order is placed
+   * (#3062). The allowance is ONE count, so the bill starts from here.
+   */
+  included_already?: number
   offers: BillOffer[]
   /** money JYT owes the partner right now (INR), before this bill */
   owed_now: number
@@ -271,7 +277,7 @@ export function computePartnerBill(input: {
       return true
     })
     .sort((a, b) => new Date(a.recorded_at as string).getTime() - new Date(b.recorded_at as string).getTime())
-  let includedUsed = 0
+  let includedUsed = Math.max(0, Math.floor(Number(input.included_already) || 0))
   for (const p of eligible) {
     const cost = toInr(num(p.amount), p.currency_code)
     if (cost == null) {

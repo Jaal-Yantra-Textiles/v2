@@ -97,6 +97,15 @@ const LinkMakerOrder = model.define("link_maker_order", {
   cod_commission_amount: model.bigNumber().nullable(),
   /** `stock`: the seller buys pieces from the maker, sent to the seller's own address. No buyer. */
   purpose: model.enum(["buyer_order", "stock"]).default("buyer_order"),
+  /**
+   * A delivered stock order, taken in by the seller's server (set once: it is
+   * what stops the pieces being added twice). `stock_added`: true when the
+   * server added them to the product's stock by itself, false when it could
+   * not tell where (`stock_note` says why, and the seller adds them by hand).
+   */
+  stock_received_at: model.dateTime().nullable(),
+  stock_added: model.boolean().nullable(),
+  stock_note: model.text().nullable(),
   metadata: model.json().nullable(),
 }).indexes([
   {
