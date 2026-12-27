@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows"
+import { isPayuProviderId } from "../../../../lib/payments/is-payu-provider"
 
 /**
  * A PayU webhook for an ordinary CHECKOUT payment carries our payment session
@@ -58,7 +59,7 @@ export async function completeCartForCheckoutSession(
     .listPaymentSessions({ id: sessionId }, { select: ["id", "provider_id", "payment_collection_id"] })
     .catch(() => [])
   if (!session) return { completed: false, order_id: null, reason: "session_not_found" }
-  if (!String(session.provider_id || "").startsWith("pp_payu")) {
+  if (!isPayuProviderId(session.provider_id)) {
     return { completed: false, order_id: null, reason: "not_a_payu_session" }
   }
 
