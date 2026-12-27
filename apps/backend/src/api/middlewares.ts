@@ -21,6 +21,15 @@ import { parseCorsOrigins, ContainerRegistrationKeys } from "@medusajs/framework
 import cors from "cors";
 import { z } from "@medusajs/framework/zod";
 import {
+  PartnerMediaAttach,
+  PartnerMediaCreate,
+  PartnerMediaDetach,
+  PartnerMediaFolderCreate,
+  PartnerMediaFolderUpdate,
+  PartnerMediaMove,
+  PartnerMediaUpdate,
+} from "./partners/media/validators";
+import {
   CreatePartnerProviderSchema,
   UpdatePartnerProviderSchema,
 } from "./partners/providers/validators";
@@ -8754,6 +8763,72 @@ export default defineMiddlewares({
     {
       matcher: "/partners/medias/uploads/complete",
       method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    // #3062 slice 5 — partner media library (scoped to the caller; see lib/partner-media.ts).
+    {
+      matcher: "/partners/media",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/media",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaCreate))],
+    },
+    {
+      matcher: "/partners/media/:id",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/media/:id",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaUpdate))],
+    },
+    {
+      matcher: "/partners/media/:id",
+      method: "DELETE",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/media/:id/move",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaMove))],
+    },
+    {
+      matcher: "/partners/media/:id/attach",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaAttach))],
+    },
+    {
+      matcher: "/partners/media/:id/detach",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaDetach))],
+    },
+    {
+      matcher: "/partners/media-folders",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/media-folders",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaFolderCreate))],
+    },
+    {
+      matcher: "/partners/media-folders/:folderId",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/media-folders/:folderId",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaFolderUpdate))],
+    },
+    {
+      matcher: "/partners/media-folders/:folderId",
+      method: "DELETE",
       middlewares: [authenticate("partner", ["session", "bearer"])],
     },
     // #2909 S2 — album reviews for the signed-in partner (the apps).
