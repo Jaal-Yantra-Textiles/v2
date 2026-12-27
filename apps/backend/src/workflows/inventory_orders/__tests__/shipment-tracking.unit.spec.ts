@@ -72,6 +72,15 @@ describe("shipmentStatusFromTracking (#888)", () => {
     expect(shipmentStatusFromTracking({ current_status: "UNDELIVERED" })).toBeNull()
   })
 
+  it("does not read a failed delivery attempt as delivered (NOT DELIVERED, NON DELIVERY, ATTEMPTED)", () => {
+    // "NOT DELIVERED" read as delivered, and a delivered material transfer
+    // counts the fabric in (#3107) — fabric that never arrived.
+    for (const label of ["NOT DELIVERED", "Not Delivered - Consignee not available", "NON DELIVERY", "DELIVERY ATTEMPTED", "Delivery Failed"]) {
+      expect(shipmentStatusFromTracking({ current_status: label } as any)).not.toBe("delivered")
+    }
+    expect(shipmentStatusFromTracking({ current_status: "DELIVERED" } as any)).toBe("delivered")
+  })
+
   it("returns null for pre-pickup noise and unknown statuses", () => {
     expect(shipmentStatusFromTracking({ current_status: "AWB ASSIGNED", current_status_code: 1 })).toBeNull()
     expect(shipmentStatusFromTracking({ current_status: "MANIFEST GENERATED", current_status_code: 5 })).toBeNull()
