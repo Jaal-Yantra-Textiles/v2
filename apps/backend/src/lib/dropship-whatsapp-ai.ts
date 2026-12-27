@@ -27,6 +27,7 @@ import { loadSupplierShipments, type SupplierShipment } from "./dropship-supplie
 import {
   bookLabelAndReply,
   carrierFor,
+  claimAsk,
   DS_PREFIX,
   dropshipButtonId,
   handleDropshipButton,
@@ -390,9 +391,12 @@ export async function confirmDropship(
     return "ds_confirm_expired"
   }
 
-  // One "Yes" acts once: the ask is cleared BEFORE anything is called.
-  const { [PENDING_CONFIRM_KEY]: _drop, ...rest } = ctx.meta
-  await ctx.saveMeta({ ...rest, [PENDING_CONFIRM_KEY]: null })
+  // One "Yes" acts once: the ask is taken BEFORE anything is called, and only
+  // one of two racing "Yes" messages can take it (the other says so).
+  if (!(await claimAsk(ctx, PENDING_CONFIRM_KEY, forThis.asked_at))) {
+    await ctx.wa.sendTextMessage(ctx.phone, `Already working on order ${ref(shipment)}. You will get the result in a moment.`)
+    return "ds_confirm_taken"
+  }
 
   if (forThis.kind === "decline") {
     try {
