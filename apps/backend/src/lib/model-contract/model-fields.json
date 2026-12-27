@@ -1544,6 +1544,7 @@
       "metadata",
       "name",
       "parent_folder",
+      "partner_id",
       "path",
       "slug",
       "sort_order",
@@ -3172,6 +3173,21 @@
       "user_id"
     ]
   },
+  "MediaAttachment (modules/media/models/media-attachment.ts)": {
+    "file": "modules/media/models/media-attachment.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "id",
+      "media_file_id",
+      "metadata",
+      "partner_id",
+      "target_id",
+      "target_type",
+      "updated_at",
+      "url"
+    ]
+  },
   "MediaComment (modules/media/models/media-comment.ts)": {
     "file": "modules/media/models/media-comment.ts",
     "fields": [
@@ -3214,6 +3230,7 @@
       "metadata",
       "mime_type",
       "original_name",
+      "partner_id",
       "tags",
       "title",
       "updated_at",
