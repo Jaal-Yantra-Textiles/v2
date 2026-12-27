@@ -878,6 +878,192 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     ),
   },
 
+  // ===== Media library (#3062 slice 5) ======================================
+  {
+    name: "list_media",
+    description:
+      "The partner's own media library: files they uploaded, newest first. Filter by text, folder ('root' = in no folder), file type, date, or where a file is used (attached_to 'design:<id>', 'production_run:<id>' or 'product:<id>'). Only ever the partner's own files.",
+    method: "GET",
+    path: "/partners/media",
+    queryParams: ["q", "folder_id", "file_type", "created_after", "created_before", "attached_to", "limit", "offset"],
+    inputSchema: obj({
+      ...PAGINATION,
+      q: STR("Text to search in file name or title."),
+      folder_id: STR("A folder id from list_media_folders, or 'root' for files in no folder."),
+      file_type: { type: "string", enum: ["image", "video", "audio", "document", "archive", "other"], description: "Only this kind of file." },
+      created_after: STR("ISO date: only files uploaded on or after."),
+      created_before: STR("ISO date: only files uploaded on or before."),
+      attached_to: STR("Only files used on this record: 'design:<id>', 'production_run:<id>' or 'product:<id>'."),
+    }),
+  },
+  {
+    name: "get_media",
+    description: "One file from the partner's library, with every record it is attached to.",
+    method: "GET",
+    path: "/partners/media/:id",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Media file id.") }, ["id"]),
+  },
+  {
+    name: "add_media_to_library",
+    description:
+      "File an uploaded file into the partner's library. Upload the bytes first (the app's upload, or /partners/medias/uploads/*), then pass the returned address as url. Never invent an address.",
+    method: "POST",
+    path: "/partners/media",
+    write: true,
+    bodyParams: ["url", "name", "mime_type", "size", "title", "description", "alt_text", "caption", "tags", "folder_id", "width", "height"],
+    inputSchema: obj(
+      {
+        url: STR("The uploaded file's address, exactly as the upload returned it."),
+        name: STR("File name, e.g. 'kantha-front.jpg'."),
+        mime_type: STR("e.g. image/jpeg."),
+        size: INT("Size in bytes."),
+        title: STR("Optional title."),
+        description: STR("Optional description."),
+        alt_text: STR("Optional alt text for images."),
+        caption: STR("Optional caption."),
+        tags: { type: "array", items: { type: "string" }, description: "Optional tags." },
+        folder_id: STR("Optional: one of the partner's folders."),
+        width: INT("Optional image width in pixels."),
+        height: INT("Optional image height in pixels."),
+      },
+      ["url", "name", "mime_type", "size"]
+    ),
+  },
+  {
+    name: "update_media",
+    description: "Edit a library file's title, description, alt text, caption or tags.",
+    method: "POST",
+    path: "/partners/media/:id",
+    pathParams: ["id"],
+    write: true,
+    previewPath: "/partners/media/:id",
+    bodyParams: ["title", "description", "alt_text", "caption", "tags"],
+    inputSchema: obj(
+      {
+        id: STR("Media file id."),
+        title: STR("Title."),
+        description: STR("Description."),
+        alt_text: STR("Alt text."),
+        caption: STR("Caption."),
+        tags: { type: "array", items: { type: "string" }, description: "Tags (replaces the list)." },
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "move_media",
+    description: "Move a library file into one of the partner's folders, or out of folders (folder_id null).",
+    method: "POST",
+    path: "/partners/media/:id/move",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["folder_id"],
+    inputSchema: obj(
+      { id: STR("Media file id."), folder_id: { type: ["string", "null"], description: "Target folder id, or null for no folder." } },
+      ["id", "folder_id"]
+    ),
+  },
+  {
+    name: "attach_media",
+    description:
+      "Show a library file on one of the partner's records: a design (owned or assigned), an open production run (goes on its design), or a product in their store (store_id required). is_thumbnail makes it the main picture.",
+    method: "POST",
+    path: "/partners/media/:id/attach",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["target_type", "target_id", "store_id", "is_thumbnail"],
+    inputSchema: obj(
+      {
+        id: STR("Media file id."),
+        target_type: { type: "string", enum: ["design", "production_run", "product"], description: "What to attach it to." },
+        target_id: STR("The design, production run or product id."),
+        store_id: STR("Products only: the partner's store id."),
+        is_thumbnail: BOOL("Make it the main picture."),
+      },
+      ["id", "target_type", "target_id"]
+    ),
+  },
+  {
+    name: "detach_media",
+    description: "Take a library file off a design, production run or product.",
+    method: "POST",
+    path: "/partners/media/:id/detach",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["target_type", "target_id"],
+    inputSchema: obj(
+      {
+        id: STR("Media file id."),
+        target_type: { type: "string", enum: ["design", "production_run", "product"], description: "Where it is attached." },
+        target_id: STR("The design, production run or product id."),
+      },
+      ["id", "target_type", "target_id"]
+    ),
+  },
+  {
+    name: "delete_media",
+    description:
+      "Delete a file from the partner's library. Refused while it is attached anywhere (detach first). Sensitive — requires confirmation.",
+    method: "DELETE",
+    path: "/partners/media/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ id: STR("Media file id.") }, ["id"]),
+  },
+  {
+    name: "list_media_folders",
+    description: "The partner's own media folders (flat list; parent_folder_id gives the tree).",
+    method: "GET",
+    path: "/partners/media-folders",
+    inputSchema: obj({}),
+  },
+  {
+    name: "get_media_folder",
+    description: "One of the partner's folders with its files and sub-folders.",
+    method: "GET",
+    path: "/partners/media-folders/:folderId",
+    pathParams: ["folderId"],
+    inputSchema: obj({ folderId: STR("Folder id.") }, ["folderId"]),
+  },
+  {
+    name: "create_media_folder",
+    description: "Make a folder in the partner's library, optionally inside another of their folders.",
+    method: "POST",
+    path: "/partners/media-folders",
+    write: true,
+    bodyParams: ["name", "description", "parent_folder_id"],
+    inputSchema: obj(
+      {
+        name: STR("Folder name."),
+        description: STR("Optional description."),
+        parent_folder_id: STR("Optional parent folder (the partner's own)."),
+      },
+      ["name"]
+    ),
+  },
+  {
+    name: "update_media_folder",
+    description: "Rename or describe one of the partner's folders.",
+    method: "POST",
+    path: "/partners/media-folders/:folderId",
+    pathParams: ["folderId"],
+    write: true,
+    bodyParams: ["name", "description"],
+    inputSchema: obj({ folderId: STR("Folder id."), name: STR("New name."), description: STR("Description.") }, ["folderId"]),
+  },
+  {
+    name: "delete_media_folder",
+    description: "Delete one of the partner's folders. Only an empty folder can be deleted. Sensitive — requires confirmation.",
+    method: "DELETE",
+    path: "/partners/media-folders/:folderId",
+    pathParams: ["folderId"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ folderId: STR("Folder id.") }, ["folderId"]),
+  },
+
   // ===== Production runs =====================================================
   {
     name: "get_production_run_cost_summary",
