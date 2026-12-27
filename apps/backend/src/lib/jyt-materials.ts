@@ -49,8 +49,16 @@ import { cancelMaterialTransfer, createMaterialTransfer, receiveMaterialTransfer
 import { resolvePartnerLocation } from "../workflows/production-runs/lib/partner-location"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
 import { openMakers } from "./maker-search"
-// A cycle (start-estimate-job imports this file): used inside functions only, never at load.
-import { startBillJobs } from "../workflows/design-inquiries/start-estimate-job"
+
+/**
+ * Loaded on first use, not at import: start-estimate-job imports this file (a
+ * cycle), and it pulls in the workflow graph, which this file — on the
+ * consumption path and in many unit specs — must not load.
+ */
+function loadStartBillJobs(): typeof import("../workflows/design-inquiries/start-estimate-job").startBillJobs {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  return require("../workflows/design-inquiries/start-estimate-job").startBillJobs
+}
 
 /**
  * #2990 — JYT's own material for a producer's design: what is offered, the
@@ -986,6 +994,7 @@ export async function recheckWaitingJobs(container: any, designId: string): Prom
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const started: string[] = []
   try {
+    const startBillJobs = loadStartBillJobs()
     for (const billId of await billsWithWaitingJobs(container, designId)) {
       started.push(...(await startBillJobs(container, billId)))
     }
