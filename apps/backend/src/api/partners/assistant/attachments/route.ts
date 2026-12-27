@@ -100,6 +100,7 @@ export const POST = async (
       input: {
         files,
         existingFolderId: folderId,
+        partnerId: partner.id,
         metadata: {
           source: "partner_assistant",
           uploaded_by_partner_id: partner.id,

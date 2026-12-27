@@ -37,6 +37,13 @@ const MediaFile = model.define("media_file", {
   
   // Metadata and additional properties
   metadata: model.json().nullable(),
+
+  /**
+   * The partner who owns this file (#3062 slice 5, partner media library).
+   * Null = an admin/JYT file. A partner only ever sees, edits, moves, attaches
+   * or deletes rows carrying its own id; everything else answers 404.
+   */
+  partner_id: model.text().nullable(),
   
   // Relationships
   folder: model.belongsTo(() => Folder, {
