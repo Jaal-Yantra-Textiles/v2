@@ -44,6 +44,9 @@ export type CreatePartnerPurchaseInput = {
   currency_code?: string
   expected_delivery_date?: Date
   notes?: string
+  /** #3062 slice 3 — delivered straight to this maker, for this run (route-resolved). */
+  deliver_to_partner_id?: string | null
+  for_production_run_id?: string | null
 }
 
 type ValidatedPurchase = {
@@ -183,6 +186,8 @@ export const createPartnerPurchaseWorkflow = createWorkflow(
         payment_terms: "on_receipt" as const,
         buyer_partner_id: input.buyer_partner_id,
         supplier_partner_id: input.supplier_partner_id,
+        deliver_to_partner_id: input.deliver_to_partner_id ?? null,
+        for_production_run_id: input.for_production_run_id ?? null,
         metadata: input.notes ? { buyer_notes: input.notes } : undefined,
       }
     })

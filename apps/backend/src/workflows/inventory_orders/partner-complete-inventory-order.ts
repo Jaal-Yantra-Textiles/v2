@@ -1,5 +1,5 @@
 import { createStep, createWorkflow, StepResponse, WorkflowResponse, when, transform } from "@medusajs/framework/workflows-sdk";
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import type { RemoteQueryFunction } from "@medusajs/types";
 import { TASKS_MODULE } from "../../modules/tasks";
 import { createTasksFromTemplatesWorkflow } from "./create-tasks-from-templates";
@@ -9,6 +9,7 @@ import TaskService from "../../modules/tasks/service";
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders";
 import Fullfilled_ordersService from "../../modules/fullfilled_orders/service";
 import { exceedsOrdered, lineLedger, sumDispatchedByLine } from "./lib/dispatch-ledger";
+import { getInventoryOrderRoute } from "./lib/repoint-route";
 
 export type PartnerCompleteOrderLine = {
   order_line_id: string
@@ -143,6 +144,55 @@ const createDispatchEntriesStep = createStep(
     if (!rb?.ids?.length) return
     const service: any = container.resolve(FULLFILLED_ORDERS_MODULE)
     try { await service.deleteInventoryDispatches(rb.ids) } catch {}
+  }
+)
+
+/**
+ * #3062 slice 3 — a producer's purchase going STRAIGHT to their maker: the
+ * cloth leaves the supplier's warehouse when the supplier sends it, so the
+ * supplier's own stock goes down by what they sent. Only for those orders;
+ * every other order keeps its #2289 behaviour (the supplier's Complete moves
+ * no stock). Undone if a later step fails.
+ */
+const takeSupplierStockForMakerDeliveryStep = createStep(
+  "partner-complete-take-supplier-stock-for-maker-delivery",
+  async (input: { orderId: string; lines: Array<{ order_line_id: string; quantity: number }> }, { container }) => {
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "inventory_orders",
+      fields: ["id", "deliver_to_partner_id", "orderlines.id", "orderlines.inventory_items.id"],
+      filters: { id: input.orderId },
+    })
+    const order = data?.[0]
+    const taken: Array<{ inventory_item_id: string; location_id: string; quantity: number }> = []
+    if (!order?.deliver_to_partner_id) return new StepResponse({ taken }, { taken })
+    // The supplier's warehouse is the order's `from_location` link, not a column.
+    const fromId = (await getInventoryOrderRoute(container as any, input.orderId)).fromId
+    if (!fromId) return new StepResponse({ taken }, { taken })
+    const inventory: any = container.resolve(Modules.INVENTORY)
+    for (const l of input.lines || []) {
+      const qty = Number(l?.quantity) || 0
+      if (qty <= 0) continue
+      const ol = (order.orderlines ?? []).find((x: any) => String(x?.id) === l.order_line_id)
+      const itemId = (ol?.inventory_items ?? [])[0]?.id
+      if (!itemId) continue
+      const [level] = await inventory.listInventoryLevels({ inventory_item_id: itemId, location_id: fromId })
+      if (!level) continue
+      await inventory.adjustInventory(itemId, fromId, -qty)
+      taken.push({ inventory_item_id: itemId, location_id: fromId, quantity: qty })
+    }
+    return new StepResponse({ taken }, { taken })
+  },
+  async (rb, { container }) => {
+    if (!rb?.taken?.length) return
+    const inventory: any = container.resolve(Modules.INVENTORY)
+    for (const t of rb.taken) {
+      try {
+        await inventory.adjustInventory(t.inventory_item_id, t.location_id, t.quantity)
+      } catch {
+        /* best-effort undo */
+      }
+    }
   }
 )
 
@@ -470,6 +520,8 @@ export const partnerCompleteInventoryOrderWorkflow = createWorkflow(
       trackingNumber: input.trackingNumber,
       lines: input.lines as any,
     })
+
+    takeSupplierStockForMakerDeliveryStep({ orderId: input.orderId, lines: input.lines as any })
 
     // Conditionally create shortage tasks per line when not fully fulfilled, using task workflow
     // Derive a simple boolean gate to avoid deep type comparisons

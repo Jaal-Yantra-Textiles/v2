@@ -54,6 +54,8 @@ export async function readIncomingDeliveries(container: any, locationId: string,
       "created_at",
       "metadata",
       "supplier_partner_id",
+      "deliver_to_partner_id",
+      "for_production_run_id",
       "inventory_shipments.awb",
       "inventory_shipments.tracking_number",
       "inventory_shipments.tracking_url",
@@ -98,6 +100,9 @@ export async function readIncomingDeliveries(container: any, locationId: string,
 
   const out = (orders ?? [])
     .filter((o: any) => dest.get(o.id) === locationId && o.status !== "Cancelled")
+    // #3062 slice 3 — a producer's purchase delivered to a maker reaches the
+    // maker's screen only once paid and sent to the supplier, like the supplier's.
+    .filter((o: any) => !(o.deliver_to_partner_id && o.status === "Pending"))
     .map((o: any) => {
       const lines = (o.orderlines ?? []).filter(Boolean).map((l: any) => {
         const ordered = Number(l.quantity) || 0
@@ -122,6 +127,8 @@ export async function readIncomingDeliveries(container: any, locationId: string,
         order_date: o.order_date,
         expected_delivery_date: o.expected_delivery_date,
         is_sample: !!o.is_sample,
+        // #3062 slice 3 — set aside for this job once counted in.
+        for_production_run_id: o.for_production_run_id ?? null,
         from: (o.supplier_partner_id && supplierName.get(o.supplier_partner_id)) || sourceName.get(o.id) || null,
         from_warehouse: sourceName.get(o.id) ?? null,
         tracking: trackingFor(o),

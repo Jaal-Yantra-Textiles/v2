@@ -25,6 +25,7 @@ import { createProductionRunWorkflow } from "../production-runs/create-productio
 import { projectRunToUnifiedOrder } from "../production-runs/dual-write-unified-run-order"
 import { sendPartnerText } from "../whatsapp/send-partner-text"
 import { findEarlierStage } from "./earlier-stage"
+import { flagLaterStageWithoutEarlier, repointLaterStages, undoRepointLaterStages, type RepointedStage } from "./later-stage-hold"
 import { ESTIMATE_RUN_ROLE, ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
 
 /**
@@ -78,6 +79,10 @@ type JobContext = {
    * embroidery). NULL for a job that stands alone and starts at once.
    */
   after_run_id: string | null
+  /** The earlier stage's request, when this job is a later stage. */
+  after_inquiry_id: string | null
+  /** A later stage whose earlier job is gone: held, never sent with no pieces to work on. */
+  earlier_missing: boolean
 }
 
 const claimBilledJobStep = createStep(
@@ -133,10 +138,10 @@ const loadBilledJobStep = createStep(
     if (earlier) {
       afterRunId = earlier.maker_run_id
       if (!afterRunId) {
+        // It used to start standalone: the maker got a job with no pieces to
+        // work on. Now it is held until a new earlier maker's run exists.
         const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
-        logger?.warn?.(
-          `[estimate-job] ${job.id} is a later stage of ${earlier.inquiry_id}, which has no job any more; starting it standalone`
-        )
+        logger?.warn?.(`[estimate-job] ${job.id} is a later stage of ${earlier.inquiry_id}, which has no job any more; held`)
       }
     }
 
@@ -163,6 +168,8 @@ const loadBilledJobStep = createStep(
       lead_time_days: response.lead_time_days ?? null,
       firm_until: response.firm_until ? new Date(response.firm_until).toISOString() : null,
       after_run_id: afterRunId,
+      after_inquiry_id: earlier?.inquiry_id ?? null,
+      earlier_missing: !!earlier && !afterRunId,
     }
     return new StepResponse(ctx)
   }
@@ -185,7 +192,7 @@ const createMakerRunStep = createStep(
       run_type: parent.run_type ?? "production",
       // #2935 — a later stage waits for the earlier maker's pieces; the
       // estimate-stage release starts it (see lib/estimate-stage.ts).
-      status: a.after_run_id ? "approved" : "sent_to_partner",
+      status: a.after_run_id || a.earlier_missing ? "approved" : "sent_to_partner",
       ...(a.after_run_id ? { depends_on_run_ids: [a.after_run_id] } : {}),
       partner_cost_estimate: a.maker_total,
       cost_type: "total",
@@ -207,7 +214,15 @@ const createMakerRunStep = createStep(
           lead_time_days: a.lead_time_days,
           firm_until: a.firm_until,
         },
-        ...(a.after_run_id ? { stage: { after_run_id: a.after_run_id } } : {}),
+        ...(a.after_inquiry_id
+          ? {
+              stage: {
+                after_run_id: a.after_run_id,
+                after_inquiry_id: a.after_inquiry_id,
+                ...(a.earlier_missing ? { earlier_gone: { at: new Date().toISOString() } } : {}),
+              },
+            }
+          : {}),
       },
     } as any)
     return new StepResponse(child, child.id)
@@ -277,6 +292,36 @@ const recordJobStartedStep = createStep(
   }
 )
 
+/**
+ * A new maker run for this request: later stages held because the earlier
+ * maker dropped out now wait on it. Compensated: they go back to waiting.
+ */
+const repointLaterStagesStep = createStep(
+  "repoint-later-estimate-stages",
+  async (input: { inquiry_id: string; design_id: string; run_id: string }, { container }) => {
+    const moved = await repointLaterStages(container, input)
+    return new StepResponse({ repointed_run_ids: moved.map((m) => m.run_id) }, moved)
+  },
+  async (moved: RepointedStage[] | undefined, { container }) => {
+    await undoRepointLaterStages(container, moved)
+  }
+)
+
+/** Held because the earlier job is gone: the producer and JYT are told (best-effort). */
+const flagHeldLaterStageStep = createStep(
+  "flag-held-later-estimate-stage",
+  async (input: { run_id: string; job: JobContext }, { container }) => {
+    if (!input.job.earlier_missing || !input.job.after_inquiry_id) return new StepResponse({ flagged: false })
+    await flagLaterStageWithoutEarlier(container, {
+      run_id: input.run_id,
+      design_id: input.job.design_id,
+      producer_partner_id: input.job.producer_partner_id,
+      earlier_inquiry_id: input.job.after_inquiry_id,
+    }).catch(() => null)
+    return new StepResponse({ flagged: true })
+  }
+)
+
 const notifyMakerOfJobStep = createStep(
   "notify-maker-estimate-job",
   async (input: { run_id: string; job: JobContext }, { container }) => {
@@ -294,7 +339,7 @@ const notifyMakerOfJobStep = createStep(
       await createPartnerNotification(container as any, {
         partner_id: a.maker_id,
         title: "Your estimate was accepted",
-        description: a.after_run_id
+        description: a.after_run_id || a.earlier_missing
           ? `${a.design_name}: ${what} for ${money}. It starts when the pieces from the earlier stage reach you; we will tell you.`
           : `${a.design_name}: ${what} for ${money}. Accept the job to start.`,
         url,
@@ -313,7 +358,7 @@ const notifyMakerOfJobStep = createStep(
         context_type: "estimate_accepted",
         context_id: a.response_id,
         compose: ({ greet_name }) =>
-          a.after_run_id
+          a.after_run_id || a.earlier_missing
             ? `Namaste ${greet_name}, your estimate for "${a.design_name}" was accepted: ` +
               `${what} for ${money}. The pieces come to you from the earlier stage first; ` +
               `we will message you when they arrive. Details: ${base}${url}`
@@ -378,6 +423,10 @@ export const startEstimateJobWorkflow = createWorkflow(
         run_id: childId,
       }))
     )
+    repointLaterStagesStep(
+      transform({ childId, job }, ({ childId, job }) => ({ inquiry_id: job.inquiry_id, design_id: job.design_id, run_id: childId }))
+    )
+    flagHeldLaterStageStep(transform({ childId, job }, ({ childId, job }) => ({ run_id: childId, job })))
     const notified = notifyMakerOfJobStep(
       transform({ childId, job }, ({ childId, job }) => ({ run_id: childId, job }))
     )

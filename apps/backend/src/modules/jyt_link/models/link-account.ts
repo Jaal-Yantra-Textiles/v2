@@ -20,6 +20,14 @@ const LinkAccount = model.define("link_account", {
   network_share_products: model.boolean().nullable(),
   network_report_sales: model.boolean().nullable(),
   network_reported_at: model.dateTime().nullable(),
+  /**
+   * JYT's own store (the founder's dedicated store): no gateway fee or
+   * commission is kept from the buyer money JYT collects for it, and maker
+   * orders are never held back for want of a deposit. The charges are still
+   * written to the deposit ledger, so the books show what it owes inside
+   * the house. Only JYT staff set it.
+   */
+  house: model.boolean().default(false),
   metadata: model.json().nullable(),
 })
 

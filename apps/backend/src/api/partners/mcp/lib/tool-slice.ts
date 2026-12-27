@@ -52,6 +52,9 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // Media uploads are cross-cutting (design references, product photos,
   // storefront assets) so they must be reachable from any conversation.
   ["/partners/medias", "core"],
+  // #3062 slice 5 — the partner media library.
+  ["/partners/media", "core"],
+  ["/partners/media-folders", "core"],
   // AI vision + usage are cross-cutting — describe an image for a design OR a
   // product, check own usage from anywhere.
   ["/partners/ai", "core"],
@@ -167,7 +170,12 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // ---- inventory: items, levels, raw materials, inventory orders, reservations ----
   ["/partners/inventory-items", "inventory"],
   ["/partners/inventory-orders", "inventory"],
+  // #3062 slice 3 — buying material from a supplier (optionally delivered
+  // straight to a maker) is an inventory order the producer places.
+  ["/partners/purchases", "inventory"],
   ["/partners/reservations", "inventory"],
+  // #3062 slice 6 — full inventory scoped to the partner.
+  ["/partners/inventory", "inventory"],
 
   // ---- customers: the partner's buyers + groups ----
   ["/partners/customers", "customers"],

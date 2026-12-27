@@ -21,6 +21,26 @@ import { parseCorsOrigins, ContainerRegistrationKeys } from "@medusajs/framework
 import cors from "cors";
 import { z } from "@medusajs/framework/zod";
 import {
+  PartnerMediaAttach,
+  PartnerMediaCreate,
+  PartnerMediaDetach,
+  PartnerMediaFolderCreate,
+  PartnerMediaFolderUpdate,
+  PartnerMediaMove,
+  PartnerMediaUpdate,
+} from "./partners/media/validators";
+import {
+  PartnerInventoryItemCreate,
+  PartnerInventoryItemUpdate,
+  PartnerLevelAdjust,
+  PartnerLocationLevelCreate,
+  PartnerLocationLevelsBatch,
+  PartnerLocationLevelUpdate,
+  PartnerReservationCreate,
+  PartnerReservationUpdate,
+  PartnerStockLocationUpdate,
+} from "./partners/inventory/validators";
+import {
   CreatePartnerProviderSchema,
   UpdatePartnerProviderSchema,
 } from "./partners/providers/validators";
@@ -4785,6 +4805,19 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
       ],
     },
+    // The producer of a maker's run: where the finished pieces go, and the
+    // receipt when they arrive (the shared producer ↔ maker flow's last hop).
+    // The handlers parse their own bodies.
+    ...(["GET", "POST"] as const).map((method) => ({
+      matcher: "/partners/production-runs/:id/send-to",
+      method,
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    })),
+    {
+      matcher: "/partners/production-runs/:id/transfers/:transferId/receive",
+      method: "POST",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
     // #2935 — stages of a producer's quote job: view, hand the pieces on, receive.
     {
       matcher: "/partners/production-runs/:id/stage",
@@ -8741,6 +8774,173 @@ export default defineMiddlewares({
     {
       matcher: "/partners/medias/uploads/complete",
       method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    // #3062 slice 6 — full inventory scoped to the partner (see lib/partner-inventory-scope.ts).
+    {
+      matcher: "/partners/inventory/items",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/items",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerInventoryItemCreate))],
+    },
+    {
+      matcher: "/partners/inventory/items/:id",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/items/:id",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerInventoryItemUpdate))],
+    },
+    {
+      matcher: "/partners/inventory/items/:id",
+      method: "DELETE",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/items/:id/location-levels",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/items/:id/location-levels",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerLocationLevelCreate))],
+    },
+    {
+      matcher: "/partners/inventory/items/:id/location-levels/batch",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerLocationLevelsBatch))],
+    },
+    {
+      matcher: "/partners/inventory/items/:id/location-levels/:locationId",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerLocationLevelUpdate))],
+    },
+    {
+      matcher: "/partners/inventory/items/:id/location-levels/:locationId",
+      method: "DELETE",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/items/:id/location-levels/:locationId/adjust",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerLevelAdjust))],
+    },
+    {
+      matcher: "/partners/inventory/adjustments",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/reservations",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/reservations",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerReservationCreate))],
+    },
+    {
+      matcher: "/partners/inventory/reservations/:id",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/reservations/:id",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerReservationUpdate))],
+    },
+    {
+      matcher: "/partners/inventory/reservations/:id",
+      method: "DELETE",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/stock-locations",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/stock-locations/:id",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/inventory/stock-locations/:id",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerStockLocationUpdate))],
+    },
+    // #3062 slice 5 — partner media library (scoped to the caller; see lib/partner-media.ts).
+    {
+      matcher: "/partners/media",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/media",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaCreate))],
+    },
+    {
+      matcher: "/partners/media/:id",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/media/:id",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaUpdate))],
+    },
+    {
+      matcher: "/partners/media/:id",
+      method: "DELETE",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/media/:id/move",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaMove))],
+    },
+    {
+      matcher: "/partners/media/:id/attach",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaAttach))],
+    },
+    {
+      matcher: "/partners/media/:id/detach",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaDetach))],
+    },
+    {
+      matcher: "/partners/media-folders",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/media-folders",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaFolderCreate))],
+    },
+    {
+      matcher: "/partners/media-folders/:folderId",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/media-folders/:folderId",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerMediaFolderUpdate))],
+    },
+    {
+      matcher: "/partners/media-folders/:folderId",
+      method: "DELETE",
       middlewares: [authenticate("partner", ["session", "bearer"])],
     },
     // #2909 S2 — album reviews for the signed-in partner (the apps).

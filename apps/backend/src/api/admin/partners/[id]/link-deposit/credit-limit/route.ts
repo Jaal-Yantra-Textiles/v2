@@ -9,7 +9,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<AdminLinkCreditLimitB
   await requirePartner(req.scope, String(req.params.id))
   const body = req.validatedBody as AdminLinkCreditLimitBody
   const { result } = await setCreditLimitWorkflow(req.scope).run({
-    input: { partner_id: String(req.params.id), credit_limit: body.credit_limit, note: body.note ?? null },
+    input: { partner_id: String(req.params.id), credit_limit: body.credit_limit, note: body.note ?? null, house: body.house },
   })
   res.json(result)
 }

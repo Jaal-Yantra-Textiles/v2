@@ -96,7 +96,10 @@ export function billRefundDue(
   adjustments?: BillAdjustmentLike[] | null
 ): number {
   // What had to come in as money: the total less credits, less what was waived.
-  const owedInMoney = Math.max(0, billEffectiveTotal(bill, adjustments) - billWaivedSoFar(payments))
+  // A cancelled bill owes nothing: every rupee paid on it is due back (money
+  // that landed on a withdrawn bill could not be recorded as refunded).
+  const owedInMoney =
+    bill.status === "cancelled" ? 0 : Math.max(0, billEffectiveTotal(bill, adjustments) - billWaivedSoFar(payments))
   return r2(Math.max(0, netPaid(payments, adjustments) - owedInMoney))
 }
 

@@ -10,8 +10,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 
-import { applyMaterialReceipt, billsWithWaitingJobs } from "../../../../../lib/jyt-materials"
-import { startBillJobs } from "../../../../../workflows/design-inquiries/start-estimate-job"
+import { receiveJytMaterial } from "../../../../../lib/jyt-materials"
 import { adminMaterialReceiptSchema } from "../../../material-earmarks/validators"
 
 export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
@@ -19,7 +18,7 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
   if (!parsed.success) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, `Invalid body: ${parsed.error.issues.map((i) => i.message).join(", ")}`)
   }
-  const out = await applyMaterialReceipt(req.scope, {
+  const out = await receiveJytMaterial(req.scope, {
     line_id: req.params.id,
     counted: parsed.data.counted,
     damaged: parsed.data.damaged ?? 0,
@@ -28,9 +27,5 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
     by: (req as any).auth_context?.actor_id ?? null,
     by_type: "admin",
   })
-  const started: string[] = []
-  for (const billId of await billsWithWaitingJobs(req.scope, out.design_id)) {
-    started.push(...(await startBillJobs(req.scope, billId)))
-  }
-  res.json({ ...out, started_job_ids: started })
+  res.json(out)
 }

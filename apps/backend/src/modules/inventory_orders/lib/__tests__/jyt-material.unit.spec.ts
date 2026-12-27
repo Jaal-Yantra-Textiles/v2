@@ -253,6 +253,19 @@ describe("JYT material rules (#2990)", () => {
       expect(withdrawRefusal({ status: "lapsed", quantity: 5 })).toMatch(/no longer attached/)
     })
 
+    it("refuses fabric in use at the maker, and a line JYT already replaced for free", () => {
+      const counted = { status: "active", quantity: 10, consumed_quantity: 0, received_at: "2026-12-22T00:00:00Z" }
+      expect(withdrawRefusal(counted, { open_runs_at_maker: 1 })).toMatch(/run is still open/)
+      expect(withdrawRefusal(counted, { open_runs_at_maker: 0 })).toBeNull()
+      // Not counted in yet: an open run does not hold it (it is still on its way).
+      expect(withdrawRefusal({ ...counted, received_at: null }, { open_runs_at_maker: 1 })).toBeNull()
+      expect(
+        withdrawRefusal({ ...counted, metadata: { quality_failure: { remedy: "replace", replacement_line_id: "pbmat_r" } } })
+      ).toMatch(/replaced part of this fabric/)
+      // A credit for bad metres is already off the bill: withdraw credits only the rest.
+      expect(withdrawRefusal({ ...counted, metadata: { quality_failure: { remedy: "credit" } } })).toBeNull()
+    })
+
     it("lapses only an unpaid hold past its date", () => {
       const now = new Date("2026-12-21T10:00:00Z")
       expect(holdLapsed({ status: "awaiting_payment", expires_at: "2026-12-21T09:59:59Z" }, now)).toBe(true)

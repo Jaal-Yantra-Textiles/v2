@@ -17,6 +17,7 @@ import {
   type LoanRow,
   type ReturnRow,
 } from "../workflows/inventory-transfers/lib/material-loan"
+import { readSupplierDeliveryLoans } from "./supplier-delivery-loans"
 
 /**
  * What a run has really taken off each shelf, and which shelves it has used
@@ -63,15 +64,28 @@ export const readRunLoans = async (
     { for_production_run_id: productionRunId },
     { take: null }
   )) as any[]
+  // #3062 slice 3 — material a supplier delivered straight to this run's
+  // maker is held for the run the same way. Never sent back (no return rows).
+  const supplierLoans: LoanRow[] = (await readSupplierDeliveryLoans(container, [productionRunId])).map((l) => ({
+    id: l.id,
+    inventory_item_id: l.inventory_item_id,
+    from_location_id: l.from_location_id,
+    to_location_id: l.to_location_id,
+    quantity: l.quantity,
+    received_quantity: l.received_quantity,
+    received_at: l.received_at,
+    status: l.status,
+    return_to_origin: false,
+  }))
   if (!loans.length) {
-    return { loans: [], returns: [] }
+    return { loans: supplierLoans, returns: [] }
   }
   const returns = (await service.listGoodsTransfers(
     { returns_transfer_id: loans.map((l) => l.id) },
     { take: null }
   )) as any[]
   return {
-    loans: loans.map((l) => ({
+    loans: loans.map((l): LoanRow => ({
       id: l.id,
       inventory_item_id: l.inventory_item_id ?? null,
       from_location_id: l.from_location_id,
@@ -81,7 +95,7 @@ export const readRunLoans = async (
       received_at: l.received_at ?? null,
       status: l.status ?? null,
       return_to_origin: Boolean(l.return_to_origin),
-    })),
+    })).concat(supplierLoans),
     returns: returns.map((r) => ({
       id: r.id,
       returns_transfer_id: r.returns_transfer_id ?? null,

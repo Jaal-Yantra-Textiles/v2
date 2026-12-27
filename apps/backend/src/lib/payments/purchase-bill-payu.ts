@@ -1,7 +1,7 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { createPayuLink } from "../../api/admin/lib/create-payu-link"
-import { verifyPayuTransaction, type VerifyResult } from "../../api/store/payu/lib/verify-payment"
+import { verifiedTxnIsFor, verifyPayuTransaction, type VerifyResult } from "../../api/store/payu/lib/verify-payment"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import { startBillJobs } from "../../workflows/design-inquiries/start-estimate-job"
@@ -90,8 +90,12 @@ export async function alertAdmin(container: any, title: string, description: str
 }
 
 export type SettleDeps = {
-  verifyTransaction?: (txnid: string, minAmount?: number) => Promise<VerifyResult | null>
-  verifyInvoice?: (invoice: string, minAmount?: number) => Promise<{ paid: boolean } | null>
+  /** `ref` is the udf1 the txn must have been paid against (PayU's answer must carry it). */
+  verifyTransaction?: (txnid: string, minAmount?: number, ref?: string) => Promise<VerifyResult | null>
+  verifyInvoice?: (
+    invoice: string,
+    minAmount?: number
+  ) => Promise<{ paid: boolean; transaction_id?: string | null } | null>
 }
 
 export type SettleResult = {
@@ -131,6 +135,10 @@ export async function sendBillOrdersToSuppliers(container: any, billId: string):
         },
       })
       sent.push(o.id)
+      // #3062 slice 3 — delivered straight to a maker: they hear it is coming.
+      // Required when first needed: supplier-to-maker pulls in the run-material
+      // readers, which must not load while this file is still loading.
+      await (require("../supplier-to-maker") as typeof import("../supplier-to-maker")).notifyMakerFabricComing(container, o.id)
     } catch (e: any) {
       logger?.error?.(`[purchase-bill] bill=${billId} paid but order=${o.id} could not be sent: ${e?.message ?? e}`)
       await alertAdmin(
@@ -207,6 +215,7 @@ export async function settlePurchaseBillPayment(
   }
 
   const expected = Number(payment.amount)
+  const ref = purchaseBillLinkRef(paymentId)
   const verify =
     deps.verifyTransaction ??
     (async (id: string, min?: number) => {
@@ -216,17 +225,32 @@ export async function settlePurchaseBillPayment(
       return verifyPayuTransaction({ key, salt, mode: process.env.PAYU_MODE, txnid: id, minAmount: min })
     })
 
+  // The txnid that is recorded: only one PayU tied to THIS payment.
+  let paidTxnid: string | null = null
   let paid = false
   try {
-    const v = await verify(txnid, expected)
-    paid = !!v?.paid
+    const v = await verify(txnid, expected, ref)
+    if (v?.paid && verifiedTxnIsFor(v, ref)) {
+      paid = true
+      paidTxnid = txnid || null
+    } else if (v?.paid) {
+      // 🔴 A real payment — but PayU says it was for something else (or did not say).
+      logger?.warn?.(`[purchase-bill] txn ${txnid} is paid but not for payment=${paymentId}; not counting it`)
+      await alertAdmin(
+        container,
+        "PayU payment refused: paid for something else",
+        `A PayU webhook named payment ${paymentId} on bill ${billId} with txn ${txnid}, but PayU's record of that txn is not for this payment. Nothing was recorded. If this keeps happening, someone may be replaying payments.`
+      )
+    }
   } catch (e: any) {
     logger?.warn?.(`[purchase-bill] PayU verify error for txn ${txnid}: ${e?.message ?? e}`)
   }
   if (!paid && payment.payu_invoice) {
     try {
+      // The link's own invoice is ours, so a payment found there is this payment's.
       const byInvoice = await (deps.verifyInvoice ?? verifyBalanceLinkViaOneApi)(String(payment.payu_invoice), expected)
       paid = !!byInvoice?.paid
+      if (paid) paidTxnid = byInvoice?.transaction_id ? String(byInvoice.transaction_id) : null
     } catch (e: any) {
       logger?.warn?.(`[purchase-bill] PayU OneAPI check error for invoice ${payment.payu_invoice}: ${e?.message ?? e}`)
     }
@@ -234,29 +258,51 @@ export async function settlePurchaseBillPayment(
   if (!paid) {
     return { settled: false, payment_id: paymentId, bill_id: billId, reason: "not_verified", sent_order_ids: [] }
   }
-  if (lateOnCancelled) {
-    // Claimed with one conditional UPDATE so PayU's second webhook records it once.
-    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
-    const won = await pg.raw(
-      `update inventory_purchase_bill_payment set status = 'paid', payu_txnid = ?, paid_at = now(), updated_at = now()
-        where id = ? and status = 'cancelled' returning id`,
-      [txnid || null, paymentId]
-    )
-    if (!(won?.rows ?? []).length) {
-      return { settled: true, payment_id: paymentId, bill_id: billId, reason: "already_paid", sent_order_ids: [] }
+
+  // One PayU transaction pays one thing.
+  if (paidTxnid) {
+    const [other] = await svc.listPurchaseBillPayments({ payu_txnid: paidTxnid }, { take: 1 })
+    if (other && other.id !== paymentId) {
+      await alertAdmin(
+        container,
+        "PayU payment refused: transaction already used",
+        `Txn ${paidTxnid} is already recorded on payment ${other.id}; a webhook tried to count it again on payment ${paymentId} (bill ${billId}). Nothing was recorded.`
+      )
+      return { settled: false, payment_id: paymentId, bill_id: billId, reason: "txn_already_used", sent_order_ids: [] }
     }
+  }
+
+  // Claimed with one conditional UPDATE so PayU's second webhook records it once.
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  let won: any
+  try {
+    won = await pg.raw(
+      `update inventory_purchase_bill_payment set status = 'paid', payu_txnid = ?, paid_at = now(), updated_at = now()
+        where id = ? and deleted_at is null and status ${lateOnCancelled ? "= 'cancelled'" : "not in ('paid', 'cancelled')"}
+        returning id`,
+      [paidTxnid, paymentId]
+    )
+  } catch (e: any) {
+    if (String(e?.code) === "23505") {
+      // The unique index on payu_txnid caught a race the read above missed.
+      await alertAdmin(
+        container,
+        "PayU payment refused: transaction already used",
+        `Txn ${paidTxnid} is already recorded on another purchase-bill payment; it was not counted again on payment ${paymentId} (bill ${billId}).`
+      )
+      return { settled: false, payment_id: paymentId, bill_id: billId, reason: "txn_already_used", sent_order_ids: [] }
+    }
+    throw e
+  }
+  if (!(won?.rows ?? []).length) {
+    return { settled: true, payment_id: paymentId, bill_id: billId, reason: "already_paid", sent_order_ids: [] }
+  }
+  if (lateOnCancelled) {
     await alertAdmin(
       container,
       "PayU payment on a switched-off link — recorded",
-      `Payment ${paymentId} (txn ${txnid}, ₹${expected}) on bill ${billId} arrived on a link that had been switched off. PayU confirmed it, so it is recorded on the bill. Check the bill: anything paid beyond what is owed shows as refund due.`
+      `Payment ${paymentId} (txn ${paidTxnid ?? txnid}, ₹${expected}) on bill ${billId} arrived on a link that had been switched off. PayU confirmed it, so it is recorded on the bill. Check the bill: anything paid beyond what is owed shows as refund due.`
     )
-  } else {
-    await svc.updatePurchaseBillPayments({
-      id: paymentId,
-      status: "paid",
-      payu_txnid: txnid || null,
-      paid_at: new Date(),
-    })
   }
 
   const bill = await svc.retrievePurchaseBill(billId, { relations: ["payments", "adjustments"] })

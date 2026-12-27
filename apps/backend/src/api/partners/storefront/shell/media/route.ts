@@ -91,6 +91,7 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
         files,
         existingFolderId: folderId,
         metadata: { source: "partner_store_media", uploaded_by_partner_id: partner.id },
+        partnerId: partner.id,
       },
     })
     const media = ((result as any)?.mediaFiles ?? []).map((m: any) => ({

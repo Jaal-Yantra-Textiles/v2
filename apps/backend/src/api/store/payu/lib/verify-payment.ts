@@ -93,3 +93,31 @@ export async function verifyPayuTransaction(
   const json: any = await res.json().catch(() => ({}))
   return interpretVerifyPayment(json, opts.txnid, opts.minAmount)
 }
+
+/**
+ * What PayU itself recorded in `udf1` for this transaction — the link or record
+ * it was paid against (`pbill:…`, `ptbill:…`, `balance:…`, a cart id). Read from
+ * PayU's verify answer, never from the webhook body. Null when PayU did not say.
+ */
+export function verifiedUdf1(v: VerifyResult | null | undefined): string | null {
+  const raw = v?.raw
+  if (!raw || typeof raw !== "object") return null
+  const s = String((raw as any).udf1 ?? "").trim()
+  return s || null
+}
+
+/**
+ * 🔴 A verified transaction settles ONLY the record it was paid for.
+ *
+ * `verify_payment` answers "did this txnid succeed for at least ₹X?" — true of
+ * any real payment on the merchant account. Without this check a webhook could
+ * name one record in `udf1` and a txnid paid for another (or for a cart), and
+ * the money would be counted twice. PayU's own `udf1` must match the record we
+ * are settling. When PayU gives no `udf1`, it is refused (fail closed): the
+ * callers then fall back to the link's own invoice, which is ours.
+ */
+export function verifiedTxnIsFor(v: VerifyResult | null | undefined, ref: string): boolean {
+  const want = String(ref ?? "").trim()
+  if (!want) return false
+  return verifiedUdf1(v) === want
+}

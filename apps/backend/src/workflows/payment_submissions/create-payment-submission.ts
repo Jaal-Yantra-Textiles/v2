@@ -663,6 +663,14 @@ const validateDesignsForSubmissionStep = createStep(
          * the bands exist to express.
          */
         !suppliedBreakdowns[d.id]?.length &&
+        /**
+         * A design whose line names its finished runs is priced from THOSE
+         * runs (#3095/#3098), so the design's own stored cost is not needed.
+         * A producer's estimate-job design never carries one, and asking for it
+         * stopped every estimate-job payout draft. The run price is still
+         * checked: a line that comes out at 0 is refused below.
+         */
+        !runBackedDesignIds.has(d.id) &&
         !isUsableCost(d.estimated_cost) &&
         !isUsableCost((d as any).production_cost)
     )
@@ -1018,6 +1026,14 @@ const validateDesignsForSubmissionStep = createStep(
         override: overrides[d.id],
         unit_override: unitAmounts[d.id],
       })
+      if (!(Number(line.amount) > 0)) {
+        // Same refusal as the missing-cost check above: a line that bills 0
+        // only looks like a claim. Reached when the named runs carry no price.
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `Designs missing cost: ${d.name || d.id}`
+        )
+      }
 
       return {
         id: d.id,

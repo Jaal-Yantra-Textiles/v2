@@ -301,9 +301,26 @@ export function planHoldDrawdown(
  * May the producer withdraw this line? Only before any of it is cut. Once the
  * fabric is at the maker, taking it back is a transfer a person arranges.
  */
-export function withdrawRefusal(l: MaterialLineLike): string | null {
+export function withdrawRefusal(
+  l: MaterialLineLike & { metadata?: Record<string, any> | null },
+  ctx: {
+    /** Runs of this design at the line's maker that are neither completed nor cancelled. */
+    open_runs_at_maker?: number
+  } = {}
+): string | null {
   if (!isLiveLine(l)) return "This material is no longer attached."
   if (num(l.consumed_quantity) > 0) return "Some of this fabric has already been cut, so it cannot be withdrawn."
+  // JYT already gave free metres for bad fabric on this line: taking the line
+  // back for its full price would keep the replacement for nothing.
+  if (l.metadata?.quality_failure?.replacement_line_id || l.metadata?.quality_failure?.remedy === "replace") {
+    return "JYT already replaced part of this fabric for free, so it cannot be withdrawn. Ask JYT."
+  }
+  // Counted in at the maker while their run is still open: the fabric is in
+  // use. Same rule as a cancel (`cancelReleaseDecision`): never let go while
+  // a run still wants it.
+  if (l.received_at && num(ctx.open_runs_at_maker) > 0) {
+    return "This fabric is at the maker and their run is still open, so it cannot be withdrawn. Ask JYT."
+  }
   return null
 }
 
