@@ -49,7 +49,9 @@ describe("syncSharedProducts", () => {
     const storeModule = { listStores: async () => [{ id: "store_1", default_sales_channel_id: "sc_1" }] }
     const query = {
       graph: async ({ entity }: any) =>
-        entity === "product_sales_channel"
+        entity === "partners"
+          ? { data: [] }
+          : entity === "product_sales_channel"
           ? { data: [{ product_id: "prod_1" }] }
           : { data: [{ id: "prod_1", handle: "robe", title: "Robe", status: "published", variants: [] }] },
     }

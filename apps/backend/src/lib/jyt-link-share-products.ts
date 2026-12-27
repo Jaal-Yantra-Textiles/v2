@@ -78,6 +78,33 @@ export function storefrontUrl(env: NodeJS.ProcessEnv = process.env): string | nu
 }
 
 /**
+ * The seller's own store: the one linked to the partner this instance speaks
+ * for (`JYT_LINK_PARTNER_ID`). A box may hold more than one store row (the
+ * default store Medusa makes, a test's fixtures); only the seller's channel
+ * is what they sell. Falls back to the first store when no link exists.
+ */
+export async function sellerStore(container: MedusaContainer): Promise<any | null> {
+  const partnerId = String(process.env.JYT_LINK_PARTNER_ID ?? "").trim()
+  if (partnerId) {
+    try {
+      const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+      const { data } = await query.graph({
+        entity: "partners",
+        fields: ["id", "stores.id", "stores.default_sales_channel_id"],
+        filters: { id: partnerId },
+      })
+      const store = ((data?.[0]?.stores ?? []) as any[]).find((s) => s?.default_sales_channel_id)
+      if (store) return store
+    } catch {
+      // No partner↔store link on this box: use the only store.
+    }
+  }
+  const storeModule: any = container.resolve(Modules.STORE)
+  const [store] = await storeModule.listStores({}, { take: 1 })
+  return store ?? null
+}
+
+/**
  * The store's published products in its default sales channel. A dedicated
  * store has one store; its default channel is what its shop sells.
  */
@@ -135,9 +162,7 @@ export async function syncSharedProducts(
   const url = storefrontUrl()
   if (!url) return { action: "none", reason: "JYT_LINK_STOREFRONT_URL not set" }
 
-  const storeModule: any = container.resolve(Modules.STORE)
-  const [store] = await storeModule.listStores({}, { take: 1 })
-  const products = (await loadProducts(container, store))
+  const products = (await loadProducts(container, await sellerStore(container)))
     .map((p) => shareableProduct(p, url))
     .filter(Boolean)
   const hash = fingerprint(products)

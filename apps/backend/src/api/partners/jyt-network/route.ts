@@ -8,7 +8,8 @@
  * report_sales:   report sales that came from JYT links. JYT sends buyers
  *                 only while this is on.
  *
- * Only on a dedicated store: on JYT's shared server this answers 404.
+ * Only on a dedicated store (or one joined to JYT by the link): on JYT's
+ * shared server this answers 404.
  * A change is told to JYT straight away (and again by the 10-minute link job
  * if JYT could not be reached).
  */
@@ -23,7 +24,10 @@ import { getPartnerFromAuthContext } from "../helpers"
 import type { PartnerJytNetworkBody } from "./validators"
 
 const guard = async (req: AuthenticatedMedusaRequest) => {
-  if (!isStoreInstance()) {
+  // A dedicated store (store profile), or any server joined to JYT by the
+  // link (the same test the store's link code uses). JYT's own server is
+  // neither: it holds no link key.
+  if (!isStoreInstance() && !isLinkConfigured()) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "JYT network settings are only on a dedicated store.")
   }
   const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
