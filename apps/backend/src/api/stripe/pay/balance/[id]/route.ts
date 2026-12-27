@@ -30,6 +30,7 @@ import {
 import { PAYMENT_SCHEDULE_MODULE } from "../../../../../modules/payment_schedule"
 import { reconcileBalanceForSchedule } from "../../../../../lib/payments/reconcile-balance"
 import { ensureStripeSessionForCollection } from "../../../../../lib/payments/ensure-stripe-session"
+import { stripePublishableKeyFor } from "../../../../../lib/payments/stripe-accounts"
 import { pickBalanceCollection } from "../../../../../lib/payments/balance-collection"
 
 const STRIPE_CSP = [
@@ -192,8 +193,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     session = ensured.session
   }
   const clientSecret = clientSecretOf(session)
-  const publishableKey =
-    process.env.STRIPE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_STRIPE_KEY || null
+  // The key must belong to the account the session's intent lives on.
+  const publishableKey = stripePublishableKeyFor(session?.provider_id)
 
   if (!collection || !clientSecret || !publishableKey) {
     // Deliberately specific in the log and vague on the page: the buyer cannot

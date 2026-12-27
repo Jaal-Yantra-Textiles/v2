@@ -44,6 +44,7 @@ import {
   ensureStripeSessionForCollection,
   isCollectionSettled,
 } from "../../../../../lib/payments/ensure-stripe-session"
+import { stripePublishableKeyFor } from "../../../../../lib/payments/stripe-accounts"
 
 // Allow Stripe.js + our inline bootstrap; keep everything else self-only.
 // Identical to the cart and balance pages — the three must not drift, or one
@@ -111,10 +112,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   const clientSecret = clientSecretOf(session)
-  const publishableKey =
-    process.env.STRIPE_PUBLISHABLE_KEY ||
-    process.env.NEXT_PUBLIC_STRIPE_KEY ||
-    null
+  // The key must belong to the account the session's intent lives on.
+  const publishableKey = stripePublishableKeyFor(session?.provider_id)
 
   if (!clientSecret || !publishableKey) {
     // Deliberately specific in the log and vague on the page: the buyer cannot

@@ -193,7 +193,7 @@ export default async function BalancePaymentPage(props: {
         </div>
       </div>
 
-      <PayCollectionWrapper clientSecret={payment_session.client_secret} amountLabel={amountLabel} />
+      <PayCollectionWrapper clientSecret={payment_session.client_secret} amountLabel={amountLabel} providerId={payment_session.provider_id} />
     </Shell>
   )
 }

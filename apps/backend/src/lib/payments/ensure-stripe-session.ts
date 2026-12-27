@@ -55,6 +55,7 @@ import {
 } from "../../modules/stripe-connect-payment/lib/resolve-connect"
 import { resolveSalesChannelForCollection } from "../../modules/payu-payment/lib/resolve-partner-creds"
 import { resolveCollectionPaymentContext } from "./resolve-collection-customer"
+import { STRIPE_AU_PROVIDER_ID } from "./stripe-accounts"
 
 /** The Medusa Stripe provider id. */
 export const STRIPE_PROVIDER_ID = "pp_stripe_stripe"
@@ -87,9 +88,13 @@ export function stripeProviderCandidates(
   )
   if (!stripe.length) return []
 
-  const preferred = connected ? CONNECT_CHECKOUT_PROVIDER_ID : STRIPE_PROVIDER_ID
-  const first = stripe.filter((id) => id === preferred)
-  const rest = stripe.filter((id) => id !== preferred)
+  // Same order as `dedupeStripeProviders`: Connect for an onboarded partner,
+  // else JYT's Australian account where the region enables it, else the main one.
+  const order = connected
+    ? [CONNECT_CHECKOUT_PROVIDER_ID, STRIPE_AU_PROVIDER_ID, STRIPE_PROVIDER_ID]
+    : [STRIPE_AU_PROVIDER_ID, STRIPE_PROVIDER_ID]
+  const first = order.filter((id) => stripe.includes(id))
+  const rest = stripe.filter((id) => !first.includes(id))
   return [...first, ...rest]
 }
 
