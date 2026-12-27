@@ -144,6 +144,34 @@ setupSharedTestSuite(() => {
       expect(await templates().listEmailTemplates({ template_key: "order-placed" })).toHaveLength(1)
     })
 
+    it("#3131 r2: an email the shop deleted stays deleted — the sync and the 10-minute job never bring it back; ?restore= does", async () => {
+      asStore()
+      expect((await attempt(api().post("/admin/email-templates/sync", {}, admin))).status).toBe(200)
+      const canceled = await rowFor("order-canceled")
+      expect(canceled).toBeTruthy()
+
+      // The shop deletes its cancellation email in the admin.
+      expect((await attempt(api().delete(`/admin/email-templates/${canceled.id}`, admin))).status).toBe(200)
+      expect(await templates().listEmailTemplates({ template_key: "order-canceled" })).toHaveLength(0)
+
+      // The admin sync and the job's install both leave it deleted.
+      const synced = await attempt(api().post("/admin/email-templates/sync", { update_untouched: true }, admin))
+      expect(synced.status).toBe(200)
+      expect(synced.data.created).not.toContain("order-canceled")
+      expect(synced.data.skipped).toEqual(expect.arrayContaining([{ template_key: "order-canceled", reason: "deleted" }]))
+      const job: any = await installStoreEmailTemplates(container())
+      expect(job.created).not.toContain("order-canceled")
+      expect(await templates().listEmailTemplates({ template_key: "order-canceled" })).toHaveLength(0)
+
+      // Asked for on purpose, it comes back — once.
+      const restored = await attempt(api().post("/admin/email-templates/sync?restore=order-canceled", {}, admin))
+      expect(restored.status).toBe(200)
+      expect(restored.data.created).toEqual(["order-canceled"])
+      const live = await templates().listEmailTemplates({ template_key: "order-canceled" })
+      expect(live).toHaveLength(1)
+      expect(live[0].is_active).toBe(true)
+    })
+
     it("an order on the store sends order-placed in the shop's name, from its own address, replies to the shop", async () => {
       asStore()
       // The runner restores the database before each test: install again, as the job would.

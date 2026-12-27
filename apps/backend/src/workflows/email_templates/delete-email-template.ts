@@ -17,13 +17,16 @@ export const deleteEmailTemplateStep = createStep(
     const service: EmailTemplateService = container.resolve(EMAIL_TEMPLATES_MODULE);
     const original = await service.retrieveEmailTemplate(input.id);
 
-    await service.deleteEmailTemplates(input.id);
+    // Soft delete: the row stays as the record that this email was removed on
+    // purpose, so a dedicated store's install never puts it back (#3131 r2).
+    await service.softDeleteEmailTemplates(input.id);
 
     return new StepResponse({ success: true }, original);
   },
   async (original: any, { container }) => {
+    if (!original?.id) return;
     const service: EmailTemplateService = container.resolve(EMAIL_TEMPLATES_MODULE);
-    await service.createEmailTemplates(original);
+    await service.restoreEmailTemplates(original.id);
   }
 );
 
