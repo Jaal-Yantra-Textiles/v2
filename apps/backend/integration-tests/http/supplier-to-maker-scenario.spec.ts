@@ -153,6 +153,13 @@ setupSharedTestSuite(() => {
     const wovenHome = await warehouse(woven.id, "Woven", "Varanasi")
     const bHome = await warehouse(makerB.id, "MakerB", "Jaipur")
     await warehouse(outsider.id, "Outsider", "Delhi")
+    // Who owns which warehouse, as the consumption apply reads it: one JYT
+    // warehouse of our own; the partners' are theirs.
+    const jytHome = (await adminPost("/admin/stock-locations", { name: `JYT ${Date.now().toString(36)}` })).stock_location.id as string
+    await adminPost("/admin/location-ownership", { stock_location_id: jytHome, is_core: true })
+    for (const loc of [silaHome, wovenHome, bHome]) {
+      await adminPost("/admin/location-ownership", { stock_location_id: loc, is_core: false })
+    }
 
     const silk = (await adminPost("/admin/inventory-items", { title: "Matka silk", sku: `matka-${Date.now().toString(36)}` }))
       .inventory_item.id as string

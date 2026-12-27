@@ -9,6 +9,7 @@ import TaskService from "../../modules/tasks/service";
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders";
 import Fullfilled_ordersService from "../../modules/fullfilled_orders/service";
 import { exceedsOrdered, lineLedger, sumDispatchedByLine } from "./lib/dispatch-ledger";
+import { getInventoryOrderRoute } from "./lib/repoint-route";
 
 export type PartnerCompleteOrderLine = {
   order_line_id: string
@@ -159,12 +160,15 @@ const takeSupplierStockForMakerDeliveryStep = createStep(
     const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
     const { data } = await query.graph({
       entity: "inventory_orders",
-      fields: ["id", "deliver_to_partner_id", "from_stock_location_id", "orderlines.id", "orderlines.inventory_items.id"],
+      fields: ["id", "deliver_to_partner_id", "orderlines.id", "orderlines.inventory_items.id"],
       filters: { id: input.orderId },
     })
     const order = data?.[0]
     const taken: Array<{ inventory_item_id: string; location_id: string; quantity: number }> = []
-    if (!order?.deliver_to_partner_id || !order?.from_stock_location_id) return new StepResponse({ taken }, { taken })
+    if (!order?.deliver_to_partner_id) return new StepResponse({ taken }, { taken })
+    // The supplier's warehouse is the order's `from_location` link, not a column.
+    const fromId = (await getInventoryOrderRoute(container as any, input.orderId)).fromId
+    if (!fromId) return new StepResponse({ taken }, { taken })
     const inventory: any = container.resolve(Modules.INVENTORY)
     for (const l of input.lines || []) {
       const qty = Number(l?.quantity) || 0
@@ -172,10 +176,10 @@ const takeSupplierStockForMakerDeliveryStep = createStep(
       const ol = (order.orderlines ?? []).find((x: any) => String(x?.id) === l.order_line_id)
       const itemId = (ol?.inventory_items ?? [])[0]?.id
       if (!itemId) continue
-      const [level] = await inventory.listInventoryLevels({ inventory_item_id: itemId, location_id: order.from_stock_location_id })
+      const [level] = await inventory.listInventoryLevels({ inventory_item_id: itemId, location_id: fromId })
       if (!level) continue
-      await inventory.adjustInventory(itemId, order.from_stock_location_id, -qty)
-      taken.push({ inventory_item_id: itemId, location_id: order.from_stock_location_id, quantity: qty })
+      await inventory.adjustInventory(itemId, fromId, -qty)
+      taken.push({ inventory_item_id: itemId, location_id: fromId, quantity: qty })
     }
     return new StepResponse({ taken }, { taken })
   },
