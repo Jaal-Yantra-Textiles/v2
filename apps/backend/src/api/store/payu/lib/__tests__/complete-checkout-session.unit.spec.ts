@@ -59,6 +59,19 @@ describe("completeCartForCheckoutSession", () => {
     expect(out).toEqual({ completed: true, order_id: "order_182", reason: "completed" })
   })
 
+  /**
+   * 🔴 A dedicated instance pays PayU through JYT (#343): its session's
+   * provider is `pp_jyt-link-payu_jyt-link-payu`. It used to be refused as
+   * "not a PayU session", so the buyer paid and no order was placed.
+   */
+  it("completes a cart paid by PayU through the JYT link (dedicated instance)", async () => {
+    const session = { ...payuSession, provider_id: "pp_jyt-link-payu_jyt-link-payu" }
+    const { scope } = scopeWith({ session, links: [{ cart_id: "cart_1" }], cart: { id: "cart_1", completed_at: null } })
+    const completeCart = jest.fn(async () => ({ order_id: "order_inst_1" }))
+    const out = await completeCartForCheckoutSession(scope, "payses_1", { completeCart })
+    expect(out).toEqual({ completed: true, order_id: "order_inst_1", reason: "completed" })
+  })
+
   it("does nothing twice: an already completed cart is left alone", async () => {
     const { scope } = scopeWith({ session: payuSession, links: [{ cart_id: "cart_1" }], cart: { id: "cart_1", completed_at: new Date() } })
     const completeCart = jest.fn()
