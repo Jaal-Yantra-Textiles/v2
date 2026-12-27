@@ -71,14 +71,15 @@ export const DROPSHIP_MAKER_CANCELLED_TEMPLATE = {
     seller_name: "The seller",
     order_ref: "Order number",
     items: "List of { title, variant_title, quantity }",
-    awb: "The cancelled label's waybill, may be empty",
+    awb: "The label's waybill, may be empty",
+    label_open: "True when the courier booking is still live (not yet cancelled at the courier)",
     current_year: "Year",
   },
   html_content: wrap(
     `<h1 style="font-size:18px;margin:0 0 12px">Order {{order_ref}} was cancelled</h1>` +
-      p(`Hello {{greet_name}}, the order you accepted for <strong>{{seller_name}}</strong> has been cancelled. Please do not ship it.`) +
+      p(`Hello {{greet_name}}, the order you took on for <strong>{{seller_name}}</strong> has been cancelled. Please do not ship it.`) +
       itemsList +
-      `{{#if awb}}${p("The courier label (AWB <strong>{{awb}}</strong>) was cancelled too. Do not hand the parcel to the courier; if they come for it, tell them it is cancelled.")}{{else}}${p("No courier label had been booked.")}{{/if}}` +
+      `{{#if label_open}}${p("The courier booking (AWB <strong>{{awb}}</strong>) is still open. JYT or the seller will cancel it. Do not hand the parcel to the courier; if they come for it, tell them the order is cancelled.")}{{else}}{{#if awb}}${p("The courier label (AWB <strong>{{awb}}</strong>) was cancelled too. Do not hand the parcel to the courier; if they come for it, tell them it is cancelled.")}{{else}}${p("No courier label had been booked.")}{{/if}}{{/if}}` +
       p("Nothing is owed for this order. If you had already packed it, keep the pieces in your stock.")
   ),
 }
@@ -91,6 +92,8 @@ export type MakerEmailFacts = {
   ship_to?: { city?: string | null; postal_code?: string | null } | null
   order_url: string
   awb?: string | null
+  /** The courier booking is still live (cancel notice only). */
+  label_open?: boolean
 }
 
 /** PURE — the template variables. */
@@ -103,6 +106,7 @@ export function makerEmailData(f: MakerEmailFacts, greetName: string | null, now
     ship_to: [f.ship_to?.city, f.ship_to?.postal_code].filter(Boolean).join(" "),
     order_url: f.order_url,
     awb: f.awb || "",
+    label_open: f.label_open === true,
     current_year: String(now.getFullYear()),
   }
 }

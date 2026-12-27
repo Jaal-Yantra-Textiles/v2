@@ -5,10 +5,13 @@
  *   1. Cancelled after the maker accepted, before a label: the maker is told
  *      ONCE on each channel (bell + push, WhatsApp, email) that no label had
  *      been booked; the order leaves their list; nothing is ever owed.
- *   2. Cancelled after the label: the fulfilment is cancelled first (Medusa
- *      will not cancel an order with a live one), then the order. The maker is
- *      told once per channel, with the cancelled AWB; never owed; a payout
- *      line for it is refused.
+ *   2. A label booked WITHOUT accepting, then the order is cancelled (the
+ *      fulfilment first — Medusa will not cancel an order with a live one —
+ *      which does NOT void the waybill at the courier). The maker is still told
+ *      once per channel, truthfully: the booking is still open, don't hand it
+ *      over. Staff and the seller are told once to cancel the live AWB.
+ *   2b. The courier booking is voided first (admin cancel-shipment): the maker
+ *      hears the label was cancelled too; nobody is asked to cancel it again.
  *   3. The maker declines a shared-store order before a label (from the app):
  *      it leaves their list, the seller and JYT staff are told once, the
  *      maker's fixed pay is taken off and the store fee goes back onto the
@@ -142,15 +145,79 @@ setupSharedTestSuite(() => {
       expect([later.bell.length, later.thread.length, later.mails.length]).toEqual([2, 1, 1])
     })
 
-    it("cancelled after the label: fulfilment first, then the order; the maker is told once per channel with the cancelled AWB; never owed", async () => {
+    it("label booked WITHOUT accepting, then the buyer cancels: the maker is still told once per channel; the courier booking is still open, so the message says so and staff + the seller are told once to cancel it; never owed", async () => {
+      const maker = await ds.makeMaker()
+      const orderId = await ds.orderFromMaker(seller, sellerHeaders, storeHeaders, maker)
+      await eventually(async () => (await ds.heard(maker.id, orderId)).length >= 2)
+      const ref = `#${(await readOrder(orderId)).display_id}`
+      // Straight to the label: Book label is allowed while the order is still "new".
+      const { fulfillment_id: fid, awb } = await bookLabel(maker, orderId)
+      expect(awb).toBeTruthy()
+      expect((await readOrder(orderId)).metadata.dropship_supplier).toBeUndefined()
+
+      // Medusa refuses to cancel an order with a live fulfilment; cancelling the
+      // fulfilment (manual option) does NOT cancel the waybill at the courier.
+      const tooEarly = await attempt(api().post(`/admin/orders/${orderId}/cancel`, {}, adminHeaders))
+      expect(tooEarly.status).toBeGreaterThanOrEqual(400)
+      const fc = await attempt(api().post(`/admin/orders/${orderId}/fulfillments/${fid}/cancel`, {}, adminHeaders))
+      expect(fc.status).toBe(200)
+      const cancelled = await attempt(api().post(`/admin/orders/${orderId}/cancel`, {}, adminHeaders))
+      expect(cancelled.status).toBe(200)
+
+      const n = await eventually(async () => {
+        const x = await cancelNotices(maker, orderId)
+        return x.bell.length >= 2 && x.thread.length && x.mails.length ? x : null
+      })
+      expect(n!.bell).toEqual([
+        ["feed", "dropship.order_cancelled"],
+        ["push", "dropship.order_cancelled"],
+      ])
+      expect(n!.thread).toHaveLength(1)
+      expect(n!.thread[0][3]).toContain(
+        `The courier booking (AWB ${awb}) is still open. JYT or the seller will cancel it. Do not hand the parcel to the courier.`
+      )
+      expect(n!.thread[0][3]).not.toMatch(/was cancelled too/)
+      expect(n!.mails).toHaveLength(1)
+      expect(n!.mails[0].data._template_html_content).toContain(`AWB <strong>${awb}</strong>) is still open`)
+      expect(n!.mails[0].data._template_html_content).not.toContain("was cancelled too")
+
+      // Staff and the seller: once each, that a live AWB needs cancelling at the courier.
+      const staff = await eventually(async () => {
+        const rows = await ds.adminFeed(`Cancelled order ${ref} still has a live courier booking`)
+        return rows.length ? rows : null
+      })
+      expect(staff).toHaveLength(1)
+      expect(staff![0].data.description).toContain(`AWB ${awb}`)
+      const sellerTold = await eventually(async () => {
+        const rows = (await ds.heard(seller.partnerId, orderId)).filter(([, t]) => t === "dropship.cancelled_awb_open")
+        return rows.length >= 2 ? rows : null
+      })
+      expect(sellerTold).toEqual([
+        ["feed", "dropship.cancelled_awb_open"],
+        ["push", "dropship.cancelled_awb_open"],
+      ])
+
+      expect(await ds.myShipment(maker, orderId)).toBeUndefined()
+      expect((await payable(maker.id)).count).toBe(0)
+      await payoutLineRefused(maker.id, orderId)
+
+      await sleep(1500)
+      const later = await cancelNotices(maker, orderId)
+      expect([later.bell.length, later.thread.length, later.mails.length]).toEqual([2, 1, 1])
+      expect(await ds.adminFeed(`Cancelled order ${ref} still has a live courier booking`)).toHaveLength(1)
+    })
+
+    it("courier booking cancelled first (admin cancel-shipment), then the order: the maker hears the label was cancelled too; nobody is asked to cancel it again", async () => {
       const maker = await ds.makeMaker()
       const orderId = await placedAndAccepted(maker)
+      const ref = `#${(await readOrder(orderId)).display_id}`
       const { fulfillment_id: fid, awb } = await bookLabel(maker, orderId)
       expect(awb).toBeTruthy()
 
-      // Medusa refuses to cancel an order with a live fulfilment.
-      const tooEarly = await attempt(api().post(`/admin/orders/${orderId}/cancel`, {}, adminHeaders))
-      expect(tooEarly.status).toBeGreaterThanOrEqual(400)
+      const voided = await attempt(
+        api().post(`/admin/orders/${orderId}/fulfillments/${fid}/cancel-shipment`, { reason: "buyer cancelled", notify_customer: false }, adminHeaders)
+      )
+      expect(voided.status).toBe(200)
       const fc = await attempt(api().post(`/admin/orders/${orderId}/fulfillments/${fid}/cancel`, {}, adminHeaders))
       expect(fc.status).toBe(200)
       const cancelled = await attempt(api().post(`/admin/orders/${orderId}/cancel`, {}, adminHeaders))
@@ -164,7 +231,11 @@ setupSharedTestSuite(() => {
       expect(n!.thread).toHaveLength(1)
       expect(n!.thread[0][3]).toContain(`The courier label (AWB ${awb}) was cancelled too. Do not hand the parcel to the courier.`)
       expect(n!.mails).toHaveLength(1)
-      expect(n!.mails[0].data._template_html_content).toContain(`AWB <strong>${awb}</strong>`)
+      expect(n!.mails[0].data._template_html_content).toContain(`AWB <strong>${awb}</strong>) was cancelled too`)
+
+      await sleep(1500)
+      expect(await ds.adminFeed(`Cancelled order ${ref} still has a live courier booking`)).toHaveLength(0)
+      expect((await ds.heard(seller.partnerId, orderId)).filter(([, t]) => t === "dropship.cancelled_awb_open")).toHaveLength(0)
 
       expect(await ds.myShipment(maker, orderId)).toBeUndefined()
       expect((await payable(maker.id)).count).toBe(0)

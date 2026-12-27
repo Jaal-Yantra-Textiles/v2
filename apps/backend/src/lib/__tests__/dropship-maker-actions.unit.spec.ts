@@ -9,7 +9,12 @@ import {
   LABEL_ASK_TTL_MS,
 } from "../dropship-whatsapp-actions"
 import { makerEmailData, DROPSHIP_MAKER_CANCELLED_TEMPLATE, DROPSHIP_MAKER_NEW_TEMPLATE } from "../dropship-maker-email"
-import { composeDropshipCancelled, dropshipCancelledBellText } from "../dropship-maker-alerts"
+import {
+  cancelledOrderLabel,
+  cancelledOrderMaker,
+  composeDropshipCancelled,
+  dropshipCancelledBellText,
+} from "../dropship-maker-alerts"
 import { notChosenBellText } from "../estimate-not-chosen-notice"
 import * as Handlebars from "handlebars"
 
@@ -101,6 +106,50 @@ describe("#3096 drop-ship maker actions", () => {
       expect(composeDropshipCancelled({ ...base, awb: null })).toMatch(/No courier label had been booked/)
       expect(composeDropshipCancelled({ ...base, language: "hinglish", awb: null })).toMatch(/CANCEL ho gaya/)
     })
+    it("booking still open at the courier: never claims it was cancelled", () => {
+      const t = composeDropshipCancelled({ ...base, awb: "AWB9", label_state: "open" })
+      expect(t).toContain("The courier booking (AWB AWB9) is still open. JYT or the seller will cancel it.")
+      expect(t).not.toMatch(/cancelled too/)
+      const b = dropshipCancelledBellText({ seller_name: "Silau", display_id: 350, awb: "AWB9", label_state: "open" })
+      expect(b.description).toMatch(/still open/)
+      expect(b.description).not.toMatch(/cancelled too/)
+    })
+  })
+
+  describe("where a cancelled order's label stands", () => {
+    const at = "sloc_maker"
+    it("a waybill still on the fulfilment = open (a core fulfilment cancel does not void it)", () => {
+      expect(cancelledOrderLabel([{ location_id: at, canceled_at: "x", data: { waybill: "W1" } }], at)).toEqual({ state: "open", awb: "W1" })
+      expect(cancelledOrderLabel([{ location_id: at, data: {}, labels: [{ tracking_number: "W2" }] }], at)).toEqual({ state: "open", awb: "W2" })
+    })
+    it("voided by cancel-shipment = cancelled", () => {
+      expect(cancelledOrderLabel([{ location_id: at, data: { waybill: null, cancelled_shipments: [{ awb: "W1" }] }, labels: [] }], at)).toEqual({
+        state: "cancelled",
+        awb: "W1",
+      })
+    })
+    it("nothing at the maker's point = none (another point's waybill is not theirs)", () => {
+      expect(cancelledOrderLabel([{ location_id: "sloc_other", data: { waybill: "W3" } }], at)).toEqual({ state: "none", awb: null })
+      expect(cancelledOrderLabel([], at)).toEqual({ state: "none", awb: null })
+    })
+  })
+
+  describe("whose cancelled order it was", () => {
+    const st = { supplier_partner_id: "maker_1", location_id: "sloc_1" }
+    it("the acceptance first, then the pay snapshot (label booked without Accept)", () => {
+      expect(cancelledOrderMaker({ dropship_supplier: { partner_id: "a", location_id: "la" }, dropship_supplier_pay: { partner_id: "b", location_id: "lb" } }, [], [])).toEqual({
+        partner_id: "a",
+        location_id: "la",
+      })
+      expect(cancelledOrderMaker({ dropship_supplier_pay: { partner_id: "b", location_id: "lb" } }, [], [])).toEqual({ partner_id: "b", location_id: "lb" })
+    })
+    it("else a fulfilment at a drop-ship point of one of the order's products", () => {
+      expect(cancelledOrderMaker({}, [{ location_id: "sloc_1" }], [null, st])).toEqual({ partner_id: "maker_1", location_id: "sloc_1" })
+    })
+    it("never touched (no stamp, no fulfilment there) = nobody", () => {
+      expect(cancelledOrderMaker({}, [], [st])).toBeNull()
+      expect(cancelledOrderMaker({}, [{ location_id: "sloc_other" }], [st])).toBeNull()
+    })
   })
 
   describe("maker emails", () => {
@@ -126,6 +175,11 @@ describe("#3096 drop-ship maker actions", () => {
       const html = Handlebars.compile(DROPSHIP_MAKER_CANCELLED_TEMPLATE.html_content)(d)
       expect(html).toContain("AWB <strong>AWB123</strong>")
       expect(d.greet_name).toBe("there")
+    })
+    it("cancelled with the booking still open: says so, not 'cancelled too'", () => {
+      const html = Handlebars.compile(DROPSHIP_MAKER_CANCELLED_TEMPLATE.html_content)(makerEmailData({ ...facts, awb: "W9", label_open: true }, "Rahim"))
+      expect(html).toContain("AWB <strong>W9</strong>) is still open")
+      expect(html).not.toContain("cancelled too")
     })
   })
 
