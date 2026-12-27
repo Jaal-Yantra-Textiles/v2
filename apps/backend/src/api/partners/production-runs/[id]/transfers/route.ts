@@ -3,12 +3,14 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
 import { retrieveRunForProducer } from "../../../../../lib/producer-run-access"
+import { assertMakerSendAllowed } from "../../../../../lib/producer-run-sends"
 import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orders"
 import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_orders/lib/transfer-carrier"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
 import { resolveTransferDestination } from "../../../../../workflows/production-runs/lib/run-send-to"
 import { transferFreightFields } from "../../../../../workflows/production-runs/lib/transfer-freight-body"
+import { transferQuantity } from "../../../../../workflows/production-runs/lib/goods-transfer-shipment"
 
 /**
  * Partner-facing goods movement for a production run (#891).
@@ -103,6 +105,14 @@ export async function POST(
     run,
     requestedLocationId: body.to_location_id,
     audience: "partner",
+  })
+
+  // #3109 gap: a producer's job goes only to the producer's own warehouse
+  // (unless JYT set where), and never more pieces than were made.
+  await assertMakerSendAllowed(req.scope, {
+    run,
+    destination: destination as any,
+    quantity: transferQuantity(run, body.quantity),
   })
 
   const transfer = await createProductionRunTransfer(req.scope, {

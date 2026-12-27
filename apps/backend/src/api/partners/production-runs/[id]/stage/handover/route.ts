@@ -12,6 +12,8 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
 import { createProductionRunTransfer } from "../../../../../../workflows/production-runs/create-production-run-transfer"
+import { transferQuantity } from "../../../../../../workflows/production-runs/lib/goods-transfer-shipment"
+import { assertWithinSendable, piecesAlreadySent } from "../../../../../../lib/producer-run-sends"
 import { HANDOVER_TO_RUN_KEY } from "../../../../../../workflows/production-runs/lib/estimate-stage"
 import { resolvePartnerLocation } from "../../../../../../workflows/production-runs/lib/partner-location"
 import { findNextStageRuns, listOutgoingHandovers, loadStageRunForPartner, partnerNames } from "../helpers"
@@ -85,6 +87,9 @@ export const POST = async (req: AuthenticatedMedusaRequest & { params: { id: str
       `${names.get(target.partner_id) ?? "The next maker"} has no single warehouse address on file, so the pieces cannot be addressed. Ask JYT support to set it.`
     )
   }
+
+  // #3109 gap: never more pieces on the road than the maker made.
+  assertWithinSendable(run, await piecesAlreadySent(req.scope, run.id), transferQuantity(run, body.quantity))
 
   const transfer = await createProductionRunTransfer(req.scope, {
     productionRunId: run.id,
