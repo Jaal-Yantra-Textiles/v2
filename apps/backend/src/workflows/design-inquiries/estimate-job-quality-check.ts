@@ -3,7 +3,7 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
-import { nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
+import { billRefundDue, nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import {
   MAX_REWORK_TRIES,
   jobNetAmount,
@@ -391,6 +391,8 @@ export type DecideJobCheckResult = {
   outcome: "passed" | "rework" | "money_back" | "partial_credit"
   rework_task_id?: string
   credit_amount?: number
+  /** money_back: what the producer paid that is now due back (never more than they paid). */
+  refund_due?: number
   reworks_used: number
 }
 
@@ -539,22 +541,35 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
   })
   await refreshBillStatus(container, job.bill.id)
   await cancelOpenBillPayment(container, job.bill.id, "a maker's job failed its last check")
+  // What actually comes back is what the producer PAID beyond what they now
+  // owe (a deposit-only bill gets its deposit back, not the full job price).
+  const after: any = await bills.retrievePurchaseBill(job.bill.id, { relations: ["payments", "adjustments"] })
+  const refundDue = billRefundDue(after, after.payments ?? [], after.adjustments ?? [])
   const rejected = await rejectMakerPayouts(container, job.production_run_id, "The work failed the producer's quality check after two reworks; the producer's money is returned.")
   await alertAdmin(
     container,
     "Maker job failed its last check — refund due",
-    `Job ${job.id} on bill ${job.bill.id} failed after ${MAX_REWORK_TRIES} reworks. ₹${amount} is credited to the producer; send it back and record it with record_purchase_bill_refund. ` +
+    `Job ${job.id} on bill ${job.bill.id} failed after ${MAX_REWORK_TRIES} reworks. ₹${amount} came off the producer's bill; ` +
+      (refundDue > 0
+        ? `₹${refundDue} of what they paid is due back: send it and record it with record_purchase_bill_refund. `
+        : `nothing they paid is due back. `) +
       `${rejected.length ? `Rejected the maker's payout(s) ${rejected.join(", ")}. ` : ""}${describeStockMoves(stockMoves)}`
   )
   await notify(container, {
     partner_id: job.bill.buyer_partner_id,
-    title: "Your money is coming back",
-    description: `${designName}: the maker's work failed after two reworks. ₹${amount} comes back to you.`,
+    title: refundDue > 0 ? "Your money is coming back" : "You owe nothing for this job",
+    description:
+      refundDue > 0
+        ? `${designName}: the maker's work failed after two reworks. ₹${refundDue} you paid comes back to you.`
+        : `${designName}: the maker's work failed after two reworks. The job is off your bill.`,
     url: `/designs/${job.design_id}`,
     resource_type: "design",
     resource_id: job.design_id,
     key: `estimate_job_money_back:${job.id}`,
-    whatsapp: `the maker's work on "${designName}" failed after two reworks. ₹${amount} will be returned to you by JYT.`,
+    whatsapp:
+      refundDue > 0
+        ? `the maker's work on "${designName}" failed after two reworks. ₹${refundDue} you paid will be returned to you by JYT.`
+        : `the maker's work on "${designName}" failed after two reworks. The job is off your bill; you owe nothing for it.`,
   })
   await notify(container, {
     partner_id: job.maker_partner_id,
@@ -568,7 +583,7 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
       `the work on "${designName}" failed the producer's check after two reworks, so this job is closed without payment. ` +
       `The pieces are rejects: please keep them aside and do not sell them — the design belongs to the producer.`,
   })
-  return { job_id: job.id, check_id: check.id, outcome: "money_back", credit_amount: amount, reworks_used: reworksUsed }
+  return { job_id: job.id, check_id: check.id, outcome: "money_back", credit_amount: amount, refund_due: refundDue, reworks_used: reworksUsed }
 }
 
 // ─── The maker's payout ─────────────────────────────────────────────────────

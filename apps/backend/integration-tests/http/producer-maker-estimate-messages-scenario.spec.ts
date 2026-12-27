@@ -426,11 +426,13 @@ setupSharedTestSuite(() => {
       // ── Third failure: money back (the whole ₹9,600 job comes off the bill).
       const last = await fail("still uneven")
       expect(last.status).toBe(201)
-      expect(last.data.check).toMatchObject({ outcome: "money_back", credit_amount: 9600 })
+      // The job comes off the bill whole, but what comes BACK is what was paid: the ₹4,800 deposit.
+      expect(last.data.check).toMatchObject({ outcome: "money_back", credit_amount: 9600, refund_due: 4800 })
       await quiet()
       const money = await feedOnly(t.producer.id, "estimate_job_money_back")
       expect(money.map((x) => x.data.title)).toEqual(["Your money is coming back"])
-      expect(money[0].data.description).toContain("₹9600")
+      expect(money[0].data.description).toContain("₹4800")
+      expect(money[0].data.description).not.toContain("₹9600")
       const closed = await feedOnly(t.maker.id, "estimate_job_closed_unpaid")
       expect(closed.map((x) => x.data.title)).toEqual(["Job closed — not paid"])
       expect(closed[0]).toMatchObject({ resource_type: "production_run", resource_id: t.runId })
@@ -440,7 +442,8 @@ setupSharedTestSuite(() => {
       expect(waClosed[0][2]).toContain("do not sell them")
       const staff = await adminFeed("Maker job failed its last check — refund due")
       expect(staff).toHaveLength(1)
-      expect(staff[0].data.description).toContain("₹9600")
+      expect(staff[0].data.description).toContain("₹9600 came off")
+      expect(staff[0].data.description).toContain("₹4800 of what they paid is due back")
       // Neither side hears the other's closing message.
       expect(await feedOnly(t.maker.id, "estimate_job_money_back")).toHaveLength(0)
       expect(await feedOnly(t.producer.id, "estimate_job_closed_unpaid")).toHaveLength(0)
