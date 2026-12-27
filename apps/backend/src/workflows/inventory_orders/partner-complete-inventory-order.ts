@@ -148,15 +148,24 @@ const createDispatchEntriesStep = createStep(
 )
 
 /**
- * #3062 slice 3 — a producer's purchase going STRAIGHT to their maker: the
- * cloth leaves the supplier's warehouse when the supplier sends it, so the
- * supplier's own stock goes down by what they sent. Only for those orders;
- * every other order keeps its #2289 behaviour (the supplier's Complete moves
- * no stock). Undone if a later step fails.
+ * The cloth leaves the supplier's warehouse when the supplier sends it, so the
+ * supplier's own stock goes down by what they sent. Undone if a later step
+ * fails.
+ *
+ * #3062 slice 3 did this for a purchase going straight to a maker. #3103 — an
+ * ORDINARY purchase (to the producer's own warehouse) did not, so the
+ * supplier's stock read high after every sale. Now any order whose ship-from
+ * is a warehouse of the partner sending it. Only the send moves the
+ * supplier's side; the buyer's count-in only adds at their end (#2289), so
+ * nothing is taken twice. An order shipping from a warehouse that is not the
+ * sender's (JYT's own, say) is left alone.
  */
 const takeSupplierStockForMakerDeliveryStep = createStep(
   "partner-complete-take-supplier-stock-for-maker-delivery",
-  async (input: { orderId: string; lines: Array<{ order_line_id: string; quantity: number }> }, { container }) => {
+  async (
+    input: { orderId: string; partnerId?: string; lines: Array<{ order_line_id: string; quantity: number }> },
+    { container }
+  ) => {
     const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
     const { data } = await query.graph({
       entity: "inventory_orders",
@@ -165,10 +174,22 @@ const takeSupplierStockForMakerDeliveryStep = createStep(
     })
     const order = data?.[0]
     const taken: Array<{ inventory_item_id: string; location_id: string; quantity: number }> = []
-    if (!order?.deliver_to_partner_id) return new StepResponse({ taken }, { taken })
+    if (!order) return new StepResponse({ taken }, { taken })
     // The supplier's warehouse is the order's `from_location` link, not a column.
     const fromId = (await getInventoryOrderRoute(container as any, input.orderId)).fromId
     if (!fromId) return new StepResponse({ taken }, { taken })
+    // Only the sender's own warehouse. A deliver-to-maker order is always
+    // created from the supplier's home, so its behaviour is unchanged.
+    if (!order.deliver_to_partner_id) {
+      if (!input.partnerId) return new StepResponse({ taken }, { taken })
+      const { data: owner } = await query.graph({
+        entity: "partners",
+        fields: ["stock_locations.id"],
+        filters: { id: input.partnerId },
+      })
+      const own = new Set(((owner?.[0]?.stock_locations ?? []) as any[]).map((l) => String(l?.id)))
+      if (!own.has(String(fromId))) return new StepResponse({ taken }, { taken })
+    }
     const inventory: any = container.resolve(Modules.INVENTORY)
     for (const l of input.lines || []) {
       const qty = Number(l?.quantity) || 0
@@ -521,7 +542,7 @@ export const partnerCompleteInventoryOrderWorkflow = createWorkflow(
       lines: input.lines as any,
     })
 
-    takeSupplierStockForMakerDeliveryStep({ orderId: input.orderId, lines: input.lines as any })
+    takeSupplierStockForMakerDeliveryStep({ orderId: input.orderId, partnerId: input.partnerId, lines: input.lines as any })
 
     // Conditionally create shortage tasks per line when not fully fulfilled, using task workflow
     // Derive a simple boolean gate to avoid deep type comparisons
