@@ -25,7 +25,7 @@ import { proseLanguageFor } from "./whatsapp-reminder-prose"
  */
 
 export type PartnerTextOutcome =
-  | { sent: true; via: "text" | "template"; conversation_id: string; truncated: boolean }
+  | { sent: true; via: "text" | "template" | "interactive"; conversation_id: string; truncated: boolean }
   | { sent: false; reason: string }
 
 export type PartnerTextLanguage = ReturnType<typeof proseLanguageFor>
@@ -40,6 +40,12 @@ export async function sendPartnerText(
     context_id: string
     /** Builds the message once the partner's name and language are known. */
     compose: (facts: { greet_name: string; language: PartnerTextLanguage }) => string
+    /**
+     * Reply buttons (max 3, titles ≤ 20 chars). Sent only INSIDE the 24-hour
+     * window, as an interactive message with the same text; outside it the
+     * approved template goes as before, so the text must still carry the link.
+     */
+    buttons?: Array<{ id: string; title: string }>
   }
 ): Promise<PartnerTextOutcome> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -113,11 +119,27 @@ export async function sendPartnerText(
       ?? socialProvider.getWhatsApp(container)
   }
 
-  let via: "text" | "template" = "text"
+  let via: "text" | "template" | "interactive" = "text"
   let content = text
   let truncated = false
   let waMessageId: string | null = null
-  if (windowOpen) {
+  // Buttons only for a partner who has opted in on WhatsApp and picked a
+  // language: a tap from anyone else lands in the consent prompt instead.
+  const optedIn = (conversation.metadata as any)?.consent_given === true && !!(conversation.metadata as any)?.language
+  const buttons = optedIn ? (input.buttons ?? []).slice(0, 3) : []
+  if (windowOpen && buttons.length) {
+    via = "interactive"
+    // Meta caps an interactive body at 1024 characters.
+    const body = text.length > 1024 ? `${text.slice(0, 1021)}...` : text
+    truncated = body !== text
+    content = body
+    const r: any = await whatsapp.sendInteractiveMessage(phone, {
+      type: "button",
+      body: { text: body },
+      action: { buttons: buttons.map((b) => ({ type: "reply" as const, reply: { id: b.id, title: b.title.slice(0, 20) } })) },
+    })
+    waMessageId = r?.messages?.[0]?.id ?? null
+  } else if (windowOpen) {
     const r: any = await whatsapp.sendTextMessage(phone, text)
     waMessageId = r?.messages?.[0]?.id ?? null
   } else {

@@ -1,4 +1,4 @@
-import { supplierShipmentFor, SupplierPoint } from "../dropship-supplier"
+import { readDropshipDeclines, supplierShipmentFor, SupplierPoint } from "../dropship-supplier"
 
 /**
  * #2732 "Ship for a seller" — the supplier sees what to ship and where, never
@@ -123,5 +123,20 @@ describe("supplierShipmentFor", () => {
       fulfillments: [{ id: "ful_0", location_id: "sloc_own", created_at: "2026-12-03T11:00:00Z", canceled_at: "2026-12-03T12:00:00Z" }],
     })
     expect(supplierShipmentFor(o, productPoint, [POINT])?.can_book).toBe(true)
+  })
+})
+
+describe("#3096 a maker who declined no longer sees the order", () => {
+  const decline = { partner_id: "partner_maker", location_id: "sloc_point", reason: "Out of indigo", declined_at: "2026-12-27T10:00:00Z" }
+  it("declined at this point, nothing booked → gone from their list", () => {
+    expect(supplierShipmentFor(order({ metadata: { dropship_declines: [decline] } }), productPoint, [POINT])).toBeNull()
+  })
+  it("a decline at ANOTHER point does not hide it", () => {
+    const other = { ...decline, location_id: "sloc_elsewhere" }
+    expect(supplierShipmentFor(order({ metadata: { dropship_declines: [other] } }), productPoint, [POINT])).not.toBeNull()
+  })
+  it("malformed decline entries are ignored", () => {
+    expect(readDropshipDeclines({ dropship_declines: [null, { reason: "x" }, decline] })).toEqual([decline])
+    expect(readDropshipDeclines({ dropship_declines: "nope" })).toEqual([])
   })
 })

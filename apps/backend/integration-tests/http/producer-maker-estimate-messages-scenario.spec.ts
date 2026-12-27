@@ -5,7 +5,7 @@
  *
  *   1. Asked → priced → accepted → paid → made → checked: each side hears its
  *      own step once (bell + its push twin + one WhatsApp), the other side and
- *      an outsider hear nothing.
+ *      an outsider hear nothing; the maker NOT chosen hears that once (#3096).
  *   2. The check fails: the maker hears each rework, the producer each re-check;
  *      the third failure tells the producer their money is coming back, the
  *      maker the job is closed unpaid, and JYT staff a refund is due — once each.
@@ -229,7 +229,7 @@ setupSharedTestSuite(() => {
       expect(done.status).toBe(200)
     }
 
-    it("asked, priced, accepted, paid, made, checked: each side hears its own step once, nobody else hears it", async () => {
+    it("asked, priced, accepted, paid, made, checked: each side hears its own step once, nobody else hears it; the maker not chosen is told once", async () => {
       await ensureHouseStoreRegion(getContainer())
       const producer = await partner("producer")
       await makeProducer(producer.id)
@@ -326,8 +326,17 @@ setupSharedTestSuite(() => {
       expect((await rowsOf(makerB.id, "estimate_accepted"))).toHaveLength(2)
       expect((await whatsappTo(makerB.id)).filter(([t]) => t === "estimate_accepted")).toHaveLength(1)
 
-      // The maker who was not chosen hears nothing more; nor the outsider.
-      expect(await heard(makerA.id)).toEqual(asked)
+      // #3096 — the maker who was NOT chosen hears it once (bell + push, no
+      // WhatsApp), naming neither the winner nor a price; the winner is not
+      // told that; the outsider hears nothing. The duplicate PayU webhook
+      // above did not repeat it.
+      const notChosen = bell("estimate_not_chosen", "The producer chose another maker")
+      expect(await heard(makerA.id)).toEqual([...asked, ...notChosen])
+      const [ncRow] = (await rowsOf(makerA.id, "estimate_not_chosen")).filter((r) => r.channel === "feed")
+      expect(ncRow).toMatchObject({ resource_type: "design_inquiry", resource_id: request.id })
+      expect(ncRow.data.description).not.toMatch(/₹|Partner maker-b/)
+      expect((await whatsappTo(makerA.id)).filter(([t]) => t === "estimate_not_chosen")).toHaveLength(0)
+      expect(await rowsOf(makerB.id, "estimate_not_chosen")).toHaveLength(0)
       expect(await heard(outsider.id)).toEqual([])
 
       // ── The maker makes it → the producer: one "check the work" bell + WhatsApp.
