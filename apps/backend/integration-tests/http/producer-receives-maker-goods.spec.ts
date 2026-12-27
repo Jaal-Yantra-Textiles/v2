@@ -105,7 +105,7 @@ setupSharedTestSuite(() => {
     await processPayuLinkWebhook(
       container,
       { status: "success", udf1: `pbill:${pending.id}`, txnid: `T-${pending.id}` },
-      { verifyTransaction: (async () => ({ paid: true, status: "success", amount: null, raw: {} })) as any }
+      { verifyTransaction: (async (_t?: string, _m?: number, ref?: string) => ({ paid: true, status: "success", amount: null, raw: { udf1: ref } })) as any }
     )
     const [job] = await bills.listPurchaseBillJobs({ bill_id: took.data.bill.id })
     const runId = job.production_run_id as string
