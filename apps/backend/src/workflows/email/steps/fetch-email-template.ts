@@ -3,6 +3,7 @@ import { EMAIL_TEMPLATES_MODULE } from "../../../modules/email_templates"
 import EmailTemplatesService from "../../../modules/email_templates/service"
 import * as Handlebars from "handlebars"
 import type { ProcessedEmailTemplateData } from "../types"
+import { storeEmailSendContext } from "../../../lib/store-email-templates/send-context"
 
 let templateHelpersRegistered = false
 
@@ -54,6 +55,12 @@ export const registerEmailTemplateHelpers = () => {
     }
   })
 
+  // "#182" from 182, "182" or "#182": senders pass the order number in all three shapes.
+  Handlebars.registerHelper("orderRef", function (value: any) {
+    const v = String(value ?? "").trim().replace(/^#+/, "")
+    return v ? `#${v}` : ""
+  })
+
   Handlebars.registerHelper("capitalize", function (value: string) {
     if (typeof value !== "string" || !value.length) {
       return value ?? ""
@@ -75,20 +82,29 @@ export const fetchEmailTemplateStep = createStep(
     const emailTemplatesService: EmailTemplatesService = container.resolve(EMAIL_TEMPLATES_MODULE)
     const template = await emailTemplatesService.getTemplateByKey(input.templateKey, input.locale)
 
+    // #343: on a dedicated store, every email renders with the shop's own
+    // name, logo, address and colours (`{{store.*}}`), and replies reach the shop.
+    const storeContext = await storeEmailSendContext(container)
+    const data = input.data ?? (storeContext ? {} : undefined)
+
     // Process the template with Handlebars if data is provided
     let processedHtmlContent = template.html_content
     let processedSubject = template.subject
 
-    if (input.data) {
+    if (data) {
       try {
         registerEmailTemplateHelpers()
         // Filter out internal template fields from variable processing
-        const filteredData = Object.keys(input.data)
+        const filteredData = Object.keys(data)
           .filter(key => !key.startsWith('_template_'))
           .reduce((obj, key) => {
-            obj[key] = input.data![key]
+            obj[key] = data[key]
             return obj
           }, {} as Record<string, any>)
+
+        if (storeContext && !filteredData.store) {
+          filteredData.store = storeContext.store
+        }
 
         // Inject locale into template data so helpers and templates can use it
         if (input.locale && !filteredData.locale) {
@@ -110,6 +126,7 @@ export const fetchEmailTemplateStep = createStep(
       subject: processedSubject,
       html_content: processedHtmlContent,
       from: template.from,
+      ...(storeContext?.reply_to ? { reply_to: storeContext.reply_to } : {}),
       processed: true,
     } as ProcessedEmailTemplateData
 
