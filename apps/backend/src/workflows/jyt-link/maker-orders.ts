@@ -163,7 +163,7 @@ export const recordDepositEntryWorkflow = createWorkflow(
   }
 )
 
-export type SetCreditLimitWorkflowInput = { partner_id: string; credit_limit: number; note?: string | null }
+export type SetCreditLimitWorkflowInput = { partner_id: string; credit_limit: number; note?: string | null; house?: boolean }
 
 export const setCreditLimitStep = createStep(
   "set-link-credit-limit",

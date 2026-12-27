@@ -371,7 +371,7 @@ describe("admin: a partner's prepaid balance with JYT (#3062)", () => {
     expect(limit().path).toBe("/admin/partners/:id/link-deposit/credit-limit")
     expect(limit().write).toBe(true)
     expect(isSensitive(limit())).toBe(true)
-    expect(limit().bodyParams).toEqual(["credit_limit", "note"])
+    expect(limit().bodyParams).toEqual(["credit_limit", "note", "house"])
   })
 
   it("both writes point back at the statement, where the change shows", () => {
