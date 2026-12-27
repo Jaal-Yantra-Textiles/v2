@@ -72,6 +72,14 @@ const ProductionRun = model.define("production_runs", {
 
   // Output / yield (captured at completion by partner)
   produced_quantity: model.float().nullable(),
+  /**
+   * #3095 follow-up (founder, 2026-12-28) — how many of this run's pieces
+   * ARRIVED where they were sent: the next stage's count at a handover, or the
+   * producer's count at receipt. Null until a count exists. Written only for a
+   * maker's estimate-job run, from its received transfers; a fixed-total
+   * estimate job is paid for these pieces, not for the whole agreed total.
+   */
+  arrived_quantity: model.float().nullable(),
   rejected_quantity: model.float().nullable(),
   rejection_reason: model.text().translatable().nullable(),
   rejection_notes: model.text().translatable().nullable(),

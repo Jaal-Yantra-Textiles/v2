@@ -25,6 +25,7 @@ import PartnerPaymentMethodsLink from "../../links/partner-payment-methods-link"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { resolveSubmissionSource } from "./lib/submission-source"
 import { estimatePayoutOverCap } from "./lib/estimate-payout-cap"
+import { estimatePieceShare } from "../production-runs/lib/run-payable"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import {
   MAKER_PAYOUT_HOLD_MESSAGE,
@@ -134,7 +135,7 @@ const assertEstimateJobPayoutReleasedStep = createStep(
 
     const runs: any[] = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).listProductionRuns(
       { id: runIds },
-      { select: ["id", "metadata"] }
+      { select: ["id", "metadata", "quantity", "produced_quantity", "arrived_quantity"] }
     )
     const estimateRuns = runs.filter((r) => r?.metadata?.source === ESTIMATE_RUN_SOURCE && r.metadata?.purchase_bill_job_id)
     if (!estimateRuns.length) return new StepResponse({ checked: 0 })
@@ -154,7 +155,12 @@ const assertEstimateJobPayoutReleasedStep = createStep(
       }
       // A partial credit lowered what the maker is owed; a payout submitted
       // before it still carries the old figure.
-      if (job) owed.set(run.id, makerOwedForJob(job.amount, job.checks ?? [], job.commission_bps))
+      // Founder, 2026-12-28: and only for the pieces that arrived (or were
+      // made, before any count) — the same share the payout was drafted at.
+      if (job) {
+        const full = makerOwedForJob(job.amount, job.checks ?? [], job.commission_bps)
+        owed.set(run.id, Math.round(full * estimatePieceShare(run) * 100) / 100)
+      }
     }
     // Capped per job, and in all: it used to be capped only when the payout
     // carried exactly one estimate run.

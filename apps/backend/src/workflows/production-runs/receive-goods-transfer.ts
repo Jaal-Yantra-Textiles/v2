@@ -13,6 +13,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
+import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
 import productionRunReservationsLink from "../../links/production-run-reservations-link"
 import { resolveRunVariant } from "./lib/run-variant"
 
@@ -505,6 +506,52 @@ async function recordReceiptActivity(
   }
 }
 
+/**
+ * Founder, 2026-12-28 (#3095): a maker's estimate job is paid for the pieces
+ * that ARRIVED. Every count-in of a run's pieces (the next stage's handover
+ * receipt, or the producer's receipt) lands here, so this is where the run's
+ * `arrived_quantity` is written: the sum of what its delivered transfers
+ * counted, never above what was ordered.
+ *
+ * Then the maker's unclaimed DRAFT payout is re-priced to match. A payout the
+ * maker already submitted, or that was approved or paid, is never changed:
+ * staff are told instead. Best-effort: the receipt itself is already saved.
+ */
+async function recordEstimateArrival(container: MedusaContainer, run: any, logger: any) {
+  if (run?.metadata?.source !== ESTIMATE_RUN_SOURCE) return
+  try {
+    const transferService: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+    const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
+    const delivered = ((await transferService.listGoodsTransfers({ production_run_id: run.id })) as any[]).filter(
+      (t) => t?.status === "delivered"
+    )
+    const counted = delivered.reduce((sum, t) => sum + (Number(t?.received_quantity) || 0), 0)
+    const ordered = Number(run.quantity)
+    const arrived = Number.isFinite(ordered) && ordered > 0 ? Math.min(counted, ordered) : counted
+    if (Number(run.arrived_quantity) === arrived && run.arrived_quantity != null) return
+    await runService.updateProductionRuns({ id: run.id, arrived_quantity: arrived })
+
+    // Loaded on first use: the payout code pulls in the payment workflows.
+    const { refreshUnclaimedDraftPayouts } = require("../payment_submissions/lib/refresh-draft-payouts") as typeof import("../payment_submissions/lib/refresh-draft-payouts")
+    const out = await refreshUnclaimedDraftPayouts(container, run.id)
+    const live = (out?.skipped ?? []).filter(Boolean)
+    // Only worth a person's time when fewer arrived than were made: a full
+    // arrival changes nothing a submitted payout asked for.
+    const made = Number(run.produced_quantity)
+    const short = Number.isFinite(made) && made > 0 ? arrived < Math.min(made, Number.isFinite(ordered) && ordered > 0 ? ordered : made) : false
+    if (live.length && short) {
+      const { alertAdmin } = require("../../lib/payments/purchase-bill-payu") as typeof import("../../lib/payments/purchase-bill-payu")
+      await alertAdmin(
+        container,
+        "Pieces arrived short on a maker's job — check the payout",
+        `Run ${run.id}: ${arrived} of ${Number.isFinite(ordered) ? ordered : "?"} pieces arrived. The maker is paid only for the pieces that arrived, but payout(s) ${live.join(", ")} were already submitted, approved or paid, so they were not changed. Check the amount before paying.`
+      )
+    }
+  } catch (e: any) {
+    logger.warn(`[goods-transfer] run ${run?.id}: arrived count not recorded: ${e?.message ?? e}`)
+  }
+}
+
 export async function receiveGoodsTransfer(
   container: MedusaContainer,
   input: ReceiveGoodsTransferInput
@@ -580,6 +627,8 @@ export async function receiveGoodsTransfer(
   })
 
   await recordReceiptActivity(container, run, transfer, result, input.notes)
+
+  await recordEstimateArrival(container, run, logger)
 
   logger.info(
     `[goods-transfer] ${transfer.id} received: ${result.received_quantity} unit(s)` +

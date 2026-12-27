@@ -832,6 +832,8 @@ const validateDesignsForSubmissionStep = createStep(
           "short_closed_at",
           // #3095 — the ceiling closes once made + rejected reaches the order.
           "rejected_quantity",
+          "arrived_quantity",
+          "metadata",
           "partner_cost_estimate",
           "cost_type",
         ],
@@ -1280,6 +1282,8 @@ const validateRunLinesStep = createStep(
         // `assessRunClaims` below. Omit it and every close is ignored here.
         "short_closed_at",
         "rejected_quantity",
+        "arrived_quantity",
+        "metadata",
         "partner_cost_estimate",
         "cost_type",
         "order_id",

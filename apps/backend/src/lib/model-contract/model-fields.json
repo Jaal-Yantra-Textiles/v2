@@ -4494,6 +4494,7 @@
       "approval_reason",
       "approved_product_id",
       "approved_variant_id",
+      "arrived_quantity",
       "cancelled_at",
       "cancelled_reason",
       "captured_at",
