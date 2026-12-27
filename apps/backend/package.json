@@ -22,6 +22,7 @@
     "test:integration:http": "TEST_TYPE=integration:http NODE_OPTIONS=\"--experimental-vm-modules --max-old-space-size=8192\" jest --silent=false --runInBand --forceExit",
     "test:integration:http:shared": "TEST_TYPE=integration:http NODE_OPTIONS=\"--experimental-vm-modules --max-old-space-size=8192\" jest --silent=false --runInBand --forceExit --config=./integration-tests/jest-shared.config.js",
     "test:integration:http:batched": "node ./scripts/run-batched-tests.js",
+    "test:scenarios": "sh -c 'for f in integration-tests/http/*-scenario.spec.ts; do pnpm test:integration:http:shared --runTestsByPath \"$f\" || exit 1; done'",
     "test:integration:modules": "TEST_TYPE=integration:modules NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit",
     "test:unit": "TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --runInBand --forceExit",
     "models:snapshot": "UPDATE_MODEL_FIELDS=1 TEST_TYPE=unit NODE_OPTIONS=--experimental-vm-modules jest --silent --forceExit --testPathPattern=model-field-drift",

@@ -28,10 +28,12 @@ import {
   whyCannotDecline,
 } from "./dropship-maker-actions"
 import { loadSupplierShipments } from "./dropship-supplier"
+import { confirmDropship } from "./dropship-whatsapp-ai"
 
 export const DS_PREFIX = "ds_"
 
-export type DropshipButtonAction = "acc" | "dec" | "lbl" | "open" | "dr"
+/** `cy` / `cn` = Yes / No to a typed request that was asked back (`dropship-whatsapp-ai`). */
+export type DropshipButtonAction = "acc" | "dec" | "lbl" | "open" | "dr" | "cy" | "cn"
 
 /** Decline reasons offered on WhatsApp → the words the seller reads. */
 export const DS_DECLINE_REASONS: Record<string, { title: string; text: string }> = {
@@ -52,7 +54,7 @@ export function parseDropshipButtonId(
   const s = String(id || "")
   if (!s.startsWith(DS_PREFIX)) return null
   const rest = s.slice(DS_PREFIX.length)
-  const m = rest.match(/^(acc|dec|lbl|open)_(.+)$/)
+  const m = rest.match(/^(acc|dec|lbl|open|cy|cn)_(.+)$/)
   if (m) return { action: m[1] as DropshipButtonAction, order_id: m[2] }
   const r = rest.match(/^dr_([a-z]+)_(.+)$/)
   if (r && DS_DECLINE_REASONS[r[1]]) return { action: "dr", reason: r[1], order_id: r[2] }
@@ -86,7 +88,7 @@ export const PENDING_LABEL_KEY = "pending_dropship_label"
  */
 export function parseWeightGrams(text: string | null | undefined): number | null {
   const t = String(text || "").trim().toLowerCase().replace(/,/g, "")
-  const m = t.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|g|gm|gms|gram|grams)?$/)
+  const m = t.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilo|kilos|kilogram|kilograms|g|gm|gms|gram|grams)?$/)
   if (!m) return null
   const n = Number(m[1])
   const grams = m[2]?.startsWith("k") ? n * 1000 : n
@@ -100,7 +102,7 @@ export type DsSender = {
   sendInteractiveMessage: (to: string, interactive: any) => Promise<any>
 }
 
-type Ctx = {
+export type DsCtx = {
   scope: any
   wa: DsSender
   phone: string
@@ -116,7 +118,7 @@ const ref = (s: { display_id?: number | null; order_id: string }) =>
   s.display_id != null ? `#${s.display_id}` : s.order_id
 
 /** A button tap with a `ds_` id. Returns the action name for the handler's result. */
-export async function handleDropshipButton(ctx: Ctx, buttonId: string): Promise<string> {
+export async function handleDropshipButton(ctx: DsCtx, buttonId: string): Promise<string> {
   const parsed = parseDropshipButtonId(buttonId)
   if (!parsed) return "ds_unknown"
   const { action, order_id } = parsed
@@ -127,6 +129,10 @@ export async function handleDropshipButton(ctx: Ctx, buttonId: string): Promise<
     // Not theirs, cancelled, or another maker's: nothing is written.
     await ctx.wa.sendTextMessage(ctx.phone, "This order is not on your list (it may be cancelled, or not yours). Nothing was changed.")
     return "ds_not_found"
+  }
+
+  if (action === "cy" || action === "cn") {
+    return confirmDropship(ctx, shipment, action === "cy")
   }
 
   if (action === "open") {
@@ -235,7 +241,7 @@ export function pendingLabelAsk(meta: Record<string, any> | null | undefined, no
  * A text reply while a weight ask is live. Returns null when the text is not
  * a weight (the handler then carries on as normal); otherwise the action.
  */
-export async function handleDropshipWeightReply(ctx: Ctx, text: string): Promise<string | null> {
+export async function handleDropshipWeightReply(ctx: DsCtx, text: string): Promise<string | null> {
   const ask = pendingLabelAsk(ctx.meta)
   if (!ask) return null
   const grams = parseWeightGrams(text)
@@ -243,13 +249,34 @@ export async function handleDropshipWeightReply(ctx: Ctx, text: string): Promise
   // One reply books once: the ask is cleared BEFORE the courier is called.
   const { [PENDING_LABEL_KEY]: _drop, ...rest } = ctx.meta
   await ctx.saveMeta(rest)
+  return bookLabelAndReply(ctx, ask.order_id, ask.carrier, grams)
+}
+
+/**
+ * Book the label and tell the maker the result — the ONE booking path for every
+ * WhatsApp route (the weight reply after "Book label", and "Yes" to a typed
+ * request). The booking itself is the app's (`bookDropshipLabel`).
+ */
+export async function bookLabelAndReply(
+  ctx: DsCtx,
+  orderId: string,
+  carrier: string,
+  grams: number,
+  dimensionsCm?: { length: number; width: number; height: number }
+): Promise<string> {
   try {
-    const out = await bookDropshipLabel(ctx.scope, ctx.partnerId, ask.order_id, { carrier: ask.carrier, weight_grams: grams })
+    const out = await bookDropshipLabel(ctx.scope, ctx.partnerId, orderId, {
+      carrier,
+      weight_grams: grams,
+      ...(dimensionsCm ? { dimensions_cm: dimensionsCm } : {}),
+    })
     const awb = out.shipment?.shipment?.awb
+    const tracking = out.shipment?.shipment?.tracking_url
     await ctx.wa.sendTextMessage(
       ctx.phone,
-      `Label booked for order ${ref(out.shipment)} (${grams} g, ${ask.carrier}). AWB: ${awb ?? "—"}. ` +
-        `Print it here: ${dropshipOrderLink(ask.order_id)}`
+      `Label booked for order ${ref(out.shipment)} (${grams} g, ${carrier}). AWB: ${awb ?? "—"}. ` +
+        (tracking ? `Track: ${tracking} ` : "") +
+        `Print it here: ${dropshipOrderLink(orderId)}`
     )
     return "ds_label_booked"
   } catch (e: any) {
@@ -258,7 +285,7 @@ export async function handleDropshipWeightReply(ctx: Ctx, text: string): Promise
   }
 }
 
-async function carrierFor(scope: any, orderId: string): Promise<string | null> {
+export async function carrierFor(scope: any, orderId: string): Promise<string | null> {
   const query: any = scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query
     .graph({

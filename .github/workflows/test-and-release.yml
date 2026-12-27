@@ -228,6 +228,40 @@ jobs:
         files: |
           apps/backend/**/*.spec.ts
 
+    # The scenario group (#3096 follow-up): end-to-end money and messaging
+    # flows (store sale → make → payout, runs, QA retention, drop-ship, maker
+    # messages, international, dedicated-store link). A PR only runs the specs
+    # it CHANGES, so a payout or drop-ship change could merge without re-running
+    # the scenarios that exercise it. When the PR touches that code, the whole
+    # group runs alongside the changed specs.
+    - name: Detect scenario-relevant source changes
+      if: github.event_name == 'pull_request'
+      id: scenario-src
+      uses: tj-actions/changed-files@v45
+      with:
+        files: |
+          apps/backend/src/workflows/payment_submissions/**
+          apps/backend/src/workflows/production-runs/**
+          apps/backend/src/workflows/design-inquiries/**
+          apps/backend/src/workflows/whatsapp/**
+          apps/backend/src/modules/payment_submissions/**
+          apps/backend/src/modules/production_runs/**
+          apps/backend/src/modules/production_policy/**
+          apps/backend/src/modules/internal_payments/**
+          apps/backend/src/modules/jyt_link/**
+          apps/backend/src/modules/jyt_network/**
+          apps/backend/src/lib/dropship*
+          apps/backend/src/lib/jyt-link*
+          apps/backend/src/lib/jyt-network*
+          apps/backend/src/lib/seller-store-settlement*
+          apps/backend/src/lib/payments/**
+          apps/backend/src/api/partners/dropship-shipments/**
+          apps/backend/src/api/partners/payment-submissions/**
+          apps/backend/src/api/admin/payment-submissions/**
+          apps/backend/src/api/link/**
+          apps/backend/src/subscribers/**
+          apps/backend/integration-tests/helpers/**
+
     - name: Run changed specs (PR)
       if: github.event_name == 'pull_request'
       working-directory: apps/backend
@@ -238,6 +272,12 @@ jobs:
         POSTGRES_PASSWORD: runner
       run: |
         ALL="${{ steps.changed-specs.outputs.all_changed_files }}"
+        if [ "${{ steps.scenario-src.outputs.any_changed }}" = "true" ]; then
+          SCEN=$(ls integration-tests/http/*-scenario.spec.ts 2>/dev/null | sed 's|^|apps/backend/|' | tr '\n' ' ')
+          echo "Scenario-relevant code changed — adding the scenario group: $SCEN"
+          # De-duplicated: a changed scenario spec must not run twice.
+          ALL=$(printf '%s\n' $ALL $SCEN | sort -u | tr '\n' ' ')
+        fi
         if [ -z "$ALL" ]; then
           echo "::notice::No *.spec.ts files changed in this PR — nothing to run."
           echo "If this PR changes backend source, add/update its spec so CI exercises it."
@@ -283,6 +323,10 @@ jobs:
         # about the specs it changed. Seen on #1192, which changes 19.
         if [ -n "$HTTP" ]; then
           echo "::group::integration (shared DB) specs"
+          # Every batch runs even when an earlier one fails: a red first batch
+          # used to stop the step and hide the later batches entirely (#3109's
+          # transfers spec never ran). The step fails at the end if any did.
+          FAILED=""
           set -- $HTTP
           while [ "$#" -gt 0 ]; do
             CHUNK=""
@@ -293,9 +337,13 @@ jobs:
               n=$((n + 1))
             done
             echo "--- batch:$CHUNK"
-            pnpm test:integration:http:shared --runTestsByPath $CHUNK
+            pnpm test:integration:http:shared --runTestsByPath $CHUNK || FAILED="$FAILED$CHUNK"
           done
           echo "::endgroup::"
+          if [ -n "$FAILED" ]; then
+            echo "::error::integration batches failed:$FAILED"
+            exit 1
+          fi
         fi
 
     # ---- main push (and manual dispatch): full suite is the release gate ----
