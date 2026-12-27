@@ -48,6 +48,8 @@ export const NOT_IN_STORE_SET: Readonly<Record<string, string>> = {
   "design-production-started": "production runs live on JYT",
   "designer-invite": "JYT partner portal",
   "order-dropship-preparing": "dropship from a JYT maker; written in code",
+  "partner-dropship-new-order": "to a JYT dropship maker; its subscriber is JYT-only",
+  "partner-dropship-order-cancelled": "to a JYT dropship maker; its subscriber is JYT-only",
   "production-story": "JYT design stories",
   "quote-revoked": "JYT quotes",
   "sample-next-steps": "JYT samples; job is JYT-only",
