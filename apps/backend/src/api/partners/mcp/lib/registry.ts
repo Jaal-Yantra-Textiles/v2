@@ -909,7 +909,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/inventory/items",
     write: true,
-    bodyParams: ["title", "sku", "description", "material", "origin_country", "hs_code", "weight", "length", "height", "width", "location_levels"],
+    bodyParams: ["title", "sku", "description", "material", "origin_country", "hs_code", "mid_code", "weight", "length", "height", "width", "requires_shipping", "thumbnail", "location_levels"],
     inputSchema: obj(
       {
         title: STR("Item name, e.g. 'Kantha cotton, indigo'."),
@@ -918,6 +918,9 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         material: STR("Optional material."),
         origin_country: STR("Optional 2-letter country code."),
         hs_code: STR("Optional HS code."),
+        mid_code: STR("Optional MID code."),
+        requires_shipping: BOOL("Whether it ships (default true)."),
+        thumbnail: STR("Optional image address (from an upload, never invented)."),
         weight: NUM("Optional weight in grams."),
         length: NUM("Optional length in cm."),
         height: NUM("Optional height in cm."),
@@ -940,7 +943,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     pathParams: ["id"],
     write: true,
     previewPath: "/partners/inventory/items/:id",
-    bodyParams: ["title", "sku", "description", "material", "origin_country", "hs_code", "weight", "length", "height", "width"],
+    bodyParams: ["title", "sku", "description", "material", "origin_country", "hs_code", "mid_code", "weight", "length", "height", "width", "requires_shipping", "thumbnail"],
     inputSchema: obj(
       {
         id: STR("Inventory item id."),
@@ -950,6 +953,9 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         material: STR("Material."),
         origin_country: STR("2-letter country code."),
         hs_code: STR("HS code."),
+        mid_code: STR("Optional MID code."),
+        requires_shipping: BOOL("Whether it ships (default true)."),
+        thumbnail: STR("Optional image address (from an upload, never invented)."),
         weight: NUM("Weight in grams."),
         length: NUM("Length in cm."),
         height: NUM("Height in cm."),
@@ -1022,9 +1028,9 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/inventory/reservations",
     write: true,
-    bodyParams: ["inventory_item_id", "location_id", "quantity", "description"],
+    bodyParams: ["inventory_item_id", "location_id", "quantity", "description", "line_item_id", "allow_backorder", "metadata"],
     inputSchema: obj(
-      { inventory_item_id: STR("Inventory item id."), location_id: STR("Location id."), quantity: INT("How many."), description: STR("Optional note.") },
+      { inventory_item_id: STR("Inventory item id."), location_id: STR("Location id."), quantity: INT("How many."), description: STR("Optional note."), line_item_id: STR("Optional order line it is for."), allow_backorder: BOOL("Allow reserving more than is in stock."), metadata: { type: "object", description: "Optional extra data." } },
       ["inventory_item_id", "location_id", "quantity"]
     ),
   },
