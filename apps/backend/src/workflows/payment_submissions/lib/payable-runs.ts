@@ -54,6 +54,7 @@ export const listPayableRuns = async (
       // keeps offering units the write guard now refuses.
       "short_closed_at",
       "rejected_quantity",
+      "arrived_quantity",
       "partner_cost_estimate",
       "cost_type",
       "completed_at",

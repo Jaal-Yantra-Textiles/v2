@@ -25,6 +25,7 @@ import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
+import { runPayableOffer } from "../../src/workflows/production-runs/lib/run-payable"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
@@ -255,6 +256,14 @@ setupSharedTestSuite(() => {
     expect(runB.status).toBe("sent_to_partner")
     // Receiving twice is refused (it would count the pieces twice).
     expect((await receive(makerB)).status).toBe(400)
+
+    // B's count is what A is paid for (founder, 2026-12-28): all 6 arrived,
+    // so A's job pays its whole figure, counted from the arrival.
+    const countedA = await runs.retrieveProductionRun(runA.id)
+    expect(countedA.arrived_quantity).toBe(6)
+    const offerA = runPayableOffer(countedA)
+    expect(offerA).toMatchObject({ quantity: 6, quantity_basis: "arrived", payable: true })
+    expect(offerA.amount).toBe(Number(countedA.partner_cost_estimate))
 
     // ── The producer's material follows the job ──────────────────────────
     const item = (await adminPost("/admin/inventory-items", { title: "Matka silk", sku: `matka-${runB.id.slice(-8)}` }))
