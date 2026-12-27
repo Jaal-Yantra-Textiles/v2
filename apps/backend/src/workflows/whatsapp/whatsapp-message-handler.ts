@@ -55,6 +55,14 @@ import {
   handleDropshipWeightReply,
   pendingLabelAsk,
 } from "../../lib/dropship-whatsapp-actions"
+import {
+  handleDropshipConfirmText,
+  handleDropshipIntent,
+  isDsIntentAction,
+  openShipmentsForIntent,
+  parseConfirmText,
+  pendingConfirm,
+} from "../../lib/dropship-whatsapp-ai"
 
 interface IncomingMessage {
   from: string // WhatsApp phone number
@@ -672,6 +680,21 @@ export async function handleIncomingMessage(
     )
     if (dsAction) return { handled: true, action: dsAction }
   }
+  if (!action && message.type === "text" && message.text && pendingConfirm(conversationMeta) && parseConfirmText(message.text)) {
+    // A typed "YES 1043" / "no" to a booking or decline that was asked back.
+    const dsAction = await handleDropshipConfirmText(
+      {
+        scope,
+        wa: whatsapp,
+        phone: message.from,
+        partnerId: partner.partnerId,
+        meta: conversationMeta,
+        saveMeta: (m) => updateConversationMetadata(scope, conversationId, m),
+      },
+      message.text
+    )
+    if (dsAction) return { handled: true, action: dsAction }
+  }
   // (A separate `if`: a text that is not a weight carries on to the planner.)
   if (!action && message.type === "text" && message.text) {
     // Query planner: one model call strips the partner's intent + language.
@@ -680,8 +703,33 @@ export async function handleIncomingMessage(
       text: message.text,
       partnerName: partner.adminName,
       openRuns: await openRunsForIntent(scope, partner.partnerId),
+      openShipments: await openShipmentsForIntent(scope, partner.partnerId),
       recentMessages: [],
     })
+    if (intent && isDsIntentAction(intent.action)) {
+      // #3096 — a typed drop-ship request. The model only says WHAT was asked;
+      // the order is found among this sender's own shipments, and booking or
+      // declining is asked back (Yes / No) before anything happens.
+      const dsAction = await handleDropshipIntent(
+        {
+          scope,
+          wa: whatsapp,
+          phone: message.from,
+          partnerId: partner.partnerId,
+          meta: conversationMeta,
+          saveMeta: (m) => updateConversationMetadata(scope, conversationId, m),
+        },
+        {
+          action: intent.action,
+          order_ref: intent.order_ref ?? null,
+          weight_grams: intent.weight_grams ?? null,
+          dimensions_cm: intent.dimensions_cm ?? null,
+          reason: intent.reason ?? null,
+        },
+        message.text
+      )
+      return { handled: true, action: dsAction }
+    }
     if (intent) {
       // "acknowledgment" (bare ok/haan/theek) is not a command — route it to
       // the free-form path (which already has a "no follow-up question" rule).
