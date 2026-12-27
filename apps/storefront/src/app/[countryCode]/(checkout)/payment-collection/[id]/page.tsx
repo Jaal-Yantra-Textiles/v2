@@ -250,6 +250,7 @@ export default async function PaymentCollectionPage(props: {
           clientSecret={clientSecret as string}
           amountLabel={amountLabel}
           providerId={pc.payment_session?.provider_id}
+          connectAccountId={pc.payment_session?.connect_account_id}
         />
       ) : (
         <Text className="text-ui-fg-subtle">

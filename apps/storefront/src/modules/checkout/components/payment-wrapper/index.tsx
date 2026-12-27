@@ -4,7 +4,7 @@ import React from "react"
 import StripeWrapper from "./stripe-wrapper"
 import { HttpTypes } from "@medusajs/types"
 import { isStripeLike } from "@lib/constants"
-import { stripeKeyFor, stripePromiseFor } from "@lib/stripe-keys"
+import { connectAccountOf, stripeKeyFor, stripePromiseFor } from "@lib/stripe-keys"
 
 type PaymentWrapperProps = {
   cart: HttpTypes.StoreCart
@@ -18,8 +18,10 @@ const PaymentWrapper: React.FC<PaymentWrapperProps> = ({ cart, children }) => {
 
   // The key follows the account the session was created on (AU vs main).
   const stripeKey = stripeKeyFor(paymentSession?.provider_id)
+  // A Connect session lives on the partner's account: Stripe.js must know it.
+  const connectAccountId = connectAccountOf(paymentSession?.data)
   const stripePromise = isStripeLike(paymentSession?.provider_id)
-    ? stripePromiseFor(paymentSession?.provider_id)
+    ? stripePromiseFor(paymentSession?.provider_id, connectAccountId)
     : null
 
   if (
@@ -29,7 +31,7 @@ const PaymentWrapper: React.FC<PaymentWrapperProps> = ({ cart, children }) => {
   ) {
     return (
       <StripeWrapper
-        key={stripeKey}
+        key={`${stripeKey}|${connectAccountId ?? ""}`}
         paymentSession={paymentSession}
         stripeKey={stripeKey}
         stripePromise={stripePromise}

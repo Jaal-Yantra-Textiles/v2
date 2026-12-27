@@ -100,3 +100,35 @@ describe("buildStripePaymentPageHtml", () => {
     expect(html).not.toContain('Stripe("pk"; alert(1)')
   })
 })
+
+/**
+ * 🔴 A Stripe Connect session is a direct charge on the partner's account.
+ * Stripe.js loaded without `stripeAccount` cannot find the intent, so the
+ * buyer's payment fails at confirm.
+ */
+describe("buildStripePaymentPageHtml — Stripe Connect", () => {
+  const base = {
+    state: "pay" as const,
+    publishableKey: "pk_test_x",
+    clientSecret: "pi_1_secret_2",
+  }
+
+  it("loads Stripe.js on the connected account for a Connect charge", () => {
+    const html = buildStripePaymentPageHtml({ ...base, stripeAccount: "acct_1AbC" })
+    expect(html).toContain('Stripe("pk_test_x", {"stripeAccount":"acct_1AbC"})')
+  })
+
+  it("loads Stripe.js on the platform account otherwise", () => {
+    const html = buildStripePaymentPageHtml({ ...base, stripeAccount: null })
+    expect(html).toContain('Stripe("pk_test_x");')
+  })
+
+  it("never embeds a malformed account id in the page script", () => {
+    const html = buildStripePaymentPageHtml({
+      ...base,
+      stripeAccount: 'acct_1"</script><script>alert(1)',
+    })
+    expect(html).toContain('Stripe("pk_test_x");')
+    expect(html).not.toContain("alert(1)")
+  })
+})

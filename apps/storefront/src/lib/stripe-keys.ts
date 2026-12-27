@@ -32,20 +32,36 @@ export function stripeKeyFor(providerId?: string | null): string | undefined {
 // in the browser, never at module scope on the server).
 const promises = new Map<string, Promise<Stripe | null>>()
 
+/**
+ * Stripe.js for a session.
+ *
+ * 🔴 `connectAccountId` — a Stripe Connect session is a DIRECT charge created
+ * on the partner's connected account (`pp_stripe-connect_stripe-connect`
+ * returns it as `data.connect_account_id`). Stripe.js loaded without
+ * `stripeAccount` looks for the intent on the platform account and confirming
+ * fails with "No such payment_intent".
+ */
 export function stripePromiseFor(
-  providerId?: string | null
+  providerId?: string | null,
+  connectAccountId?: string | null
 ): Promise<Stripe | null> | null {
   const key = stripeKeyFor(providerId)
   if (!key) return null
-  let p = promises.get(key)
+  // The Medusa Payments account id only belongs with the main key.
+  const stripeAccount =
+    connectAccountId ||
+    (key === MAIN_KEY && MEDUSA_ACCOUNT_ID ? MEDUSA_ACCOUNT_ID : undefined)
+  const cacheKey = `${key}|${stripeAccount ?? ""}`
+  let p = promises.get(cacheKey)
   if (!p) {
-    // The Medusa Payments account id only belongs with the main key.
-    const opts =
-      key === MAIN_KEY && MEDUSA_ACCOUNT_ID
-        ? { stripeAccount: MEDUSA_ACCOUNT_ID }
-        : undefined
-    p = loadStripe(key, opts)
-    promises.set(key, p)
+    p = loadStripe(key, stripeAccount ? { stripeAccount } : undefined)
+    promises.set(cacheKey, p)
   }
   return p
 }
+
+/** The connected account on a session's data, if it is a Connect charge. */
+export const connectAccountOf = (data?: Record<string, unknown> | null) =>
+  typeof data?.connect_account_id === "string"
+    ? (data.connect_account_id as string)
+    : null

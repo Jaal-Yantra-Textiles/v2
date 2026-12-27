@@ -141,6 +141,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     buildStripePaymentPageHtml({
       state: "pay",
       publishableKey,
+      // A Connect direct charge lives on the partner's account.
+      stripeAccount: (session?.data as any)?.connect_account_id ?? null,
       clientSecret,
       amountLabel: formatAmount(collection.amount, collection.currency_code),
       title: "Complete your payment",

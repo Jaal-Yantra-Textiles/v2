@@ -29,14 +29,17 @@ export default function PayCollectionWrapper({
   clientSecret,
   amountLabel,
   providerId,
+  connectAccountId,
 }: {
   clientSecret: string
   amountLabel: string
   /** The session's provider: decides which Stripe account's key loads. */
   providerId?: string | null
+  /** Set for a Stripe Connect direct charge: the partner's account. */
+  connectAccountId?: string | null
 }) {
   const stripeKey = stripeKeyFor(providerId)
-  const stripePromise = stripePromiseFor(providerId)
+  const stripePromise = stripePromiseFor(providerId, connectAccountId)
 
   /**
    * A missing key is an operator problem, not a buyer problem. `StripeWrapper`
@@ -55,7 +58,7 @@ export default function PayCollectionWrapper({
   }
 
   return (
-    <Elements key={stripeKey} options={{ clientSecret }} stripe={stripePromise}>
+    <Elements key={`${stripeKey}|${connectAccountId ?? ""}`} options={{ clientSecret }} stripe={stripePromise}>
       <PayCollectionForm amountLabel={amountLabel} />
     </Elements>
   )
