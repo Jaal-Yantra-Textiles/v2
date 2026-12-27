@@ -31,7 +31,13 @@ installStripeStub()
 jest.mock("../../src/lib/fx/exchange-rate", () => ({
   ...jest.requireActual("../../src/lib/fx/exchange-rate"),
   fetchExchangeRate: jest.fn(async (from: string, to: string) =>
-    from.toLowerCase() === to.toLowerCase() ? 1 : from.toLowerCase() === "aud" && to.toLowerCase() === "inr" ? 55 : 1
+    from.toLowerCase() === to.toLowerCase()
+      ? 1
+      : from.toLowerCase() === "aud" && to.toLowerCase() === "inr"
+        ? 55
+        : from.toLowerCase() === "nzd"
+          ? Promise.reject(new Error("Exchange rate not available for NZD→INR"))
+          : 1
   ),
 }))
 
@@ -400,13 +406,62 @@ setupSharedTestSuite(() => {
       expect(onAud.status).toBe(400)
     })
 
-    // 🔴 Known bug: `run_lines[].currency` is accepted (validators.ts) and the
-    // workflow documents converting a cross-currency line "at an FX rate that
-    // is recorded on the line, never applied silently"
-    // (create-payment-submission.ts:147), but nothing calls `convertAmount`
-    // (workflows/payment_submissions/lib/submission-currency.ts:87). A run
-    // costed in AUD (`production_run.cost_currency`) on an INR payout is added
-    // to the rupee total as if it were rupees.
-    it.todo("a run costed in AUD on an INR payout is converted at a recorded rate, not added as rupees")
+    // #3097 — `convertAmount` existed but nothing called it: a run costed in
+    // AUD on an INR payout was added to the rupee total as if it were rupees.
+    it("a run costed in AUD on an INR payout is converted at a recorded rate, not added as rupees", async () => {
+      const runs: any = container().resolve("production_runs")
+      const madeRun = async (currency: string) => {
+        const design = await attempt(
+          api().post(
+            "/admin/designs",
+            { name: `Merino throw ${Date.now()}`, design_type: "Original", status: "Commerce_Ready", priority: "Medium", estimated_cost: 120, cost_currency: currency },
+            admin
+          )
+        )
+        expect(design.status).toBe(201)
+        const designId = design.data.design.id as string
+        await (container().resolve(ContainerRegistrationKeys.LINK) as any).create({
+          design: { design_id: designId },
+          partner: { partner_id: au.partnerId },
+        })
+        const run = await runs.createProductionRuns({
+          design_id: designId,
+          partner_id: au.partnerId,
+          quantity: 5,
+          produced_quantity: 4,
+          partner_cost_estimate: 120,
+          cost_type: "per_unit",
+          cost_currency: currency,
+          run_type: "production",
+          status: "completed",
+          completed_at: new Date(),
+          snapshot: { design: { name: "Merino throw" } },
+          captured_at: new Date(),
+        })
+        return (Array.isArray(run) ? run[0] : run).id as string
+      }
+
+      // A$480 of work on a payout in rupees: ₹26,400 at 55, the rate on the line.
+      const audRun = await madeRun("aud")
+      const created = await attempt(
+        api().post("/admin/payment-submissions", { partner_id: au.partnerId, currency: "inr", run_lines: [{ run_ids: [audRun], amount: 480 }] }, admin)
+      )
+      expect(created.status).toBe(201)
+      const submission = created.data.payment_submission ?? created.data.submission ?? created.data
+      expect(String(submission.currency).toLowerCase()).toBe("inr")
+      expect(Number(submission.total_amount)).toBe(480 * 55)
+      const submissions: any = container().resolve("payment_submissions")
+      const [line] = await submissions.listPaymentSubmissionItems({ submission_id: submission.id })
+      expect(Number(line.amount)).toBe(480 * 55)
+      expect(line.cost_breakdown?.fx).toMatchObject({ source_amount: 480, source_currency: "aud", target_currency: "inr", rate: 55 })
+
+      // No rate to be had (NZD here): refused, never added as rupees.
+      const nzdRun = await madeRun("nzd")
+      const refused = await attempt(
+        api().post("/admin/payment-submissions", { partner_id: au.partnerId, currency: "inr", run_lines: [{ run_ids: [nzdRun], amount: 480 }] }, admin)
+      )
+      expect(refused.status).toBe(400)
+      expect(String(refused.data?.message)).toMatch(/NZD.*INR|exchange rate/i)
+    })
   })
 })
