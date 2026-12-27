@@ -225,7 +225,7 @@ async function askWhichOrder(ctx: DsCtx, candidates: SupplierShipment[], action:
  * name for the handler's result. Never books or declines here: those ask first.
  */
 export async function handleDropshipIntent(ctx: DsCtx, intent: DsIntent, text: string): Promise<string> {
-  const shipments = (await loadSupplierShipments(ctx.scope, ctx.partnerId).catch(() => [])).filter((s) => OPEN.has(s.status))
+  const shipments = (await loadSupplierShipments(ctx.scope, ctx.partnerId).catch((): SupplierShipment[] => [])).filter((s) => OPEN.has(s.status))
 
   if (intent.action === "ds_status") {
     const r = resolveOrderRef(shipments, intent.order_ref)
@@ -417,7 +417,7 @@ export async function handleDropshipConfirmText(ctx: DsCtx, text: string): Promi
   const ans = parseConfirmText(text)
   if (!p || !ans) return null
   if (ans.yes && !refMatches(p, ans.ref)) return null
-  const [shipment] = await loadSupplierShipments(ctx.scope, ctx.partnerId, { orderId: p.order_id }).catch(() => [])
+  const [shipment] = await loadSupplierShipments(ctx.scope, ctx.partnerId, { orderId: p.order_id }).catch((): SupplierShipment[] => [])
   if (!shipment) {
     const { [PENDING_CONFIRM_KEY]: _drop, ...rest } = ctx.meta
     await ctx.saveMeta({ ...rest, [PENDING_CONFIRM_KEY]: null })
