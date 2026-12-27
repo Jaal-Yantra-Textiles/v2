@@ -11,6 +11,7 @@ import { PARTNER_MODULE } from "../../modules/partner"
 
 import { materialHoldForJob } from "../../lib/jyt-materials"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
+import { notifyMakersNotChosen } from "../../lib/estimate-not-chosen-notice"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { billHasAnyPayment } from "../../modules/inventory_orders/lib/purchase-bill"
@@ -323,7 +324,14 @@ const notifyMakerOfJobStep = createStep(
     } catch {
       /* best-effort */
     }
-    return new StepResponse(sent)
+    // #3096 gap 2 — the makers who were not chosen hear so, once.
+    const notChosen = await notifyMakersNotChosen(container as any, {
+      inquiry_id: a.inquiry_id,
+      chosen_response_id: a.response_id,
+      chosen_maker_id: a.maker_id,
+      design_name: a.design_name,
+    }).catch(() => [] as string[])
+    return new StepResponse({ ...sent, not_chosen: notChosen })
   }
 )
 

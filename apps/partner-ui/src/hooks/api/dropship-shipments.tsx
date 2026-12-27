@@ -93,6 +93,17 @@ export const useAcceptSupplierShipment = (orderId: string) =>
     onSuccess: () => refresh(orderId),
   })
 
+/** The maker cannot take it (before a label only). The seller reads the reason. */
+export const useDeclineSupplierShipment = (orderId: string) =>
+  useMutation({
+    mutationFn: (reason: string) =>
+      sdk.client.fetch<{ declined: boolean; order_id: string }>(`${BASE}/${orderId}/decline`, {
+        method: "POST",
+        body: { reason },
+      }),
+    onSuccess: () => refresh(orderId),
+  })
+
 export const useBookSupplierLabel = (orderId: string) =>
   useMutation({
     mutationFn: (body: BookSupplierLabelInput) =>

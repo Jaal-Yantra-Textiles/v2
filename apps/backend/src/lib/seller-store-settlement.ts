@@ -401,10 +401,18 @@ async function makerPayByLine(order: any, productMeta: Map<string, any>, fxRate:
       makerOf.set(String(l.line_id), String(snap.partner_id))
     }
   } else {
+    // A maker who declined this order (#3096 gap 3) is not paid for it, so its
+    // lines carry no maker pay and the fee is on the seller's whole sale.
+    const declined = new Set(
+      (Array.isArray((order?.metadata as any)?.dropship_declines) ? (order.metadata as any).dropship_declines : [])
+        .map((d: any) => String(d?.partner_id || ""))
+        .filter(Boolean)
+    )
     for (const i of order?.items || []) {
       const meta = productMeta.get(i?.product_id)
       const state = readDropshipState(meta)
       if (!state) continue
+      if (state.supplier_partner_id && declined.has(String(state.supplier_partner_id))) continue
       pay.set(String(i.id), supplierPayForLine(i, supplierPayRuleOf(meta), fxRate).amount)
       if (state.supplier_partner_id) makerOf.set(String(i.id), String(state.supplier_partner_id))
     }

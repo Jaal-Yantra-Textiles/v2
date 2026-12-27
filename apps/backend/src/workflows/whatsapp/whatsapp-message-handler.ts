@@ -49,6 +49,12 @@ import { handleFreeFormPartnerReply, isFreeformChatEnabled } from "./whatsapp-fr
 import { extractPartnerIntent } from "./whatsapp-intent"
 import { phoneMatches } from "./whatsapp-phone"
 import { partnersHoldingNumber } from "../partner/whatsapp-number-owner"
+import {
+  DS_PREFIX,
+  handleDropshipButton,
+  handleDropshipWeightReply,
+  pendingLabelAsk,
+} from "../../lib/dropship-whatsapp-actions"
 
 interface IncomingMessage {
   from: string // WhatsApp phone number
@@ -582,6 +588,24 @@ export async function handleIncomingMessage(
       )
     }
 
+    // Drop-ship maker actions (#3096): Accept / Decline / Book label / Open.
+    // The partner is the SENDER's (resolved above); the action re-checks the
+    // order is theirs before writing anything.
+    if (message.buttonReplyId.startsWith(DS_PREFIX)) {
+      const dsAction = await handleDropshipButton(
+        {
+          scope,
+          wa: whatsapp,
+          phone: message.from,
+          partnerId: partner.partnerId,
+          meta: conversationMeta,
+          saveMeta: (m) => updateConversationMetadata(scope, conversationId, m),
+        },
+        message.buttonReplyId
+      )
+      return { handled: true, action: dsAction }
+    }
+
     if (message.buttonReplyId.startsWith("wa_pc_")) {
       return await handleProductCreateButtonReply(
         scope,
@@ -633,7 +657,23 @@ export async function handleIncomingMessage(
         return { handled: true, action: "template_button_no_context" }
       }
     }
-  } else if (message.type === "text" && message.text) {
+  } else if (message.type === "text" && message.text && pendingLabelAsk(conversationMeta)) {
+    // #3096 — the maker tapped "Book label" and was asked for the weight.
+    const dsAction = await handleDropshipWeightReply(
+      {
+        scope,
+        wa: whatsapp,
+        phone: message.from,
+        partnerId: partner.partnerId,
+        meta: conversationMeta,
+        saveMeta: (m) => updateConversationMetadata(scope, conversationId, m),
+      },
+      message.text
+    )
+    if (dsAction) return { handled: true, action: dsAction }
+  }
+  // (A separate `if`: a text that is not a weight carries on to the planner.)
+  if (!action && message.type === "text" && message.text) {
     // Query planner: one model call strips the partner's intent + language.
     // Falls back to the old regex parser only when no model is reachable.
     const intent = await extractPartnerIntent(scope, {

@@ -1,31 +1,36 @@
 /**
- * Drop-ship on a SHARED store when the order does not go to plan — the edges
- * partner-dropship-flow.spec (the happy path, own-key money, an edit after
- * accept, the directory) does not reach:
+ * Drop-ship on a SHARED store when the order does not go to plan, end to end
+ * through the real routes (#3096 and its follow-up):
  *
- *   1. The maker cannot decline a shared-store order from their app (that is
- *      for orders from a dedicated instance); the order stays theirs to ship.
- *   2. The buyer's order is cancelled after the maker accepted: it leaves the
- *      maker's list, no label can be booked on it, nothing is ever owed.
- *   3. Cancelled after the label: the fulfilment is cancelled first (Medusa
- *      will not cancel an order with a live one), then the order; still
- *      nothing owed, and a payout line for it is refused.
+ *   1. Cancelled after the maker accepted, before a label: the maker is told
+ *      ONCE on each channel (bell + push, WhatsApp, email) that no label had
+ *      been booked; the order leaves their list; nothing is ever owed.
+ *   2. Cancelled after the label: the fulfilment is cancelled first (Medusa
+ *      will not cancel an order with a live one), then the order. The maker is
+ *      told once per channel, with the cancelled AWB; never owed; a payout
+ *      line for it is refused.
+ *   3. The maker declines a shared-store order before a label (from the app):
+ *      it leaves their list, the seller and JYT staff are told once, the
+ *      maker's fixed pay is taken off and the store fee goes back onto the
+ *      whole sale; nothing is refunded; never owed. An old WhatsApp "Accept"
+ *      tap then changes nothing.
+ *   4. Declining from WhatsApp (reason list) works the same; after a label is
+ *      booked a decline is refused, in the app and on WhatsApp.
  *
- * Messages: the maker hears of a new order once (bell + push). Nobody tells
- * the maker an order they took on was cancelled — counted here so a change is
- * seen (the order simply disappears from their list).
- *
- * Stand-ins: Delhivery (`DELHIVERY_STUB=1`); the buyer's payment is marked paid
- * out of band (as a PayU link would).
+ * Stand-ins: Delhivery (`DELHIVERY_STUB=1`); WhatsApp sends are recorded; the
+ * buyer's payment is marked paid out of band (as a PayU link would).
  *
  * Run:
- *   pnpm test:integration:http:shared ./integration-tests/http/dropship-cancel-scenario.spec.ts
+ *   pnpm test:integration:http:shared --runTestsByPath integration-tests/http/dropship-cancel-scenario.spec.ts
  */
-// The carrier fulfilment provider is registered only when this is set at
-// boot; put it back after this file (tests share one process).
-const FLOW_B_ENV = { ENABLE_CARRIER_FULFILLMENT: "1", DELHIVERY_API_TOKEN: "test-delhivery-token", DELHIVERY_STUB: "1" } as const
+const ENV = {
+  ENABLE_CARRIER_FULFILLMENT: "1",
+  DELHIVERY_API_TOKEN: "test-delhivery-token",
+  DELHIVERY_STUB: "1",
+  WHATSAPP_APP_SECRET: "ds_test_app_secret",
+} as const
 const savedEnv: Record<string, string | undefined> = {}
-for (const [k, v] of Object.entries(FLOW_B_ENV)) {
+for (const [k, v] of Object.entries(ENV)) {
   savedEnv[k] = process.env[k]
   process.env[k] = v
 }
@@ -36,217 +41,233 @@ afterAll(() => {
   }
 })
 
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
-import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
-import { setupQuoteFixture, TEST_PARTNER_PASSWORD, type QuoteFixture } from "../helpers/setup-quote-fixture"
+import { attempt, dropshipScenario, eventually, sleep, type Maker } from "../helpers/dropship-scenario"
+import { setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
+import { DROPSHIP_MAKER_CANCELLED_TEMPLATE_KEY } from "../../src/lib/dropship-maker-email"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
-import { PARTNER_MODULE } from "../../src/modules/partner"
-import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 
-jest.setTimeout(240 * 1000)
+jest.setTimeout(300 * 1000)
 
 setupSharedTestSuite(() => {
-  describe("drop-ship on a shared store: decline and cancel", () => {
+  describe("drop-ship on a shared store: cancel and decline", () => {
     const api = () => getSharedTestEnv().api
     const container = () => getSharedTestEnv().getContainer()
-    const attempt = (p: Promise<any>) => p.then((r) => r, (e) => e.response)
+    const ds = dropshipScenario({ api, container })
 
     let seller: QuoteFixture
     let sellerHeaders: { headers: Record<string, string> }
     let storeHeaders: { headers: Record<string, string> }
     let adminHeaders: { headers: Record<string, string> }
 
-    const makeProducer = async (partnerId: string) => {
-      const plans: any = container().resolve(PARTNER_PLAN_MODULE)
-      const plan = await plans.createPartnerPlans({
-        name: `Producer ${partnerId}`,
-        slug: `producer-${partnerId.toLowerCase()}-${Math.random().toString(36).slice(2, 7)}`,
-        price: 2000,
-        currency_code: "inr",
-        features: { producer: true },
-      })
-      await plans.createPartnerSubscriptions({ partner_id: partnerId, plan_id: plan.id, status: "active", current_period_start: new Date() })
-    }
-
-    /** A maker with a login and a warehouse a courier can collect from. */
-    const makeMaker = async () => {
-      const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
-      const email = `dsc-${unique}@jyt.test`
-      await api().post("/auth/partner/emailpass/register", { email, password: TEST_PARTNER_PASSWORD })
-      const l1 = await api().post("/auth/partner/emailpass", { email, password: TEST_PARTNER_PASSWORD })
-      const p = await api().post(
-        "/partners",
-        { name: `Kantha Makers ${unique}`, handle: `dsc-${unique}`, admin: { email, first_name: "K", last_name: "M" } },
-        { headers: { Authorization: `Bearer ${l1.data.token}` } }
-      )
-      const id = p.data.partner.id as string
-      await (container().resolve(PARTNER_MODULE) as any).updatePartners({ id, status: "active" })
-      const l2 = await api().post("/auth/partner/emailpass", { email, password: TEST_PARTNER_PASSWORD })
-      const stock: any = container().resolve(Modules.STOCK_LOCATION)
-      const wh = await stock.createStockLocations({
-        name: `Kantha workshop ${unique}`,
-        address: { address_1: "12 Bolpur Road", city: "Santiniketan", province: "WB", postal_code: "731235", country_code: "in", phone: "+919000000002" },
-      })
-      const link: any = container().resolve(ContainerRegistrationKeys.LINK)
-      await link.create([{ [PARTNER_MODULE]: { partner_id: id }, [Modules.STOCK_LOCATION]: { stock_location_id: wh.id } }])
-      return { id, headers: { headers: { Authorization: `Bearer ${l2.data.token}` } } }
-    }
-
-    /** Every app message one partner got: [channel, trigger, resource], oldest first. */
-    const heard = async (partnerId: string) => {
-      const n: any = container().resolve(Modules.NOTIFICATION)
-      const rows = (await n.listNotifications({ receiver_id: partnerId }, { take: 500, order: { created_at: "ASC" } })) as any[]
-      return rows.map((r) => [r.channel, r.trigger_type, r.resource_id])
-    }
-    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-    const heardOrder = async (partnerId: string, orderId: string, want: number) => {
-      let out: any[] = []
-      for (let i = 0; i < 40; i++) {
-        out = (await heard(partnerId)).filter(([, , res]) => res === orderId)
-        if (out.length >= want) break
-        await sleep(250)
-      }
-      return out
-    }
-
-    /** Drop-ship on for the seller's product with this maker, a buyer pays, the order lands. */
-    const orderFromMaker = async (maker: { id: string }) => {
-      const on = await attempt(
-        api().post(
-          `/partners/products/${seller.productId}/dropship`,
-          { supplier_partner_id: maker.id, supplier_pay: { mode: "cut", cut_percent: 15 } },
-          sellerHeaders
-        )
-      )
-      expect(on.status).toBe(200)
-      const cart = (
-        await api().post(
-          "/store/carts",
-          {
-            region_id: seller.regionId,
-            email: `buyer-${seller.unique}@jaalyantra.test`,
-            items: [{ variant_id: seller.variantA.id, quantity: 2 }],
-            shipping_address: {
-              first_name: "Quilt", last_name: "Buyer", address_1: "4 Lal Chowk", city: "Srinagar",
-              province: "JK", postal_code: "190002", country_code: "in", phone: "+919000000001",
-            },
-          },
-          storeHeaders
-        )
-      ).data.cart
-      const options = (await api().get(`/store/shipping-options?cart_id=${cart.id}`, storeHeaders)).data.shipping_options as any[]
-      const courier = options.find((o) => o.provider_id === "delhivery_delhivery")
-      expect(courier).toBeTruthy()
-      expect((await attempt(api().post(`/store/carts/${cart.id}/shipping-methods`, { option_id: courier.id }, storeHeaders))).status).toBe(200)
-      const pc = (await api().post("/store/payment-collections", { cart_id: cart.id }, storeHeaders)).data.payment_collection
-      await markSystemSessionPaidOutOfBand(container(), pc.id)
-      const done = await attempt(api().post(`/store/carts/${cart.id}/complete`, {}, storeHeaders))
-      expect(done.data?.type).toBe("order")
-      return done.data.order.id as string
-    }
-
-    const myShipment = async (maker: { headers: any }, orderId: string) =>
-      ((await api().get("/partners/dropship-shipments", maker.headers)).data.shipments as any[]).find((s) => s.order_id === orderId)
-    const payable = async (makerId: string) =>
-      (await api().get(`/admin/payment-submissions/payable-dropship?partner_id=${makerId}&include_paid=true`, adminHeaders)).data
-    const NEW_ORDER = [
-      ["feed", "dropship.order_placed"],
-      ["push", "dropship.order_placed"],
-    ]
-
     beforeAll(async () => {
       seller = await setupQuoteFixture(api(), container)
       sellerHeaders = { headers: seller.headers }
       storeHeaders = { headers: { "x-publishable-api-key": seller.publishableKey } }
-      await makeProducer(seller.partnerId)
+      await ds.makeProducer(seller.partnerId)
       await createAdminUser(container())
       adminHeaders = await getAuthHeaders(api())
     })
+    beforeEach(() => ds.spyWhatsApp())
+    afterEach(() => ds.restoreWhatsApp())
 
-    it("a shared-store order cannot be declined from the maker's app; cancelled after accept it leaves their list and is never owed, and nobody tells them", async () => {
-      const maker = await makeMaker()
-      const orderId = await orderFromMaker(maker)
-
-      // The maker hears of it once: bell + push.
-      expect((await heardOrder(maker.id, orderId, 2)).map(([c, t]) => [c, t])).toEqual(NEW_ORDER)
-
-      // Decline is for orders from a dedicated instance; here it is refused,
-      // with a way out, and the order is still theirs.
-      const declined = await attempt(api().post(`/partners/dropship-shipments/${orderId}/decline`, { reason: "Out of indigo" }, maker.headers))
-      expect(declined.status).toBe(400)
-      expect(declined.data.message).toMatch(/cannot be declined here/)
-      expect((await myShipment(maker, orderId))?.status).toBe("new")
-
-      // Accepted: the pay is fixed (2 pieces, the seller keeps 15%)…
-      const accepted = await api().post(`/partners/dropship-shipments/${orderId}/accept`, {}, maker.headers)
-      expect(accepted.data.shipment.status).toBe("accepted")
-      const locked = accepted.data.supplier_pay.amount as number
-      expect(locked).toBeGreaterThan(0)
-      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
-      const { data: [ord] } = await query.graph({ entity: "order", fields: ["id", "metadata"], filters: { id: orderId } })
-      expect(ord.metadata.dropship_supplier_pay.total).toBe(locked)
-
-      // …then the buyer's order is cancelled before any label.
-      const before = await heard(maker.id)
-      const cancelled = await attempt(api().post(`/admin/orders/${orderId}/cancel`, {}, adminHeaders))
-      expect(cancelled.status).toBe(200)
-
-      // Gone from the maker's list; no label can be booked on it.
-      expect(await myShipment(maker, orderId)).toBeUndefined()
-      const label = await attempt(
-        api().post(`/partners/dropship-shipments/${orderId}/label`, { carrier: "delhivery", weight_grams: 900, dimensions_cm: { length: 40, width: 30, height: 5 } }, maker.headers)
-      )
-      expect(label.status).toBe(404)
-
-      // Never owed, even with paid lines counted; a payout line is refused.
-      const owed = await payable(maker.id)
-      expect(owed.count).toBe(0)
-      const line = await attempt(api().post("/admin/payment-submissions", { partner_id: maker.id, dropship_lines: [{ order_id: orderId }] }, adminHeaders))
+    const payable = async (makerId: string) =>
+      (await api().get(`/admin/payment-submissions/payable-dropship?partner_id=${makerId}&include_paid=true`, adminHeaders)).data
+    const payoutLineRefused = async (makerId: string, orderId: string) => {
+      const line = await attempt(api().post("/admin/payment-submissions", { partner_id: makerId, dropship_lines: [{ order_id: orderId }] }, adminHeaders))
       expect(line.status).toBe(400)
       expect(line.data.message).toMatch(/not a drop-ship order this partner has shipped/)
-
-      // Nobody tells the maker the order they took on was cancelled.
-      await sleep(2000)
-      expect(await heard(maker.id)).toEqual(before)
-    })
-
-    it("cancelled after the label: the fulfilment goes first, then the order; the parcel is never owed and a payout line is refused", async () => {
-      const maker = await makeMaker()
-      const orderId = await orderFromMaker(maker)
-      await heardOrder(maker.id, orderId, 2)
-      await api().post(`/partners/dropship-shipments/${orderId}/accept`, {}, maker.headers)
+    }
+    const readOrder = async (orderId: string) => {
+      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
+      return (await query.graph({ entity: "order", fields: ["id", "display_id", "metadata"], filters: { id: orderId } })).data[0]
+    }
+    const placedAndAccepted = async (maker: Maker) => {
+      const orderId = await ds.orderFromMaker(seller, sellerHeaders, storeHeaders, maker)
+      await eventually(async () => (await ds.heard(maker.id, orderId)).length >= 2)
+      const accepted = await api().post(`/partners/dropship-shipments/${orderId}/accept`, {}, maker.headers)
+      expect(accepted.data.shipment.status).toBe("accepted")
+      expect(accepted.data.supplier_pay.amount).toBe(59500)
+      return orderId
+    }
+    const bookLabel = async (maker: Maker, orderId: string) => {
       const label = await attempt(
         api().post(`/partners/dropship-shipments/${orderId}/label`, { carrier: "delhivery", weight_grams: 900, dimensions_cm: { length: 40, width: 30, height: 5 } }, maker.headers)
       )
       expect(label.status).toBe(200)
       expect(label.data.shipment.status).toBe("label_booked")
-      const fid = label.data.shipment.shipment.fulfillment_id as string
-      expect(fid).toBeTruthy()
+      return label.data.shipment.shipment as { fulfillment_id: string; awb: string }
+    }
+    /** The cancel notice, on each channel. */
+    const cancelNotices = async (maker: Maker, orderId: string) => {
+      const bell = (await ds.heard(maker.id, orderId)).filter(([, t]) => t === "dropship.order_cancelled")
+      const thread = (await ds.threadOut(maker.id)).filter(([, ct, cid]) => ct === "dropship_order" && cid === `${orderId}:${maker.id}:cancelled`)
+      const mails = (await ds.emailsTo(maker.email, DROPSHIP_MAKER_CANCELLED_TEMPLATE_KEY)).filter((m) => m.resource_id === orderId)
+      return { bell, thread, mails }
+    }
+
+    it("cancelled after accept, before a label: the maker is told once on each channel; off their list; never owed", async () => {
+      const maker = await ds.makeMaker()
+      const orderId = await placedAndAccepted(maker)
+
+      const cancelled = await attempt(api().post(`/admin/orders/${orderId}/cancel`, {}, adminHeaders))
+      expect(cancelled.status).toBe(200)
+
+      const n = await eventually(async () => {
+        const x = await cancelNotices(maker, orderId)
+        return x.bell.length >= 2 && x.thread.length && x.mails.length ? x : null
+      })
+      expect(n!.bell).toEqual([
+        ["feed", "dropship.order_cancelled"],
+        ["push", "dropship.order_cancelled"],
+      ])
+      expect(n!.thread).toHaveLength(1)
+      expect(n!.thread[0][3]).toMatch(/was CANCELLED\. Please do not ship it/)
+      expect(n!.thread[0][3]).toMatch(/No courier label had been booked/)
+      expect(n!.mails).toHaveLength(1)
+      expect(n!.mails[0].data._template_html_content).toContain("No courier label had been booked")
+
+      // Gone from the list; no label can be booked; never owed.
+      expect(await ds.myShipment(maker, orderId)).toBeUndefined()
+      const label = await attempt(api().post(`/partners/dropship-shipments/${orderId}/label`, { carrier: "delhivery", weight_grams: 900 }, maker.headers))
+      expect(label.status).toBe(404)
+      expect((await payable(maker.id)).count).toBe(0)
+      await payoutLineRefused(maker.id, orderId)
+
+      // Still once each, a moment later.
+      await sleep(1500)
+      const later = await cancelNotices(maker, orderId)
+      expect([later.bell.length, later.thread.length, later.mails.length]).toEqual([2, 1, 1])
+    })
+
+    it("cancelled after the label: fulfilment first, then the order; the maker is told once per channel with the cancelled AWB; never owed", async () => {
+      const maker = await ds.makeMaker()
+      const orderId = await placedAndAccepted(maker)
+      const { fulfillment_id: fid, awb } = await bookLabel(maker, orderId)
+      expect(awb).toBeTruthy()
 
       // Medusa refuses to cancel an order with a live fulfilment.
       const tooEarly = await attempt(api().post(`/admin/orders/${orderId}/cancel`, {}, adminHeaders))
       expect(tooEarly.status).toBeGreaterThanOrEqual(400)
-
-      // The label's fulfilment is cancelled, then the order.
       const fc = await attempt(api().post(`/admin/orders/${orderId}/fulfillments/${fid}/cancel`, {}, adminHeaders))
       expect(fc.status).toBe(200)
-      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
-      const { data: [afterFc] } = await query.graph({ entity: "order", fields: ["id", "fulfillments.id", "fulfillments.canceled_at"], filters: { id: orderId } })
-      expect(afterFc.fulfillments.find((f: any) => f.id === fid).canceled_at).toBeTruthy()
-      const before = await heard(maker.id)
       const cancelled = await attempt(api().post(`/admin/orders/${orderId}/cancel`, {}, adminHeaders))
       expect(cancelled.status).toBe(200)
 
-      // Off the maker's list; never owed; a payout line is refused.
-      expect(await myShipment(maker, orderId)).toBeUndefined()
+      const n = await eventually(async () => {
+        const x = await cancelNotices(maker, orderId)
+        return x.bell.length >= 2 && x.thread.length && x.mails.length ? x : null
+      })
+      expect(n!.bell.map(([c]) => c)).toEqual(["feed", "push"])
+      expect(n!.thread).toHaveLength(1)
+      expect(n!.thread[0][3]).toContain(`The courier label (AWB ${awb}) was cancelled too. Do not hand the parcel to the courier.`)
+      expect(n!.mails).toHaveLength(1)
+      expect(n!.mails[0].data._template_html_content).toContain(`AWB <strong>${awb}</strong>`)
+
+      expect(await ds.myShipment(maker, orderId)).toBeUndefined()
       expect((await payable(maker.id)).count).toBe(0)
-      const line = await attempt(api().post("/admin/payment-submissions", { partner_id: maker.id, dropship_lines: [{ order_id: orderId }] }, adminHeaders))
-      expect(line.status).toBe(400)
-      expect(line.data.message).toMatch(/not a drop-ship order this partner has shipped/)
-      await sleep(2000)
-      expect(await heard(maker.id)).toEqual(before)
+      await payoutLineRefused(maker.id, orderId)
+    })
+
+    it("a shared-store maker declines before a label: seller and staff told once, pay taken off, fee back on the whole sale, never owed; an old Accept tap changes nothing", async () => {
+      const maker = await ds.makeMaker()
+      const orderId = await placedAndAccepted(maker)
+      const ref = `#${(await readOrder(orderId)).display_id}`
+
+      // The seller's store fee was on their cut (goods − the maker's ₹59,500).
+      const feeRow = async () =>
+        ((await api().get(`/admin/partners/${seller.partnerId}/fees`, adminHeaders)).data.fees as any[]).find(
+          (f) => f.order_id === orderId && f.fee_type === "retail_split"
+        )
+      const before = await eventually(feeRow)
+      expect(before).toBeTruthy()
+      const feeBefore = Number(before.fee_amount)
+
+      // A reason is required.
+      const noReason = await attempt(api().post(`/partners/dropship-shipments/${orderId}/decline`, { reason: "" }, maker.headers))
+      expect(noReason.status).toBe(400)
+      expect((await ds.myShipment(maker, orderId))?.status).toBe("accepted")
+
+      const declined = await attempt(api().post(`/partners/dropship-shipments/${orderId}/decline`, { reason: "Out of indigo until March" }, maker.headers))
+      expect(declined.status).toBe(200)
+      expect(declined.data).toEqual({ declined: true, order_id: orderId })
+
+      // Off the maker's list; their acceptance and fixed pay are gone; the decline is recorded.
+      expect(await ds.myShipment(maker, orderId)).toBeUndefined()
+      const o = await readOrder(orderId)
+      expect(o.metadata.dropship_supplier).toBeUndefined()
+      expect(o.metadata.dropship_supplier_pay).toBeUndefined()
+      expect(o.metadata.dropship_declines).toEqual([
+        expect.objectContaining({ partner_id: maker.id, reason: "Out of indigo until March" }),
+      ])
+
+      // The seller is told once (bell + push); JYT staff once on the admin feed.
+      const sellerHeard = await eventually(async () => {
+        const d = (await ds.heard(seller.partnerId, orderId)).filter(([, t]) => t === "dropship.order_declined")
+        return d.length >= 2 ? d : null
+      })
+      expect(sellerHeard).toEqual([
+        ["feed", "dropship.order_declined"],
+        ["push", "dropship.order_declined"],
+      ])
+      const staff = await ds.adminFeed(`Drop-ship maker declined order ${ref}`)
+      expect(staff).toHaveLength(1)
+      expect(staff[0].data.description).toMatch(/Nothing was refunded and no other maker was chosen/)
+
+      // The fee is now on the whole sale (the maker is not paid), so it went up.
+      const after = await feeRow()
+      expect(Number(after.fee_amount)).toBeGreaterThan(feeBefore)
+      expect(after.metadata.commission_on_seller_cut).toBe(false)
+
+      // Never owed; a payout line is refused; the order itself is NOT cancelled or refunded.
+      expect((await payable(maker.id)).count).toBe(0)
+      await payoutLineRefused(maker.id, orderId)
+      const adminOrder = (await api().get(`/admin/orders/${orderId}?fields=id,status`, adminHeaders)).data.order
+      expect(adminOrder.status).not.toBe("canceled")
+
+      // An old WhatsApp "Accept" tap on that order changes nothing.
+      const stale = await ds.inbound(maker.phone, { button: { id: `ds_acc_${orderId}`, title: "Accept" } })
+      expect(stale[0].payload).toMatch(/not on your list/)
+      expect(await ds.myShipment(maker, orderId)).toBeUndefined()
+
+      // A second decline finds nothing to decline; the seller is not told twice.
+      const twice = await attempt(api().post(`/partners/dropship-shipments/${orderId}/decline`, { reason: "again" }, maker.headers))
+      expect(twice.status).toBe(404)
+      await sleep(1000)
+      expect((await ds.heard(seller.partnerId, orderId)).filter(([, t]) => t === "dropship.order_declined")).toHaveLength(2)
+    })
+
+    it("declining from WhatsApp uses the reason list; after a label a decline is refused in the app and on WhatsApp", async () => {
+      // ── Before a label: Decline → reasons → declined ───────────────────────
+      const maker = await ds.makeMaker()
+      const orderId = await ds.orderFromMaker(seller, sellerHeaders, storeHeaders, maker)
+      await eventually(async () => (await ds.heard(maker.id, orderId)).length >= 2)
+      const prompt = await ds.inbound(maker.phone, { button: { id: `ds_dec_${orderId}`, title: "Decline" } })
+      expect(prompt[0].type).toBe("interactive")
+      const rows = prompt[0].payload.action.sections[0].rows.map((r: any) => r.id)
+      expect(rows).toEqual([`ds_dr_stock_${orderId}`, `ds_dr_time_${orderId}`, `ds_dr_other_${orderId}`])
+      const done = await ds.inbound(maker.phone, { list: { id: `ds_dr_stock_${orderId}`, title: "Out of stock" } })
+      expect(done[0].payload).toMatch(/^Declined order #\d+\. The seller has been told/)
+      expect(await ds.myShipment(maker, orderId)).toBeUndefined()
+      expect((await readOrder(orderId)).metadata.dropship_declines).toEqual([
+        expect.objectContaining({ partner_id: maker.id, reason: "Out of stock" }),
+      ])
+
+      // ── After a label: refused both ways, the order stays theirs ───────────
+      const maker2 = await ds.makeMaker()
+      const order2 = await placedAndAccepted(maker2)
+      const { awb } = await bookLabel(maker2, order2)
+      const inApp = await attempt(api().post(`/partners/dropship-shipments/${order2}/decline`, { reason: "Changed my mind" }, maker2.headers))
+      expect(inApp.status).toBe(400)
+      expect(inApp.data.message).toMatch(/A courier label is booked for this order/)
+      const onWa = await ds.inbound(maker2.phone, { button: { id: `ds_dec_${order2}`, title: "Decline" } })
+      expect(onWa[0].payload).toMatch(/A courier label is booked for this order/)
+      const still = await ds.myShipment(maker2, order2)
+      expect(still.status).toBe("label_booked")
+      expect(still.shipment.awb).toBe(awb)
+      expect((await readOrder(order2)).metadata.dropship_declines).toBeUndefined()
     })
   })
 })
