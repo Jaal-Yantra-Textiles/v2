@@ -877,7 +877,7 @@ setupSharedTestSuite(() => {
     // Third failure → money back.
     const last = await fail("still uneven")
     expect(last.status).toBe(201)
-    expect(last.data.check).toMatchObject({ outcome: "money_back", credit_amount: 9600, reworks_used: 2 })
+    expect(last.data.check).toMatchObject({ outcome: "money_back", credit_amount: 9600, refund_due: 4800, reworks_used: 2 })
     const job = await t.readJob()
     expect(job.status).toBe("cancelled")
     expect(job.checks.map((c: any) => c.outcome).sort()).toEqual(["money_back", "rework", "rework"])

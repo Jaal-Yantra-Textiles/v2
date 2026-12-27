@@ -6,6 +6,7 @@ import { billRefundDue, nextBillStatus } from "../../modules/inventory_orders/li
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { cancelProductionRunCascade } from "../production-runs/lib/cancel-production-run-cascade"
 import { ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
+import { holdLaterStages } from "./later-stage-hold"
 
 /**
  * #2753 S2d — undo an accepted estimate whose maker declined the job.
@@ -58,6 +59,8 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
   await inquiries.updateDesignInquiries({ id: meta.design_inquiry_id, status: "open" })
 
   const refund = await creditDeclinedJob(container, meta.purchase_bill_job_id, run.id)
+  // A paid later stage that waited on this maker's pieces is held, never stranded.
+  const heldStages = await holdLaterStages(container, run).catch(() => [] as string[])
 
   if (meta.producer_partner_id) {
     try {
@@ -77,7 +80,13 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
       /* best-effort */
     }
   }
-  return { released: true as const, response_id: response.id, inquiry_id: meta.design_inquiry_id, refund_due: refund }
+  return {
+    released: true as const,
+    response_id: response.id,
+    inquiry_id: meta.design_inquiry_id,
+    refund_due: refund,
+    held_later_stage_run_ids: heldStages,
+  }
 }
 
 /**

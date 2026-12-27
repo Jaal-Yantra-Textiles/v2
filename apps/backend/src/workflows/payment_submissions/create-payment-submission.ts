@@ -666,10 +666,31 @@ const validateDesignsForSubmissionStep = createStep(
         !isUsableCost(d.estimated_cost) &&
         !isUsableCost((d as any).production_cost)
     )
-    if (noCost.length) {
+    /**
+     * 🔴 A line backed by a completed run whose agreed price is known IS
+     * costed: it is priced from the run (`runPayableOffer`), never from the
+     * design. Since #3098 the auto-draft no longer types a rate, so without
+     * this every maker's estimate job (a producer's design carries no cost of
+     * its own) was refused here and the maker's payout was never drafted.
+     */
+    let stillNoCost = noCost
+    const runBackedNoCost = noCost.filter((d) => runBackedDesignIds.has(d.id))
+    if (runBackedNoCost.length) {
+      const ids = runBackedNoCost.flatMap((d) => input.production_run_ids?.[d.id] ?? [])
+      const { data: pricedRuns } = await query.graph({
+        entity: "production_runs",
+        fields: ["id", "design_id", "quantity", "produced_quantity", "short_closed_at", "rejected_quantity", "partner_cost_estimate", "cost_type"],
+        filters: { id: ids },
+      })
+      const priced = new Set(
+        ((pricedRuns || []) as any[]).filter((r) => runPayableOffer(r).amount > 0).map((r) => String(r.design_id))
+      )
+      stillNoCost = noCost.filter((d) => !priced.has(d.id))
+    }
+    if (stillNoCost.length) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
-        `Designs missing cost: ${noCost.map((d) => d.name || d.id).join(", ")}`
+        `Designs missing cost: ${stillNoCost.map((d) => d.name || d.id).join(", ")}`
       )
     }
 

@@ -3,8 +3,10 @@ import {
   createStep,
   createWorkflow,
   StepResponse,
+  transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
+import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { orderPayableCeiling } from "../../modules/inventory_orders/lib/order-charges"
@@ -16,7 +18,7 @@ import {
   nextBillStep,
 } from "../../modules/inventory_orders/lib/purchase-bill"
 import { createPurchaseBillPayuLink, settlePurchaseBillPayment } from "../../lib/payments/purchase-bill-payu"
-import { cancelOpenBillPayment } from "../../lib/payments/cancel-open-bill-payment"
+import { cancelOpenBillPayment, cancelPendingBillPayment } from "../../lib/payments/cancel-open-bill-payment"
 import { deactivatePayuLink } from "../../lib/payments/payu-link-admin"
 import { decideOpenLink, readPayuLinkState } from "../../lib/payments/payu-link-state"
 
@@ -232,7 +234,13 @@ export const openPurchaseBillPaymentStep = createStep(
       // "replace": falls through — the old payment is cancelled and its link switched off below.
     }
     if (open) {
-      await svc.updatePurchaseBillPayments({ id: open.id, status: "cancelled" })
+      // Paid between the read and now: never cancelled under the money.
+      if (!(await cancelPendingBillPayment(container, open.id, { cancelled_reason: "replaced by a new link" }))) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "A payment on this bill just went through. Reload the bill to see what is still due."
+        )
+      }
       // Switch the old link off at PayU too, so the producer cannot pay a
       // link we no longer expect. Best-effort: a payment on it still reaches
       // the webhook, which flags it to the admin feed.
@@ -267,14 +275,25 @@ export const openPurchaseBillPaymentStep = createStep(
   }
 )
 
+/**
+ * A double tap on "Create bill" / "Pay" used to run twice side by side: two
+ * bills for the same purchases, or two open payments (two PayU links) on one
+ * bill. Each now runs under a lock; the second waits, then reuses what the
+ * first made. The lock is released on failure by the step's compensation.
+ */
+const BILL_LOCK = { timeout: 30, ttl: 120 }
+
 export const createPurchaseBillWorkflow = createWorkflow(
   "create-purchase-bill-workflow",
   function (input: CreatePurchaseBillInput) {
+    const key = transform({ input }, ({ input }) => `purchase-bill-create:${input.buyer_partner_id}`)
+    acquireLockStep({ key, ...BILL_LOCK })
     const placed = putPurchasesOnBillStep(input)
     const payment = openPurchaseBillPaymentStep({
       bill_id: placed.bill_id,
       buyer_partner_id: input.buyer_partner_id,
     })
+    releaseLockStep({ key })
     return new WorkflowResponse({ bill_id: placed.bill_id, payment_id: payment.payment_id })
   }
 )
@@ -282,7 +301,13 @@ export const createPurchaseBillWorkflow = createWorkflow(
 export const payPurchaseBillWorkflow = createWorkflow(
   "pay-purchase-bill-workflow",
   function (input: { bill_id: string; buyer_partner_id: string }) {
+    const key = transform({ input }, ({ input }) => purchaseBillLockKey(input.bill_id))
+    acquireLockStep({ key, ...BILL_LOCK })
     const payment = openPurchaseBillPaymentStep(input)
+    releaseLockStep({ key })
     return new WorkflowResponse({ bill_id: input.bill_id, payment_id: payment.payment_id })
   }
 )
+
+/** One lock per bill for anything that moves its money (pay link, refund record). */
+export const purchaseBillLockKey = (billId: string) => `purchase-bill:${billId}`
