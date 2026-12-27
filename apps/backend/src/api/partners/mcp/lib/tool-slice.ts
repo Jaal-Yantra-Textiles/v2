@@ -52,6 +52,9 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // Media uploads are cross-cutting (design references, product photos,
   // storefront assets) so they must be reachable from any conversation.
   ["/partners/medias", "core"],
+  // #3062 slice 5 — the partner media library.
+  ["/partners/media", "core"],
+  ["/partners/media-folders", "core"],
   // AI vision + usage are cross-cutting — describe an image for a design OR a
   // product, check own usage from anywhere.
   ["/partners/ai", "core"],
