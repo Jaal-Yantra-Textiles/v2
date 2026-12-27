@@ -63,11 +63,21 @@ export const VARIANT_B_WEIGHT = 450
  * `manual_manual` provider. That also keeps the suite off the network — a test
  * whose result depends on a carrier answering is not a test.
  */
-export async function setupQuoteFixture(api: any, getContainer: () => any) {
+/**
+ * `opts` builds the same store for another market (e.g. `{ currencyCode: "aud",
+ * countryCode: "au" }`): the region, service zone, warehouse country and every
+ * price follow it. Left out, the store is the Indian INR one every spec uses.
+ */
+export async function setupQuoteFixture(
+  api: any,
+  getContainer: () => any,
+  opts: { currencyCode?: string; countryCode?: string } = {}
+) {
   const container = getContainer()
   const unique = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`
   const partnerEmail = `partner-quote-${unique}@medusa-test.com`
-  const currencyCode = QUOTE_FIXTURE_CURRENCY
+  const currencyCode = (opts.currencyCode ?? QUOTE_FIXTURE_CURRENCY).toLowerCase()
+  const countryCode = (opts.countryCode ?? "in").toLowerCase()
 
   // ---- Partner ------------------------------------------------------------
   await api.post("/auth/partner/emailpass/register", {
@@ -112,7 +122,7 @@ export async function setupQuoteFixture(api: any, getContainer: () => any) {
       region: {
         name: `Quote Region ${unique}`,
         currency_code: currencyCode,
-        countries: ["in"],
+        countries: [countryCode],
       },
       location: {
         name: "Quote Warehouse",
@@ -121,7 +131,7 @@ export async function setupQuoteFixture(api: any, getContainer: () => any) {
           city: "Srinagar",
           province: "JK",
           postal_code: "190001",
-          country_code: "IN",
+          country_code: countryCode.toUpperCase(),
         },
       },
     },
@@ -157,9 +167,9 @@ export async function setupQuoteFixture(api: any, getContainer: () => any) {
     type: "shipping",
   })
   const serviceZone = await fulfillment.createServiceZones({
-    name: `India ${unique}`,
+    name: `${countryCode.toUpperCase()} ${unique}`,
     fulfillment_set_id: fulfillmentSet.id,
-    geo_zones: [{ type: "country", country_code: "in" }],
+    geo_zones: [{ type: "country", country_code: countryCode }],
   })
 
   await link
@@ -281,6 +291,7 @@ export async function setupQuoteFixture(api: any, getContainer: () => any) {
     publishableKey,
     shippingOptionId,
     currencyCode,
+    countryCode,
     productId: product.id,
     variantA: variants.find((v) => v.sku?.includes("TWL")) ?? variants[0],
     variantB: variants.find((v) => v.sku?.includes("DIA")) ?? variants[1],
