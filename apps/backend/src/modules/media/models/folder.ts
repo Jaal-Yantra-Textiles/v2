@@ -19,6 +19,9 @@ const Folder = model.define("folder", {
   
   // Additional metadata
   metadata: model.json().nullable(),
+
+  /** The partner who owns this folder (#3062 slice 5). Null = an admin folder. */
+  partner_id: model.text().nullable(),
   
   // Relationships
   parent_folder: model.belongsTo(() => Folder, {
