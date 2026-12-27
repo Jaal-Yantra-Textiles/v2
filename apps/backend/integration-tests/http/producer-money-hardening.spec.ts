@@ -79,7 +79,7 @@ setupSharedTestSuite(() => {
 
   const fail = (p: Promise<any>) => p.catch((e) => e.response)
   const bills = () => getContainer().resolve(ORDER_INVENTORY_MODULE) as any
-  const payuPaid = (async (_t?: string, _m?: number, ref?: string) => ({ paid: true, status: "success", amount: null, raw: { udf1: ref } })) as any
+  const payuPaid = (async () => ({ paid: true, status: "success", amount: null, raw: {} })) as any
   const payPending = async (billId: string) => {
     const [row] = await bills().listPurchaseBillPayments({ bill_id: billId, status: "pending" })
     expect(row).toBeTruthy()
