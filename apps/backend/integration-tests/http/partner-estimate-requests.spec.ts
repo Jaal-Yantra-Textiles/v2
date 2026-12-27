@@ -506,6 +506,7 @@ setupSharedTestSuite(() => {
     expect((await readEstimate()).bill).toMatchObject({ balance_on_hold: true, quality_check_task_id: taskId })
 
     // The maker's payout is drafted on completion — but cannot be approved yet.
+    // (A producer design carries no stored cost: the draft is priced from the run. #3098 broke this.)
     const submissions: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
     const drafted = await until(
       () => submissions.listPaymentSubmissions({ partner_id: maker.id }) as Promise<any[]>,
