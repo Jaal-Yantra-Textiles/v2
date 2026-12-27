@@ -3322,6 +3322,29 @@
       "wa_message_id"
     ]
   },
+  "NetworkProductionJob (modules/jyt_network/models/network-production-job.ts)": {
+    "file": "modules/jyt_network/models/network-production-job.ts",
+    "fields": [
+      "bill_id",
+      "buyer_told_in_production_at",
+      "created_at",
+      "deleted_at",
+      "design_id",
+      "id",
+      "job_id",
+      "last_error",
+      "maker_name",
+      "maker_run_id",
+      "metadata",
+      "order_id",
+      "reference_id",
+      "request_id",
+      "state",
+      "state_changed_at",
+      "synced_at",
+      "updated_at"
+    ]
+  },
   "Note (modules/notes/models/note.ts)": {
     "file": "modules/notes/models/note.ts",
     "fields": [

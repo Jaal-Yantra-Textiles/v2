@@ -8443,6 +8443,14 @@ export default defineMiddlewares({
       ],
     },
 
+    // #3062 slice 4 — a dedicated store's production on JYT. Thin routes that
+    // forward over the link; they answer 404 off a store or for anyone but the
+    // store's own partner (assertStoreProducer). JYT validates the bodies.
+    // Not "/partners/production*": that would also catch /partners/production-runs.
+    ...["/partners/production", "/partners/production/*"].map((matcher) => ({
+      matcher,
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    })),
     // Partner Designs APIs
     {
       matcher: "/partners/designs",

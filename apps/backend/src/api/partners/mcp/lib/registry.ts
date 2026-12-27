@@ -5365,4 +5365,241 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       ["accepts_network_credit"]
     ),
   },
+  // ===== #3062 slice 4 — a DEDICATED store runs production on JYT ==========
+  // These tools exist only on a dedicated store (404 elsewhere: on JYT use the
+  // design / estimate tools above). Each call goes to JYT over the link; the
+  // making and the maker's pay stay on JYT.
+  {
+    name: "production_find_makers",
+    description:
+      "Dedicated store only. Find makers on JYT who can make a design: by technique slug, material, product type or free text. Read.",
+    method: "GET",
+    path: "/partners/production/makers",
+    queryParams: ["technique", "material", "product_type", "q", "quantity", "limit"],
+    inputSchema: obj({
+      technique: STR("Technique slug, e.g. 'stitching'."),
+      material: STR("Material."),
+      product_type: STR("Product type."),
+      q: STR("Free text."),
+      quantity: INT("Pieces needed."),
+      limit: INT("Max makers (default 20)."),
+    }),
+    nextSteps: ["production_create_design", "production_send_estimate_request"],
+  },
+  {
+    name: "production_create_design",
+    description: "Dedicated store only. Make a design on JYT, owned by this store, to send to makers. Write.",
+    method: "POST",
+    path: "/partners/production/designs",
+    bodyParams: ["reference_id", "name", "description", "design_type", "priority", "product_type"],
+    write: true,
+    inputSchema: obj(
+      {
+        reference_id: STR("Your own id for this write (any unique text). Send the same one on a retry: it is done once."),
+        name: STR("Design name, e.g. 'Oshen top'."),
+        description: STR("What it is."),
+        design_type: { type: "string", enum: ["Original", "Derivative", "Custom", "Collaboration"], description: "How original." },
+        priority: { type: "string", enum: ["Low", "Medium", "High", "Urgent"], description: "Priority." },
+        product_type: STR("What the design is, e.g. 'top'."),
+      },
+      ["reference_id", "name"]
+    ),
+    nextSteps: ["production_send_estimate_request"],
+  },
+  {
+    name: "production_send_estimate_request",
+    description:
+      "Dedicated store only. Ask up to 5 JYT makers to price your design (one stage). Optionally tie it to a buyer order on this store (order_id): the buyer then gets the 'in production' email when the maker starts. Sensitive: every maker is messaged at once.",
+    method: "POST",
+    path: "/partners/production/estimate-requests",
+    bodyParams: ["reference_id", "design_id", "maker_ids", "facets", "note", "after_request_id", "order_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        reference_id: STR("Your own id for this write (any unique text). Send the same one on a retry: it is done once."),
+        design_id: STR("Design id from production_create_design."),
+        maker_ids: { type: "array", items: { type: "string" }, description: "1 to 5 maker ids from production_find_makers." },
+        facets: {
+          type: "object",
+          description: "What is being asked. Fill in as much as is known: a bare ask gets a guessed price.",
+          properties: {
+            technique: STR("Technique slug as on rate cards, e.g. 'stitching', 'hand_embroidery'."),
+            quantity: INT("How many pieces."),
+            material: STR("The material, e.g. 'Matka silk'."),
+            size: STR("Size or sizes."),
+            style_text: STR("The look, in words."),
+            complexity: { type: "string", enum: ["simple", "moderate", "complex"], description: "How intricate." },
+            finishes: { type: "array", items: { type: "string" }, description: "Finishes." },
+          },
+          required: ["technique", "quantity"],
+          additionalProperties: false,
+        },
+        note: STR("A note to the makers."),
+        after_request_id: STR("For a later stage: the earlier request it comes after."),
+        order_id: STR("A buyer order on this store these pieces are for (stays on this store)."),
+      },
+      ["reference_id", "design_id", "maker_ids", "facets"]
+    ),
+    sideEffects: "Messages every maker named immediately.",
+    nextSteps: ["production_list_estimate_requests"],
+  },
+  {
+    name: "production_list_estimate_requests",
+    description: "Dedicated store only. One design's requests on JYT: each maker's price, the accepted one, its bill and job. Read.",
+    method: "GET",
+    path: "/partners/production/designs/:designId/estimate-requests",
+    pathParams: ["designId"],
+    inputSchema: obj({ designId: STR("Design id.") }, ["designId"]),
+    nextSteps: ["production_accept_estimate"],
+  },
+  {
+    name: "production_accept_estimate",
+    description:
+      "Dedicated store only. Take one maker's estimate. Opens a bill on JYT; call production_pay_bill next. Safe to repeat. Sensitive: commits you to that price.",
+    method: "POST",
+    path: "/partners/production/estimate-requests/:requestId/accept",
+    pathParams: ["requestId"],
+    bodyParams: ["response_id", "payment_mode", "deposit_pct"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        requestId: STR("The estimate request id."),
+        response_id: STR("The maker's estimate (from production_list_estimate_requests)."),
+        payment_mode: { type: "string", enum: ["deposit", "full"], description: "Deposit now (default) or all now." },
+        deposit_pct: INT("Deposit percent, 1 to 99 (default 50)."),
+      },
+      ["requestId", "response_id"]
+    ),
+    nextSteps: ["production_pay_bill", "production_withdraw_acceptance"],
+  },
+  {
+    name: "production_withdraw_acceptance",
+    description: "Dedicated store only. Take back an accepted estimate that has no money in yet. Sensitive.",
+    method: "POST",
+    path: "/partners/production/estimate-requests/:requestId/withdraw",
+    pathParams: ["requestId"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ requestId: STR("The estimate request id.") }, ["requestId"]),
+  },
+  {
+    name: "production_pay_bill",
+    description:
+      "Dedicated store only. Pay what is due on a maker-job bill. JYT's own store is charged to its JYT ledger at once (the maker starts now); any other store gets a PayU link to pay. Safe to repeat. Sensitive: money.",
+    method: "POST",
+    path: "/partners/production/bills/:billId/pay",
+    pathParams: ["billId"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ billId: STR("Bill id from production_accept_estimate.") }, ["billId"]),
+    nextSteps: ["production_jobs"],
+  },
+  {
+    name: "production_quality_check",
+    description:
+      "Dedicated store only. Pass or fail the maker's finished work (failing needs notes; the maker reworks). Sensitive: a pass releases the maker's balance.",
+    method: "POST",
+    path: "/partners/production/jobs/:jobId/quality-check",
+    pathParams: ["jobId"],
+    bodyParams: ["reference_id", "result", "notes", "photos"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        jobId: STR("The job id (job_id in production_jobs)."),
+        reference_id: STR("Your own id for this write (any unique text). Send the same one on a retry: it is done once."),
+        result: { type: "string", enum: ["passed", "failed"], description: "Your verdict." },
+        notes: STR("What is wrong (required to fail)."),
+        photos: { type: "array", items: { type: "string" }, description: "Photo URLs." },
+      },
+      ["jobId", "reference_id", "result"]
+    ),
+  },
+  {
+    name: "production_get_send_to",
+    description: "Dedicated store only. Where the maker will send the finished pieces, and your own warehouses on JYT. Read.",
+    method: "GET",
+    path: "/partners/production/runs/:runId/send-to",
+    pathParams: ["runId"],
+    inputSchema: obj({ runId: STR("The maker's run id (maker_run_id in production_jobs).") }, ["runId"]),
+    nextSteps: ["production_set_send_to"],
+  },
+  {
+    name: "production_set_send_to",
+    description: "Dedicated store only. Send the finished pieces to one of your own warehouses (null clears it). Write.",
+    method: "POST",
+    path: "/partners/production/runs/:runId/send-to",
+    pathParams: ["runId"],
+    bodyParams: ["location_id"],
+    write: true,
+    inputSchema: obj(
+      {
+        runId: STR("The maker's run id."),
+        location_id: { type: ["string", "null"], description: "One of your_location_ids from production_get_send_to, or null." },
+      },
+      ["runId", "location_id"]
+    ),
+  },
+  {
+    name: "production_list_transfers",
+    description: "Dedicated store only. The maker's shipments of the finished pieces. Read.",
+    method: "GET",
+    path: "/partners/production/runs/:runId/transfers",
+    pathParams: ["runId"],
+    inputSchema: obj({ runId: STR("The maker's run id.") }, ["runId"]),
+    nextSteps: ["production_receive_goods"],
+  },
+  {
+    name: "production_receive_goods",
+    description: "Dedicated store only. The pieces reached your warehouse: count them in. Safe to repeat. Write.",
+    method: "POST",
+    path: "/partners/production/runs/:runId/transfers/:transferId/receive",
+    pathParams: ["runId", "transferId"],
+    bodyParams: ["received_quantity", "notes"],
+    write: true,
+    inputSchema: obj(
+      {
+        runId: STR("The maker's run id."),
+        transferId: STR("The shipment id from production_list_transfers."),
+        received_quantity: NUM("How many arrived."),
+        notes: STR("Anything to note."),
+      },
+      ["runId", "transferId"]
+    ),
+  },
+  {
+    name: "production_jobs",
+    description:
+      "Dedicated store only. Every production job this store runs on JYT, as the last sync saw it: state (asking_makers, estimates_in, awaiting_payment, with_maker, awaiting_check, rework, checked, shipped, received, cancelled), job, bill, maker run, buyer order. Read.",
+    method: "GET",
+    path: "/partners/production",
+    inputSchema: obj({}),
+    nextSteps: ["production_sync"],
+  },
+  {
+    name: "production_sync",
+    description: "Dedicated store only. Read every job's status from JYT now (it also runs every 10 minutes). Write (local mirror).",
+    method: "POST",
+    path: "/partners/production/sync",
+    write: true,
+    inputSchema: obj({}),
+  },
+  {
+    name: "production_link_order",
+    description: "Dedicated store only. Tie a production job to a buyer order on this store (or null to untie). Write.",
+    method: "POST",
+    path: "/partners/production/tracking/:referenceId/order",
+    pathParams: ["referenceId"],
+    bodyParams: ["order_id"],
+    write: true,
+    inputSchema: obj(
+      {
+        referenceId: STR("The job's reference_id (from production_jobs)."),
+        order_id: { type: ["string", "null"], description: "The buyer order id, or null." },
+      },
+      ["referenceId", "order_id"]
+    ),
+  },
 ]

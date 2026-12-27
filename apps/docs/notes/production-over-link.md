@@ -3,9 +3,9 @@
 A dedicated store does the producer flow on JYT, acting as itself: find
 makers, design, ask makers for estimates, accept, pay, then quality check,
 choose where the pieces go, and receive them. The making and the maker's pay
-stay on JYT. This note covers the JYT side, `/link/production/*`. The
-instance side (forwarding routes, sync job, events, buyer emails) is a
-separate PR.
+stay on JYT. JYT answers on `/link/production/*`. The store has thin
+`/partners/production/*` routes that forward there, a mirror of each job, a
+sync, events and a buyer email.
 
 ## Who is calling
 
@@ -93,11 +93,67 @@ Watch-outs:
 - The partner needs the **producer plan on JYT**. Without it, makers come
   back empty and the request workflow refuses.
 
+## The store's side
+
+**Routes** (`/partners/production/*`, partner auth). Each answers 404 unless
+the link is set up (a dedicated store; JYT never holds a link key) and the
+caller is the store's own partner (`JYT_LINK_PARTNER_ID`). Most just
+forward to the same path under `/link/production`, and JYT's status and
+error come back as JYT sent them. The exceptions:
+
+- `POST /partners/production/estimate-requests` also writes the store's
+  mirror row. It accepts `order_id`, which stays on the store and is never
+  sent to JYT. Without a `reference_id`, a new one is made (`req_<uuid>`).
+- `GET /partners/production` lists the mirror: each job's state, job, bill,
+  maker run and buyer order.
+- `POST /partners/production/sync` reads JYT's status now.
+- `POST /partners/production/tracking/:referenceId/order` sets
+  `{ order_id }` to tie a job to a buyer order, or null to untie it.
+
+These routes are not network routes, so the store profile's guard does not
+block them. The matcher is `/partners/production` plus
+`/partners/production/*`, never `/partners/production*`: that would also
+match `/partners/production-runs`.
+
+**Mirror.** The `network_production_job` table (module `jyt_network`) has
+one row per `reference_id`, the same key JYT's `link_production_job` holds.
+
+**Sync.** It runs every 10 minutes as a part of the `sync-jyt-maker-orders`
+job, and on demand through `/sync`. It reads `GET /link/production/status`,
+writes what changed, and adds rows for jobs the store had lost. For each
+change of state it emits:
+
+- `production.status_changed` every time;
+- `production.quality_check_due` when the state becomes `awaiting_check`;
+- `production.goods_shipped` when it becomes `shipped`, or when it jumps
+  straight from `checked` to `received`;
+- `production.goods_received` when it becomes `received`.
+
+**Buyer emails.**
+
+- When a job tied to an order reaches `with_maker`, the buyer gets the
+  store's new `order-in-production` template. The mirror row is claimed
+  before sending, so the buyer gets it once.
+- There is no separate "shipped" email for this. The maker ships to the
+  store's warehouse, and the store's own fulfilment sends
+  `order-shipment-created` when it ships to the buyer.
+- If an order is tied to a job after the job already reached `with_maker`,
+  no "in production" email is sent.
+
+**Partner MCP.** The `production_*` tools: find makers, create design, send
+an estimate request, list requests, accept, withdraw, pay bill, quality
+check, get and set send-to, list transfers, receive goods, list jobs, sync,
+and link an order. They work only on a dedicated store.
+
 ## Verify
 
 ```bash
 pnpm test:integration:http:shared --runTestsByPath ./integration-tests/http/production-over-link-scenario.spec.ts
 ```
+
+The third test runs the whole flow through the store's own routes. It checks
+the mirror and the events at each step, and that the buyer's email is sent
+once.
 
 ## Hardening (adversarial round 3)
 

@@ -5,6 +5,7 @@ import { receiveMakerStock } from "../lib/jyt-maker-stock"
 import { sweepOrderReferrals } from "../lib/jyt-order-referral"
 import { syncSharedProducts } from "../lib/jyt-link-share-products"
 import { sendNetworkStatus } from "../lib/jyt-network"
+import { syncProductionJobs } from "../lib/jyt-production-link"
 import { installStoreEmailTemplates } from "../lib/store-email-templates/install"
 
 /**
@@ -36,7 +37,10 @@ export default async function syncJytMakerOrdersJob(container: MedusaContainer) 
   // #343 a dedicated store's own emails: install any that are missing (never
   // replaces a row). A no-op on JYT. Runs within 10 minutes of a boot.
   const emails = await part("store email templates", () => installStoreEmailTemplates(container))
-  return { orders, referrals, stock, network, listings, emails }
+  // #3062 slice 4 — where the store's production jobs on JYT stand (emits
+  // production.status_changed / quality_check_due / goods_shipped / goods_received).
+  const production = await part("production jobs", () => syncProductionJobs(container))
+  return { orders, referrals, stock, network, listings, emails, production }
 }
 
 export const config = {
