@@ -136,3 +136,37 @@ describe("the rest of a buyer payment JYT collected, owed to the seller", () => 
     })
   })
 })
+
+jest.mock("../../modules/partner_billing/resolve-fee-rate", () => ({
+  ...jest.requireActual("../../modules/partner_billing/resolve-fee-rate"),
+  resolveRetailFeeRates: jest.fn(async () => ({ gateway_bps: 200, commission_bps: 1500 })),
+}))
+
+describe("JYT's own store (house) keeps every rupee", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { listSellerRemainders } = require("../jyt-link-seller-payouts")
+  const brought = { ...PAYMENT, jyt_brought: true }
+  const containerFor = (house: boolean | undefined) => {
+    const svc = {
+      listLinkPayments: jest.fn(async () => [brought]),
+      listLinkMakerOrders: jest.fn(async () => []),
+      listLinkDepositEntries: jest.fn(async () => []),
+      listLinkAccounts: jest.fn(async () => (house === undefined ? [] : [{ partner_id: "ptr_sila", house }])),
+    }
+    return { resolve: () => svc } as any
+  }
+
+  it("a house store: no gateway fee, no commission even on a sale JYT brought", async () => {
+    const out = await listSellerRemainders(containerFor(true), "ptr_sila", { includeAll: true, now: NOW })
+    expect(out.payments[0]).toMatchObject({ paid: 5000, gateway_fee: 0, commission: 0, owed: 5000 })
+    expect(out).toMatchObject({ gateway_fee_bps: 0, commission_bps: 0, house: true })
+  })
+
+  it("any other store still pays 2% and the commission on a sale JYT brought", async () => {
+    for (const house of [false, undefined]) {
+      const out = await listSellerRemainders(containerFor(house), "ptr_sila", { includeAll: true, now: NOW })
+      expect(out.payments[0]).toMatchObject({ paid: 5000, gateway_fee: 100, commission: 750, owed: 4150 })
+      expect(out).toMatchObject({ gateway_fee_bps: 200, commission_bps: 1500, house: false })
+    }
+  })
+})

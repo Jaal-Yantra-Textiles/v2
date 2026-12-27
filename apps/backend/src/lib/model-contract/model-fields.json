@@ -2768,6 +2768,7 @@
       "credit_limit",
       "currency_code",
       "deleted_at",
+      "house",
       "id",
       "metadata",
       "network_report_sales",

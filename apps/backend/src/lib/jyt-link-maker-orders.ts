@@ -238,6 +238,10 @@ export type MakerOrderDeps = {
   creditLimit(partnerId: string): Promise<number>
   /** Store a new credit limit. Optional: only JYT staff routes need it. */
   saveCreditLimit?(partnerId: string, creditLimit: number, note: string | null): Promise<void>
+  /** JYT's own store: never held back for want of a deposit. Optional: false when not wired. */
+  isHouse?(partnerId: string): Promise<boolean>
+  /** Mark (or unmark) a partner as JYT's own store. Optional: only JYT staff routes need it. */
+  saveHouse?(partnerId: string, house: boolean): Promise<void>
   /** Runs `fn` alone for this key: two orders must never both spend the same deposit. */
   lock<T>(key: string, fn: () => Promise<T>): Promise<T>
   now?: () => Date
@@ -267,6 +271,8 @@ export type DepositPosition = {
   credit_limit: number
   /** What a new order can still use: balance + credit limit − held. */
   available: number
+  /** JYT's own store: orders go out even when `available` is short; the charges still land on the ledger. */
+  house: boolean
 }
 
 export const DEFAULT_COURIER_ESTIMATE_INR = 150
@@ -307,23 +313,29 @@ const notAllowed = (message: string) => new MedusaError(MedusaError.Types.NOT_AL
 export function depositPosition(
   entries: Array<Pick<DepositEntryRow, "amount">>,
   orders: Array<Pick<MakerOrderRow, "status" | "held_amount">>,
-  creditLimit: number
+  creditLimit: number,
+  house = false
 ): DepositPosition {
   const balance = round2((entries || []).reduce((s, e) => s + num(e.amount), 0))
   const held = round2(
     (orders || []).filter((o) => HOLDING.includes(o.status)).reduce((s, o) => s + num(o.held_amount), 0)
   )
   const credit_limit = round2(Math.max(0, num(creditLimit)))
-  return { currency_code: "inr", balance, held, credit_limit, available: round2(balance + credit_limit - held) }
+  return { currency_code: "inr", balance, held, credit_limit, available: round2(balance + credit_limit - held), house: !!house }
 }
 
+/** PURE — does the deposit cover `need`? JYT's own store is always covered. */
+export const coversNeed = (position: Pick<DepositPosition, "house">, need: number, free: number) =>
+  position.house || need <= free
+
 async function loadPosition(deps: MakerOrderDeps, partnerId: string): Promise<DepositPosition> {
-  const [entries, orders, creditLimit] = await Promise.all([
+  const [entries, orders, creditLimit, house] = await Promise.all([
     deps.entries.list({ partner_id: partnerId }),
     deps.orders.list({ partner_id: partnerId }),
     deps.creditLimit(partnerId),
+    deps.isHouse ? deps.isHouse(partnerId) : false,
   ])
-  return depositPosition(entries, orders, creditLimit)
+  return depositPosition(entries, orders, creditLimit, house)
 }
 
 function courierEstimate(items: MakerItemRow[], env: Env | undefined): number {
@@ -579,7 +591,8 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
           input.display_ref || input.reference_id
         )
       : null
-    let { available } = await loadPosition(deps, caller.partner_id)
+    const position = await loadPosition(deps, caller.partner_id)
+    let { available } = position
 
     // Included parcels already taken this month (other orders only: this
     // order's own rows are decided again below).
@@ -611,7 +624,7 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
       const need = round2((jytPays ? group.maker_pay : 0) + (included ? 0 : group.courier_estimate))
       // What this row already holds is its own to reuse.
       const free = round2(available + (row && HOLDING.includes(row.status) ? num(row.held_amount) : 0))
-      const funded = need <= free
+      const funded = coversNeed(position, need, free)
       const patch = {
         maker_paid_by: (jytPays ? "jyt" : "partner") as "jyt" | "partner",
         display_ref: input.display_ref ?? row?.display_ref ?? null,
@@ -728,12 +741,13 @@ async function releaseWithinLock(deps: MakerOrderDeps, partnerId: string): Promi
     (a, b) => new Date(a.created_at ?? 0).getTime() - new Date(b.created_at ?? 0).getTime()
   )
   if (!waiting.length) return []
-  let { available } = await loadPosition(deps, partnerId)
+  const position = await loadPosition(deps, partnerId)
+  let { available } = position
   const released: MakerOrderRow[] = []
   const at = now(deps)
   for (const row of waiting) {
     const need = needOf(row)
-    if (need > available) continue
+    if (!coversNeed(position, need, available)) continue
     released.push(await deps.orders.update(row.id, { status: "released", held_amount: need, released_at: at }))
     available = round2(available - need)
   }
@@ -1206,8 +1220,8 @@ export async function reserveMakerLabel(
     const need = round2((row.maker_paid_by === "jyt" ? num(row.maker_pay) : 0) + (included ? 0 : quote))
     const held = num(row.held_amount)
     if (need > held) {
-      const { available } = await loadPosition(deps, row.partner_id)
-      if (round2(need - held) > available) {
+      const position = await loadPosition(deps, row.partner_id)
+      if (!coversNeed(position, round2(need - held), position.available)) {
         throw notAllowed(
           "The seller's balance with JYT does not cover the courier for this parcel yet. A label can be booked once they add money."
         )
@@ -1327,14 +1341,15 @@ export async function creditDepositTopup(deps: MakerOrderDeps, payment: LinkPaym
 
 /** JYT staff: the partner's deposit, its movements, and the orders waiting on it. */
 export async function depositStatement(deps: MakerOrderDeps, partnerId: string) {
-  const [entries, orders, creditLimit] = await Promise.all([
+  const [entries, orders, creditLimit, house] = await Promise.all([
     deps.entries.list({ partner_id: partnerId }),
     deps.orders.list({ partner_id: partnerId }),
     deps.creditLimit(partnerId),
+    deps.isHouse ? deps.isHouse(partnerId) : false,
   ])
   const month = monthKeyIST(now(deps))
   return {
-    deposit: depositPosition(entries, orders, creditLimit),
+    deposit: depositPosition(entries, orders, creditLimit, house),
     /** The courier cost of these is on JYT: light parcels, counted per calendar month in India. */
     included_parcels: {
       used: orders.filter(
@@ -1363,13 +1378,15 @@ export async function depositStatement(deps: MakerOrderDeps, partnerId: string) 
 export async function setCreditLimit(
   deps: MakerOrderDeps,
   partnerId: string,
-  input: { credit_limit: number; note?: string | null }
+  input: { credit_limit: number; note?: string | null; house?: boolean }
 ) {
   const limit = round2(num(input.credit_limit))
   if (limit < 0) throw invalid("A credit limit cannot be below zero.")
   if (!deps.saveCreditLimit) throw new Error("saveCreditLimit is not wired")
+  if (input.house !== undefined && !deps.saveHouse) throw new Error("saveHouse is not wired")
   return deps.lock(lockKey(partnerId), async () => {
     await deps.saveCreditLimit!(partnerId, limit, input.note ? String(input.note).trim() : null)
+    if (input.house !== undefined) await deps.saveHouse!(partnerId, !!input.house)
     const released = await releaseWithinLock(deps, partnerId)
     return { released: released.map(makerOrderView), deposit: await loadPosition(deps, partnerId) }
   })
@@ -1387,6 +1404,8 @@ export type MakerOrderJournal = {
   /** Each changed order as it was BEFORE its first change in this operation. */
   orders_before: Array<{ id: string } & Record<string, any>>
   credit_limit_before: { partner_id: string; credit_limit: number } | null
+  /** The house flag as it was before this operation changed it. */
+  house_before?: { partner_id: string; house: boolean } | null
 }
 
 const RESTORED_ORDER_FIELDS = [
@@ -1430,6 +1449,7 @@ export function journaled(deps: MakerOrderDeps): { deps: MakerOrderDeps; journal
     created_entries: [],
     orders_before: [],
     credit_limit_before: null,
+    house_before: null,
   }
   const seen = new Set<string>()
   const tracked: MakerOrderDeps = {
@@ -1474,6 +1494,14 @@ export function journaled(deps: MakerOrderDeps): { deps: MakerOrderDeps; journal
           return deps.saveCreditLimit!(partnerId, creditLimit, note)
         }
       : undefined,
+    saveHouse: deps.saveHouse
+      ? async (partnerId, house) => {
+          if (!journal.house_before) {
+            journal.house_before = { partner_id: partnerId, house: deps.isHouse ? await deps.isHouse(partnerId) : false }
+          }
+          return deps.saveHouse!(partnerId, house)
+        }
+      : undefined,
   }
   return { deps: tracked, journal }
 }
@@ -1492,6 +1520,9 @@ export async function undoJournal(deps: MakerOrderDeps, journal: MakerOrderJourn
       journal.credit_limit_before.credit_limit,
       "Restored after a failed change"
     )
+  }
+  if (journal.house_before && deps.saveHouse) {
+    await deps.saveHouse(journal.house_before.partner_id, journal.house_before.house)
   }
 }
 
@@ -1528,6 +1559,15 @@ export function containerMakerOrderDeps(container: MedusaContainer): MakerOrderD
       const [account] = await svc.listLinkAccounts({ partner_id: partnerId }, { take: 1 })
       if (account) await svc.updateLinkAccounts({ id: account.id, credit_limit: creditLimit, note })
       else await svc.createLinkAccounts({ partner_id: partnerId, credit_limit: creditLimit, note })
+    },
+    isHouse: async (partnerId) => {
+      const [account] = await svc.listLinkAccounts({ partner_id: partnerId }, { take: 1 })
+      return account?.house === true
+    },
+    saveHouse: async (partnerId, house) => {
+      const [account] = await svc.listLinkAccounts({ partner_id: partnerId }, { take: 1 })
+      if (account) await svc.updateLinkAccounts({ id: account.id, house })
+      else await svc.createLinkAccounts({ partner_id: partnerId, credit_limit: 0, house })
     },
     lock: (key, fn) => locking.execute(key, fn),
     env: process.env,

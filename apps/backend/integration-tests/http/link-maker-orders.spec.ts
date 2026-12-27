@@ -308,6 +308,87 @@ setupSharedTestSuite(() => {
     })
   })
 
+  describe("JYT's own store (house)", () => {
+    it("staff mark it: its maker orders go out with no deposit, the charge is still written down, and JYT keeps no fee on its buyer money", async () => {
+      await createAdminUser(getContainer())
+      const headers = await getAuthHeaders(api)
+      const admin = async (method: "get" | "post", path: string, body?: unknown) => {
+        try {
+          const r = method === "get" ? await api.get(path, headers) : await api.post(path, body, headers)
+          return { status: r.status, data: r.data }
+        } catch (e: any) {
+          return { status: e.response?.status, data: e.response?.data }
+        }
+      }
+      const partners: any = getContainer().resolve("partner")
+      const partner = await partners.createPartners({ name: "House Store", handle: `house-${Date.now()}` })
+      const HOUSE = { ...SILA, partner_id: partner.id }
+      process.env.JYT_DEDICATED_INSTANCES = JSON.stringify([
+        { partner_id: HOUSE.partner_id, audience: HOUSE.audience, api_url: `https://${HOUSE.audience}`, instance_public_key: HOUSE.pub },
+      ])
+      const svc: any = getContainer().resolve(JYT_LINK_MODULE)
+      const quilt = await svc.createLinkMakerItems({
+        partner_id: HOUSE.partner_id,
+        maker_partner_id: "ptr_maker_a",
+        title: "Quilt",
+        unit_price: 2000,
+        courier_estimate: 200,
+        weight_grams: 1800,
+        paid_by: "jyt",
+      })
+      const houseOrder = (ref: string) => ({ reference_id: ref, display_ref: ref, to: TO, lines: [{ item_id: quilt.id, quantity: 1 }] })
+
+      // Before: an ordinary store with no money waits.
+      const before = await call(HOUSE, "post", "/link/maker-orders", houseOrder("order_h1"))
+      expect(before.status).toBe(200)
+      expect(before.data.orders[0]).toMatchObject({ status: "awaiting_funds", held_amount: 0 })
+
+      // A bad value is refused; staff mark it, and the waiting order goes out at once.
+      expect((await admin("post", `/admin/partners/${partner.id}/link-deposit/credit-limit`, { credit_limit: 0, house: "yes" })).status).toBe(400)
+      const marked = await admin("post", `/admin/partners/${partner.id}/link-deposit/credit-limit`, { credit_limit: 0, house: true, note: "JYT's own store" })
+      expect(marked.status).toBe(200)
+      expect(marked.data.released.map((o: any) => o.reference_id)).toEqual(["order_h1"])
+      expect(marked.data.deposit).toMatchObject({ balance: 0, credit_limit: 0, held: 2200, available: -2200, house: true })
+      const [account] = await svc.listLinkAccounts({ partner_id: partner.id })
+      expect(account.house).toBe(true)
+
+      // A new order goes straight out with nothing on the balance.
+      const next = await call(HOUSE, "post", "/link/maker-orders", houseOrder("order_h2"))
+      expect(next.data.orders[0]).toMatchObject({ status: "released", held_amount: 2200 })
+      expect(next.data.deposit).toMatchObject({ held: 4400, house: true })
+
+      // Changing the limit without the flag keeps it.
+      await admin("post", `/admin/partners/${partner.id}/link-deposit/credit-limit`, { credit_limit: 500 })
+      expect((await svc.listLinkAccounts({ partner_id: partner.id }))[0].house).toBe(true)
+
+      // Buyer money JYT collected for it, brought by JYT: nothing kept.
+      await svc.createLinkPayments({
+        partner_id: partner.id,
+        instance_audience: HOUSE.audience,
+        reference: "payses_house",
+        txnid: `tx_house_${Date.now()}`,
+        status: "captured",
+        merchant: "jyt",
+        amount: 5000,
+        verified_amount: 5000,
+        verified_at: new Date(Date.now() - 8 * 86_400_000),
+        currency_code: "inr",
+        jyt_brought: true,
+      })
+      const owed = await admin("get", `/admin/partners/${partner.id}/link-payments?include_all=true`)
+      expect(owed.status).toBe(200)
+      expect(owed.data).toMatchObject({ gateway_fee_bps: 0, commission_bps: 0, house: true })
+      expect(owed.data.payments[0]).toMatchObject({ paid: 5000, gateway_fee: 0, commission: 0, owed: 5000 })
+
+      // Staff unmark it: the next order waits for money again, and the fee is back.
+      await admin("post", `/admin/partners/${partner.id}/link-deposit/credit-limit`, { credit_limit: 0, house: false })
+      const after = await call(HOUSE, "post", "/link/maker-orders", houseOrder("order_h3"))
+      expect(after.data.orders[0]).toMatchObject({ status: "awaiting_funds", held_amount: 0 })
+      const owedAfter = await admin("get", `/admin/partners/${partner.id}/link-payments?include_all=true`)
+      expect(owedAfter.data.payments[0]).toMatchObject({ paid: 5000, gateway_fee: 100 })
+    })
+  })
+
   describe("as workflows", () => {
     it("a later step failing undoes the order AND the money moved onto the deposit for it", async () => {
       const svc: any = getContainer().resolve(JYT_LINK_MODULE)
@@ -546,12 +627,12 @@ setupSharedTestSuite(() => {
         ship_to: { city: "Pune", postal_code: "411001" },
         pay: { amount: 3000, paid_by: "seller", confirmed_at: null },
       })
-      // The maker was told: one bell and one push. More money coming in later does not tell them again.
+      // The maker was told: one bell, one push and (since #3099) one email. More money coming in later does not tell them again.
       const notes: any = getContainer().resolve("notification")
       const told = async () => (await notes.listNotifications({ resource_id: orderId })).map((n: any) => n.channel).sort()
-      expect(await told()).toEqual(["feed", "push"])
+      expect(await told()).toEqual(["email", "feed", "push"])
       await recordMoney(seller.id, { kind: "deposit", amount: 10, reason: "NEFT test 2" })
-      expect(await told()).toEqual(["feed", "push"])
+      expect(await told()).toEqual(["email", "feed", "push"])
 
       // Not the seller's to see as a maker, and not another partner's.
       expect((await attempt(api.get(`/partners/dropship-shipments/${orderId}`, seller.headers))).status).toBe(404)
