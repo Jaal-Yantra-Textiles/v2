@@ -15,6 +15,10 @@ const EmailTemplate = model.define("email_template", {
   is_active: model.boolean().default(true),
   template_type: model.text().default("general"),
   locale: model.text().default("en"),
+  // Where the row came from and which version of it (a dedicated store's
+  // defaults stamp `{ source: "store-email-templates", version, content_hash }`
+  // so a later version can tell an untouched row from one the shop edited).
+  metadata: model.json().nullable(),
 })
 
 export default EmailTemplate

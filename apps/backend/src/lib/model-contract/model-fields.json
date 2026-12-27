@@ -1435,6 +1435,7 @@
       "id",
       "is_active",
       "locale",
+      "metadata",
       "name",
       "subject",
       "template_key",

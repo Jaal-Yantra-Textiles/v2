@@ -8,7 +8,9 @@ export const EmailTemplateSchema = z.object({
   to: z.union([z.string().email(), z.literal(""), z.null()]).optional().transform(val => val === "" ? null : val),
   cc: z.union([z.string().email(), z.literal(""), z.null()]).optional().transform(val => val === "" ? null : val),
   bcc: z.union([z.string().email(), z.literal(""), z.null()]).optional().transform(val => val === "" ? null : val),
-  from: z.string().email(),
+  // "" = the provider's own sender (a dedicated store's RESEND_FROM_EMAIL /
+  // MAILJET_FROM_EMAIL). The store set is installed that way (#343).
+  from: z.union([z.string().email(), z.literal("")]),
   template_key: z.string(),
   subject: z.string().min(1, "Subject is required"),
   html_content: z.string(),

@@ -11,7 +11,8 @@ import {
   resolvePartnerFromOrderStep,
   PartnerOrderContext,
 } from "../steps/resolve-partner-from-order"
-import { fetchEmailTemplateStep } from "../steps/fetch-email-template"
+import { fetchEmailTemplateStep, registerEmailTemplateHelpers } from "../steps/fetch-email-template"
+import { storeEmailSendContext } from "../../../lib/store-email-templates/send-context"
 import * as Handlebars from "handlebars"
 import { EMAIL_TEMPLATES_MODULE } from "../../../modules/email_templates"
 import EmailTemplatesService from "../../../modules/email_templates/service"
@@ -66,6 +67,10 @@ const sendPartnerOrderNotificationStep = createStep(
     const emailTemplatesService: EmailTemplatesService =
       container.resolve(EMAIL_TEMPLATES_MODULE)
     const template = await emailTemplatesService.getTemplateByKey(templateKey)
+
+    // #343: a dedicated store's own name and logo in the shop owner's email.
+    const storeContext = await storeEmailSendContext(container)
+    registerEmailTemplateHelpers()
 
     const compiledHtml = Handlebars.compile(template.html_content)
     const compiledSubject = Handlebars.compile(template.subject)
@@ -153,6 +158,7 @@ const sendPartnerOrderNotificationStep = createStep(
 
         // Extra data (e.g., tracking, cancellation reason)
         ...extraData,
+        ...(storeContext ? { store: storeContext.store } : {}),
       }
 
       const renderedHtml = compiledHtml(templateData)

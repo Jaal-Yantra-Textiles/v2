@@ -5,6 +5,7 @@ import { receiveMakerStock } from "../lib/jyt-maker-stock"
 import { sweepOrderReferrals } from "../lib/jyt-order-referral"
 import { syncSharedProducts } from "../lib/jyt-link-share-products"
 import { sendNetworkStatus } from "../lib/jyt-network"
+import { installStoreEmailTemplates } from "../lib/store-email-templates/install"
 
 /**
  * #3062 — on a dedicated instance, every 10 minutes: send JYT any order with
@@ -32,7 +33,10 @@ export default async function syncJytMakerOrdersJob(container: MedusaContainer) 
   // #3090 the products the seller shares with JYT (only when they switched it on).
   const network = await part("network status", () => sendNetworkStatus(container))
   const listings = await part("shared products", () => syncSharedProducts(container))
-  return { orders, referrals, stock, network, listings }
+  // #343 a dedicated store's own emails: install any that are missing (never
+  // replaces a row). A no-op on JYT. Runs within 10 minutes of a boot.
+  const emails = await part("store email templates", () => installStoreEmailTemplates(container))
+  return { orders, referrals, stock, network, listings, emails }
 }
 
 export const config = {
