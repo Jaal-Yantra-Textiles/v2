@@ -2946,6 +2946,22 @@
       "verified_at"
     ]
   },
+  "LinkProductionJob (modules/jyt_link/models/link-production-job.ts)": {
+    "file": "modules/jyt_link/models/link-production-job.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "design_id",
+      "id",
+      "inquiry_id",
+      "kind",
+      "metadata",
+      "partner_id",
+      "reference_id",
+      "result",
+      "updated_at"
+    ]
+  },
   "LinkReferral (modules/jyt_link/models/link-referral.ts)": {
     "file": "modules/jyt_link/models/link-referral.ts",
     "fields": [

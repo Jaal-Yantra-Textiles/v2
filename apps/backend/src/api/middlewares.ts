@@ -653,6 +653,15 @@ import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { storeInstanceRouteGuard } from "../lib/instance-profile"
 import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
 import {
+  LinkProductionAcceptSchema,
+  LinkProductionCheckSchema,
+  LinkProductionDesignSchema,
+  LinkProductionEmptySchema,
+  LinkProductionEstimateRequestSchema,
+  LinkProductionReceiveSchema,
+  LinkProductionSendToSchema,
+} from "./link/production/validators"
+import {
   LinkMakerOrderCancelSchema,
   LinkMakerOrderReturnSchema,
   LinkMakerOrderSchema,
@@ -1384,6 +1393,23 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkReferralClaimSchema))],
     },
+    // #3062 slice 4 — production over the link. Every write decides money or
+    // goods (a bill, a maker's job, where pieces go), so each POST is bound to
+    // its body before it is validated. Reads are GET and carry no body.
+    ...([
+      ["/link/production/designs", LinkProductionDesignSchema],
+      ["/link/production/estimate-requests", LinkProductionEstimateRequestSchema],
+      ["/link/production/estimate-requests/:requestId/accept", LinkProductionAcceptSchema],
+      ["/link/production/estimate-requests/:requestId/withdraw", LinkProductionEmptySchema],
+      ["/link/production/bills/:billId/pay", LinkProductionEmptySchema],
+      ["/link/production/jobs/:jobId/quality-check", LinkProductionCheckSchema],
+      ["/link/production/runs/:runId/send-to", LinkProductionSendToSchema],
+      ["/link/production/runs/:runId/transfers/:transferId/receive", LinkProductionReceiveSchema],
+    ] as Array<[string, any]>).map(([matcher, schema]) => ({
+      matcher,
+      method: "POST" as const,
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(schema))],
+    })),
     // #3062 maker orders: the body decides goods and money, so the token must
     // be bound to it (requireSignedLinkBody) before it is even validated.
     {

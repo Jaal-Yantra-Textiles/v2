@@ -6,6 +6,7 @@ import LinkListing from "./models/link-listing"
 import LinkMakerItem from "./models/link-maker-item"
 import LinkMakerOrder from "./models/link-maker-order"
 import LinkPayment from "./models/link-payment"
+import LinkProductionJob from "./models/link-production-job"
 import LinkReferral from "./models/link-referral"
 import LinkShipment from "./models/link-shipment"
 
@@ -19,6 +20,7 @@ class JytLinkService extends MedusaService({
   LinkAccount,
   LinkReferral,
   LinkListing,
+  LinkProductionJob,
 }) {}
 
 export default JytLinkService

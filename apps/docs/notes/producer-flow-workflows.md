@@ -153,6 +153,22 @@ JYT quality check ──▶ what the supplier may bill (existing rule)
 - **Partner MCP.** `buy_materials` (`POST /partners/purchases`) with
   `deliver_to` in its `bodyParams`.
 
+## Production over the link: a dedicated store as the producer (#3062 slice 4)
+
+A dedicated store (sila.you) runs this whole flow on JYT as itself, through
+`/link/production/*`. Each route calls the same workflow or function as the
+partner route above, with the producer set to the registry entry's partner,
+never to a value from the body. See `production-over-link.md` for routes,
+idempotency and money.
+
+- A house store's bill is waived whole on JYT (`waived_by = jyt-link:house`)
+  and the same amount is written once as a `charge` on its JYT ledger. No
+  PayU, no wait; the maker's payout is unchanged.
+- A paying store gets the bill's PayU link made by JYT; PayU's udf1-bound
+  answer settles it (#3108).
+- `listEstimateRequests` moved from the partner route to
+  `src/lib/producer-estimate-requests.ts` (a route file is never imported).
+
 ## Bugs found while battle-testing (fixed, each with a test that went red on main)
 
 - #3107 (JYT fabric): withdraw while in use at the maker / after a free
@@ -173,4 +189,5 @@ pnpm test:integration:http:shared ./integration-tests/http/producer-receives-mak
 pnpm test:integration:http:shared ./integration-tests/http/producer-material-hardening
 pnpm test:integration:http:shared ./integration-tests/http/producer-money-hardening
 pnpm test:integration:http:shared ./integration-tests/http/supplier-to-maker-scenario
+pnpm test:integration:http:shared ./integration-tests/http/production-over-link-scenario
 ```
