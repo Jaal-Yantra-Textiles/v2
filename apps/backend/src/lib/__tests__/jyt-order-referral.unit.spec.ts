@@ -73,5 +73,18 @@ describe("JYT referral codes (#3062)", () => {
       })
       expect(await reportOrderReferral(container, order({ ref: "jyt-abc" }, [payu("t1")]), down as any)).toBeNull()
     })
+
+    it("#3090 a seller who switched reporting off reports nothing", async () => {
+      configure()
+      const off: any = {
+        resolve: (k: string) =>
+          k === "jyt_network"
+            ? { listJytNetworkSettings: async () => [{ id: "jnet_1", report_sales: false }] }
+            : { warn: jest.fn(), raw },
+      }
+      const request = jest.fn(async () => ({ jyt_brought: true, marked: [] }))
+      expect(await reportOrderReferral(off, order({ ref: "jyt-abc" }, [payu("t1")]), request as any)).toBeNull()
+      expect(request).not.toHaveBeenCalled()
+    })
   })
 })

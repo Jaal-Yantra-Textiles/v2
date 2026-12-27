@@ -13,6 +13,13 @@ const LinkAccount = model.define("link_account", {
   credit_limit: model.bigNumber(),
   currency_code: model.text().default("inr"),
   note: model.text().nullable(),
+  /**
+   * #3090 — the store's network switches, as it last reported them. Null =
+   * never reported. JYT sends buyers only while report_sales is true.
+   */
+  network_share_products: model.boolean().nullable(),
+  network_report_sales: model.boolean().nullable(),
+  network_reported_at: model.dateTime().nullable(),
   metadata: model.json().nullable(),
 })
 

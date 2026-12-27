@@ -3,6 +3,8 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { sweepMakerOrders } from "../lib/jyt-maker-fulfilment"
 import { receiveMakerStock } from "../lib/jyt-maker-stock"
 import { sweepOrderReferrals } from "../lib/jyt-order-referral"
+import { syncSharedProducts } from "../lib/jyt-link-share-products"
+import { sendNetworkStatus } from "../lib/jyt-network"
 
 /**
  * #3062 — on a dedicated instance, every 10 minutes: send JYT any order with
@@ -10,7 +12,8 @@ import { sweepOrderReferrals } from "../lib/jyt-order-referral"
  * the rest are going (released, label booked, shipped, delivered), putting
  * the maker's parcel on the buyer's order. Then two smaller catch-ups: tell
  * JYT about a referral code it never heard of, and add stock the seller
- * bought from a maker once it is delivered. A no-op where the link is not set
+ * bought from a maker once it is delivered, and keep the products the
+ * seller shares with JYT up to date (#3090). A no-op where the link is not set
  * up. Each part is on its own: one failing never stops the others.
  */
 export default async function syncJytMakerOrdersJob(container: MedusaContainer) {
@@ -26,7 +29,10 @@ export default async function syncJytMakerOrdersJob(container: MedusaContainer) 
   const orders = await part("maker orders", () => sweepMakerOrders(container))
   const referrals = await part("referral reports", () => sweepOrderReferrals(container))
   const stock = await part("stock received", () => receiveMakerStock(container))
-  return { orders, referrals, stock }
+  // #3090 the products the seller shares with JYT (only when they switched it on).
+  const network = await part("network status", () => sendNetworkStatus(container))
+  const listings = await part("shared products", () => syncSharedProducts(container))
+  return { orders, referrals, stock, network, listings }
 }
 
 export const config = {
