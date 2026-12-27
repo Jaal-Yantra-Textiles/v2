@@ -126,10 +126,7 @@ export async function resolveMakerJobDestination(
     for (const p of parents) parentPartnerById[p.id] = p.partner_id
   }
 
-  // MUTATION (temporary, reverted next commit): no "maker on open job" check.
-  const run = (runs[0] ?? { id: input.runId ?? "unchecked" }) as MakerJobRunRow
-  void pickMakerJobRun
-  void ({
+  const run = pickMakerJobRun({
     runs,
     parentPartnerById,
     producerId: input.producerId,
