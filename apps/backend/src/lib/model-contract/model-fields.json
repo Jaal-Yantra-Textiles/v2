@@ -3679,6 +3679,27 @@
       "updated_at"
     ]
   },
+  "PartnerInventoryAdjustment (modules/partner_inventory/models/inventory-adjustment.ts)": {
+    "file": "modules/partner_inventory/models/inventory-adjustment.ts",
+    "fields": [
+      "created_at",
+      "created_by",
+      "deleted_at",
+      "delta",
+      "id",
+      "inventory_item_id",
+      "location_id",
+      "note",
+      "partner_id",
+      "raw_delta",
+      "raw_stocked_after",
+      "raw_stocked_before",
+      "reason",
+      "stocked_after",
+      "stocked_before",
+      "updated_at"
+    ]
+  },
   "PartnerOnboardingProfile (modules/partner-onboarding-profile/models/partner-onboarding-profile.ts)": {
     "file": "modules/partner-onboarding-profile/models/partner-onboarding-profile.ts",
     "fields": [

@@ -878,6 +878,165 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     ),
   },
 
+  // ===== Inventory, full and scoped (#3062 slice 6) ==========================
+  {
+    name: "list_inventory",
+    description:
+      "Inventory items at the partner's own warehouses and store locations, with each item's stock per location (only their locations) and totals. Filter by text, SKU or one location. JYT's warehouses and other partners' stock never appear.",
+    method: "GET",
+    path: "/partners/inventory/items",
+    queryParams: ["q", "sku", "location_id", "limit", "offset", "order"],
+    inputSchema: obj({
+      ...PAGINATION,
+      q: STR("Text to search in title or SKU."),
+      sku: STR("Exact SKU."),
+      location_id: STR("Only items stocked at this location (one of list_inventory_locations)."),
+      order: STR("Sort field, '-field' for descending, e.g. '-created_at' or 'title'."),
+    }),
+  },
+  {
+    name: "get_inventory",
+    description: "One inventory item with its stock at each of the partner's locations.",
+    method: "GET",
+    path: "/partners/inventory/items/:id",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Inventory item id.") }, ["id"]),
+  },
+  {
+    name: "create_inventory",
+    description:
+      "Create an inventory item stocked at one or more of the partner's own locations (location ids from list_inventory_locations).",
+    method: "POST",
+    path: "/partners/inventory/items",
+    write: true,
+    bodyParams: ["title", "sku", "description", "material", "origin_country", "hs_code", "weight", "length", "height", "width", "location_levels"],
+    inputSchema: obj(
+      {
+        title: STR("Item name, e.g. 'Kantha cotton, indigo'."),
+        sku: STR("Optional SKU."),
+        description: STR("Optional description."),
+        material: STR("Optional material."),
+        origin_country: STR("Optional 2-letter country code."),
+        hs_code: STR("Optional HS code."),
+        weight: NUM("Optional weight in grams."),
+        length: NUM("Optional length in cm."),
+        height: NUM("Optional height in cm."),
+        width: NUM("Optional width in cm."),
+        location_levels: {
+          type: "array",
+          description: "Where it is stocked: [{ location_id, stocked_quantity? }]. At least one of the partner's locations.",
+          items: obj({ location_id: STR("Location id."), stocked_quantity: INT("Starting stock.") }, ["location_id"]),
+        },
+      },
+      ["title", "location_levels"]
+    ),
+  },
+  {
+    name: "update_inventory",
+    description:
+      "Edit an inventory item's title, SKU or dimensions. Refused when the item is also stocked outside the partner's locations (e.g. JYT fabric).",
+    method: "POST",
+    path: "/partners/inventory/items/:id",
+    pathParams: ["id"],
+    write: true,
+    previewPath: "/partners/inventory/items/:id",
+    bodyParams: ["title", "sku", "description", "material", "origin_country", "hs_code", "weight", "length", "height", "width"],
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id."),
+        title: STR("Title."),
+        sku: STR("SKU."),
+        description: STR("Description."),
+        material: STR("Material."),
+        origin_country: STR("2-letter country code."),
+        hs_code: STR("HS code."),
+        weight: NUM("Weight in grams."),
+        length: NUM("Length in cm."),
+        height: NUM("Height in cm."),
+        width: NUM("Width in cm."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "delete_inventory",
+    description:
+      "Delete an inventory item that only the partner stocks. Refused for shared or JYT-held stock. Sensitive — requires confirmation.",
+    method: "DELETE",
+    path: "/partners/inventory/items/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ id: STR("Inventory item id.") }, ["id"]),
+  },
+  {
+    name: "adjust_inventory",
+    description:
+      "Change an item's stock at one of the partner's locations by an amount (+5 adds, -3 removes), with a reason. Logged; see list_inventory_adjustments. Never below 0 or below what is reserved. JYT-held stock is refused.",
+    method: "POST",
+    path: "/partners/inventory/items/:id/location-levels/:location_id/adjust",
+    pathParams: ["id", "location_id"],
+    write: true,
+    previewPath: "/partners/inventory/items/:id",
+    bodyParams: ["adjustment", "reason", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id."),
+        location_id: STR("One of the partner's location ids."),
+        adjustment: INT("Signed change, not 0."),
+        reason: { type: "string", enum: ["count", "damaged", "lost", "found", "returned", "received", "used", "other"], description: "Why the stock changed." },
+        note: STR("Optional note."),
+      },
+      ["id", "location_id", "adjustment", "reason"]
+    ),
+  },
+  {
+    name: "list_inventory_adjustments",
+    description: "The partner's stock-change history made through adjust_inventory (newest first). Changes by orders or production runs are not in it.",
+    method: "GET",
+    path: "/partners/inventory/adjustments",
+    queryParams: ["inventory_item_id", "location_id", "reason", "limit", "offset"],
+    inputSchema: obj({
+      ...PAGINATION,
+      inventory_item_id: STR("Only this item."),
+      location_id: STR("Only this location."),
+      reason: STR("Only this reason."),
+    }),
+  },
+  {
+    name: "list_inventory_reservations",
+    description: "Reservations at the partner's own locations.",
+    method: "GET",
+    path: "/partners/inventory/reservations",
+    queryParams: ["inventory_item_id", "location_id", "line_item_id", "limit", "offset"],
+    inputSchema: obj({
+      ...PAGINATION,
+      inventory_item_id: STR("Only this item."),
+      location_id: STR("Only this location."),
+      line_item_id: STR("Only this order line."),
+    }),
+  },
+  {
+    name: "create_inventory_reservation",
+    description: "Reserve stock of an item at one of the partner's locations.",
+    method: "POST",
+    path: "/partners/inventory/reservations",
+    write: true,
+    bodyParams: ["inventory_item_id", "location_id", "quantity", "description"],
+    inputSchema: obj(
+      { inventory_item_id: STR("Inventory item id."), location_id: STR("Location id."), quantity: INT("How many."), description: STR("Optional note.") },
+      ["inventory_item_id", "location_id", "quantity"]
+    ),
+  },
+  {
+    name: "list_inventory_locations",
+    description: "The partner's own stock locations (warehouses and store locations), with addresses. Never JYT's.",
+    method: "GET",
+    path: "/partners/inventory/stock-locations",
+    queryParams: ["q", "limit", "offset"],
+    inputSchema: obj({ ...PAGINATION, q: STR("Text to search in the name.") }),
+  },
+
   // ===== Media library (#3062 slice 5) ======================================
   {
     name: "list_media",

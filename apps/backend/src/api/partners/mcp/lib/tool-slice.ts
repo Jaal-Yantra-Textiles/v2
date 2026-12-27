@@ -171,6 +171,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   ["/partners/inventory-items", "inventory"],
   ["/partners/inventory-orders", "inventory"],
   ["/partners/reservations", "inventory"],
+  // #3062 slice 6 — full inventory scoped to the partner.
+  ["/partners/inventory", "inventory"],
 
   // ---- customers: the partner's buyers + groups ----
   ["/partners/customers", "customers"],
