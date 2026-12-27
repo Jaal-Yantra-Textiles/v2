@@ -44,7 +44,7 @@ export function dropshipScenario(env: { api: () => any; container: () => any }) 
     const plans: any = container().resolve(PARTNER_PLAN_MODULE)
     const plan = await plans.createPartnerPlans({
       name: `Producer ${partnerId}`,
-      slug: `producer-${partnerId.toLowerCase()}-${Math.random().toString(36).slice(2, 7)}`,
+      slug: `producer-${partnerId.toLowerCase()}-${crypto.randomBytes(3).toString("hex")}`,
       price: 2000,
       currency_code: "inr",
       features: { producer: true },
@@ -54,9 +54,9 @@ export function dropshipScenario(env: { api: () => any; container: () => any }) 
 
   /** A maker with a login, a warehouse, and a WhatsApp thread they have opted into. */
   const makeMaker = async (opts: { optedIn?: boolean; wroteToday?: boolean } = {}): Promise<Maker> => {
-    const unique = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
+    const unique = `${Date.now().toString(36)}${crypto.randomBytes(2).toString("hex")}`
     const email = `dsm-${unique}@jyt.test`
-    const phone = `9191000${String(++phoneSeq).padStart(5, "0")}${Math.floor(Math.random() * 10)}`
+    const phone = `9191000${String(++phoneSeq).padStart(5, "0")}${crypto.randomInt(10)}`
     await api().post("/auth/partner/emailpass/register", { email, password: TEST_PARTNER_PASSWORD })
     const l1 = await api().post("/auth/partner/emailpass", { email, password: TEST_PARTNER_PASSWORD })
     const p = await api().post(
