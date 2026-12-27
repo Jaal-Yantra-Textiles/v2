@@ -4,7 +4,7 @@ import {
 } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 import { getPartnerFromAuthContext } from "../../helpers"
-import { resolveHostingProviderForPartner } from "../../../../modules/deployment/providers/resolve-partner-provider"
+import { resolveDomainHostingForPartner } from "../../../../modules/deployment/providers/resolve-partner-provider"
 import type { HostingDomainStatus } from "../../../../modules/deployment/providers/types"
 import { WEBSITE_MODULE } from "../../../../modules/website"
 import type WebsiteService from "../../../../modules/website/service"
@@ -34,7 +34,7 @@ export const GET = async (
     )
   }
 
-  const { provider, projectRef } = await resolveHostingProviderForPartner(
+  const { provider, projectRef } = await resolveDomainHostingForPartner(
     partner,
     req.scope
   )
@@ -121,7 +121,7 @@ export const POST = async (
     )
   }
 
-  const { provider, projectRef } = await resolveHostingProviderForPartner(
+  const { provider, projectRef } = await resolveDomainHostingForPartner(
     partner,
     req.scope
   )
@@ -203,7 +203,7 @@ export const DELETE = async (
     )
   }
 
-  const { provider, projectRef } = await resolveHostingProviderForPartner(
+  const { provider, projectRef } = await resolveDomainHostingForPartner(
     partner,
     req.scope
   )

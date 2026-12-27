@@ -204,3 +204,78 @@ export async function resolveHostingProviderForPartner(
   const provider = await buildHostingProvider(providerName, accountId, container)
   return { providerName, provider, projectRef, accountId }
 }
+
+/**
+ * PURE: the active Cloudflare store-router account, if the platform runs one.
+ *
+ * Since #2636 partner stores are served by the Cloudflare router Worker
+ * (`jyt-sf-router`): Cloudflare custom hostnames + SSL, fallback origin
+ * `mt.cicilabel.com`. The account that runs it is a `cloudflare` deployment
+ * account, active, with `saas_fallback_origin` and a shared worker configured.
+ */
+export function pickRouterAccount(
+  accounts: Array<{
+    id: string
+    provider: string
+    status?: string | null
+    priority?: number | null
+    api_config?: Record<string, any> | null
+  }>
+): { id: string; workerName: string } | null {
+  const pool = (accounts ?? [])
+    .filter((a) => a.provider === "cloudflare")
+    .filter((a) => (a.status ?? "active") === "active")
+    .filter((a) => !!a.api_config?.saas_fallback_origin)
+    .map((a) => ({
+      a,
+      shared: resolveProvisioningMode("cloudflare", { apiConfig: a.api_config }),
+    }))
+    .filter((x) => x.shared.mode === "shared" && !!x.shared.sharedProjectName)
+    .sort((x, y) => (y.a.priority ?? 0) - (x.a.priority ?? 0))
+  const top = pool[0]
+  return top ? { id: top.a.id, workerName: top.shared.sharedProjectName as string } : null
+}
+
+/**
+ * Where a partner's CUSTOM DOMAIN is added, removed and checked.
+ *
+ * 🔴 `resolveHostingProviderForPartner` reads the partner row, and stores moved
+ * off Vercel (#2636) still carry `hosting_provider: vercel` and the old
+ * `storefront-shared` project id. So every new domain was still sent to
+ * Vercel, where nothing serves it any more. When a store router account is
+ * active, domains go to the router instead (Cloudflare custom hostname + route
+ * to the router Worker), whatever the partner row says.
+ *
+ * Domain operations ONLY. Never use this for env vars or deploys: on the
+ * router, `setEnvVars` re-uploads the shared Worker and takes every store down.
+ */
+export async function resolveDomainHostingForPartner(
+  partner: any,
+  container: MedusaContainer
+): Promise<ResolvedPartnerHosting & { router: boolean }> {
+  let router: { id: string; workerName: string } | null = null
+  try {
+    const deployment = container.resolve(DEPLOYMENT_MODULE) as DeploymentService
+    const accounts = await (deployment as any).listDeploymentAccounts(
+      { provider: "cloudflare" },
+      { take: 50 }
+    )
+    router = pickRouterAccount(accounts ?? [])
+  } catch {
+    router = null
+  }
+
+  if (router) {
+    const provider = await buildHostingProvider("cloudflare", router.id, container)
+    return {
+      providerName: "cloudflare",
+      provider,
+      projectRef: router.workerName,
+      accountId: router.id,
+      router: true,
+    }
+  }
+
+  const legacy = await resolveHostingProviderForPartner(partner, container)
+  return { ...legacy, router: false }
+}
