@@ -119,7 +119,8 @@ setupSharedTestSuite(() => {
     const FACETS = { technique: "hand_embroidery", material: "Merino wool", size: "200 × 70 cm", quantity: 12, complexity: "moderate" }
 
     // PayU stand-ins: the settle path re-verifies with PayU, injected here.
-    const payuPaid = async () => ({ paid: true, status: "success", amount: null, raw: {} })
+    // PayU's own record of a genuine txn carries the udf1 it was paid against.
+    const payuPaid = async (_txnid?: string, _min?: number, ref?: string) => ({ paid: true, status: "success", amount: null, raw: { udf1: ref } })
     const payOpenLink = async (billId: string) => {
       const [row] = await (getContainer().resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillPayments({ bill_id: billId, status: "pending" })
       expect(row).toBeTruthy()
@@ -134,7 +135,23 @@ setupSharedTestSuite(() => {
     const heard = async (partnerId: string) => {
       const n: any = getContainer().resolve(Modules.NOTIFICATION)
       const rows = (await n.listNotifications({ receiver_id: partnerId }, { take: 500, order: { created_at: "ASC" } })) as any[]
-      return rows.map((r) => [r.channel, r.trigger_type, r.data?.title])
+      const out = rows.map((r) => [r.channel, r.trigger_type, r.data?.title])
+      // One notice is written as a feed row and a push row at the same moment, in
+      // either order; lay each run of the same notice out as feed/push pairs so the
+      // test reads what was sent, not which insert won the race.
+      for (let i = 0; i < out.length; ) {
+        let j = i + 1
+        while (j < out.length && out[j][1] === out[i][1] && out[j][2] === out[i][2]) j++
+        // Lay the run out as notice pairs (feed, push, feed, push…), whatever order the inserts landed in.
+        const run = out.slice(i, j)
+        const channels = [...new Set(run.map((r) => String(r[0])))].sort()
+        const byChannel = channels.map((c) => run.filter((r) => String(r[0]) === c))
+        const paired: any[] = []
+        for (let k = 0; paired.length < run.length; k++) for (const list of byChannel) if (list[k]) paired.push(list[k])
+        out.splice(i, j - i, ...paired)
+        i = j
+      }
+      return out
     }
     /** The rows of one trigger for one partner (feed + push). */
     const rowsOf = async (partnerId: string, trigger: string) => {
@@ -409,11 +426,13 @@ setupSharedTestSuite(() => {
       // ── Third failure: money back (the whole ₹9,600 job comes off the bill).
       const last = await fail("still uneven")
       expect(last.status).toBe(201)
-      expect(last.data.check).toMatchObject({ outcome: "money_back", credit_amount: 9600 })
+      // The job comes off the bill whole, but what comes BACK is what was paid: the ₹4,800 deposit.
+      expect(last.data.check).toMatchObject({ outcome: "money_back", credit_amount: 9600, refund_due: 4800 })
       await quiet()
       const money = await feedOnly(t.producer.id, "estimate_job_money_back")
       expect(money.map((x) => x.data.title)).toEqual(["Your money is coming back"])
-      expect(money[0].data.description).toContain("₹9600")
+      expect(money[0].data.description).toContain("₹4800")
+      expect(money[0].data.description).not.toContain("₹9600")
       const closed = await feedOnly(t.maker.id, "estimate_job_closed_unpaid")
       expect(closed.map((x) => x.data.title)).toEqual(["Job closed — not paid"])
       expect(closed[0]).toMatchObject({ resource_type: "production_run", resource_id: t.runId })
@@ -423,7 +442,8 @@ setupSharedTestSuite(() => {
       expect(waClosed[0][2]).toContain("do not sell them")
       const staff = await adminFeed("Maker job failed its last check — refund due")
       expect(staff).toHaveLength(1)
-      expect(staff[0].data.description).toContain("₹9600")
+      expect(staff[0].data.description).toContain("₹9600 came off")
+      expect(staff[0].data.description).toContain("₹4800 of what they paid is due back")
       // Neither side hears the other's closing message.
       expect(await feedOnly(t.maker.id, "estimate_job_money_back")).toHaveLength(0)
       expect(await feedOnly(t.producer.id, "estimate_job_closed_unpaid")).toHaveLength(0)

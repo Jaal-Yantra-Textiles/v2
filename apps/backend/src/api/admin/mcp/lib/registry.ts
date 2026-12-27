@@ -3445,7 +3445,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     method: "POST",
     path: "/admin/partners/:id/link-deposit/credit-limit",
     pathParams: ["id"],
-    bodyParams: ["credit_limit", "note"],
+    bodyParams: ["credit_limit", "note", "house"],
     previewPath: "/admin/partners/:id/link-deposit",
     write: true,
     sensitive: true,
@@ -3454,6 +3454,11 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         id: STR("Partner id."),
         credit_limit: NUM("Rupees, 0 or more. The whole new limit, not a change to it."),
         note: STR("Why, e.g. 'three months paid on time'."),
+        house: {
+          type: "boolean",
+          description:
+            "JYT's OWN store only (the founder's dedicated store). true = no gateway fee or commission is kept from buyer money JYT collects for it, and its maker orders are never held back for a deposit (charges are still written to its balance). Leave out to keep it unchanged. Never set it for another partner.",
+        },
       },
       ["id", "credit_limit"]
     ),

@@ -62,7 +62,7 @@ ITEMS.push(
 const matches = (row: any, filters: Record<string, unknown>) =>
   Object.entries(filters).every(([k, v]) => (Array.isArray(v) ? v.includes(row[k]) : row[k] === v))
 
-function harness(opts: { creditLimit?: number } = {}) {
+function harness(opts: { creditLimit?: number; house?: boolean } = {}) {
   const orders: MakerOrderRow[] = []
   const entries: DepositEntryRow[] = []
   const payments: LinkPaymentForFunding[] = [
@@ -75,6 +75,7 @@ function harness(opts: { creditLimit?: number } = {}) {
   ]
   let tick = 0
   let limit = opts.creditLimit ?? 0
+  let house = opts.house ?? false
   const deps: MakerOrderDeps = {
     items: { list: jest.fn(async (f: any) => ITEMS.filter((i) => matches(i, f))) },
     orders: {
@@ -106,6 +107,10 @@ function harness(opts: { creditLimit?: number } = {}) {
     creditLimit: jest.fn(async () => limit),
     saveCreditLimit: jest.fn(async (_p: string, l: number) => {
       limit = l
+    }),
+    isHouse: jest.fn(async (p: string) => house && p === "ptr_sila"),
+    saveHouse: jest.fn(async (_p: string, h: boolean) => {
+      house = h
     }),
     lock: async (_key, fn) => fn(),
     // Pinned to the month the rows are created in, so the monthly count does not depend on today's date.
@@ -414,7 +419,7 @@ describe("maker orders: what an instance can read", () => {
       ],
       200
     )
-    expect(p).toEqual({ currency_code: "inr", balance: 700, held: 175, credit_limit: 200, available: 725 })
+    expect(p).toEqual({ currency_code: "inr", balance: 700, held: 175, credit_limit: 200, available: 725, house: false })
   })
 })
 
@@ -770,6 +775,16 @@ describe("maker orders: undo, as the workflows use it", () => {
     expect(journal.credit_limit_before).toEqual({ partner_id: "ptr_sila", credit_limit: 300 })
     await undoJournal(h.deps, journal)
     expect(await h.deps.creditLimit("ptr_sila")).toBe(300)
+  })
+
+  it("a house flag change is put back", async () => {
+    const h = harness()
+    const { deps, journal } = journaled(h.deps)
+    await setCreditLimit(deps, "ptr_sila", { credit_limit: 0, house: true })
+    expect(await h.deps.isHouse!("ptr_sila")).toBe(true)
+    expect(journal.house_before).toEqual({ partner_id: "ptr_sila", house: false })
+    await undoJournal(h.deps, journal)
+    expect(await h.deps.isHouse!("ptr_sila")).toBe(false)
   })
 
   it("an operation that fails half-way leaves a journal of what it had written", async () => {
@@ -1333,3 +1348,42 @@ describe("maker orders: the courier billed something else (#3062)", () => {
   })
 })
 
+
+describe("maker orders: JYT's own store (house)", () => {
+  it("goes out with no deposit and no credit limit; another store with the same order waits", async () => {
+    const house = harness({ house: true })
+    const out = await placeMakerOrder(house.deps, SILA, QUILT)
+    expect(out.orders[0]).toMatchObject({ status: "released", held_amount: 2200 })
+    expect(out.deposit).toMatchObject({ balance: 0, credit_limit: 0, held: 2200, available: -2200, house: true })
+
+    const shared = harness()
+    const waits = await placeMakerOrder(shared.deps, SILA, QUILT)
+    expect(waits.orders[0]).toMatchObject({ status: "awaiting_funds", held_amount: 0 })
+    expect(waits.deposit.house).toBe(false)
+  })
+
+  it("the charge still lands on its ledger when the parcel ships, so the books show what it owes", async () => {
+    const h = harness({ house: true })
+    await placeMakerOrder(h.deps, SILA, QUILT)
+    await chargeShippedMakerOrder(h.deps, h.orders[0], { courierCost: 200, weightGrams: HEAVY })
+    const balance = h.entries.reduce((s, e) => s + Number(e.amount), 0)
+    expect(balance).toBe(-2200)
+    expect((await linkDeposit(h.deps, SILA)).deposit).toMatchObject({ balance: -2200, held: 0, house: true })
+  })
+
+  it("orders waiting from before it became a house store go out when staff set the flag", async () => {
+    const h = harness()
+    await placeMakerOrder(h.deps, SILA, QUILT)
+    expect(h.orders[0].status).toBe("awaiting_funds")
+    const out = await setCreditLimit(h.deps, "ptr_sila", { credit_limit: 0, house: true })
+    expect(out.released.map((o) => o.reference_id)).toEqual(["order_1"])
+    expect(out.deposit.house).toBe(true)
+  })
+
+  it("leaving the flag out keeps it as it is", async () => {
+    const h = harness({ house: true })
+    await setCreditLimit(h.deps, "ptr_sila", { credit_limit: 500 })
+    expect(await h.deps.isHouse!("ptr_sila")).toBe(true)
+    expect(h.deps.saveHouse).not.toHaveBeenCalled()
+  })
+})

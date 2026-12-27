@@ -878,6 +878,357 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     ),
   },
 
+  // ===== Inventory, full and scoped (#3062 slice 6) ==========================
+  {
+    name: "list_inventory",
+    description:
+      "Inventory items at the partner's own warehouses and store locations, with each item's stock per location (only their locations) and totals. Filter by text, SKU or one location. JYT's warehouses and other partners' stock never appear.",
+    method: "GET",
+    path: "/partners/inventory/items",
+    queryParams: ["q", "sku", "location_id", "limit", "offset", "order"],
+    inputSchema: obj({
+      ...PAGINATION,
+      q: STR("Text to search in title or SKU."),
+      sku: STR("Exact SKU."),
+      location_id: STR("Only items stocked at this location (one of list_inventory_locations)."),
+      order: STR("Sort field, '-field' for descending, e.g. '-created_at' or 'title'."),
+    }),
+  },
+  {
+    name: "get_inventory",
+    description: "One inventory item with its stock at each of the partner's locations.",
+    method: "GET",
+    path: "/partners/inventory/items/:id",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Inventory item id.") }, ["id"]),
+  },
+  {
+    name: "create_inventory",
+    description:
+      "Create an inventory item stocked at one or more of the partner's own locations (location ids from list_inventory_locations).",
+    method: "POST",
+    path: "/partners/inventory/items",
+    write: true,
+    bodyParams: ["title", "sku", "description", "material", "origin_country", "hs_code", "mid_code", "weight", "length", "height", "width", "requires_shipping", "thumbnail", "location_levels"],
+    inputSchema: obj(
+      {
+        title: STR("Item name, e.g. 'Kantha cotton, indigo'."),
+        sku: STR("Optional SKU."),
+        description: STR("Optional description."),
+        material: STR("Optional material."),
+        origin_country: STR("Optional 2-letter country code."),
+        hs_code: STR("Optional HS code."),
+        mid_code: STR("Optional MID code."),
+        requires_shipping: BOOL("Whether it ships (default true)."),
+        thumbnail: STR("Optional image address (from an upload, never invented)."),
+        weight: NUM("Optional weight in grams."),
+        length: NUM("Optional length in cm."),
+        height: NUM("Optional height in cm."),
+        width: NUM("Optional width in cm."),
+        location_levels: {
+          type: "array",
+          description: "Where it is stocked: [{ location_id, stocked_quantity? }]. At least one of the partner's locations.",
+          items: obj({ location_id: STR("Location id."), stocked_quantity: INT("Starting stock.") }, ["location_id"]),
+        },
+      },
+      ["title", "location_levels"]
+    ),
+  },
+  {
+    name: "update_inventory",
+    description:
+      "Edit an inventory item's title, SKU or dimensions. Refused when the item is also stocked outside the partner's locations (e.g. JYT fabric).",
+    method: "POST",
+    path: "/partners/inventory/items/:id",
+    pathParams: ["id"],
+    write: true,
+    previewPath: "/partners/inventory/items/:id",
+    bodyParams: ["title", "sku", "description", "material", "origin_country", "hs_code", "mid_code", "weight", "length", "height", "width", "requires_shipping", "thumbnail"],
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id."),
+        title: STR("Title."),
+        sku: STR("SKU."),
+        description: STR("Description."),
+        material: STR("Material."),
+        origin_country: STR("2-letter country code."),
+        hs_code: STR("HS code."),
+        mid_code: STR("Optional MID code."),
+        requires_shipping: BOOL("Whether it ships (default true)."),
+        thumbnail: STR("Optional image address (from an upload, never invented)."),
+        weight: NUM("Weight in grams."),
+        length: NUM("Length in cm."),
+        height: NUM("Height in cm."),
+        width: NUM("Width in cm."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "delete_inventory",
+    description:
+      "Delete an inventory item that only the partner stocks. Refused for shared or JYT-held stock. Sensitive — requires confirmation.",
+    method: "DELETE",
+    path: "/partners/inventory/items/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ id: STR("Inventory item id.") }, ["id"]),
+  },
+  {
+    name: "adjust_inventory",
+    description:
+      "Change an item's stock at one of the partner's locations by an amount (+5 adds, -3 removes), with a reason. Logged; see list_inventory_adjustments. Never below 0 or below what is reserved. JYT-held stock is refused.",
+    method: "POST",
+    path: "/partners/inventory/items/:id/location-levels/:location_id/adjust",
+    pathParams: ["id", "location_id"],
+    write: true,
+    previewPath: "/partners/inventory/items/:id",
+    bodyParams: ["adjustment", "reason", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id."),
+        location_id: STR("One of the partner's location ids."),
+        adjustment: INT("Signed change, not 0."),
+        reason: { type: "string", enum: ["count", "damaged", "lost", "found", "returned", "received", "used", "other"], description: "Why the stock changed." },
+        note: STR("Optional note."),
+      },
+      ["id", "location_id", "adjustment", "reason"]
+    ),
+  },
+  {
+    name: "list_inventory_adjustments",
+    description: "The partner's stock-change history made through adjust_inventory (newest first). Changes by orders or production runs are not in it.",
+    method: "GET",
+    path: "/partners/inventory/adjustments",
+    queryParams: ["inventory_item_id", "location_id", "reason", "limit", "offset"],
+    inputSchema: obj({
+      ...PAGINATION,
+      inventory_item_id: STR("Only this item."),
+      location_id: STR("Only this location."),
+      reason: STR("Only this reason."),
+    }),
+  },
+  {
+    name: "list_inventory_reservations",
+    description: "Reservations at the partner's own locations.",
+    method: "GET",
+    path: "/partners/inventory/reservations",
+    queryParams: ["inventory_item_id", "location_id", "line_item_id", "limit", "offset"],
+    inputSchema: obj({
+      ...PAGINATION,
+      inventory_item_id: STR("Only this item."),
+      location_id: STR("Only this location."),
+      line_item_id: STR("Only this order line."),
+    }),
+  },
+  {
+    name: "create_inventory_reservation",
+    description: "Reserve stock of an item at one of the partner's locations.",
+    method: "POST",
+    path: "/partners/inventory/reservations",
+    write: true,
+    bodyParams: ["inventory_item_id", "location_id", "quantity", "description", "line_item_id", "allow_backorder", "metadata"],
+    inputSchema: obj(
+      { inventory_item_id: STR("Inventory item id."), location_id: STR("Location id."), quantity: INT("How many."), description: STR("Optional note."), line_item_id: STR("Optional order line it is for."), allow_backorder: BOOL("Allow reserving more than is in stock."), metadata: { type: "object", description: "Optional extra data." } },
+      ["inventory_item_id", "location_id", "quantity"]
+    ),
+  },
+  {
+    name: "list_inventory_locations",
+    description: "The partner's own stock locations (warehouses and store locations), with addresses. Never JYT's.",
+    method: "GET",
+    path: "/partners/inventory/stock-locations",
+    queryParams: ["q", "limit", "offset"],
+    inputSchema: obj({ ...PAGINATION, q: STR("Text to search in the name.") }),
+  },
+
+  // ===== Media library (#3062 slice 5) ======================================
+  {
+    name: "list_media",
+    description:
+      "The partner's own media library: files they uploaded, newest first. Filter by text, folder ('root' = in no folder), file type, date, or where a file is used (attached_to 'design:<id>', 'production_run:<id>' or 'product:<id>'). Only ever the partner's own files.",
+    method: "GET",
+    path: "/partners/media",
+    queryParams: ["q", "folder_id", "file_type", "created_after", "created_before", "attached_to", "limit", "offset"],
+    inputSchema: obj({
+      ...PAGINATION,
+      q: STR("Text to search in file name or title."),
+      folder_id: STR("A folder id from list_media_folders, or 'root' for files in no folder."),
+      file_type: { type: "string", enum: ["image", "video", "audio", "document", "archive", "other"], description: "Only this kind of file." },
+      created_after: STR("ISO date: only files uploaded on or after."),
+      created_before: STR("ISO date: only files uploaded on or before."),
+      attached_to: STR("Only files used on this record: 'design:<id>', 'production_run:<id>' or 'product:<id>'."),
+    }),
+  },
+  {
+    name: "get_media",
+    description: "One file from the partner's library, with every record it is attached to.",
+    method: "GET",
+    path: "/partners/media/:id",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Media file id.") }, ["id"]),
+  },
+  {
+    name: "add_media_to_library",
+    description:
+      "File an uploaded file into the partner's library. Upload the bytes first (the app's upload, or /partners/medias/uploads/*), then pass the returned address as url. Never invent an address.",
+    method: "POST",
+    path: "/partners/media",
+    write: true,
+    bodyParams: ["url", "name", "mime_type", "size", "title", "description", "alt_text", "caption", "tags", "folder_id", "width", "height"],
+    inputSchema: obj(
+      {
+        url: STR("The uploaded file's address, exactly as the upload returned it."),
+        name: STR("File name, e.g. 'kantha-front.jpg'."),
+        mime_type: STR("e.g. image/jpeg."),
+        size: INT("Size in bytes."),
+        title: STR("Optional title."),
+        description: STR("Optional description."),
+        alt_text: STR("Optional alt text for images."),
+        caption: STR("Optional caption."),
+        tags: { type: "array", items: { type: "string" }, description: "Optional tags." },
+        folder_id: STR("Optional: one of the partner's folders."),
+        width: INT("Optional image width in pixels."),
+        height: INT("Optional image height in pixels."),
+      },
+      ["url", "name", "mime_type", "size"]
+    ),
+  },
+  {
+    name: "update_media",
+    description: "Edit a library file's title, description, alt text, caption or tags.",
+    method: "POST",
+    path: "/partners/media/:id",
+    pathParams: ["id"],
+    write: true,
+    previewPath: "/partners/media/:id",
+    bodyParams: ["title", "description", "alt_text", "caption", "tags"],
+    inputSchema: obj(
+      {
+        id: STR("Media file id."),
+        title: STR("Title."),
+        description: STR("Description."),
+        alt_text: STR("Alt text."),
+        caption: STR("Caption."),
+        tags: { type: "array", items: { type: "string" }, description: "Tags (replaces the list)." },
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "move_media",
+    description: "Move a library file into one of the partner's folders, or out of folders (folder_id null).",
+    method: "POST",
+    path: "/partners/media/:id/move",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["folder_id"],
+    inputSchema: obj(
+      { id: STR("Media file id."), folder_id: { type: ["string", "null"], description: "Target folder id, or null for no folder." } },
+      ["id", "folder_id"]
+    ),
+  },
+  {
+    name: "attach_media",
+    description:
+      "Show a library file on one of the partner's records: a design (owned or assigned), an open production run (goes on its design), or a product in their store (store_id required). is_thumbnail makes it the main picture.",
+    method: "POST",
+    path: "/partners/media/:id/attach",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["target_type", "target_id", "store_id", "is_thumbnail"],
+    inputSchema: obj(
+      {
+        id: STR("Media file id."),
+        target_type: { type: "string", enum: ["design", "production_run", "product"], description: "What to attach it to." },
+        target_id: STR("The design, production run or product id."),
+        store_id: STR("Products only: the partner's store id."),
+        is_thumbnail: BOOL("Make it the main picture."),
+      },
+      ["id", "target_type", "target_id"]
+    ),
+  },
+  {
+    name: "detach_media",
+    description: "Take a library file off a design, production run or product.",
+    method: "POST",
+    path: "/partners/media/:id/detach",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["target_type", "target_id"],
+    inputSchema: obj(
+      {
+        id: STR("Media file id."),
+        target_type: { type: "string", enum: ["design", "production_run", "product"], description: "Where it is attached." },
+        target_id: STR("The design, production run or product id."),
+      },
+      ["id", "target_type", "target_id"]
+    ),
+  },
+  {
+    name: "delete_media",
+    description:
+      "Delete a file from the partner's library. Refused while it is attached anywhere (detach first). Sensitive — requires confirmation.",
+    method: "DELETE",
+    path: "/partners/media/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ id: STR("Media file id.") }, ["id"]),
+  },
+  {
+    name: "list_media_folders",
+    description: "The partner's own media folders (flat list; parent_folder_id gives the tree).",
+    method: "GET",
+    path: "/partners/media-folders",
+    inputSchema: obj({}),
+  },
+  {
+    name: "get_media_folder",
+    description: "One of the partner's folders with its files and sub-folders.",
+    method: "GET",
+    path: "/partners/media-folders/:folderId",
+    pathParams: ["folderId"],
+    inputSchema: obj({ folderId: STR("Folder id.") }, ["folderId"]),
+  },
+  {
+    name: "create_media_folder",
+    description: "Make a folder in the partner's library, optionally inside another of their folders.",
+    method: "POST",
+    path: "/partners/media-folders",
+    write: true,
+    bodyParams: ["name", "description", "parent_folder_id"],
+    inputSchema: obj(
+      {
+        name: STR("Folder name."),
+        description: STR("Optional description."),
+        parent_folder_id: STR("Optional parent folder (the partner's own)."),
+      },
+      ["name"]
+    ),
+  },
+  {
+    name: "update_media_folder",
+    description: "Rename or describe one of the partner's folders.",
+    method: "POST",
+    path: "/partners/media-folders/:folderId",
+    pathParams: ["folderId"],
+    write: true,
+    bodyParams: ["name", "description"],
+    inputSchema: obj({ folderId: STR("Folder id."), name: STR("New name."), description: STR("Description.") }, ["folderId"]),
+  },
+  {
+    name: "delete_media_folder",
+    description: "Delete one of the partner's folders. Only an empty folder can be deleted. Sensitive — requires confirmation.",
+    method: "DELETE",
+    path: "/partners/media-folders/:folderId",
+    pathParams: ["folderId"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ folderId: STR("Folder id.") }, ["folderId"]),
+  },
+
   // ===== Production runs =====================================================
   {
     name: "get_production_run_cost_summary",
@@ -4412,6 +4763,49 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       ["designId", "requestId"]
     ),
     nextSteps: ["list_estimate_requests"],
+  },
+
+  // ===== #2732 / #3062 slice 3 — buy material from a supplier partner =======
+  {
+    name: "buy_materials",
+    description:
+      "Order material from a supplier partner (producer plan). By default it is delivered to YOUR warehouse. With `deliver_to` it goes STRAIGHT to a maker who is working one of your jobs on that design (e.g. silk from a weaver to your stitcher): the maker's warehouse is looked up by the server, the maker counts it in, and it is set aside for their job. You stay the buyer: the order waits until you pay it on a purchase bill, then goes to the supplier. A repeat of the same order within two minutes returns the first one. Sensitive: it creates an order you will be billed for.",
+    method: "POST",
+    path: "/partners/purchases",
+    bodyParams: ["supplier_partner_id", "order_lines", "currency_code", "expected_delivery_date", "notes", "deliver_to"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        supplier_partner_id: STR("The supplier's partner id."),
+        order_lines: {
+          type: "array",
+          description: "What to buy: one line per material.",
+          items: obj(
+            {
+              inventory_item_id: STR("The material (iitem_...) the supplier stocks."),
+              quantity: NUM("How much, in the material's unit."),
+              price: NUM("The agreed price per unit."),
+            },
+            ["inventory_item_id", "quantity", "price"]
+          ),
+        },
+        currency_code: STR("Three letters, e.g. inr. Default inr."),
+        expected_delivery_date: STR("When you expect it (ISO date)."),
+        notes: STR("A note for the supplier."),
+        deliver_to: obj(
+          {
+            maker_partner_id: STR("The maker it should go to."),
+            design_id: STR("Your design the maker is working on."),
+            run_id: STR("Only if that maker has more than one open job of yours on the design."),
+          },
+          ["maker_partner_id", "design_id"]
+        ),
+      },
+      ["supplier_partner_id", "order_lines"]
+    ),
+    sideEffects: "Creates a Pending order; nothing reaches the supplier (or the maker) until you pay it.",
+    nextSteps: [],
   },
 
   // ===== #2990 — JYT's own fabric, set aside for a design ==================

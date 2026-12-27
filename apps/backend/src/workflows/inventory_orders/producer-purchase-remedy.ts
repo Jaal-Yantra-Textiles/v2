@@ -6,6 +6,7 @@ import {
   transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
+import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 
 import { resolvePartnerHomeLocationById } from "../../api/partners/lib/partner-home-location"
 import { alertAdmin, sendBillOrdersToSuppliers } from "../../lib/payments/purchase-bill-payu"
@@ -681,6 +682,11 @@ export const recordBillRefundStep = createStep(
 export const recordBillRefundWorkflow = createWorkflow(
   "record-purchase-bill-refund-workflow",
   function (input: RecordBillRefundInput) {
-    return new WorkflowResponse(recordBillRefundStep(input))
+    // A double tap used to record the refund twice (each read the same refund due).
+    const key = transform({ input }, ({ input }) => `purchase-bill:${input.bill_id}`)
+    acquireLockStep({ key, timeout: 30, ttl: 60 })
+    const out = recordBillRefundStep(input)
+    releaseLockStep({ key })
+    return new WorkflowResponse(out)
   }
 )

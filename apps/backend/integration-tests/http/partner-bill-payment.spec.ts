@@ -117,7 +117,7 @@ setupSharedTestSuite(() => {
       expect((await billing.retrievePartnerBill(bill.id)).status).toBe("open")
 
       // The real one, through the shared link webhook.
-      const verified = { verifyTransaction: async () => ({ paid: true } as any) }
+      const verified = { verifyTransaction: async (_t: string, _m?: number, ref?: string) => ({ paid: true, raw: { udf1: ref } } as any) }
       const payload = { udf1: `ptbill:${bill.id}`, txnid: "t-2", status: "success" }
       const first = await processPayuLinkWebhook(container, payload, verified as any)
       expect(first).toMatchObject({ completed: true, reason: "paid" })

@@ -24,6 +24,7 @@ import Payment_reportsService from "../../modules/payment_reports/service"
 import PartnerPaymentMethodsLink from "../../links/partner-payment-methods-link"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { resolveSubmissionSource } from "./lib/submission-source"
+import { estimatePayoutOverCap } from "./lib/estimate-payout-cap"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import {
   MAKER_PAYOUT_HOLD_MESSAGE,
@@ -139,6 +140,7 @@ const assertEstimateJobPayoutReleasedStep = createStep(
     if (!estimateRuns.length) return new StepResponse({ checked: 0 })
 
     const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const owed = new Map<string, number>()
     for (const run of estimateRuns) {
       const job: any = await bills
         .retrievePurchaseBillJob(run.metadata.purchase_bill_job_id, { relations: ["bill", "checks"] })
@@ -152,16 +154,23 @@ const assertEstimateJobPayoutReleasedStep = createStep(
       }
       // A partial credit lowered what the maker is owed; a payout submitted
       // before it still carries the old figure.
-      if (job && estimateRuns.length === 1) {
-        const owed = makerOwedForJob(job.amount, job.checks ?? [], job.commission_bps)
-        const asked = Number(input.amount_override ?? input.total_amount ?? 0)
-        if (asked > owed + 0.5) {
-          throw new MedusaError(
-            MedusaError.Types.NOT_ALLOWED,
-            `This payout asks ₹${asked} but the maker is owed ₹${owed} for this job (after JYT's share and any partial credit). Approve it with amount_override ${owed}.`
-          )
-        }
-      }
+      if (job) owed.set(run.id, makerOwedForJob(job.amount, job.checks ?? [], job.commission_bps))
+    }
+    // Capped per job, and in all: it used to be capped only when the payout
+    // carried exactly one estimate run.
+    const over = estimatePayoutOverCap({
+      items: input.items ?? [],
+      owed,
+      total_amount: input.total_amount,
+      amount_override: input.amount_override,
+    })
+    if (over) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        over.run_id
+          ? `This payout asks ₹${over.asked} for the maker's job on run ${over.run_id}, but the maker is owed ₹${over.owed} for it (after JYT's share and any partial credit).`
+          : `This payout asks ₹${over.asked} but the maker is owed ₹${over.owed} (their jobs after JYT's share and any partial credit, plus any other lines). Approve it with amount_override ${over.owed}.`
+      )
     }
     return new StepResponse({ checked: estimateRuns.length })
   }

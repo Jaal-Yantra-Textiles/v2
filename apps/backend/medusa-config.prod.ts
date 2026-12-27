@@ -905,6 +905,10 @@ module.exports = defineConfig({
     resolve: "./src/modules/location_ownership",
   },
   {
+    // #3062 slice 6 — the adjustment log behind /partners/inventory.
+    resolve: "./src/modules/partner_inventory",
+  },
+  {
     // #343 — records of courier/PayU work JYT does for dedicated instances.
     resolve: "./src/modules/jyt_link",
   },

@@ -28,6 +28,14 @@ const PurchaseBillPayment = model.define("inventory_purchase_bill_payment", {
   waived_reason: model.text().nullable(),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "payments" }),
   metadata: model.json().nullable(),
-});
+}).indexes([
+  {
+    // One PayU transaction pays one thing: a txnid is never counted on two payments.
+    name: "IDX_inventory_purchase_bill_payment_payu_txnid_unique",
+    on: ["payu_txnid"],
+    unique: true,
+    where: "payu_txnid IS NOT NULL AND deleted_at IS NULL",
+  },
+]);
 
 export default PurchaseBillPayment;

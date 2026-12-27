@@ -144,6 +144,7 @@ import { workOrderForInventoryOrder, workOrderReadsEnabled } from "../../../../l
 import { FULLFILLED_ORDERS_MODULE } from "../../../../modules/fullfilled_orders";
 import { lineLedger, sumDispatchedByLine } from "../../../../workflows/inventory_orders/lib/dispatch-ledger";
 import { carrierSupportsPickup, findOpenBooking, partnerBookingStage } from "../../../../workflows/inventory_orders/lib/manual-carriers";
+import { supplierShipTo } from "../../../../lib/supplier-to-maker";
 import { normalizeLineInventoryItems } from "./normalize-line-items";
 
 export async function GET(
@@ -285,6 +286,9 @@ export async function GET(
         order_date: order.order_date,
         is_sample: order.is_sample,
         shipping_address: order.shipping_address,
+        // #3062 slice 3 — a producer's purchase going straight to their maker:
+        // the supplier ships to the MAKER (name + city), never the producer.
+        ship_to: await supplierShipTo(req.scope, order),
         order_lines: order.orderlines?.map((line: any) => ({
             id: line.id,
             inventory_item_id: line.inventory_item_id,

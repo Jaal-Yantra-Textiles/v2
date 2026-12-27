@@ -323,6 +323,10 @@ jobs:
         # about the specs it changed. Seen on #1192, which changes 19.
         if [ -n "$HTTP" ]; then
           echo "::group::integration (shared DB) specs"
+          # Every batch runs even when an earlier one fails: a red first batch
+          # used to stop the step and hide the later batches entirely (#3109's
+          # transfers spec never ran). The step fails at the end if any did.
+          FAILED=""
           set -- $HTTP
           while [ "$#" -gt 0 ]; do
             CHUNK=""
@@ -333,9 +337,13 @@ jobs:
               n=$((n + 1))
             done
             echo "--- batch:$CHUNK"
-            pnpm test:integration:http:shared --runTestsByPath $CHUNK
+            pnpm test:integration:http:shared --runTestsByPath $CHUNK || FAILED="$FAILED$CHUNK"
           done
           echo "::endgroup::"
+          if [ -n "$FAILED" ]; then
+            echo "::error::integration batches failed:$FAILED"
+            exit 1
+          fi
         fi
 
     # ---- main push (and manual dispatch): full suite is the release gate ----

@@ -125,6 +125,15 @@ describe("a waived bill step (founder 2026-12-23)", () => {
     expect(billRefundDue(bill, [waivedDeposit, { kind: "balance", amount: 4800, status: "waived" }], credit)).toBe(0)
   })
 
+  it("a CANCELLED bill owes nothing: everything paid on it is due back (it read 0 before)", () => {
+    const full = { total: 4800, payment_mode: "full" as const, status: "cancelled" }
+    expect(billRefundDue(full, [{ kind: "full", amount: 4800, status: "paid" }], [])).toBe(4800)
+    // Less what was already sent back.
+    expect(billRefundDue(full, [{ kind: "full", amount: 4800, status: "paid" }], [{ kind: "refund", amount: 1800, status: "active" }])).toBe(3000)
+    // A waiver is not money: nothing to send back.
+    expect(billRefundDue(full, [{ kind: "full", amount: 4800, status: "waived" }], [])).toBe(0)
+  })
+
   it("refunds only the money that really came in", () => {
     const paidBalance = { kind: "balance", amount: 4800, status: "paid" }
     // Everything credited back: the 4,800 they paid returns, the waived 4,800 does not.

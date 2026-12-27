@@ -1,6 +1,7 @@
 import { StepResponse, WorkflowResponse, createStep, createWorkflow } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { cancelPendingBillPayment } from "../../lib/payments/cancel-open-bill-payment"
 import { deactivatePayuLink } from "../../lib/payments/payu-link-admin"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -68,7 +69,8 @@ const withdrawEstimateAcceptanceStep = createStep(
 
     for (const p of job.bill?.payments ?? []) {
       if (p.status !== "pending") continue
-      await bills.updatePurchaseBillPayments({ id: p.id, status: "cancelled" })
+      // Paid meanwhile: the payment stays paid; the alert below asks for the refund.
+      if (!(await cancelPendingBillPayment(container, p.id, { cancelled_reason: "estimate withdrawn" }))) continue
       if (p.payu_invoice) await deactivatePayuLink(String(p.payu_invoice)).catch(() => null)
     }
     await bills.updatePurchaseBills({ id: job.bill_id ?? job.bill?.id, status: "cancelled" })

@@ -19,6 +19,7 @@ import {
 } from "./lib/shipment-tracking"
 import { shouldAutoReceiveTransfer } from "../inventory-transfers/lib/material-transfer-courier"
 import { receiveMaterialTransfer } from "../inventory-transfers/material-transfer"
+import { jytMaterialLineOfTransfer, receiveJytMaterial } from "../../lib/jyt-materials"
 
 /**
  * Shipment-level counterpart of the order status-changed event (#888). Fired
@@ -180,10 +181,23 @@ export async function syncInventoryShipmentTracking(
   const autoReceiveId = shouldAutoReceiveTransfer(shipment.metadata, advance, nextStatus)
   if (autoReceiveId) {
     try {
-      await receiveMaterialTransfer(container, {
-        transferId: autoReceiveId,
-        notes: `${shipment.carrier || "Carrier"} marked AWB ${awb} delivered; counted in automatically.`,
-      })
+      const notes = `${shipment.carrier || "Carrier"} marked AWB ${awb} delivered; counted in automatically.`
+      // A producer's JYT fabric is counted in through its bill line, like the
+      // maker's own count: the hold follows the fabric, the bill follows the
+      // count, and a maker job waiting for it goes out. (It used to move the
+      // stock only, so the paid job never started.)
+      const line = await jytMaterialLineOfTransfer(container, autoReceiveId)
+      if (line) {
+        await receiveJytMaterial(container, {
+          line_id: line.line_id,
+          counted: line.quantity,
+          notes,
+          by: null,
+          by_type: "admin",
+        })
+      } else {
+        await receiveMaterialTransfer(container, { transferId: autoReceiveId, notes })
+      }
       result.auto_received_transfer_id = autoReceiveId
     } catch (e) {
       logger.warn(

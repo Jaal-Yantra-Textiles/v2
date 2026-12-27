@@ -22,7 +22,7 @@ import {
   billPaymentIdFromLinkRef,
   settlePurchaseBillPayment,
 } from "../../../../lib/payments/purchase-bill-payu"
-import { verifyPayuTransaction, type VerifyResult } from "./verify-payment"
+import { verifiedTxnIsFor, verifyPayuTransaction, type VerifyResult } from "./verify-payment"
 import { scheduleIdFromLinkRef, settlePayuBalance } from "../../../../lib/payments/payu-balance"
 import { partnerBillIdFromLinkRef, settlePartnerBillFromPayu } from "../../../../lib/partner-bill-payment"
 import { planCartCollection } from "../../../../lib/payments/deposit-collection"
@@ -44,7 +44,9 @@ export type ProcessDeps = {
   /** Re-verify a transaction with PayU. Injected in tests; defaults to verify_payment. */
   verifyTransaction?: (
     txnid: string,
-    minAmount?: number
+    minAmount?: number,
+    /** The udf1 PayU's own record of the txn must carry (the record being settled). */
+    ref?: string
   ) => Promise<VerifyResult | null>
 }
 
@@ -160,10 +162,16 @@ export async function processPayuLinkWebhook(
   let paid = false
   let verified: VerifyResult | null = null
   try {
-    const v = await verify(txnid, minAmount)
-    verified = v
-    if (v?.paid) paid = true
-    else if (v) {
+    const v = await verify(txnid, minAmount, cartId)
+    if (v && v.status === "success" && !verifiedTxnIsFor(v, cartId)) {
+      // 🔴 A real payment, but PayU says it was for something else: it never
+      // completes (or flags) THIS cart. The link's own invoice is checked below.
+      logger.warn(`[PayU Webhook] txn ${txnid} was not paid for cart ${cartId}; not counting it`)
+    } else {
+      verified = v
+      if (v?.paid) paid = true
+    }
+    if (!paid && v && verified) {
       logger.warn(
         `[PayU Webhook] verify_payment says not-paid for txn ${txnid} (status=${v.status}, amount=${v.amount})`
       )

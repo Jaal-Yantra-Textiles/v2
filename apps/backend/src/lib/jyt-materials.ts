@@ -48,6 +48,17 @@ import { cancelOpenBillPayment } from "./payments/cancel-open-bill-payment"
 import { cancelMaterialTransfer, createMaterialTransfer, receiveMaterialTransfer } from "../workflows/inventory-transfers/material-transfer"
 import { resolvePartnerLocation } from "../workflows/production-runs/lib/partner-location"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
+import { openMakers } from "./maker-search"
+
+/**
+ * Loaded on first use, not at import: start-estimate-job imports this file (a
+ * cycle), and it pulls in the workflow graph, which this file — on the
+ * consumption path and in many unit specs — must not load.
+ */
+function loadStartBillJobs(): typeof import("../workflows/design-inquiries/start-estimate-job").startBillJobs {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  return require("../workflows/design-inquiries/start-estimate-job").startBillJobs
+}
 
 /**
  * #2990 — JYT's own material for a producer's design: what is offered, the
@@ -597,6 +608,24 @@ export async function ensureLineTransfer(container: any, lineId: string): Promis
 }
 
 /** Name the maker a line's fabric goes to, and start it on its way if it is paid for. */
+/**
+ * Who a producer may send JYT fabric to: a maker on a job of this design
+ * (not cancelled), or an open maker (active and taking partner work). Any
+ * other partner id is refused (400): paid fabric must not go to a stranger.
+ */
+export async function assertMakerForDesignFabric(container: any, designId: string, makerPartnerId: string) {
+  const jobs: any[] = await bills(container).listPurchaseBillJobs(
+    { design_id: designId, maker_partner_id: makerPartnerId, status: ["awaiting_payment", "sent"] },
+    { take: 1 }
+  )
+  if (jobs.length) return
+  if ((await openMakers(container, [makerPartnerId])).has(makerPartnerId)) return
+  throw new MedusaError(
+    MedusaError.Types.INVALID_DATA,
+    "Send JYT fabric only to a maker on this design's job, or to an open maker from the search."
+  )
+}
+
 export async function assignLineMaker(container: any, lineId: string, makerPartnerId: string) {
   const svc = bills(container)
   const line: any = await svc.retrievePurchaseBillMaterial(lineId)
@@ -702,6 +731,40 @@ async function settleLineCredit(container: any, line: any, credit: number, notes
  * what physically stands there is a stock correction a person makes.
  */
 export async function applyMaterialReceipt(container: any, input: MaterialReceiptInput) {
+  // One count at a time per line: a double tap (or the courier's Delivered
+  // scan landing with the maker's count) would otherwise move the stock and
+  // book the short-count credit twice. The second one waits, then reads the
+  // line as already counted in.
+  const locking: any = container.resolve(Modules.LOCKING)
+  return locking.execute(`jyt-material-receipt:${input.line_id}`, () => applyMaterialReceiptLocked(container, input))
+}
+
+/**
+ * The maker's count, then any maker job that was waiting for this fabric is
+ * looked at again. Every door that counts JYT fabric in goes through here
+ * (maker, admin, the courier's Delivered scan).
+ */
+export async function receiveJytMaterial(container: any, input: MaterialReceiptInput) {
+  const out = await applyMaterialReceipt(container, input)
+  const started_job_ids = await recheckWaitingJobs(container, out.design_id)
+  return { ...out, started_job_ids }
+}
+
+/** The producer's JYT bill line a transfer carries, when it is still to be counted in. */
+export async function jytMaterialLineOfTransfer(
+  container: any,
+  transferId: string
+): Promise<{ line_id: string; quantity: number } | null> {
+  const transfers: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+  const [transfer] = await transfers.listGoodsTransfers({ id: transferId }, { take: 1 })
+  const lineId = transfer?.metadata?.[JYT_MATERIAL_TRANSFER_KEY]
+  if (!lineId || transfer.status === "delivered" || transfer.status === "cancelled") return null
+  const line: any = await bills(container).retrievePurchaseBillMaterial(lineId).catch(() => null)
+  if (!line || line.received_at) return null
+  return { line_id: line.id, quantity: Number(transfer.quantity ?? line.quantity) }
+}
+
+async function applyMaterialReceiptLocked(container: any, input: MaterialReceiptInput) {
   const svc = bills(container)
   const line: any = await svc.retrievePurchaseBillMaterial(input.line_id)
   if (line.status !== "active") {
@@ -798,21 +861,55 @@ export async function applyMaterialReceipt(container: any, input: MaterialReceip
  */
 export async function withdrawMaterialLine(
   container: any,
-  input: { line_id: string; by: string | null; reason?: string | null; lapsed?: boolean }
+  input: {
+    line_id: string
+    by: string | null
+    reason?: string | null
+    lapsed?: boolean
+    /**
+     * A cancel already decided this line may go (`cancelReleaseDecision`, or a
+     * cut settlement that found nothing cut). The producer's own withdraw
+     * never sets it.
+     */
+    cancel_release?: boolean
+  }
 ) {
   const svc = bills(container)
   const line: any = await svc.retrievePurchaseBillMaterial(input.line_id)
-  const refusal = withdrawRefusal(line)
-  if (refusal) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
+  // A hold lapses only while it is still unpaid: money that landed between
+  // the sweep's read and now makes the line the producer's.
+  if (input.lapsed && line.status !== "awaiting_payment") {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This material was paid for meanwhile, so its hold does not lapse.")
+  }
+  if (!input.cancel_release) {
+    const openRuns = line.received_at && line.maker_partner_id ? await openRunsAtMaker(container, line.design_id, line.maker_partner_id) : 0
+    const refusal = withdrawRefusal(line, { open_runs_at_maker: openRuns })
+    if (refusal) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
+  } else if (!isLiveLine(line) || Number(line.consumed_quantity ?? 0) > 0) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, withdrawRefusal(line) ?? "This material was just changed.")
+  }
 
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   const next = input.lapsed ? "lapsed" : "cancelled"
   const won = await pg.raw(
     `update inventory_purchase_bill_material set status = ?, updated_at = now()
       where id = ? and status = ? and deleted_at is null returning id`,
-    [next, line.id, line.status]
+    [next, line.id, input.lapsed ? "awaiting_payment" : line.status]
   )
   if (!(won?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This material was just changed. Reload and try again.")
+  if (input.lapsed) {
+    // The webhook may have recorded money while we flipped: put the line back
+    // and let the payment make it the producer's.
+    const payments: any[] = await svc.listPurchaseBillPayments({ bill_id: line.bill_id })
+    if (billSettledSoFar(payments) > 0) {
+      await pg.raw(
+        `update inventory_purchase_bill_material set status = 'awaiting_payment', updated_at = now()
+          where id = ? and status = 'lapsed' and deleted_at is null`,
+        [line.id]
+      )
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This material was paid for meanwhile, so its hold does not lapse.")
+    }
+  }
 
   // Fabric still on a JYT shelf goes back to JYT's pool. Fabric already counted
   // in at a maker stays under our hold there (it must not read as the maker's
@@ -873,7 +970,38 @@ export async function withdrawMaterialLine(
     const fresh = await svc.retrievePurchaseBill(bill.id, { relations: ["payments", "adjustments"] })
     await svc.updatePurchaseBills({ id: bill.id, status: nextBillStatus(fresh, fresh.payments ?? [], fresh.adjustments ?? []) })
   }
+  // A maker job held only by this line may go now (it used to wait forever).
+  await recheckWaitingJobs(container, line.design_id)
   return { line_id: line.id, status: next, credited, bill_id: bill.id as string, design_id: line.design_id as string }
+}
+
+/** Runs of this design at this maker that are neither completed nor cancelled. */
+async function openRunsAtMaker(container: any, designId: string, makerPartnerId: string): Promise<number> {
+  const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const runs: any[] = await runService.listProductionRuns(
+    { design_id: designId, partner_id: makerPartnerId },
+    { select: ["id", "status"], take: null }
+  )
+  return runs.filter(OPEN_RUN).length
+}
+
+/**
+ * Look again at paid maker jobs on this design that are waiting on JYT
+ * material: after a line lapses, is withdrawn, released on a cancel, or is
+ * counted in. Best-effort: the caller's write already stands.
+ */
+export async function recheckWaitingJobs(container: any, designId: string): Promise<string[]> {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const started: string[] = []
+  try {
+    const startBillJobs = loadStartBillJobs()
+    for (const billId of await billsWithWaitingJobs(container, designId)) {
+      started.push(...(await startBillJobs(container, billId)))
+    }
+  } catch (e: any) {
+    logger?.error?.(`[jyt-material] design=${designId}: waiting maker jobs could not be looked at again: ${e?.message ?? e}`)
+  }
+  return started
 }
 
 /**
@@ -937,7 +1065,10 @@ export async function lapseExpiredMaterialHolds(container: any, now: Date = new 
       // Money on the bill means the webhook is late, not that the hold lapsed.
       const payments: any[] = await svc.listPurchaseBillPayments({ bill_id: line.bill_id })
       if (billSettledSoFar(payments) > 0) {
-        await activateBillMaterials(container, line.bill_id)
+        // Same door as the webhook: the lines become the producer's AND a
+        // maker job waiting on them is looked at again.
+        const designs = await activateBillMaterials(container, line.bill_id)
+        for (const designId of designs) await recheckWaitingJobs(container, designId)
         continue
       }
       await withdrawMaterialLine(container, { line_id: line.id, by: "system", lapsed: true })
@@ -1587,7 +1718,7 @@ export async function releaseDesignMaterialsOnCancel(
       continue
     }
     try {
-      const done = await withdrawMaterialLine(container, { line_id: line.id, by: input.by ?? "system", reason: input.why })
+      const done = await withdrawMaterialLine(container, { line_id: line.id, by: input.by ?? "system", reason: input.why, cancel_release: true })
       out.push({ ...base, action: "release", reason: null, status: done.status, credited: done.credited, bill_id: done.bill_id })
     } catch (e: any) {
       // Lost a race (just cut, just withdrawn): never forced.
@@ -1860,7 +1991,7 @@ export async function settleCutMaterialLine(
 
   // Nothing was cut after all: the same door as an untouched cancel.
   if (!(plan.cut_quantity > 0)) {
-    const done = await withdrawMaterialLine(container, { line_id: line.id, by: input.by, reason: `${why}: nothing was cut` })
+    const done = await withdrawMaterialLine(container, { line_id: line.id, by: input.by, reason: `${why}: nothing was cut`, cancel_release: true })
     const fresh: any = await svc.retrievePurchaseBillMaterial(line.id)
     const record = {
       ...stamp,

@@ -19,6 +19,8 @@
  */
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { MESSAGING_MODULE } from "../modules/messaging"
+
 import { dropshipOrderLink } from "./dropship-maker-alerts"
 import {
   acceptDropship,
@@ -28,10 +30,12 @@ import {
   whyCannotDecline,
 } from "./dropship-maker-actions"
 import { loadSupplierShipments } from "./dropship-supplier"
+import { confirmDropship } from "./dropship-whatsapp-ai"
 
 export const DS_PREFIX = "ds_"
 
-export type DropshipButtonAction = "acc" | "dec" | "lbl" | "open" | "dr"
+/** `cy` / `cn` = Yes / No to a typed request that was asked back (`dropship-whatsapp-ai`). */
+export type DropshipButtonAction = "acc" | "dec" | "lbl" | "open" | "dr" | "cy" | "cn"
 
 /** Decline reasons offered on WhatsApp → the words the seller reads. */
 export const DS_DECLINE_REASONS: Record<string, { title: string; text: string }> = {
@@ -52,7 +56,7 @@ export function parseDropshipButtonId(
   const s = String(id || "")
   if (!s.startsWith(DS_PREFIX)) return null
   const rest = s.slice(DS_PREFIX.length)
-  const m = rest.match(/^(acc|dec|lbl|open)_(.+)$/)
+  const m = rest.match(/^(acc|dec|lbl|open|cy|cn)_(.+)$/)
   if (m) return { action: m[1] as DropshipButtonAction, order_id: m[2] }
   const r = rest.match(/^dr_([a-z]+)_(.+)$/)
   if (r && DS_DECLINE_REASONS[r[1]]) return { action: "dr", reason: r[1], order_id: r[2] }
@@ -86,7 +90,7 @@ export const PENDING_LABEL_KEY = "pending_dropship_label"
  */
 export function parseWeightGrams(text: string | null | undefined): number | null {
   const t = String(text || "").trim().toLowerCase().replace(/,/g, "")
-  const m = t.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|g|gm|gms|gram|grams)?$/)
+  const m = t.match(/^(\d+(?:\.\d+)?)\s*(kg|kgs|kilo|kilos|kilogram|kilograms|g|gm|gms|gram|grams)?$/)
   if (!m) return null
   const n = Number(m[1])
   const grams = m[2]?.startsWith("k") ? n * 1000 : n
@@ -100,13 +104,55 @@ export type DsSender = {
   sendInteractiveMessage: (to: string, interactive: any) => Promise<any>
 }
 
-type Ctx = {
+export type DsCtx = {
   scope: any
   wa: DsSender
   phone: string
   partnerId: string
   meta: Record<string, any>
   saveMeta: (meta: Record<string, any>) => Promise<void>
+  /**
+   * Take a pending ask out of the conversation ONLY if it is still the one this
+   * message saw (same `asked_at`). True for exactly one of several racing
+   * messages. The handler supplies the locked version (`claimConversationAsk`);
+   * without it, the ask is cleared unconditionally (tests, old callers).
+   */
+  claimMeta?: (key: string, askedAt: string) => Promise<boolean>
+}
+
+/** Clear a pending ask; false when another message already took it. */
+export async function claimAsk(ctx: DsCtx, key: string, askedAt: string): Promise<boolean> {
+  if (ctx.claimMeta) return ctx.claimMeta(key, askedAt)
+  const { [key]: _drop, ...rest } = ctx.meta
+  await ctx.saveMeta({ ...rest, [key]: null })
+  return true
+}
+
+/**
+ * 🔴 Two WhatsApp messages answering the same ask (two "Yes" taps, two weight
+ * replies) arrive as two webhook calls with different message ids, and a
+ * read-then-write of the metadata lets BOTH see the ask (#3104 review). Under
+ * a per-conversation advisory lock, re-read the conversation and clear the
+ * ask only when it is still the one the caller saw. The second caller finds
+ * it gone and does nothing.
+ */
+export async function claimConversationAsk(
+  scope: any,
+  conversationId: string | null,
+  key: string,
+  askedAt: string
+): Promise<boolean> {
+  if (!conversationId) return false
+  const pg: any = scope.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const messaging: any = scope.resolve(MESSAGING_MODULE)
+  return pg.transaction(async (trx: any) => {
+    await trx.raw(`select pg_advisory_xact_lock(hashtext(?))`, [`wa-ask:${conversationId}`])
+    const conv = await messaging.retrieveMessagingConversation(conversationId)
+    const meta = (conv?.metadata || {}) as Record<string, any>
+    if (!meta[key] || meta[key].asked_at !== askedAt) return false
+    await messaging.updateMessagingConversations({ id: conversationId, metadata: { ...meta, [key]: null } })
+    return true
+  })
 }
 
 const errText = (e: any) => String(e?.message || e || "Something went wrong").slice(0, 300)
@@ -116,7 +162,7 @@ const ref = (s: { display_id?: number | null; order_id: string }) =>
   s.display_id != null ? `#${s.display_id}` : s.order_id
 
 /** A button tap with a `ds_` id. Returns the action name for the handler's result. */
-export async function handleDropshipButton(ctx: Ctx, buttonId: string): Promise<string> {
+export async function handleDropshipButton(ctx: DsCtx, buttonId: string): Promise<string> {
   const parsed = parseDropshipButtonId(buttonId)
   if (!parsed) return "ds_unknown"
   const { action, order_id } = parsed
@@ -127,6 +173,10 @@ export async function handleDropshipButton(ctx: Ctx, buttonId: string): Promise<
     // Not theirs, cancelled, or another maker's: nothing is written.
     await ctx.wa.sendTextMessage(ctx.phone, "This order is not on your list (it may be cancelled, or not yours). Nothing was changed.")
     return "ds_not_found"
+  }
+
+  if (action === "cy" || action === "cn") {
+    return confirmDropship(ctx, shipment, action === "cy")
   }
 
   if (action === "open") {
@@ -235,21 +285,42 @@ export function pendingLabelAsk(meta: Record<string, any> | null | undefined, no
  * A text reply while a weight ask is live. Returns null when the text is not
  * a weight (the handler then carries on as normal); otherwise the action.
  */
-export async function handleDropshipWeightReply(ctx: Ctx, text: string): Promise<string | null> {
+export async function handleDropshipWeightReply(ctx: DsCtx, text: string): Promise<string | null> {
   const ask = pendingLabelAsk(ctx.meta)
   if (!ask) return null
   const grams = parseWeightGrams(text)
   if (grams == null) return null
-  // One reply books once: the ask is cleared BEFORE the courier is called.
-  const { [PENDING_LABEL_KEY]: _drop, ...rest } = ctx.meta
-  await ctx.saveMeta(rest)
+  // One reply books once: the ask is taken BEFORE the courier is called, and
+  // only one of two racing replies can take it.
+  if (!(await claimAsk(ctx, PENDING_LABEL_KEY, ask.asked_at))) return "ds_label_ask_taken"
+  return bookLabelAndReply(ctx, ask.order_id, ask.carrier, grams)
+}
+
+/**
+ * Book the label and tell the maker the result — the ONE booking path for every
+ * WhatsApp route (the weight reply after "Book label", and "Yes" to a typed
+ * request). The booking itself is the app's (`bookDropshipLabel`).
+ */
+export async function bookLabelAndReply(
+  ctx: DsCtx,
+  orderId: string,
+  carrier: string,
+  grams: number,
+  dimensionsCm?: { length: number; width: number; height: number }
+): Promise<string> {
   try {
-    const out = await bookDropshipLabel(ctx.scope, ctx.partnerId, ask.order_id, { carrier: ask.carrier, weight_grams: grams })
+    const out = await bookDropshipLabel(ctx.scope, ctx.partnerId, orderId, {
+      carrier,
+      weight_grams: grams,
+      ...(dimensionsCm ? { dimensions_cm: dimensionsCm } : {}),
+    })
     const awb = out.shipment?.shipment?.awb
+    const tracking = out.shipment?.shipment?.tracking_url
     await ctx.wa.sendTextMessage(
       ctx.phone,
-      `Label booked for order ${ref(out.shipment)} (${grams} g, ${ask.carrier}). AWB: ${awb ?? "—"}. ` +
-        `Print it here: ${dropshipOrderLink(ask.order_id)}`
+      `Label booked for order ${ref(out.shipment)} (${grams} g, ${carrier}). AWB: ${awb ?? "—"}. ` +
+        (tracking ? `Track: ${tracking} ` : "") +
+        `Print it here: ${dropshipOrderLink(orderId)}`
     )
     return "ds_label_booked"
   } catch (e: any) {
@@ -258,7 +329,7 @@ export async function handleDropshipWeightReply(ctx: Ctx, text: string): Promise
   }
 }
 
-async function carrierFor(scope: any, orderId: string): Promise<string | null> {
+export async function carrierFor(scope: any, orderId: string): Promise<string | null> {
   const query: any = scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query
     .graph({

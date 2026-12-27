@@ -3,7 +3,7 @@ import type { INotificationModuleService } from "@medusajs/framework/types"
 import * as Handlebars from "handlebars"
 
 import { createPayuLink } from "../api/admin/lib/create-payu-link"
-import { verifyPayuTransaction, type VerifyResult } from "../api/store/payu/lib/verify-payment"
+import { verifiedTxnIsFor, verifyPayuTransaction, type VerifyResult } from "../api/store/payu/lib/verify-payment"
 import { EMAIL_TEMPLATES_MODULE } from "../modules/email_templates"
 import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
 import { PARTNER_PLAN_MODULE } from "../modules/partner-plan"
@@ -280,7 +280,8 @@ async function claimPaid(container: any, billId: string, reference: string | nul
 }
 
 export type SettleBillDeps = {
-  verifyTransaction?: (txnid: string, minAmount?: number) => Promise<VerifyResult | null>
+  /** `ref` is the udf1 the txn must have been paid against (PayU's answer must carry it). */
+  verifyTransaction?: (txnid: string, minAmount?: number, ref?: string) => Promise<VerifyResult | null>
   verifyInvoice?: (invoice: string, minAmount?: number) => Promise<{ paid: boolean } | null>
 }
 
@@ -310,14 +311,25 @@ export async function settlePartnerBillFromPayu(
       if (!key || !salt || !id) return null
       return verifyPayuTransaction({ key, salt, mode: process.env.PAYU_MODE, txnid: id, minAmount: min })
     })
+  const ref = partnerBillLinkRef(billId)
   let paid = false
+  // The txnid recorded: only one PayU tied to THIS bill (else keep the invoice reference).
+  let paidTxnid: string | null = null
   try {
-    paid = !!(await verify(txnid, expected))?.paid
+    const v = await verify(txnid, expected, ref)
+    if (v?.paid && verifiedTxnIsFor(v, ref)) {
+      paid = true
+      paidTxnid = txnid || null
+    } else if (v?.paid) {
+      // 🔴 A real payment, but PayU says it was for something else: never count it here.
+      logger?.warn?.(`[partner-bill] txn ${txnid} is paid but not for bill ${billId}; not counting it`)
+    }
   } catch (e: any) {
     logger?.warn?.(`[partner-bill] PayU verify error for txn ${txnid}: ${e?.message ?? e}`)
   }
   if (!paid && bill.payment_reference) {
     try {
+      // The link's own invoice is ours, so money found there is this bill's.
       paid = !!(await (deps.verifyInvoice ?? verifyBalanceLinkViaOneApi)(String(bill.payment_reference), expected))?.paid
     } catch (e: any) {
       logger?.warn?.(`[partner-bill] PayU OneAPI check error for ${bill.payment_reference}: ${e?.message ?? e}`)
@@ -333,7 +345,7 @@ export async function settlePartnerBillFromPayu(
     )
     return { settled: false, bill_id: billId, reason: "bill_void" }
   }
-  if (await claimPaid(container, billId, txnid || null)) {
+  if (await claimPaid(container, billId, paidTxnid)) {
     logger?.info?.(`[partner-bill] ${billId} PAID over PayU — txn ${txnid}, ₹${expected}`)
   }
   await onPartnerBillPaid(container, billId)

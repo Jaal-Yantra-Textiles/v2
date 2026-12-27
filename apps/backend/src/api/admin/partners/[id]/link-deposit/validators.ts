@@ -11,5 +11,7 @@ export type AdminLinkDepositEntryBody = z.infer<typeof AdminLinkDepositEntrySche
 export const AdminLinkCreditLimitSchema = z.object({
   credit_limit: z.number().nonnegative().max(10_000_000),
   note: z.string().trim().max(500).optional(),
+  /** JYT's own store: no fees kept, never held back for a deposit. Leave out to keep it as it is. */
+  house: z.boolean().optional(),
 }).strict()
 export type AdminLinkCreditLimitBody = z.infer<typeof AdminLinkCreditLimitSchema>

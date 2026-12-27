@@ -16,9 +16,8 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 
-import { JYT_MATERIAL_TRANSFER_KEY, applyMaterialReceipt, billsWithWaitingJobs } from "../../../../../lib/jyt-materials"
+import { JYT_MATERIAL_TRANSFER_KEY, receiveJytMaterial } from "../../../../../lib/jyt-materials"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orders"
-import { startBillJobs } from "../../../../../workflows/design-inquiries/start-estimate-job"
 import { receiveMaterialTransfer } from "../../../../../workflows/inventory-transfers/material-transfer"
 import { receiveMaterialTransferSchema } from "../../validators"
 
@@ -42,16 +41,13 @@ export const POST = async (
   const [transfer] = await transfers.listGoodsTransfers({ id: req.params.id }, { take: 1 })
   const lineId = transfer?.metadata?.[JYT_MATERIAL_TRANSFER_KEY]
   if (lineId && transfer.status !== "delivered" && transfer.status !== "cancelled") {
-    const out = await applyMaterialReceipt(req.scope, {
+    const out = await receiveJytMaterial(req.scope, {
       line_id: lineId,
       counted: parsed.data.received_quantity ?? Number(transfer.quantity ?? 0),
       notes: parsed.data.notes ?? null,
       by: (req as any).auth_context?.actor_id ?? null,
       by_type: "admin",
     })
-    for (const billId of await billsWithWaitingJobs(req.scope, out.design_id)) {
-      await startBillJobs(req.scope, billId)
-    }
     return res.status(200).json({
       transfer_id: req.params.id,
       moved: (parsed.data.received_quantity ?? Number(transfer.quantity ?? 0)) > 0,

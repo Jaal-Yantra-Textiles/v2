@@ -230,7 +230,10 @@ async function load(container: MedusaContainer, partnerId: string, now?: Date) {
   const codOrders: CodOrderRow[] = (
     await svc.listLinkMakerOrders({ partner_id: partnerId, status: "delivered" }, { take: 5000, order: { created_at: "DESC" } })
   ).filter(isCollectedCod)
-  const commissionBps = (await resolveRetailFeeRates(container, { partnerId })).commission_bps
+  // JYT's own store keeps every rupee: no gateway fee, no commission.
+  const [account] = await svc.listLinkAccounts({ partner_id: partnerId }, { take: 1 })
+  const house = account?.house === true
+  const commissionBps = house ? 0 : (await resolveRetailFeeRates(container, { partnerId })).commission_bps
   const cod = codOrders.map((order) => ({ order, remainder: codRemainder(order, { commissionBps, now }) }))
   const entries: any[] = payments.length
     ? await svc.listLinkDepositEntries(
@@ -240,10 +243,12 @@ async function load(container: MedusaContainer, partnerId: string, now?: Date) {
     : []
   const moved = new Map<string, number>()
   for (const e of entries) moved.set(e.source_ref, (moved.get(e.source_ref) ?? 0) + num(e.amount))
-  const bps = gatewayBps()
+  const bps = house ? 0 : gatewayBps()
   return {
     svc,
     commissionBps,
+    gatewayBps: bps,
+    house,
     rows: [
       ...payments.map((payment) => ({
         payment: payment as PaymentRow | null,
@@ -266,7 +271,7 @@ export async function listSellerRemainders(
   partnerId: string,
   opts: { includeAll?: boolean; now?: Date } = {}
 ) {
-  const { rows, commissionBps } = await load(container, partnerId, opts.now)
+  const { rows, commissionBps, gatewayBps: feeBps, house } = await load(container, partnerId, opts.now)
   const all = rows.map((r) => r.remainder)
   const sum = (status: SellerRemainderStatus) => round2(all.filter((r) => r.status === status).reduce((s, r) => s + r.owed, 0))
   return {
@@ -279,9 +284,11 @@ export async function listSellerRemainders(
       overpaid: round2(all.reduce((s, r) => s + r.overpaid, 0)),
     },
     hold_days: SELLER_REMAINDER_HOLD_DAYS,
-    gateway_fee_bps: gatewayBps(),
+    gateway_fee_bps: feeBps,
     /** Kept only on sales marked as brought by JYT. */
     commission_bps: commissionBps,
+    /** JYT's own store: nothing is kept. */
+    house,
   }
 }
 
