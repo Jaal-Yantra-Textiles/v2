@@ -2,6 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
+import { retrieveRunForProducer } from "../../../../../lib/producer-run-access"
 import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orders"
 import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_orders/lib/transfer-carrier"
@@ -136,7 +137,11 @@ export async function GET(
       .json({ error: "Partner authentication required - no actor ID" })
   }
 
-  await assertPartnerOwnsRun(req, req.params.id, partnerId)
+  // The maker's own hops, and — read-only — the producer who hired them,
+  // who confirms the last hop with `.../transfers/:transferId/receive`.
+  await assertPartnerOwnsRun(req, req.params.id, partnerId).catch(() =>
+    retrieveRunForProducer(req.scope, req.params.id, partnerId)
+  )
 
   const service: any = req.scope.resolve(FULLFILLED_ORDERS_MODULE)
   /** Same carrier hydration the admin route returns (#1553). */

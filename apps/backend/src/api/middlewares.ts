@@ -4794,6 +4794,19 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
       ],
     },
+    // The producer of a maker's run: where the finished pieces go, and the
+    // receipt when they arrive (the shared producer ↔ maker flow's last hop).
+    // The handlers parse their own bodies.
+    ...(["GET", "POST"] as const).map((method) => ({
+      matcher: "/partners/production-runs/:id/send-to",
+      method,
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    })),
+    {
+      matcher: "/partners/production-runs/:id/transfers/:transferId/receive",
+      method: "POST",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
     // #2935 — stages of a producer's quote job: view, hand the pieces on, receive.
     {
       matcher: "/partners/production-runs/:id/stage",
