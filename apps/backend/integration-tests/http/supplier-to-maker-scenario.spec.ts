@@ -195,7 +195,9 @@ setupSharedTestSuite(() => {
     expect(notOnJob.status).toBe(404)
     expect(notOnJob.data.message).toMatch(/no open job of yours on this design/)
     const notMine = await buy({ maker_partner_id: makerB.id, design_id: otherDesign })
-    expect(notMine.status).toBe(404)
+    // The shared design-owner check answers NOT_ALLOWED (400) in plain words.
+    expect(notMine.status).toBe(400)
+    expect(notMine.data.message).toMatch(/only modify designs you created/)
     const notARun = await buy({ maker_partner_id: makerB.id, design_id: designId, run_id: "prod_run_not_real" })
     expect(notARun.status).toBe(404)
 
