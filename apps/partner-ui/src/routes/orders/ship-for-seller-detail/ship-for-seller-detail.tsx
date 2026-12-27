@@ -1,5 +1,6 @@
-import { Button, Container, Heading, Text, toast } from "@medusajs/ui"
-import { Link, useParams } from "react-router-dom"
+import { Button, Container, Heading, Text, Textarea, toast } from "@medusajs/ui"
+import { useState } from "react"
+import { Link, useNavigate, useParams } from "react-router-dom"
 
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
 import { TwoColumnPage } from "../../../components/layout/pages"
@@ -8,6 +9,7 @@ import {
   SupplierShipment,
   fetchSupplierLabel,
   useAcceptSupplierShipment,
+  useDeclineSupplierShipment,
   useSupplierShipment,
 } from "../../../hooks/api/dropship-shipments"
 import { carrierLabel } from "../../../lib/carrier-label"
@@ -107,6 +109,59 @@ const GeneralSection = ({ s }: { s: SupplierShipment }) => (
   </Container>
 )
 
+/**
+ * "I can't take this order" — before a label only. The seller reads the
+ * reason and gets the order back; nothing is refunded on its own.
+ */
+const DeclineBox = ({ s }: { s: SupplierShipment }) => {
+  const decline = useDeclineSupplierShipment(s.order_id)
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState("")
+  if (s.status !== "new" && s.status !== "accepted") return null
+  if (!open) {
+    return (
+      <Button size="small" variant="transparent" className="w-full sm:w-auto" onClick={() => setOpen(true)}>
+        I can't take this order
+      </Button>
+    )
+  }
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <Text size="small" className="text-ui-fg-subtle">
+        Tell the seller why. The order goes back to them, and it leaves your list.
+      </Text>
+      <Textarea
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="e.g. Out of indigo until next month"
+      />
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button
+          size="small"
+          variant="danger"
+          disabled={reason.trim().length < 3}
+          isLoading={decline.isPending}
+          onClick={() =>
+            decline.mutate(reason.trim(), {
+              onSuccess: () => {
+                toast.success("Declined. The seller has been told.")
+                navigate("..")
+              },
+              onError: (e) => toast.error(e.message),
+            })
+          }
+        >
+          Decline order
+        </Button>
+        <Button size="small" variant="secondary" onClick={() => setOpen(false)}>
+          Keep it
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 /** Primary actions as buttons (full width on a phone), one step at a time. */
 const Actions = ({ s }: { s: SupplierShipment }) => {
   const accept = useAcceptSupplierShipment(s.order_id)
@@ -128,14 +183,18 @@ const Actions = ({ s }: { s: SupplierShipment }) => {
         >
           Accept order
         </Button>
+        <DeclineBox s={s} />
       </div>
     )
   }
   if (s.can_book) {
     return (
-      <Button size="small" className={cls} asChild>
-        <Link to="create-shipment">Create shipment</Link>
-      </Button>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button size="small" className={cls} asChild>
+          <Link to="create-shipment">Create shipment</Link>
+        </Button>
+        <DeclineBox s={s} />
+      </div>
     )
   }
   if (s.shipment?.awb) {
