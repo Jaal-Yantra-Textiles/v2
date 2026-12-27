@@ -322,7 +322,8 @@ setupSharedTestSuite(() => {
       ])
       const notes: any = container().resolve(Modules.NOTIFICATION)
       const told = (await notes.listNotifications({ receiver_id: maker.id })).filter((n: any) => n.resource_id === makerOrderId)
-      expect(told.map((n: any) => n.channel).sort()).toEqual(["feed", "push"])
+      // Feed, push, and since #3099 one email to the maker's admin (drop-ship new order).
+      expect(told.map((n: any) => n.channel).sort()).toEqual(["email", "feed", "push"])
       expect(JSON.stringify(told)).not.toMatch(/Quilt Buyer|Lal Chowk/)
     })
 
