@@ -119,7 +119,8 @@ setupSharedTestSuite(() => {
     const FACETS = { technique: "hand_embroidery", material: "Merino wool", size: "200 × 70 cm", quantity: 12, complexity: "moderate" }
 
     // PayU stand-ins: the settle path re-verifies with PayU, injected here.
-    const payuPaid = async () => ({ paid: true, status: "success", amount: null, raw: {} })
+    // PayU's own record of a genuine txn carries the udf1 it was paid against.
+    const payuPaid = async (_txnid?: string, _min?: number, ref?: string) => ({ paid: true, status: "success", amount: null, raw: { udf1: ref } })
     const payOpenLink = async (billId: string) => {
       const [row] = await (getContainer().resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillPayments({ bill_id: billId, status: "pending" })
       expect(row).toBeTruthy()
