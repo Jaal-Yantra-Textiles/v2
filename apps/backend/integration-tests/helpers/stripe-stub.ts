@@ -55,7 +55,9 @@ export type FakeIntent = {
 export type FakeRefund = { id: string; payment_intent: string; amount: number; currency: string; status: "succeeded"; api_key: string }
 
 let seq = 0
-const nextId = (prefix: string) => `${prefix}_${(++seq).toString(36).padStart(6, "0")}${Math.random().toString(36).slice(2, 8)}`
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { randomBytes } = require("crypto") as typeof import("crypto")
+const nextId = (prefix: string) => `${prefix}_${(++seq).toString(36).padStart(6, "0")}${randomBytes(3).toString("hex")}`
 
 const stripeError = (message: string, code = "resource_missing", extra: Record<string, unknown> = {}) =>
   Object.assign(new Error(message), { type: "StripeInvalidRequestError", code, statusCode: 400, raw: { message }, ...extra })
@@ -154,7 +156,7 @@ function makeClient(apiKey: string) {
         const intent: FakeIntent = {
           id,
           object: "payment_intent",
-          client_secret: `${id}_secret_${Math.random().toString(36).slice(2, 12)}`,
+          client_secret: `${id}_secret_${randomBytes(5).toString("hex")}`,
           amount: Number(params?.amount),
           amount_received: 0,
           amount_capturable: 0,

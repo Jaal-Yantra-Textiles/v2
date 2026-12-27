@@ -384,9 +384,12 @@ setupSharedTestSuite(() => {
       expect(row.goods).toBeCloseTo(42000 * 55, 0)
       expect(row.collected_by).toBe("jyt")
       // The store fee accrued in AUD (17% of the order), in rupees at the same rate.
-      const fee = await (container().resolve(PARTNER_BILLING_MODULE) as any).findFeeForOrder(orderId)
-      expect(fee.currency_code).toBe("aud")
-      expect(row.fee).toBeCloseTo(Number(fee.total_amount ?? fee.fee_amount) * 55, 0)
+      // The fee is accrued by a subscriber after the order is placed: wait for it.
+      const billing: any = container().resolve(PARTNER_BILLING_MODULE)
+      const fee = await until(() => billing.findFeeForOrder(orderId), (f: any) => !!f)
+      expect(fee?.currency_code).toBe("aud")
+      const after = (await read()).find((r) => r.order_id === orderId)
+      expect(after.fee).toBeCloseTo(Number(fee.total_amount ?? fee.fee_amount) * 55, 0)
       // Not delivered yet: nothing payable.
       expect(row.status).toBe("awaiting_delivery")
 
