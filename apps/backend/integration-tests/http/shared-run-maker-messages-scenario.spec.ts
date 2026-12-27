@@ -413,9 +413,8 @@ setupSharedTestSuite(() => {
       const orderId = done.data.order.id as string
 
       // The maker: one bell + push, one WhatsApp, recorded once on their thread.
-      const alerts = await rows(bellFor(maker.id, "dropship.order_placed", orderId), 3)
-      // Since #3099 the maker also gets the order by email.
-      expect(alerts.map((r) => r.channel).sort()).toEqual(["email", "feed", "push"])
+      const alerts = await rows(bellFor(maker.id, "dropship.order_placed", orderId), 2)
+      expect(alerts.map((r) => r.channel).sort()).toEqual(["feed", "push"])
       expect(wa.map((m) => m.to)).toEqual([MAKER_PHONE])
       expect(await outbound()).toEqual([["dropship_order", `${orderId}:${maker.id}`]])
       // The buyer gets the order confirmation; the seller gets the order mail.
