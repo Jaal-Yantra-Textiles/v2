@@ -35,7 +35,24 @@ export async function retrieveRunForProducer(container: any, runId: string, part
   throw new MedusaError(MedusaError.Types.NOT_FOUND, `Production run ${runId} not found`)
 }
 
-/** The partner's own warehouses (pickup-only addresses left out). */
+/** JYT's own (core) warehouses. Empty where the module is not loaded. */
+async function jytCoreLocationIds(container: any, ids: string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set()
+  try {
+    const svc: any = container.resolve("location_ownership")
+    const rows = await svc.listLocationOwnerships({ stock_location_id: ids, is_core: true }, { take: null })
+    return new Set((rows ?? []).map((r: any) => r.stock_location_id).filter(Boolean))
+  } catch {
+    return new Set()
+  }
+}
+
+/**
+ * The partner's own warehouses: pickup-only addresses left out, and never
+ * JYT's own (core) warehouse even when it is linked to the partner by mistake
+ * — a producer must not point a maker's goods at JYT's stock (#3131 r2; the
+ * same rule partner inventory follows).
+ */
 export async function partnerOwnLocationIds(container: any, partnerId: string): Promise<string[]> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
@@ -43,7 +60,9 @@ export async function partnerOwnLocationIds(container: any, partnerId: string): 
     fields: ["stock_locations.id", "stock_locations.metadata"],
     filters: { id: partnerId },
   })
-  return homeLocationCandidates<any>(data?.[0]?.stock_locations ?? [])
+  const ids: string[] = homeLocationCandidates<any>(data?.[0]?.stock_locations ?? [])
     .map((l: any) => l?.id)
     .filter(Boolean)
+  const core = await jytCoreLocationIds(container, ids)
+  return ids.filter((id) => !core.has(id))
 }

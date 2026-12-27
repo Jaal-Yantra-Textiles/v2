@@ -161,5 +161,15 @@ setupSharedTestSuite(() => {
     }
     const heard = await until()
     expect(heard.filter((r) => r.channel === "feed")).toHaveLength(1)
+
+    // #3131 r2 — JYT's own warehouse, linked to the producer by mistake, is never theirs to send to.
+    // setup: the link and JYT's core mark (no partner route makes either).
+    const jytWh = await warehouse(producer.id, "JYT Dharamshala")
+    await (getContainer().resolve("location_ownership") as any).createLocationOwnerships({ stock_location_id: jytWh, is_core: true })
+    expect((await fail(api.post(`/partners/production-runs/${runId}/send-to`, { location_id: jytWh }, producer.headers))).status).toBe(400)
+    const choices = await fail(api.get(`/partners/production-runs/${runId}/send-to`, producer.headers))
+    expect(choices.status).toBe(200)
+    expect(JSON.stringify(choices.data)).not.toContain(jytWh)
+    expect(JSON.stringify(choices.data)).toContain(home)
   })
 })
