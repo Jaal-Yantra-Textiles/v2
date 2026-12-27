@@ -9,6 +9,7 @@ import {
   oneapiLinkTxnsUrl,
 } from "../../api/store/payu/payment-link/lib"
 import {
+  verifiedTxnIsFor,
   verifyPayuTransaction,
   type VerifyResult,
 } from "../../api/store/payu/lib/verify-payment"
@@ -170,7 +171,7 @@ export type PayuBalanceResult = {
 
 export type PayuBalanceDeps = {
   /** Re-verify a transaction with PayU. Injected in tests. */
-  verifyTransaction?: (txnid: string, minAmount?: number) => Promise<VerifyResult | null>
+  verifyTransaction?: (txnid: string, minAmount?: number, ref?: string) => Promise<VerifyResult | null>
   /** Look the link's transactions up by invoice number. Injected in tests. */
   verifyInvoice?: (
     invoiceNumber: string,
@@ -233,11 +234,18 @@ export async function settlePayuBalance(
       return verifyPayuTransaction({ key, salt, mode: process.env.PAYU_MODE, txnid: id, minAmount: min })
     })
 
+  const ref = balanceLinkRef(scheduleId)
   let paid = false
+  // The txnid recorded: only one PayU tied to THIS balance.
+  let paidTxnid: string | null = null
   try {
-    const v = await verify(txnid, Number.isFinite(expected) ? expected : undefined)
-    paid = !!v?.paid
-    if (!paid && v) {
+    const v = await verify(txnid, Number.isFinite(expected) ? expected : undefined, ref)
+    paid = !!v?.paid && verifiedTxnIsFor(v, ref)
+    if (paid) paidTxnid = txnid || null
+    if (v?.paid && !paid) {
+      // 🔴 A real payment, but PayU says it was for something else: never count it here.
+      logger?.warn?.(`[balance] txn ${txnid} is paid but not for schedule=${scheduleId}; not counting it`)
+    } else if (!paid && v) {
       logger?.warn?.(
         `[balance] PayU says txn ${txnid} is not paid (status=${v.status}, amount=${v.amount}) for schedule=${scheduleId}`
       )
@@ -255,6 +263,7 @@ export async function settlePayuBalance(
         Number.isFinite(expected) ? expected : undefined
       )
       paid = !!byInvoice?.paid
+      if (paid) paidTxnid = byInvoice?.transaction_id ? String(byInvoice.transaction_id) : null
     } catch (e: any) {
       logger?.warn?.(`[balance] PayU OneAPI check error for invoice ${invoice}: ${e?.message ?? e}`)
     }
@@ -292,7 +301,7 @@ export async function settlePayuBalance(
     )
   }
 
-  await schedules.markBalancePaid(scheduleId, txnid || null)
+  await schedules.markBalancePaid(scheduleId, paidTxnid)
   logger?.info?.(
     `[balance] schedule=${scheduleId} order=${orderId} PAID over PayU — txn ${txnid}, ${expected}`
   )

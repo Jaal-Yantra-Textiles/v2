@@ -160,12 +160,12 @@ describe("settlePayuBalance", () => {
   })
 
   it("verifies against the BALANCE, captures the outstanding collection, then marks the schedule paid", async () => {
-    const verify = jest.fn(async () => ({ paid: true, status: "success", amount: 2700 } as any))
+    const verify = jest.fn(async (_t: string, _m?: number, ref?: string) => ({ paid: true, status: "success", amount: 2700, raw: { udf1: ref } } as any))
     const out = await settlePayuBalance(scope(), "psch_1", { txnid: "t1" }, {
       verifyTransaction: verify,
     })
     expect(out.settled).toBe(true)
-    expect(verify).toHaveBeenCalledWith("t1", 2700)
+    expect(verify).toHaveBeenCalledWith("t1", 2700, expect.stringMatching(/^balance:/))
     // The balance collection, not the deposit's completed one.
     expect(run).toHaveBeenCalledWith({
       input: {

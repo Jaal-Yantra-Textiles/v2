@@ -42,7 +42,7 @@ const scopeWith = (cart: any, schedule: any = null) => {
 }
 
 const verified = (status: string, amount: number, paid: boolean) =>
-  jest.fn(async () => ({ paid, status, amount, raw: {} }))
+  jest.fn(async (_t?: string, _m?: number, ref?: string) => ({ paid, status, amount, raw: { udf1: ref } }))
 
 beforeEach(() => {
   jest.clearAllMocks()
@@ -254,6 +254,35 @@ describe("processPayuLinkWebhook — checkout session webhooks (2026-12-03, orde
     })
     expect(completeCheckoutSession).toHaveBeenCalledWith(scope, "payses_01M8XPHJGJ8FMKCG3ANTZ9KWBH")
     expect(out).toEqual({ completed: true, order_id: "order_182", reason: "completed" })
+    expect(completeCart).not.toHaveBeenCalled()
+  })
+})
+
+describe("processPayuLinkWebhook — a txn completes only the cart it was paid for", () => {
+  const paidFor = (udf1?: string) =>
+    jest.fn(async () => ({ paid: true, status: "success", amount: 1100, raw: udf1 === undefined ? {} : { udf1 } }))
+
+  it("🔴 never completes a cart with a real txn PayU recorded for ANOTHER cart", async () => {
+    const { scope } = scopeWith({ id: "cart_1", total: 1100, metadata: {} })
+    const out = await processPayuLinkWebhook(
+      scope,
+      { status: "success", udf1: "cart_1", txnid: "T-other" },
+      { verifyTransaction: paidFor("cart_2") }
+    )
+    expect(out).toMatchObject({ completed: false, reason: "not_verified" })
+    expect(completeCart).not.toHaveBeenCalled()
+    // and it is not mistaken for a short/extra payment on THIS cart
+    expect(createNotifications).not.toHaveBeenCalled()
+  })
+
+  it("🔴 fails closed when PayU's answer carries no udf1", async () => {
+    const { scope } = scopeWith({ id: "cart_1", total: 1100, metadata: {} })
+    const out = await processPayuLinkWebhook(
+      scope,
+      { status: "success", udf1: "cart_1", txnid: "T-x" },
+      { verifyTransaction: paidFor(undefined) }
+    )
+    expect(out.completed).toBe(false)
     expect(completeCart).not.toHaveBeenCalled()
   })
 })

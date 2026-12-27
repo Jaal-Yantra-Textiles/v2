@@ -209,7 +209,8 @@ setupSharedTestSuite(() => {
   }
 
   // S2e — PayU stand-ins: the settle path re-verifies with PayU, injected here.
-  const payuPaid = async () => ({ paid: true, status: "success", amount: null, raw: {} })
+  // PayU's own record of a genuine txn carries the udf1 it was paid against.
+  const payuPaid = async (_txnid?: string, _min?: number, ref?: string) => ({ paid: true, status: "success", amount: null, raw: { udf1: ref } })
   const payuNotPaid = async () => ({ paid: false, status: "failure", amount: null, raw: {} })
   const pendingPaymentId = async (billId: string) => {
     const rows = await (getContainer().resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillPayments({
