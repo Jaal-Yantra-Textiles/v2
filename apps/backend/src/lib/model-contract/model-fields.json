@@ -2958,6 +2958,7 @@
       "metadata",
       "partner_id",
       "reference_id",
+      "request_hash",
       "result",
       "updated_at"
     ]

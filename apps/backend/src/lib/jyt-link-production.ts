@@ -34,7 +34,7 @@ import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
 import { listRunTransfersWithCarrier } from "../modules/fullfilled_orders/lib/transfer-carrier"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
-import { billRemainingOwed } from "../modules/inventory_orders/lib/purchase-bill"
+import { billPaidSoFar, billRemainingOwed } from "../modules/inventory_orders/lib/purchase-bill"
 import { JYT_LINK_MODULE } from "../modules/jyt_link"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { acceptEstimateWorkflow } from "../workflows/design-inquiries/accept-estimate"
@@ -45,8 +45,19 @@ import { createDesignWorkflow } from "../workflows/designs/create-design"
 import { linkDesignPartnerWorkflow } from "../workflows/designs/partner/link-design-to-partner"
 import { payPurchaseBillWorkflow } from "../workflows/inventory_orders/purchase-bill"
 import { producerReceiveGoodsWorkflow } from "../workflows/production-runs/producer-receive-goods"
+import { cancelProductionRunCascade } from "../workflows/production-runs/lib/cancel-production-run-cascade"
 import { planSendToWrite, runSendToTarget } from "../workflows/production-runs/lib/run-send-to"
-import type { LinkCaller } from "./jyt-link"
+import { creditCancelledEstimateRun } from "./estimate-run-cancel-credit"
+import {
+  houseChargeRef,
+  houseLedgerNet,
+  HOUSE_WAIVER_BY,
+  HOUSE_WAIVER_REASON,
+  houseWaived,
+  reconcileHouseBill,
+  reconcileHouseBillsOf,
+} from "./house-ledger"
+import { linkBodyHash, type LinkCaller } from "./jyt-link"
 import { searchMakers } from "./maker-search"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "./partner-plan-features"
 import { waiveNextBillStep } from "./payments/waive-bill-step"
@@ -55,10 +66,7 @@ import { partnerOwnLocationIds, retrieveRunForProducer } from "./producer-run-ac
 
 export type LinkProductionKind = "design" | "estimate_request" | "quality_check"
 
-/** Who waived a house bill: also how the house charge finds the money it covers. */
-export const HOUSE_WAIVER_BY = "jyt-link:house"
-export const HOUSE_WAIVER_REASON = "House store: charged to the JYT house ledger"
-export const houseChargeRef = (billId: string) => `house:pbill:${billId}`
+export { HOUSE_WAIVER_BY, HOUSE_WAIVER_REASON, houseChargeRef } from "./house-ledger"
 
 const notFound = (what: string) => new MedusaError(MedusaError.Types.NOT_FOUND, `${what} not found`)
 const num = (v: unknown) => {
@@ -69,18 +77,51 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 
 // ─── Idempotency ────────────────────────────────────────────────────────────
 
+export const REFERENCE_REUSED = "This reference_id was already used for a different request"
+
 /**
- * Run `work` once per (caller, kind, reference). A repeat returns the first
- * answer with `replayed: true`. Concurrent repeats wait on one lock; the
- * unique index on the table is the backstop.
+ * 409 with OUR message. (Medusa's error handler answers MedusaError CONFLICT
+ * with a generic "retry with the Idempotency-Key" text, which would hide why.)
+ */
+export class LinkConflictError extends Error {
+  readonly status = 409
+  constructor(message: string) {
+    super(message)
+    this.name = "LinkConflictError"
+  }
+}
+
+/** Route helper: answer `run()`'s result, or a link conflict as 409 with its message. */
+export async function answerLink(res: any, run: () => Promise<any>, okStatus: (out: any) => number = () => 200) {
+  try {
+    const out = await run()
+    res.status(okStatus(out)).json(out)
+  } catch (e: any) {
+    if (e instanceof LinkConflictError) {
+      res.status(409).json({ type: "conflict", message: e.message })
+      return
+    }
+    throw e
+  }
+}
+
+/**
+ * Run `work` once per (caller, kind, reference). A repeat of the SAME request
+ * (same fingerprint of what was asked) returns the first answer with
+ * `replayed: true`. The same reference with a different request is refused
+ * (409): answering it with the first result would tell the instance it got
+ * what it asked for when it did not (a "failed" check answered "passed").
+ * Concurrent repeats wait on one lock; the unique index is the backstop.
  */
 export async function oncePerReference<T extends Record<string, any>>(
   container: any,
   caller: LinkCaller,
   kind: LinkProductionKind,
   referenceId: string,
+  request: unknown,
   work: () => Promise<{ result: T; design_id?: string | null; inquiry_id?: string | null }>
 ): Promise<{ result: T; replayed: boolean; row: any }> {
+  const requestHash = linkBodyHash(request)
   const ref = String(referenceId ?? "").trim()
   if (!ref) throw new MedusaError(MedusaError.Types.INVALID_DATA, "reference_id is required")
   const svc: any = container.resolve(JYT_LINK_MODULE)
@@ -92,7 +133,13 @@ export async function oncePerReference<T extends Record<string, any>>(
         { partner_id: caller.partner_id, kind, reference_id: ref },
         { take: 1 }
       )
-      if (existing) return { result: existing.result as T, replayed: true, row: existing }
+      if (existing) {
+        // Rows written before the fingerprint existed carry none: they replay as before.
+        if (existing.request_hash && existing.request_hash !== requestHash) {
+          throw new LinkConflictError(REFERENCE_REUSED)
+        }
+        return { result: existing.result as T, replayed: true, row: existing }
+      }
       const done = await work()
       const row = await svc.createLinkProductionJobs({
         partner_id: caller.partner_id,
@@ -100,6 +147,7 @@ export async function oncePerReference<T extends Record<string, any>>(
         reference_id: ref,
         design_id: done.design_id ?? null,
         inquiry_id: done.inquiry_id ?? null,
+        request_hash: requestHash,
         result: done.result,
       })
       return { result: done.result, replayed: false, row }
@@ -154,7 +202,7 @@ export type LinkCreateDesignInput = { reference_id: string } & Record<string, an
 /** Same as `POST /partners/designs`: the owner is the caller, taken from the token. */
 export async function linkCreateDesign(container: any, caller: LinkCaller, input: LinkCreateDesignInput) {
   const { reference_id, owner_partner_id: _ignored, ...body } = input as any
-  const out = await oncePerReference(container, caller, "design", reference_id, async () => {
+  const out = await oncePerReference(container, caller, "design", reference_id, input, async () => {
     const { result } = await createDesignWorkflow(container).run({
       input: {
         ...body,
@@ -188,7 +236,7 @@ export type LinkEstimateRequestInput = {
 export async function linkSendEstimateRequest(container: any, caller: LinkCaller, input: LinkEstimateRequestInput) {
   const design = await linkOwnedDesign(container, caller, input.design_id)
   if (input.after_request_id) await linkOwnedRequest(container, caller, input.after_request_id)
-  const out = await oncePerReference(container, caller, "estimate_request", input.reference_id, async () => {
+  const out = await oncePerReference(container, caller, "estimate_request", input.reference_id, input, async () => {
     const { result } = await createEstimateRequestWorkflow(container).run({
       input: {
         producer_partner_id: caller.partner_id,
@@ -234,6 +282,15 @@ export async function linkAcceptEstimate(
       const before = await requestView(container, caller, inquiry.design_id, inquiry.id)
       const already = (before?.estimates ?? []).find((e: any) => e.response_id === input.response_id && e.accepted_at && e.bill)
       if (already) {
+        // A repeat must ask for the same payment terms it got; other terms are another request.
+        const sameMode = !input.payment_mode || input.payment_mode === already.bill.payment_mode
+        const samePct =
+          input.deposit_pct === undefined ||
+          already.bill.payment_mode !== "deposit" ||
+          Number(input.deposit_pct) === Number(already.bill.deposit_pct)
+        if (!sameMode || !samePct) {
+          throw new LinkConflictError("This estimate is already accepted on other payment terms. Withdraw it first to change them.")
+        }
         const bill = await readPurchaseBill(container, caller.partner_id, already.bill.id)
         return { accepted: true, job_id: already.bill.job_id, bill, replayed: true }
       }
@@ -254,13 +311,70 @@ export async function linkAcceptEstimate(
   )
 }
 
-/** Take back an accepted estimate that has no money in yet (the workflow refuses otherwise). */
+export const HOUSE_WITHDRAW_REASON = "Withdrawn by the producer before work started"
+
+/**
+ * Take back an accepted estimate.
+ *  - Nothing paid: the shared workflow (bill and link cancelled, request reopened).
+ *  - A house store whose bill was charged to its ledger (#3125 hardening): allowed
+ *    while the maker has not started. The maker's run is cancelled, the job
+ *    credited, the bill cancelled, the request reopened, and the ledger gets
+ *    the charge back. Once the maker has started, refused like a paid bill.
+ */
 export async function linkWithdrawAcceptance(container: any, caller: LinkCaller, inquiryId: string) {
   const inquiry = await linkOwnedRequest(container, caller, inquiryId)
+  const view = await requestView(container, caller, inquiry.design_id, inquiry.id)
+  const accepted = (view?.estimates ?? []).find((e: any) => e.accepted_at && e.bill)
+  if (accepted?.bill?.id) {
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const bill: any = await bills.retrievePurchaseBill(accepted.bill.id, { relations: ["payments"] })
+    const live = (bill.payments ?? []).filter((p: any) => !p.deleted_at)
+    if (houseWaived(live) > 0 && billPaidSoFar(live) === 0) {
+      return { withdrawn: await withdrawHouseAcceptance(container, caller, inquiry, accepted) }
+    }
+  }
   const { result } = await withdrawEstimateAcceptanceWorkflow(container).run({
     input: { producer_partner_id: caller.partner_id, design_id: inquiry.design_id, inquiry_id: inquiry.id },
   })
   return { withdrawn: result }
+}
+
+async function withdrawHouseAcceptance(container: any, caller: LinkCaller, inquiry: { id: string; design_id: string }, accepted: any) {
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const makerRunId: string | null = accepted.production_run_id ?? null
+  const run: any = makerRunId ? await runs.retrieveProductionRun(makerRunId).catch(() => null) : null
+  if (run && (run.started_at || run.status === "completed" || Number(run.produced_quantity) > 0)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "The maker has started on this job, so it can no longer be withdrawn. Ask JYT to cancel it: what was made is still paid."
+    )
+  }
+  const link: any = container.resolve(JYT_LINK_MODULE)
+  const ledgerNet = async () =>
+    houseLedgerNet(await link.listLinkDepositEntries({ partner_id: caller.partner_id, source_ref: houseChargeRef(accepted.bill.id) }, { take: 500 }))
+  const netBefore = await ledgerNet()
+  if (run && run.status !== "cancelled") {
+    await cancelProductionRunCascade(container, run.parent_run_id || run.id, HOUSE_WITHDRAW_REASON)
+  }
+  if (run) await creditCancelledEstimateRun(container, run.id, HOUSE_WITHDRAW_REASON)
+  const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
+  await inquiries.updateDesignInquiryResponses({ id: accepted.response_id, accepted_at: null, production_run_id: null })
+  await inquiries.updateDesignInquiries({ id: inquiry.id, status: "open" })
+  const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+  await bills.updatePurchaseBills({ id: accepted.bill.id, status: "cancelled" })
+  await reconcileHouseBill(container, accepted.bill.id)
+  return {
+    inquiry_id: inquiry.id,
+    bill_id: accepted.bill.id as string,
+    maker_run_id: makerRunId,
+    // Read back, not from `credits`: the cancel subscriber may have written the credit first.
+    credited: round2(
+      (await bills.listPurchaseBillAdjustments({ bill_id: accepted.bill.id, reason: "run_cancelled" }))
+        .filter((x: any) => !x.deleted_at && x.status !== "cancelled")
+        .reduce((s: number, x: any) => s + Number(x.amount), 0)
+    ),
+    house_credited_back: round2(netBefore - (await ledgerNet())),
+  }
 }
 
 // ─── Paying ─────────────────────────────────────────────────────────────────
@@ -281,65 +395,30 @@ async function ownedBill(container: any, caller: LinkCaller, billId: string) {
 }
 
 /**
- * PURE — what the house ledger still has to be charged for one bill: the
- * money JYT waived for the house, less what was already charged for it.
- */
-export function houseChargeDue(
-  payments: Array<{ status?: string | null; waived_by?: string | null; amount?: unknown; deleted_at?: unknown }>,
-  chargedEntries: Array<{ amount?: unknown }>
-): number {
-  const waived = payments
-    .filter((p) => !p.deleted_at && p.status === "waived" && p.waived_by === HOUSE_WAIVER_BY)
-    .reduce((s, p) => s + num(p.amount), 0)
-  const charged = chargedEntries.reduce((s, e) => s - num(e.amount), 0)
-  return round2(Math.max(0, waived - charged))
-}
-
-/**
- * House store: waive what is owed and write the same amount once to the
- * house ledger. Safe to repeat and to resume: a waiver whose charge was not
- * written (a crash between the two) is charged on the next call.
+ * House store: waive what is owed, then bring the house ledger in line with
+ * the bill (`reconcileHouseBill`). Safe to repeat and to resume: a waiver whose
+ * charge was not written (a crash between the two) is charged on the next call.
  */
 export async function chargeBillToHouse(container: any, caller: LinkCaller, billId: string) {
   const locking: any = container.resolve(Modules.LOCKING)
-  return locking.execute(
+  const waived: boolean = await locking.execute(
     `link-production-house:${billId}`,
     async () => {
-      const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
-      const link: any = container.resolve(JYT_LINK_MODULE)
-      let bill = await ownedBill(container, caller, billId)
+      const bill = await ownedBill(container, caller, billId)
       const live = (bill.payments ?? []).filter((p: any) => !p.deleted_at)
-      let waived = false
-      if (bill.status !== "cancelled" && billRemainingOwed(bill, live, bill.adjustments ?? []) > 0) {
-        await waiveNextBillStep(container, { bill_id: bill.id, reason: HOUSE_WAIVER_REASON, by: HOUSE_WAIVER_BY, whole: true })
-        waived = true
-        bill = await bills.retrievePurchaseBill(bill.id, { relations: ["payments", "adjustments"] })
-      }
-      const ref = houseChargeRef(bill.id)
-      const charged = await link.listLinkDepositEntries({ partner_id: caller.partner_id, source_ref: ref }, { take: 100 })
-      const due = houseChargeDue(bill.payments ?? [], charged)
-      let entry: any = null
-      if (due > 0) {
-        entry = await link.createLinkDepositEntries({
-          partner_id: caller.partner_id,
-          kind: "charge",
-          amount: -due,
-          currency_code: String(bill.currency_code ?? "inr").toLowerCase(),
-          source_ref: ref,
-          reason: `Maker job bill ${bill.id}, made through JYT for the house store`,
-          created_by: HOUSE_WAIVER_BY,
-          metadata: { bill_id: bill.id },
-        })
-      }
-      return {
-        waived,
-        charged_now: due,
-        charged_total: round2(charged.reduce((s: number, e: any) => s - num(e.amount), 0) + due),
-        ledger_entry_id: entry?.id ?? null,
-      }
+      if (bill.status === "cancelled" || billRemainingOwed(bill, live, bill.adjustments ?? []) <= 0) return false
+      await waiveNextBillStep(container, { bill_id: bill.id, reason: HOUSE_WAIVER_REASON, by: HOUSE_WAIVER_BY, whole: true })
+      return true
     },
     { timeout: 60 }
   )
+  const r = await reconcileHouseBill(container, billId)
+  return {
+    waived,
+    charged_now: r && r.delta > 0 ? r.delta : 0,
+    charged_total: r?.target ?? 0,
+    ledger_entry_id: r?.entry_id ?? null,
+  }
 }
 
 /**
@@ -366,7 +445,7 @@ export async function linkQualityCheck(
   jobId: string,
   input: { reference_id: string; result: "passed" | "failed"; notes?: string | null; photos?: string[] | null }
 ) {
-  const out = await oncePerReference(container, caller, "quality_check", input.reference_id, async () => {
+  const out = await oncePerReference(container, caller, "quality_check", input.reference_id, { job_id: jobId, ...input }, async () => {
     const check = await decideEstimateJobCheck(container, {
       job_id: jobId,
       result: input.result,
@@ -379,7 +458,7 @@ export async function linkQualityCheck(
     return { result: { job_id: jobId, check } }
   })
   if (out.result.job_id !== jobId) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "This reference_id was already used for another job")
+    throw new LinkConflictError(REFERENCE_REUSED)
   }
   return { check: out.result.check, replayed: out.replayed }
 }
@@ -453,6 +532,15 @@ export async function linkReceiveTransfer(
       notes: input.notes ?? null,
     },
   })
+  // A repeat answers with the first receipt; a repeat that counts a different number is another request.
+  if (
+    result.already_received &&
+    input.received_quantity !== undefined &&
+    result.received_quantity != null &&
+    Number(input.received_quantity) !== Number(result.received_quantity)
+  ) {
+    throw new LinkConflictError(`These pieces were already counted in as ${Number(result.received_quantity)}. Ask JYT to correct the count.`)
+  }
   return {
     receipt: {
       transfer_id: result.transfer_id,
@@ -514,6 +602,11 @@ export function productionJobState(
  */
 export async function linkProductionStatus(container: any, caller: LinkCaller, opts: { limit?: number } = {}) {
   const svc: any = container.resolve(JYT_LINK_MODULE)
+  // A house store's ledger follows its bills: credits booked by any path since
+  // the last read (a quality-check money back, a cancelled run) go back now.
+  if (await isHouseStore(container, caller.partner_id)) {
+    await reconcileHouseBillsOf(container, caller.partner_id).catch(() => [])
+  }
   const rows: any[] = await svc.listLinkProductionJobs(
     { partner_id: caller.partner_id, kind: "estimate_request" },
     { take: Math.min(Math.max(opts.limit ?? 100, 1), 200), order: { created_at: "DESC" } }

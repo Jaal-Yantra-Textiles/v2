@@ -22,6 +22,12 @@ const LinkProductionJob = model.define("link_production_job", {
   reference_id: model.text(),
   design_id: model.text().nullable(),
   inquiry_id: model.text().nullable(),
+  /**
+   * Fingerprint of what the first call asked (`linkBodyHash`). A repeat with
+   * the same reference but another fingerprint is refused (409), never
+   * answered with the first result.
+   */
+  request_hash: model.text().nullable(),
   /** What the first call answered, returned again on a replay. */
   result: model.json().nullable(),
   metadata: model.json().nullable(),
