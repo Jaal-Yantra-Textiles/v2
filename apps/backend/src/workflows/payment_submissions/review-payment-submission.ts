@@ -31,6 +31,8 @@ import {
   makerPayoutHold,
 } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
+import { HELD_PAYOUT_BLOCK_MESSAGE } from "./lib/run-retention"
+import { heldPayoutBlockFor } from "./lib/held-payout-block"
 import { DYE_JOB_SOURCE, DYE_PAYOUT_HOLD_MESSAGE, dyePayoutHold } from "../dye-jobs/lib/dye-job-rules"
 
 export type ReviewPaymentSubmissionInput = {
@@ -160,6 +162,27 @@ const assertEstimateJobPayoutReleasedStep = createStep(
       }
     }
     return new StepResponse({ checked: estimateRuns.length })
+  }
+)
+
+/**
+ * #3095 — the HELD part of a run payout (retention) is paid only after its
+ * hold ends AND no quality failure that is the maker's fault is still open or
+ * in rework on the run: such a failure may yet take money from it. Rejecting
+ * is never held.
+ */
+const assertHeldPayoutReleasedStep = createStep(
+  "assert-held-payout-released",
+  async (input: { action: string; submission: any }, { container }) => {
+    if (input.action !== "approve") return new StepResponse({ checked: 0 })
+    const block = await heldPayoutBlockFor(container, input.submission)
+    if (block) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `This payout cannot be approved yet: ${HELD_PAYOUT_BLOCK_MESSAGE[block]}.`
+      )
+    }
+    return new StepResponse({ checked: input.submission?.hold_reason ? 1 : 0 })
   }
 )
 
@@ -500,6 +523,13 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
         items: (submission as any).items ?? [],
         total_amount: (submission as any).total_amount ?? null,
         amount_override: input.amount_override ?? null,
+      }))
+    )
+
+    assertHeldPayoutReleasedStep(
+      transform({ submission, input }, ({ submission, input }) => ({
+        action: input.action,
+        submission,
       }))
     )
 

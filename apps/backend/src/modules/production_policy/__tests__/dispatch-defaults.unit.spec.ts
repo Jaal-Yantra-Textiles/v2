@@ -40,7 +40,7 @@ describe("dispatch defaults — the policy shape", () => {
     expect(missingPolicyKeys({ transitions: {} }).sections).not.toContain(
       "dispatch_defaults"
     )
-    expect(missingPolicyKeys({}).sections).toEqual(["transitions", "reassignment"])
+    expect(missingPolicyKeys({}).sections).toEqual(["transitions", "reassignment", "retention"])
   })
 
   it("carries stored rules through the merge EXACTLY as saved", () => {

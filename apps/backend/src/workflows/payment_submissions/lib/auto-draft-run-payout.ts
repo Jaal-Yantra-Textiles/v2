@@ -6,6 +6,7 @@ import { assessRunPayout } from "../../production-runs/lib/run-payable"
 import { hydrateRunKind } from "../../production-runs/lib/run-kind"
 import { createPaymentSubmissionWorkflow } from "../create-payment-submission"
 import { notifyPayoutNotDrafted } from "./notify-payout-not-drafted"
+import { applyRunRetention } from "./apply-run-retention"
 
 /**
  * Pre-fill a partner's payment submission for one completed run.
@@ -201,6 +202,29 @@ export const autoDraftRunPayout = async (
     })
 
     const submissionId = String((result as any)?.submission?.id ?? "")
+    /**
+     * #3095 — hold part of it until quality is known. Best-effort: a failure
+     * here leaves the full draft standing (the maker is never paid LESS by
+     * accident), and says so.
+     */
+    try {
+      const held = await applyRunRetention(container, {
+        run,
+        runId,
+        partnerId: payout.partner_id,
+        payNowSubmissionId: submissionId,
+        source,
+      })
+      if (held.applied) {
+        logger.info(
+          `[auto-draft-payment-submission] run ${runId}: held ${held.held} (${held.bps / 100}%) until ${held.held_until.toISOString().slice(0, 10)} on ${held.held_submission_id}; pay now ${held.pay_now}`
+        )
+      }
+    } catch (e: any) {
+      logger.warn(
+        `[auto-draft-payment-submission] run ${runId}: retention not applied — ${String(e?.message || e)}; the full draft stands`
+      )
+    }
     logger.info(
       `[auto-draft-payment-submission] run ${runId}: drafted submission ${submissionId} ` +
         `for design ${payout.design_id} (${payout.quantity} x ${payout.unit_amount ?? "total"} = ${payout.amount}) via ${source}`

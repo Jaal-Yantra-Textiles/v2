@@ -5702,6 +5702,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "materials_on_account",
       "materials_on_account_limit",
       "materials_on_account_unlimited",
+      "payout_retention_bps",
       "tax_id",
       "tax_id_type",
       "country_code",
@@ -5722,6 +5723,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         onboarded_by_jyt: { type: "boolean", description: "JYT brought this partner onto the platform (defaults to true — founder 2026-12-08: every current partner is). Set false only for a partner who joined on their own. Recorded for the seller terms' 15% on JYT-onboarded makers; changes no fee by itself (#2732)." },
         materials_on_account: { type: "boolean", description: "TRUSTED partner (#2990): may attach JYT's own material to a design at once, without paying first. The bill line is still made ('on account'); it is never free. Off by default. Does nothing until materials_on_account_limit is set or materials_on_account_unlimited is true." },
         materials_on_account_limit: { type: "number", description: "The most this partner may owe on account for JYT materials at one time, in INR (#2990). null = no limit decided, and on-account attaches are refused until one is set (or materials_on_account_unlimited is true)." },
+        payout_retention_bps: { type: ["integer", "null"], description: "Share of each run payout HELD until quality is known, in basis points (1500 = 15%) (#3095). null = the policy default (15% for every maker until staff mark them trusted); 0 = trusted, nothing held. Whole number 0–10000. Only when the founder or staff decide a maker is trusted." },
         materials_on_account_unlimited: { type: "boolean", description: "Staff's explicit choice that this partner has NO on-account limit for JYT materials (#2990). Off by default. Not the same as a null limit, which is refused. Only set when the founder asks; the bill line is still made, never free." },
         workspace_type: STR("New workspace type: 'seller' | 'manufacturer' | 'individual' | 'designer'. 🔑 Do NOT 'correct' this to describe what a partner does — the enum conflates 'sells direct' with 'handles physical goods', which are independent (#2061/#2067)."),
         tax_id: STR(

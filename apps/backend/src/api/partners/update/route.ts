@@ -99,7 +99,9 @@ import { getPartnerFromAuthContext } from "../helpers"
 const withoutAdminOnlyFields = (
   body: Record<string, any>
 ): Record<string, any> => {
-  const { status: _status, is_verified: _isVerified, ...rest } = body
+  // #3095 — payout_retention_bps decides how much of the maker's pay is held;
+  // only staff set it. Stripped here as well as by the schema.
+  const { status: _status, is_verified: _isVerified, payout_retention_bps: _retention, ...rest } = body
   return rest
 }
 

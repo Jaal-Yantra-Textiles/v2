@@ -114,7 +114,7 @@ describe("missingPolicyKeys", () => {
         "start_work_from",
       ].sort()
     )
-    expect(missing.sections).toEqual(["reassignment"])
+    expect(missing.sections).toEqual(["reassignment", "retention"])
   })
 
   it("reports nothing missing for a fully-populated config", () => {
@@ -125,7 +125,7 @@ describe("missingPolicyKeys", () => {
 
   it("reports both sections missing for an empty config", () => {
     const missing = missingPolicyKeys({})
-    expect(missing.sections).toEqual(["transitions", "reassignment"])
+    expect(missing.sections).toEqual(["transitions", "reassignment", "retention"])
     expect(missing.transitions).toHaveLength(
       Object.keys(DEFAULT_TRANSITIONS).length
     )

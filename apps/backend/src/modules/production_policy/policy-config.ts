@@ -28,6 +28,36 @@ export const DEFAULT_REASSIGNMENT_POLICY: ReassignmentPolicy = {
   auto_accept_on_retry: false,
 }
 
+/**
+ * #3095 — how much of a run payout is HELD until quality is known, and for how
+ * long (founder 2026-12-27). `default_bps` applies to every maker whose own
+ * `partner.payout_retention_bps` is null — i.e. everyone until staff mark them
+ * trusted (0). 1500 bps = 15%. The held part is released after `hold_days` if
+ * no maker-fault failure is still open on the run.
+ */
+export type RetentionPolicy = {
+  default_bps: number
+  hold_days: number
+}
+
+export const DEFAULT_RETENTION_POLICY: RetentionPolicy = {
+  default_bps: 1500,
+  hold_days: 14,
+}
+
+/** PURE: a stored retention block reconciled with the defaults, bounds enforced. */
+export const mergeRetentionPolicy = (stored: unknown): RetentionPolicy => {
+  const r = (stored && typeof stored === "object" ? stored : {}) as Record<string, unknown>
+  const bps = Number(r.default_bps)
+  const days = Number(r.hold_days)
+  return {
+    default_bps:
+      Number.isInteger(bps) && bps >= 0 && bps <= 10000 ? bps : DEFAULT_RETENTION_POLICY.default_bps,
+    hold_days:
+      Number.isInteger(days) && days >= 0 && days <= 365 ? days : DEFAULT_RETENTION_POLICY.hold_days,
+  }
+}
+
 /** Every transition key the policy understands, and the statuses each allows. */
 export const DEFAULT_TRANSITIONS: Record<string, string[]> = {
   approve_from: ["draft", "pending_review"],
@@ -165,6 +195,7 @@ export const defaultPolicyConfig = (): Record<string, any> => ({
   transitions: { ...DEFAULT_TRANSITIONS },
   reassignment: { ...DEFAULT_REASSIGNMENT_POLICY },
   dispatch_defaults: [...DEFAULT_DISPATCH_DEFAULTS],
+  retention: { ...DEFAULT_RETENTION_POLICY },
 })
 
 /**
@@ -226,7 +257,8 @@ export const mergePolicyConfig = (
     if (
       key !== "transitions" &&
       key !== "reassignment" &&
-      key !== "dispatch_defaults"
+      key !== "dispatch_defaults" &&
+      key !== "retention"
     ) {
       rest[key] = value
     }
@@ -237,6 +269,7 @@ export const mergePolicyConfig = (
     transitions,
     reassignment,
     dispatch_defaults: storedDispatchDefaults,
+    retention: mergeRetentionPolicy(cfg.retention),
   }
 }
 
@@ -261,6 +294,9 @@ export const missingPolicyKeys = (
   const sections: string[] = []
   if (!cfg.transitions) sections.push("transitions")
   if (!cfg.reassignment) sections.push("reassignment")
+  // #3095 — in force by default (15% held), so an absent block IS a rule the
+  // row has never heard of.
+  if (!cfg.retention) sections.push("retention")
   /*
    * 🔴 `dispatch_defaults` is deliberately NOT reported here. This list means
    * "rules in force that your row has never heard of", and the dispatch default

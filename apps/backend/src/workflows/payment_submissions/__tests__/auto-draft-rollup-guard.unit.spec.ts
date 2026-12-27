@@ -36,7 +36,7 @@ const buildContainer = (run: any, children: any[]) => {
     container: {
       resolve: jest.fn((key: string) => {
         if (key === "production_runs") return productionRuns
-        if (key === "logger") return { info: jest.fn(), error: jest.fn() }
+        if (key === "logger") return { info: jest.fn(), error: jest.fn(), warn: jest.fn() }
         return paymentSubmissions
       }),
     } as any,

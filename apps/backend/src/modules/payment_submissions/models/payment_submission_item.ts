@@ -62,9 +62,14 @@ const PaymentSubmissionItem = model.define("payment_submission_item", {
    *                       gateway collected: the seller's share, paid 7 days
    *                       after delivery. Keyed by `order_id`; its guard is
    *                       `lib/seller-store-settlement`.
+   * - `retention`       — the HELD part of a run payout (#3095). Names no
+   *                       design and no run on purpose (the pay-now line on
+   *                       the sibling payout claims the pieces); the run is
+   *                       `submission.held_for_run_id`. Its guard is
+   *                       `lib/run-retention`.
    */
   source_type: model
-    .enum(["design", "task", "run", "inventory_order", "dropship", "store_sale"])
+    .enum(["design", "task", "run", "inventory_order", "dropship", "store_sale", "retention"])
     .default("design"),
   /**
    * What this line bills, in total. Authoritative — every reader sums `amount`

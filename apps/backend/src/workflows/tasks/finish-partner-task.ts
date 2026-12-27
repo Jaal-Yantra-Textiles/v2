@@ -17,6 +17,7 @@ import { Status } from "./create-task"
 import { updateTaskStep } from "./update-task"
 import { runTaskAssignmentWorkflow } from "./run-task-assignment"
 import { onEstimateJobTaskCompleted } from "../design-inquiries/estimate-job-quality-check"
+import { onRunReworkTaskCompleted } from "../production-runs/lib/run-quality-failures"
 
 export type FinishPartnerTaskInput = {
   task_id: string
@@ -160,6 +161,19 @@ const recordEstimateJobQualityCheckStep = createStep(
   }
 )
 
+/**
+ * #3095 — a maker finishing their "Run rework" task: the pieces are reworked
+ * and nothing comes off their pay. A no-op for every other task (the
+ * task-updated subscriber is the fallback for other paths).
+ */
+const recordRunReworkStep = createStep(
+  "finish-partner-task-record-run-rework",
+  async (input: { task_id: string }, { container }) => {
+    const out = await onRunReworkTaskCompleted(container, input.task_id)
+    return new StepResponse(out)
+  }
+)
+
 export const finishPartnerTaskWorkflow = createWorkflow(
   {
     name: "finish-partner-task",
@@ -194,6 +208,8 @@ export const finishPartnerTaskWorkflow = createWorkflow(
     signalTaskFinishGateStep({ updatedTasks })
 
     recordEstimateJobQualityCheckStep({ task_id: input.task_id })
+
+    recordRunReworkStep({ task_id: input.task_id })
 
     return new WorkflowResponse({ tasks: updatedTasks })
   }

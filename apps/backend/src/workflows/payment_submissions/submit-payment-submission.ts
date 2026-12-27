@@ -24,6 +24,8 @@ import {
   designsBlockedByOpenClaims,
   designOpenClaimsMessage,
 } from "./lib/design-open-claims"
+import { HELD_PAYOUT_BLOCK_MESSAGE } from "./lib/run-retention"
+import { heldPayoutBlockFor } from "./lib/held-payout-block"
 
 /**
  * Turn a Draft payment submission into a real claim — Draft → Pending, in place.
@@ -124,6 +126,20 @@ const validateSubmissionForSubmitStep = createStep(
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
         `Submission cannot be submitted in status "${submission.status}". Only a Draft can be submitted.`
+      )
+    }
+
+    /**
+     * #3095 — the held part of a run payout goes forward only once its hold
+     * ended and no maker-fault quality failure is open on the run. Refused
+     * here as well as at approval, so it never waits in the review queue
+     * looking payable.
+     */
+    const heldBlock = await heldPayoutBlockFor(container, submission as any)
+    if (heldBlock) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `This payout cannot be submitted yet: ${HELD_PAYOUT_BLOCK_MESSAGE[heldBlock]}.`
       )
     }
 

@@ -1,0 +1,347 @@
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+
+import { createPartnerNotification } from "../../../lib/notifications/create-partner-notification"
+import { PRODUCTION_RUNS_MODULE } from "../../../modules/production_runs"
+import { TASKS_MODULE } from "../../../modules/tasks"
+import { failurePieceRate } from "../../payment_submissions/lib/run-retention"
+import { createTaskWorkflow } from "../../tasks/create-task"
+import { createTaskAssignmentWorkflow } from "../../tasks/create-task-assignment"
+import { sendPartnerText } from "../../whatsapp/send-partner-text"
+import { setTaskProductionRun } from "./run-partner-tasks"
+
+/**
+ * #3095 — quality failures on a COMPLETED run, and rework (founder 2026-12-27).
+ *
+ * Recording is a plain write. A failure that is the maker's fault goes to
+ * REWORK at once: a "Run rework" task asks the maker to remake the pieces.
+ * Finishing that task marks it `reworked` — no money moves. Staff decide what
+ * happens when rework fails or is refused (`settle-run-quality-failure`), or
+ * send it back for a second try (at most two), or waive it.
+ *
+ * 🔴 State moves are ONE conditional UPDATE each, so a repeated event or a
+ * double click cannot decide twice. The rework task is linked through
+ * `production_run_partner_task` (never the run's own task link — that would
+ * make it one of the run's steps, force-completed with the run).
+ */
+
+export const MAX_RUN_REWORK_TRIES = 2
+export const RUN_REWORK_TEMPLATE_NAME = "Run rework"
+export const RUN_REWORK_TASK_PURPOSE = "run_quality_rework"
+
+const RUN_REWORK_DESCRIPTION =
+  "Some pieces from your finished run did not pass the quality check — the notes and photos are on this task. " +
+  "Rework (remake or repair) those pieces and mark this task done when they are ready. Reworked pieces cost you nothing."
+
+/** Statuses a failure is still being decided in. */
+export const UNSETTLED_STATUSES = ["open", "rework", "reworked"] as const
+
+export type RecordFailureInput = {
+  run_id: string
+  quantity: number
+  fault: "maker" | "not_maker"
+  reason: string
+  notes?: string | null
+  photos?: unknown[] | null
+  actor: { type: "partner" | "admin"; id: string | null }
+  /** When a partner records it: they must be the maker on the run. */
+  partner_scope?: string | null
+}
+
+const portal = () => (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/$/, "")
+const money = (n: number) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+
+/** Best-effort bell + WhatsApp, deduplicated by `key`. */
+export const notifyMaker = async (
+  container: any,
+  input: { partner_id: string; run_id: string; title: string; description: string; key: string; whatsapp: string }
+) => {
+  try {
+    await createPartnerNotification(container, {
+      partner_id: input.partner_id,
+      title: input.title,
+      description: input.description,
+      url: `${portal()}/production-runs/${input.run_id}`,
+      resource_type: "production_run",
+      resource_id: input.run_id,
+      trigger_type: input.key.split(":")[0],
+      idempotency_key: input.key,
+    } as any)
+  } catch {
+    /* best-effort */
+  }
+  try {
+    await sendPartnerText(container, {
+      partner_id: input.partner_id,
+      context_type: input.key.split(":")[0],
+      context_id: input.key,
+      compose: ({ greet_name }: any) => `Namaste ${greet_name}, ${input.whatsapp}`,
+    } as any)
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** Pieces of a run already counted as failed and not cleared (reworked or waived pieces are cleared). */
+export const failedPiecesOutstanding = (failures: Array<{ quantity?: number | null; status?: string | null }>) =>
+  (failures || [])
+    .filter((f) => f.status !== "waived" && f.status !== "reworked")
+    .reduce((s, f) => s + (Number(f.quantity) || 0), 0)
+
+export const madeQuantity = (run: any): number => {
+  const made = Number(run?.produced_quantity)
+  if (Number.isFinite(made) && made >= 0 && run?.produced_quantity != null) return made
+  const ordered = Number(run?.quantity)
+  return Number.isFinite(ordered) && ordered > 0 ? ordered : 0
+}
+
+export async function listRunQualityFailures(container: any, runId: string) {
+  return (await (container.resolve(PRODUCTION_RUNS_MODULE) as any).listRunQualityFailures(
+    { production_run_id: runId },
+    { order: { created_at: "ASC" } }
+  )) as any[]
+}
+
+/**
+ * Record a failure. Refuses: a run that is not completed; another partner's
+ * run (404, so its existence is not confirmed); more failed pieces than were
+ * made, counting failures already open.
+ */
+export async function recordRunQualityFailure(container: any, input: RecordFailureInput) {
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const run: any = await runs.retrieveProductionRun(input.run_id).catch(() => null)
+  if (!run || (input.partner_scope && String(run.partner_id) !== String(input.partner_scope))) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, `Production run ${input.run_id} not found`)
+  }
+  if (String(run.status) !== "completed") {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      `A quality failure can only be recorded on a completed run (this one is "${run.status}").`
+    )
+  }
+  if (!run.partner_id) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This run has no maker to record a failure against.")
+  }
+  const quantity = Number(input.quantity)
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "quantity must be a whole number of pieces above 0")
+  }
+  const made = madeQuantity(run)
+  const already = failedPiecesOutstanding(await listRunQualityFailures(container, run.id))
+  if (already + quantity > made) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `This run made ${made} piece(s) and ${already} are already recorded as failed — ${quantity} more is too many.`
+    )
+  }
+
+  const rate = failurePieceRate(run) ?? 0
+  const amount = Math.round(rate * quantity * 100) / 100
+
+  const created = await runs.createRunQualityFailures({
+    production_run_id: run.id,
+    partner_id: run.partner_id,
+    design_id: run.design_id ?? null,
+    quantity,
+    fault: input.fault,
+    reason: input.reason,
+    notes: input.notes ?? null,
+    photos: input.photos ?? null,
+    recorded_by_type: input.actor.type,
+    recorded_by: input.actor.id,
+    status: "open",
+    rework_tries: 0,
+    rate,
+    amount,
+    currency_code: String(run.currency_code || run.cost_currency || "inr").toLowerCase(),
+  })
+  const failure = Array.isArray(created) ? created[0] : created
+
+  if (input.fault === "maker") {
+    await startRunRework(container, failure.id)
+  } else {
+    await notifyMaker(container, {
+      partner_id: run.partner_id,
+      run_id: run.id,
+      title: "Quality problem noted (not your fault)",
+      description: `${quantity} piece(s) from your run were noted as failed, not your fault: ${input.reason}. Your pay is not affected.`,
+      key: `run_quality_failure:${failure.id}:recorded`,
+      whatsapp: `${quantity} piece(s) from your finished run were noted as failed, but not your fault (${input.reason}). Your pay is not affected.`,
+    })
+  }
+
+  return (await runs.retrieveRunQualityFailure(failure.id)) as any
+}
+
+async function ensureReworkTemplate(container: any) {
+  const tasks: any = container.resolve(TASKS_MODULE)
+  const [existing] = await tasks.listTaskTemplates({ name: RUN_REWORK_TEMPLATE_NAME }, { take: 1 })
+  if (existing) return
+  await tasks.createTaskTemplates({
+    name: RUN_REWORK_TEMPLATE_NAME,
+    description: RUN_REWORK_DESCRIPTION,
+    priority: "high",
+    estimated_cost: null,
+    eventable: false,
+    notifiable: false,
+    metadata: { system: true, purpose: RUN_REWORK_TASK_PURPOSE, issue: "#3095" },
+  })
+}
+
+const firstTaskId = (result: any): string | null => {
+  const t = result?.withTemplates ?? result?.withoutTemplates ?? result?.withParent
+  if (!t) return null
+  if (Array.isArray(t)) return t[0]?.id ?? null
+  if (t.parent?.id) return t.parent.id
+  return t.id ?? null
+}
+
+/**
+ * Send a maker-fault failure (back) to rework: a task for the maker, linked to
+ * the run. Refuses past MAX_RUN_REWORK_TRIES. One conditional UPDATE claims
+ * the failure first, so a double call makes one task.
+ */
+export async function startRunRework(container: any, failureId: string) {
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const failure: any = await runs.retrieveRunQualityFailure(failureId)
+  if (failure.fault !== "maker") {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Only a failure that is the maker's fault goes to rework.")
+  }
+  if (Number(failure.rework_tries) >= MAX_RUN_REWORK_TRIES) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      `These pieces were already sent for rework ${failure.rework_tries} times (the most is ${MAX_RUN_REWORK_TRIES}). Settle or waive the failure instead.`
+    )
+  }
+
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const claimed = await pg.raw(
+    `update run_quality_failure set status = 'rework', rework_tries = rework_tries + 1, rework_task_id = null, updated_at = now()
+      where id = ? and status in ('open', 'reworked') and rework_tries = ? and deleted_at is null
+      returning rework_tries`,
+    [failureId, Number(failure.rework_tries)]
+  )
+  const row = (claimed?.rows ?? [])[0]
+  if (!row) {
+    throw new MedusaError(MedusaError.Types.CONFLICT, "This failure was changed by someone else just now — reload it.")
+  }
+  const tries = Number(row.rework_tries)
+
+  let taskId: string | null = null
+  try {
+    await ensureReworkTemplate(container)
+    const { result } = await createTaskWorkflow(container).run({
+      input: { title: RUN_REWORK_TEMPLATE_NAME, template_names: [RUN_REWORK_TEMPLATE_NAME] } as any,
+    })
+    taskId = firstTaskId(result)
+    if (!taskId) throw new Error("the task workflow returned no task")
+    const tasks: any = container.resolve(TASKS_MODULE)
+    const made: any = await tasks.retrieveTask(taskId)
+    await tasks.updateTasks({
+      id: taskId,
+      status: "pending",
+      end_date: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      description:
+        `${RUN_REWORK_DESCRIPTION}\n\nPieces: ${failure.quantity}. Problem: ${failure.reason}` +
+        (failure.notes ? `\nNotes: ${failure.notes}` : "") +
+        (tries > 1 ? `\nThis is rework try ${tries} of ${MAX_RUN_REWORK_TRIES}.` : ""),
+      metadata: {
+        ...(made?.metadata ?? {}),
+        purpose: RUN_REWORK_TASK_PURPOSE,
+        run_quality_failure_id: failureId,
+        production_run_id_ref: failure.production_run_id,
+      },
+    })
+    await createTaskAssignmentWorkflow(container).run({
+      input: { taskId, partnerId: failure.partner_id, notify: false },
+    })
+    await setTaskProductionRun(container, {
+      task_id: taskId,
+      partner_id: failure.partner_id,
+      production_run_id: failure.production_run_id,
+    })
+  } catch (e) {
+    if (taskId) await (container.resolve(TASKS_MODULE) as any).deleteTasks(taskId).catch(() => null)
+    // Hand the claim back so a retry can make the task.
+    await pg
+      .raw(
+        `update run_quality_failure set status = ?, rework_tries = rework_tries - 1, updated_at = now() where id = ? and status = 'rework' and rework_task_id is null`,
+        [failure.status, failureId]
+      )
+      .catch(() => null)
+    throw e
+  }
+
+  await pg.raw(`update run_quality_failure set rework_task_id = ?, updated_at = now() where id = ?`, [taskId, failureId])
+
+  await notifyMaker(container, {
+    partner_id: failure.partner_id,
+    run_id: failure.production_run_id,
+    title: "Rework needed",
+    description: `${failure.quantity} piece(s) from your run did not pass the quality check: ${failure.reason}. Please rework them and mark the rework task done — reworked pieces cost you nothing.`,
+    key: `run_quality_failure:${failureId}:rework:${tries}`,
+    whatsapp:
+      `${failure.quantity} piece(s) from your finished run did not pass the quality check (${failure.reason}). ` +
+      `Please rework them and mark the rework task done in the app — reworked pieces cost you nothing.`,
+  })
+  return { task_id: taskId, tries }
+}
+
+/**
+ * A task was completed: if it is the CURRENT rework task of a failure, the
+ * pieces are reworked — no money moves. Anything else is ignored.
+ */
+export async function onRunReworkTaskCompleted(container: any, taskId: string) {
+  const tasks: any = container.resolve(TASKS_MODULE)
+  const task: any = await tasks.retrieveTask(taskId).catch(() => null)
+  if (!task || task.metadata?.purpose !== RUN_REWORK_TASK_PURPOSE || task.status !== "completed") {
+    return { reworked: false as const }
+  }
+  const failureId = task.metadata?.run_quality_failure_id
+  if (!failureId) return { reworked: false as const }
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const done = await pg.raw(
+    `update run_quality_failure set status = 'reworked', updated_at = now()
+      where id = ? and rework_task_id = ? and status = 'rework' and deleted_at is null
+      returning id, partner_id, production_run_id, quantity`,
+    [failureId, taskId]
+  )
+  const row = (done?.rows ?? [])[0]
+  if (!row) return { reworked: false as const }
+  await notifyMaker(container, {
+    partner_id: row.partner_id,
+    run_id: row.production_run_id,
+    title: "Rework recorded",
+    description: `Thanks — the ${row.quantity} reworked piece(s) are recorded. Nothing comes off your pay for them.`,
+    key: `run_quality_failure:${failureId}:reworked:${taskId}`,
+    whatsapp: `thanks — your ${row.quantity} reworked piece(s) are recorded. Nothing comes off your pay for them.`,
+  })
+  return { reworked: true as const, failure_id: String(row.id) }
+}
+
+/** Staff waive a failure: nothing moves; an open rework task is cancelled. */
+export async function waiveRunQualityFailure(container: any, failureId: string, actorId: string | null) {
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const done = await pg.raw(
+    `update run_quality_failure set status = 'waived', resolved_at = now(), resolved_by = ?, updated_at = now()
+      where id = ? and status in ('open', 'rework', 'reworked') and deleted_at is null
+      returning rework_task_id`,
+    [actorId, failureId]
+  )
+  const row = (done?.rows ?? [])[0]
+  if (!row) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Only a failure that is not yet settled can be waived.")
+  }
+  if (row.rework_task_id) {
+    await (container.resolve(TASKS_MODULE) as any)
+      .updateTasks({ id: row.rework_task_id, status: "cancelled" })
+      .catch(() => null)
+  }
+  return (await (container.resolve(PRODUCTION_RUNS_MODULE) as any).retrieveRunQualityFailure(failureId)) as any
+}
+
+export const describeDeduction = (input: { quantity: number; from_held: number; to_credit: number }) => {
+  const parts: string[] = []
+  if (input.from_held > 0) parts.push(`${money(input.from_held)} from the part of your payout we held`)
+  if (input.to_credit > 0) parts.push(`${money(input.to_credit)} recorded as owed (it can come off a later payout)`)
+  return `${input.quantity} piece(s) could not be reworked, so ${parts.join(" and ") || "nothing"} ${parts.length ? "is taken" : ""}`.trim()
+}

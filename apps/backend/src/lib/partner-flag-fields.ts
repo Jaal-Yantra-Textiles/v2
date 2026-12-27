@@ -45,5 +45,18 @@ export const normalizePartnerFlags = (
       data.materials_on_account_limit = n
     }
   }
+  // #3095 — the share of each run payout held until quality is known, in
+  // basis points: a whole number 0–10000 (1500 = 15%), or null (the policy
+  // default). 0 marks a trusted maker. Staff only — this route is admin.
+  if ("payout_retention_bps" in data) {
+    const v = data.payout_retention_bps
+    if (v !== null) {
+      const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v
+      if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > 10000) {
+        return { ok: false, error: "payout_retention_bps must be a whole number from 0 to 10000 (1500 = 15%), or null for the default" }
+      }
+      data.payout_retention_bps = n
+    }
+  }
   return { ok: true }
 }
