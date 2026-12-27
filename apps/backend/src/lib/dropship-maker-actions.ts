@@ -204,12 +204,7 @@ export async function bookDropshipLabel(
 ): Promise<AcceptedDropship> {
   const [shipment] = await loadSupplierShipments(container, partnerId, { orderId })
   if (!shipment) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shipment not found")
-  if (!shipment.can_book) {
-    throw new MedusaError(
-      MedusaError.Types.NOT_ALLOWED,
-      shipment.blocked_reason || "A label is already booked for this order."
-    )
-  }
+  if (!shipment.can_book) throw alreadyBooked(shipment)
   const carrier = String(body.carrier || "").toLowerCase()
   if (!(SUPPLIER_CARRIERS as readonly string[]).includes(carrier)) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, `Choose a carrier: ${SUPPLIER_CARRIERS.join(", ")}.`)
@@ -226,40 +221,80 @@ export async function bookDropshipLabel(
   const height = positiveNumber(d.height)
   const dimensionsCm = length && width && height ? { length, width, height } : undefined
 
-  const locationId = shipment.ship_from.location_id
-  // Points made before #2732 Flow B have no manual option on the drop-ship
-  // profile, and the fulfilment below needs one. Idempotent.
-  await ensureDropshipManualOption(container, locationId)
-  // #2732 — lock the supplier's pay before the parcel leaves (no-op if accept did).
-  const pay = await lockSupplierPayBestEffort(container, partnerId, shipment)
-  await syncStoreFeeLedger(container, shipment.order_id)
-  const fulfillmentId = await ensureOrderFulfillment(container, shipment.order_id, { locationId })
+  /**
+   * 🔴 ONE waybill per order, however many callers race (#3104 review).
+   *
+   * The `can_book` check above and the courier call below are seconds apart.
+   * Two WhatsApp "Yes" taps arrive as two messages (the webhook dedupes per
+   * message id only), and a tap can race the portal's Book button — both read
+   * `can_book: true` and both book a paid waybill. GOF #189 double-booked
+   * exactly this way. So the booking runs under a per-order lock and re-reads
+   * the order inside it: the second caller waits, sees the label, and is told
+   * "already booked" without calling the courier.
+   */
+  return withDropshipLabelLock(container, orderId, async () => {
+    const [fresh] = await loadSupplierShipments(container, partnerId, { orderId })
+    if (!fresh) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Shipment not found")
+    if (!fresh.can_book) throw alreadyBooked(fresh)
 
-  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
-  const { data: partners } = await query.graph({
-    entity: "partners",
-    fields: ["id", "admins.email"],
-    filters: { id: partnerId },
+    const locationId = fresh.ship_from.location_id
+    // Points made before #2732 Flow B have no manual option on the drop-ship
+    // profile, and the fulfilment below needs one. Idempotent.
+    await ensureDropshipManualOption(container, locationId)
+    // #2732 — lock the supplier's pay before the parcel leaves (no-op if accept did).
+    const pay = await lockSupplierPayBestEffort(container, partnerId, fresh)
+    await syncStoreFeeLedger(container, fresh.order_id)
+    const fulfillmentId = await ensureOrderFulfillment(container, fresh.order_id, { locationId })
+
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data: partners } = await query.graph({
+      entity: "partners",
+      fields: ["id", "admins.email"],
+      filters: { id: partnerId },
+    })
+
+    await createShiprocketShipmentForFulfillment(container, {
+      orderId: fresh.order_id,
+      fulfillmentId,
+      carrier,
+      pickupStockLocationId: locationId,
+      actingEmail: partners?.[0]?.admins?.[0]?.email,
+      weightGrams,
+      dimensionsCm,
+      audience: "partner",
+    })
+
+    // #2732 — the buyer hears who is packing their order and the waybill. Every
+    // label path suppresses the generic fulfilment mail (no_notification), so
+    // without this a drop-ship buyer hears nothing until pickup. Best-effort.
+    await emailBuyerDropshipPreparing(container, fresh.order_id)
+
+    const [after] = await loadSupplierShipments(container, partnerId, { orderId: fresh.order_id })
+    return { shipment: after ?? fresh, supplier_pay: pay ? { amount: pay.total, currency: "inr" as const } : null }
   })
+}
 
-  await createShiprocketShipmentForFulfillment(container, {
-    orderId: shipment.order_id,
-    fulfillmentId,
-    carrier,
-    pickupStockLocationId: locationId,
-    actingEmail: partners?.[0]?.admins?.[0]?.email,
-    weightGrams,
-    dimensionsCm,
-    audience: "partner",
+const alreadyBooked = (s: Pick<SupplierShipment, "blocked_reason" | "shipment">) =>
+  new MedusaError(
+    MedusaError.Types.NOT_ALLOWED,
+    s.shipment?.awb
+      ? `A label is already booked for this order: AWB ${s.shipment.awb}.`
+      : s.blocked_reason || "A label is already booked for this order."
+  )
+
+/**
+ * Run `fn` holding a Postgres advisory lock for this order's label, released
+ * when `fn` settles. Other callers for the same order WAIT (they then re-read
+ * and find the label); other orders are not blocked. The lock lives on one
+ * pooled connection for the length of the booking; `fn`'s own writes use the
+ * normal connections and commit on their own, so a waiter's re-read sees them.
+ */
+export async function withDropshipLabelLock<T>(container: any, orderId: string, fn: () => Promise<T>): Promise<T> {
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  return pg.transaction(async (trx: any) => {
+    await trx.raw(`select pg_advisory_xact_lock(hashtext(?))`, [`dropship-label:${orderId}`])
+    return fn()
   })
-
-  // #2732 — the buyer hears who is packing their order and the waybill. Every
-  // label path suppresses the generic fulfilment mail (no_notification), so
-  // without this a drop-ship buyer hears nothing until pickup. Best-effort.
-  await emailBuyerDropshipPreparing(container, shipment.order_id)
-
-  const [after] = await loadSupplierShipments(container, partnerId, { orderId: shipment.order_id })
-  return { shipment: after ?? shipment, supplier_pay: pay ? { amount: pay.total, currency: "inr" } : null }
 }
 
 /**
