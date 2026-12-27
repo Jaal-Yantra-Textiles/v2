@@ -39,7 +39,7 @@ export async function producerOfRun(container: any, run: RunLike): Promise<strin
 
 /**
  * PURE: the most pieces that may leave the maker in total. What was made once
- * a count exists, else what was ordered.
+ * a count exists, else what was ordered; neither known → no cap (Infinity).
  */
 export function sendablePieces(run: RunLike): number {
   const made = Number(run.produced_quantity)
@@ -47,7 +47,8 @@ export function sendablePieces(run: RunLike): number {
     return made
   }
   const ordered = Number(run.quantity)
-  return Number.isFinite(ordered) && ordered > 0 ? ordered : 0
+  // Neither a count nor an order size on the run: unknown is not zero — no cap.
+  return Number.isFinite(ordered) && ordered > 0 ? ordered : Number.POSITIVE_INFINITY
 }
 
 /**
@@ -78,8 +79,9 @@ export async function piecesAlreadySent(container: any, runId: string): Promise<
 /**
  * A maker sending a PRODUCER's job onwards (not a handover to the next stage,
  * which has its own route): when JYT set no destination, the pieces may only
- * go to one of the producer's own warehouses. Ordinary JYT runs are unchanged.
- * Every partner send is capped at the pieces made.
+ * go to one of the producer's own warehouses (ordinary JYT runs keep their
+ * destination rule). Every partner send, on any run, is capped: all live hops
+ * together never exceed the pieces made.
  */
 export async function assertMakerSendAllowed(
   container: any,
@@ -95,9 +97,9 @@ export async function assertMakerSendAllowed(
       )
     }
   }
-  if (producer) {
-    assertWithinSendable(args.run, await piecesAlreadySent(container, args.run.id), args.quantity)
-  }
+  // Every partner send: the sum of all live hops never exceeds what was made
+  // (#3109; adversarial round 2 sent 60 from a run that made 6, and 6 twice).
+  assertWithinSendable(args.run, await piecesAlreadySent(container, args.run.id), args.quantity)
 }
 
 /** The run's maker (or sub-partner) — anyone else is null. */

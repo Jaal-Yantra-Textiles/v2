@@ -147,6 +147,7 @@ setupSharedTestSuite(() => {
     expect(rows[0].metadata?.booking_failed?.message).toBeTruthy()
 
     // ── Producer's own warehouse: fine, up to the pieces made.
+    expect((await send({ to_location_id: home, quantity: 60 })).status).toBe(400) // 6 made: never 60
     const first = await send({ to_location_id: home, quantity: 4 })
     expect(first.status).toBe(200)
     const tooMany = await send({ to_location_id: home, quantity: 3 })
