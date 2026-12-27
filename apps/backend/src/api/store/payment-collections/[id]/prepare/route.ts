@@ -146,6 +146,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
             provider_id: session.provider_id,
             status: session.status,
             client_secret: (session.data as any)?.client_secret ?? null,
+            // A Stripe Connect direct charge: Stripe.js must load with it.
+            connect_account_id: (session.data as any)?.connect_account_id ?? null,
           }
         : null,
     },

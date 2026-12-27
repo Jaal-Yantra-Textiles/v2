@@ -27,6 +27,8 @@ export type PreparedBalance = {
     id: string
     provider_id: string
     client_secret: string
+    /** Set for a Stripe Connect direct charge (the partner's account). */
+    connect_account_id?: string | null
   } | null
   order: PreparedPaymentCollection["order"]
 }

@@ -490,7 +490,7 @@ module.exports = defineConfig({
     // Payment module: register providers only when their creds are present, so
     // dev/test stay clean without keys (mirrors medusa-config.prod.ts). The
     // built-in system provider (pp_system_default) is always available.
-    ...(process.env.STRIPE_API_KEY || process.env.PAYU_MERCHANT_KEY || process.env.BTCPAY_SERVER_KEY
+    ...(process.env.STRIPE_API_KEY || process.env.STRIPE_AU_KEY || process.env.PAYU_MERCHANT_KEY || process.env.BTCPAY_SERVER_KEY
       ? [
           {
             resolve: "@medusajs/medusa/payment",
@@ -551,6 +551,26 @@ module.exports = defineConfig({
                            * The charge is now taken at checkout rather than
                            * authorised and captured later (#1840).
                            */
+                          capture: true,
+                        },
+                      },
+                    ]
+                  : []),
+                /**
+                 * JYT's Australian Stripe account → `pp_stripe_stripe-au`, the default for
+                 * the Australia region. Same stock provider and options as "stripe" above, a
+                 * second account. Registered only when its key is set. The publishable key
+                 * pages render with is picked per session in src/lib/payments/stripe-accounts.ts.
+                 */
+                ...(process.env.STRIPE_AU_KEY
+                  ? [
+                      {
+                        resolve: "@medusajs/medusa/payment-stripe",
+                        id: "stripe-au",
+                        options: {
+                          apiKey: process.env.STRIPE_AU_KEY,
+                          webhookSecret: process.env.STRIPE_AU_WEBHOOK_SECRET,
+                          automaticPaymentMethods: true,
                           capture: true,
                         },
                       },

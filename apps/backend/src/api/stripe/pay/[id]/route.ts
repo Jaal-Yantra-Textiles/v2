@@ -18,6 +18,7 @@ import {
   formatAmount,
   pickStripeSession,
 } from "../../lib/payment-page"
+import { stripePublishableKeyFor } from "../../../../lib/payments/stripe-accounts"
 
 // Allow Stripe.js + our inline bootstrap; keep everything else self-only.
 const STRIPE_CSP = [
@@ -79,7 +80,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
 
   const session = pickStripeSession(cart)
   const clientSecret = clientSecretOf(session)
-  const publishableKey = process.env.STRIPE_PUBLISHABLE_KEY
+  const publishableKey = stripePublishableKeyFor(session?.provider_id)
 
   if (!session || !clientSecret) {
     return sendHtml(
@@ -89,7 +90,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     )
   }
   if (!publishableKey) {
-    logger.error("[Stripe Pay] STRIPE_PUBLISHABLE_KEY is not configured")
+    logger.error(`[Stripe Pay] no publishable key configured for ${session?.provider_id}`)
     return sendHtml(
       res,
       500,
@@ -110,6 +111,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     buildStripePaymentPageHtml({
       state: "pay",
       publishableKey,
+      // A Connect direct charge lives on the partner's account.
+      stripeAccount: (session?.data as any)?.connect_account_id ?? null,
       clientSecret,
       amountLabel,
       returnUrl,

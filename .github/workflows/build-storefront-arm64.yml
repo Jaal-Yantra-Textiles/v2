@@ -64,6 +64,7 @@ jobs:
             NEXT_PUBLIC_BASE_URL=https://cicilabel.com
             NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY=${{ vars.SHOP_NEXT_PUBLIC_MEDUSA_PUBLISHABLE_KEY }}
             NEXT_PUBLIC_STRIPE_KEY=${{ vars.SHOP_NEXT_PUBLIC_STRIPE_KEY }}
+            NEXT_PUBLIC_STRIPE_AU_KEY=${{ vars.SHOP_NEXT_PUBLIC_STRIPE_AU_KEY }}
             NEXT_PUBLIC_AWS_S3=${{ vars.SHOP_NEXT_PUBLIC_AWS_S3 }}
           tags: |
             ${{ steps.img.outputs.image }}:latest-arm64
