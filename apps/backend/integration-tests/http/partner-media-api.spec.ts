@@ -21,6 +21,10 @@ import { PARTNER_MODULE } from "../../src/modules/partner"
 
 jest.setTimeout(180_000)
 
+// Our storage in this suite: the upload routes would return addresses under
+// this base (#3131 — POST /partners/media takes only our own storage URLs).
+process.env.PARTNER_MEDIA_URL_BASES = "https://cdn.test/partners/"
+
 const PASSWORD = "supersecret"
 const ok = { validateStatus: () => true }
 
@@ -219,6 +223,27 @@ setupSharedTestSuite(() => {
       const after = await api.get(`/partners/media/${fileId}`, { headers: A.headers })
       expect(after.data.media_file.title).toBeNull()
       expect(after.data.media_file.folder_id).toBeNull()
+    })
+
+    it("#3131: a media address must be a file in our storage — scripts, data, paths and other sites are refused", async () => {
+      for (const url of [
+        "javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "/etc/passwd",
+        "file:///etc/passwd",
+        "http://cdn.test/partners/plain-http.jpg",
+        "https://evil.test/partners/shot.jpg",
+        "https://cdn.test.evil.test/partners/shot.jpg",
+        "https://cdn.test/partners/../admin/secret.jpg",
+        "https://user:pw@cdn.test/partners/shot.jpg",
+      ]) {
+        const r = await api.post("/partners/media", fileBody("shot.jpg", { url }), { headers: A.headers, ...ok })
+        expect([url, r.status]).toEqual([url, 400])
+      }
+      expect((await api.get("/partners/media", { headers: A.headers })).data.count).toBe(0)
+      // Our own storage address is filed.
+      const good = await api.post("/partners/media", fileBody("good.jpg"), { headers: A.headers })
+      expect(good.status).toBe(201)
     })
 
     it("a partner the design is assigned to may attach; a production run must be the partner's own", async () => {
