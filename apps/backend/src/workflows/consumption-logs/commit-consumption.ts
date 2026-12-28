@@ -12,6 +12,7 @@ import { CONSUMPTION_LOG_MODULE } from "../../modules/consumption_log"
 import ConsumptionLogService from "../../modules/consumption_log/service"
 import { RAW_MATERIAL_MODULE } from "../../modules/raw_material"
 import { resolveCommitScope } from "./lib/consumption-anchor"
+import { pickCostSetters } from "./lib/consumed-at"
 
 /**
  * What to commit, scoped by ONE anchor.
@@ -95,18 +96,25 @@ const propagateCostsStep = createStep(
       old_unit_cost: number | null
     }> = []
 
-    // Group logs by inventory_item_id, keep only the latest (by consumed_at)
-    const latestByItem = new Map<string, any>()
-    for (const log of input.logs) {
-      if (!log.unit_cost || Number(log.unit_cost) <= 0) continue
-      const existing = latestByItem.get(log.inventory_item_id)
-      if (
-        !existing ||
-        new Date(log.consumed_at) > new Date(existing.consumed_at)
-      ) {
-        latestByItem.set(log.inventory_item_id, log)
-      }
+    // Per material, the latest-USED log sets the cost — and only if no log
+    // already committed was used later still (#1620). A log entered today for
+    // cloth cut in July must not write July's price over the current one.
+    const service: ConsumptionLogService = container.resolve(CONSUMPTION_LOG_MODULE)
+    const itemIds = [
+      ...new Set(
+        input.logs.map((l: any) => l.inventory_item_id).filter(Boolean)
+      ),
+    ] as string[]
+    const batchIds = new Set(input.logs.map((l: any) => l.id))
+    let earlier: any[] = []
+    if (itemIds.length) {
+      const [rows] = await service.listAndCountConsumptionLogs(
+        { inventory_item_id: itemIds, is_committed: true },
+        { take: null, select: ["id", "inventory_item_id", "unit_cost", "consumed_at"] }
+      )
+      earlier = (rows as any[]).filter((r) => !batchIds.has(r.id))
     }
+    const latestByItem = pickCostSetters(input.logs, earlier) as Map<string, any>
 
     for (const [inventoryItemId, log] of latestByItem) {
       const unitCost = Number(log.unit_cost)

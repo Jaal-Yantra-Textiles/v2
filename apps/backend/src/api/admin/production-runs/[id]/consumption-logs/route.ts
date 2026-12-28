@@ -91,6 +91,7 @@ export const POST = async (
       consumed_by: "admin",
       notes: req.validatedBody.notes,
       location_id: req.validatedBody.locationId,
+      consumed_at: req.validatedBody.consumedAt,
       metadata: req.validatedBody.metadata,
     },
   })
