@@ -175,5 +175,67 @@ setupSharedTestSuite(() => {
       // ── Signed out: 401 ───────────────────────────────────────────────────
       expect((await api.get("/partners/analytics/overview", ok)).status).toBe(401)
     })
+
+    it("#3131: a partner who types another store's domain as their custom domain (verified or not) sees none of its visitors", async () => {
+      const container = getContainer()
+      const websites: any = container.resolve(WEBSITE_MODULE)
+      const partners: any = container.resolve(PARTNER_MODULE)
+      const track = async (websiteId: string, n: number, tag: string) => {
+        for (let i = 0; i < n; i++) {
+          const r = await api.post(
+            "/web/analytics/track",
+            { website_id: websiteId, pathname: `/${tag}-${i}`, visitor_id: `vis-${tag}`, session_id: `ses-${tag}`, country: "IN" },
+            { ...ok, headers: { "user-agent": DESKTOP } }
+          )
+          expect(r.status).toBe(200)
+        }
+      }
+
+      // setup: A's store on its JYT-issued domain, owned by its website_id; JYT's house site, no partner.
+      const A = await createPartner(api, "own")
+      const aDomain = `own-${A.unique}.cicilabel.test`
+      const [aSite] = await websites.createWebsites([{ domain: aDomain, name: "A store" }])
+      await partners.updatePartners({ id: A.id, website_id: aSite.id, storefront_domain: aDomain })
+      const houseDomain = `house-${A.unique}.analytics.test`
+      const [house] = await websites.createWebsites([{ domain: houseDomain, name: "JYT house" }])
+      await track(aSite.id, 3, `a-${A.unique}`)
+      await track(house.id, 2, `h-${A.unique}`)
+
+      const overview = (who: { headers: Record<string, string> }, q = "") =>
+        api.get(`/partners/analytics/overview${q}`, { ...ok, headers: who.headers })
+
+      // setup: B types A's domain as their custom domain (the domain route stores it unverified).
+      const B = await createPartner(api, "squat")
+      await partners.updatePartners({ id: B.id, custom_domain: aDomain, custom_domain_verified: false })
+      expect((await overview(B)).data.pageviews).toBe(0)
+      expect((await overview(B, `?website_id=${aSite.id}`)).status).toBe(404)
+      // …and even once it reads as verified (on the shared project "already attached" counts as verified).
+      await partners.updatePartners({ id: B.id, custom_domain_verified: true })
+      expect((await overview(B)).data.pageviews).toBe(0)
+      expect((await overview(B, `?website_id=${aSite.id}`)).status).toBe(404)
+
+      // C claims JYT's own house domain, verified: still nothing.
+      const C = await createPartner(api, "house")
+      await partners.updatePartners({ id: C.id, custom_domain: houseDomain, custom_domain_verified: true })
+      expect((await overview(C)).data.pageviews).toBe(0)
+      expect((await overview(C, `?website_id=${house.id}`)).status).toBe(404)
+
+      // D somehow carries A's storefront domain: A owns that site by website_id, so D sees nothing.
+      const D = await createPartner(api, "twin")
+      await partners.updatePartners({ id: D.id, storefront_domain: aDomain })
+      expect((await overview(D)).data.pageviews).toBe(0)
+
+      // A still sees its own 3.
+      const mine = await overview(A)
+      expect([mine.status, mine.data.pageviews]).toEqual([200, 3])
+
+      // A partner with no website_id yet still reads the site on its own JYT-issued domain.
+      const E = await createPartner(api, "legacy")
+      const eDomain = `legacy-${E.unique}.cicilabel.test`
+      const [eSite] = await websites.createWebsites([{ domain: eDomain, name: "E store" }])
+      await partners.updatePartners({ id: E.id, storefront_domain: eDomain })
+      await track(eSite.id, 4, `e-${E.unique}`)
+      expect((await overview(E)).data.pageviews).toBe(4)
+    })
   })
 })
