@@ -390,7 +390,8 @@ const DEFINITIONS: ElementDefinition[] = [
   }),
   define({
     type: "newsletter",
-    description: "An email sign-up box with a heading and a short line.",
+    description:
+      "An email sign-up box with a heading and a short line. Emails are saved to the store's own sign-up list; set `interest` (e.g. pre_order) to tag them.",
     regions: ["home"],
     variants: [],
     settings: z.strictObject({
@@ -398,6 +399,15 @@ const DEFINITIONS: ElementDefinition[] = [
       description: text(300).optional(),
       placeholder: text(80).optional(),
       button_text: text(40).optional(),
+      /** Shown in place of the box once the email is saved. */
+      success_text: text(160).optional(),
+      /** Saved with each sign-up so the store can tell lists apart, e.g. "pre_order". */
+      interest: z
+        .string()
+        .trim()
+        .max(40)
+        .regex(/^[a-z0-9]+(?:[_-][a-z0-9]+)*$/, "lower-case words joined by _ or -, like pre_order")
+        .optional(),
     }),
     max_per_region: 1,
     required: false,

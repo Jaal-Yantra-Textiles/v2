@@ -2547,6 +2547,21 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     }),
   },
   {
+    name: "list_storefront_signups",
+    description:
+      "People who left their email in the store's sign-up box (home page or footer), newest first: email, status (subscribed / unsubscribed), source, interest tag (e.g. pre_order), when they signed up. Only this store's own list. `count` is the total matching.",
+    method: "GET",
+    path: "/partners/storefront/signups",
+    queryParams: ["status", "interest", "q", "limit", "offset"],
+    inputSchema: obj({
+      status: STR("Only 'subscribed' or only 'unsubscribed'."),
+      interest: STR("Only sign-ups with this interest tag, e.g. pre_order."),
+      q: STR("Part of an email address."),
+      limit: INT("Max results (default 50, max 200)."),
+      offset: INT("Pagination offset."),
+    }),
+  },
+  {
     name: "get_storefront_shell_version",
     description: "One past version of the store with its full document, to compare with the current one or before restoring it.",
     method: "GET",

@@ -1,6 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework";
 import { MedusaError } from "@medusajs/framework/utils";
 
+import { unsubscribeSignup } from "../../../../../lib/website-signups";
 import { findWebsiteByDomainWorkflow } from "../../../../../workflows/website/find-website-by-domain";
 import {
   isValidEmail,
@@ -42,6 +43,7 @@ async function assertWebsite(req: MedusaRequest) {
   if (websiteResponse.errors.length > 0) {
     throw websiteResponse.errors;
   }
+  return websiteResponse.result;
 }
 
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
@@ -68,7 +70,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
 };
 
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
-  await assertWebsite(req);
+  const website = await assertWebsite(req);
   // Body is not schema-validated in middleware (both fields optional); read from
   // validatedBody when present, else the raw body.
   const body = (req as any).validatedBody ?? req.body ?? {};
@@ -95,13 +97,15 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
   const at = new Date().toISOString();
   const result = await suppressEmailEverywhere(services, target, at);
+  // The store's own sign-up list (the box on its site) — this website only.
+  const offStoreList = await unsubscribeSignup(req.scope, website.id, target, new Date(at));
 
   return res.status(200).json({
-    message: result.alreadyOff
+    message: result.alreadyOff && !offStoreList
       ? "You're already unsubscribed."
       : "You've been unsubscribed. You won't receive these emails anymore.",
     email: maskEmail(target),
-    unsubscribed: result.suppressed,
-    already_off: result.alreadyOff,
+    unsubscribed: result.suppressed + (offStoreList ? 1 : 0),
+    already_off: result.alreadyOff && !offStoreList,
   });
 };
