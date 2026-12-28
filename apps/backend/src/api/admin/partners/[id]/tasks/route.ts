@@ -146,6 +146,7 @@ import {
     setTaskProductionRun,
     withProductionRun,
 } from "../../../../../workflows/production-runs/lib/run-partner-tasks";
+import { withRunStepOrder } from "../../../../../lib/run-step-order";
 import { AdminCreatePartnerTaskReq } from "./validators";
 
 
@@ -172,7 +173,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
             ? partnerData[0].tasks
             : [];
 
-        const withRuns = await withProductionRun(req.scope, tasks);
+        const withRuns = await withProductionRun(req.scope, await withRunStepOrder(req.scope, tasks as any[]));
 
         return res.json({ 
             tasks: withRuns,

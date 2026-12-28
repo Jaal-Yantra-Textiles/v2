@@ -127,6 +127,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { buildQSearchFilter } from "../../../lib/list-search-filters"
+import { inRunStepOrder } from "../../../lib/run-step-order"
 import { runIdsOnWorkOrder, workOrderReadsEnabled } from "../../../lib/work-orders/read-work-orders"
 import {
   createProductionRunWorkflow,
@@ -338,6 +339,9 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   })
 
   const list = (runs || []) as any[]
+  if (includeTasks) {
+    for (const run of list) run.tasks = inRunStepOrder(run.tasks, run.dispatched_template_ids)
+  }
 
   // When listing parent runs only, resolve partner_id from the first child
   // for any parent that has no partner of its own (the approve+assign flow

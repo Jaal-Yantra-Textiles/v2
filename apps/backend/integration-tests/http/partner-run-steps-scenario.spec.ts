@@ -300,10 +300,10 @@ setupSharedTestSuite(() => {
     const picked = await api.post(`/partners/designs/${designId}/production-runs`, { quantity: 1, task_template_ids: [t.qc] }, me.headers)
     expect((await stepsOf(picked.data.production_run.id)).template_ids).toEqual([t.qc, t.jyt_qc])
 
-    // Included by them: exactly once, where they put it.
+    // Included by them: exactly once, and still last.
     const withIt = await api.post(`/partners/designs/${designId}/production-runs`, { quantity: 1, task_template_ids: [t.jyt_qc, t.qc] }, me.headers)
     const w = await stepsOf(withIt.data.production_run.id)
-    expect(w.template_ids).toEqual([t.jyt_qc, t.qc])
+    expect(w.template_ids).toEqual([t.qc, t.jyt_qc])
     expect(w.children.filter((c: any) => c.metadata?.template_id === t.jyt_qc)).toHaveLength(1)
   })
 
@@ -462,6 +462,58 @@ setupSharedTestSuite(() => {
     expect((await fail(api.post(`/admin/production-runs/${waiting.id}/add-steps`, {}, admin))).status).toBe(400)
     const done = await mk("completed")
     expect((await fail(api.post(`/admin/production-runs/${done.id}/add-steps`, {}, admin))).status).toBe(400)
+  })
+
+  // Prod 2026-12-29: picked Cutting, Stitching, Finishing, Quality; got Quality before Finishing.
+  it("steps are made and shown in the picked order on every read, JYT's check last; a run made before the fix is right too", async () => {
+    const t = await seedJytTemplates()
+    await createAdminUser(getContainer())
+    const admin = await getAuthHeaders(api)
+    const maker = await login("maker")
+    const runs: any = getContainer().resolve("production_runs")
+    const tasksSvc: any = getContainer().resolve(TASKS_MODULE)
+    const run = await runs.createProductionRuns({
+      partner_id: maker.id, status: "sent_to_partner", quantity: 1, snapshot: {}, captured_at: new Date(),
+      run_type: "production", role: "maker", metadata: { source: "partner.estimate_accepted" },
+    })
+
+    // Neither the order they were seeded in nor its reverse, and JYT's check asked for first.
+    const made = await api.post(`/admin/production-runs/${run.id}/add-steps`, { template_ids: [t.jyt_qc, t.st, t.pc, t.fin, t.qc] }, admin)
+    expect(made.status).toBe(201)
+    expect(made.data.template_ids).toEqual([t.st, t.pc, t.fin, t.qc, t.jyt_qc])
+
+    const parentTitle = `production-run-${run.id}`
+    const parentId = (await stepsOf(run.id)).children[0].parent_task_id as string
+    const titles = (rows: any[]) => rows.map((x) => x.title).filter((x) => x !== parentTitle)
+    const everyRead = async () => ({
+      admin_run: titles((await api.get(`/admin/production-runs/${run.id}`, admin)).data.tasks),
+      admin_list: titles(
+        (await api.get(`/admin/production-runs?include_tasks=true&partner_id=${maker.id}`, admin)).data.production_runs[0].tasks
+      ),
+      partner_run: titles((await api.get(`/partners/production-runs/${run.id}`, maker.headers)).data.production_run.tasks),
+      partner_list: titles((await api.get(`/partners/production-runs`, maker.headers)).data.production_runs[0].tasks),
+      task_list: titles((await api.get(`/partners/assigned-tasks`, maker.headers)).data.tasks),
+      task: titles((await api.get(`/partners/assigned-tasks/${parentId}`, maker.headers)).data.task.subtasks),
+      subtasks: titles((await api.get(`/partners/assigned-tasks/${parentId}/subtasks`, maker.headers)).data.subtasks),
+    })
+    const all = (want: string[]) => ({
+      admin_run: want, admin_list: want, partner_run: want, partner_list: want, task_list: want, task: want, subtasks: want,
+    })
+    expect(await everyRead()).toEqual(all(["Stitching", "Pattern Cutting", "Finishing", "Quality Check", "JYT Quality Check"]))
+
+    const children = (await stepsOf(run.id)).children
+    const placed = [...children].sort((a, b) => a.metadata.order - b.metadata.order)
+    expect(placed.map((c) => [c.metadata.order, c.title])).toEqual([
+      [1, "Stitching"], [2, "Pattern Cutting"], [3, "Finishing"], [4, "Quality Check"], [5, "JYT Quality Check"],
+    ])
+
+    // An older run: nothing on its tasks says the order, and only the run's own record knows it.
+    for (const c of children) {
+      const { order: _order, ...rest } = c.metadata
+      await tasksSvc.updateTasks({ id: c.id, metadata: { ...rest, order: null } })
+    }
+    await runs.updateProductionRuns({ id: run.id, dispatched_template_ids: [t.qc, t.jyt_qc, t.fin, t.pc, t.st] })
+    expect(await everyRead()).toEqual(all(["Quality Check", "Finishing", "Pattern Cutting", "Stitching", "JYT Quality Check"]))
   })
 
   it("a JYT step (done_by jyt) is added on request but the maker cannot accept, finish or complete it (403)", async () => {

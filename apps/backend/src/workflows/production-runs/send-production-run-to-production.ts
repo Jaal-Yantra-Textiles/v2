@@ -22,6 +22,7 @@ import {
   resolveUnmetDependencies,
 } from "./lib/run-dependencies"
 
+import { jytCheckLast } from "../../lib/production-run-steps"
 import { TASKS_MODULE } from "../../modules/tasks"
 import type TaskService from "../../modules/tasks/service"
 
@@ -171,7 +172,7 @@ const resolveDispatchTemplateIdsStep = createStep(
       // Caller order is the order the partner works in — preserve it rather
       // than whatever order the query came back in.
       return new StepResponse<TemplateResolution>({
-        templates: ids.map((id) => describe(byId.get(id))),
+        templates: jytCheckLast(ids.map((id) => byId.get(id))).map(describe),
         resolved_by: "id",
       })
     }
@@ -219,7 +220,7 @@ const resolveDispatchTemplateIdsStep = createStep(
     }
 
     return new StepResponse<TemplateResolution>({
-      templates: names.map((n) => describe((byName.get(n) as any[])[0])),
+      templates: jytCheckLast(names.map((n) => (byName.get(n) as any[])[0])).map(describe),
       resolved_by: "name",
     })
   }

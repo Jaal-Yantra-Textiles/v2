@@ -22,10 +22,14 @@ class TaskService extends MedusaService({
         taskData.start_date = taskData.start_date || now
         taskData.end_date = taskData.end_date || new Date(now.getTime() + (7 * 24 * 60 * 60 * 1000))
 
-        const templates = await this.listTaskTemplates({id: template_ids});
+        // The caller's order is the order the work is done in. The database returns
+        // rows in no order, and only 15 of them unless told otherwise.
+        const rows = await this.listTaskTemplates({id: template_ids}, {take: null as any});
+        const wanted = (Array.isArray(template_ids) ? template_ids : [template_ids]).map(String);
+        const templates = [...rows].sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id));
             
         // Create task data for each template
-        const tasksToCreate = templates.map(template => {
+        const tasksToCreate = templates.map((template, index) => {
             const taskToCreate = {
                 ...taskData,
                 title: template.name,
@@ -44,6 +48,8 @@ class TaskService extends MedusaService({
                 end_date: taskData.end_date,
                 metadata: {
                     ...(template.metadata || {}),
+                    // The partner apps sort a task's subtasks by this.
+                    ...(parent_task_id ? { order: index + 1 } : {}),
                     ...(taskData.metadata || {}),
                     template_id: template.id,
                     template_name: template.name

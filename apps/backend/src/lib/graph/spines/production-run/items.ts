@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import productionRunConsumptionLogsLink from "../../../../links/production-runs-consumption-logs"
 import productionRunInventoryLink from "../../../../links/production-run-inventory-link"
 import productionRunTasksLink from "../../../../links/production-runs-tasks"
+import { inRunStepOrder } from "../../../run-step-order"
 import { asArray } from "../../builder"
 import type { NodeItem, SpineContext } from "../../types"
 
@@ -32,10 +33,15 @@ const taskItems = async (query: any, runId: string): Promise<NodeItem[]> => {
   const { data: tasks } = await query.graph({
     entity: "task",
     filters: { id: ids },
-    fields: ["id", "title", "status", "priority", "end_date"],
+    fields: ["id", "title", "status", "priority", "end_date", "done_by", "metadata", "created_at"],
+  })
+  const { data: runs } = await query.graph({
+    entity: "production_runs",
+    filters: { id: runId },
+    fields: ["id", "dispatched_template_ids"],
   })
 
-  return asArray<any>(tasks).map((t) => ({
+  return inRunStepOrder(asArray<any>(tasks), asArray<any>(runs)[0]?.dispatched_template_ids).map((t) => ({
     id: String(t.id),
     label: String(t.title ?? t.id),
     sublabel: t.priority ? `${t.priority} priority` : null,

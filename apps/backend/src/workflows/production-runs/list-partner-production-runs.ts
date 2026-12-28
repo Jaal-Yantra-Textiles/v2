@@ -9,6 +9,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { partnerRunStatusFilter } from "../../lib/partner-cancelled-visibility"
 import { partnerVisibleRunTasks } from "../../lib/partner-visible-run-tasks"
+import { inRunStepOrder } from "../../lib/run-step-order"
 import { resolveRunsSendTo } from "./lib/run-send-to"
 
 // #843 — the partner production-run listing, lifted out of
@@ -67,6 +68,7 @@ export const PARTNER_PRODUCTION_RUN_LIST_FIELDS = [
   "send_to_kind",
   "send_to_location_id",
   "send_to_order_id",
+  "dispatched_template_ids",
   "depends_on_run_ids",
   "depends_on_inventory_order_ids",
   // #1228 — how the run got here. `previous_partner_id` is set when a run was
@@ -145,7 +147,7 @@ export const listPartnerProductionRunsWorkflow = createWorkflow(
       // accessor — tolerate both rather than betting on one shape.
       production_runs: (listed.runs as any[]).map((run: any) => ({
         ...run,
-        tasks: partnerVisibleRunTasks(run?.tasks, run?.status),
+        tasks: inRunStepOrder(partnerVisibleRunTasks<any>(run?.tasks, run?.status), run?.dispatched_template_ids),
         unified_order_id: Array.isArray(run?.order)
           ? run.order[0]?.id
           : run?.order?.id,
