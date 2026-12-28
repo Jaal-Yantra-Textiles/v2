@@ -112,11 +112,8 @@ setupSharedTestSuite(() => {
   }
 
   describe("adversarial: the producer's send-to and receive", () => {
-    it.todo(
-      "BUG: a maker's transfer has no cap against what the run made — made 6, a transfer of 60 is accepted, and 6 + 6 more are both accepted. src/workflows/production-runs/create-production-run-transfer.ts:412 (transferQuantity, lib/goods-transfer-shipment.ts:121, takes any positive number)"
-    )
-    // Repro: remove `.skip` once fixed — it must pass.
-    it.skip("the maker cannot send more pieces than the run made, in one transfer or across several", async () => {
+    // Fixed by #3129: every send is capped by the pieces made, summed over live hops.
+    it("the maker cannot send more pieces than the run made, in one transfer or across several", async () => {
       const { producer, maker, home, runId } = await completedProducerRun()
       expect((await fail(api.post(`/partners/production-runs/${runId}/send-to`, { location_id: home }, producer.headers))).status).toBe(200)
 
