@@ -345,6 +345,87 @@ setupSharedTestSuite(() => {
     expect((await partnerBill(line(o.id, 500))).status).toBe(201)
   })
 
+  describe("what staff are told before and on approving", () => {
+    const method = () =>
+      api.post(
+        `/admin/payments/partners/${partnerId}/methods`,
+        { type: "bank_account", account_name: "Test", bank_name: "Test" },
+        admin
+      )
+    const detail = async (id: string) => (await api.get(`/admin/payment-submissions/${id}`, admin)).data
+    const approve = (id: string, extra: any = {}) =>
+      settle(api.post(`/admin/payment-submissions/${id}/review`, { action: "approve", ...extra }, admin))
+
+    it("a claim over the limit is flagged on the page and in the answer, and still approves", async () => {
+      await method()
+      const o = await seedOrder()
+      await receive(o.id, o.cotton, 3)
+      const claim = (await partnerBill(line(o.id, 300))).data.payment_submission
+      expect((await detail(claim.id)).approval_check).toMatchObject({ warnings: [], needs_confirmation: false })
+
+      await receive(o.id, o.cotton, -1)
+      const before = (await detail(claim.id)).approval_check
+      expect(before).toMatchObject({ needs_confirmation: true, orders: [{ claimed: 300, allowed: 200, recorded_paid: 0 }] })
+      expect(before.warnings.map((w: any) => w.code)).toEqual(["over_limit"])
+
+      const typed = async (amount: any) =>
+        settle(api.get(`/admin/payment-submissions/${claim.id}/approval-check?amount_override=${amount}`, admin))
+      expect((await typed(200)).data.approval_check.needs_confirmation).toBe(false)
+      expect((await typed(201)).data.approval_check.needs_confirmation).toBe(true)
+      expect((await typed("abc")).status).toBe(400)
+
+      const res = await approve(claim.id)
+      expect(res.status).toBe(200)
+      expect(res.data.approval_check).toEqual(before)
+      const after = await detail(claim.id)
+      expect(after.payment_submission.status).toBe("Approved")
+      expect(after.approval_check).toMatchObject({ needs_confirmation: false, warnings: [{ code: "over_limit" }] })
+    })
+
+    it("an order already paid is flagged; a payment linked to another claim is not held against this one", async () => {
+      await method()
+      const o = await seedOrder()
+      await receive(o.id, o.cotton, 4)
+      const paid = (await askPayment(o.id, 200)).data.payment
+      const first = (await partnerBill(line(o.id, 200))).data.payment_submission
+      const second = (await partnerBill(line(o.id, 200))).data.payment_submission
+      for (const claim of [first, second]) {
+        expect((await detail(claim.id)).approval_check).toMatchObject({
+          needs_confirmation: false,
+          orders: [{ allowed: 200, recorded_paid: 200, recorded_pending: 200, warnings: [{ code: "already_paid" }] }],
+        })
+      }
+
+      const linked = await settle(api.post(`/admin/payments/${paid.id}/settles`, { payment_submission_id: first.id }, admin))
+      expect(linked.status).toBeLessThan(300)
+      expect((await detail(second.id)).approval_check).toMatchObject({
+        warnings: [],
+        orders: [{ recorded_paid: 200, recorded_for_other_claims: 200 }],
+      })
+      expect((await approve(first.id)).data.approval_check.warnings).toMatchObject([{ code: "already_paid" }])
+      // Approved now, and that payment is how it was paid.
+      expect((await detail(first.id)).approval_check.warnings).toEqual([])
+    })
+
+    it("one claim over two orders is weighed order by order, and rejecting returns no check", async () => {
+      const [a, b] = [await seedOrder(), await seedOrder()]
+      await receive(a.id, a.cotton, 3)
+      await receive(b.id, b.silk, 1)
+      const claim = (await adminBill([line(a.id, 300), line(b.id, 300)])).data.payment_submission
+      await receive(b.id, b.silk, -1)
+      const { approval_check } = await detail(claim.id)
+      const by = Object.fromEntries(approval_check.orders.map((o: any) => [o.inventory_order_id, o]))
+      expect(by[a.id].warnings).toEqual([])
+      expect(by[b.id]).toMatchObject({ claimed: 300, allowed: 0, warnings: [{ code: "over_limit" }] })
+
+      const rejected = await settle(
+        api.post(`/admin/payment-submissions/${claim.id}/review`, { action: "reject", rejection_reason: "no" }, admin)
+      )
+      expect(rejected.status).toBe(200)
+      expect(rejected.data.approval_check).toBeNull()
+    })
+  })
+
   it("a rejected claim gives its goods back", async () => {
     const o = await seedOrder()
     await receive(o.id, o.cotton, 3)

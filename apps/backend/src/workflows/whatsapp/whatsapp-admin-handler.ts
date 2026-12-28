@@ -846,8 +846,9 @@ async function handleReviewPayment(
    * a chat message. Surface the refusal as a readable reply instead of an
    * unhandled throw.
    */
+  let warnings: string[] = []
   try {
-    await reviewPaymentSubmissionWorkflow(scope).run({
+    const { result } = await reviewPaymentSubmissionWorkflow(scope).run({
       input: {
         submission_id: submissionId,
         action: decision === "approve" ? "approve" : "reject",
@@ -855,6 +856,7 @@ async function handleReviewPayment(
         ...(reason ? { rejection_reason: reason } : {}),
       },
     })
+    warnings = ((result as any)?.approval_check?.warnings ?? []).map((w: any) => w.message)
   } catch (e: any) {
     const message = e?.message || "Unknown error"
     await whatsapp.sendTextMessage(
@@ -881,7 +883,8 @@ async function handleReviewPayment(
   }
   await whatsapp.sendTextMessage(
     phone,
-    `Payment *${submissionId}* ${emoji.toLowerCase()}.${reason ? `\nReason: ${reason}` : ""}`,
+    `Payment *${submissionId}* ${emoji.toLowerCase()}.${reason ? `\nReason: ${reason}` : ""}` +
+      (warnings.length ? `\n\n⚠️ Please check:\n${warnings.join("\n")}` : ""),
     undefined,
     audit
   )

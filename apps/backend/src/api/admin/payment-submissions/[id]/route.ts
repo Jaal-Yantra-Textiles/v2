@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../../modules/payment_submissions"
 import PaymentSubmissionsService from "../../../../modules/payment_submissions/service"
 import { deletePaymentSubmissionWorkflow } from "../../../../workflows/payment_submissions/delete-payment-submission"
+import { readApprovalCheck } from "../../../../workflows/payment_submissions/lib/approval-check"
 import {
   collectLineRefs,
   resolvePaymentEntities,
@@ -76,7 +77,14 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     )
   }
 
-  return res.status(200).json({ payment_submission: submission })
+  return res.status(200).json({
+    payment_submission: submission,
+    /**
+     * What approving this would mean for the inventory orders it bills (#1712).
+     * Null when it bills none.
+     */
+    approval_check: await readApprovalCheck(req.scope, id),
+  })
 }
 
 // DELETE /admin/payment-submissions/:id — remove a Draft (#1604)
