@@ -1,0 +1,40 @@
+appId: com.jyt.partner
+# #3041 slice 4 — before/after of the restyle: sign-in, Home (with Waiting
+# on you), the bell, and a run opened from an ask. Not App Store shots.
+---
+- launchApp:
+    clearState: true
+    arguments:
+      DemoSignedOut: "YES"
+      DemoPersona: "manufacturer"
+- tapOn:
+    text: "^Don.t Allow$"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: 01-sign-in
+- tapOn: "you@example.com"
+- inputText: "priya@merakiweaves.in"
+- tapOn:
+    point: "50%,51%"
+- inputText: "demo1234"
+- tapOn:
+    point: "50%,58%"
+- waitForAnimationToEnd
+- tapOn:
+    text: "^Don.t Allow$"
+    optional: true
+- extendedWaitUntil:
+    visible: "Waiting on you"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 02-home
+- tapOn: "Notifications.*"
+- extendedWaitUntil:
+    visible: "Payment received"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: 03-notifications
+- back
+- tapOn: "Accept a new job"
+- waitForAnimationToEnd
+- takeScreenshot: 04-run-from-ask

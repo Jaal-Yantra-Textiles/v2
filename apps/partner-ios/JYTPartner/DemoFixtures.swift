@@ -91,6 +91,10 @@ enum DemoBackend {
     case "/partners/payment-submissions/payable-runs": return encode(F.payableRuns)
     case "/partners/details": return encode(["partner": F.partnerDetails])
     case "/partners/stores": return encode(["stores": [F.store]])
+    // #3041 — "Waiting on you" and the bell.
+    case "/partners/asks": return encode(F.asks)
+    case "/partners/notifications": return encode(F.notifications)
+    case "/partners/notifications/unread": return encode(["unread_count": 2])
     default: break
     }
 
@@ -889,6 +893,57 @@ private enum F {
     "totals": ["raises": 1_200, "lowers": 480, "net": 720],
     "goods_total": 48_200,
     "payable_ceiling": 48_920,
+  ]
+
+  // MARK: #3041 — Waiting on you + the bell
+
+  static let asks: [String: Any] = [
+    "asks": [
+      [
+        "id": "run_to_accept:run_2001", "kind": "run_to_accept", "title": "Accept a new job",
+        "line": "24 pieces · weaving", "priority": "high", "since": d("2026-12-27"), "age_days": 1,
+        "resource_type": "production_run", "resource_id": "run_2001", "related": [String: String](),
+        "web_path": "/production-runs/run_2001", "app": ["screen": "run", "id": "run_2001"],
+      ],
+      [
+        "id": "delivery_to_count:invord_1051", "kind": "delivery_to_count", "title": "Count a delivery in",
+        "line": "From Jaipur dye house", "priority": "high", "since": d("2026-11-27"),
+        "due_at": d("2026-12-05"), "age_days": 31,
+        "resource_type": "inventory_order", "resource_id": "invord_1051", "related": [String: String](),
+        "web_path": "/orders/incoming/invord_1051/receive", "app": ["screen": "incoming_delivery", "id": "invord_1051"],
+      ],
+      [
+        "id": "estimate_request:dinq_1", "kind": "estimate_request", "title": "Send a price",
+        "line": "Indigo block-print kurta", "priority": "normal", "since": d("2026-12-26"), "age_days": 2,
+        "resource_type": "design_inquiry", "resource_id": "dinq_1", "related": [String: String](),
+        "web_path": "/inquiries/dinq_1", "app": ["screen": "inquiry", "id": "dinq_1"],
+      ],
+    ],
+    "count": 3,
+    "partial": [String](),
+  ]
+
+  static let notifications: [String: Any] = [
+    "notifications": [
+      [
+        "id": "noti_1", "channel": "feed", "trigger_type": "production_run_sent",
+        "resource_type": "production_run", "resource_id": "run_2001", "is_unread": true,
+        "created_at": d("2026-12-27"),
+        "data": ["title": "New job: Indigo stole", "description": "24 pieces · weaving", "production_run_id": "run_2001"],
+      ],
+      [
+        "id": "noti_2", "channel": "feed", "trigger_type": "design_inquiry_invite",
+        "resource_type": "design_inquiry", "resource_id": "dinq_1", "is_unread": true,
+        "created_at": d("2026-12-26"),
+        "data": ["title": "JYT asked for a price", "description": "Indigo block-print kurta", "url": "/inquiries/dinq_1"],
+      ],
+      [
+        "id": "noti_3", "channel": "feed", "trigger_type": "payment_received",
+        "is_unread": false, "created_at": d("2026-12-20"),
+        "data": ["title": "Payment received", "description": "INR 18,400 for run 1998"],
+      ],
+    ],
+    "count": 3, "offset": 0, "limit": 30,
   ]
 
   static let incomingList: [String: Any] = [
