@@ -259,8 +259,9 @@ setupSharedTestSuite(() => {
       // projection metadata survives the status mirror
       expect(unified.metadata.legacy_id).toBe(legacy.id)
 
-      // Processing → Cancelled: core cancels; §5 defines no partner_status
-      // for Cancelled, so the last value is left untouched
+      // Processing → Cancelled: core cancels, and the sidecar says so too.
+      // #2304 — it used to keep "in_progress", so the partner's status section
+      // went on showing a cancelled order as live work.
       const res2 = await api.put(
         `/admin/inventory-orders/${legacy.id}`,
         { status: "Cancelled" },
@@ -269,7 +270,7 @@ setupSharedTestSuite(() => {
       expect(res2.status).toBe(200)
       unified = await fetchUnifiedOrder(unifiedOrderId)
       expect(unified.status).toBe("canceled")
-      expect(unified.unified_order_status?.partner_status).toBe("in_progress")
+      expect(unified.unified_order_status?.partner_status).toBe("cancelled")
     })
 
     it("resolves the unified order via the link, not the metadata backref (D5-3)", async () => {

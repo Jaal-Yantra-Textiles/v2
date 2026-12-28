@@ -401,7 +401,59 @@ setupSharedTestSuite(() => {
 
       const childOrder = await fetchUnifiedOrder(childOrderId)
       expect(childOrder.status).not.toBe("canceled")
-      expect(childOrder.unified_order_status?.partner_status).not.toBe("declined")
+      // #2303 — the decline is recorded on the work order. It used to keep
+      // reading "assigned" to a partner who had said no. The order stays open.
+      expect(childOrder.status).toBe("pending")
+      expect(childOrder.unified_order_status?.partner_status).toBe("declined")
+    })
+
+    /**
+     * #2305 — Medusa's own order routes on a work order change the order alone
+     * and leave its run open. They refuse; the run's own cancel still works.
+     */
+    it("refuses core admin order writes on a work order, and leaves it untouched (#2305)", async () => {
+      await createRegion()
+      const designId = await createDesign()
+      const { partnerId } = await createPartner("guard")
+      const createRes = await post(
+        `/admin/production-runs`,
+        { design_id: designId, quantity: 3, partner_id: partnerId },
+        adminHeaders
+      )
+      expect(createRes.status).toBe(201)
+      const runId = createRes.data.production_run.id
+      const workOrderId = await unifiedOrderIdOf(runId)
+      expect(workOrderId).toBeTruthy()
+      const before = await fetchUnifiedOrder(workOrderId)
+
+      const refused: Array<[string, Record<string, any>]> = [
+        [`/admin/orders/${workOrderId}/cancel`, {}],
+        [`/admin/orders/${workOrderId}/complete`, {}],
+        [`/admin/orders/${workOrderId}/fulfillments`, { items: [{ id: "ordli_any", quantity: 1 }] }],
+        [`/admin/orders/${workOrderId}/transfer`, { customer_id: "cus_x" }],
+        [`/admin/orders/${workOrderId}/credit-lines`, { amount: 1, reference: "x", reference_id: "x" }],
+        [`/admin/order-edits`, { order_id: workOrderId }],
+      ]
+      for (const [url, body] of refused) {
+        // `post` throws on a refusal; these are meant to be refused.
+        const res = await api.post(url, body, adminHeaders).catch((e: any) => e.response)
+        expect([url, res.status]).toEqual([url, 400])
+        expect(res.data.message).toMatch(/work order/i)
+      }
+
+      const after = await fetchUnifiedOrder(workOrderId)
+      expect(after.status).toBe(before.status)
+      expect(after.status).not.toBe("canceled")
+      expect(((await fetchRun(runId)) as any).status).not.toBe("cancelled")
+
+      // The work order's own action still works, and cancels order AND run.
+      const cancel = await post(
+        `/admin/production-runs/${runId}/cancel`,
+        { reason: "#2305" },
+        adminHeaders
+      )
+      expect(cancel.status).toBe(200)
+      expect((await fetchUnifiedOrder(workOrderId)).status).toBe("canceled")
     })
 
     it("mirrors an admin cancel as canceled AND says so on the sidecar (#1574)", async () => {

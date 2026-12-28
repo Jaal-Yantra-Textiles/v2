@@ -1,8 +1,8 @@
 import { MedusaContainer } from "@medusajs/framework"
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import partnerOrderLink from "../../links/partner-order"
-import { PARTNER_WORK_ORDERS_CHANNEL } from "../../workflows/inventory_orders/dual-write-unified-order"
 import { pickPartnerShipFromLocation } from "./lib/ship-from-location"
+import { isWorkOrder } from "../../lib/work-orders/is-work-order"
 
 export const refetchPartner = async (
     partnerId: string,
@@ -542,31 +542,7 @@ export const assertNotWorkOrder = async (
     orderId: string,
     container: MedusaContainer,
 ): Promise<void> => {
-    const query = container.resolve(ContainerRegistrationKeys.QUERY)
-
-    const { data: workOrders } = await query.graph({
-        entity: "work_order",
-        fields: ["id"],
-        filters: { id: orderId },
-    })
-    let isWorkOrder = (workOrders?.length ?? 0) > 0
-
-    if (!isWorkOrder) {
-        const salesChannels = container.resolve(Modules.SALES_CHANNEL)
-        const [channel] = await salesChannels.listSalesChannels({
-            name: PARTNER_WORK_ORDERS_CHANNEL,
-        })
-        if (channel) {
-            const { data: orders } = await query.graph({
-                entity: "orders",
-                fields: ["id"],
-                filters: { id: orderId, sales_channel_id: channel.id },
-            })
-            isWorkOrder = (orders?.length ?? 0) > 0
-        }
-    }
-
-    if (isWorkOrder) {
+    if (await isWorkOrder(orderId, container)) {
         throw new MedusaError(
             MedusaError.Types.NOT_ALLOWED,
             "This is a work order. Retail order actions (cancel, fulfill, transfer, credit, balance request, shipping labels) do not apply to it; use the production run or inventory order instead."

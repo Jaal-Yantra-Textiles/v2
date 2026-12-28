@@ -3,6 +3,7 @@ import {
   createStep,
   createWorkflow,
   StepResponse,
+  transform,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 
@@ -12,6 +13,7 @@ import { TASKS_MODULE } from "../../modules/tasks"
 import { clearReminderRows, restoreReminderRows } from "./reminder-state"
 import type { ReminderRowSnapshot } from "./reminder-state"
 import { reconcileWorkOrderPartnerLinksStep } from "./lib/reconcile-work-order-partner-links"
+import { mirrorUnifiedRunOrderStatusStep } from "./dual-write-unified-run-order"
 
 /**
  * #1093 — move a run into the admin reassignment queue.
@@ -201,6 +203,13 @@ export const reassignProductionRunWorkflow = createWorkflow(
     cancelReassignedTasksStep({ production_run_id: input.production_run_id })
     // The departing partner stops seeing the run's work order (#2265 S3b).
     reconcileWorkOrderPartnerLinksStep({ production_run_id: input.production_run_id })
+    // #2303 — a decline is recorded on the work order (`declined`). The order
+    // itself stays open: only partner_status moves, and only for a decline.
+    const mirrorInput = transform({ input }, ({ input }) => ({
+      production_run_id: input.production_run_id,
+      declined: input.source === "decline",
+    }))
+    mirrorUnifiedRunOrderStatusStep(mirrorInput)
     emitReassignEventsStep(input)
 
     return new WorkflowResponse({ ok: true })

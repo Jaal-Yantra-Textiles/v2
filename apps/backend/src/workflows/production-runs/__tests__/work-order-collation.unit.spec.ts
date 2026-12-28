@@ -94,6 +94,58 @@ describe("findOpenPartnerWorkOrder", () => {
     ).not.toBeNull()
   })
 
+  /**
+   * #2319 — the Oshen robe STOCK run became a fifth line on work order #116,
+   * one customer's order. The lookup never asked whose work order it was.
+   */
+  describe("a customer's work order (#2319)", () => {
+    const customers = () =>
+      order({ id: "wo_customer", metadata: { source_order_id: "order_cust_A" } })
+
+    it("is skipped for a stock run, which has no customer order", async () => {
+      const { container } = containerWith([customers()])
+      expect(await findOpenPartnerWorkOrder(container, "partner_1")).toBeNull()
+    })
+
+    it("is skipped for another customer's run", async () => {
+      const { container } = containerWith([customers()])
+      expect(
+        await findOpenPartnerWorkOrder(container, "partner_1", {
+          sourceOrderId: "order_cust_B",
+        })
+      ).toBeNull()
+    })
+
+    it("still takes a sibling run of the SAME customer order", async () => {
+      const { container } = containerWith([customers()])
+      expect(
+        (
+          await findOpenPartnerWorkOrder(container, "partner_1", {
+            sourceOrderId: "order_cust_A",
+          })
+        )?.order_id
+      ).toBe("wo_customer")
+    })
+
+    it("falls back to the partner's open stock batch behind a newer customer order", async () => {
+      const { container } = containerWith([
+        order({ id: "wo_customer", created_at: daysAgo(1), metadata: { source_order_id: "order_cust_A" } }),
+        order({ id: "wo_stock", created_at: daysAgo(5) }),
+      ])
+      expect((await findOpenPartnerWorkOrder(container, "partner_1"))?.order_id).toBe("wo_stock")
+    })
+
+    it("treats an empty source_order_id as no customer", async () => {
+      const { container } = containerWith([
+        order({ id: "wo_null", metadata: { source_order_id: null } }),
+      ])
+      expect((await findOpenPartnerWorkOrder(container, "partner_1"))?.order_id).toBe("wo_null")
+      const { container: c2 } = containerWith([customers()])
+      // An empty string from a caller must not match a customer's order.
+      expect(await findOpenPartnerWorkOrder(c2, "partner_1", { sourceOrderId: "" })).toBeNull()
+    })
+  })
+
   it.each(["completed", "canceled", "cancelled"])(
     "never joins a %s order",
     async (status) => {
