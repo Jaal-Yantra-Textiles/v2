@@ -118,7 +118,12 @@ setupSharedTestSuite(() => {
       st_pre: (await mk("Stitching", pre.id)).id as string,
       st: (await mk("Stitching", prod.id)).id as string,
       qc: (await mk("Quality Check", prod.id)).id as string,
-      emb: (await mk("Embroidery and Painting", pre.id)).id as string,
+      fin: (await mk("Finishing", prod.id)).id as string,
+      emb_pre: (await mk("Embroidery and Painting", pre.id)).id as string,
+      emb: (await mk("Embroidery", prod.id)).id as string,
+      jyt_qc: (
+        await svc.createTaskTemplates({ name: "JYT Quality Check", description: "checked by JYT staff", category_id: prod.id, done_by: "jyt" })
+      ).id as string,
     }
   }
 
@@ -192,9 +197,9 @@ setupSharedTestSuite(() => {
 
     const steps = await stepsOf(job.production_run_id)
     expect(steps.status).toBe("sent_to_partner")
-    expect(steps.template_ids).toEqual([t.pc, t.st, t.qc]) // Production's Stitching, never Pre Production's
+    expect(steps.template_ids).toEqual([t.pc, t.st, t.fin, t.qc]) // Production's Stitching, never Pre Production's
     expect(steps.parents).toBe(1)
-    expect(steps.child_template_ids).toEqual([t.pc, t.st, t.qc].sort())
+    expect(steps.child_template_ids).toEqual([t.pc, t.st, t.fin, t.qc].sort())
     for (const c of steps.children) {
       expect(c.metadata).toMatchObject({ production_run_id: job.production_run_id, partner_id: w.maker.id, workflow_type: "production_run" })
     }
@@ -206,7 +211,7 @@ setupSharedTestSuite(() => {
     expect(again.result.skipped).toBe("already has steps")
     const after = await stepsOf(job.production_run_id)
     expect(after.parents).toBe(1)
-    expect(after.children).toHaveLength(3)
+    expect(after.children).toHaveLength(4)
   })
 
   it("the producer picks steps (their own + JYT's) when accepting; the maker's run gets exactly those, in order", async () => {
@@ -233,7 +238,7 @@ setupSharedTestSuite(() => {
     expect(a.status).toBe(201)
     await payBill(a.data.bill.id)
     const job = await makerRunOf(a.data.bill.id)
-    expect((await stepsOf(job.production_run_id)).template_ids).toEqual([t.emb, t.qc])
+    expect((await stepsOf(job.production_run_id)).template_ids).toEqual([t.emb, t.fin, t.qc]) // never Pre Production's
   })
 
   it("a partner's own run gets the defaults, or their pick; another partner's template is refused before any run exists", async () => {
@@ -249,7 +254,7 @@ setupSharedTestSuite(() => {
     expect(plain.data.steps_error).toBeNull()
     const s1 = await stepsOf(plain.data.production_run.id)
     expect(s1.status).toBe("in_progress")
-    expect(s1.template_ids).toEqual([t.pc, t.st, t.qc])
+    expect(s1.template_ids).toEqual([t.pc, t.st, t.fin, t.qc])
 
     const theirs = (await api.post("/partners/task-templates", { name: "Secret step" }, other.headers)).data.task_template
     const runsBefore = await (getContainer().resolve("production_runs") as any).listProductionRuns({ design_id: designId })
@@ -296,8 +301,8 @@ setupSharedTestSuite(() => {
     const jobB = await makerRunOf(a2.data.bill.id)
     const steps = await stepsOf(jobB.production_run_id)
     expect(steps.status).toBe("approved")
-    expect(steps.template_ids).toEqual([t.emb, t.qc])
-    expect(steps.children).toHaveLength(2)
+    expect(steps.template_ids).toEqual([t.emb, t.fin, t.qc])
+    expect(steps.children).toHaveLength(3)
   })
 
   // ─── Adversarial ──────────────────────────────────────────────────────────
@@ -392,17 +397,17 @@ setupSharedTestSuite(() => {
 
     const first = await api.post(`/admin/production-runs/${sent.id}/add-steps`, {}, admin)
     expect(first.status).toBe(201)
-    expect(first.data.template_ids).toEqual([t.pc, t.st, t.qc])
+    expect(first.data.template_ids).toEqual([t.pc, t.st, t.fin, t.qc])
     const s = await stepsOf(sent.id)
     expect(s.status).toBe("sent_to_partner")
-    expect(s.children).toHaveLength(3)
+    expect(s.children).toHaveLength(4)
 
     const again = await api.post(`/admin/production-runs/${sent.id}/add-steps`, {}, admin)
     expect(again.status).toBe(200)
     expect(again.data.already).toBe(true)
     const different = await fail(api.post(`/admin/production-runs/${sent.id}/add-steps`, { template_ids: [t.qc] }, admin))
     expect(different.status).toBe(409)
-    expect((await stepsOf(sent.id)).children).toHaveLength(3)
+    expect((await stepsOf(sent.id)).children).toHaveLength(4)
 
     // Two at once: one set of steps.
     const twin = await mk("in_progress")
@@ -412,13 +417,76 @@ setupSharedTestSuite(() => {
     ])
     const tw = await stepsOf(twin.id)
     expect(tw.parents).toBe(1)
-    expect(tw.children).toHaveLength(3)
+    expect(tw.children).toHaveLength(4)
 
     // Waiting for admin dispatch: dispatch makes its steps; adding here would double them.
     const waiting = await mk("approved", { source: "admin.designs.manual" })
     expect((await fail(api.post(`/admin/production-runs/${waiting.id}/add-steps`, {}, admin))).status).toBe(400)
     const done = await mk("completed")
     expect((await fail(api.post(`/admin/production-runs/${done.id}/add-steps`, {}, admin))).status).toBe(400)
+  })
+
+  it("a JYT step (done_by jyt) is added on request but never by default, and the maker cannot accept, finish or complete it (403)", async () => {
+    const t = await seedJytTemplates()
+    await createAdminUser(getContainer())
+    const admin = await getAuthHeaders(api)
+    const maker = await login("maker")
+    const designId = (
+      await api.post("/partners/designs", { name: "Oshen top", description: "x", design_type: "Original", priority: "High" }, maker.headers)
+    ).data.design.id as string
+    const runs: any = getContainer().resolve("production_runs")
+    const run = await runs.createProductionRuns({
+      design_id: designId,
+      partner_id: maker.id,
+      status: "sent_to_partner",
+      quantity: 6,
+      snapshot: {},
+      captured_at: new Date(),
+      run_type: "production",
+      role: "maker",
+      metadata: { source: "partner.estimate_accepted" },
+    })
+    // Sharlho's run, as approved: Pattern Cutting, Stitching, Finishing, Quality Check, JYT Quality Check.
+    const picked = [t.pc, t.st, t.fin, t.qc, t.jyt_qc]
+    const added = await api.post(`/admin/production-runs/${run.id}/add-steps`, { template_ids: picked }, admin)
+    expect(added.status).toBe(201)
+    expect(added.data.template_ids).toEqual(picked)
+    const steps = await stepsOf(run.id)
+    expect(steps.children).toHaveLength(5)
+
+    const svc: any = getContainer().resolve(TASKS_MODULE)
+    const children: any[] = await svc.listTasks({ id: steps.children.map((c: any) => c.id) })
+    const jytTask = children.find((c) => c.title === "JYT Quality Check")
+    const makerTask = children.find((c) => c.title === "Stitching")
+    expect(jytTask.done_by).toBe("jyt")
+    expect(makerTask.done_by).toBe("partner")
+    const parentId = jytTask.parent_task_id
+
+    for (const url of [
+      `/partners/assigned-tasks/${jytTask.id}/accept`,
+      `/partners/assigned-tasks/${jytTask.id}/finish`,
+      `/partners/tasks/${jytTask.id}/accept`,
+      `/partners/tasks/${jytTask.id}/finish`,
+      `/partners/assigned-tasks/${parentId}/subtasks/${jytTask.id}/complete`,
+    ]) {
+      const r = await fail(api.post(url, {}, maker.headers))
+      expect({ url, status: r.status }).toEqual({ url, status: 403 })
+    }
+    // The maker's own step still works.
+    expect((await fail(api.post(`/partners/assigned-tasks/${makerTask.id}/accept`, {}, maker.headers))).status).toBe(200)
+
+    // Finishing the parent completes the maker's open steps, never JYT's.
+    const fin = await fail(api.post(`/partners/assigned-tasks/${parentId}/finish`, {}, maker.headers))
+    expect(fin.status).toBe(200)
+    const after: any[] = await svc.listTasks({ id: children.map((c) => c.id) })
+    expect(after.find((c) => c.id === jytTask.id).status).not.toBe("completed")
+    expect(after.filter((c) => c.id !== jytTask.id).every((c) => c.status === "completed")).toBe(true)
+
+    // Never a default.
+    expect((await stepsOf(run.id)).template_ids).toEqual(picked)
+    const other = await runs.createProductionRuns({ design_id: designId, partner_id: maker.id, status: "sent_to_partner", quantity: 1, snapshot: {}, captured_at: new Date(), run_type: "production", role: "maker", metadata: {} })
+    const dflt = await api.post(`/admin/production-runs/${other.id}/add-steps`, {}, admin)
+    expect(dflt.data.template_ids).not.toContain(t.jyt_qc)
   })
 
   describe("dedicated store over the link", () => {

@@ -7,38 +7,49 @@
  * so they had no steps at all. Now the producer picks the steps when the job is
  * sent, pre-filled from here; no pick means these.
  *
- * Typed config, never metadata. A step names a JYT template by name and, where
- * a name is in more than one category on prod ("Stitching" is in both Pre
- * Production and Production), by the category that is meant.
+ * Typed config, never metadata. A step names a JYT template by name within the
+ * Production category.
  */
 
-export type RunStepKind = "stitching" | "embroidery" | "printing"
+export type RunStepKind = "stitching" | "embroidery" | "weaving" | "dyeing" | "printing" | "painting" | "other"
 
 export type DefaultStep = {
-  /** Template names to try, first match wins (prod names differ a little). */
+  /** The JYT template's name. */
   names: string[]
-  /** Prefer this category when a name is in more than one. */
+  /**
+   * The category it must be in. Every default is a Production step: prod also
+   * has Pre Production rows with the same names (e.g. "Stitching"), and those
+   * are never picked.
+   */
   category?: string
 }
 
-const QUALITY_CHECK: DefaultStep = { names: ["Quality Check"], category: "Production" }
+const P = (name: string): DefaultStep => ({ names: [name], category: "Production" })
+const FINISHING = P("Finishing")
+const QUALITY_CHECK = P("Quality Check")
 
+/** Founder-approved 2026-12-28 (handwoven textiles). */
 export const DEFAULT_RUN_STEPS: Record<RunStepKind, DefaultStep[]> = {
-  stitching: [
-    { names: ["Pattern Cutting"], category: "Production" },
-    { names: ["Stitching"], category: "Production" },
-    QUALITY_CHECK,
-  ],
-  embroidery: [{ names: ["Embroidery", "Embroidery and Painting"] }, QUALITY_CHECK],
-  printing: [{ names: ["Block Printing"], category: "Production" }, QUALITY_CHECK],
+  stitching: [P("Pattern Cutting"), P("Stitching"), FINISHING, QUALITY_CHECK],
+  embroidery: [P("Embroidery"), FINISHING, QUALITY_CHECK],
+  weaving: [P("Yarn Preparation"), P("Handloom Weaving"), FINISHING, QUALITY_CHECK],
+  dyeing: [P("Dyeing"), QUALITY_CHECK],
+  printing: [P("Block Printing"), FINISHING, QUALITY_CHECK],
+  painting: [P("Painting"), FINISHING, QUALITY_CHECK],
+  other: [QUALITY_CHECK],
 }
 
-/** The kind of work from a technique slug ("hand_embroidery", "block_print"…). Stitching when unsure. */
+/** The kind of work from a technique slug ("hand_embroidery", "block_print"…). Unknown is "other" (Quality Check only). */
 export function runStepKindForTechnique(technique: string | null | undefined): RunStepKind {
   const t = String(technique ?? "").toLowerCase()
+  if (!t) return "other"
   if (t.includes("embroider")) return "embroidery"
+  if (t.includes("weav") || t.includes("loom")) return "weaving"
+  if (t.includes("dye")) return "dyeing"
   if (t.includes("print")) return "printing"
-  return "stitching"
+  if (t.includes("paint")) return "painting"
+  if (t.includes("stitch") || t.includes("tailor") || t.includes("sew") || t.includes("garment")) return "stitching"
+  return "other"
 }
 
 export type TemplateRow = {
@@ -61,9 +72,13 @@ export function pickDefaultTemplates(kind: RunStepKind, rows: TemplateRow[]): Te
     for (const name of step.names) {
       const same = globals.filter((r) => r.name === name)
       if (!same.length) continue
-      found =
-        (step.category ? same.find((r) => r.category?.name === step.category) : undefined) ??
-        (same.length === 1 ? same[0] : undefined)
+      // A step with a category takes ONLY that category's row — never a
+      // same-named row elsewhere (prod's Pre Production "Stitching").
+      found = step.category
+        ? same.find((r) => r.category?.name === step.category)
+        : same.length === 1
+          ? same[0]
+          : undefined
       if (found) break
     }
     if (found && !out.some((o) => o.id === found!.id)) out.push(found)

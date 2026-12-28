@@ -19,6 +19,8 @@ export const taskTemplateSchema = z.object({
   eventable: z.boolean().optional(),
   notifiable: z.boolean().optional(),
   message_template: z.string().optional(),
+  /** Who completes tasks made from it: the partner (default) or JYT staff — partners cannot tick a `jyt` task. */
+  done_by: z.enum(["partner", "jyt"]).optional(),
   metadata: z.record(z.string(), z.any()).optional(),
   category_id: z.string().optional()
 });

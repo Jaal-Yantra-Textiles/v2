@@ -25,7 +25,7 @@ export const PartnerCreateProductionRunReq = z
     planned_output: OutputLinesSchema.nullish(),
     /**
      * The run's steps, task template ids in order (JYT's or yours). Leave out
-     * for JYT's defaults: Pattern Cutting, Stitching, Quality Check.
+     * for JYT's defaults: Pattern Cutting, Stitching, Finishing, Quality Check.
      */
     task_template_ids: z.array(z.string().min(1)).min(1).max(30).optional(),
   })

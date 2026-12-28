@@ -7837,7 +7837,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           type: "array",
           items: { type: "string" },
           description:
-            "Task template ids in the order the maker works them (from list_task_templates; JYT's or the run partner's own). Leave out for JYT's defaults for the job's technique (stitching: Pattern Cutting, Stitching, Quality Check).",
+            "Task template ids in the order the maker works them (from list_task_templates; JYT's or the run partner's own). Leave out for JYT's defaults for the job's technique (stitching: Pattern Cutting, Stitching, Finishing, Quality Check).",
         },
       },
       ["id"]
@@ -7847,7 +7847,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_task_templates",
     description:
-      "List the task templates available to dispatch a production run with, ORGANISED BY CATEGORY — the catalogue of process steps. Categories are the real structure: 'Pre Production' (Sampling, Cutting, Measurement, Stitching, Embroidery and Painting), 'Production' (Research, Pattern Cutting, Stitching, Quality Check, Block Printing), 'Design Orders' and 'Partner Orders' (the partner-* lifecycle templates). Every tool that takes template_names needs names FROM HERE: a name that does not exist fails the dispatch with 'Missing task templates'. Use it to show the user a real choice instead of guessing. ⚠️ A NAME ALONE MAY NOT IDENTIFY A TEMPLATE — 'Stitching' exists in BOTH Pre Production and Production, and they are different steps. Always read `category.name` alongside the name, present the category to the user when a name is duplicated, and narrow with category_name when you know which stage you mean.",
+      "List the task templates available to dispatch a production run with, ORGANISED BY CATEGORY — the catalogue of process steps. Categories are the real structure: 'Pre Production' (Sampling, Cutting, Measurement, Stitching, Embroidery and Painting), 'Production' (Research, Pattern Cutting, Stitching, Finishing, Quality Check, Block Printing), 'Design Orders' and 'Partner Orders' (the partner-* lifecycle templates). Every tool that takes template_names needs names FROM HERE: a name that does not exist fails the dispatch with 'Missing task templates'. Use it to show the user a real choice instead of guessing. ⚠️ A NAME ALONE MAY NOT IDENTIFY A TEMPLATE — 'Stitching' exists in BOTH Pre Production and Production, and they are different steps. Always read `category.name` alongside the name, present the category to the user when a name is duplicated, and narrow with category_name when you know which stage you mean.",
     method: "GET",
     path: "/admin/task-templates",
     // ONLY the filters the handler actually forwards. `limit`, `offset`,
@@ -7894,11 +7894,18 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "notifiable",
       "message_template",
       "metadata",
+      "done_by",
     ],
     write: true,
     sensitive: true,
     inputSchema: obj(
       {
+        done_by: {
+          type: "string",
+          enum: ["partner", "jyt"],
+          description:
+            "Who completes tasks made from it: 'partner' (default, the maker) or 'jyt' (JYT staff, e.g. 'JYT Quality Check'). A partner can never accept, finish or complete a 'jyt' task; only admin ticks it.",
+        },
         name: STR(
           "The template's name. This is the DISPATCH KEY — runs are dispatched by name, so make it unambiguous across categories (prefer 'Stitching (Finishing)' over 'Stitching'). Required."
         ),

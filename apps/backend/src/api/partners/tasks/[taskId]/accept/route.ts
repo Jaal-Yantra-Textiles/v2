@@ -56,6 +56,7 @@
  *   }
  * }
  */
+import { JYT_TASK_REFUSAL, taskIsJyts } from "../../../../../lib/task-done-by";
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { updateTaskWorkflow } from "../../../../../workflows/tasks/update-task";
@@ -68,6 +69,11 @@ export async function POST(
 ) {
 
     const taskId = req.params.taskId
+
+    // A JYT step (e.g. "JYT Quality Check") is ticked only by JYT staff.
+    if (await taskIsJyts(req.scope, taskId)) {
+        return res.status(403).json({ message: JYT_TASK_REFUSAL })
+    }
 
     // Accepting only ever moves a task forward — see the note on the
     // assigned-tasks accept route. A completed task walked back to `accepted`

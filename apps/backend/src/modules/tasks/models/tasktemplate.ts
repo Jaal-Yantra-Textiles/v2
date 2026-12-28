@@ -35,6 +35,9 @@ const TaskTemplate = model.define("task_template", {
      */
     owner_partner_id: model.text().nullable(),
 
+    /** Who completes tasks made from it: the partner, or JYT staff. Copied onto each task. */
+    done_by: model.enum(["partner", "jyt"]).default("partner"),
+
     metadata: model.json().nullable(),
 }).indexes([
     {

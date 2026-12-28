@@ -73,6 +73,7 @@
  *   "error": "Internal server error"
  * }
  */
+import { JYT_TASK_REFUSAL, taskIsJyts } from "../../../../../lib/task-done-by";
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework";
 import { MedusaError } from "@medusajs/framework/utils";
 import { updateTaskWorkflow } from "../../../../../workflows/tasks/update-task";
@@ -105,6 +106,11 @@ export async function POST(
                 MedusaError.Types.UNAUTHORIZED, 
                 "No partner associated with this admin"
             );
+        }
+
+        // A JYT step (e.g. "JYT Quality Check") is ticked only by JYT staff.
+        if (await taskIsJyts(req.scope, taskId)) {
+            return res.status(403).json({ message: JYT_TASK_REFUSAL });
         }
 
         // Verify the task is assigned to this partner

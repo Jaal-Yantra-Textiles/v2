@@ -4,47 +4,61 @@ import {
   runStepKindForTechnique,
 } from "../production-run-steps"
 
-// Shaped like prod's rows (2026-12-28): "Stitching" in two categories.
+// Shaped like prod's rows (2026-12-28): Pre Production repeats some names.
+const prod = (id: string, name: string) => ({ id, name, category: { name: "Production" } })
+const pre = (id: string, name: string) => ({ id, name, category: { name: "Pre Production" } })
 const PROD = [
-  { id: "pc", name: "Pattern Cutting", category: { name: "Production" } },
-  { id: "st_pre", name: "Stitching", category: { name: "Pre Production" } },
-  { id: "st", name: "Stitching", category: { name: "Production" } },
-  { id: "qc", name: "Quality Check", category: { name: "Production" } },
-  { id: "emb", name: "Embroidery and Painting", category: { name: "Pre Production" } },
-  { id: "bp", name: "Block Printing", category: { name: "Production" } },
+  prod("pc", "Pattern Cutting"),
+  pre("st_pre", "Stitching"),
+  prod("st", "Stitching"),
+  prod("emb", "Embroidery"),
+  pre("emb_pre", "Embroidery and Painting"),
+  prod("yarn", "Yarn Preparation"),
+  prod("dye", "Dyeing"),
+  prod("weave", "Handloom Weaving"),
+  prod("bp", "Block Printing"),
+  prod("paint", "Painting"),
+  prod("fin", "Finishing"),
+  prod("qc", "Quality Check"),
 ]
+const ids = (k: any, rows = PROD) => pickDefaultTemplates(k, rows).map((t) => t.id)
 
-describe("default run steps", () => {
-  it("stitching = Pattern Cutting, Production Stitching, Quality Check, in order", () => {
-    expect(pickDefaultTemplates("stitching", PROD).map((t) => t.id)).toEqual(["pc", "st", "qc"])
+describe("default run steps (founder 2026-12-28)", () => {
+  it.each([
+    ["stitching", ["pc", "st", "fin", "qc"]],
+    ["embroidery", ["emb", "fin", "qc"]],
+    ["weaving", ["yarn", "weave", "fin", "qc"]],
+    ["dyeing", ["dye", "qc"]],
+    ["printing", ["bp", "fin", "qc"]],
+    ["painting", ["paint", "fin", "qc"]],
+    ["other", ["qc"]],
+  ])("%s → %j, in order", (kind, want) => {
+    expect(ids(kind)).toEqual(want)
   })
 
-  it("embroidery falls back to prod's 'Embroidery and Painting'", () => {
-    expect(pickDefaultTemplates("embroidery", PROD).map((t) => t.id)).toEqual(["emb", "qc"])
+  it("never takes a Pre Production row, even when it is the only one with that name", () => {
+    expect(ids("stitching", PROD.filter((r) => r.id !== "st"))).toEqual(["pc", "fin", "qc"])
   })
 
   it("never uses a partner's template as a default, even one named like JYT's", () => {
-    const rows = [{ id: "evil", name: "Quality Check", owner_partner_id: "p_other", category: { name: "Production" } }, ...PROD.filter((r) => r.id !== "qc")]
-    expect(pickDefaultTemplates("stitching", rows).map((t) => t.id)).toEqual(["pc", "st"])
+    const rows = [{ ...prod("evil", "Quality Check"), owner_partner_id: "p_other" }, ...PROD.filter((r) => r.id !== "qc")]
+    expect(ids("stitching", rows)).toEqual(["pc", "st", "fin"])
   })
 
   it("leaves out a step this server does not have instead of failing", () => {
-    expect(pickDefaultTemplates("stitching", [])).toEqual([])
+    expect(ids("stitching", [])).toEqual([])
   })
 
-  it("an ambiguous name with no matching category is left out, not guessed", () => {
-    const rows = [
-      { id: "a", name: "Stitching", category: { name: "X" } },
-      { id: "b", name: "Stitching", category: { name: "Y" } },
-    ]
-    expect(pickDefaultTemplates("stitching", rows)).toEqual([])
-  })
-
-  it("technique slugs map to a kind; unknown is stitching", () => {
+  it("technique slugs map to a kind; unknown or none is 'other'", () => {
     expect(runStepKindForTechnique("hand_embroidery")).toBe("embroidery")
+    expect(runStepKindForTechnique("handloom_weaving")).toBe("weaving")
+    expect(runStepKindForTechnique("natural_dyeing")).toBe("dyeing")
     expect(runStepKindForTechnique("block_print")).toBe("printing")
+    expect(runStepKindForTechnique("hand_painting")).toBe("painting")
+    expect(runStepKindForTechnique("stitching")).toBe("stitching")
     expect(runStepKindForTechnique("tailoring")).toBe("stitching")
-    expect(runStepKindForTechnique(null)).toBe("stitching")
+    expect(runStepKindForTechnique("macrame")).toBe("other")
+    expect(runStepKindForTechnique(null)).toBe("other")
   })
 })
 

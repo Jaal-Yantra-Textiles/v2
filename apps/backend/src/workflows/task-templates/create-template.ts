@@ -20,6 +20,7 @@ type CreateTaskTemplateInput = {
   eventable?: boolean;
   notifiable?: boolean;
   message_template?: string;
+  done_by?: 'partner' | 'jyt';
   metadata?: Record<string, any>;
   category?: string;
   category_id?: string;

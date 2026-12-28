@@ -52,6 +52,7 @@ export function viewTemplate(t: any, partnerId: string) {
     estimated_duration: t.estimated_duration ?? null,
     category: t.category ? { id: t.category.id, name: t.category.name } : null,
     owner: t.owner_partner_id ? "partner" : "jyt",
+    done_by: t.done_by ?? "partner",
     editable: !!t.owner_partner_id && t.owner_partner_id === partnerId,
   }
 }
