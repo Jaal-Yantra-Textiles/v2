@@ -33,6 +33,11 @@ on:
       - 'apps/partner-android/**'
       - '.github/workflows/partner-android-check.yml'
 
+# A newer push to the same PR or branch cancels the older run.
+concurrency:
+  group: partner-android-check-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 

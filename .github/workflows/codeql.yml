@@ -1,0 +1,63 @@
+name: CodeQL
+
+# Code scanning, advanced setup. Replaces GitHub's "default setup", which
+# scanned every PR push: three jobs per push on an account that runs about 15
+# jobs at once, which helped jam the runner queue on 2026-12-28.
+#
+# Runs on every push to main, nightly, and by hand. NOT on pull requests, on
+# purpose: a finding shows up at most a day after the merge that caused it.
+# Same languages, query suite and threat model as the default setup it
+# replaces (actions, javascript-typescript, python; default suite; remote).
+
+on:
+  push:
+    branches: [ main ]
+  schedule:
+    # 21:00 UTC = 02:30 IST (GitHub cron is UTC only). Half an hour after the
+    # nightly full test suite (20:30 UTC), to spread the load.
+    - cron: '0 21 * * *'
+  workflow_dispatch:
+
+# A newer push to main cancels the older scan. Nightly and manual runs each
+# get their own group, so a merge never cancels them.
+concurrency:
+  group: ${{ github.event_name == 'push' && format('codeql-{0}', github.ref) || format('codeql-run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      security-events: write
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+          - language: python
+            build-mode: none
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          # No `queries:` = the default suite, as before.
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
