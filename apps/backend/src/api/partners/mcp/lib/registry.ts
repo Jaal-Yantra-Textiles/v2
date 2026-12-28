@@ -5377,6 +5377,100 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     sideEffects: "The credit's remaining balance goes to zero. Cannot be undone; give a new credit instead.",
   },
   {
+    name: "list_email_templates",
+    description:
+      "The emails your shop sends, as Settings → Emails shows them: each `template_key`, `name`, `audience` (buyer = to your buyers; shop_owner = to you) and `status` (default = the standard wording; customised = your own; off = removed on your dedicated store). Only your shop's emails; JYT's own and maker emails are not here. Read.",
+    method: "GET",
+    path: "/partners/email-templates",
+    inputSchema: obj({}),
+    nextSteps: ["get_email_template", "update_email_template"],
+  },
+  {
+    name: "get_email_template",
+    description:
+      "One of your shop's emails: the `subject` and `html_content` it sends now, the `default_subject` / `default_html_content`, and `variables` (the {{names}} it may use; {{store.name}}, {{store.url}}, {{store.support_email}} and the other store details always work). Read.",
+    method: "GET",
+    path: "/partners/email-templates/:key",
+    pathParams: ["key"],
+    inputSchema: obj({ key: STR("The email's template_key, from list_email_templates (e.g. order-placed).") }, ["key"]),
+    nextSteps: ["preview_email_template", "update_email_template"],
+  },
+  {
+    name: "update_email_template",
+    description:
+      "Save your own wording for one email: the subject and the HTML body. Handlebars {{variables}} are allowed; a variable this email does not have, a script, a frame, a form or an on…= handler is refused with the reason. Run preview_email_template with the same text first. Your buyers get it from the next email on. Write.",
+    method: "POST",
+    path: "/partners/email-templates/:key",
+    pathParams: ["key"],
+    write: true,
+    bodyParams: ["subject", "html_content"],
+    inputSchema: obj(
+      {
+        key: STR("The email's template_key."),
+        subject: STR("The subject line (one line, up to 300 characters)."),
+        html_content: STR("The HTML body."),
+      },
+      ["key", "subject", "html_content"]
+    ),
+    sideEffects: "Every later email of this kind from your shop uses this wording. reset_email_template goes back to the default.",
+    nextSteps: ["send_test_email_template", "reset_email_template"],
+  },
+  {
+    name: "preview_email_template",
+    description:
+      "Render one email with sample order data and your shop's details, without saving or sending. Pass subject / html_content to preview unsaved text (it is checked the same way a save is); omit them to preview what is saved. Returns `preview` { subject, html }.",
+    method: "POST",
+    path: "/partners/email-templates/:key/preview",
+    pathParams: ["key"],
+    bodyParams: ["subject", "html_content"],
+    inputSchema: obj(
+      {
+        key: STR("The email's template_key."),
+        subject: STR("Optional unsaved subject."),
+        html_content: STR("Optional unsaved HTML body."),
+      },
+      ["key"]
+    ),
+    nextSteps: ["update_email_template"],
+  },
+  {
+    name: "send_test_email_template",
+    description:
+      "Send one email, with sample data and '[Test]' in the subject, to YOUR OWN sign-in email address. It cannot be sent to anyone else. Pass subject / html_content to test unsaved text. Write (sends one email to you).",
+    method: "POST",
+    path: "/partners/email-templates/:key/test",
+    pathParams: ["key"],
+    write: true,
+    bodyParams: ["subject", "html_content"],
+    inputSchema: obj(
+      {
+        key: STR("The email's template_key."),
+        subject: STR("Optional unsaved subject."),
+        html_content: STR("Optional unsaved HTML body."),
+      },
+      ["key"]
+    ),
+    sideEffects: "One test email to your own address. Nothing is saved.",
+  },
+  {
+    name: "reset_email_template",
+    description:
+      "Put one email back to the default wording; your own wording is removed. On a dedicated store this also turns back on an email that was removed. Sensitive: requires confirm:true. Ask the partner first.",
+    method: "POST",
+    path: "/partners/email-templates/:key/reset",
+    pathParams: ["key"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        key: STR("The email's template_key."),
+        confirm: BOOL("Must be true to reset."),
+      },
+      ["key"]
+    ),
+    sideEffects: "Your own wording for this email is gone; buyers get the default from the next email on.",
+  },
+  {
     name: "get_jyt_balance",
     description:
       "Your prepaid balance with JYT. It pays the courier cost when a JYT maker ships an order for you. Returns `balance` { balance, held, credit_limit, available }, `included_parcels` (how many light parcels this month ship with the courier cost on JYT), `entries` (top-ups and charges, newest first) and `waiting` (orders held back until the balance covers them). `held` is set aside for parcels not shipped yet. Topping up is done from the portal (Settings > JYT balance); there is no tool for it.",

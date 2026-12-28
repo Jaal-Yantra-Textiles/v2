@@ -309,10 +309,17 @@ export const renderStoreCreditEmail = (template: { subject: string; html: string
 
 export type CreditEmailOutcome = { sent: boolean; to: string | null; reason: string | null }
 
-const sendGivenEmail = async (container: any, to: string, vars: StoreCreditEmailVars): Promise<CreditEmailOutcome> => {
+const sendGivenEmail = async (
+  container: any,
+  to: string,
+  vars: StoreCreditEmailVars,
+  shopPartnerId: string | null = null
+): Promise<CreditEmailOutcome> => {
   try {
+    // A partner's own credit is from their shop: their wording and sender.
+    const data = { ...(vars as unknown as Record<string, any>), ...(shopPartnerId ? { _sender_partner_id: shopPartnerId } : {}) }
     const { result } = await sendNotificationEmailWorkflow(container).run({
-      input: { to, template: STORE_CREDIT_GIVEN_TEMPLATE, data: vars as unknown as Record<string, any> },
+      input: { to, template: STORE_CREDIT_GIVEN_TEMPLATE, data },
     })
     if ((result as any)?.id === BOT_SUPPRESSED_SEND_ID) {
       return { sent: false, to, reason: "Not sent: the address is a known crawler address and mail to it is suppressed." }
@@ -540,7 +547,7 @@ export async function giveStoreCredit(container: any, input: GiveStoreCreditInpu
   if (!notify) {
     emailOutcome = { sent: false, to: email, reason: "notify_customer was false; the customer was not emailed." }
   } else {
-    emailOutcome = await sendGivenEmail(container, email, vars)
+    emailOutcome = await sendGivenEmail(container, email, vars, plan.scope === "partner" ? plan.partner_id ?? null : null)
     if (emailOutcome.sent) {
       await grants
         .updateStoreCreditGrants({ id: grant.id, email_sent_at: new Date() })

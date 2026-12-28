@@ -44,6 +44,11 @@ import {
   CreatePartnerProviderSchema,
   UpdatePartnerProviderSchema,
 } from "./partners/providers/validators";
+import {
+  PreviewPartnerEmailTemplateSchema,
+  ResetPartnerEmailTemplateSchema,
+  UpdatePartnerEmailTemplateSchema,
+} from "./partners/email-templates/validators";
 import { personSchema, listPersonsQuerySchema, UpdatePersonSchema, ReadPersonQuerySchema } from "./admin/persons/validators";
 import { listEmailEditorProductsQuerySchema } from "./admin/email-editor/products/validators";
 import { issueOrderTaxInvoiceSchema } from "./admin/orders/[id]/tax-invoices/validators";
@@ -3470,6 +3475,60 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    // Settings → Emails: the partner's own wording for their shop's emails
+    // (shared JYT and a dedicated store alike).
+    {
+      matcher: "/partners/email-templates",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/email-templates/:key",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/email-templates/:key",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(UpdatePartnerEmailTemplateSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/email-templates/:key/preview",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PreviewPartnerEmailTemplateSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/email-templates/:key/test",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PreviewPartnerEmailTemplateSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/email-templates/:key/reset",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(ResetPartnerEmailTemplateSchema)),
       ],
     },
     // Partner Return Reasons

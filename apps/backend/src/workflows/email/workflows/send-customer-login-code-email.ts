@@ -33,6 +33,7 @@ export const ensureCustomerLoginCodeTemplateStep = createStep(
     const [existing] = await svc.listAndCountEmailTemplates({
       template_key: spec.template_key,
       is_active: true,
+      partner_id: null,
     })
     if (existing?.length) return new StepResponse({ created: false })
     await svc.createEmailTemplates([spec])

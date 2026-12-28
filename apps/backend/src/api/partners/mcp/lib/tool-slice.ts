@@ -124,6 +124,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   ["/partners/storefront", "storefront"],
   // #3062 slice 7 — store visitor analytics.
   ["/partners/analytics", "storefront"],
+  // Settings → Emails: the wording of the emails the shop sends its buyers.
+  ["/partners/email-templates", "storefront"],
 
   // Sub-trees of /partners/stores that belong to ANOTHER domain by meaning.
   //
@@ -303,6 +305,10 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "block", "blocks", "domain", "provision", "provisioning", "deploy",
     "redeploy", "seed", "region", "regions",
     "homepage", "home page", "landing", "hero",
+    // Settings → Emails (the shop's own wording for its buyer emails).
+    "email template", "email templates", "email wording", "order email",
+    "order emails", "buyer email", "buyer emails", "customer email",
+    "customer emails", "confirmation email", "test email",
     // Store CONFIGURATION. Without these the shipping-option / tax-region /
     // sales-channel tools have no phrasing that reaches them: "shipping" alone
     // selects `orders`, whose tools are order fulfilment, not store setup.

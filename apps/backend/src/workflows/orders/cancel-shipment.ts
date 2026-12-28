@@ -5,15 +5,12 @@ import {
 } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import type { INotificationModuleService } from "@medusajs/types"
-import * as Handlebars from "handlebars"
 import {
   isSupportedCarrier,
   resolveShippingProvider,
   shipmentRefFromFulfillment,
 } from "../../modules/shipping-providers/resolver"
-import { EMAIL_TEMPLATES_MODULE } from "../../modules/email_templates"
-import { storeEmailSendContext } from "../../lib/store-email-templates/send-context"
-import { registerEmailTemplateHelpers } from "../email/steps/fetch-email-template"
+import { prepareEmail } from "../../lib/partner-email-templates/prepare-email"
 import { PARTNER_BILLING_MODULE } from "../../modules/partner_billing"
 import type { ShippingReversal } from "../../modules/partner_billing/shipping-ledger"
 
@@ -480,11 +477,6 @@ export async function notifyCustomerOfCarrierChange(
   }
 
   try {
-    const templates: any = container.resolve(EMAIL_TEMPLATES_MODULE)
-    const template = await templates.getTemplateByKey(
-      CARRIER_CHANGED_TEMPLATE_KEY
-    )
-
     const name =
       [order?.shipping_address?.first_name, order?.shipping_address?.last_name]
         .filter(Boolean)
@@ -507,13 +499,12 @@ export async function notifyCustomerOfCarrierChange(
       current_year: String(new Date().getFullYear()),
     }
 
-    // #343: a dedicated store's own name, logo and reply address.
-    const storeContext = await storeEmailSendContext(container)
-    registerEmailTemplateHelpers()
-    const renderData = storeContext ? { ...templateData, store: storeContext.store } : templateData
-
-    const html = Handlebars.compile(template.html_content)(renderData)
-    const subject = Handlebars.compile(template.subject)(renderData)
+    // The one render path: a dedicated store's own name and reply address,
+    // a shared partner's own wording, the fallback when that does not render.
+    const prepared = await prepareEmail(container, {
+      templateKey: CARRIER_CHANGED_TEMPLATE_KEY,
+      data: templateData,
+    })
 
     const notifications = container.resolve(
       Modules.NOTIFICATION
@@ -524,11 +515,12 @@ export async function notifyCustomerOfCarrierChange(
       template: CARRIER_CHANGED_TEMPLATE_KEY,
       data: {
         ...templateData,
-        _template_subject: subject,
-        _template_html_content: html,
-        _template_from: template.from,
+        _template_subject: prepared.subject,
+        _template_html_content: prepared.html_content,
+        _template_from: prepared.from,
         _template_processed: true,
-        ...(storeContext?.reply_to ? { _template_reply_to: storeContext.reply_to } : {}),
+        ...(prepared.reply_to ? { _template_reply_to: prepared.reply_to } : {}),
+        ...(prepared.sender_partner_id ? { _sender_partner_id: prepared.sender_partner_id } : {}),
       },
     })
     return true

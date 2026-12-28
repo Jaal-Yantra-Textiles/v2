@@ -62,6 +62,8 @@ export const sendShipmentStatusEmail = createWorkflow(
           status_copy: config.statusCopy,
           status_badge_class: config.badgeColor,
           order_id: shipmentData.order.display_id || shipmentData.order.id,
+          // The order's own id: whose shop it is (their own wording).
+          _order_id: shipmentData.order.id,
           // "#176" — ready to print; order_id stays the bare number for old templates.
           order_display: shipmentData.order.display_id
             ? `#${shipmentData.order.display_id}`

@@ -335,7 +335,7 @@ export const seedEmailTemplatesJob: MaintenanceJob = {
     // getTemplateByKey, which is active-only) so we never create a duplicate
     // template_key for a deactivated row. `id` is needed to update on overwrite.
     const existingRows = await svc.listEmailTemplates(
-      {},
+      { partner_id: null },
       { select: ["id", "template_key"], take: 100000 }
     )
     const existing = new Set<string>(

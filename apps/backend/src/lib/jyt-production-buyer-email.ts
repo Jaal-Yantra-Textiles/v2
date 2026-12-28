@@ -43,6 +43,8 @@ export async function tellBuyerInProduction(container: any, referenceId: string,
         template: "order-in-production",
         data: {
           order_id: order.display_id ?? order.id,
+          // The order's own id: whose shop it is (their own wording).
+          _order_id: order.id,
           customer_name: order.shipping_address?.first_name ?? null,
           shipping_address: order.shipping_address ?? null,
           items: (order.items ?? []).map((i: any) => ({ title: i.title, quantity: i.quantity })),

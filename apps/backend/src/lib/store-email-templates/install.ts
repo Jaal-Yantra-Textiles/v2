@@ -76,7 +76,7 @@ export async function installStoreEmailTemplates(
   // shop removed on purpose. Reading live rows only made it look missing, so
   // the 10-minute job re-created it and it started sending again.
   const rows: any[] = await service.listEmailTemplates(
-    { template_key: keys, locale: "en" },
+    { template_key: keys, locale: "en", partner_id: null } as any,
     { take: null, withDeleted: true }
   )
   const restore = new Set(opts.restore ?? [])

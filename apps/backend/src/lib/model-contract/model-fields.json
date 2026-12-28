@@ -1437,6 +1437,7 @@
       "locale",
       "metadata",
       "name",
+      "partner_id",
       "subject",
       "template_key",
       "template_type",

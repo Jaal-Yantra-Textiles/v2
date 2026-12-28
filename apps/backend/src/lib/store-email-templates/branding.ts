@@ -93,22 +93,16 @@ let cached: { at: number; value: StoreEmailBranding } | null = null
 /** Test hook: forget the cached branding. */
 export function __resetStoreEmailBranding() {
   cached = null
+  byPartner.clear()
 }
 
-/** The partner this instance sells for, its storefront theme and the store name. */
-export async function storeEmailBranding(container: MedusaContainer): Promise<StoreEmailBranding> {
-  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value
-
-  const logger: any = (() => {
-    try {
-      return container.resolve(ContainerRegistrationKeys.LOGGER)
-    } catch {
-      return null
-    }
-  })()
+/** A partner and its storefront theme, read for the email branding. Best-effort. */
+async function loadPartnerAndTheme(
+  container: MedusaContainer,
+  partnerId: string,
+  logger: any
+): Promise<{ partner: any; theme: any }> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
-  const partnerId = clean(process.env.JYT_LINK_PARTNER_ID)
-
   let partner: any = null
   if (partnerId) {
     try {
@@ -149,6 +143,23 @@ export async function storeEmailBranding(container: MedusaContainer): Promise<St
       // No website module on this box: the partner's own fields carry it.
     }
   }
+  return { partner, theme }
+}
+
+const loggerOf = (container: MedusaContainer): any => {
+  try {
+    return container.resolve(ContainerRegistrationKeys.LOGGER)
+  } catch {
+    return null
+  }
+}
+
+/** The partner this instance sells for, its storefront theme and the store name. */
+export async function storeEmailBranding(container: MedusaContainer): Promise<StoreEmailBranding> {
+  if (cached && Date.now() - cached.at < CACHE_MS) return cached.value
+
+  const logger = loggerOf(container)
+  const { partner, theme } = await loadPartnerAndTheme(container, clean(process.env.JYT_LINK_PARTNER_ID), logger)
 
   let storeName: string | null = null
   try {
@@ -161,5 +172,21 @@ export async function storeEmailBranding(container: MedusaContainer): Promise<St
 
   const value = buildStoreEmailBranding({ partner, theme, storeName })
   cached = { at: Date.now(), value }
+  return value
+}
+
+const byPartner = new Map<string, { at: number; value: StoreEmailBranding }>()
+
+/**
+ * A SHARED partner's shop details on JYT, for `{{store.*}}` in their own
+ * wording. Never reads this box's env: on JYT that is JYT's own address,
+ * not the partner's.
+ */
+export async function partnerEmailBranding(container: MedusaContainer, partnerId: string): Promise<StoreEmailBranding> {
+  const hit = byPartner.get(partnerId)
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value
+  const { partner, theme } = await loadPartnerAndTheme(container, partnerId, loggerOf(container))
+  const value = buildStoreEmailBranding({ partner, theme, storeName: partner?.name ?? null, env: {} })
+  byPartner.set(partnerId, { at: Date.now(), value })
   return value
 }

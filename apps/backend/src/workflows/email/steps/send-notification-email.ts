@@ -47,6 +47,11 @@ export const sendNotificationEmailStep = createStep(
       ...(input.templateData?.reply_to && !(input.data as any)?._template_reply_to
         ? { _template_reply_to: input.templateData.reply_to }
         : {}),
+      // A shared partner's buyer email goes from their own sender when they
+      // set one (Settings → Providers); otherwise JYT's, as before.
+      ...(input.templateData?.sender_partner_id && !(input.data as any)?._sender_partner_id
+        ? { _sender_partner_id: input.templateData.sender_partner_id }
+        : {}),
     }
 
 
