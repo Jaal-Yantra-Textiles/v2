@@ -7837,7 +7837,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           type: "array",
           items: { type: "string" },
           description:
-            "Task template ids in the order the maker works them (from list_task_templates; JYT's or the run partner's own). Leave out for JYT's defaults for the job's technique (stitching: Pattern Cutting, Stitching, Finishing, Quality Check).",
+            "Task template ids in the order the maker works them (from list_task_templates; JYT's or the run partner's own). Leave out for JYT's defaults for the job's technique (stitching: Pattern Cutting, Stitching, Finishing, Quality Check, JYT Quality Check).",
         },
       },
       ["id"]

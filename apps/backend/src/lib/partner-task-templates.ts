@@ -14,6 +14,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 
 import { TASKS_MODULE } from "../modules/tasks"
 import {
+  JYT_QUALITY_CHECK_NAME,
   allDefaultStepNames,
   partnerMayUseTemplate,
   pickDefaultTemplates,
@@ -166,6 +167,16 @@ export async function resolvePartnerTemplateSelection(
     throw new MedusaError(MedusaError.Types.NOT_FOUND, `Task template(s) not found: ${missing.join(", ")}`)
   }
   return wanted.map((id) => byId.get(id) as TemplateRow)
+}
+
+/** JYT's own "JYT Quality Check" (Production) on this server, or null. */
+export async function jytQualityCheckTemplate(container: any): Promise<TemplateRow | null> {
+  const svc: any = container.resolve(TASKS_MODULE)
+  const rows: any[] = await svc.listTaskTemplates(
+    { name: JYT_QUALITY_CHECK_NAME, owner_partner_id: null },
+    { take: null, relations: ["category"] }
+  )
+  return rows.find((r) => r.category?.name === "Production") ?? null
 }
 
 /** JYT's default templates for a kind of work, as on this server. */

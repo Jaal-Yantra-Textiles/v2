@@ -197,9 +197,9 @@ setupSharedTestSuite(() => {
 
     const steps = await stepsOf(job.production_run_id)
     expect(steps.status).toBe("sent_to_partner")
-    expect(steps.template_ids).toEqual([t.pc, t.st, t.fin, t.qc]) // Production's Stitching, never Pre Production's
+    expect(steps.template_ids).toEqual([t.pc, t.st, t.fin, t.qc, t.jyt_qc]) // Production's Stitching, never Pre Production's; JYT's check last
     expect(steps.parents).toBe(1)
-    expect(steps.child_template_ids).toEqual([t.pc, t.st, t.fin, t.qc].sort())
+    expect(steps.child_template_ids).toEqual([t.pc, t.st, t.fin, t.qc, t.jyt_qc].sort())
     for (const c of steps.children) {
       expect(c.metadata).toMatchObject({ production_run_id: job.production_run_id, partner_id: w.maker.id, workflow_type: "production_run" })
     }
@@ -211,7 +211,7 @@ setupSharedTestSuite(() => {
     expect(again.result.skipped).toBe("already has steps")
     const after = await stepsOf(job.production_run_id)
     expect(after.parents).toBe(1)
-    expect(after.children).toHaveLength(4)
+    expect(after.children).toHaveLength(5)
   })
 
   it("the producer picks steps (their own + JYT's) when accepting; the maker's run gets exactly those, in order", async () => {
@@ -227,8 +227,9 @@ setupSharedTestSuite(() => {
     const job = await makerRunOf(a.data.bill.id)
     expect(job.task_template_ids).toEqual([own.data.task_template.id, t.qc])
     const steps = await stepsOf(job.production_run_id)
-    expect(steps.template_ids).toEqual([own.data.task_template.id, t.qc])
-    expect(steps.children.map((c: any) => c.title).sort()).toEqual(["Hand finishing", "Quality Check"])
+    // A pick without JYT's check still gets it, last — the server adds it.
+    expect(steps.template_ids).toEqual([own.data.task_template.id, t.qc, t.jyt_qc])
+    expect(steps.children.map((c: any) => c.title).sort()).toEqual(["Hand finishing", "JYT Quality Check", "Quality Check"])
   })
 
   it("an embroidery job gets the embroidery defaults", async () => {
@@ -238,7 +239,7 @@ setupSharedTestSuite(() => {
     expect(a.status).toBe(201)
     await payBill(a.data.bill.id)
     const job = await makerRunOf(a.data.bill.id)
-    expect((await stepsOf(job.production_run_id)).template_ids).toEqual([t.emb, t.fin, t.qc]) // never Pre Production's
+    expect((await stepsOf(job.production_run_id)).template_ids).toEqual([t.emb, t.fin, t.qc, t.jyt_qc]) // never Pre Production's
   })
 
   it("a partner's own run gets the defaults, or their pick; another partner's template is refused before any run exists", async () => {
@@ -254,7 +255,7 @@ setupSharedTestSuite(() => {
     expect(plain.data.steps_error).toBeNull()
     const s1 = await stepsOf(plain.data.production_run.id)
     expect(s1.status).toBe("in_progress")
-    expect(s1.template_ids).toEqual([t.pc, t.st, t.fin, t.qc])
+    expect(s1.template_ids).toEqual([t.pc, t.st, t.fin, t.qc, t.jyt_qc])
 
     const theirs = (await api.post("/partners/task-templates", { name: "Secret step" }, other.headers)).data.task_template
     const runsBefore = await (getContainer().resolve("production_runs") as any).listProductionRuns({ design_id: designId })
@@ -266,7 +267,13 @@ setupSharedTestSuite(() => {
     expect(runsAfter).toHaveLength(runsBefore.length)
 
     const picked = await api.post(`/partners/designs/${designId}/production-runs`, { quantity: 1, task_template_ids: [t.qc] }, me.headers)
-    expect((await stepsOf(picked.data.production_run.id)).template_ids).toEqual([t.qc])
+    expect((await stepsOf(picked.data.production_run.id)).template_ids).toEqual([t.qc, t.jyt_qc])
+
+    // Included by them: exactly once, where they put it.
+    const withIt = await api.post(`/partners/designs/${designId}/production-runs`, { quantity: 1, task_template_ids: [t.jyt_qc, t.qc] }, me.headers)
+    const w = await stepsOf(withIt.data.production_run.id)
+    expect(w.template_ids).toEqual([t.jyt_qc, t.qc])
+    expect(w.children.filter((c: any) => c.metadata?.template_id === t.jyt_qc)).toHaveLength(1)
   })
 
   it("a later stage (embroidery after stitching) gets its steps while it waits at approved", async () => {
@@ -301,8 +308,8 @@ setupSharedTestSuite(() => {
     const jobB = await makerRunOf(a2.data.bill.id)
     const steps = await stepsOf(jobB.production_run_id)
     expect(steps.status).toBe("approved")
-    expect(steps.template_ids).toEqual([t.emb, t.fin, t.qc])
-    expect(steps.children).toHaveLength(3)
+    expect(steps.template_ids).toEqual([t.emb, t.fin, t.qc, t.jyt_qc])
+    expect(steps.children).toHaveLength(4)
   })
 
   // ─── Adversarial ──────────────────────────────────────────────────────────
@@ -397,17 +404,17 @@ setupSharedTestSuite(() => {
 
     const first = await api.post(`/admin/production-runs/${sent.id}/add-steps`, {}, admin)
     expect(first.status).toBe(201)
-    expect(first.data.template_ids).toEqual([t.pc, t.st, t.fin, t.qc])
+    expect(first.data.template_ids).toEqual([t.pc, t.st, t.fin, t.qc, t.jyt_qc])
     const s = await stepsOf(sent.id)
     expect(s.status).toBe("sent_to_partner")
-    expect(s.children).toHaveLength(4)
+    expect(s.children).toHaveLength(5)
 
     const again = await api.post(`/admin/production-runs/${sent.id}/add-steps`, {}, admin)
     expect(again.status).toBe(200)
     expect(again.data.already).toBe(true)
     const different = await fail(api.post(`/admin/production-runs/${sent.id}/add-steps`, { template_ids: [t.qc] }, admin))
     expect(different.status).toBe(409)
-    expect((await stepsOf(sent.id)).children).toHaveLength(4)
+    expect((await stepsOf(sent.id)).children).toHaveLength(5)
 
     // Two at once: one set of steps.
     const twin = await mk("in_progress")
@@ -417,7 +424,7 @@ setupSharedTestSuite(() => {
     ])
     const tw = await stepsOf(twin.id)
     expect(tw.parents).toBe(1)
-    expect(tw.children).toHaveLength(4)
+    expect(tw.children).toHaveLength(5)
 
     // Waiting for admin dispatch: dispatch makes its steps; adding here would double them.
     const waiting = await mk("approved", { source: "admin.designs.manual" })
@@ -426,7 +433,7 @@ setupSharedTestSuite(() => {
     expect((await fail(api.post(`/admin/production-runs/${done.id}/add-steps`, {}, admin))).status).toBe(400)
   })
 
-  it("a JYT step (done_by jyt) is added on request but never by default, and the maker cannot accept, finish or complete it (403)", async () => {
+  it("a JYT step (done_by jyt) is added on request but the maker cannot accept, finish or complete it (403)", async () => {
     const t = await seedJytTemplates()
     await createAdminUser(getContainer())
     const admin = await getAuthHeaders(api)
@@ -482,11 +489,11 @@ setupSharedTestSuite(() => {
     expect(after.find((c) => c.id === jytTask.id).status).not.toBe("completed")
     expect(after.filter((c) => c.id !== jytTask.id).every((c) => c.status === "completed")).toBe(true)
 
-    // Never a default.
     expect((await stepsOf(run.id)).template_ids).toEqual(picked)
     const other = await runs.createProductionRuns({ design_id: designId, partner_id: maker.id, status: "sent_to_partner", quantity: 1, snapshot: {}, captured_at: new Date(), run_type: "production", role: "maker", metadata: {} })
-    const dflt = await api.post(`/admin/production-runs/${other.id}/add-steps`, {}, admin)
-    expect(dflt.data.template_ids).not.toContain(t.jyt_qc)
+    // Admin chooses freely: a pick without it stays without it.
+    const free = await api.post(`/admin/production-runs/${other.id}/add-steps`, { template_ids: [t.qc] }, admin)
+    expect(free.data.template_ids).toEqual([t.qc])
   })
 
   describe("dedicated store over the link", () => {

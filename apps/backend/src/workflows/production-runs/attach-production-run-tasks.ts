@@ -9,8 +9,12 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 
-import { defaultTemplatesFor, resolvePartnerTemplateSelection } from "../../lib/partner-task-templates"
-import type { RunStepKind } from "../../lib/production-run-steps"
+import {
+  defaultTemplatesFor,
+  jytQualityCheckTemplate,
+  resolvePartnerTemplateSelection,
+} from "../../lib/partner-task-templates"
+import { withJytCheck, type RunStepKind } from "../../lib/production-run-steps"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { TASKS_MODULE } from "../../modules/tasks"
 import {
@@ -56,6 +60,11 @@ export type AttachProductionRunTasksInput = {
    * already in and the job must still reach the maker. Off: it is refused.
    */
   fallback_to_defaults?: boolean
+  /**
+   * A partner's or producer's pick always ends with JYT's own check (founder
+   * 2026-12-28); they cannot leave it out. Off only for admin, who chooses freely.
+   */
+  enforce_jyt_check?: boolean
 }
 
 type TaskPlan = {
@@ -101,7 +110,8 @@ export const planProductionRunTasksStep = createStep(
 
     if (input.template_ids?.length) {
       try {
-        const rows = await resolvePartnerTemplateSelection(container, picker, input.template_ids)
+        let rows = await resolvePartnerTemplateSelection(container, picker, input.template_ids)
+        if (input.enforce_jyt_check) rows = withJytCheck(rows, await jytQualityCheckTemplate(container))
         return new StepResponse({ skip: false, reason: null, run, templates: rows.map(describe), source: "pick" })
       } catch (e: any) {
         if (!input.fallback_to_defaults) throw e

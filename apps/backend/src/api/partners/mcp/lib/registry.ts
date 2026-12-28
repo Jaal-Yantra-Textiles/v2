@@ -4869,7 +4869,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           type: "array",
           items: { type: "string" },
           description:
-            "The steps the maker works through, in order: task template ids from list_task_templates (JYT's or your own). Leave out for JYT's defaults for the technique (stitching: Pattern Cutting, Stitching, Finishing, Quality Check).",
+            "The steps the maker works through, in order: task template ids from list_task_templates (JYT's or your own). Leave out for JYT's defaults for the technique (stitching: Pattern Cutting, Stitching, Finishing, Quality Check, JYT Quality Check). JYT Quality Check (done by JYT staff) is always added as the last step; it cannot be left out.",
         },
       },
       ["designId", "requestId", "response_id"]
@@ -4881,7 +4881,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "list_task_templates",
     description:
-      "The steps you can give a production run or a maker's job: JYT's templates (owner 'jyt', read-only) and your own (owner 'partner', editable). Use the ids in accept_estimate's task_template_ids. Leave the pick out and JYT's defaults apply (stitching: Pattern Cutting, Stitching, Finishing, Quality Check).",
+      "The steps you can give a production run or a maker's job: JYT's templates (owner 'jyt', read-only) and your own (owner 'partner', editable). Use the ids in accept_estimate's task_template_ids. Leave the pick out and JYT's defaults apply (stitching: Pattern Cutting, Stitching, Finishing, Quality Check, JYT Quality Check).",
     method: "GET",
     path: "/partners/task-templates",
     inputSchema: obj({}, []),

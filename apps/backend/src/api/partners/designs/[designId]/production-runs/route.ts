@@ -82,6 +82,7 @@ export async function POST(
         template_ids: body.task_template_ids ?? null,
         picked_by_partner_id: partner.id,
         kind: "stitching",
+        enforce_jyt_check: true,
       },
     })
     steps = { template_ids: result.template_ids, task_ids: result.task_ids, skipped: result.skipped }

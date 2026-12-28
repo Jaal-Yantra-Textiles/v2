@@ -485,6 +485,7 @@ export const startEstimateJobWorkflow = createWorkflow(
         picked_by_partner_id: job.producer_partner_id,
         kind: runStepKindForTechnique(job.technique),
         fallback_to_defaults: true,
+        enforce_jyt_check: true,
       })),
     })
     projectMakerRunStep(transform({ childId }, ({ childId }) => ({ run_id: childId })))

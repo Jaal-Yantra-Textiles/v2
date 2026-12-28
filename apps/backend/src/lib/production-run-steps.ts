@@ -28,15 +28,29 @@ const P = (name: string): DefaultStep => ({ names: [name], category: "Production
 const FINISHING = P("Finishing")
 const QUALITY_CHECK = P("Quality Check")
 
+/**
+ * JYT staff's own check, the LAST step of every maker job (founder
+ * 2026-12-28). On every default, and appended to every partner/producer pick
+ * by the server — they cannot leave it out. Admin dispatch chooses freely.
+ */
+export const JYT_QUALITY_CHECK_NAME = "JYT Quality Check"
+const JYT_CHECK = P(JYT_QUALITY_CHECK_NAME)
+
 /** Founder-approved 2026-12-28 (handwoven textiles). */
 export const DEFAULT_RUN_STEPS: Record<RunStepKind, DefaultStep[]> = {
-  stitching: [P("Pattern Cutting"), P("Stitching"), FINISHING, QUALITY_CHECK],
-  embroidery: [P("Embroidery"), FINISHING, QUALITY_CHECK],
-  weaving: [P("Yarn Preparation"), P("Handloom Weaving"), FINISHING, QUALITY_CHECK],
-  dyeing: [P("Dyeing"), QUALITY_CHECK],
-  printing: [P("Block Printing"), FINISHING, QUALITY_CHECK],
-  painting: [P("Painting"), FINISHING, QUALITY_CHECK],
-  other: [QUALITY_CHECK],
+  stitching: [P("Pattern Cutting"), P("Stitching"), FINISHING, QUALITY_CHECK, JYT_CHECK],
+  embroidery: [P("Embroidery"), FINISHING, QUALITY_CHECK, JYT_CHECK],
+  weaving: [P("Yarn Preparation"), P("Handloom Weaving"), FINISHING, QUALITY_CHECK, JYT_CHECK],
+  dyeing: [P("Dyeing"), QUALITY_CHECK, JYT_CHECK],
+  printing: [P("Block Printing"), FINISHING, QUALITY_CHECK, JYT_CHECK],
+  painting: [P("Painting"), FINISHING, QUALITY_CHECK, JYT_CHECK],
+  other: [QUALITY_CHECK, JYT_CHECK],
+}
+
+/** A partner's pick with JYT's check on the end — exactly once, wherever they put it. */
+export function withJytCheck<T extends { id: string }>(picked: T[], jytCheck: T | null | undefined): T[] {
+  if (!jytCheck || picked.some((p) => p.id === jytCheck.id)) return picked
+  return [...picked, jytCheck]
 }
 
 /** The kind of work from a technique slug ("hand_embroidery", "block_print"…). Unknown is "other" (Quality Check only). */
