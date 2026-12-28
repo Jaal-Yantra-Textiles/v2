@@ -3,6 +3,7 @@ import {
   planBalanceCollection,
   settleBalance,
   summariseBalancePayments,
+  providerCapturedAmount,
   type BalanceSchedule,
 } from "../balance-collection"
 
@@ -223,5 +224,19 @@ describe("settleBalance", () => {
     const r = settleBalance(220.34, state(0))
     expect(r.settled).toBe(false)
     expect(r.reason).toMatch(/Nothing has been captured/i)
+  })
+})
+
+describe("providerCapturedAmount (#3097)", () => {
+  it("a Stripe intent captured short counts what Stripe received", () => {
+    const p = { data: { object: "payment_intent", amount: 50000, amount_received: 49000 } }
+    expect(providerCapturedAmount(p, 500)).toBe(490)
+    const s = summariseBalancePayments({ currency_code: "aud", payments: [{ amount: 500, captured_at: "2026-12-28", ...p }] })
+    expect(s.captured).toBe(490)
+  })
+  it("a full Stripe capture, and other providers, count the recorded amount", () => {
+    expect(providerCapturedAmount({ data: { object: "payment_intent", amount: 50000, amount_received: 50000 } }, 500)).toBe(500)
+    expect(providerCapturedAmount({ data: { mihpayid: "x", amount: "500" } }, 500)).toBe(500)
+    expect(providerCapturedAmount({ data: null }, 500)).toBe(500)
   })
 })

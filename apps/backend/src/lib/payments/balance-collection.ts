@@ -284,6 +284,28 @@ export type BalancePaymentState = {
   currency_code: string | null
 }
 
+/**
+ * PURE: what the provider says it actually took for a captured payment.
+ *
+ * #3097 — Medusa records a captured payment at its full `amount` even when the
+ * card was charged less: a Stripe intent that `succeeded` with
+ * `amount_received` A$10 short still showed a full capture, and the balance
+ * read as paid. Stripe's intent (kept on `payment.data`) holds both figures in
+ * minor units, so the ratio gives what was taken in major units without a
+ * per-currency decimals table. Other providers: the recorded amount.
+ */
+export const providerCapturedAmount = (
+  payment: { data?: Record<string, any> | null } | null | undefined,
+  amount: number
+): number => {
+  const d = payment?.data ?? null
+  const asked = num(d?.amount)
+  const received = num(d?.amount_received)
+  if (d?.object !== "payment_intent" || asked === null || received === null || asked <= 0) return amount
+  if (received >= asked) return amount
+  return Math.round(((amount * received) / asked) * 100) / 100
+}
+
 export const summariseBalancePayments = (
   collection:
     | { currency_code?: string | null; payments?: Array<Record<string, any>> | null }
@@ -301,7 +323,7 @@ export const summariseBalancePayments = (
 
     const refunded = num(p?.refunded_total) ?? 0
     if (p?.captured_at) {
-      captured += amount - refunded
+      captured += providerCapturedAmount(p, amount) - refunded
     } else {
       authorized += amount
     }
