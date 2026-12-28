@@ -309,6 +309,7 @@ import {
 } from "./partners/storefront/shell/validators";
 import {
   adminApplyShellOpsSchema,
+  adminImportShellMediaSchema,
   adminPublishShellSchema,
   adminRestoreShellSchema,
 } from "./admin/partners/[id]/storefront/shell/validators";
@@ -6718,6 +6719,17 @@ export default defineMiddlewares({
       middlewares: [stripThemeNulls, validateAndTransformBody(websiteThemeSchema)],
     },
     // Staff twin of the partner store shell (#3033): same ops core, author 'admin'.
+    {
+      matcher: "/admin/partners/:id/storefront/shell/media",
+      method: "POST",
+      bodyParser: false,
+      middlewares: [adaptMulter(mediaUpload.array("files"))],
+    },
+    {
+      matcher: "/admin/partners/:id/storefront/shell/media/import",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminImportShellMediaSchema))],
+    },
     {
       matcher: "/admin/partners/:id/storefront/shell/ops",
       method: "POST",

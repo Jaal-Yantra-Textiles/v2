@@ -1,0 +1,42 @@
+/**
+ * The rules a picture must meet to go into a store's media (#3033). No
+ * imports beyond the error type: safe to load anywhere, and unit-tested.
+ */
+import { MedusaError } from "@medusajs/framework/utils"
+
+export const STORE_MEDIA_MIME = /^image\/(jpeg|jpg|png|webp|gif)$/i
+export const STORE_MEDIA_MAX_FILES = 10
+export const STORE_MEDIA_MAX_BYTES = 10 * 1024 * 1024
+
+/** Refuses anything that is not a web image. Names the files it refused. */
+export function assertStoreImages(files: Array<{ filename: string; mimeType: string }>): void {
+  if (!files.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, "No files were uploaded")
+  if (files.length > STORE_MEDIA_MAX_FILES) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, `Too many files in one request (max ${STORE_MEDIA_MAX_FILES}).`)
+  }
+  const rejected = files.filter((f) => !STORE_MEDIA_MIME.test(f.mimeType || ""))
+  if (rejected.length) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `Only JPEG, PNG, WebP or GIF images can be used in a store. Rejected: ${rejected
+        .map((f) => `${f.filename} (${f.mimeType || "unknown type"})`)
+        .join(", ")}`
+    )
+  }
+}
+
+/** A file name for an image fetched from an address: the last path part, or `image.<type>`. */
+export function importedFileName(url: string, mimeType: string, name?: string | null): string {
+  const ext = (mimeType.split("/")[1] || "jpg").toLowerCase().replace("jpeg", "jpg")
+  const clean = (s: string) => s.replace(/[^A-Za-z0-9._ -]/g, "").trim().slice(0, 80)
+  let base = name ? clean(name) : ""
+  if (!base) {
+    try {
+      base = clean(decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop() || ""))
+    } catch {
+      base = ""
+    }
+  }
+  if (!base) base = "image"
+  return /\.(jpe?g|png|webp|gif)$/i.test(base) ? base : `${base}.${ext}`
+}

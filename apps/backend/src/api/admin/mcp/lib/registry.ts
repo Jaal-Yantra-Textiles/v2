@@ -12013,6 +12013,53 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
   },
   {
+    name: "list_partner_storefront_media",
+    description:
+      "Every image a partner's store may use: its store media (logo, banners, story pictures), its capability photos and its products' own images. An image setting in apply_partner_storefront_shell_ops must be a `url` copied exactly from this list; any other address is refused (unknown_media). If the picture is not here, add it with add_partner_storefront_media first.",
+    method: "GET",
+    path: "/admin/partners/:id/storefront/shell/media",
+    pathParams: ["id"],
+    queryParams: ["q", "limit", "offset", "source"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        q: STR("Only images whose name or address contains this."),
+        limit: INT("Max results (default 100, max 500)."),
+        offset: INT("Pagination offset."),
+        source: {
+          type: "string",
+          enum: ["library", "product"],
+          description: "Only store media ('library') or only product images ('product'). Omit for both.",
+        },
+      },
+      ["id"]
+    ),
+    nextSteps: ["add_partner_storefront_media", "apply_partner_storefront_shell_ops"],
+  },
+  {
+    name: "add_partner_storefront_media",
+    description:
+      "Copy ONE picture from a public https address into a partner's store media, so it can be used in their store (banner, logo, story picture). Returns `media[0].url`: use exactly that address in apply_partner_storefront_shell_ops, never the address you gave. JPEG, PNG, WebP or GIF, 10 MB at most. Only a picture the human gave you or approved, and that the partner has the right to use: it becomes part of their public shop. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/partners/:id/storefront/shell/media/import",
+    pathParams: ["id"],
+    previewPath: "/admin/partners/:id/storefront/shell/media",
+    write: true,
+    sensitive: true,
+    bodyParams: ["url", "name"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        url: STR("Public https address of the picture itself (it must open as an image, not a web page)."),
+        name: STR("A short file name to list it under, e.g. 'home-banner'. Optional."),
+      },
+      ["id", "url"]
+    ),
+    sideEffects:
+      "Stores one new file in the partner's store media folder. Changes nothing in the shop until a block uses it and the change is published. There is no delete tool: an unused picture simply stays in the list.",
+    nextSteps: ["apply_partner_storefront_shell_ops"],
+  },
+  {
     name: "apply_partner_storefront_shell_ops",
     description:
       "Change a partner's store with a list of operations (add / update / move / hide / remove a block, set brand values, set_style, set_drawing, add or edit a page), exactly as describe_partner_storefront_shell lists them. Applied as ONE step: all valid → one new DRAFT version (author admin), or nothing saved and the exact `op_index`, `path`, expected and sent. Correct only what the errors name and resend the whole list. Send `preview: true` first: it returns the resulting document and saves nothing. The live shop does NOT change: only publish_partner_storefront_shell does that. Sensitive: requires confirm:true.",
