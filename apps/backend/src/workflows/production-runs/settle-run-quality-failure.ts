@@ -13,6 +13,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { TASKS_MODULE } from "../../modules/tasks"
 import { listHeldPayoutsForRun } from "../payment_submissions/lib/apply-run-retention"
 import { allocateDeduction } from "../payment_submissions/lib/run-retention"
+import { assertFailureFitsRunCap, withRunFailureLock } from "./lib/run-quality-failures"
 
 /**
  * #3095 — settle a maker-fault quality failure whose rework failed or was
@@ -48,6 +49,8 @@ const loadFailureStep = createStep(
     if (!["open", "rework", "reworked"].includes(String(failure.status))) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `This failure is already ${failure.status}.`)
     }
+    // Early refusal (nothing to undo yet); re-checked under the lock at the end.
+    await assertFailureFitsRunCap(container, failure)
     return new StepResponse({
       id: String(failure.id),
       partner_id: String(failure.partner_id),
@@ -199,8 +202,12 @@ const markDeductedStep = createStep(
   ) => {
     const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
     // 🔴 One conditional UPDATE: a second settle of the same failure finds it
-    // already deducted and the whole workflow is undone.
-    const done = await pg.raw(
+    // already deducted and the whole workflow is undone. It runs holding the
+    // run's failure lock and re-checks the cap: whatever path got here, the
+    // pieces settled on a run never exceed what the maker was paid for (#3131).
+    const done = await withRunFailureLock(container, input.failure.production_run_id, async () => {
+      await assertFailureFitsRunCap(container, input.failure)
+      return pg.raw(
       `update run_quality_failure
           set status = 'deducted', deducted_from_submission_id = ?, deducted_from_held = ?, raw_deducted_from_held = ?,
               credit_id = ?, credited_amount = ?, raw_credited_amount = ?, resolved_at = now(), resolved_by = ?, updated_at = now()
@@ -217,7 +224,8 @@ const markDeductedStep = createStep(
         input.failure.id,
         input.failure.status,
       ]
-    )
+      )
+    })
     if (!(done?.rows ?? []).length) {
       throw new MedusaError(MedusaError.Types.CONFLICT, "This failure was settled or changed by someone else just now.")
     }
