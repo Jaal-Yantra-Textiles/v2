@@ -11902,6 +11902,142 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "Writes the partner website's theme column (merged into what is stored) and asks the storefront to flush its cache.",
     nextSteps: ["get_partner_storefront_website"],
   },
+  // ---- Partner store shell, staff side (#3033) ---------------------------
+  // The same loop as the partner's own tools (read → checked ops as a DRAFT →
+  // publish on a human's word), acting on the partner named by `id`. Versions
+  // saved here are recorded as made by `admin`.
+  {
+    name: "get_partner_storefront_shell",
+    description:
+      "Read a partner's store as a shell: brand settings, the header / footer / home / product / cart regions and custom pages, every block with its id and settings. Returns `published` (the live shop), `draft` (saved changes not live yet, or null), `latest_version` (the `based_on` for the next change) and `drawing`. 🔑 Styles (set_style) are DRAWN only when `drawing` is `shell`; on `classic` they are saved but shoppers do not see them. `not_drawn_yet` lists visible blocks the storefront cannot draw. Read. ALWAYS call before changing anything.",
+    method: "GET",
+    path: "/admin/partners/:id/storefront/shell",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
+    nextSteps: ["describe_partner_storefront_shell", "apply_partner_storefront_shell_ops"],
+  },
+  {
+    name: "describe_partner_storefront_shell",
+    description:
+      "The catalogue every store is built from: block types (variants, limits, setting names), brand settings, the grid and every operation with its arguments. Call ONCE before writing operations; pass `elements` (up to 8, comma-separated, e.g. 'hero,site_header') for the exact allowed values of those block types. Do not guess a block type, setting or operation: anything not here is refused. Read.",
+    method: "GET",
+    path: "/admin/partners/:id/storefront/shell/catalogue",
+    pathParams: ["id"],
+    queryParams: ["elements"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        elements: STR("Up to 8 block types, comma-separated, whose exact settings to include. Omit for the overview."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "describe_partner_storefront_styles",
+    description:
+      "Every STYLE set_style accepts: store-wide tokens (palette, type sizes, spacing, corners, shadows, buttons, links, pictures) and per-component overrides (header, logo, menu, footer, cart, product page parts, collection/category/search pages, account, checkout frame, pages, forms, badges, empty and loading states). Styles are drawn ONLY on a store whose drawing is `shell` (the set_drawing operation; switching it changes the whole live look once published, so only on a human's clear word). Settings listed as not drawn yet are never shown. Never say a style is live unless it is. Read.",
+    method: "GET",
+    path: "/admin/partners/:id/storefront/shell/styles",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
+  },
+  {
+    name: "apply_partner_storefront_shell_ops",
+    description:
+      "Change a partner's store with a list of operations (add / update / move / hide / remove a block, set brand values, set_style, set_drawing, add or edit a page), exactly as describe_partner_storefront_shell lists them. Applied as ONE step: all valid → one new DRAFT version (author admin), or nothing saved and the exact `op_index`, `path`, expected and sent. Correct only what the errors name and resend the whole list. Send `preview: true` first: it returns the resulting document and saves nothing. The live shop does NOT change: only publish_partner_storefront_shell does that. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/partners/:id/storefront/shell/ops",
+    pathParams: ["id"],
+    previewPath: "/admin/partners/:id/storefront/shell",
+    write: true,
+    sensitive: true,
+    bodyParams: ["based_on", "ops", "note", "preview"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        based_on: INT("`latest_version` from get_partner_storefront_shell (or your last successful change). Refused as stale if the store changed since."),
+        ops: {
+          type: "array",
+          minItems: 1,
+          maxItems: 200,
+          description: "The operations, in order. Each is an object with `op` plus that operation's arguments.",
+          items: { type: "object", additionalProperties: true },
+        },
+        note: STR("One short plain line saying what this change does. Shown in the version history."),
+        preview: BOOL("true = check the change and return the resulting document, save nothing. Use this (not dry_run, which only echoes the request) to rehearse."),
+      },
+      ["id", "based_on", "ops"]
+    ),
+    sideEffects:
+      "Without preview: saves one new DRAFT version recorded as admin's. Never changes the live shop. With preview: writes nothing.",
+    nextSteps: ["get_partner_storefront_shell", "publish_partner_storefront_shell"],
+  },
+  {
+    name: "publish_partner_storefront_shell",
+    description:
+      "Make the newest version of a partner's store the LIVE shop, for every visitor. Only when the human has seen the change and said to publish it: never on your own judgment. `version` must be `latest_version`. Report `not_drawn_yet` and whether `revalidation.ok` is true (false = saved, shop not redrawn yet). PLATFORM-DESTRUCTIVE: requires confirm:true AND a human reason, logged with the version.",
+    method: "POST",
+    path: "/admin/partners/:id/storefront/shell/publish",
+    pathParams: ["id"],
+    previewPath: "/admin/partners/:id/storefront/shell",
+    write: true,
+    dangerous: true,
+    // The dangerous rail's `reason` is the route's required reason.
+    bodyParams: ["version", "reason"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        version: INT("The version to publish: `latest_version`. Refused if it is not the newest."),
+      },
+      ["id", "version"]
+    ),
+    sideEffects:
+      "Rewrites the store's live theme from this version and asks the storefront to redraw. Visible to shoppers at once. Undo = restore_partner_storefront_shell_version, then publish again.",
+    nextSteps: ["list_partner_storefront_shell_versions"],
+  },
+  {
+    name: "list_partner_storefront_shell_versions",
+    description:
+      "A partner store's history, newest first: version, who made it (partner / assistant / admin), how, the note, when, and which is live. No documents: use get_partner_storefront_shell_version for one. Read.",
+    method: "GET",
+    path: "/admin/partners/:id/storefront/shell/versions",
+    pathParams: ["id"],
+    queryParams: ["limit", "offset"],
+    inputSchema: obj(
+      { id: STR("Partner id."), limit: INT("Max results (default 20, max 100)."), offset: INT("Pagination offset.") },
+      ["id"]
+    ),
+  },
+  {
+    name: "get_partner_storefront_shell_version",
+    description: "One version of a partner's store with its full document, to compare or before restoring. Read.",
+    method: "GET",
+    path: "/admin/partners/:id/storefront/shell/versions/:version",
+    pathParams: ["id", "version"],
+    inputSchema: obj({ id: STR("Partner id."), version: INT("Version number.") }, ["id", "version"]),
+  },
+  {
+    name: "restore_partner_storefront_shell_version",
+    description:
+      "Undo: copy an older version of a partner's store into a NEW draft (author admin). History is never rewritten and the live shop does not change until publish_partner_storefront_shell. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/partners/:id/storefront/shell/versions/:version/restore",
+    pathParams: ["id", "version"],
+    previewPath: "/admin/partners/:id/storefront/shell/versions/:version",
+    write: true,
+    sensitive: true,
+    bodyParams: ["based_on"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        version: INT("The older version to bring back."),
+        based_on: INT("`latest_version` from get_partner_storefront_shell. Refused as stale if the store changed since."),
+      },
+      ["id", "version", "based_on"]
+    ),
+    sideEffects: "Saves one new DRAFT version. The live shop is unchanged until it is published.",
+    nextSteps: ["get_partner_storefront_shell", "publish_partner_storefront_shell"],
+  },
   {
     name: "verify_partner_storefront_domain",
     description:
