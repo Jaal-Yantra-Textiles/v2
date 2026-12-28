@@ -294,6 +294,88 @@ setupSharedTestSuite(() => {
       expect(Number(alerts[0].data.metadata.owed)).toBeCloseTo(10, 2)
     })
 
+    // Founder 2026-12-28: the buyer is asked for the rest automatically —
+    // one link, for exactly what is still owed, emailed once; paying it closes
+    // the balance.
+    it("underpaid: the buyer is emailed one link for the A$10 still owed, and paying it settles the balance", async () => {
+      // The buyer's payment-link email (a store installs it with its email set, #3105).
+      await attempt(
+        api().post(
+          "/admin/email-templates",
+          {
+            name: "Payment link",
+            template_key: "order-payment-link",
+            subject: "Pay {{amount_due}}",
+            html_content: "<p>{{amount_due}} {{pay_url}}</p>",
+            from: "shop@jyt.test",
+            variables: {},
+            template_type: "payment",
+          },
+          admin
+        )
+      )
+      const { orderId, scheduleId } = await paidAudDepositOrder()
+      expect((await attempt(api().post(`/admin/orders/${orderId}/balance`, { confirm: true }, admin))).status).toBe(200)
+      const prepared = await attempt(api().post(`/store/payment-schedules/${scheduleId}/prepare-balance`, {}, store))
+      const balance = Number(prepared.data.balance.amount)
+      const intent = stripeFake.bySecret(prepared.data.payment_session.client_secret)!
+
+      stripeFake.succeed(intent.id, { amount: cents(balance) - 1000 })
+      expect((await webhook("stripe_stripe", intent.id)).status).toBe(200)
+
+      // The reconcile runs on the buyer's poll; the schedule moves to the rest.
+      const moved = await until(
+        async () => {
+          await attempt(api().post(`/store/payment-schedules/${scheduleId}/prepare-balance`, {}, store))
+          return schedules().retrievePaymentSchedule(scheduleId)
+        },
+        (s: any) => Math.round(Number(s.balance_amount) * 100) === 1000,
+        120
+      )
+      expect(Number(moved.balance_amount)).toBeCloseTo(10, 2)
+      expect(moved.balance_status).toBe("due")
+
+      const query: any = container().resolve(ContainerRegistrationKeys.QUERY)
+      const { data: [order] } = await query.graph({ entity: "order", fields: ["id", "email"], filters: { id: orderId } })
+      const notifications: any = container().resolve(Modules.NOTIFICATION)
+      const links = async () =>
+        (await notifications.listNotifications({ template: "order-payment-link" }, { take: 500 })).filter(
+          (n: any) => String(n.data?.pay_url ?? "").includes(scheduleId)
+        )
+      const sent = await links()
+      expect(sent).toHaveLength(1)
+      expect(sent[0].to).toBe(order.email)
+      expect(String(sent[0].data.amount_due)).toMatch(/10(\.00)?/)
+      expect(String(sent[0].data.pay_url)).toContain(scheduleId)
+
+      // Staff see it, now saying the link went out.
+      const alert = (await notifications.listNotifications({ channel: "feed" }, { take: 200 })).find(
+        (n: any) => n.data?.metadata?.kind === "balance_paid_short" && n.data?.metadata?.payment_schedule_id === scheduleId
+      )
+      expect(alert?.data?.metadata?.link_sent).toBe(true)
+
+      // A re-run (the sweep, another poll) sends nothing more.
+      await attempt(api().post(`/store/payment-schedules/${scheduleId}/prepare-balance`, {}, store))
+      await attempt(api().post(`/store/payment-schedules/${scheduleId}/prepare-balance`, {}, store))
+      expect(await links()).toHaveLength(1)
+
+      // The buyer's page now charges exactly A$10, and paying it settles the balance.
+      const rest = await attempt(api().post(`/store/payment-schedules/${scheduleId}/prepare-balance`, {}, store))
+      expect(rest.data.state).toBe("pay")
+      expect(Number(rest.data.balance.amount)).toBeCloseTo(10, 2)
+      const restIntent = stripeFake.bySecret(rest.data.payment_session.client_secret)!
+      expect(restIntent).toMatchObject({ currency: "aud", amount: 1000 })
+      stripeFake.succeed(restIntent.id)
+      expect((await webhook("stripe_stripe", restIntent.id)).status).toBe(200)
+      const settled = await until(
+        () => attempt(api().post(`/store/payment-schedules/${scheduleId}/prepare-balance`, {}, store)),
+        (r: any) => r.data?.state === "paid",
+        120
+      )
+      expect(settled.data.state).toBe("paid")
+      expect(await links()).toHaveLength(1)
+    })
+
     /** A buyer on the partner's own Australian store: cart with shipping, ready to pay. */
     const audCart = async (qty = 2) => {
       const cart = (
