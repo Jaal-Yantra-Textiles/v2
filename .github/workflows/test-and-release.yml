@@ -1,6 +1,29 @@
 name: Test and Release
 
+# ── How this workflow runs (founder decision 2026-12-28) ─────────────────────
+# • Pull request: the specs the PR changed (plus the scenario group when money
+#   or production code changed), and the whole unit suite. One runner. A new
+#   push to the PR cancels its older run.
+# • Push to main (every merge): LEAN. The whole unit suite, the prod-config
+#   build, and only the integration specs changed since the last GREEN nightly
+#   full run, plus the scenario group when money or production code changed,
+#   plus a fixed smoke set (admin auth, partner two-step sign-in, order credit,
+#   store sale → make → payout). One runner. A newer merge cancels the older
+#   merge's run: the newest run contains every earlier change anyway.
+# • Nightly at 20:30 UTC (= 02:00 IST, Asia/Kolkata): the FULL suite on all 8
+#   shards. Never cancelled by merges. A red nightly opens (or comments on) the
+#   sticky "suite is red on main" issue, naming the commits since the last green
+#   full run; only a GREEN nightly closes it.
+# • Manual (workflow_dispatch): as before, any shard list; never cancelled.
+# • Release (semantic-release) runs after a successful main push, one at a time.
+# A re-run of only the failed jobs (`gh run rerun <id> --failed`) is the default
+# way to retry, not a whole new run.
+# ─────────────────────────────────────────────────────────────────────────────
+
 on:
+  # The full suite, nightly. GitHub cron is UTC only: 20:30 UTC = 02:00 IST.
+  schedule:
+    - cron: '30 20 * * *'
   # Manual trigger for the full sharded suite. Without this the only way to
   # exercise the release gate is to merge to main and hope — which is how the
   # gate managed to run zero tests for months (#1187). `shard_list` lets you
@@ -74,6 +97,10 @@ jobs:
   # prod-only build break (dev-config build passed; prod-config build failed).
   prod-build:
     runs-on: ubuntu-latest
+    # A newer merge (or a newer push to the same PR) cancels this one.
+    concurrency:
+      group: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && format('tr-prodbuild-{0}', github.ref) || format('tr-prodbuild-run-{0}', github.run_id) }}
+      cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
       - name: Install pnpm
@@ -109,15 +136,26 @@ jobs:
     # Each shard gets its own runner and its own Postgres service container.
     # PRs run a single job — that path only executes the specs the PR changed.
     timeout-minutes: 120
+    # Newest wins on main pushes and PRs: a newer run cancels the older one's
+    # test jobs. Nightly and manual runs get a group of their own (run id), so a
+    # merge can never cancel a full run. `matrix.shard` is in the group so the
+    # shards of ONE run never cancel each other.
+    concurrency:
+      group: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && format('tr-test-{0}-{1}', github.ref, matrix.shard) || format('tr-test-run-{0}-{1}', github.run_id, matrix.shard) }}
+      cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+    # Reading the last green nightly's commit needs actions:read.
+    permissions:
+      contents: read
+      actions: read
     strategy:
       # Every shard reports. One red shard must not hide the state of the
       # other seven — that is the whole point of running the suite.
       fail-fast: false
       matrix:
-        # PRs run one job (that path only executes the PR's changed specs).
-        # Anything else runs the full shard list — the dispatch input when
-        # present, otherwise all eight.
-        shard: ${{ github.event_name == 'pull_request' && fromJSON('[1]') || fromJSON(github.event.inputs.shard_list || '[1,2,3,4,5,6,7,8]') }}
+        # PRs and main pushes run ONE job (changed/affected specs only). The
+        # nightly runs all eight; a manual dispatch runs its input list, or all
+        # eight when it gives none.
+        shard: ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && fromJSON('[1]') || fromJSON(github.event.inputs.shard_list || '[1,2,3,4,5,6,7,8]') }}
 
     services:
       postgres:
@@ -209,9 +247,9 @@ jobs:
     # were stale hand-written field lists. One was a real production defect in
     # the canonical design resolver, wearing a "known flaky test" label.
     #
-    # ~2 minutes, no database. `shard == 1` so it runs exactly ONCE: PRs launch
-    # only shard 1, and a main push launches 1..8. (A manual dispatch of a
-    # shard list without 1 skips it — that path is a probe, not a gate.)
+    # ~2 minutes, no database. `shard == 1` so it runs exactly ONCE: PRs and
+    # main pushes launch only shard 1, the nightly launches 1..8. (A manual
+    # dispatch of a shard list without 1 skips it — that path is a probe.)
     - name: Run the full unit suite
       if: matrix.shard == 1
       working-directory: apps/backend
@@ -262,8 +300,54 @@ jobs:
           apps/backend/src/subscribers/**
           apps/backend/integration-tests/helpers/**
 
-    - name: Run changed specs (PR)
-      if: github.event_name == 'pull_request'
+    # ---- main push: pick the affected integration specs (lean run) --------
+    # Changed since the last GREEN nightly full run (so nothing merged since the
+    # last full verdict goes unexercised), plus the scenario group when money or
+    # production code changed, plus the smoke set. The smoke set is never empty,
+    # so a lean run can never run zero integration tests (#1187).
+    - name: Pick affected specs (main push)
+      if: github.event_name == 'push'
+      id: lean
+      working-directory: apps/backend
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        BEFORE: ${{ github.event.before }}
+      run: |
+        SMOKE="integration-tests/http/admin-api-key-auth.spec.ts
+        integration-tests/http/partner-two-step-sign-in.spec.ts
+        integration-tests/http/order-apply-credit.spec.ts
+        integration-tests/http/shared-store-sales-produce-payout-scenario.spec.ts"
+        for f in $SMOKE; do
+          [ -f "$f" ] || { echo "::error::smoke spec $f is missing: update the smoke set in test-and-release.yml"; exit 1; }
+        done
+
+        valid() { [ -n "$1" ] && [ "$1" != "0000000000000000000000000000000000000000" ] && git cat-file -e "$1^{commit}" 2>/dev/null; }
+        BASE=$(gh api "repos/$REPO/actions/workflows/test-and-release.yml/runs?branch=main&event=schedule&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
+        if valid "$BASE"; then SRC="last green nightly ${BASE:0:9}"
+        elif valid "$BEFORE"; then BASE="$BEFORE"; SRC="this push only (no green nightly yet)"
+        else BASE="HEAD~1"; SRC="HEAD~1 (fallback)"; fi
+        echo "Diff base: $SRC"
+
+        CHANGED=$(git diff --name-only --relative --diff-filter=d "$BASE" HEAD)
+        SPECS=$(printf '%s\n' "$CHANGED" | grep -E '\.spec\.ts$' | grep -v '\.unit\.spec\.ts$' | grep -v '^integration-tests/modules/' || true)
+
+        # Same areas as the PR path's scenario-src list below.
+        SCEN_RE='^(src/workflows/(payment_submissions|production-runs|design-inquiries|whatsapp)/|src/modules/(payment_submissions|production_runs|production_policy|internal_payments|jyt_link|jyt_network)/|src/lib/(dropship|jyt-link|jyt-network|seller-store-settlement)|src/lib/payments/|src/api/partners/(dropship-shipments|payment-submissions)/|src/api/admin/payment-submissions/|src/api/link/|src/subscribers/|integration-tests/helpers/)'
+        if printf '%s\n' "$CHANGED" | grep -qE "$SCEN_RE"; then
+          echo "Money/production code changed since the base: adding the scenario group."
+          SPECS="$SPECS
+        $(ls integration-tests/http/*-scenario.spec.ts 2>/dev/null)"
+        fi
+
+        ALL=$(printf '%s\n' $SPECS $SMOKE | sed '/^$/d' | sort -u)
+        N=$(printf '%s\n' "$ALL" | sed '/^$/d' | wc -l | tr -d ' ')
+        echo "Running $N integration spec file(s) on this merge:"
+        printf '  %s\n' $ALL
+        echo "files=$(printf 'apps/backend/%s ' $ALL)" >> "$GITHUB_OUTPUT"
+
+    - name: Run changed specs (PR) / affected specs (main push)
+      if: github.event_name == 'pull_request' || github.event_name == 'push'
       working-directory: apps/backend
       env:
         NODE_ENV: test
@@ -271,7 +355,16 @@ jobs:
         POSTGRES_USER: runner
         POSTGRES_PASSWORD: runner
       run: |
-        ALL="${{ steps.changed-specs.outputs.all_changed_files }}"
+        if [ "${{ github.event_name }}" = "push" ]; then
+          # Picked above; never empty (the smoke set is always in it).
+          ALL="${{ steps.lean.outputs.files }}"
+          if [ -z "$ALL" ]; then
+            echo "::error::the lean main run picked no specs. It must always hold the smoke set."
+            exit 1
+          fi
+        else
+          ALL="${{ steps.changed-specs.outputs.all_changed_files }}"
+        fi
         if [ "${{ steps.scenario-src.outputs.any_changed }}" = "true" ]; then
           SCEN=$(ls integration-tests/http/*-scenario.spec.ts 2>/dev/null | sed 's|^|apps/backend/|' | tr '\n' ' ')
           echo "Scenario-relevant code changed — adding the scenario group: $SCEN"
@@ -346,12 +439,12 @@ jobs:
           fi
         fi
 
-    # ---- main push (and manual dispatch): full suite is the release gate ----
+    # ---- nightly (and manual dispatch): the FULL suite ----------------------
     # SHARD_TOTAL is the size of the division, NOT the number of jobs launched —
     # a one-shard dispatch probe must still select 1/8th of the files, so
     # strategy.job-total is the wrong source for it.
     - name: Assert shard matrix matches SUITE_SHARDS
-      if: github.event_name == 'push'
+      if: github.event_name == 'schedule'
       run: |
         if [ "${{ strategy.job-total }}" != "$SUITE_SHARDS" ]; then
           echo "::error::matrix launches ${{ strategy.job-total }} shards but SUITE_SHARDS=$SUITE_SHARDS. Whichever is larger, the mismatch means some spec files are never assigned to any runner. Keep them equal."
@@ -361,7 +454,7 @@ jobs:
     # The runner assigns files by stride (i % total), so `--shard=3/8` selects
     # the same files locally as on CI and a red shard is reproducible verbatim.
     - name: Run integration suite shard
-      if: github.event_name != 'pull_request'
+      if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
       run: pnpm --filter @jyt/backend test:integration:http:batched
       env:
         NODE_ENV: test
@@ -375,6 +468,13 @@ jobs:
 
   release:
     needs: test
+    # One release at a time. Never cancel one mid-flight: semantic-release
+    # pushes a tag, then writes the release, and a half-done one is worse than
+    # waiting. A run whose tests were cancelled by a newer merge does not
+    # release (`!= 'cancelled'` below); the newer run releases everything.
+    concurrency:
+      group: tr-release-main
+      cancel-in-progress: false
     # Release is deliberately NOT gated on the suite yet.
     #
     # Until now `needs: test` looked like a gate but wasn't one: the suite
@@ -396,6 +496,7 @@ jobs:
       !cancelled() &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
+      needs.test.result != 'cancelled' &&
       (needs.test.result == 'success' || vars.RELEASE_IGNORES_SUITE == 'true')
     runs-on: ubuntu-latest
     permissions:
@@ -426,7 +527,11 @@ jobs:
 
   # 🔴 A red `main` must announce itself, not wait to ambush a PR.
   #
-  # The full batched suite DOES run on every push to main — that was never the
+  # (Since 2026-12-28 the FULL suite runs nightly; a merge runs the lean set.
+  # Both report here. A cancelled run — superseded by a newer merge — reports
+  # nothing: only `failure` opens or comments on the sticky.)
+  #
+  # The full batched suite used to run on every push to main — that was never the
   # gap. The gap was that "notify" echoed a line into a log nobody opens, so
   # main ran red for days while `#2096`'s six failures sat there, and the first
   # person to learn of them was whoever next touched one of those spec files —
@@ -440,6 +545,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       issues: write
+      actions: read
     steps:
       - name: Notify on success
         if: ${{ needs.test.result == 'success' }}
@@ -456,11 +562,12 @@ jobs:
       # What this one adds is the other half: the first GREEN main push closes
       # the sticky, so nobody has to remember to.
       - name: Open or update the sticky "main is red" issue
-        if: ${{ needs.test.result == 'failure' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ needs.test.result == 'failure' && (github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main' }}
         uses: actions/github-script@v7
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
+          EVENT: ${{ github.event_name }}
         with:
           script: |
             const MARKER = '<!-- backend-suite-red-sticky -->'
@@ -477,7 +584,22 @@ jobs:
               (i) => !i.pull_request && i.title === TITLE && (i.body || '').includes(MARKER)
             )
 
-            const line = `- 🔴 \`${sha}\` failed — [run](${runUrl})`
+            let line = `- 🔴 \`${sha}\` failed (merge run: affected specs + smoke set) — [run](${runUrl})`
+            if (process.env.EVENT === 'schedule') {
+              // Name the commits since the last GREEN nightly: one of them broke it.
+              let prev = ''
+              try {
+                const r = await github.rest.actions.listWorkflowRuns({
+                  owner, repo, workflow_id: 'test-and-release.yml',
+                  branch: 'main', event: 'schedule', status: 'success', per_page: 1,
+                })
+                prev = r.data.workflow_runs[0]?.head_sha || ''
+              } catch (e) { core.warning(`could not read the last green nightly: ${e.message}`) }
+              const range = prev
+                ? `commits since the last green full run: [\`${prev.slice(0, 9)}...${sha}\`](https://github.com/${owner}/${repo}/compare/${prev}...${process.env.SHA})`
+                : 'no green full run recorded yet'
+              line = `- 🔴 NIGHTLY full suite failed at \`${sha}\` — ${range} — [run](${runUrl})`
+            }
 
             if (sticky) {
               await github.rest.issues.createComment({
@@ -525,8 +647,10 @@ jobs:
             })
             core.notice(`Opened sticky issue #${created.data.number}`)
 
+      # Only a green FULL run closes it: a lean merge run did not re-run what the
+      # nightly found red.
       - name: Close the sticky when main goes green
-        if: ${{ needs.test.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ needs.test.result == 'success' && github.event_name == 'schedule' && github.ref == 'refs/heads/main' }}
         uses: actions/github-script@v7
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
