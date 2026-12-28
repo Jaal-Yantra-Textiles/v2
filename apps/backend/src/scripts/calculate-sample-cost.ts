@@ -15,6 +15,7 @@
  *
  * Can also be called programmatically from a subscriber on production_run.completed.
  */
+import { pickEnergyRates } from "../lib/energy-rate-pick"
 import type { ExecArgs } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
@@ -141,8 +142,8 @@ async function calculateCostForDesign(
         { is_active: true },
         { take: null }
       )
-      for (const rate of activeRates) {
-        rateMap.set((rate as any).energy_type, Number((rate as any).rate_per_unit))
+      for (const [type, r] of pickEnergyRates(activeRates as any)) {
+        rateMap.set(type, r.rate_per_unit)
       }
     }
   } catch {}

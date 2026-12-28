@@ -7412,7 +7412,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "log_run_consumption",
     description:
-      "Record what a production run consumed — one material, energy or labour line. Sensitive: requires confirm:true. This is what makes a run COSTABLE: `get_production_run_cost_summary` sums these into `cost_per_unit`, and `approve_production_run` prices the minted product at cost x 1.40 from it, preferring a run's real cost over the design's typed estimate.\n\n🔴 `unitCost` is NOT resolved from the raw material. The workflow stores `unit_cost: input.unit_cost ?? null`, and the rollup SKIPS any material line whose unit cost is null — so a log against a material with no `unit_cost` of its own, filed without one here, contributes ZERO and reads exactly like a line that was recorded. Pass `unitCost` explicitly unless you have confirmed the material carries one.\n\n🔑 `inventoryItemId` is REQUIRED even for a labour or energy line, and must be a real `iitem_` id — note `list_raw_materials` returns LINK rows, so take its `inventory_item_id` field, never the `link_` id. The run's design/product anchor is read off the run itself and cannot be passed in.\n\nLogging does not deduct stock; committing does (see the commit route).",
+      "Record what a production run consumed — one material, energy or labour line. Sensitive: requires confirm:true. This is what makes a run COSTABLE: `get_production_run_cost_summary` sums these into `cost_per_unit`, and `approve_production_run` prices the minted product at cost x 1.40 from it, preferring a run's real cost over the design's typed estimate.\n\n🔴 `unitCost` is NOT resolved from the raw material. The workflow stores `unit_cost: input.unit_cost ?? null`, and the rollup prices a line with no unit cost from the raw material's own `unit_cost` if it has one. A line that neither states a cost nor has a costed material makes the run's material total UNKNOWN (`material.total: null`, `unknown` lists material) and its `cost_per_unit` null, so approval falls back to the design's estimate. Pass `unitCost` explicitly unless you have confirmed the material carries one.\n\n🔑 `inventoryItemId` is REQUIRED even for a labour or energy line, and must be a real `iitem_` id — note `list_raw_materials` returns LINK rows, so take its `inventory_item_id` field, never the `link_` id. The run's design/product anchor is read off the run itself and cannot be passed in.\n\nLogging does not deduct stock; committing does (see the commit route).",
     method: "POST",
     path: "/admin/production-runs/:id/consumption-logs",
     pathParams: ["id"],
@@ -7428,6 +7428,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "consumptionType",
       "notes",
       "locationId",
+      "consumedAt",
       "metadata",
     ],
     inputSchema: obj(
@@ -7459,6 +7460,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         notes: STR("Free-text note recorded on the log."),
         locationId: STR(
           "Stock location the material came from (`sloc_...`). Consumption is only ever deducted from a core location."
+        ),
+        consumedAt: STR(
+          "When the material was actually USED, as an ISO date-time (e.g. 2026-07-14T00:00:00Z). Omit for something used now. Set it when recording a run that finished earlier: the latest-used log sets the material's unit cost on commit, so a late entry stamped today would overwrite the current price with an old one. A future date is refused."
         ),
         metadata: {
           type: "object",

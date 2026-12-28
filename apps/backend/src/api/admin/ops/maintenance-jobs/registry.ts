@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import { z } from "@medusajs/framework/zod"
 
 import { estimateDesignCostWorkflow } from "../../../../workflows/designs/estimate-design-cost"
+import { pickEnergyRates } from "../../../../lib/energy-rate-pick"
 import { DESIGN_MODULE } from "../../../../modules/designs"
 import { PRODUCTION_RUNS_MODULE } from "../../../../modules/production_runs"
 import { TASKS_MODULE } from "../../../../modules/tasks"
@@ -1248,23 +1249,13 @@ export type EnergyRateRow = {
 export function buildEnergyRateMap(
   rates: EnergyRateRow[]
 ): Map<string, { rate_per_unit: number; name: string }> {
-  const map = new Map<string, { rate_per_unit: number; name: string; effective_from: number }>()
-  for (const rate of rates || []) {
-    const key = rate?.energy_type
-    if (!key) continue
-    const effectiveFrom = rate.effective_from ? new Date(rate.effective_from).getTime() : 0
-    const existing = map.get(key)
-    if (!existing || effectiveFrom > existing.effective_from) {
-      map.set(key, {
-        rate_per_unit: Number(rate.rate_per_unit) || 0,
-        name: rate.name ?? "",
-        effective_from: effectiveFrom,
-      })
-    }
-  }
-  // Strip the internal sort key from the returned shape.
+  // #1975: the DEFAULT rate per type. These jobs cost whole designs and runs
+  // with no location to go by, so a rate scoped to one state must not be
+  // picked just because it started later. One shared rule: `pickEnergyRates`.
   const out = new Map<string, { rate_per_unit: number; name: string }>()
-  for (const [k, v] of map) out.set(k, { rate_per_unit: v.rate_per_unit, name: v.name })
+  for (const [type, r] of pickEnergyRates(rates as any)) {
+    out.set(type, { rate_per_unit: r.rate_per_unit, name: r.name })
+  }
   return out
 }
 

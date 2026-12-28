@@ -20,6 +20,7 @@ import {
 } from "../../lib/production-run-allocation"
 import { checkConsumptionAgainstAllocation } from "../production-runs/lib/run-materials"
 import { anchorRefusalMessage } from "./lib/consumption-anchor"
+import { resolveConsumedAt } from "./lib/consumed-at"
 
 // Energy/labor consumption types that don't require an inventory item
 const NON_INVENTORY_TYPES = ["energy_electricity", "energy_water", "energy_gas", "labor"]
@@ -64,6 +65,12 @@ export type LogConsumptionInput = {
   consumed_by: "admin" | "partner"
   notes?: string
   location_id?: string
+  /**
+   * When the material was actually used (#1620). Omit for live capture — it
+   * is stamped now. A future date is refused. `created_at` still says when the
+   * log was typed in, so a late entry stays recognisable.
+   */
+  consumed_at?: Date | string | null
   metadata?: Record<string, any>
 }
 
@@ -164,6 +171,11 @@ const createConsumptionLogStep = createStep(
   async (input: LogConsumptionInput, { container }) => {
     const service: ConsumptionLogService = container.resolve(CONSUMPTION_LOG_MODULE)
 
+    const when = resolveConsumedAt(input.consumed_at)
+    if (!when.ok) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, when.error)
+    }
+
     const log = await service.createConsumptionLogs({
       design_id: input.design_id || null,
       product_id: input.product_id || null,
@@ -178,7 +190,7 @@ const createConsumptionLogStep = createStep(
       consumption_type: input.consumption_type || "sample",
       is_committed: false,
       consumed_by: input.consumed_by,
-      consumed_at: new Date(),
+      consumed_at: when.consumed_at,
       notes: input.notes || null,
       location_id: input.location_id || null,
       metadata: input.metadata || null,

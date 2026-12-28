@@ -1,3 +1,4 @@
+import { pickEnergyRates } from "../lib/energy-rate-pick"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { networkOnly } from "../lib/instance-profile"
@@ -73,13 +74,9 @@ async function sampleRunCompletedHandler({
       { is_active: true },
       { take: null }
     )
-    for (const rate of activeRates) {
-      const key = (rate as any).energy_type
-      const existing = rateMap.get(key)
-      // Keep the most recent rate per type
-      if (!existing || Number((rate as any).rate_per_unit) > 0) {
-        rateMap.set(key, Number((rate as any).rate_per_unit))
-      }
+    // #1975: default rates only — a state's rate must not price every sample.
+    for (const [type, r] of pickEnergyRates(activeRates as any)) {
+      rateMap.set(type, r.rate_per_unit)
     }
   } catch {
     // energy_rates module may not be available

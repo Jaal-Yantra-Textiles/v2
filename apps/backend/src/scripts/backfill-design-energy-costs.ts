@@ -16,6 +16,7 @@
  *   --dry-run         Show what would be updated without writing
  *   --force           Update even if cost_breakdown already has energy_cost_total
  */
+import { pickEnergyRates } from "../lib/energy-rate-pick"
 import type { ExecArgs } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
@@ -54,18 +55,9 @@ export default async function backfillDesignEnergyCosts({ container, args }: Exe
   )
 
   const rateMap = new Map<string, { rate_per_unit: number; name: string }>()
-  for (const rate of activeRates) {
-    const key = (rate as any).energy_type
-    const existing = rateMap.get(key)
-    if (
-      !existing ||
-      new Date((rate as any).effective_from) > new Date((existing as any).effective_from || 0)
-    ) {
-      rateMap.set(key, {
-        rate_per_unit: Number((rate as any).rate_per_unit),
-        name: (rate as any).name,
-      })
-    }
+  // #1975: default rates only — a state's rate must not price every design.
+  for (const [type, r] of pickEnergyRates(activeRates as any)) {
+    rateMap.set(type, { rate_per_unit: r.rate_per_unit, name: r.name })
   }
 
   console.log("Active energy rates loaded:")

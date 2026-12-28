@@ -43,6 +43,19 @@ export const AdminPostRunConsumptionLogReq = z.object({
     .optional(),
   notes: z.string().optional(),
   locationId: z.string().optional(),
+  /**
+   * When the material was actually used (#1620). Omit for live capture. An
+   * ISO date; a future one is refused, because "latest wins" would let it set
+   * the material's cost over every real log.
+   */
+  consumedAt: z
+    .string()
+    .datetime({ offset: true })
+    .refine((v) => new Date(v).getTime() <= Date.now() + 5 * 60 * 1000, {
+      message:
+        "consumedAt is in the future. Give the date the material was used, today or earlier.",
+    })
+    .optional(),
   metadata: z.record(z.string(), z.any()).optional(),
 })
 
