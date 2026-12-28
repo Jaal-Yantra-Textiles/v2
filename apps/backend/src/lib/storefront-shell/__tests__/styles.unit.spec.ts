@@ -361,7 +361,7 @@ describe("styles: gradients", () => {
     const grey = "#767676"
     expect(contrastRatio(grey, "#ffffff")).toBeGreaterThanOrEqual(4.5)
     expect(contrastRatio(grey, "#000000")).toBeGreaterThanOrEqual(4.5)
-    const worst = worstOnGradient(grey, "#000000", "#ffffff")
+    const worst = worstOnGradient(grey, ["#000000", "#ffffff"])
     expect(worst.ratio).toBeLessThan(1.5)
     const [e] = refused(emptyShell(), [
       { op: "set_style", set: { "hero.gradient_from": "#000000", "hero.gradient_to": "#ffffff", "hero.text": grey } },
@@ -382,7 +382,7 @@ describe("styles: gradients", () => {
       { op: "set_style", set: { "hero.gradient_from": "#f7f4ef", "hero.gradient_to": "#e9dccb", "hero.text": "#c9b8a8" } },
     ])
     const suggestion = /passes on the whole gradient is (#[0-9a-f]{6})/.exec(e.message)![1]
-    expect(worstOnGradient(suggestion, "#f7f4ef", "#e9dccb").ratio).toBeGreaterThanOrEqual(4.5)
+    expect(worstOnGradient(suggestion, ["#f7f4ef", "#e9dccb"]).ratio).toBeGreaterThanOrEqual(4.5)
   })
 
   it("does not judge the label of an outline or underline button against the gradient it does not draw", () => {
@@ -396,6 +396,37 @@ describe("styles: gradients", () => {
       { op: "set_style", set: { "palette.primary": "#5b3462", "button_primary.gradient_from": "primary", "button_primary.gradient_to": "#2f2233" } },
     ])
     refused(doc, [{ op: "set_style", set: { "palette.primary": "#f3e8f5", "palette.on_primary": "#ffffff" } }])
+  })
+
+  it("takes three and four colours, and checks the text against every one", () => {
+    const doc = ok(emptyShell(), [
+      {
+        op: "set_style",
+        set: { "hero.gradient_from": "#f7f4ef", "hero.gradient_via": "#f3e3d3", "hero.gradient_via_2": "#ead7e6", "hero.gradient_to": "#dfe7ef", "hero.text": "#2f2233" },
+      },
+    ])
+    expect(Object.keys(doc.styles!.values!.hero).sort()).toEqual(["gradient_from", "gradient_to", "gradient_via", "gradient_via_2", "text"])
+    // each colour in turn made dark: the dark text fails on that one, wherever it sits
+    for (const key of ["gradient_from", "gradient_via", "gradient_via_2", "gradient_to"]) {
+      const [e] = refused(doc, [{ op: "set_style", set: { [`hero.${key}`]: "#3a2a40" } }])
+      expect(e.code).toBe("low_contrast")
+      expect(e.path).toBe("styles.hero.text")
+    }
+    // the run between two middle colours is checked too
+    const [mid] = refused(emptyShell(), [
+      { op: "set_style", set: { "hero.gradient_from": "#000000", "hero.gradient_via": "#000000", "hero.gradient_via_2": "#ffffff", "hero.gradient_to": "#ffffff", "hero.text": "#767676" } },
+    ])
+    expect(mid.message).toMatch(/gradient #000000 to #000000 to #ffffff to #ffffff/)
+  })
+
+  it("refuses a fourth colour with no third, a middle colour with no ends, and a midpoint on three colours", () => {
+    const ends = { "hero.gradient_from": "#f7f4ef", "hero.gradient_to": "#e9dccb" }
+    const [a] = refused(emptyShell(), [{ op: "set_style", set: { ...ends, "hero.gradient_via_2": "#ead7e6" } }])
+    expect(a.path).toBe("styles.values.hero.gradient_via")
+    const [b] = refused(emptyShell(), [{ op: "set_style", set: { "hero.gradient_via": "#ead7e6" } }])
+    expect(b.code).toBe("incomplete_gradient")
+    const [c] = refused(emptyShell(), [{ op: "set_style", set: { ...ends, "hero.gradient_via": "#ead7e6", "hero.gradient_midpoint": 40 } }])
+    expect(c.path).toBe("styles.values.hero.gradient_midpoint")
   })
 
   it("mixHex walks from one end to the other", () => {
@@ -412,6 +443,42 @@ describe("styles: gradients", () => {
     expect(d.components.hero.own.gradient_to).toMatch(/Not drawn yet/)
     expect(d.how_it_works.join(" ")).toMatch(/along the whole gradient/)
     expect(JSON.stringify(d).length).toBeLessThan(20_000)
+  })
+})
+
+describe("styles: heading colour", () => {
+  it("saves a heading colour, as a hex or a role", () => {
+    const doc = ok(emptyShell(), [{ op: "set_style", set: { "palette.primary": "#0b6e8c", "type.heading_color": "primary" } }])
+    expect(doc.styles!.values!.type.heading_color).toBe("primary")
+    expect(toStorefrontShell(doc).styles!.values.type.heading_color).toBe("primary")
+  })
+
+  it("holds headings to 3:1, the rule for large text: a brand colour passes where body text would not", () => {
+    // #2a93c9 on white is 3.4:1: fine for a heading, refused as body text
+    expect(contrastRatio("#2a93c9", "#ffffff")).toBeGreaterThanOrEqual(3)
+    expect(contrastRatio("#2a93c9", "#ffffff")).toBeLessThan(4.5)
+    ok(emptyShell(), [{ op: "set_style", set: { "type.heading_color": "#2a93c9" } }])
+    refused(emptyShell(), [{ op: "set_style", set: { "palette.text": "#2a93c9" } }])
+  })
+
+  it("refuses a heading colour that vanishes into the page, with a colour that passes at 3:1", () => {
+    const [e] = refused(emptyShell(), [{ op: "set_style", set: { "palette.background": "#f7f4ef", "type.heading_color": "#e9dccb" } }])
+    expect(e.code).toBe("low_contrast")
+    expect(e.path).toBe("styles.type.heading_color")
+    expect(e.message).toMatch(/below 3:1/)
+    const suggestion = /nearest colour that passes is (#[0-9a-f]{6})/.exec(e.message)![1]
+    expect(contrastRatio(suggestion, "#f7f4ef")).toBeGreaterThanOrEqual(3)
+  })
+
+  it("a later background change that hides the headings is refused", () => {
+    const doc = ok(emptyShell(), [{ op: "set_style", set: { "type.heading_color": "#0b6e8c" } }])
+    refused(doc, [{ op: "set_style", set: { "palette.background": "#0f5f78", "palette.text": "#ffffff" } }])
+  })
+
+  it("takes no CSS and is marked not drawn yet", () => {
+    refused(emptyShell(), [{ op: "set_style", set: { "type.heading_color": "red; } body { display: none" } }])
+    refused(emptyShell(), [{ op: "set_style", set: { "type.heading_color": "var(--x)" } }])
+    expect(describeStyles().tokens.type.heading_color).toMatch(/Not drawn yet/)
   })
 })
 

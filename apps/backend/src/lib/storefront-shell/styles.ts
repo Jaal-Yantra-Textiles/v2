@@ -100,16 +100,19 @@ const hex = (description: string): StyleSetting => ({ schema: hexColor().describ
 const set = (schema: z.ZodType, description: string): StyleSetting => ({ schema, description })
 
 /**
- * A two-colour gradient, as four plain settings (never CSS): the two ends, a
- * direction word and where they meet. Drawn in place of the flat colour only
- * when BOTH ends are set. Text on it is checked along the whole gradient.
+ * A gradient of two to four colours, as plain settings (never CSS): the two
+ * ends, up to two colours between them, a direction word and, for two colours,
+ * where they meet. Drawn in place of the flat colour only when BOTH ends are
+ * set. Text on it is checked along the whole gradient.
  */
 export const GRADIENT_DIRECTIONS = ["to_bottom", "to_right", "diagonal"] as const
 const GRADIENT: Record<string, StyleSetting> = {
   gradient_from: color("Gradient start colour. Needs gradient_to."),
+  gradient_via: color("Gradient: a colour between the ends (3 colours)."),
+  gradient_via_2: color("Gradient: a second colour between, after gradient_via (4 colours)."),
   gradient_to: color("Gradient end colour. Needs gradient_from."),
   gradient_direction: set(oneOf(GRADIENT_DIRECTIONS), "Gradient runs top to bottom (default), left to right, or corner to corner."),
-  gradient_midpoint: set(z.number().int().min(20).max(80), "Percent along the gradient where the two colours meet evenly (default 50)."),
+  gradient_midpoint: set(z.number().int().min(20).max(80), "Two-colour gradient only: percent along it where the colours meet evenly (default 50)."),
 }
 /** Scopes that take a gradient: both buttons (the box) and the hero (its background). */
 export const GRADIENT_SCOPES = ["button_primary", "button_secondary", "hero"] as const
@@ -157,6 +160,7 @@ export const STYLE_TOKENS: Record<string, Record<string, StyleSetting>> = {
     h4_size: set(length(14, 60), "Small heading."),
     h5_size: set(length(12, 40), "Smaller heading."),
     h6_size: set(length(12, 32), "Smallest heading."),
+    heading_color: color("Colour of every heading (default: the text colour). Checked at 3:1, the rule for large text."),
     heading_line_height: set(oneOf(LEADING), "Line spacing of headings."),
     heading_letter_spacing: set(oneOf(SPACING), "Letter spacing of headings."),
     heading_case: set(oneOf(CASE), "Letter case of headings."),
@@ -401,6 +405,7 @@ export const NOT_DRAWN_STYLES = new Set([
   // Gradients (founder 2026-12-29): saved and checked here; taken off this list
   // when the storefront draws them.
   ...GRADIENT_SCOPES.flatMap((scope) => Object.keys(GRADIENT).map((key) => `${scope}.${key}`)),
+  "type.heading_color",
 ])
 
 /** Every scope (token group or component) a style path may start with. */
@@ -515,9 +520,11 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 export const MIN_CONTRAST = 4.5
+/** Large text (headings): the lower bar. */
+export const LARGE_TEXT_CONTRAST = 3
 
 /** The nearest colour to `fg` (darker or lighter, keeping its hue) that passes on `bg`. */
-export function nearestPassing(fg: string, bg: string): string {
+export function nearestPassing(fg: string, bg: string, min = MIN_CONTRAST): string {
   const n = parseInt(fg.slice(1), 16)
   const rgb = [(n >> 16) & 255, (n >> 8) & 255, n & 255]
   const toward = (target: number) => {
@@ -525,7 +532,7 @@ export function nearestPassing(fg: string, bg: string): string {
       const t = step / 20
       const mixed = rgb.map((c) => Math.round(c + (target - c) * t))
       const candidate = "#" + mixed.map((c) => c.toString(16).padStart(2, "0")).join("")
-      if (contrastRatio(candidate, bg) >= MIN_CONTRAST) return { candidate, t }
+      if (contrastRatio(candidate, bg) >= min) return { candidate, t }
     }
     return null
   }
@@ -543,13 +550,22 @@ export function nearestPassingAll(fg: string, backgrounds: string[]): string | n
 }
 
 /** Text drawn on a background: [label, text colour path or value, background path or value]. */
-type Pair = { where: string; text: unknown; on: unknown; textPath: string; gradient?: { to: unknown; midpoint?: unknown } }
+type Pair = {
+  where: string
+  text: unknown
+  on: unknown
+  textPath: string
+  /** The rest of a gradient's colours, in order after `on`. */
+  gradient?: unknown[]
+  /** Lowest ratio allowed; MIN_CONTRAST unless this is large text. */
+  min?: number
+}
 
-/** Both ends of a scope's gradient, or null when it has none (or half of one). */
-function gradientOf(v: Record<string, Record<string, unknown>>, scope: string): { from: unknown; to: unknown; midpoint?: unknown } | null {
+/** A scope's gradient colours in order (2-4), or null when it has none (or half of one). */
+function gradientOf(v: Record<string, Record<string, unknown>>, scope: string): unknown[] | null {
   const own = v[scope] ?? {}
   if (own.gradient_from === undefined || own.gradient_to === undefined) return null
-  return { from: own.gradient_from, to: own.gradient_to, midpoint: own.gradient_midpoint }
+  return [own.gradient_from, own.gradient_via, own.gradient_via_2, own.gradient_to].filter((c) => c !== undefined)
 }
 
 /** Colour `t` (0-1) of the way from `a` to `b`, mixed the way a browser draws a gradient. */
@@ -565,16 +581,18 @@ export function mixHex(a: string, b: string, t: number): string {
 }
 
 /**
- * The hardest-to-read colour along a gradient for text `fg`. Both ends can pass
- * while the middle does not (mid-grey text on black-to-white), so the whole run
- * is sampled, not only the ends.
+ * The hardest-to-read colour along a gradient (its colours in order) for text
+ * `fg`. Every colour can pass while the run between two of them does not
+ * (mid-grey text on black-to-white), so the whole run is sampled.
  */
-export function worstOnGradient(fg: string, from: string, to: string): { color: string; ratio: number } {
-  let worst = { color: from, ratio: contrastRatio(fg, from) }
-  for (let i = 1; i <= 16; i++) {
-    const c = mixHex(from, to, i / 16)
-    const ratio = contrastRatio(fg, c)
-    if (ratio < worst.ratio) worst = { color: c, ratio }
+export function worstOnGradient(fg: string, stops: string[]): { color: string; ratio: number } {
+  let worst = { color: stops[0], ratio: contrastRatio(fg, stops[0]) }
+  for (let s = 0; s + 1 < stops.length; s++) {
+    for (let i = 1; i <= 16; i++) {
+      const c = mixHex(stops[s], stops[s + 1], i / 16)
+      const ratio = contrastRatio(fg, c)
+      if (ratio < worst.ratio) worst = { color: c, ratio }
+    }
   }
   return worst
 }
@@ -604,15 +622,19 @@ function pairs(styles: ShellStyles): Pair[] {
       out.push({
         where: `${button.replace("_", " ")} label on its gradient`,
         text: get(button, "text") ?? (onPrimary ? "on_primary" : "on_secondary"),
-        on: g.from,
-        gradient: { to: g.to },
+        on: g[0],
+        gradient: g.slice(1),
         textPath: `${button}.text`,
       })
     }
   }
   const heroGradient = gradientOf(v, "hero")
   if (heroGradient) {
-    out.push({ where: "hero text on its gradient", text: get("hero", "text") ?? "text", on: heroGradient.from, gradient: { to: heroGradient.to }, textPath: "hero.text" })
+    out.push({ where: "hero text on its gradient", text: get("hero", "text") ?? "text", on: heroGradient[0], gradient: heroGradient.slice(1), textPath: "hero.text" })
+  }
+  // Headings are large text: 3:1 is the rule, which lets a brand colour through.
+  if (get("type", "heading_color") !== undefined) {
+    out.push({ where: "headings", text: get("type", "heading_color"), on: get("palette", "background") ?? "background", textPath: "type.heading_color", min: LARGE_TEXT_CONTRAST })
   }
   for (const component of ["header", "announcement", "nav", "footer", "cart", "cart_drawer", "checkout", "empty_state", "page", "account"]) {
     if (get(component, "text") === undefined && get(component, "background") === undefined) continue
@@ -643,18 +665,20 @@ export function contrastErrors(styles: ShellStyles | undefined, brand?: Partial<
     if (!fg || !bg) continue
     if (pair.gradient) {
       // A gradient is always something the store set: judged along its whole run.
-      const end = resolveColor(pair.gradient.to, palette)
-      if (!end) continue
-      const worst = worstOnGradient(fg, bg, end)
+      const rest = pair.gradient.map((c) => resolveColor(c, palette))
+      if (rest.some((c) => !c)) continue
+      const stops = [bg, ...(rest as string[])]
+      const worst = worstOnGradient(fg, stops)
       if (worst.ratio < MIN_CONTRAST) {
-        const suggestion = nearestPassingAll(fg, [bg, end, worst.color])
+        const suggestion = nearestPassingAll(fg, [...stops, worst.color])
+        const run = stops.join(" to ")
         errors.push({
           path: `${basePath}.${pair.textPath}`,
           code: "low_contrast",
           expected: `contrast of at least ${MIN_CONTRAST}:1 for ${pair.where}, along the whole gradient`,
-          got: `${fg} on ${worst.color} (gradient ${bg} to ${end}) = ${worst.ratio.toFixed(2)}:1`,
-          message: `${pair.where} is hard to read: ${fg} on ${worst.color}, a colour along the gradient ${bg} to ${end}, is ${worst.ratio.toFixed(2)}:1, below ${MIN_CONTRAST}:1. ${
-            suggestion ? `A text colour that passes on the whole gradient is ${suggestion}.` : "No text colour passes on the whole gradient: bring its two ends closer together."
+          got: `${fg} on ${worst.color} (gradient ${run}) = ${worst.ratio.toFixed(2)}:1`,
+          message: `${pair.where} is hard to read: ${fg} on ${worst.color}, a colour along the gradient ${run}, is ${worst.ratio.toFixed(2)}:1, below ${MIN_CONTRAST}:1. ${
+            suggestion ? `A text colour that passes on the whole gradient is ${suggestion}.` : "No text colour passes on the whole gradient: bring its colours closer together."
           }`,
         })
       }
@@ -663,14 +687,15 @@ export function contrastErrors(styles: ShellStyles | undefined, brand?: Partial<
     // Pairs made only of untouched defaults (role names nobody set) are not judged.
     if (!touches(styles, pair)) continue
     const ratio = contrastRatio(fg, bg)
-    if (ratio < MIN_CONTRAST) {
-      const suggestion = nearestPassing(fg, bg)
+    const min = pair.min ?? MIN_CONTRAST
+    if (ratio < min) {
+      const suggestion = nearestPassing(fg, bg, min)
       errors.push({
         path: `${basePath}.${pair.textPath}`,
         code: "low_contrast",
-        expected: `contrast of at least ${MIN_CONTRAST}:1 for ${pair.where}`,
+        expected: `contrast of at least ${min}:1 for ${pair.where}`,
         got: `${fg} on ${bg} = ${ratio.toFixed(2)}:1`,
-        message: `${pair.where} is hard to read: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, below ${MIN_CONTRAST}:1. The nearest colour that passes is ${suggestion}.`,
+        message: `${pair.where} is hard to read: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, below ${min}:1. The nearest colour that passes is ${suggestion}.`,
       })
     }
   }
@@ -759,9 +784,14 @@ export function validateStyles(styles: unknown, brand?: Partial<ShellBrand>): Sh
         const missing = has("gradient_from") ? "gradient_to" : "gradient_from"
         e(`${path}.${missing}`, "incomplete_gradient", "both gradient_from and gradient_to", undefined, `${scope}: a gradient needs both ends. Set ${scope}.${missing} too, or unset the other end.`)
       } else if (!has("gradient_from")) {
-        for (const key of ["gradient_direction", "gradient_midpoint"]) {
+        for (const key of ["gradient_via", "gradient_via_2", "gradient_direction", "gradient_midpoint"]) {
           if (has(key)) e(`${path}.${key}`, "incomplete_gradient", "gradient_from and gradient_to set first", own[key], `${scope}.${key} does nothing without ${scope}.gradient_from and ${scope}.gradient_to.`)
         }
+      } else {
+        if (has("gradient_via_2") && !has("gradient_via"))
+          e(`${path}.gradient_via`, "incomplete_gradient", "gradient_via before gradient_via_2", undefined, `${scope}: a third colour goes in gradient_via; gradient_via_2 is only for a fourth.`)
+        if (has("gradient_midpoint") && has("gradient_via"))
+          e(`${path}.gradient_midpoint`, "incomplete_gradient", "no midpoint on a gradient of three or four colours", own.gradient_midpoint, `${scope}.gradient_midpoint only moves a two-colour gradient. Unset it, or unset ${scope}.gradient_via.`)
       }
     }
   }
@@ -808,7 +838,7 @@ export function describeStyles() {
       `A colour is a hex such as #5b3462 or a role name (${COLOR_ROLES.join(", ")}); a role follows the palette, so changing palette.primary recolours everything that names 'primary'.`,
       "A length is px or rem within the range given; scales are none|xs|sm|md|lg|xl.",
       `Body, button, header, footer, cart, checkout and empty-state text below ${MIN_CONTRAST}:1 contrast is refused, with the nearest colour that passes.`,
-      `A gradient (${GRADIENT_SCOPES.join(", ")}) is gradient_from + gradient_to (both, colours like any other), optional gradient_direction (${GRADIENT_DIRECTIONS.join("|")}) and gradient_midpoint (20-80). Text on it must pass ${MIN_CONTRAST}:1 along the whole gradient, not only at the ends.`,
+      `A gradient (${GRADIENT_SCOPES.join(", ")}) is gradient_from + gradient_to (both, colours like any other), optional gradient_via and gradient_via_2 for a third and fourth colour between them, gradient_direction (${GRADIENT_DIRECTIONS.join("|")}) and, for two colours, gradient_midpoint (20-80). Text on it must pass ${MIN_CONTRAST}:1 along the whole gradient, not only at each colour.`,
       "drawing: 'classic' (default) keeps today's look; 'shell' draws these styles. Switch with the set_drawing operation, only when the partner asks; it changes the live shop only after publish.",
       "Styles are drawn ONLY on a store whose drawing is 'shell'. On a classic store they are saved and versioned but not shown. A setting marked 'Not drawn yet' is never shown. Say so; never tell a partner a style is live unless it is.",
       "Turning the shell drawing on changes the whole look of the live shop once published (colours, fonts, header, footer, home): only on the partner's clear word, after they have seen a preview.",
