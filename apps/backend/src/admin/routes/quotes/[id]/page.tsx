@@ -513,6 +513,12 @@ const QuoteDetailPage = () => {
                     : `${quote.view_count}×`,
               },
               {
+                label: "First viewed",
+                value: quote.viewed_at
+                  ? new Date(quote.viewed_at).toLocaleString()
+                  : "—",
+              },
+              {
                 label: "Last viewed",
                 value: quote.last_viewed_at
                   ? new Date(quote.last_viewed_at).toLocaleString()

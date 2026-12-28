@@ -35,6 +35,14 @@ export const BindRawMaterialSection = ({
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState("")
   const [newSku, setNewSku] = useState("")
+  // The material picked from the list, held until the SKU is confirmed (#730).
+  const [picked, setPicked] = useState<{
+    rawMaterialId: string
+    inventoryItemId: string
+    name?: string
+    currentSku: string
+  } | null>(null)
+  const [pickedSku, setPickedSku] = useState("")
 
   const { data: bindingData, isLoading: bindingLoading } =
     useMediaRawMaterialBinding(mediaId)
@@ -53,15 +61,23 @@ export const BindRawMaterialSection = ({
     [inventory_items]
   )
 
-  const handleBindExisting = (
-    rawMaterialId: string,
-    inventoryItemId: string,
-    name?: string
-  ) => {
+  const handleBindPicked = () => {
+    if (!picked) return
+    const sku = pickedSku.trim()
     bind.mutate(
-      { raw_material_id: rawMaterialId, inventory_item_id: inventoryItemId },
       {
-        onSuccess: () => toast.success(`Bound to “${name ?? "raw material"}”`),
+        raw_material_id: picked.rawMaterialId,
+        inventory_item_id: picked.inventoryItemId,
+        // Only sent when it changed: an unchanged or blank SKU leaves the
+        // item's SKU exactly as it is.
+        ...(sku && sku !== picked.currentSku ? { sku } : {}),
+      },
+      {
+        onSuccess: () => {
+          toast.success(`Bound to “${picked.name ?? "raw material"}”`)
+          setPicked(null)
+          setPickedSku("")
+        },
         onError: (e: any) =>
           toast.error(e?.message || "Failed to bind raw material"),
       }
@@ -181,6 +197,45 @@ export const BindRawMaterialSection = ({
             </Button>
           </div>
         </div>
+      ) : picked ? (
+        <div className="border-ui-border-base flex flex-col gap-y-3 rounded-lg border p-3">
+          <Text size="small" weight="plus">
+            {picked.name || "Raw material"}
+          </Text>
+          <div className="flex flex-col gap-y-1">
+            <Label size="xsmall" weight="plus">
+              SKU
+            </Label>
+            <Input
+              value={pickedSku}
+              onChange={(e) => setPickedSku(e.target.value)}
+              placeholder={picked.currentSku ? undefined : "No SKU yet — add one"}
+              autoFocus
+            />
+            <Text size="xsmall" className="text-ui-fg-muted">
+              {picked.currentSku
+                ? "Check it matches the label on the piece. Change it here if not."
+                : "Leave blank to bind the photo without a SKU."}
+            </Text>
+          </div>
+          <div className="flex items-center justify-end gap-x-2">
+            <Button
+              variant="secondary"
+              size="small"
+              onClick={() => setPicked(null)}
+            >
+              Back
+            </Button>
+            <Button
+              variant="primary"
+              size="small"
+              onClick={handleBindPicked}
+              isLoading={bind.isPending}
+            >
+              Bind
+            </Button>
+          </div>
+        </div>
       ) : (
         <div className="flex flex-col gap-y-3">
           <div className="relative">
@@ -203,9 +258,15 @@ export const BindRawMaterialSection = ({
                   <button
                     key={rm.id}
                     type="button"
-                    onClick={() =>
-                      handleBindExisting(rm.id, it.id, rm.name)
-                    }
+                    onClick={() => {
+                      setPicked({
+                        rawMaterialId: rm.id,
+                        inventoryItemId: it.id,
+                        name: rm.name,
+                        currentSku: it.sku || "",
+                      })
+                      setPickedSku(it.sku || "")
+                    }}
                     disabled={bind.isPending}
                     className={clx(
                       "hover:bg-ui-bg-base-hover flex items-center justify-between gap-x-2 rounded-lg px-3 py-2 text-left transition-colors",

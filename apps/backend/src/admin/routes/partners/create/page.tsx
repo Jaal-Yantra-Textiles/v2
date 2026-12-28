@@ -30,10 +30,14 @@ const partnerAdminSchema = z.object({
     is_verified: z.boolean().optional().default(false),
     workspace_type: z.enum(WORKSPACE_TYPE_ENUM).default("manufacturer"),
   }),
+  // Off for a supplier we only buy from: no admin, no sign-in, no email
+  // (#2386). The admin fields are then ignored, so they are checked below
+  // only when a login is wanted.
+  with_login: z.boolean().optional().default(true),
   admin: z.object({
-    email: z.string().email("Invalid email"),
-    first_name: z.string().min(1, "First name is required"),
-    last_name: z.string().min(1, "Last name is required"),
+    email: z.string().optional().default(""),
+    first_name: z.string().optional().default(""),
+    last_name: z.string().optional().default(""),
     phone: z.string().optional(),
     role: z.enum(ROLE_ENUM).default("owner"),
   }),
@@ -50,6 +54,17 @@ const partnerAdminSchema = z.object({
 }).refine((v) => !v.is_producer || !!v.plan_id, {
   message: "Pick the producer plan",
   path: ["plan_id"],
+}).superRefine((v, ctx) => {
+  if (!v.with_login) return
+  if (!z.string().email().safeParse(v.admin.email).success) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Invalid email", path: ["admin", "email"] })
+  }
+  if (!v.admin.first_name?.trim()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "First name is required", path: ["admin", "first_name"] })
+  }
+  if (!v.admin.last_name?.trim()) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Last name is required", path: ["admin", "last_name"] })
+  }
 })
 
 const CreatePartnerComponent = () => {
@@ -63,6 +78,7 @@ const CreatePartnerComponent = () => {
         is_verified: false,
         workspace_type: "manufacturer",
       },
+      with_login: true,
       admin: {
         email: "",
         first_name: "",
@@ -87,6 +103,7 @@ const CreatePartnerComponent = () => {
   const workspaceType = useWatch({ control: form.control, name: "partner.workspace_type" })
   const { personTypes } = usePersonTypes({ limit: 100 })
   const isProducer = useWatch({ control: form.control, name: "is_producer" })
+  const withLogin = useWatch({ control: form.control, name: "with_login" })
   const { plans: producerPlans } = useProducerPlans()
 
   const onSubmit = form.handleSubmit(async (data) => {
@@ -102,13 +119,17 @@ const CreatePartnerComponent = () => {
           workspace_type: validated.partner.workspace_type,
           ...(validated.is_maker ? { accepts_partner_work: true, dropship_listed: true } : {}),
         },
-        admin: {
-          email: validated.admin.email,
-          first_name: validated.admin.first_name,
-          last_name: validated.admin.last_name,
-          phone: validated.admin.phone || undefined,
-          role: validated.admin.role,
-        },
+        ...(validated.with_login
+          ? {
+              admin: {
+                email: validated.admin.email,
+                first_name: validated.admin.first_name,
+                last_name: validated.admin.last_name,
+                phone: validated.admin.phone || undefined,
+                role: validated.admin.role,
+              },
+            }
+          : {}),
         ...(validated.is_producer && validated.plan_id
           ? { plan: { plan_id: validated.plan_id, skip_payment: validated.comp_first_month } }
           : {}),
@@ -160,7 +181,7 @@ const CreatePartnerComponent = () => {
             <div>
               <Heading className="text-xl md:text-2xl">{"Create a new Partner"}</Heading>
               <Text size="small" className="text-ui-fg-subtle mt-1">
-                {"This will also create the primary partner admin"}
+                {"Add their sign-in below, or turn it off for a supplier who never needs the portal."}
               </Text>
             </div>
 
@@ -409,9 +430,31 @@ const CreatePartnerComponent = () => {
             )}
 
             <div>
-              <Heading level="h2" className="text-lg md:text-xl">{"Admin Details"}</Heading>
+              <Heading level="h2" className="text-lg md:text-xl">{"Portal sign-in"}</Heading>
+              <Form.Field
+                control={form.control}
+                name="with_login"
+                render={({ field }) => (
+                  <Form.Item className="mt-3">
+                    <div className="flex items-start gap-x-3">
+                      <Form.Control>
+                        <Switch checked={!!field.value} onCheckedChange={(v) => field.onChange(v === true)} />
+                      </Form.Control>
+                      <div>
+                        <Form.Label>{"Give them a sign-in"}</Form.Label>
+                        <Text size="small" className="text-ui-fg-subtle">
+                          {field.value
+                            ? "We create their admin and email them a temporary password."
+                            : "No admin, no sign-in and no email. Use Add Admin on the partner page to invite them later."}
+                        </Text>
+                      </div>
+                    </div>
+                  </Form.Item>
+                )}
+              />
             </div>
 
+            {withLogin && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <Form.Field
                 control={form.control}
@@ -492,6 +535,7 @@ const CreatePartnerComponent = () => {
                 )}
               />
             </div>
+            )}
           </div>
         </RouteFocusModal.Body>
         <RouteFocusModal.Footer className="px-4 py-3 md:px-6 md:py-4">
