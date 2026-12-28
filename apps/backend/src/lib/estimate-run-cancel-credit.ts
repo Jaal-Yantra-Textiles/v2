@@ -22,6 +22,7 @@ import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { billRefundDue, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { ESTIMATE_RUN_SOURCE } from "../workflows/design-inquiries/estimate-job-constants"
+import { runJobShare } from "./estimate-job-share"
 import { reconcileHouseBill } from "./house-ledger"
 import { alertAdmin } from "./payments/purchase-bill-payu"
 
@@ -71,13 +72,15 @@ export async function creditCancelledEstimateRun(container: any, runId: string, 
     if (r.cancelled_reason === MAKER_DECLINED_REASON) continue
     const won = await pg.raw(
       `update inventory_purchase_bill_job set status = 'cancelled', updated_at = now()
-        where id = ? and status = 'sent' and deleted_at is null returning id, bill_id, amount`,
-      [meta.purchase_bill_job_id]
+        where id = ? and status = 'sent' and deleted_at is null
+          and (production_run_id is null or production_run_id = ?) returning id, bill_id, amount, quantity`,
+      [meta.purchase_bill_job_id, r.id]
     )
     const job = (won?.rows ?? [])[0]
     if (!job) continue
     const made = Math.max(Number(r.produced_quantity) || 0, Number(r.arrived_quantity) || 0)
-    const credit = unmadeCredit(Number(job.amount), r.quantity, made)
+    // After a maker swap this run covers only part of the job: credit only its part.
+    const credit = unmadeCredit(Number(job.amount) * runJobShare(r, job), r.quantity, made)
     if (credit > 0) {
       await bills.createPurchaseBillAdjustments({
         bill_id: job.bill_id,

@@ -226,7 +226,7 @@ const refreshBillStatus = async (container: any, billId: string) => {
 
 export type OpenQualityCheckOutcome =
   | { opened: true; task_id: string; job_id: string }
-  | { opened: false; reason: "not_an_estimate_run" | "no_job" | "already_open" | "job_not_sent" }
+  | { opened: false; reason: "not_an_estimate_run" | "no_job" | "already_open" | "job_not_sent" | "not_current_run" }
 
 /** Give the producer a quality-check task for this job (first check, or after a rework). */
 async function openQualityCheckForJob(container: any, job: any, run: any, round: number): Promise<OpenQualityCheckOutcome> {
@@ -297,6 +297,9 @@ export async function openEstimateJobQualityCheck(container: any, makerRunId: st
   if (!jobId) return { opened: false, reason: "no_job" }
   const job = await loadJob(container, jobId)
   if (!job) return { opened: false, reason: "no_job" }
+  // A maker whose job moved to another maker (swap): their pieces are counted
+  // in, and the check belongs to the job's current run.
+  if (job.production_run_id && job.production_run_id !== run.id) return { opened: false, reason: "not_current_run" }
   return openQualityCheckForJob(container, job, run, 1)
 }
 

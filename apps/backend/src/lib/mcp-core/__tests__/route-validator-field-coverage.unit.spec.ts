@@ -292,6 +292,8 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   "partner:production_set_send_to",
   "partner:production_receive_goods",
   "partner:production_link_order",
+  // The route parses its own body (new_maker_id, reason) — founder 2026-12-28 maker swap.
+  "partner:swap_job_maker",
   // Core routes: core registers its own validator, so it never appears in this
   // repo's middlewares config. The product/variant/option ones are contract-
   // checked against core's imported validators in the sibling spec
