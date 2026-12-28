@@ -39,7 +39,7 @@ struct DesignDetailView: View {
   var body: some View {
     Group {
       if let design {
-        List {
+        JYTList {
           overviewSection(design)
           mediaSection(design)
           moodboardSection(design)
@@ -182,7 +182,7 @@ struct DesignDetailView: View {
                     image.resizable().scaledToFill()
                   default:
                     ZStack {
-                      Color(.tertiarySystemFill)
+                      JYTColor.fill
                       Image(systemName: "photo")
                         .foregroundStyle(.tertiary)
                     }
@@ -248,7 +248,7 @@ struct DesignDetailView: View {
 
   private var moodboardPlaceholder: some View {
     ZStack {
-      Color(.tertiarySystemFill)
+      JYTColor.fill
       Image(systemName: "photo.on.rectangle")
         .foregroundStyle(.tertiary)
     }

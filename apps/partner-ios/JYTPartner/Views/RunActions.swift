@@ -135,7 +135,7 @@ struct FinishRunSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section {
           Text("The design will move to Technical Review for admin to inspect.")
             .font(.footnote)
@@ -403,7 +403,7 @@ struct CompleteRunSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section("Output") {
           HStack {
             Text("Ordered")

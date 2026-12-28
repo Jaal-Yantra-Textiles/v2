@@ -77,7 +77,7 @@ struct AsksListView: View {
   @State private var errorText: String?
 
   var body: some View {
-    List {
+    JYTList {
       if let result {
         if result.asks.isEmpty {
           EmptyListNote(
@@ -137,7 +137,7 @@ struct NotificationsView: View {
   @State private var errorText: String?
 
   var body: some View {
-    List {
+    JYTList {
       if let rows {
         if rows.isEmpty {
           EmptyListNote(

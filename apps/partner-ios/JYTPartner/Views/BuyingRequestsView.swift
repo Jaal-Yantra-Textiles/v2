@@ -29,7 +29,7 @@ struct BuyingRequestsView: View {
   @State private var errorText: String?
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         VStack(alignment: .leading, spacing: 10) {
           Picker("Show", selection: $role) {
@@ -87,6 +87,7 @@ struct BuyingRequestsView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Buying requests")
     .navigationDestination(for: EnquiryRoute.self) { route in
       EnquiryDetailView(enquiryID: route.id, title: route.title)
@@ -255,7 +256,7 @@ struct EnquiryDetailView: View {
   @State private var accepted: [String: String?] = [:]
 
   var body: some View {
-    List {
+    JYTList {
       if let enquiry {
         askSection(enquiry)
         if role == .buyer {
@@ -282,6 +283,7 @@ struct EnquiryDetailView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle(enquiry?.title ?? title)
     .navigationBarTitleDisplayMode(.inline)
     .refreshable { await load() }
@@ -563,7 +565,7 @@ struct EnquiryQuoteCard: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+        .background(JYTColor.fill, in: RoundedRectangle(cornerRadius: 8))
       } else if let acceptedNow {
         if let raw = acceptedNow, let url = URL(string: raw) {
           VStack(alignment: .leading, spacing: 6) {
@@ -593,7 +595,7 @@ struct EnquiryQuoteCard: View {
           .font(.footnote)
           .padding(10)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+          .background(JYTColor.fill, in: RoundedRectangle(cornerRadius: 8))
       }
     }
     .padding(.vertical, 6)

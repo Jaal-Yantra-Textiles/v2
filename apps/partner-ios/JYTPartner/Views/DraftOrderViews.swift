@@ -55,7 +55,7 @@ struct CreateOrderView: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         if storeMissing {
           Section {
             Text("Set up your store first: orders are made in your store, with its prices and currency.")
@@ -321,7 +321,7 @@ struct StoreProductPicker: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      JYTList {
         if let errorText { Text(errorText).foregroundStyle(.red) }
         ForEach(shown) { product in
           let variants = product.variants ?? []
@@ -387,7 +387,7 @@ struct NewProductLineSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section {
           TextField("Name, e.g. Custom kurta", text: $title)
           TextField("Price per piece (\(currency.uppercased()))", value: $price, format: .number)
@@ -433,6 +433,7 @@ struct CustomerPickerSheet: View {
           }
         }
       }
+      .jytListPage()
       .overlay {
         if loading { ProgressView() } else if customers.isEmpty {
           Text(search.isEmpty ? "No customers yet" : "No match").foregroundStyle(.secondary)
@@ -482,7 +483,7 @@ struct DraftOrderDetailView: View {
   private var currency: String { shown?.currency_code ?? "inr" }
 
   var body: some View {
-    List {
+    JYTList {
       if let d = shown {
         Section {
           HStack {
@@ -560,6 +561,7 @@ struct DraftOrderDetailView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle(Text(verbatim: shown?.display_id.map { "Draft #\($0)" } ?? "Draft"))
     .navigationBarTitleDisplayMode(.inline)
     .disabled(busy)
@@ -870,7 +872,7 @@ struct ShipOrderSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section {
           if loading {
             ProgressView()

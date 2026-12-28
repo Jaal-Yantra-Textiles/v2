@@ -64,6 +64,7 @@ struct SharedFolderDetailView: View {
         }
       }
     }
+    .jytPage()
     .navigationTitle(folder?.name ?? "Folder")
     .navigationBarTitleDisplayMode(.inline)
     .task { await load() }

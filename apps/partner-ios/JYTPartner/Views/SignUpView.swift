@@ -146,7 +146,7 @@ struct SignUpView: View {
       } label: {
         HStack(spacing: 8) {
           if submitting {
-            ProgressView().tint(Color(.systemBackground))
+            ProgressView().tint(.white)
             Text("Creating your account…")
           } else {
             Text("Create Account")
@@ -253,7 +253,7 @@ private struct TermsSummary: View {
     }
     .padding(12)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+    .background(JYTColor.card, in: RoundedRectangle(cornerRadius: 8))
     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(.separator), lineWidth: 1))
   }
 }
@@ -277,7 +277,7 @@ private struct CheckEmailView: View {
         .foregroundStyle(.secondary)
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+        .background(JYTColor.card, in: RoundedRectangle(cornerRadius: 8))
       if let note {
         Text(note).font(.footnote).foregroundStyle(.secondary)
       }

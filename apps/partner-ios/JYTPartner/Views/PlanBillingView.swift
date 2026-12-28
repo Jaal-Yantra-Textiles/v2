@@ -19,7 +19,7 @@ struct PlanBillingView: View {
   }
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         PlanCard(subscription: subscription, loaded: subscriptionLoaded, failed: subscriptionFailed)
         VStack(alignment: .leading, spacing: 8) {
@@ -85,6 +85,7 @@ struct PlanBillingView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Plan & billing")
     .navigationBarTitleDisplayMode(.inline)
     .refreshable { await load() }
@@ -204,7 +205,7 @@ private struct BillRow: View {
         }
       }
       .padding(10)
-      .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+      .background(JYTColor.fill, in: RoundedRectangle(cornerRadius: 8))
 
       if !bill.isPaid, let payURL = bill.pay_url, let url = URL(string: payURL) {
         Button {

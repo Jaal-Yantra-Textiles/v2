@@ -13,7 +13,7 @@ struct SharedFoldersView: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      JYTList {
         if let errorText, folders.isEmpty {
           Section {
             PartnerContentError(
@@ -43,6 +43,7 @@ struct SharedFoldersView: View {
         }
       }
       .listStyle(.insetGrouped)
+      .jytListPage()
       .navigationTitle("Folders")
       .toolbar {
         if !folders.isEmpty {

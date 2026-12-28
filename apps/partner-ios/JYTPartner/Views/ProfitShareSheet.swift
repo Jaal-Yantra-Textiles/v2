@@ -34,7 +34,7 @@ struct ProfitShareSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      JYTList {
         summarySection
         salesSection
         paymentsSection

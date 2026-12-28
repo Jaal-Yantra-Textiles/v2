@@ -102,7 +102,7 @@ struct EnquiryQuoteFormView: View {
   // MARK: Body
 
   var body: some View {
-    List {
+    JYTList {
       if let sentQuoteID {
         sentSection(sentQuoteID)
       } else if loading {
@@ -127,6 +127,7 @@ struct EnquiryQuoteFormView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Send a quote")
     .navigationBarTitleDisplayMode(.inline)
     .task { if products.isEmpty && !noStore { await load() } }

@@ -110,7 +110,7 @@ struct HomeView: View {
 
   var body: some View {
     NavigationStack(path: $path) {
-      List {
+      JYTList {
         if let data {
           content(data)
         } else {
@@ -320,7 +320,7 @@ private struct StepCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ZStack {
-        Color(.tertiarySystemFill)
+        JYTColor.fill
         Image(systemName: icon)
           .font(.title2)
           .foregroundStyle(step.done ? Color.green : Color.secondary)
@@ -349,7 +349,7 @@ private struct StepCard: View {
       .padding(12)
     }
     .frame(width: 180, alignment: .leading)
-    .background(Color(.secondarySystemGroupedBackground))
+    .background(JYTColor.card)
     .clipShape(RoundedRectangle(cornerRadius: 12))
     .contentShape(Rectangle())
   }
@@ -384,7 +384,7 @@ private struct AskBar: View {
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 10)
-    .background(Color(.secondarySystemGroupedBackground))
+    .background(JYTColor.card)
     .clipShape(RoundedRectangle(cornerRadius: 12))
     .onDisappear { focused = false }
   }

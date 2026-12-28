@@ -71,7 +71,7 @@ struct QuotesListView: View {
   private let pageSize = 20
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         VStack(alignment: .leading, spacing: 10) {
           Text("Shareable B2B prices. A quote mints the buyer's own price list, so the number you send is the number their cart charges.")
@@ -121,6 +121,7 @@ struct QuotesListView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Quotes")
     .navigationDestination(for: QuoteRoute.self) { route in
       QuoteDetailView(quoteID: route.id, title: route.title)
@@ -252,7 +253,7 @@ struct QuoteDetailView: View {
   @State private var revokedNote = false
 
   var body: some View {
-    List {
+    JYTList {
       if let quote {
         headerSection(quote)
         summarySection(quote)
@@ -273,6 +274,7 @@ struct QuoteDetailView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle(quote?.buyerTitle ?? title)
     .navigationBarTitleDisplayMode(.inline)
     .refreshable { await load() }

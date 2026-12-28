@@ -72,7 +72,7 @@ struct LoadingPhoto: View {
 
   private var shimmer: some View {
     Rectangle()
-      .fill(Color(.tertiarySystemFill))
+      .fill(JYTColor.fill)
       .opacity(pulse ? 1 : 0.45)
       .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: pulse)
       .onAppear { pulse = true }
@@ -244,7 +244,7 @@ struct AlbumReviewView: View {
               Text(s.hint).font(.caption2).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 8)
-            .background(on ? Color.accentColor.opacity(0.12) : Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+            .background(on ? Color.accentColor.opacity(0.12) : JYTColor.card, in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Color.accentColor : Color(.separator), lineWidth: on ? 2 : 1))
           }
           .buttonStyle(.plain)
@@ -296,7 +296,7 @@ struct AlbumReviewView: View {
       }
     }
     .padding(16)
-    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+    .background(JYTColor.card, in: RoundedRectangle(cornerRadius: 12))
   }
 
   private func priceRange(_ label: String, _ lo: String, _ hi: String, _ change: @escaping (String, String) -> Void) -> some View {

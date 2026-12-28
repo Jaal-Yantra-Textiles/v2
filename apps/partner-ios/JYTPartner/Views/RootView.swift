@@ -262,7 +262,7 @@ private struct NewActionsSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      JYTList {
         if individual {
           row("Upload to a folder", "Photos and files for your work", "folder.badge.plus", .folders)
           row("Your tasks", "What you have been asked to do", "checklist", .tasks)
@@ -297,6 +297,7 @@ private struct NewActionsSheet: View {
         }
       }
       .listStyle(.insetGrouped)
+      .jytListPage()
       .navigationTitle("What do you want to do?")
       .navigationBarTitleDisplayMode(.inline)
     }

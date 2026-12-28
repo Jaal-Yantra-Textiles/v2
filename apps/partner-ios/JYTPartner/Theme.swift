@@ -24,7 +24,15 @@ enum JYTColor {
   static let hairline = Color(dynamic(light: 0xE7E1D6, dark: 0x333336))
 
   static let uiPage = dynamic(light: 0xFAF6EF, dark: 0x17171B)
-  static let uiCard = dynamic(light: 0xFFFFFF, dark: 0x202024)
+  /// Dark: the system's own grouped-row colour, so a hand-drawn card and a
+  /// List row are the same surface (and lift correctly inside sheets).
+  static let uiCard = UIColor { t in
+    t.userInterfaceStyle == .dark ? UIColor.secondarySystemGroupedBackground.resolvedColor(with: t) : rgb(0xFFFFFF)
+  }
+  /// A quiet warm fill for chips, thumbnails' empty state and input wells.
+  static let fill = Color(UIColor { t in
+    t.userInterfaceStyle == .dark ? UIColor.tertiarySystemFill.resolvedColor(with: t) : rgb(0xF1EADD)
+  })
   /// Light: indigo #2B3A67. Dark: the button is #3A4C85 (white text 8.2);
   /// links read the lighter #9FB0E3 through `uiLink`.
   static let uiBrand = dynamic(light: 0x2B3A67, dark: 0x3A4C85)
@@ -84,13 +92,33 @@ struct JYTCard: ViewModifier {
 extension View {
   func jytCard() -> some View { modifier(JYTCard()) }
 
-  /// A List on the cream page: rows stay the white card colour.
+  /// A List or Form on the cream page: rows stay the white card colour,
+  /// section headings read one step larger and in ink, not grey capitals.
   func jytListPage() -> some View {
-    scrollContentBackground(.hidden).background(JYTColor.page.ignoresSafeArea())
+    scrollContentBackground(.hidden)
+      .background(JYTColor.page.ignoresSafeArea())
+      .headerProminence(.increased)
+  }
+
+  /// A plain scrolling screen (no List) on the cream page.
+  func jytPage() -> some View {
+    background(JYTColor.page.ignoresSafeArea())
   }
 
   /// A section heading in the brand's size, not shouting in capitals.
   func jytSectionHeading() -> some View {
     font(JYTFont.heading).foregroundStyle(JYTColor.ink).textCase(nil)
   }
+}
+
+/// A Form on the cream page. Use in place of `Form` (#3041 slice 4).
+struct JYTForm<Content: View>: View {
+  @ViewBuilder let content: Content
+  var body: some View { Form { content }.jytListPage() }
+}
+
+/// A List on the cream page. Use in place of a plain `List` (#3041 slice 4).
+struct JYTList<Content: View>: View {
+  @ViewBuilder let content: Content
+  var body: some View { List { content }.jytListPage() }
 }

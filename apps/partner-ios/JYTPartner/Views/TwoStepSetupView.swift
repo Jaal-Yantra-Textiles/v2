@@ -56,7 +56,7 @@ struct TwoStepSetupView: View {
   }
 
   private var statusList: some View {
-    List {
+    JYTList {
       if let status {
         let screen = TwoStepSetup.screen(for: status)
         Section {
@@ -151,6 +151,7 @@ struct TwoStepSetupView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .refreshable { await load() }
     // The server asks for a current code before it replaces the recovery
     // codes (Medusa 2.24), so this collects one rather than a yes/no.
@@ -268,7 +269,7 @@ private struct TwoStepTurnOnView: View {
   private var ready: Bool { TwoStep.isCodeReady(.totp, code) }
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         Text(
           "Open an authenticator app (Google Authenticator, Microsoft Authenticator, Authy or a similar one) and add JYT to it."
@@ -379,6 +380,7 @@ private struct TwoStepTurnOnView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .scrollDismissesKeyboard(.interactively)
     .task { qr = TwoStepQR.image(for: setup.otpauthURL) }
     .secretsGuarded()
@@ -430,7 +432,7 @@ private struct TwoStepCodesView: View {
   @State private var copied = false
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         if !shown.fresh {
           Label("Two-step sign-in is now on.", systemImage: "checkmark.circle")
@@ -480,6 +482,7 @@ private struct TwoStepCodesView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .secretsGuarded()
   }
 }
@@ -514,7 +517,7 @@ private struct TwoStepCodeSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      JYTList {
         Section {
           Text(isRecovery ? recoveryBody : appBody)
           .font(.subheadline)
@@ -578,6 +581,7 @@ private struct TwoStepCodeSheet: View {
         }
       }
       .listStyle(.insetGrouped)
+      .jytListPage()
       .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -659,7 +663,7 @@ private struct SecretsGuard: ViewModifier {
       .overlay {
         if TwoStepSetup.shouldHideSecrets(isActive: scenePhase == .active, isCaptured: captured) {
           ZStack {
-            Color(.systemBackground)
+            JYTColor.page
             Label(
               captured ? "Hidden while the screen is being recorded" : "Hidden while the app is in the background",
               systemImage: "eye.slash"

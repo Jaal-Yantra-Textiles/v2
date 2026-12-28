@@ -27,7 +27,7 @@ struct InventoryOrdersView: View {
 
   private var content: some View {
     Group {
-      List {
+      JYTList {
         if let errorText, orders.isEmpty {
           ErrorView(message: errorText) {
             Task { await load(reset: true) }
@@ -48,6 +48,7 @@ struct InventoryOrdersView: View {
         }
       }
       .listStyle(.insetGrouped)
+      .jytListPage()
       .navigationTitle("Inventory")
       .searchable(text: $search, prompt: "Search orders…")
       .onSubmit(of: .search) { Task { await load(reset: true) } }

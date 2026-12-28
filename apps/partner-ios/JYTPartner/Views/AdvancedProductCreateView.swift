@@ -70,7 +70,7 @@ struct AdvancedProductCreateView: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section {
           Text("Step \(stepIndex + 1) of \(steps.count) · \(step.title)")
             .font(.footnote.weight(.medium))
@@ -191,7 +191,7 @@ struct AdvancedProductCreateView: View {
               Text(photos.isEmpty ? "Add photos" : "Add more").font(.footnote.weight(.medium))
             }
             .frame(width: 96, height: 96)
-            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+            .background(JYTColor.fill, in: RoundedRectangle(cornerRadius: 10))
           }
         }
         .padding(.vertical, 4)
@@ -252,7 +252,7 @@ struct AdvancedProductCreateView: View {
           Text("Set for you")
             .font(.caption2.weight(.medium))
             .padding(.horizontal, 6).padding(.vertical, 2)
-            .background(Color(.tertiarySystemFill), in: Capsule())
+            .background(JYTColor.fill, in: Capsule())
         }
       }
     }
@@ -629,7 +629,7 @@ private struct ShopPreviewCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       ZStack {
-        Color(.tertiarySystemFill)
+        JYTColor.fill
         if let photo, let image = UIImage(data: photo.data) {
           Image(uiImage: image).resizable().scaledToFill()
         } else {
@@ -689,7 +689,7 @@ private struct SharedValuePicker: View {
           }
           .padding(.horizontal, 8).padding(.vertical, 6)
           .frame(maxWidth: .infinity, alignment: .leading)
-          .background(on ? Color.accentColor.opacity(0.18) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+          .background(on ? Color.accentColor.opacity(0.18) : JYTColor.fill, in: RoundedRectangle(cornerRadius: 8))
           .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? Color.accentColor : .clear, lineWidth: 1))
         }
         .buttonStyle(.plain)
@@ -707,7 +707,7 @@ private struct MultiPickList: View {
   @Binding var selected: [String]
 
   var body: some View {
-    List {
+    JYTList {
       if choices.isEmpty {
         Text("Nothing to pick yet. Make them on the web portal.").foregroundStyle(.secondary)
       }

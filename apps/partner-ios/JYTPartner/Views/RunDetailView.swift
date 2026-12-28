@@ -60,14 +60,14 @@ struct RunDetailView: View {
   var body: some View {
     Group {
       if let detail {
-        List {
+        JYTList {
           RunNextStepSection(
             run: detail.production_run,
             isSample: isSample
           ) { action in
             handle(action)
           }
-          .listRowBackground(Color(.secondarySystemGroupedBackground))
+          .listRowBackground(JYTColor.card)
 
           Section("Run") {
             if let status = detail.production_run.status {

@@ -5,7 +5,7 @@ struct ProfileView: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      JYTList {
         if let me = auth.partnerMe {
           Section {
             HStack(spacing: 14) {

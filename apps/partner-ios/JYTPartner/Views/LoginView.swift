@@ -87,7 +87,7 @@ struct LoginView: View {
       } label: {
         HStack(spacing: 8) {
           if submitting {
-            ProgressView().tint(Color(.systemBackground))
+            ProgressView().tint(.white)
             Text("Signing in…")
           } else {
             Text("Sign in")
@@ -260,7 +260,7 @@ struct TwoStepStepView: View {
       } label: {
         HStack(spacing: 8) {
           if checking {
-            ProgressView().tint(Color(.systemBackground))
+            ProgressView().tint(.white)
             Text("Checking…")
           } else {
             Text("Sign in")

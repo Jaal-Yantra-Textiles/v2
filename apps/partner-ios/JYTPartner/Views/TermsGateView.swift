@@ -189,6 +189,7 @@ struct TermsAcceptanceView: View {
         }
         .padding(24)
       }
+      .jytPage()
       .navigationBarTitleDisplayMode(.inline)
     }
     .interactiveDismissDisabled(true)

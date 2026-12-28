@@ -40,7 +40,7 @@ struct AddMaterialSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section {
           Picker("Source", selection: $mode) {
             Text("From catalog").tag(Mode.catalog)

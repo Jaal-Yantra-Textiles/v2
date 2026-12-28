@@ -231,7 +231,7 @@ struct OrderDetailView: View {
       }
       .frame(maxWidth: .infinity, minHeight: 420)
       .frame(maxHeight: .infinity)
-      .background(Color(.secondarySystemBackground))
+      .background(JYTColor.fill)
     }
     .buttonStyle(.plain)
     .presentationDetents([.medium])
@@ -242,7 +242,7 @@ struct OrderDetailView: View {
   // MARK: - Content
 
   private var orderList: some View {
-    List {
+    JYTList {
       if display.isCollated {
         bundleSections
         summarySection
@@ -350,7 +350,7 @@ struct OrderDetailView: View {
       }
       .padding(.vertical, 4)
     }
-    .listRowBackground(Color(.secondarySystemGroupedBackground))
+    .listRowBackground(JYTColor.card)
   }
 
   private var nextActionForActiveRun: RunAction? {
@@ -534,7 +534,7 @@ struct OrderDetailView: View {
                   image.resizable().scaledToFill()
                 default:
                   ZStack {
-                    Color(.tertiarySystemFill)
+                    JYTColor.fill
                     Image(systemName: "photo")
                       .foregroundStyle(.tertiary)
                   }
