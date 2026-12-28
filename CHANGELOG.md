@@ -1,3 +1,10 @@
+## [13.203.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.203.0...v13.203.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **producer:** a swapped job names its new maker; swapped-in and replacement jobs carry the steps ([#3174](https://github.com/Jaal-Yantra-Textiles/v2/issues/3174)) ([088460a](https://github.com/Jaal-Yantra-Textiles/v2/commit/088460a8295424c054b0d004fa1b84e890518847)), closes [#3143](https://github.com/Jaal-Yantra-Textiles/v2/issues/3143)
+
 # [13.203.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.202.0...v13.203.0) (2026-12-28)
 
 
