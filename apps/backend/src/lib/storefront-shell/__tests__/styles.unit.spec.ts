@@ -8,11 +8,13 @@ import {
   describeStyles,
   emptyShell,
   fromLegacyTheme,
+  mixHex,
   nearestPassing,
   toLegacyTheme,
   toStorefrontShell,
   validateShell,
   validateStyles,
+  worstOnGradient,
 } from "../index"
 import { FULL_THEME } from "./shell-fixtures"
 
@@ -266,3 +268,150 @@ describe("styles: description for a model", () => {
     expect(JSON.stringify(d).length).toBeLessThan(24_000)
   })
 })
+
+describe("styles: gradients", () => {
+  const DARK = { "button_primary.gradient_from": "#5b3462", "button_primary.gradient_to": "#2f2233" }
+
+  it("saves a gradient on a button and on the hero as plain settings", () => {
+    const doc = ok(emptyShell(), [
+      {
+        op: "set_style",
+        set: {
+          ...DARK,
+          "button_primary.gradient_direction": "to_right",
+          "button_primary.gradient_midpoint": 40,
+          "button_primary.text": "#ffffff",
+          "hero.gradient_from": "#f7f4ef",
+          "hero.gradient_to": "#e9dccb",
+          "hero.gradient_direction": "diagonal",
+          "hero.text": "#2f2233",
+        },
+      },
+    ])
+    expect(doc.styles!.values!.button_primary).toEqual({
+      gradient_from: "#5b3462",
+      gradient_to: "#2f2233",
+      gradient_direction: "to_right",
+      gradient_midpoint: 40,
+      text: "#ffffff",
+    })
+    expect(doc.styles!.values!.hero.gradient_direction).toBe("diagonal")
+    // the storefront receives them as they are
+    expect(toStorefrontShell(doc).styles!.values.hero.gradient_to).toBe("#e9dccb")
+  })
+
+  it("takes palette roles for the ends, like any other colour", () => {
+    const doc = ok(emptyShell(), [
+      { op: "set_style", set: { "palette.primary": "#5b3462", "palette.secondary": "#2f2233", "button_primary.gradient_from": "primary", "button_primary.gradient_to": "secondary" } },
+    ])
+    expect(doc.styles!.values!.button_primary.gradient_from).toBe("primary")
+  })
+
+  it("never takes CSS: a direction, end or midpoint outside the vocabulary is refused", () => {
+    const bad: Array<Record<string, unknown>> = [
+      { ...DARK, "button_primary.gradient_direction": "45deg" },
+      { ...DARK, "button_primary.gradient_direction": "to right; } body { display: none" },
+      { "button_primary.gradient_from": "linear-gradient(red, blue)", "button_primary.gradient_to": "#2f2233" },
+      { "button_primary.gradient_from": "url(https://evil.example/x.png)", "button_primary.gradient_to": "#2f2233" },
+      { "button_primary.gradient_from": "rgb(0,0,0)", "button_primary.gradient_to": "#2f2233" },
+      { "button_primary.gradient_from": { from: "#000000" }, "button_primary.gradient_to": "#2f2233" },
+      { ...DARK, "button_primary.gradient_midpoint": 5 },
+      { ...DARK, "button_primary.gradient_midpoint": 95 },
+      { ...DARK, "button_primary.gradient_midpoint": 50.5 },
+      { ...DARK, "button_primary.gradient_midpoint": "50%" },
+      // not a gradient scope
+      { "footer.gradient_from": "#5b3462", "footer.gradient_to": "#2f2233" },
+      { ...DARK, "button_primary.gradient": "to_right" },
+    ]
+    for (const set of bad) refused(emptyShell(), [{ op: "set_style", set }])
+  })
+
+  it("refuses half a gradient, and a direction or midpoint with no gradient", () => {
+    const [half] = refused(emptyShell(), [{ op: "set_style", set: { "hero.gradient_from": "#f7f4ef" } }])
+    expect(half.code).toBe("incomplete_gradient")
+    expect(half.path).toBe("styles.values.hero.gradient_to")
+    const [other] = refused(emptyShell(), [{ op: "set_style", set: { "button_secondary.gradient_to": "#f7f4ef" } }])
+    expect(other.path).toBe("styles.values.button_secondary.gradient_from")
+    const [alone] = refused(emptyShell(), [{ op: "set_style", set: { "hero.gradient_direction": "to_right" } }])
+    expect(alone.code).toBe("incomplete_gradient")
+    // unsetting one end of a saved gradient is refused too; unsetting both is fine
+    const saved = ok(emptyShell(), [{ op: "set_style", set: { "hero.gradient_from": "#f7f4ef", "hero.gradient_to": "#e9dccb" } }])
+    refused(saved, [{ op: "set_style", unset: ["hero.gradient_to"] }])
+    const cleared = ok(saved, [{ op: "set_style", unset: ["hero.gradient_to", "hero.gradient_from"] }])
+    expect(cleared.styles?.values?.hero).toBeUndefined()
+  })
+
+  it("checks the button label against BOTH ends", () => {
+    // white passes on the plum end, fails on the pale end
+    const [e] = refused(emptyShell(), [
+      { op: "set_style", set: { "button_primary.gradient_from": "#5b3462", "button_primary.gradient_to": "#e9d8ee", "button_primary.text": "#ffffff" } },
+    ])
+    expect(e.code).toBe("low_contrast")
+    expect(e.path).toBe("styles.button_primary.text")
+    expect(e.message).toMatch(/gradient #5b3462 to #e9d8ee/)
+    // and the other way round
+    const [f] = refused(emptyShell(), [
+      { op: "set_style", set: { "button_primary.gradient_from": "#e9d8ee", "button_primary.gradient_to": "#5b3462", "button_primary.text": "#ffffff" } },
+    ])
+    expect(f.code).toBe("low_contrast")
+  })
+
+  it("checks the middle too: both ends can pass while the middle does not", () => {
+    // mid-grey on black passes, on white passes, on the grey between them it vanishes
+    const grey = "#767676"
+    expect(contrastRatio(grey, "#ffffff")).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(grey, "#000000")).toBeGreaterThanOrEqual(4.5)
+    const worst = worstOnGradient(grey, "#000000", "#ffffff")
+    expect(worst.ratio).toBeLessThan(1.5)
+    const [e] = refused(emptyShell(), [
+      { op: "set_style", set: { "hero.gradient_from": "#000000", "hero.gradient_to": "#ffffff", "hero.text": grey } },
+    ])
+    expect(e.path).toBe("styles.hero.text")
+    expect(e.message).toMatch(/No text colour passes on the whole gradient/)
+  })
+
+  it("judges a gradient even when it only names untouched roles, and the default label", () => {
+    // default palette: primary #7c3aed, accent #f59e0b (amber). The default white label fails on amber.
+    const [e] = refused(emptyShell(), [{ op: "set_style", set: { "button_primary.gradient_from": "primary", "button_primary.gradient_to": "accent" } }])
+    expect(e.code).toBe("low_contrast")
+    expect(e.path).toBe("styles.button_primary.text")
+  })
+
+  it("offers a text colour that passes on the whole gradient when one exists", () => {
+    const [e] = refused(emptyShell(), [
+      { op: "set_style", set: { "hero.gradient_from": "#f7f4ef", "hero.gradient_to": "#e9dccb", "hero.text": "#c9b8a8" } },
+    ])
+    const suggestion = /passes on the whole gradient is (#[0-9a-f]{6})/.exec(e.message)![1]
+    expect(worstOnGradient(suggestion, "#f7f4ef", "#e9dccb").ratio).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it("does not judge the label of an outline or underline button against the gradient it does not draw", () => {
+    ok(emptyShell(), [
+      { op: "set_style", set: { "button_secondary.style": "outline", "button_secondary.gradient_from": "#111827", "button_secondary.gradient_to": "#374151", "button_secondary.text": "#111827" } },
+    ])
+  })
+
+  it("a later palette change that breaks text on a gradient is refused", () => {
+    const doc = ok(emptyShell(), [
+      { op: "set_style", set: { "palette.primary": "#5b3462", "button_primary.gradient_from": "primary", "button_primary.gradient_to": "#2f2233" } },
+    ])
+    refused(doc, [{ op: "set_style", set: { "palette.primary": "#f3e8f5", "palette.on_primary": "#ffffff" } }])
+  })
+
+  it("mixHex walks from one end to the other", () => {
+    expect(mixHex("#000000", "#ffffff", 0)).toBe("#000000")
+    expect(mixHex("#000000", "#ffffff", 1)).toBe("#ffffff")
+    expect(mixHex("#000000", "#ffffff", 0.5)).toBe("#808080")
+  })
+
+  it("is described for a model, and marked not drawn until the storefront draws it", () => {
+    const d = describeStyles()
+    expect(d.tokens.button_primary.gradient_from).toMatch(/^colour: .*Not drawn yet\.$/)
+    expect(d.tokens.button_primary.gradient_direction).toMatch(/^to_bottom\|to_right\|diagonal: /)
+    expect(d.tokens.button_primary.gradient_midpoint).toMatch(/^number 20-80: /)
+    expect(d.components.hero.own.gradient_to).toMatch(/Not drawn yet/)
+    expect(d.how_it_works.join(" ")).toMatch(/along the whole gradient/)
+    expect(JSON.stringify(d).length).toBeLessThan(20_000)
+  })
+})
+

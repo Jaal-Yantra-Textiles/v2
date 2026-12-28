@@ -99,6 +99,21 @@ const color = (description: string): StyleSetting => ({ schema: colorRef(), desc
 const hex = (description: string): StyleSetting => ({ schema: hexColor().describe("hex"), description, kind: "color" })
 const set = (schema: z.ZodType, description: string): StyleSetting => ({ schema, description })
 
+/**
+ * A two-colour gradient, as four plain settings (never CSS): the two ends, a
+ * direction word and where they meet. Drawn in place of the flat colour only
+ * when BOTH ends are set. Text on it is checked along the whole gradient.
+ */
+export const GRADIENT_DIRECTIONS = ["to_bottom", "to_right", "diagonal"] as const
+const GRADIENT: Record<string, StyleSetting> = {
+  gradient_from: color("Gradient start colour. Needs gradient_to."),
+  gradient_to: color("Gradient end colour. Needs gradient_from."),
+  gradient_direction: set(oneOf(GRADIENT_DIRECTIONS), "Gradient runs top to bottom (default), left to right, or corner to corner."),
+  gradient_midpoint: set(z.number().int().min(20).max(80), "Percent along the gradient where the two colours meet evenly (default 50)."),
+}
+/** Scopes that take a gradient: both buttons (the box) and the hero (its background). */
+export const GRADIENT_SCOPES = ["button_primary", "button_secondary", "hero"] as const
+
 /* ── store-wide tokens ───────────────────────────────────────────────────── */
 
 const BUTTON: Record<string, StyleSetting> = {
@@ -112,6 +127,7 @@ const BUTTON: Record<string, StyleSetting> = {
   weight: set(oneOf(WEIGHT), "Label boldness."),
   size: set(oneOf(["sm", "md", "lg"]), "Padding and label size."),
   letter_spacing: set(oneOf(SPACING), "Space between label letters."),
+  ...GRADIENT,
 }
 
 export const STYLE_TOKENS: Record<string, Record<string, StyleSetting>> = {
@@ -287,6 +303,7 @@ export const STYLE_COMPONENTS: Record<string, { description: string; settings: R
     description: "The home page's opening banner.",
     settings: withCommon({
       height: set(oneOf(["short", "medium", "tall", "screen"]), "Smallest height of the banner (editorial, minimal and framed heroes)."),
+      ...GRADIENT,
     }),
   },
   product_gallery: {
@@ -381,6 +398,9 @@ export const NOT_DRAWN_STYLES = new Set([
   "product_info.sticky",
   "product_info.option_style",
   "loading.style",
+  // Gradients (founder 2026-12-29): saved and checked here; taken off this list
+  // when the storefront draws them.
+  ...GRADIENT_SCOPES.flatMap((scope) => Object.keys(GRADIENT).map((key) => `${scope}.${key}`)),
 ])
 
 /** Every scope (token group or component) a style path may start with. */
@@ -515,8 +535,49 @@ export function nearestPassing(fg: string, bg: string): string {
   return best ? best.candidate : luminance(bg) > 0.18 ? "#000000" : "#ffffff"
 }
 
+/** A colour near `fg` that passes on EVERY background given (a gradient's ends and its worst point), or null. */
+export function nearestPassingAll(fg: string, backgrounds: string[]): string | null {
+  const passes = (c: string) => backgrounds.every((bg) => contrastRatio(c, bg) >= MIN_CONTRAST)
+  const candidates = [...backgrounds.map((bg) => nearestPassing(fg, bg)), "#000000", "#ffffff"]
+  return candidates.find(passes) ?? null
+}
+
 /** Text drawn on a background: [label, text colour path or value, background path or value]. */
-type Pair = { where: string; text: unknown; on: unknown; textPath: string }
+type Pair = { where: string; text: unknown; on: unknown; textPath: string; gradient?: { to: unknown; midpoint?: unknown } }
+
+/** Both ends of a scope's gradient, or null when it has none (or half of one). */
+function gradientOf(v: Record<string, Record<string, unknown>>, scope: string): { from: unknown; to: unknown; midpoint?: unknown } | null {
+  const own = v[scope] ?? {}
+  if (own.gradient_from === undefined || own.gradient_to === undefined) return null
+  return { from: own.gradient_from, to: own.gradient_to, midpoint: own.gradient_midpoint }
+}
+
+/** Colour `t` (0-1) of the way from `a` to `b`, mixed the way a browser draws a gradient. */
+export function mixHex(a: string, b: string, t: number): string {
+  const pa = parseInt(a.slice(1), 16)
+  const pb = parseInt(b.slice(1), 16)
+  const ch = (shift: number) => {
+    const ca = (pa >> shift) & 255
+    const cb = (pb >> shift) & 255
+    return Math.round(ca + (cb - ca) * t).toString(16).padStart(2, "0")
+  }
+  return `#${ch(16)}${ch(8)}${ch(0)}`
+}
+
+/**
+ * The hardest-to-read colour along a gradient for text `fg`. Both ends can pass
+ * while the middle does not (mid-grey text on black-to-white), so the whole run
+ * is sampled, not only the ends.
+ */
+export function worstOnGradient(fg: string, from: string, to: string): { color: string; ratio: number } {
+  let worst = { color: from, ratio: contrastRatio(fg, from) }
+  for (let i = 1; i <= 16; i++) {
+    const c = mixHex(from, to, i / 16)
+    const ratio = contrastRatio(fg, c)
+    if (ratio < worst.ratio) worst = { color: c, ratio }
+  }
+  return worst
+}
 
 function pairs(styles: ShellStyles): Pair[] {
   const v = styles.values ?? {}
@@ -537,6 +598,21 @@ function pairs(styles: ShellStyles): Pair[] {
       on: style === "filled" ? fill : get("palette", "background") ?? "background",
       textPath: `${button}.text`,
     })
+    // A gradient replaces the box of a filled button: the label sits on all of it.
+    const g = gradientOf(v, button)
+    if (g && style === "filled") {
+      out.push({
+        where: `${button.replace("_", " ")} label on its gradient`,
+        text: get(button, "text") ?? (onPrimary ? "on_primary" : "on_secondary"),
+        on: g.from,
+        gradient: { to: g.to },
+        textPath: `${button}.text`,
+      })
+    }
+  }
+  const heroGradient = gradientOf(v, "hero")
+  if (heroGradient) {
+    out.push({ where: "hero text on its gradient", text: get("hero", "text") ?? "text", on: heroGradient.from, gradient: { to: heroGradient.to }, textPath: "hero.text" })
   }
   for (const component of ["header", "announcement", "nav", "footer", "cart", "cart_drawer", "checkout", "empty_state", "page", "account"]) {
     if (get(component, "text") === undefined && get(component, "background") === undefined) continue
@@ -565,6 +641,25 @@ export function contrastErrors(styles: ShellStyles | undefined, brand?: Partial<
     const fg = resolveColor(pair.text, palette)
     const bg = resolveColor(pair.on, palette)
     if (!fg || !bg) continue
+    if (pair.gradient) {
+      // A gradient is always something the store set: judged along its whole run.
+      const end = resolveColor(pair.gradient.to, palette)
+      if (!end) continue
+      const worst = worstOnGradient(fg, bg, end)
+      if (worst.ratio < MIN_CONTRAST) {
+        const suggestion = nearestPassingAll(fg, [bg, end, worst.color])
+        errors.push({
+          path: `${basePath}.${pair.textPath}`,
+          code: "low_contrast",
+          expected: `contrast of at least ${MIN_CONTRAST}:1 for ${pair.where}, along the whole gradient`,
+          got: `${fg} on ${worst.color} (gradient ${bg} to ${end}) = ${worst.ratio.toFixed(2)}:1`,
+          message: `${pair.where} is hard to read: ${fg} on ${worst.color}, a colour along the gradient ${bg} to ${end}, is ${worst.ratio.toFixed(2)}:1, below ${MIN_CONTRAST}:1. ${
+            suggestion ? `A text colour that passes on the whole gradient is ${suggestion}.` : "No text colour passes on the whole gradient: bring its two ends closer together."
+          }`,
+        })
+      }
+      continue
+    }
     // Pairs made only of untouched defaults (role names nobody set) are not judged.
     if (!touches(styles, pair)) continue
     const ratio = contrastRatio(fg, bg)
@@ -653,6 +748,23 @@ export function validateStyles(styles: unknown, brand?: Partial<ShellBrand>): Sh
       e("styles.values", "too_many", `at most ${MAX_STYLE_VALUES} style values`, `${count}`)
     }
   }
+  if (errors.length === 0 && isPlainObject(styles.values)) {
+    // A gradient is both ends or nothing: half of one would silently draw flat.
+    for (const scope of GRADIENT_SCOPES) {
+      const own = styles.values[scope]
+      if (!isPlainObject(own)) continue
+      const has = (key: string) => own[key] !== undefined
+      const path = `styles.values.${scope}`
+      if (has("gradient_from") !== has("gradient_to")) {
+        const missing = has("gradient_from") ? "gradient_to" : "gradient_from"
+        e(`${path}.${missing}`, "incomplete_gradient", "both gradient_from and gradient_to", undefined, `${scope}: a gradient needs both ends. Set ${scope}.${missing} too, or unset the other end.`)
+      } else if (!has("gradient_from")) {
+        for (const key of ["gradient_direction", "gradient_midpoint"]) {
+          if (has(key)) e(`${path}.${key}`, "incomplete_gradient", "gradient_from and gradient_to set first", own[key], `${scope}.${key} does nothing without ${scope}.gradient_from and ${scope}.gradient_to.`)
+        }
+      }
+    }
+  }
   if (errors.length === 0) errors.push(...contrastErrors(styles as ShellStyles, brand))
   return errors
 }
@@ -696,6 +808,7 @@ export function describeStyles() {
       `A colour is a hex such as #5b3462 or a role name (${COLOR_ROLES.join(", ")}); a role follows the palette, so changing palette.primary recolours everything that names 'primary'.`,
       "A length is px or rem within the range given; scales are none|xs|sm|md|lg|xl.",
       `Body, button, header, footer, cart, checkout and empty-state text below ${MIN_CONTRAST}:1 contrast is refused, with the nearest colour that passes.`,
+      `A gradient (${GRADIENT_SCOPES.join(", ")}) is gradient_from + gradient_to (both, colours like any other), optional gradient_direction (${GRADIENT_DIRECTIONS.join("|")}) and gradient_midpoint (20-80). Text on it must pass ${MIN_CONTRAST}:1 along the whole gradient, not only at the ends.`,
       "drawing: 'classic' (default) keeps today's look; 'shell' draws these styles. Switch with the set_drawing operation, only when the partner asks; it changes the live shop only after publish.",
       "Styles are drawn ONLY on a store whose drawing is 'shell'. On a classic store they are saved and versioned but not shown. A setting marked 'Not drawn yet' is never shown. Say so; never tell a partner a style is live unless it is.",
       "Turning the shell drawing on changes the whole look of the live shop once published (colours, fonts, header, footer, home): only on the partner's clear word, after they have seen a preview.",
