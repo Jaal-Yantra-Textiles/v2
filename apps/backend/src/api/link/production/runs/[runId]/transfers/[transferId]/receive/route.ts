@@ -2,11 +2,11 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
 import { linkCaller } from "../../../../../../../../lib/jyt-link"
-import { linkReceiveTransfer } from "../../../../../../../../lib/jyt-link-production"
+import { answerLink, linkReceiveTransfer } from "../../../../../../../../lib/jyt-link-production"
 import type { LinkProductionReceiveBody } from "../../../../../validators"
 
 export const POST = async (req: MedusaRequest<LinkProductionReceiveBody>, res: MedusaResponse) => {
-  res.json(
-    await linkReceiveTransfer(req.scope, linkCaller(req), req.params.runId, req.params.transferId, req.validatedBody as any)
+  await answerLink(res, () =>
+    linkReceiveTransfer(req.scope, linkCaller(req), req.params.runId, req.params.transferId, req.validatedBody as any)
   )
 }

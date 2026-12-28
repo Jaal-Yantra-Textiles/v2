@@ -364,7 +364,7 @@ setupSharedTestSuite(() => {
 
       // ── A body swapped under a signed token.
       asInstance(w.sila, SILA_KEYS, SILA_AUD)
-      const token = signLinkToken({ reference_id: "qc-house-2", result: "passed" })
+      const token = signLinkToken({ reference_id: "qc-house-2", result: "passed" }, { method: "POST", path: `/link/production/jobs/${jobId}/quality-check` })
       const swapped = await fetch(`${jytUrl}/link/production/jobs/${jobId}/quality-check`, {
         method: "POST",
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },

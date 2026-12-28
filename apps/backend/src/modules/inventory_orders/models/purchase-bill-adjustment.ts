@@ -31,6 +31,8 @@ const PurchaseBillAdjustment = model.define("inventory_purchase_bill_adjustment"
     "material_withdrawn",
     // #2990 — JYT's quality check failed fabric after the maker's count.
     "material_quality",
+    // #3125 hardening — JYT cancelled the maker's run: the unmade share comes off.
+    "run_cancelled",
   ]),
   amount: model.bigNumber(),
   status: model.enum(["active", "cancelled"]).default("active"),

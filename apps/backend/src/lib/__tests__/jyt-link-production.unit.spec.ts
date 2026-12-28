@@ -1,4 +1,6 @@
-import { HOUSE_WAIVER_BY, houseChargeDue, productionJobState } from "../jyt-link-production"
+import { unmadeCredit } from "../estimate-run-cancel-credit"
+import { HOUSE_WAIVER_BY, houseLedgerNet, houseLedgerTarget } from "../house-ledger"
+import { productionJobState } from "../jyt-link-production"
 
 describe("productionJobState (#3062 slice 4)", () => {
   const accepted = (job_state: string | null, extra: Record<string, unknown> = {}) => ({
@@ -34,18 +36,41 @@ describe("productionJobState (#3062 slice 4)", () => {
   })
 })
 
-describe("houseChargeDue", () => {
-  it("charges only what JYT waived for the house, once", () => {
-    const pays = [
-      { status: "waived", waived_by: HOUSE_WAIVER_BY, amount: 4800 },
-      { status: "waived", waived_by: "admin_1", amount: 100 },
-      { status: "paid", waived_by: null, amount: 999 },
-      { status: "waived", waived_by: HOUSE_WAIVER_BY, amount: 50, deleted_at: "x" },
-    ]
-    expect(houseChargeDue(pays, [])).toBe(4800)
-    expect(houseChargeDue(pays, [{ amount: -4800 }])).toBe(0)
-    expect(houseChargeDue(pays, [{ amount: -1000 }])).toBe(3800)
-    expect(houseChargeDue(pays, [{ amount: -6000 }])).toBe(0)
-    expect(houseChargeDue([{ status: "waived", waived_by: HOUSE_WAIVER_BY, amount: { numeric: 2400 } }], [])).toBe(2400)
+describe("houseLedgerTarget / houseLedgerNet (#3125 hardening)", () => {
+  const H = { status: "waived", waived_by: HOUSE_WAIVER_BY, amount: 4800 }
+  const bill = (status = "paid") => ({ status, total: 4800 })
+
+  it("charges what the bill owes for work, capped at what was waived for the house", () => {
+    expect(houseLedgerTarget(bill(), [H], [])).toBe(4800)
+    expect(houseLedgerTarget(bill(), [{ ...H, amount: { numeric: 2400 } }], [])).toBe(2400)
+    expect(houseLedgerTarget(bill(), [], [])).toBe(0)
+    expect(houseLedgerTarget(bill(), [{ ...H, deleted_at: "x" }], [])).toBe(0)
+  })
+
+  it("owes less after a credit, nothing once cancelled, never below 0", () => {
+    expect(houseLedgerTarget(bill(), [H], [{ kind: "credit", amount: 4800, status: "active" }])).toBe(0)
+    expect(houseLedgerTarget(bill(), [H], [{ kind: "credit", amount: 1600, status: "active" }])).toBe(3200)
+    expect(houseLedgerTarget(bill(), [H], [{ kind: "credit", amount: 1600, status: "cancelled" }])).toBe(4800)
+    expect(houseLedgerTarget(bill("cancelled"), [H], [])).toBe(0)
+    expect(houseLedgerTarget(bill(), [H], [{ kind: "credit", amount: 9000, status: "active" }])).toBe(0)
+  })
+
+  it("the ledger's net is the charges less the refunds", () => {
+    expect(houseLedgerNet([])).toBe(0)
+    expect(houseLedgerNet([{ amount: -4800 }])).toBe(4800)
+    expect(houseLedgerNet([{ amount: -4800 }, { amount: 4800 }])).toBe(0)
+    expect(houseLedgerNet([{ amount: { numeric: -2400 } }])).toBe(2400)
+  })
+})
+
+describe("unmadeCredit — pay what was made", () => {
+  it("credits the unmade share of the job", () => {
+    expect(unmadeCredit(4800, 6, 0)).toBe(4800)
+    expect(unmadeCredit(4800, 6, 2)).toBe(3200)
+    expect(unmadeCredit(4800, 6, 6)).toBe(0)
+    expect(unmadeCredit(4800, 6, 9)).toBe(0)
+    expect(unmadeCredit(4800, null, 0)).toBe(4800)
+    expect(unmadeCredit(4800, null, 1)).toBe(0)
+    expect(unmadeCredit(0, 6, 0)).toBe(0)
   })
 })

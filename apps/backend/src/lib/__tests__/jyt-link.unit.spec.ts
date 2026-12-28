@@ -6,6 +6,7 @@ import {
   JytLinkError,
   linkBodyHash,
   linkRequest,
+  linkRequestTarget,
   requireJytLink,
   requireSignedLinkBody,
   signLinkToken,
@@ -272,5 +273,62 @@ describe("link body fingerprint (#3062)", () => {
     const [, init] = fetchImpl.mock.calls[0] as any
     const token = init.headers.authorization.slice(7)
     expect((jwt.decode(token) as any).bh).toBe(linkBodyHash(JSON.parse(init.body)))
+  })
+})
+
+describe("link token bound to its request (#3125 hardening)", () => {
+  const run = (token: string, method: string, originalUrl: string, body: unknown) => {
+    const req: any = { headers: { authorization: `Bearer ${token}` }, method, originalUrl, body }
+    const res: any = { statusCode: 200, body: null }
+    res.status = (s: number) => ((res.statusCode = s), res)
+    res.json = (b: unknown) => ((res.body = b), res)
+    const next = jest.fn()
+    requireJytLink(req, res, next)
+    return { res, next }
+  }
+  beforeEach(() => {
+    process.env.JYT_LINK_PRIVATE_KEY = SILA.priv
+    process.env.JYT_INSTANCE_AUDIENCE = "sila-api.example.com"
+    process.env.JYT_LINK_PARTNER_ID = "ptr_sila"
+  })
+  const PAY = "/link/production/bills/pb_1/pay"
+  const WITHDRAW = "/link/production/estimate-requests/inq_1/withdraw"
+
+  it("a token signed for one route is refused on another with the same body", () => {
+    const t = signLinkToken({}, { method: "POST", path: PAY })
+    expect(run(t, "POST", WITHDRAW, {}).res.statusCode).toBe(401)
+  })
+  it("and on the same path with another method", () => {
+    const t = signLinkToken(undefined, { method: "GET", path: "/link/production/runs/r1/send-to" })
+    expect(run(t, "POST", "/link/production/runs/r1/send-to", {}).res.statusCode).toBe(401)
+  })
+  it("the query is part of the request", () => {
+    const t = signLinkToken(undefined, { method: "GET", path: "/link/production/makers?technique=stitching" })
+    expect(run(t, "GET", "/link/production/makers?technique=weaving", undefined).res.statusCode).toBe(401)
+  })
+  it("passes on exactly the request it was signed for", () => {
+    const t = signLinkToken({}, { method: "POST", path: PAY })
+    expect(run(t, "POST", PAY, {}).next).toHaveBeenCalled()
+  })
+  it("a token with no request claim (older instance image) is refused on /link/production and on an empty-body POST", () => {
+    expect(run(signLinkToken({}), "POST", PAY, {}).res.statusCode).toBe(401)
+    expect(run(signLinkToken(), "GET", "/link/production/status", undefined).res.statusCode).toBe(401)
+    expect(run(signLinkToken({}), "POST", "/link/shipping/cancel", {}).res.statusCode).toBe(401)
+  })
+  it("…but still works where it cannot be re-aimed: a GET or a non-empty POST outside production (sila's trial image)", () => {
+    expect(run(signLinkToken(), "GET", "/link/shipping/track/AWB1", undefined).next).toHaveBeenCalled()
+    expect(run(signLinkToken({ awb: "A1" }), "POST", "/link/shipping/book", { awb: "A1" }).next).toHaveBeenCalled()
+  })
+  it("linkRequestTarget upper-cases the method", () => {
+    expect(linkRequestTarget("post", "/link/x?a=1")).toBe("POST /link/x?a=1")
+  })
+  it("linkRequest signs the method and path it sends", async () => {
+    process.env.JYT_LINK_URL = "https://jyt.example.com/"
+    const fetchImpl = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => "" }))
+    await linkRequest("/link/production/makers?q=x", {}, fetchImpl as any)
+    await linkRequest("link/production/bills/b/pay", { body: {} }, fetchImpl as any)
+    const claims = (fetchImpl.mock.calls as any[]).map(([, init]) => jwt.decode(init.headers.authorization.slice(7)) as any)
+    expect(claims[0].rq).toBe("GET /link/production/makers?q=x")
+    expect(claims[1].rq).toBe("POST /link/production/bills/b/pay")
   })
 })

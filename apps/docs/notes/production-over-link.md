@@ -98,3 +98,47 @@ Watch-outs:
 ```bash
 pnpm test:integration:http:shared --runTestsByPath ./integration-tests/http/production-over-link-scenario.spec.ts
 ```
+
+## Hardening (adversarial round 3)
+
+**Link tokens are bound to their request.** The token now carries `rq` =
+`"<METHOD> <path?query>"`, and JYT refuses it on any other route or method
+(`linkRequestRefusal` in `src/lib/jyt-link.ts`). Before, the token only
+covered the body, so an empty-body token for "pay" was accepted on
+"withdraw" and cancelled the bill.
+
+Older instance images sign no `rq`. Those tokens are still accepted only
+where they cannot be aimed at another route: a GET, or a POST with a
+non-empty body, and never under `/link/production`. sila's trial image
+(`exp-store-trim-arm64`) calls only `/link/shipping/*` and `/link/payu/*`,
+so it keeps working. Once every instance is rebuilt, set
+`LINK_LEGACY_TOKENS = false`.
+
+**A reused reference must be the same request.** Every idempotent write
+over the link (design, estimate request, quality check) stores a hash of
+what was asked (`link_production_job.request_hash`). Same reference + same
+request → the first answer again. Same reference + different request → 409
+"This reference_id was already used for a different request". An accept
+replayed with other payment terms, and a receive replayed with another count,
+are also 409. Rows written before the hash existed replay as before.
+
+**House money back.** `src/lib/house-ledger.ts` keeps a house store's ledger
+in step with each bill. The ledger's net charge for a bill = what the bill
+still owes for work, capped at what JYT waived for the house. A cancelled
+bill owes nothing. Only the difference is written (`charge` or `refund`,
+same `source_ref`), under a lock per bill, so retries never double it.
+
+It runs on pay, on a house withdraw, on every status read from the store, and
+when a maker run is cancelled.
+
+- **JYT cancels a maker's run** (`subscribers/estimate-run-cancelled-credit.ts`):
+  the job leaves `sent` once (conditional update). The unmade share comes off
+  the bill as a `run_cancelled` credit: pieces produced or arrived stay paid.
+  The admin is told if money is now owed back. The house ledger is
+  reconciled. A maker *declining* is still handled by
+  `releaseDeclinedEstimateRun`.
+- **A house store withdraws after paying** (`POST /link/production/estimate-requests/:id/withdraw`):
+  allowed until the maker starts. JYT cancels the run, credits the job,
+  cancels the bill, reopens the request, and writes the ledger refund. Once the
+  maker has started, it is refused: ask JYT to cancel, and what was made stays
+  paid.
