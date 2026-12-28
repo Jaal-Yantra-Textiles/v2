@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react"
 import { useNavigate, useParams, useSearchParams } from "react-router-dom"
-import { Button, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
+import { Button, Input, Label, Select, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
 import { RouteDrawer } from "../../../../components/modal/route-drawer/route-drawer"
 import {
+  fetchApprovalCheck,
   usePaymentSubmission,
   useReviewPaymentSubmission,
   usePartnerPaymentMethods,
+  type ApprovalCheck,
 } from "../../../../hooks/api/payment-submissions"
+import { ApprovalCheckPanel } from "../../_components/approval-check-panel"
 
 const formatMethodLabel = (m: any): string => {
   if (m.type === "bank_account") {
@@ -33,7 +36,18 @@ const ReviewPaymentSubmissionPage = () => {
   const [notes, setNotes] = useState("")
 
   // Fetch submission to get partner_id
-  const { payment_submission: submission } = usePaymentSubmission(id!) as any
+  const { payment_submission: submission, approval_check } = usePaymentSubmission(id!) as any
+  // The check for the amount typed below; until one is typed, the claim's own.
+  const [checked, setChecked] = useState<ApprovalCheck | null | undefined>()
+  const [checking, setChecking] = useState(false)
+  const approvalCheck: ApprovalCheck | null = checked === undefined ? approval_check : checked
+  const prompt = usePrompt()
+
+  const recheck = async () => {
+    const fresh = await fetchApprovalCheck(id!, Number(amountOverride) || undefined)
+    setChecked(fresh)
+    return fresh
+  }
   const partnerId = submission?.partner_id || ""
 
   // Fetch partner's payment methods
@@ -49,8 +63,28 @@ const ReviewPaymentSubmissionPage = () => {
 
   const { mutateAsync: review, isPending } = useReviewPaymentSubmission()
 
+  /** Over the limit is allowed, but only by saying so once more (#1712). */
+  const confirmOverLimit = async () => {
+    setChecking(true)
+    const fresh = await recheck()
+      .catch(() => undefined)
+      .finally(() => setChecking(false))
+    if (fresh !== undefined && !fresh?.needs_confirmation) return true
+    return prompt({
+      title: fresh ? "Approve over the allowed amount?" : "Approve without the check?",
+      description: fresh
+        ? fresh.warnings.map((w) => w.message).join(" ")
+        : "The allowed amount and past payments could not be checked just now.",
+      variant: "confirmation",
+      confirmText: "Approve anyway",
+      cancelText: "Go back",
+    })
+  }
+
   const handleSubmit = async () => {
     try {
+      if (action === "approve" && !(await confirmOverLimit())) return
+
       const payload: any = {
         id: id!,
         action,
@@ -109,6 +143,20 @@ const ReviewPaymentSubmissionPage = () => {
 
         {action === "approve" && (
           <>
+            {approvalCheck && (
+              <ApprovalCheckPanel
+                check={approvalCheck}
+                items={submission?.items ?? []}
+                money={(amount) =>
+                  new Intl.NumberFormat("en-IN", {
+                    style: "currency",
+                    currency: (submission?.currency || "inr").toUpperCase(),
+                    maximumFractionDigits: 2,
+                  }).format(amount)
+                }
+              />
+            )}
+
             {/* Payment Method */}
             <div className="flex flex-col gap-y-2">
               <Label>Pay To</Label>
@@ -177,6 +225,7 @@ const ReviewPaymentSubmissionPage = () => {
                 }
                 value={amountOverride}
                 onChange={(e) => setAmountOverride(e.target.value)}
+                onBlur={() => recheck().catch(() => {})}
               />
             </div>
           </>
@@ -212,7 +261,7 @@ const ReviewPaymentSubmissionPage = () => {
         </RouteDrawer.Close>
         <Button
           onClick={handleSubmit}
-          isLoading={isPending}
+          isLoading={isPending || checking}
           disabled={action === "approve" && !paidToId && paymentMethods.length > 0}
           variant={action === "reject" ? "danger" : "primary"}
         >

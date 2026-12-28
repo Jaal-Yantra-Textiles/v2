@@ -51,6 +51,10 @@ export const AdminPartnersOwedQuerySchema = z.object({
   include_test: z.enum(["true", "false"]).optional(),
 })
 
+export const AdminApprovalCheckQuerySchema = z.object({
+  amount_override: z.coerce.number().positive().optional(),
+})
+
 export const AdminReviewPaymentSubmissionSchema = z.object({
   action: z.enum(["approve", "reject"]),
   rejection_reason: z.string().optional(),

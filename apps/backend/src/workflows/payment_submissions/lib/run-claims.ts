@@ -797,6 +797,95 @@ export type OverclaimedInventoryOrder = {
   advance_percent: number
 }
 
+/** What a claim limit is worked out from. */
+export type OrderForClaimLimit = {
+  total_price?: number | string | null
+  /**
+   * Amounts that are not goods — tax, shipping, a discount (#1737).
+   *
+   * ⚠️ Must be FETCHED by the caller. A guard reading a field the query
+   * never asked for is dead code that types perfectly (#1606).
+   *
+   * 🔑 Absent or empty leaves the ceiling EXACTLY `total_price`, so every
+   * order without charges behaves precisely as it did before this existed.
+   * That property is what makes adding a term to a live money guard safe.
+   */
+  charges?: OrderCharge[] | null
+  /**
+   * 🔴 The receipts, `orderlines.line_fulfillments.quantity_delta` (#2315).
+   * Must be FETCHED by the caller. Absent reads as "nothing received",
+   * which refuses a pay-on-receipt claim — it fails CLOSED, never open.
+   */
+  orderlines?: InventoryOrderLineForValue[] | null
+  payment_terms?: string | null
+  advance_percent?: number | string | null
+  is_sample?: boolean | null
+  /** #2732 — set on a producer's purchase, whose limit our quality check decides. */
+  buyer_partner_id?: string | null
+}
+
+/**
+ * PURE: the most one order may have billed in total, or null when the order has
+ * no total we can read. The claim guard refuses on it and the approval check
+ * shows it, so staff never read a limit the guard does not use.
+ */
+export function inventoryOrderClaimLimit(
+  order: OrderForClaimLimit,
+  /** Staff stated the money already left ahead of the terms (#2817). */
+  paidAhead: boolean
+) {
+  /**
+   * The ceiling is the ORDERED total.
+   *
+   * A separate `agreed_total` column was built and then removed: the price
+   * agreed can sit below the ordered total (₹35,000 against ₹63,375.75 on the
+   * order that opened #1617), but with no surface to record it the column
+   * would have been null on every row forever — a typed field with no writer,
+   * which reads as a contract and means nothing. If that deviation needs
+   * capturing, add the column WITH its input, so it is never a façade.
+   *
+   * Never the receipts value ALONE: on that same order it derives ₹64,274,
+   * which is ABOVE the ordered total. The received value caps a partial
+   * delivery below this ceiling (#1712), it never lifts it.
+   */
+  /**
+   * 🔴 Goods PLUS the charges that are not goods (#1737). `orderPayableCeiling`
+   * is the single owner of that arithmetic — `payable-inventory-orders`
+   * offers from the same function, because a screen offering a figure this
+   * guard then rejects is the defect `runPayableOffer` was extracted to
+   * prevent (#1616).
+   */
+  const ceiling = orderPayableCeiling(order, order.charges)
+
+  // A ceiling of zero means the order is worth nothing we can read. Refusing
+  // on that would block every payout on an unpriced order; the whole-order
+  // guard this replaces did not block those either.
+  if (!(ceiling > 0)) return null
+
+  /**
+   * 🔴 WHEN it may be billed, not only how much (#2315). Before any receipt
+   * an order may bill only its advance share — 0 for a pay-on-receipt order.
+   * Once goods arrive the limit is what ARRIVED is worth (#1712).
+   */
+  const received = valueInventoryOrderByReceipts(order.orderlines || [])
+  const terms = orderBillableLimit(order, received)
+  const { basis, advance_percent } = terms
+  /**
+   * 🔑 Money that already left the bank before delivery (#2817): Bhagalpur
+   * SHG was paid ₹30,000 of ₹42,000 up front while the order allowed 27%
+   * (₹11,340), so the second ₹15,000 could not be recorded against any bill.
+   * The timing rule bends for a stated reason; the VALUE rule does not — the
+   * ordered ceiling still caps every claim. It bends the same way once part of
+   * the goods arrived: the money left the bank all the same.
+   */
+  const limit =
+    paidAhead && ["advance", "awaiting_receipt", "received"].includes(basis)
+      ? ceiling
+      : terms.limit
+
+  return { ceiling, limit, basis, advance_percent, received }
+}
+
 /**
  * PURE: which of these lines would take an order past what it is worth.
  *
@@ -818,34 +907,7 @@ export function assessInventoryOrderClaims(input: {
    * ceiling instead of the advance share — never above it (#2817).
    */
   paidAhead?: Set<string>
-  orders: Map<
-    string,
-    {
-      total_price?: number | string | null
-      /**
-       * Amounts that are not goods — tax, shipping, a discount (#1737).
-       *
-       * ⚠️ Must be FETCHED by the caller. A guard reading a field the query
-       * never asked for is dead code that types perfectly (#1606).
-       *
-       * 🔑 Absent or empty leaves the ceiling EXACTLY `total_price`, so every
-       * order without charges behaves precisely as it did before this existed.
-       * That property is what makes adding a term to a live money guard safe.
-       */
-      charges?: OrderCharge[] | null
-      /**
-       * 🔴 The receipts, `orderlines.line_fulfillments.quantity_delta` (#2315).
-       * Must be FETCHED by the caller. Absent reads as "nothing received",
-       * which refuses a pay-on-receipt claim — it fails CLOSED, never open.
-       */
-      orderlines?: InventoryOrderLineForValue[] | null
-      payment_terms?: string | null
-      advance_percent?: number | string | null
-      is_sample?: boolean | null
-      /** #2732 — set on a producer's purchase, whose limit our quality check decides. */
-      buyer_partner_id?: string | null
-    }
-  >
+  orders: Map<string, OrderForClaimLimit>
   claims: Map<string, InventoryOrderClaim>
 }): OverclaimedInventoryOrder[] {
   const overclaimed: OverclaimedInventoryOrder[] = []
@@ -854,56 +916,11 @@ export function assessInventoryOrderClaims(input: {
     const order = input.orders.get(orderId)
     if (!order) continue
 
-    /**
-     * The ceiling is the ORDERED total.
-     *
-     * A separate `agreed_total` column was built and then removed: the price
-     * agreed can sit below the ordered total (₹35,000 against ₹63,375.75 on the
-     * order that opened #1617), but with no surface to record it the column
-     * would have been null on every row forever — a typed field with no writer,
-     * which reads as a contract and means nothing. If that deviation needs
-     * capturing, add the column WITH its input, so it is never a façade.
-     *
-     * Never the receipts value ALONE: on that same order it derives ₹64,274,
-     * which is ABOVE the ordered total. The received value caps a partial
-     * delivery below this ceiling (#1712), it never lifts it.
-     */
-    /**
-     * 🔴 Goods PLUS the charges that are not goods (#1737). `orderPayableCeiling`
-     * is the single owner of that arithmetic — `payable-inventory-orders`
-     * offers from the same function, because a screen offering a figure this
-     * guard then rejects is the defect `runPayableOffer` was extracted to
-     * prevent (#1616).
-     */
-    const ceiling = orderPayableCeiling(order, order.charges)
-
-    // A ceiling of zero means the order is worth nothing we can read. Refusing
-    // on that would block every payout on an unpriced order; the whole-order
-    // guard this replaces did not block those either.
-    if (!(ceiling > 0)) continue
+    const terms = inventoryOrderClaimLimit(order, !!input.paidAhead?.has(orderId))
+    if (!terms) continue
+    const { ceiling, limit, basis, advance_percent, received } = terms
 
     const claimedTotal = input.claims.get(orderId)?.claimed_total ?? 0
-
-    /**
-     * 🔴 WHEN it may be billed, not only how much (#2315). Before any receipt
-     * an order may bill only its advance share — 0 for a pay-on-receipt order.
-     * Once goods arrive the limit is what ARRIVED is worth (#1712).
-     */
-    const received = valueInventoryOrderByReceipts(order.orderlines || [])
-    const terms = orderBillableLimit(order, received)
-    const { basis, advance_percent } = terms
-    /**
-     * 🔑 Money that already left the bank before delivery (#2817): Bhagalpur
-     * SHG was paid ₹30,000 of ₹42,000 up front while the order allowed 27%
-     * (₹11,340), so the second ₹15,000 could not be recorded against any bill.
-     * The timing rule bends for a stated reason; the VALUE rule does not — the
-     * ordered ceiling still caps every claim. It bends the same way once part of
-     * the goods arrived: the money left the bank all the same.
-     */
-    const limit =
-      input.paidAhead?.has(orderId) && ["advance", "awaiting_receipt", "received"].includes(basis)
-        ? ceiling
-        : terms.limit
 
     // Half a paisa of tolerance: amounts are rounded to 2dp upstream, and
     // refusing a legitimate final tranche over float noise is worse than

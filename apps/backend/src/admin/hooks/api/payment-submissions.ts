@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query"
 import { sdk } from "../../lib/config"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import type { ApprovalCheck } from "../../../workflows/payment_submissions/lib/approval-check"
 
 // ─── Types ──────────────────────────────────────────────────────────────────
 
@@ -97,6 +98,9 @@ export interface PaymentSubmissionsQuery {
   limit?: number
   offset?: number
 }
+
+/** Built on the server from the same limit the claim guard uses (#1712). */
+export type { ApprovalCheck }
 
 export interface ReviewPaymentSubmissionPayload {
   action: "approve" | "reject"
@@ -567,23 +571,40 @@ export const usePayableInventoryOrders = (
   }
 }
 
+export type PaymentSubmissionDetailResponse = {
+  payment_submission: PaymentSubmission
+  approval_check: ApprovalCheck | null
+}
+
 export const usePaymentSubmission = (
   id: string,
   options?: Omit<
-    UseQueryOptions<{ payment_submission: PaymentSubmission }, FetchError, { payment_submission: PaymentSubmission }, QueryKey>,
+    UseQueryOptions<PaymentSubmissionDetailResponse, FetchError, PaymentSubmissionDetailResponse, QueryKey>,
     "queryFn" | "queryKey"
   >
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch<{ payment_submission: PaymentSubmission }>(`/admin/payment-submissions/${id}`, {
+      sdk.client.fetch<PaymentSubmissionDetailResponse>(`/admin/payment-submissions/${id}`, {
         method: "GET",
-      }) as Promise<{ payment_submission: PaymentSubmission }>,
+      }) as Promise<PaymentSubmissionDetailResponse>,
     queryKey: paymentSubmissionQueryKeys.detail(id),
     enabled: !!id,
     ...options,
   })
   return { ...data, ...rest }
+}
+
+/** The check for the amount about to be approved, read at the moment of asking. */
+export const fetchApprovalCheck = async (
+  id: string,
+  amount_override?: number
+): Promise<ApprovalCheck | null> => {
+  const { approval_check } = await sdk.client.fetch<{ approval_check: ApprovalCheck | null }>(
+    `/admin/payment-submissions/${id}/approval-check`,
+    { method: "GET", query: amount_override ? { amount_override } : {} }
+  )
+  return approval_check
 }
 
 export const useReviewPaymentSubmission = (

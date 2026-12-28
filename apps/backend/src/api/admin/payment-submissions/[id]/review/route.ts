@@ -32,5 +32,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
      */
     payment: null,
     paid_to: (result as any).paid_to ?? null,
+    /** Over the allowed amount, or already paid (#1712). It warns, never blocks. */
+    approval_check: (result as any).approval_check ?? null,
   })
 }

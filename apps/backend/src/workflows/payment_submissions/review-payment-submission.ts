@@ -37,6 +37,7 @@ import { HELD_PAYOUT_BLOCK_MESSAGE } from "./lib/run-retention"
 import { heldPayoutBlockFor } from "./lib/held-payout-block"
 import { DYE_JOB_SOURCE, DYE_PAYOUT_HOLD_MESSAGE, dyePayoutHold } from "../dye-jobs/lib/dye-job-rules"
 import { rejectHeldTwinsStep } from "./lib/reject-held-twins-step"
+import { readApprovalCheck, type ApprovalCheck } from "./lib/approval-check"
 import { appliedCreditTotal, netPayoutAmount } from "./lib/applied-credits"
 import { runJobShare } from "../../lib/estimate-job-share"
 
@@ -230,6 +231,32 @@ const loadAppliedCreditsStep = createStep(
       )
     }
     return new StepResponse(credited)
+  }
+)
+
+/**
+ * #1712 — what staff should know about the inventory orders this claim bills:
+ * over the allowed amount, or already paid. Every approval door (screen, API,
+ * WhatsApp) returns it. It warns and never stops an approval (founder,
+ * 2026-12-29), so a failure to read it is reported instead of thrown.
+ */
+const readApprovalCheckStep = createStep(
+  "read-approval-check",
+  async (input: { submission_id: string; amount_override: number | null }, { container }) => {
+    let check: ApprovalCheck | null
+    try {
+      check = await readApprovalCheck(container, input.submission_id, input)
+    } catch (e: any) {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .error(`approval check failed for ${input.submission_id}: ${e?.message}`)
+      check = {
+        orders: [],
+        warnings: [{ code: "not_checked", message: "The claim's limit and past payments could not be checked." }],
+        needs_confirmation: true,
+      }
+    }
+    return new StepResponse(check)
   }
 )
 
@@ -580,6 +607,15 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
       }))
     )
 
+    const isApproval = transform(input, (i) => i.action === "approve")
+
+    const approvalCheck = when("approval-check", isApproval, (val) => val).then(() =>
+      readApprovalCheckStep({
+        submission_id: input.submission_id,
+        amount_override: transform(input, (i) => i.amount_override ?? null),
+      })
+    )
+
     updateSubmissionStatusStep({
       submission_id: input.submission_id,
       action: input.action,
@@ -587,8 +623,6 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
       rejection_reason: input.rejection_reason,
       notes: input.notes,
     })
-
-    const isApproval = transform(input, (i) => i.action === "approve")
 
     /**
      * 🔴 #3095 — credits applied to this payout come OFF what it pays. They
@@ -686,6 +720,6 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
       })
     )
 
-    return new WorkflowResponse({ submission, paid_to: paidToMethod })
+    return new WorkflowResponse({ submission, paid_to: paidToMethod, approval_check: approvalCheck })
   }
 )
