@@ -40,6 +40,8 @@ export const sendOrderFulfillmentEmail = createWorkflow(
       data: {
         customer_name: data.orderData.customer_name,
         order_id: data.orderData.order.display_id || data.orderData.order.id,
+        // The order's own id: whose shop it is (their own wording).
+        _order_id: data.orderData.order.id,
         order_date: data.orderData.order.created_at,
         // Use fulfillment items instead of all order items
         items: data.orderData.fulfillment.items || [],

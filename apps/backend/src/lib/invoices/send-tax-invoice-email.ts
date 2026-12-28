@@ -132,7 +132,8 @@ export async function sendTaxInvoiceEmail(
     input: {
       to: order.email,
       template: ORDER_TAX_INVOICE_TEMPLATE,
-      data: vars as unknown as Record<string, any>,
+      // `_order_id`: whose shop it is (their own wording).
+      data: { ...(vars as unknown as Record<string, any>), _order_id: invoice.order_id },
       attachments: [current.attachment],
     },
   })

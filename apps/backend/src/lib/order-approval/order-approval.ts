@@ -362,6 +362,7 @@ export async function requestOrderApproval(container: any, input: RequestOrderAp
   const approvalUrl = `${origin}/${country}/approvals/${token.raw}`
 
   const emailed = await trySend(container, order.email, "order-approval-request", {
+    _order_id: order.id,
     customer_name: customerName(order),
     order_display_id: order.display_id,
     item_title: piece?.item_title ?? null,
@@ -604,6 +605,7 @@ export async function decideOrderApproval(
           }
           if (order?.email) {
             const sent = await trySend(container, order.email, "order-approval-balance-due", {
+              _order_id: order.id,
               customer_name: customerName(order),
               order_display_id: order.display_id,
               balance_amount: formatMoney(amount, currency) || "the balance",

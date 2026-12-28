@@ -11,11 +11,9 @@ import {
   resolvePartnerFromOrderStep,
   PartnerOrderContext,
 } from "../steps/resolve-partner-from-order"
-import { fetchEmailTemplateStep, registerEmailTemplateHelpers } from "../steps/fetch-email-template"
 import { storeEmailSendContext } from "../../../lib/store-email-templates/send-context"
-import * as Handlebars from "handlebars"
-import { EMAIL_TEMPLATES_MODULE } from "../../../modules/email_templates"
-import EmailTemplatesService from "../../../modules/email_templates/service"
+import { partnerEmailBranding } from "../../../lib/store-email-templates/branding"
+import { pickEmailWording, renderWithFallback } from "../../../lib/partner-email-templates/wording"
 
 /**
  * PURE — the order in the partner PORTAL, where the partner fulfils and ships
@@ -64,16 +62,16 @@ const sendPartnerOrderNotificationStep = createStep(
     }
 
     // Fetch and compile the template
-    const emailTemplatesService: EmailTemplatesService =
-      container.resolve(EMAIL_TEMPLATES_MODULE)
-    const template = await emailTemplatesService.getTemplateByKey(templateKey)
+    // The partner's own wording when they wrote one (shared JYT), else ours;
+    // the default again if theirs fails to render.
+    const wording = await pickEmailWording(container, templateKey, { partnerId: partner.id })
 
     // #343: a dedicated store's own name and logo in the shop owner's email.
     const storeContext = await storeEmailSendContext(container)
-    registerEmailTemplateHelpers()
-
-    const compiledHtml = Handlebars.compile(template.html_content)
-    const compiledSubject = Handlebars.compile(template.subject)
+    const ownStore =
+      !storeContext && wording.partnerOwn
+        ? await partnerEmailBranding(container as any, partner.id).catch(() => null)
+        : null
 
     const notificationService = container.resolve(
       Modules.NOTIFICATION
@@ -159,10 +157,12 @@ const sendPartnerOrderNotificationStep = createStep(
         // Extra data (e.g., tracking, cancellation reason)
         ...extraData,
         ...(storeContext ? { store: storeContext.store } : {}),
+        ...(ownStore ? { store: ownStore } : {}),
       }
 
-      const renderedHtml = compiledHtml(templateData)
-      const renderedSubject = compiledSubject(templateData)
+      const rendered = renderWithFallback(wording, templateData)
+      const renderedHtml = rendered?.html_content ?? wording.template.html_content
+      const renderedSubject = rendered?.subject ?? wording.template.subject
 
       try {
         await notificationService.createNotifications({

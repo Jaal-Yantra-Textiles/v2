@@ -187,6 +187,8 @@ export async function sendOrderPaymentLink(
         customer_first_name:
           order.shipping_address?.first_name || order.billing_address?.first_name || "there",
         order_display_id: order.display_id ? `#${order.display_id}` : order.id,
+        // The order's own id: whose shop it is (their own wording).
+        _order_id: order.id,
         amount_due: money(outstanding),
         pay_url: payUrl,
         items: (order.items || []).map((i: any) => ({

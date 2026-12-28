@@ -30,6 +30,8 @@ export interface ProcessedEmailTemplateData {
   from?: string
   /** Where a buyer's reply goes (a dedicated store's own address). */
   reply_to?: string
+  /** The shared partner whose shop this buyer email is from (their own sender, if set). */
+  sender_partner_id?: string
   processed: boolean
 }
 

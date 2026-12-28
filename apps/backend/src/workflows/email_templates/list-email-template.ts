@@ -21,8 +21,12 @@ export const listEmailTemplateStep = createStep(
   "list-email-template-step",
   async (input: ListEmailTemplateStepInput, { container }) => {
     const service: EmailTemplateService = container.resolve(EMAIL_TEMPLATES_MODULE);
+    // JYT's own templates unless the caller asks for a partner's: the admin
+    // list must not fill up with every shared partner's own wording.
+    const filters: any = { ...(input.filters ?? {}) }
+    if (!("partner_id" in filters)) filters.partner_id = null
     const results = await service.listAndCountEmailTemplates(
-      input.filters,
+      filters,
       input.config
     );
     return new StepResponse(results);
