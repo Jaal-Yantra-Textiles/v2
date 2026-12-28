@@ -279,6 +279,19 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   "partner:confirm_pieces_received",
   "partner:confirm_material_received",
   "partner:send_material_to_maker",
+  /**
+   * #3062 slice 4 — a dedicated store's production tools. Their routes
+   * (`/partners/production/*`) only forward the body over the link; JYT
+   * validates it at `/link/production/*` (src/api/link/production/validators.ts),
+   * and production-over-link-scenario.spec.ts drives each through.
+   */
+  "partner:production_create_design",
+  "partner:production_send_estimate_request",
+  "partner:production_accept_estimate",
+  "partner:production_quality_check",
+  "partner:production_set_send_to",
+  "partner:production_receive_goods",
+  "partner:production_link_order",
   // Core routes: core registers its own validator, so it never appears in this
   // repo's middlewares config. The product/variant/option ones are contract-
   // checked against core's imported validators in the sibling spec
