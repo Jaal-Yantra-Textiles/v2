@@ -2714,6 +2714,77 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_purchase_bill", "get_estimate_job"],
   },
   {
+    name: "list_transit_losses",
+    description:
+      "PIECES LOST IN TRANSIT between a maker and where they were sent (founder 2026-12-28): one row per courier transfer counted in short. Read. " +
+      "`status`: claim_open (insured booking: file a courier claim, then resolve_transit_loss), claimed, claim_rejected, absorbed_by_jyt (not insured: JYT carries it). " +
+      "`amount` = pieces_lost x the producer's per-piece price; `absorbed_by_jyt_amount` is JYT's own loss after any courier money (`recovered_amount`). " +
+      "🔑 The PRODUCER is always made whole at JYT's cost and chooses how: `producer_choice` credit (off their next production bill; `credit_used` / `credit_remaining`) or replacement (`replacement_job_id`, a waived job for the lost pieces); null = still waiting on them (`unchosen: true` lists those). " +
+      "`partner_id` / `maker_partner_id` is the MAKER who shipped, `producer_partner_id` the producer.",
+    method: "GET",
+    path: "/admin/transit-losses",
+    queryParams: ["status", "production_run_id", "producer_partner_id", "producer_choice", "unchosen", "limit", "offset"],
+    inputSchema: obj({
+      status: { type: "string", enum: ["claim_open", "claimed", "claim_rejected", "absorbed_by_jyt"], description: "Courier-claim state." },
+      production_run_id: STR("Only losses on this run (the maker's run the pieces were shipped on)."),
+      producer_partner_id: STR("Only this producer's losses."),
+      producer_choice: { type: "string", enum: ["credit", "replacement"], description: "Only losses settled this way." },
+      unchosen: { type: "string", enum: ["true", "false"], description: "'true' = only losses the producer has not chosen for yet." },
+      limit: INT("1-200, default 50."),
+      offset: INT("Skip this many."),
+    }),
+    nextSteps: ["resolve_transit_loss", "choose_transit_loss_remedy"],
+  },
+  {
+    name: "resolve_transit_loss",
+    description:
+      "Close an INSURED courier claim on a transit loss (status claim_open). Sensitive: requires confirm:true. " +
+      "`outcome: claimed` with `recovered_amount` (the rupees the courier actually paid; JYT carries any gap) or `outcome: rejected` (JYT absorbs the whole loss). " +
+      "Courier money only lowers JYT's cost: it never changes what the producer was given (their credit or replacement stands). Only an open claim can be resolved, once.",
+    method: "POST",
+    path: "/admin/transit-losses/:id/resolve",
+    pathParams: ["id"],
+    bodyParams: ["outcome", "recovered_amount", "note"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Transit loss id, tloss_...."),
+        outcome: { type: "string", enum: ["claimed", "rejected"], description: "claimed = the courier paid; rejected = they refused." },
+        recovered_amount: NUM("Rupees the courier paid. Required for claimed, above 0 and at most the loss amount."),
+        note: STR("Claim reference or why it was rejected."),
+      },
+      ["id", "outcome"]
+    ),
+    sideEffects: "Sets the loss to claimed or claim_rejected and records JYT's own cost. Messages nobody.",
+    nextSteps: ["list_transit_losses"],
+  },
+  {
+    name: "choose_transit_loss_remedy",
+    description:
+      "Record the PRODUCER's choice on a transit loss FOR them, after they told you (founder 2026-12-28). Never choose on your own: ask the producer first. Sensitive: requires confirm:true. " +
+      "`choice: credit` = the loss amount comes off their NEXT production bill (booked when they accept a maker's estimate; carries over if larger). " +
+      "`choice: replacement` = a new job for the lost pieces (same design; the maker who made them, or `maker_partner_id`), on a bill JYT WAIVES in full: the producer pays nothing, the maker is paid as normal. " +
+      "🔴 A replacement SENDS WORK at once: the maker gets a notification and a WhatsApp that cannot be recalled, and JYT pays them. One choice per loss, final: a second choice is refused.",
+    method: "POST",
+    path: "/admin/transit-losses/:id/choose",
+    pathParams: ["id"],
+    bodyParams: ["choice", "maker_partner_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Transit loss id, tloss_...."),
+        choice: { type: "string", enum: ["credit", "replacement"], description: "What the producer chose." },
+        maker_partner_id: STR("Replacement only: another maker for the lost pieces. Leave out for the maker who made them."),
+      },
+      ["id", "choice"]
+    ),
+    sideEffects:
+      "credit: marks the loss credit (no bill changes until their next acceptance). replacement: makes a bill + job, waives the bill and sends the job to the maker (notification + WhatsApp).",
+    nextSteps: ["list_transit_losses", "get_estimate_job", "get_purchase_bill"],
+  },
+  {
     name: "list_inventory_order_shipping_rates",
     description:
       "List the courier options (rate, ETA, recommended flag) for moving an inventory order's goods from its source to its destination location. Read. Call this before create_inventory_order_shipment to pick a preferred_courier_id. " +

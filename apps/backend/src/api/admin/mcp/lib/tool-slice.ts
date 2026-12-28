@@ -116,6 +116,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   ["/admin/design-preview-links", "designs"],
   ["/admin/production-run-policy", "production"],
   ["/admin/production-runs", "production"],
+  // Founder 2026-12-28 — pieces lost in transit between makers.
+  ["/admin/transit-losses", "production"],
   // Task templates ARE the dispatch vocabulary — every run tool that takes
   // template_names needs a name from here, and an invented one fails the
   // dispatch outright. Without this entry the tool classifies as undefined and

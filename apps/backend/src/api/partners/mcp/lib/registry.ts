@@ -4872,6 +4872,64 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["list_estimate_requests", "withdraw_estimate_acceptance"],
   },
   {
+    name: "list_transit_losses",
+    description:
+      "Pieces of YOUR jobs that were lost in transit between a maker and where they were sent. Read. JYT always makes you whole: for each loss with `choices`, choose credit or a replacement (choose_transit_loss_remedy). " +
+      "`amount` = pieces_lost x your per-piece price. After choosing: `producer_choice` credit (`credit_remaining` comes off your next production bill) or replacement (`replacement_job_id`).",
+    method: "GET",
+    path: "/partners/transit-losses",
+    queryParams: ["production_run_id", "limit", "offset"],
+    inputSchema: obj({
+      production_run_id: STR("Only losses on this job (your run or the maker's run)."),
+      limit: INT("1-100, default 50."),
+      offset: INT("Skip this many."),
+    }),
+    nextSteps: ["choose_transit_loss_remedy"],
+  },
+  {
+    name: "choose_transit_loss_remedy",
+    description:
+      "Choose how JYT makes you whole for pieces lost in transit. Once per loss, final. Sensitive. " +
+      "`credit`: the loss amount comes off your next production bill when you accept a maker's estimate. " +
+      "`replacement`: a new job for the lost pieces right now, at JYT's cost (you pay nothing); the maker who made them, or another maker you pick (`maker_partner_id`, from search_makers). The maker is told at once.",
+    method: "POST",
+    path: "/partners/transit-losses/:id/choose",
+    pathParams: ["id"],
+    bodyParams: ["choice", "maker_partner_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Transit loss id, tloss_... (from list_transit_losses)."),
+        choice: { type: "string", enum: ["credit", "replacement"], description: "credit or replacement." },
+        maker_partner_id: STR("Replacement only: another maker. Leave out for the maker who made the lost pieces."),
+      },
+      ["id", "choice"]
+    ),
+    sideEffects: "credit: recorded for your next bill. replacement: a job goes to the maker (they get a message).",
+    nextSteps: ["list_transit_losses", "list_production_runs"],
+  },
+  {
+    name: "set_transit_insurance",
+    description:
+      "Turn courier insurance on or off for the pieces of one of your jobs while they travel between makers (off by default). When on, every courier booking for the job is insured, and a carrier that cannot insure (anything but Delhivery today) is refused rather than booked uninsured. Lost pieces are covered by JYT either way. Sensitive.",
+    method: "POST",
+    path: "/partners/production-runs/:id/transit-insurance",
+    pathParams: ["id"],
+    bodyParams: ["insure_in_transit"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The production run of your job (your run or the maker's)."),
+        insure_in_transit: BOOL("true = insure; false = do not."),
+      },
+      ["id", "insure_in_transit"]
+    ),
+    sideEffects: "Changes how later courier bookings for this job are made. Bookings already made are not changed.",
+    nextSteps: ["list_production_runs"],
+  },
+  {
     name: "withdraw_estimate_acceptance",
     description:
       "Take back an accepted estimate you have NOT paid for: the bill and its payment link are cancelled and the request reopens. Refused once any money is in. Sensitive.",

@@ -10,6 +10,7 @@ import {
   billWaivedSoFar,
   billRefundDue,
   billRefundedTotal,
+  billPaidByCredit,
   nextBillStep,
 } from "../../../../modules/inventory_orders/lib/purchase-bill"
 import { balanceHeldForQualityCheck, estimateJobState } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
@@ -69,6 +70,8 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
   return {
     id: bill.id,
     status: bill.status,
+    /** Founder 2026-12-28 — your transit-loss credit covers this bill: nothing to pay. */
+    paid_by_credit: billPaidByCredit(bill as any, payments as any, adjustments as any),
     currency_code: bill.currency_code,
     total: Number(bill.total),
     payment_mode: bill.payment_mode,

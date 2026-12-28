@@ -1,5 +1,6 @@
 import {
   billHasAnyPayment,
+  billPaidByCredit,
   billPaidSoFar,
   billRefundDue,
   billRemainingOwed,
@@ -164,5 +165,41 @@ describe("a waived bill step (founder 2026-12-23)", () => {
 
   it("a cancelled or pending row waives nothing", () => {
     expect(billWaivedSoFar([{ kind: "deposit", amount: 4800, status: "cancelled" }, { kind: "deposit", amount: 4800, status: "pending" }])).toBe(0)
+  })
+
+  describe("founder 2026-12-28 — a bill paid by transit-loss credit", () => {
+    const bill = { total: 800, payment_mode: "full" as const, status: "awaiting_payment" }
+    const credit = (amount: number, extra: Record<string, any> = {}) => ({
+      kind: "credit",
+      reason: "transit_loss_credit",
+      amount,
+      status: "active",
+      ...extra,
+    })
+
+    it("covered in full: paid, nothing asked, the job may go", () => {
+      expect(nextBillStep(bill, [], [credit(800)])).toBeNull()
+      expect(nextBillStatus(bill, [], [credit(800)])).toBe("paid")
+      expect(billPaidByCredit(bill, [], [credit(800)])).toBe(true)
+    })
+
+    it("partly covered: waits for only the remainder, not paid by credit", () => {
+      const big = { ...bill, total: 1600 }
+      expect(nextBillStep(big, [], [credit(800)])).toEqual({ kind: "full", amount: 800 })
+      expect(nextBillStatus(big, [], [credit(800)])).toBe("awaiting_payment")
+      expect(billPaidByCredit(big, [], [credit(800)])).toBe(false)
+    })
+
+    it("a withdrawn credit, another kind of credit, or a cancelled bill is not paid by credit", () => {
+      expect(nextBillStatus(bill, [], [credit(800, { status: "cancelled" })])).toBe("awaiting_payment")
+      expect(billPaidByCredit(bill, [], [credit(800, { reason: "partial_credit" })])).toBe(false)
+      expect(nextBillStatus(bill, [], [credit(800, { reason: "partial_credit" })])).toBe("awaiting_payment")
+      expect(nextBillStatus({ ...bill, status: "cancelled" }, [], [credit(800)])).toBe("cancelled")
+    })
+
+    it("credit plus money that together cover it: paid", () => {
+      const big = { ...bill, total: 1600 }
+      expect(nextBillStatus(big, [{ kind: "full", amount: 800, status: "paid" }], [credit(800)])).toBe("paid")
+    })
   })
 })

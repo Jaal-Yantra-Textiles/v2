@@ -4,6 +4,7 @@ import {
   createStep,
   createWorkflow,
   transform,
+  when,
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
@@ -17,6 +18,12 @@ import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { BillMode, DEFAULT_DEPOSIT_PCT } from "../../modules/inventory_orders/lib/purchase-bill"
 import { resolveRetailFeeRates } from "../../modules/partner_billing/resolve-fee-rate"
 import { openPurchaseBillPaymentStep } from "../inventory_orders/purchase-bill"
+import {
+  applyTransitLossCreditsToBill,
+  cancelTransitLossCreditAdjustments,
+  refreshBillCreditStatus,
+} from "../../lib/transit-loss-choice"
+import { startBillJobs } from "./start-estimate-job"
 
 export { ESTIMATE_RUN_ROLE, ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
 
@@ -214,6 +221,36 @@ const billEstimateJobStep = createStep(
   }
 )
 
+/**
+ * Founder 2026-12-28 — pieces lost in transit on an earlier job that the
+ * producer took as CREDIT come off this new production bill (at JYT's cost).
+ * Undo: the credit adjustments are cancelled, so the credit is open again.
+ */
+const applyTransitLossCreditStep = createStep(
+  "apply-transit-loss-credit",
+  async (input: { bill_id: string }, { container }) => {
+    const out = await applyTransitLossCreditsToBill(container, input.bill_id)
+    // A bill the credit covers in full is `paid` (paid_by_credit_at), never "awaiting payment".
+    if (out.applied > 0) await refreshBillCreditStatus(container, input.bill_id)
+    return new StepResponse(
+      { applied: out.applied, fully_covered: out.applied > 0 && out.owed_after <= 0 },
+      out.adjustment_ids
+    )
+  },
+  async (ids: string[] | undefined, { container }) => {
+    await cancelTransitLossCreditAdjustments(container, ids ?? [])
+  }
+)
+
+/** A bill the credit covers in full has nothing to pay: the maker's job goes out now. */
+const startCreditCoveredJobStep = createStep(
+  "start-credit-covered-estimate-job",
+  async (input: { bill_id: string }, { container }) => {
+    const started = await startBillJobs(container, input.bill_id)
+    return new StepResponse({ started_job_ids: started })
+  }
+)
+
 const closeEstimateRequestStep = createStep(
   "close-estimate-request",
   async (input: { inquiry_id: string }, { container }) => {
@@ -242,17 +279,24 @@ export const acceptEstimateWorkflow = createWorkflow(
         deposit_pct: input.deposit_pct,
       }))
     )
+    const credit = applyTransitLossCreditStep(transform({ billed }, ({ billed }) => ({ bill_id: billed.bill_id })))
     closeEstimateRequestStep({ inquiry_id: input.inquiry_id })
-    const payment = openPurchaseBillPaymentStep(
-      transform({ billed, input }, ({ billed, input }) => ({
-        bill_id: billed.bill_id,
-        buyer_partner_id: input.producer_partner_id,
-      }))
+    const payment = when("accept-estimate-needs-payment", { credit }, ({ credit }) => !credit.fully_covered).then(() =>
+      openPurchaseBillPaymentStep(
+        transform({ billed, input }, ({ billed, input }) => ({
+          bill_id: billed.bill_id,
+          buyer_partner_id: input.producer_partner_id,
+        }))
+      )
+    )
+    when("accept-estimate-credit-covered", { credit }, ({ credit }) => credit.fully_covered).then(() =>
+      startCreditCoveredJobStep(transform({ billed }, ({ billed }) => ({ bill_id: billed.bill_id })))
     )
     return new WorkflowResponse({
       bill_id: billed.bill_id,
       job_id: billed.job_id,
-      payment_id: payment.payment_id,
+      payment_id: transform({ payment }, ({ payment }) => (payment as any)?.payment_id ?? null),
+      transit_loss_credit: transform({ credit }, ({ credit }) => credit.applied),
       accepted,
     })
   }

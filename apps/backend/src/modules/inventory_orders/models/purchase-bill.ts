@@ -45,6 +45,12 @@ const PurchaseBill = model.define("inventory_purchase_bill", {
   jobs: model.hasMany(() => PurchaseBillJob, { mappedBy: "bill" }),
   /** #2990 — JYT's own materials attached to a design, billed here. */
   materials: model.hasMany(() => PurchaseBillMaterial, { mappedBy: "bill" }),
+  /**
+   * Founder 2026-12-28 — set when the producer's transit-loss credit covers
+   * everything owed (status `paid`, no money asked); cleared if that credit is
+   * withdrawn and money is owed again.
+   */
+  paid_by_credit_at: model.dateTime().nullable(),
   metadata: model.json().nullable(),
 });
 

@@ -460,6 +460,15 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   // they carry no middleware binding for this file to check against.
   "admin:create_stats_dashboard",
   "admin:create_stats_panel",
+  // Founder 2026-12-28 — transit losses. Both admin routes and the partner
+  // choose route parse their bodies in the handler with zod (`bodySchema` in
+  // resolve/route.ts, `ChooseTransitLossSchema` in lib/transit-loss-remedy.ts);
+  // the partner insurance route parses `{ insure_in_transit: boolean }` with
+  // its own `Schema`. `transit-loss-choice.unit.spec.ts` pins the choose body.
+  "admin:resolve_transit_loss",
+  "admin:choose_transit_loss_remedy",
+  "partner:choose_transit_loss_remedy",
+  "partner:set_transit_insurance",
 ])
 
 /**

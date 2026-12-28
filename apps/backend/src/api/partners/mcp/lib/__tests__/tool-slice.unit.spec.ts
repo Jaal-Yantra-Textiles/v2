@@ -390,6 +390,7 @@ describe("partner-mcp per-ask tool slicing", () => {
       "/partners/designs": "update the tech pack on this design",
       "/partners/production-runs": "accept the production run",
       "/partners/production": "send my design to a maker for production",
+      "/partners/transit-losses": "some pieces of my production run were lost by the courier, I want a replacement",
       "/partners/tasks": "finish the task I was assigned",
       "/partners/assigned-tasks": "what tasks am I assigned",
       "/partners/inventory-items": "how much stock is on this inventory item",

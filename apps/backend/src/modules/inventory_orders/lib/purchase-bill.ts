@@ -160,10 +160,29 @@ export function nextBillStatus(
   adjustments?: BillAdjustmentLike[] | null
 ): BillStatus {
   if (bill.status === "cancelled") return "cancelled"
+  // Founder 2026-12-28 — a transit-loss credit that covers everything owed
+  // settles the bill: it never reads as waiting for money.
+  if (billPaidByCredit({ ...bill, status: undefined }, payments, adjustments as any)) return "paid"
   const paid = billSettledSoFar(payments)
   if (paid > 0 && nextBillStep({ ...bill, status: undefined }, payments, adjustments) === null) return "paid"
   if ((payments ?? []).some((p) => p.kind === "deposit" && stepDone(p))) return "deposit_paid"
   return "awaiting_payment"
+}
+
+/**
+ * Founder 2026-12-28 — nothing is owed and a transit-loss credit is what
+ * covered it: the bill is settled without a payment (jobs may go out).
+ */
+export function billPaidByCredit(
+  bill: BillLike,
+  payments: BillPaymentLike[] | null | undefined,
+  adjustments: Array<BillAdjustmentLike & { reason?: string | null }> | null | undefined
+): boolean {
+  if (bill.status === "cancelled") return false
+  const transitCredit = (adjustments ?? []).some(
+    (a) => a?.kind === "credit" && a.status !== "cancelled" && a.reason === "transit_loss_credit" && n(a.amount) > 0
+  )
+  return transitCredit && billRemainingOwed(bill, payments, adjustments) === 0
 }
 
 /** True once a step was paid or waived — the point at which orders go to suppliers and jobs to makers. */
