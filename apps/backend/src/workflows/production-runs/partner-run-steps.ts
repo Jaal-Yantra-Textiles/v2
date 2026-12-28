@@ -4,6 +4,7 @@
  * These replace the inline route logic that previously violated the
  * Module → Workflow → API Route architecture pattern.
  */
+import { isJytTask } from "../../lib/task-done-by"
 import { ContainerRegistrationKeys, MedusaError, Modules, TransactionHandlerType } from "@medusajs/framework/utils"
 import { logger } from "@medusajs/framework"
 import { createStep, StepResponse } from "@medusajs/framework/workflows-sdk"
@@ -296,14 +297,15 @@ export const completeLinkedTasksStep = createStep(
 
     const { data: runData } = await query.graph({
       entity: "production_runs",
-      fields: ["id", "tasks.id", "tasks.status", "tasks.title"],
+      fields: ["id", "tasks.id", "tasks.status", "tasks.title", "tasks.done_by"],
       filters: { id: input.production_run_id },
     })
 
     const linkedTasks = ((runData?.[0] as any)?.tasks || []) as any[]
+    // A JYT step (e.g. "JYT Quality Check") stays open for JYT staff to tick.
     const pendingTasks = linkedTasks.filter(
       (t: any) =>
-        t?.id && !["completed", "cancelled"].includes(String(t.status || ""))
+        t?.id && !["completed", "cancelled"].includes(String(t.status || "")) && !isJytTask(t)
     )
 
     const completedTaskIds: string[] = []

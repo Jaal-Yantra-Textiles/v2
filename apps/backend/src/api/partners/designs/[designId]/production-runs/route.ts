@@ -13,6 +13,8 @@
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
 import { MedusaError } from "@medusajs/framework/utils"
+import { resolvePartnerTemplateSelection } from "../../../../../lib/partner-task-templates"
+import { attachProductionRunTasksWorkflow } from "../../../../../workflows/production-runs/attach-production-run-tasks"
 import { createProductionRunWorkflow } from "../../../../../workflows/production-runs/create-production-run"
 import { assertPartnerOwnsDesign } from "../../helpers"
 import { PartnerCreateProductionRunReq } from "./validators"
@@ -27,6 +29,12 @@ export async function POST(
   const { partner } = await assertPartnerOwnsDesign(req, designId)
 
   const body = req.validatedBody
+
+  // A pick naming a template that is not JYT's or this partner's is refused
+  // before the run exists.
+  if (body.task_template_ids?.length) {
+    await resolvePartnerTemplateSelection(req.scope, partner.id, body.task_template_ids)
+  }
 
   const { result: createdRun, errors } = await createProductionRunWorkflow(
     req.scope
@@ -63,5 +71,25 @@ export async function POST(
     )
   }
 
-  res.status(201).json({ production_run: createdRun })
+  // The run's steps (founder 2026-12-28): the pick, else JYT's defaults. The
+  // run exists either way; a failure here is reported, never hidden.
+  let steps: { template_ids: string[]; task_ids: string[]; skipped: string | null } | null = null
+  let stepsError: string | null = null
+  try {
+    const { result } = await attachProductionRunTasksWorkflow(req.scope).run({
+      input: {
+        production_run_id: String((createdRun as any).id),
+        template_ids: body.task_template_ids ?? null,
+        picked_by_partner_id: partner.id,
+        kind: "stitching",
+        enforce_jyt_check: true,
+      },
+    })
+    steps = { template_ids: result.template_ids, task_ids: result.task_ids, skipped: result.skipped }
+  } catch (e: any) {
+    stepsError = String(e?.message ?? e)
+    req.scope.resolve("logger").warn(`[run-steps] own run ${(createdRun as any).id} has no steps: ${stepsError}`)
+  }
+
+  res.status(201).json({ production_run: createdRun, steps, steps_error: stepsError })
 }

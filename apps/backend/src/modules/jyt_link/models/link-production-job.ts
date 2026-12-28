@@ -18,7 +18,7 @@ import { model } from "@medusajs/framework/utils"
 const LinkProductionJob = model.define("link_production_job", {
   id: model.id({ prefix: "lpj" }).primaryKey(),
   partner_id: model.text().index(),
-  kind: model.enum(["design", "estimate_request", "quality_check"]),
+  kind: model.enum(["design", "estimate_request", "quality_check", "task_template"]),
   reference_id: model.text(),
   design_id: model.text().nullable(),
   inquiry_id: model.text().nullable(),

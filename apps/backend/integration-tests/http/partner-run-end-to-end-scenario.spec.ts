@@ -24,6 +24,7 @@
  *
  * Bugs found here are NOT fixed here: each is an `it.todo` naming it, with its
  * repro kept as `it.skip` — the fixer removes `.skip` and it must pass.
+ * (The two "runs get no steps" repros were flipped by #3155.)
  *
  * Run:
  *   pnpm test:integration:http:shared ./integration-tests/http/partner-run-end-to-end-scenario
@@ -32,6 +33,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { processPayuLinkWebhook } from "../../src/api/store/payu/lib/process-link-webhook"
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
+import { TASKS_MODULE } from "../../src/modules/tasks"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
@@ -220,6 +222,16 @@ setupSharedTestSuite(() => {
     admin = await getAuthHeaders(api)
   })
 
+  /** JYT's Production steps, shaped like prod's rows (2026-12-28). */
+  const seedJytSteps = async () => {
+    const svc: any = getContainer().resolve(TASKS_MODULE)
+    const [prod] = await svc.createTaskCategories([{ name: "Production" }])
+    for (const name of ["Pattern Cutting", "Stitching", "Finishing", "Quality Check"]) {
+      await svc.createTaskTemplates({ name, description: name, category_id: prod.id, metadata: { type: "default" } })
+    }
+    await svc.createTaskTemplates({ name: "JYT Quality Check", description: "JYT staff", category_id: prod.id, done_by: "jyt" })
+  }
+
   describe("A. a partner makes their own design", () => {
     it("create → in progress → materials logged → finish → complete → cost summary; JYT owes nobody for it", async () => {
       const maker = await login("own")
@@ -283,18 +295,19 @@ setupSharedTestSuite(() => {
       expect(payable.filter((r) => r.run_id === runId && Number(r.billable_remaining ?? r.amount ?? 0) > 0)).toHaveLength(0)
     })
 
-    it.todo(
-      "BUG (known, fix in flight on feat/partner-task-templates): a partner's own run gets no steps — POST /partners/designs/:id/production-runs never applies task templates; repro below"
-    )
-    it.skip("repro: a partner's own run carries at least one step (task) when it starts", async () => {
+    // Fixed by #3155: a partner's own run gets JYT's default steps.
+    it("a partner's own run carries its steps (JYT's defaults, JYT Quality Check last) when it starts", async () => {
+      await seedJytSteps()
       const maker = await login("own-tasks")
       const designId = (
         await api.post("/partners/designs", { name: "Own tasks", description: "x", design_type: "Original", priority: "High" }, maker.headers)
       ).data.design.id as string
       const runId = (await api.post(`/partners/designs/${designId}/production-runs`, { quantity: 2 }, maker.headers)).data.production_run.id
       const query: any = getContainer().resolve(ContainerRegistrationKeys.QUERY)
-      const { data } = await query.graph({ entity: "production_runs", fields: ["id", "tasks.id"], filters: { id: runId } })
-      expect((data[0]?.tasks ?? []).length).toBeGreaterThan(0)
+      const { data } = await query.graph({ entity: "production_runs", fields: ["id", "tasks.id", "tasks.title"], filters: { id: runId } })
+      expect((data[0]?.tasks ?? []).map((t: any) => t.title).sort()).toEqual(
+        [`production-run-${runId}`, "Finishing", "JYT Quality Check", "Pattern Cutting", "Quality Check", "Stitching"].sort()
+      )
     })
   })
 
@@ -390,17 +403,18 @@ setupSharedTestSuite(() => {
       expect(cs.cost_per_unit).toBe(680)
     })
 
-    it.todo(
-      "BUG (known, same fix as A): a maker's run made from a producer's estimate gets no steps either — start-estimate-job creates it without task templates; repro below"
-    )
-    it.skip("repro: a maker's run from an accepted, paid estimate carries at least one step (task)", async () => {
+    // Fixed by #3155: the maker's run gets the stitching defaults.
+    it("a maker's run from an accepted, paid estimate carries its steps", async () => {
+      await seedJytSteps()
       const s = await shop("btasks", [{ technique: "stitching", price: 800 }])
       const { bill } = await accept(s, s.requests[0])
       await payBill(bill.id)
       const job = await jobFor(bill.id)
       const query: any = getContainer().resolve(ContainerRegistrationKeys.QUERY)
-      const { data } = await query.graph({ entity: "production_runs", fields: ["id", "tasks.id"], filters: { id: job.production_run_id } })
-      expect((data[0]?.tasks ?? []).length).toBeGreaterThan(0)
+      const { data } = await query.graph({ entity: "production_runs", fields: ["id", "tasks.id", "tasks.title"], filters: { id: job.production_run_id } })
+      expect((data[0]?.tasks ?? []).map((t: any) => t.title).sort()).toEqual(
+        [`production-run-${job.production_run_id}`, "Finishing", "JYT Quality Check", "Pattern Cutting", "Quality Check", "Stitching"].sort()
+      )
     })
 
     it("house: JYT staff waive the bill instead of PayU — the maker still gets the job and is paid the same", async () => {

@@ -408,8 +408,12 @@ setupSharedTestSuite(() => {
     byMaker = Object.fromEntries(back.estimates.map((e: any) => [e.maker.id, e]))
     expect(back.status).toBe("open")
     expect(byMaker[makerB.id]).toMatchObject({ state: "turned_down", production_run_id: null })
-    expect((await runs.retrieveProductionRun(run2.parent_run_id)).status).toBe("cancelled")
-    expect((await runs.retrieveProductionRun(run2.id)).status).toBe("cancelled")
+    // The cancel cascade is the subscriber's LAST step (after the request
+    // reopens), and the maker's run now carries its steps to cancel too.
+    const cancelledRun = (id: string) =>
+      until(() => runs.retrieveProductionRun(id), (r: any) => r.status === "cancelled")
+    expect((await cancelledRun(run2.parent_run_id)).status).toBe("cancelled")
+    expect((await cancelledRun(run2.id)).status).toBe("cancelled")
     const refundBill = (await api.get(`/partners/purchase-bills/${took.data.bill.id}`, producer.headers)).data.bill
     expect(refundBill).toMatchObject({ paid: 9600, credits: 9600, refund_due: 9600, due_now: null })
     expect(refundBill.jobs[0].status).toBe("cancelled")

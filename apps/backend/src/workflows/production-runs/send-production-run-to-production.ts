@@ -74,7 +74,7 @@ export type SendProductionRunToProductionInput = {
 }
 
 /** One resolved template, identified rather than merely named. */
-type ResolvedTemplate = {
+export type ResolvedTemplate = {
   id: string
   name: string
   category_name: string | null
@@ -176,8 +176,10 @@ const resolveDispatchTemplateIdsStep = createStep(
       })
     }
 
+    // By name, only JYT's own templates: a partner's template called
+    // "Stitching" must never make an admin dispatch ambiguous or be picked.
     const rows = await (taskService as any).listTaskTemplates(
-      { name: names },
+      { name: names, owner_partner_id: null },
       { take: null, relations: ["category"] }
     )
     const byName = new Map<string, any[]>()
@@ -223,12 +225,18 @@ const resolveDispatchTemplateIdsStep = createStep(
   }
 )
 
-const createTasksForProductionRunStep = createStep(
+export const createTasksForProductionRunStep = createStep(
   "create-tasks-for-production-run",
   async (
     input: {
       run: any
       templates: ResolvedTemplate[]
+      /**
+       * Give the run its steps WITHOUT dispatching it: no send checks, no
+       * status change. For runs made already sent or waiting (a maker's
+       * estimate job, a partner's own run) — see attach-production-run-tasks.
+       */
+      attach_only?: boolean
     },
     { container, context }
   ) => {
@@ -244,21 +252,23 @@ const createTasksForProductionRunStep = createStep(
     const run = input.run
     const templates = input.templates || []
 
-    await productionPolicyService.assertCanSendToProduction(run)
+    if (!input.attach_only) {
+      await productionPolicyService.assertCanSendToProduction(run)
 
-    // The chain's ordering rule, enforced where every dispatch path passes
-    // (#1529). It used to live only in `dispatch-production-run`, so the paths
-    // that call this workflow directly — approval-time auto-dispatch, the
-    // release subscribers — were each responsible for remembering it. One of
-    // them checking only run edges is precisely how a stage could be sent to a
-    // partner before the goods it needs were delivered. A caller that has
-    // already checked pays one cheap re-read; a caller that forgot is refused.
-    const unmet = await resolveUnmetDependencies(container, run)
-    if (hasUnmet(unmet)) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        `Cannot dispatch run ${run.id}: waiting for ${describeUnmet(unmet)}. Nothing was dispatched.`
-      )
+      // The chain's ordering rule, enforced where every dispatch path passes
+      // (#1529). It used to live only in `dispatch-production-run`, so the paths
+      // that call this workflow directly — approval-time auto-dispatch, the
+      // release subscribers — were each responsible for remembering it. One of
+      // them checking only run edges is precisely how a stage could be sent to a
+      // partner before the goods it needs were delivered. A caller that has
+      // already checked pays one cheap re-read; a caller that forgot is refused.
+      const unmet = await resolveUnmetDependencies(container, run)
+      if (hasUnmet(unmet)) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `Cannot dispatch run ${run.id}: waiting for ${describeUnmet(unmet)}. Nothing was dispatched.`
+        )
+      }
     }
 
     if (!templates.length) {
@@ -342,10 +352,12 @@ const createTasksForProductionRunStep = createStep(
 
     const allTasks = [parentTask, ...childTasks]
 
-    await productionRunService.updateProductionRuns({
-      id: run.id,
-      status: "sent_to_partner" as any,
-    })
+    if (!input.attach_only) {
+      await productionRunService.updateProductionRuns({
+        id: run.id,
+        status: "sent_to_partner" as any,
+      })
+    }
 
     logger.info(
       `[ProductionRun] Created ${allTasks.length} task(s) for run ${run.id}`
@@ -369,7 +381,7 @@ const createTasksForProductionRunStep = createStep(
   }
 )
 
-const linkProductionRunToTasksStep = createStep(
+export const linkProductionRunToTasksStep = createStep(
   "link-production-run-to-tasks",
   async (
     input: { production_run_id: string; task_ids: string[] },
@@ -399,7 +411,7 @@ const linkProductionRunToTasksStep = createStep(
   }
 )
 
-const linkPartnerToTasksStep = createStep(
+export const linkPartnerToTasksStep = createStep(
   "link-partner-to-tasks",
   async (
     input: { partner_id: string; task_ids: string[] },
@@ -429,7 +441,7 @@ const linkPartnerToTasksStep = createStep(
   }
 )
 
-const linkDesignToTasksStep = createStep(
+export const linkDesignToTasksStep = createStep(
   "link-design-to-tasks",
   async (
     input: { design_id: string; task_ids: string[] },
@@ -518,7 +530,7 @@ const startLifecycleWorkflowStep = createStep(
  * than nulling it, so a rollback cannot erase an EARLIER dispatch's record — a
  * re-dispatch of an already-dispatched run is exactly the case this protects.
  */
-const recordDispatchedTemplateIdsStep = createStep(
+export const recordDispatchedTemplateIdsStep = createStep(
   "record-dispatched-template-ids",
   async (
     input: { production_run_id: string; template_ids: string[] },

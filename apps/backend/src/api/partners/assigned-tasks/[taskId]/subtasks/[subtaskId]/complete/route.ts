@@ -1,3 +1,4 @@
+import { JYT_TASK_REFUSAL, taskIsJyts } from "../../../../../../../lib/task-done-by"
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
 import { getPartnerFromAuthContext } from "../../../../../helpers"
 import { completePartnerSubtaskWorkflow } from "../../../../../../../workflows/tasks/complete-partner-subtask"
@@ -30,6 +31,10 @@ export async function POST(
       && task.partners.some((p: any) => p.id === partner.id)
     if (!isLinked) {
       return res.status(403).json({ error: "Task not assigned to this partner" })
+    }
+    // A JYT step (e.g. "JYT Quality Check") is ticked only by JYT staff.
+    if (await taskIsJyts(req.scope, subtaskId)) {
+      return res.status(403).json({ error: JYT_TASK_REFUSAL, message: JYT_TASK_REFUSAL })
     }
 
     const { result, errors } = await completePartnerSubtaskWorkflow(req.scope).run({

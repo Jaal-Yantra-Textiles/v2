@@ -1,3 +1,4 @@
+import { isJytTask } from "../../lib/task-done-by"
 import {
   ContainerRegistrationKeys,
   Modules,
@@ -77,8 +78,9 @@ const completeOpenSubtasksStep = createStep(
     const subtasks = Array.isArray((parent as any)?.subtasks)
       ? (parent as any).subtasks
       : []
+    // A JYT step is never completed on the partner's behalf (lib/task-done-by).
     const open = subtasks.filter(
-      (s: any) => s && s.status !== "completed" && s.status !== "cancelled"
+      (s: any) => s && s.status !== "completed" && s.status !== "cancelled" && !isJytTask(s)
     )
     if (!open.length) {
       return new StepResponse({ completed_subtask_ids: [] as string[] }, [])

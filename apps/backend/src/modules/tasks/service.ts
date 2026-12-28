@@ -36,6 +36,8 @@ class TaskService extends MedusaService({
                 // Inherit cost from template
                 estimated_cost: (template as any).estimated_cost ?? taskData.estimated_cost ?? null,
                 cost_currency: (template as any).cost_currency ?? taskData.cost_currency ?? null,
+                // Who completes it — the template decides, never the caller.
+                done_by: (template as any).done_by ?? "partner",
                 parent_task_id: parent_task_id,
                 dependency_type: dependency_type,
                 start_date: taskData.start_date,

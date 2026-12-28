@@ -1,3 +1,4 @@
+import { JYT_TASK_REFUSAL, isJytTask, taskIsJyts } from "../../../../../lib/task-done-by"
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
 import { MedusaError } from "@medusajs/framework/utils"
 import { finishPartnerTaskWorkflow } from "../../../../../workflows/tasks/finish-partner-task"
@@ -35,6 +36,10 @@ export async function POST(
       return res.status(403).json({
         message: "Task not assigned to this partner or does not exist",
       })
+    }
+    // A JYT step (e.g. "JYT Quality Check") is ticked only by JYT staff.
+    if (isJytTask(task) || (await taskIsJyts(req.scope, taskId))) {
+      return res.status(403).json({ message: JYT_TASK_REFUSAL })
     }
 
     const body = req.body as {

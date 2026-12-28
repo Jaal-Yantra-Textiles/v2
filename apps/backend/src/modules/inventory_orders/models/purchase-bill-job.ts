@@ -50,6 +50,12 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
    * as normal. `amount` is the price of the lost pieces only.
    */
   replaces_transit_loss_id: model.text().nullable(),
+  /**
+   * The steps the producer picked for the maker, task template ids in order
+   * (JYT's or the producer's own). NULL = JYT's defaults for the technique.
+   * Read when the job starts and the maker's run gets its tasks.
+   */
+  task_template_ids: model.json().nullable(),
   /** Every check decision on this job, newest last. */
   checks: model.hasMany(() => PurchaseBillJobCheck, { mappedBy: "job" }),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "jobs" }),

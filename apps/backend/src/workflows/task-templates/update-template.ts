@@ -26,6 +26,7 @@ type UpdateTaskTemplateInput = {
     eventable?: boolean;
     notifiable?: boolean;
     message_template?: string;
+    done_by?: 'partner' | 'jyt';
     metadata?: Record<string, any>;
     category_id?: string;
   };

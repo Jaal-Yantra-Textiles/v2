@@ -29,6 +29,12 @@ const Task = model.define("task",  {
     cost_currency: model.text().nullable(),
     cost_type: model.enum(["per_unit", "total"]).default("total").nullable(),
 
+    /**
+     * Who completes this task: the partner/maker, or JYT staff (e.g. "JYT
+     * Quality Check"). Copied from the template. Partner routes refuse a
+     * `jyt` task; only admin can tick it.
+     */
+    done_by: model.enum(["partner", "jyt"]).default("partner"),
     metadata: model.json().nullable(),
     completed_at: model.dateTime().nullable(),
      

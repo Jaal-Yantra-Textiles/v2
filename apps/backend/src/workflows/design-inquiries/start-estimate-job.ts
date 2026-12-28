@@ -21,6 +21,8 @@ import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import type ProductionRunService from "../../modules/production_runs/service"
 import { linkDesignPartnerWorkflow } from "../designs/partner/link-design-to-partner"
 import { resolveUnifiedOrderIdByLink } from "../inventory_orders/dual-write-unified-order"
+import { runStepKindForTechnique } from "../../lib/production-run-steps"
+import { attachProductionRunTasksWorkflow } from "../production-runs/attach-production-run-tasks"
 import { createProductionRunWorkflow } from "../production-runs/create-production-run"
 import { projectRunToUnifiedOrder } from "../production-runs/dual-write-unified-run-order"
 import { sendPartnerText } from "../whatsapp/send-partner-text"
@@ -85,6 +87,10 @@ type JobContext = {
   earlier_missing: boolean
   /** Founder 2026-12-28 — this job remakes pieces lost in transit (its bill is waived by JYT). */
   replacement: boolean
+  /** The steps the producer picked (task template ids), or null for the defaults. */
+  task_template_ids: string[] | null
+  /** The request's technique slug — picks the default steps. */
+  technique: string | null
 }
 
 const claimBilledJobStep = createStep(
@@ -139,6 +145,14 @@ const loadBilledJobStep = createStep(
     // on its own (the lost pieces only, no setup fee) and never waits on an
     // earlier stage: the pieces it remakes were already past it.
     const replacement = !!job.replaces_transit_loss_id
+    let technique: string | null = null
+    try {
+      const inquiry: any = await inquiries.retrieveDesignInquiry(job.design_inquiry_id)
+      technique = inquiry?.facets?.technique ?? null
+    } catch {
+      /* no technique: the stitching defaults */
+    }
+
     let afterRunId: string | null = null
     const earlier = replacement ? null : await findEarlierStage(container, job.design_inquiry_id).catch(() => null)
     if (earlier) {
@@ -178,6 +192,8 @@ const loadBilledJobStep = createStep(
       after_inquiry_id: earlier?.inquiry_id ?? null,
       earlier_missing: !!earlier && !afterRunId,
       replacement,
+      task_template_ids: Array.isArray(job.task_template_ids) && job.task_template_ids.length ? job.task_template_ids : null,
+      technique,
     }
     return new StepResponse(ctx)
   }
@@ -459,6 +475,19 @@ export const startEstimateJobWorkflow = createWorkflow(
       transform({ parentId, job }, ({ parentId, job }) => ({ parent_run_id: parentId, job }))
     )
     const childId = transform({ child }, ({ child }) => String((child as any).id))
+    // The maker's steps (founder 2026-12-28): the producer's pick, else JYT's
+    // defaults for the technique. Same task creator as admin dispatch. A
+    // later stage waiting at `approved` gets its steps now too.
+    attachProductionRunTasksWorkflow.runAsStep({
+      input: transform({ childId, job }, ({ childId, job }) => ({
+        production_run_id: childId,
+        template_ids: job.task_template_ids,
+        picked_by_partner_id: job.producer_partner_id,
+        kind: runStepKindForTechnique(job.technique),
+        fallback_to_defaults: true,
+        enforce_jyt_check: true,
+      })),
+    })
     projectMakerRunStep(transform({ childId }, ({ childId }) => ({ run_id: childId })))
     recordJobStartedStep(
       transform({ job, childId }, ({ job, childId }) => ({

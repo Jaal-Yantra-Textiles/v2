@@ -23,6 +23,11 @@ export const PartnerCreateProductionRunReq = z
     metadata: z.record(z.string(), z.any()).optional(),
     /** #2271 — the expected split per size/colour. See output-schema.ts. */
     planned_output: OutputLinesSchema.nullish(),
+    /**
+     * The run's steps, task template ids in order (JYT's or yours). Leave out
+     * for JYT's defaults: Pattern Cutting, Stitching, Finishing, Quality Check, JYT Quality Check.
+     */
+    task_template_ids: z.array(z.string().min(1)).min(1).max(30).optional(),
   })
   .refine((b) => b.execution_mode !== "outsourced" && !b.sub_partner_id, {
     message: OUTSOURCED_RETIRED_MESSAGE,
