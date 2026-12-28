@@ -30,7 +30,9 @@ receive the pieces ◀───────────────────�
 |---|---|---|---|
 | Ask makers | `create-estimate-request` | delete the request | — |
 | Accept an estimate | `accept-estimate` | bill, job, acceptance rolled back | conditional claim on the response |
-| Withdraw (unpaid) | `withdraw-estimate-acceptance` | — (one conditional claim decides) | job `awaiting_payment → cancelled` claim; pending payments cancelled only while still pending (#3108) |
+| Withdraw (unpaid) | `withdraw-estimate-acceptance` — 6 steps since #3109's follow-up | job back to `awaiting_payment`, bill to its old status, acceptance back at its original time, request to its old status. **Not undone:** the PayU link cancel (last step, an outside system) | job `awaiting_payment → cancelled` claim; pending payments cancelled only while still pending (#3108) |
+| Third failed check (money back) | `estimate-job-money-back` (new) | job back to `sent` with its check open, written-off stock put back, check row and `replacements_exhausted` credit deleted, task and bill to their old status, maker payouts back to their old status and reason. **Not undone:** the PayU link cancel, the admin alert, the two messages (all after the last record change) | conditional claim on the open check task |
+| Maker declines a paid job | `release-declined-estimate-run` (new) | acceptance back (original time and metadata), request status, job back to `sent`, `maker_declined` credit deleted, bill status. **Not undone:** the run cancel cascade — run LAST, so its failure undoes everything before it; held later stages and messages run after the workflow | conditional release: only while the response still names this run |
 | Create bill / pay | `create-purchase-bill-workflow`, `pay-purchase-bill-workflow` | bill + order links removed | `acquireLockStep` per buyer / per bill (#3108) |
 | Record a refund | `record-purchase-bill-refund-workflow` | refund row cancelled | `acquireLockStep` per bill (#3108) |
 | Start the paid job | `start-estimate-job` | job back to `awaiting_payment`, maker run deleted, acceptance link undone, re-pointed later stages put back (#3108) | job `awaiting_payment → sent` claim (PayU sends twice) |
@@ -49,6 +51,13 @@ the JYT-fabric count-in (`applyMaterialReceipt`, under a lock per line since
   compensation checks its input first.
 - `acquireLockStep` / `releaseLockStep` (`@medusajs/medusa/core-flows`):
   released automatically by the step's compensation on failure.
+- `when(…).then(…)` is avoided where a skipped branch sits between two
+  dependent compensations: Medusa issue #18259 (open on 2.22–2.23) reverses
+  their order. The pass / rework / money-back paths are separate code paths,
+  not branches of one workflow.
+- `run({ throwOnError: false })` + re-throw the first error: the money-back
+  and decline callers rely on a failure surfacing, so they read `errors`
+  explicitly rather than trusting `run()` to throw.
 - `when(…).then(…)`: the producer receipt runs the receive workflow only when
   the transfer is not received yet.
 - `workflow.runAsStep`: the producer receipt nests the existing
@@ -168,6 +177,17 @@ idempotency and money.
   answer settles it (#3108).
 - `listEstimateRequests` moved from the partner route to
   `src/lib/producer-estimate-requests.ts` (a route file is never imported).
+
+## #3109's gaps, closed
+
+| Gap | Rule now | Where |
+|---|---|---|
+| Failed courier booking left a `draft` that blocked every later hop | A booking that fails before the courier confirms cancels its own draft (`metadata.booking_failed` says why). The maker or the producer can also cancel any never-booked hop: `DELETE /partners/production-runs/:id/transfers/:transferId` (conditional on `draft`; a booked hop is refused, a cancelled one answers "Already cancelled") | `create-production-run-transfer.ts` `cancelUnbookedDraft`, `lib/producer-run-sends.ts` |
+| Only staff could replace a stalled maker | **Conservative version:** the producer asks (`POST /partners/production-runs/:id/request-replacement`, reason required) once the run has had no change for **5 days**; once per run; staff get an admin feed item and act (cancel or short-close — the maker is paid for what was made, #3095 — then the producer re-asks for the rest). Nothing about the run changes on the request | `lib/producer-run-sends.ts` `requestMakerReplacement` |
+| A maker could send output anywhere, any number of times | On a producer's job: with no send-to set, only to one of the producer's own warehouses (the next stage goes through the stage handover); with send-to set, only there (#3111). Every partner send (any run) and handover is capped: all hops not cancelled, summed, never exceed the pieces made (or ordered, before a count; unknown = no cap) — round 2 sent 60 of 6, and 6 twice | `assertMakerSendAllowed`, `assertWithinSendable` |
+| Stage 2 waited on a declined stage 1 | Already closed by #3110 (`later-stage-hold.ts`): held on decline, re-pointed when a new stage-1 maker starts; tested in `producer-money-hardening.spec.ts` | — |
+
+Test: `integration-tests/http/producer-gaps-scenario.spec.ts`.
 
 ## Bugs found while battle-testing (fixed, each with a test that went red on main)
 

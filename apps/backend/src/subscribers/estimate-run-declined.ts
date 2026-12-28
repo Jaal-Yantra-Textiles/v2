@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { releaseDeclinedEstimateRun } from "../workflows/design-inquiries/release-declined-estimate-run"
 import { networkOnly } from "../lib/instance-profile"
+import { alertAdmin } from "../lib/payments/purchase-bill-payu"
 
 /**
  * #2753 S2d — a maker turned down the job their accepted estimate became.
@@ -22,6 +23,12 @@ async function estimateRunDeclined({
   } catch (e: any) {
     const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
     logger?.error?.(`[estimate-run-declined] run ${runId}: ${e?.message || e}`)
+    // The release is all or nothing: a failure changed nothing, so a person must hear of it.
+    await alertAdmin(
+      container,
+      "A maker declined a producer's job, and releasing it failed",
+      `Run ${runId}: ${e?.message || e}. Nothing was changed (the acceptance, the bill and the runs are as before). Retry, or release it by hand.`
+    )
   }
 }
 
