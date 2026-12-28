@@ -24,19 +24,19 @@ export const useCreatePartnerStore = (
   options?: UseMutationOptions<PartnerStore, FetchError, PartnerStoreCreatePayload>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) => {
       return await sdk.client.fetch<PartnerStore>(`/partners/stores`, {
         method: "POST",
         body: payload,
       })
     },
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: partnerStoresQueryKeys.details(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -50,6 +50,7 @@ export type PartnerStoreCreatePayload = {
   store: {
     name: string
     supported_currencies: Array<{ currency_code: string; is_default: boolean }>
+    metadata?: Record<string, unknown>
   }
   sales_channel?: {
     name: string
@@ -65,8 +66,10 @@ export type PartnerStoreCreatePayload = {
     address: {
       address_1: string
       city?: string
+      province?: string
       postal_code?: string
       country_code: string
+      phone?: string
     }
   }
 }
@@ -127,11 +130,11 @@ export const useUpdatePartnerStore = (
         { method: "POST", body: payload }
       )
     },
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: partnerStoresQueryKeys.details(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
 }

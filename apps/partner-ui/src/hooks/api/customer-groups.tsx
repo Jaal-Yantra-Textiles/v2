@@ -76,18 +76,18 @@ export const useCreateCustomerGroup = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminCustomerGroupResponse>(
         "/partners/customer-groups",
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: customerGroupsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -100,12 +100,13 @@ export const useUpdateCustomerGroup = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminCustomerGroupResponse>(
         `/partners/customer-groups/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: customerGroupsQueryKeys.lists(),
       })
@@ -113,9 +114,8 @@ export const useUpdateCustomerGroup = (
         queryKey: customerGroupsQueryKeys.detail(id),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -128,12 +128,13 @@ export const useDeleteCustomerGroup = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminCustomerGroupDeleteResponse>(
         `/partners/customer-groups/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: customerGroupsQueryKeys.lists(),
       })
@@ -141,9 +142,8 @@ export const useDeleteCustomerGroup = (
         queryKey: customerGroupsQueryKeys.detail(id),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -155,12 +155,13 @@ export const useDeleteCustomerGroupLazy = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({ id }) =>
       sdk.client.fetch<HttpTypes.AdminCustomerGroupDeleteResponse>(
         `/partners/customer-groups/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: customerGroupsQueryKeys.lists(),
       })
@@ -168,9 +169,8 @@ export const useDeleteCustomerGroupLazy = (
         queryKey: customerGroupsQueryKeys.detail(variables.id),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -183,12 +183,13 @@ export const useAddCustomersToGroup = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminCustomerGroupResponse>(
         `/partners/customer-groups/${id}/customers`,
         { method: "POST", body: { add: payload } }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: customerGroupsQueryKeys.lists(),
       })
@@ -199,9 +200,8 @@ export const useAddCustomersToGroup = (
         queryKey: customersQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -214,12 +214,13 @@ export const useRemoveCustomersFromGroup = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminCustomerGroupResponse>(
         `/partners/customer-groups/${id}/customers`,
         { method: "POST", body: { remove: payload } }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: customerGroupsQueryKeys.lists(),
       })
@@ -230,8 +231,7 @@ export const useRemoveCustomersFromGroup = (
         queryKey: customersQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

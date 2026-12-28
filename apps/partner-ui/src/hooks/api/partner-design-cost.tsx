@@ -85,6 +85,7 @@ export const useRecalculatePartnerDesignCost = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (vars?: RecalcPartnerCostVars) => {
       const body =
         vars && "production_cost" in vars && vars.production_cost != null
@@ -95,10 +96,9 @@ export const useRecalculatePartnerDesignCost = (
         { method: "POST", body }
       )
     },
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({ queryKey: costKey(designId) })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

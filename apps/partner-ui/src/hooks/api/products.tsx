@@ -46,6 +46,7 @@ export const useCreateProductOption = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminCreateProductOption) =>
       sdk.client.fetch<any>(
         `/partners/stores/${storeId}/products/${productId}/options`,
@@ -58,7 +59,6 @@ export const useCreateProductOption = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -71,6 +71,7 @@ export const useUpdateProductOption = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminUpdateProductOption) =>
       sdk.client.fetch<any>(
         `/partners/stores/${storeId}/products/${productId}/options/${optionId}`,
@@ -87,7 +88,6 @@ export const useUpdateProductOption = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -100,6 +100,7 @@ export const useDeleteProductOption = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<any>(
         `/partners/stores/${storeId}/products/${productId}/options/${optionId}`,
@@ -116,7 +117,6 @@ export const useDeleteProductOption = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -190,6 +190,7 @@ export const useCreateProductVariant = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminCreateProductVariant) =>
       sdk.client.fetch<any>(
         `/partners/stores/${storeId}/products/${productId}/variants`,
@@ -202,7 +203,6 @@ export const useCreateProductVariant = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -215,6 +215,7 @@ export const useUpdateProductVariant = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminUpdateProductVariant) =>
       sdk.client.fetch<any>(
         `/partners/stores/${storeId}/products/${productId}/variants/${variantId}`,
@@ -231,7 +232,6 @@ export const useUpdateProductVariant = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -243,6 +243,7 @@ export const useUpdateProductVariantsBatch = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (
       payload: HttpTypes.AdminBatchProductVariantRequest["update"]
     ) =>
@@ -275,7 +276,6 @@ export const useUpdateProductVariantsBatch = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -291,6 +291,7 @@ export const useProductVariantsInventoryItemsBatch = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminBatchProductVariantInventoryItemResponse>(
         `/partners/stores/${storeId}/products/${productId}/variants/inventory-items/batch`,
@@ -305,7 +306,6 @@ export const useProductVariantsInventoryItemsBatch = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -318,6 +318,7 @@ export const useDeleteVariant = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<any>(
         `/partners/stores/${storeId}/products/${productId}/variants/${variantId}`,
@@ -334,7 +335,6 @@ export const useDeleteVariant = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -350,6 +350,7 @@ export const useDeleteVariantLazy = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: ({ variantId }) =>
       sdk.client.fetch<any>(
         `/partners/stores/${storeId}/products/${productId}/variants/${variantId}`,
@@ -366,7 +367,6 @@ export const useDeleteVariantLazy = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -441,6 +441,7 @@ export const useCreateProduct = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ product: any }>(
         `/partners/stores/${storeId}/products`,
@@ -453,7 +454,6 @@ export const useCreateProduct = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -477,6 +477,7 @@ export const useCreateQuickProduct = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ product: any }>(
         `/partners/stores/${storeId}/products/quick`,
@@ -489,7 +490,6 @@ export const useCreateQuickProduct = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -505,6 +505,7 @@ export const useUpdateProduct = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ product: any }>(
         `/partners/stores/${storeId}/products/${id}`,
@@ -520,7 +521,6 @@ export const useUpdateProduct = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -536,6 +536,7 @@ export const useDeleteProduct = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<{ id: string; object: string; deleted: boolean }>(
         `/partners/stores/${storeId}/products/${id}`,
@@ -547,7 +548,6 @@ export const useDeleteProduct = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -563,6 +563,7 @@ export const useExportProducts = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminExportProductResponse>(
         `/partners/stores/${storeId}/products/export`,
@@ -571,7 +572,6 @@ export const useExportProducts = (
     onSuccess: (data, variables, onMutateResult, context) => {
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -586,6 +586,7 @@ export const useImportProducts = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminImportProductResponse>(
         `/partners/stores/${storeId}/products/import`,
@@ -594,7 +595,6 @@ export const useImportProducts = (
     onSuccess: (data, variables, onMutateResult, context) => {
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -605,6 +605,7 @@ export const useConfirmImportProducts = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{}>(
         `/partners/stores/${storeId}/products/import/${payload}/confirm`,
@@ -613,7 +614,6 @@ export const useConfirmImportProducts = (
     onSuccess: (data, variables, onMutateResult, context) => {
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -630,6 +630,7 @@ export const useBatchImageVariants = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminBatchImageVariantResponse>(
         `/partners/stores/${storeId}/products/${productId}/images/${imageId}/variants/batch`,
@@ -644,7 +645,6 @@ export const useBatchImageVariants = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -661,6 +661,7 @@ export const useBatchVariantImages = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminBatchVariantImagesResponse>(
         `/partners/stores/${storeId}/products/${productId}/variants/${variantId}/images/batch`,
@@ -679,7 +680,6 @@ export const useBatchVariantImages = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -744,6 +744,7 @@ export const useUpsertArtisanProductDetail = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ artisan_detail: ArtisanProductDetail }>(
         `/partners/products/${productId}/artisan-detail`,
@@ -758,7 +759,6 @@ export const useUpsertArtisanProductDetail = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -947,6 +947,7 @@ export const useUpsertProductSpec = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ spec: ProductSpec }>(
         `/partners/products/${productId}/spec`,
@@ -961,7 +962,6 @@ export const useUpsertProductSpec = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -980,6 +980,7 @@ export const useUpsertProductSpecFor = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({ product_id, payload }) =>
       sdk.client.fetch<{ spec: ProductSpec }>(
         `/partners/products/${product_id}/spec`,
@@ -991,7 +992,6 @@ export const useUpsertProductSpecFor = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 

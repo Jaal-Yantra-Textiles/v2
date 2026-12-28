@@ -96,19 +96,19 @@ export const useCreateStockLocation = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminStockLocationResponse>(
         `/partners/stores/${storeId}/locations`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: stockLocationsQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -124,12 +124,13 @@ export const useUpdateStockLocation = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminStockLocationResponse>(
         `/partners/stores/${storeId}/locations/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: stockLocationsQueryKeys.details(),
       })
@@ -137,9 +138,8 @@ export const useUpdateStockLocation = (
         queryKey: stockLocationsQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -155,12 +155,13 @@ export const useUpdateStockLocationSalesChannels = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminStockLocationResponse>(
         `/partners/stores/${storeId}/locations/${id}/sales-channels`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: stockLocationsQueryKeys.details(),
       })
@@ -168,9 +169,8 @@ export const useUpdateStockLocationSalesChannels = (
         queryKey: stockLocationsQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -186,12 +186,13 @@ export const useDeleteStockLocation = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminStockLocationDeleteResponse>(
         `/partners/stores/${storeId}/locations/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: stockLocationsQueryKeys.lists(),
       })
@@ -199,9 +200,8 @@ export const useDeleteStockLocation = (
         queryKey: stockLocationsQueryKeys.detail(id),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -217,19 +217,19 @@ export const useCreateStockLocationFulfillmentSet = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminStockLocationResponse>(
         `/partners/stores/${storeId}/locations/${locationId}/fulfillment-sets`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: stockLocationsQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -245,12 +245,13 @@ export const useUpdateStockLocationFulfillmentProviders = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       await sdk.client.fetch<HttpTypes.AdminStockLocationResponse>(
         `/partners/stores/${storeId}/locations/${id}/fulfillment-providers`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: stockLocationsQueryKeys.details(),
       })
@@ -258,8 +259,7 @@ export const useUpdateStockLocationFulfillmentProviders = (
         queryKey: fulfillmentProvidersQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

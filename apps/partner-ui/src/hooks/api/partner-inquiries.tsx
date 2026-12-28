@@ -266,6 +266,7 @@ export const useSavePartnerInquiryAnswers = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       await sdk.client.fetch<{ answers: InquiryAnswer[]; saved: number }>(
         `/partners/inquiries/${inquiryId}/answers`,
@@ -277,7 +278,6 @@ export const useSavePartnerInquiryAnswers = (
       })
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 
@@ -302,6 +302,7 @@ export const useSubmitPartnerInquiry = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       await sdk.client.fetch<{
         response: InquiryResponse
@@ -319,7 +320,6 @@ export const useSubmitPartnerInquiry = (
       })
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 
@@ -370,6 +370,7 @@ export const useCreatePartnerCapability = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       await sdk.client.fetch<{ sample: CapabilitySample }>(
         `/partners/capabilities`,
@@ -381,7 +382,6 @@ export const useCreatePartnerCapability = (
       })
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 

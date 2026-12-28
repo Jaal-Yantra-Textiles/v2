@@ -78,6 +78,7 @@ export const useCreateCapabilityRate = (
   options?: UseMutationOptions<{ rate: CapabilityRate }, FetchError, RateInput>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async (payload) =>
       await sdk.client.fetch<{ rate: CapabilityRate }>("/partners/capabilities/rates", {
         method: "POST",
@@ -87,13 +88,13 @@ export const useCreateCapabilityRate = (
       await invalidateRates()
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 
 export const useUpdateCapabilityRate = (
   options?: UseMutationOptions<{ rate: CapabilityRate }, FetchError, { id: string } & Partial<RateInput>>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async ({ id, ...payload }) =>
       await sdk.client.fetch<{ rate: CapabilityRate }>(`/partners/capabilities/rates/${id}`, {
         method: "POST",
@@ -103,20 +104,19 @@ export const useUpdateCapabilityRate = (
       await invalidateRates()
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 
 export const useDeleteCapabilityRate = (
   options?: UseMutationOptions<unknown, FetchError, string>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async (id) =>
       await sdk.client.fetch(`/partners/capabilities/rates/${id}`, { method: "DELETE" }),
     onSuccess: async (data, variables, onMutateResult, context) => {
       await invalidateRates()
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 
 export type SampleUpdate = {
@@ -132,26 +132,26 @@ export const useUpdateCapabilitySample = (
   options?: UseMutationOptions<unknown, FetchError, SampleUpdate>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async ({ id, ...payload }) =>
       await sdk.client.fetch(`/partners/capabilities/samples/${id}`, { method: "POST", body: payload }),
     onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({ queryKey: partnerCapabilitiesQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 
 export const useDeleteCapabilitySample = (
   options?: UseMutationOptions<unknown, FetchError, string>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async (id) =>
       await sdk.client.fetch(`/partners/capabilities/samples/${id}`, { method: "DELETE" }),
     onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({ queryKey: partnerCapabilitiesQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 
 export type PartnerWorkSettings = {
@@ -177,6 +177,7 @@ export const useUpdatePartnerWorkSettings = (
   options?: UseMutationOptions<{ settings: PartnerWorkSettings }, FetchError, { accepts_partner_work?: boolean | null; dropship_listed?: boolean }>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async (payload) =>
       await sdk.client.fetch<{ settings: PartnerWorkSettings }>("/partners/capabilities/settings", {
         method: "POST",
@@ -186,5 +187,4 @@ export const useUpdatePartnerWorkSettings = (
       await queryClient.invalidateQueries({ queryKey: partnerWorkSettingsQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })

@@ -34,12 +34,13 @@ export const useDeleteFulfillmentSet = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminFulfillmentSetDeleteResponse>(
         `/partners/stores/${storeId}/fulfillment-sets/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: fulfillmentSetsQueryKeys.detail(id),
       })
@@ -55,9 +56,8 @@ export const useDeleteFulfillmentSet = (
         queryKey: shippingOptionsQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -108,12 +108,13 @@ export const useCreateFulfillmentSetServiceZone = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminFulfillmentSetResponse>(
         `/partners/stores/${storeId}/fulfillment-sets/${fulfillmentSetId}/service-zones`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: fulfillmentSetsQueryKeys.lists(),
       })
@@ -121,9 +122,8 @@ export const useCreateFulfillmentSetServiceZone = (
         queryKey: stockLocationsQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -144,12 +144,13 @@ export const useUpdateFulfillmentSetServiceZone = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminFulfillmentSetResponse>(
         `/partners/stores/${storeId}/fulfillment-sets/${fulfillmentSetId}/service-zones/${serviceZoneId}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: fulfillmentSetsQueryKeys.lists(),
       })
@@ -157,9 +158,8 @@ export const useUpdateFulfillmentSetServiceZone = (
         queryKey: stockLocationsQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -179,12 +179,13 @@ export const useDeleteFulfillmentServiceZone = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminServiceZoneDeleteResponse>(
         `/partners/stores/${storeId}/fulfillment-sets/${fulfillmentSetId}/service-zones/${serviceZoneId}`,
         { method: "DELETE" }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: fulfillmentSetsQueryKeys.lists(),
       })
@@ -195,8 +196,7 @@ export const useDeleteFulfillmentServiceZone = (
         queryKey: stockLocationsQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

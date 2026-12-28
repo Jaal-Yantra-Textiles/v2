@@ -52,6 +52,7 @@ export const useGenerateShiprocketLabel = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (variables?: GenerateShiprocketLabelVariables) => {
       const body: Record<string, any> = {}
       if (variables?.preferred_courier_id) body.preferred_courier_id = variables.preferred_courier_id
@@ -63,11 +64,10 @@ export const useGenerateShiprocketLabel = (
         { method: "POST", body }
       )
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: ordersQueryKeys.all })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -183,15 +183,15 @@ export const useAttachShiprocketAwb = (
   options?: UseMutationOptions<AttachShiprocketAwbResponse, FetchError, string>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (awb: string) =>
       sdk.client.fetch<AttachShiprocketAwbResponse>(
         `/partners/orders/${orderId}/shiprocket-attach-awb`,
         { method: "POST", body: { awb } }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({ queryKey: ordersQueryKeys.all })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

@@ -117,6 +117,7 @@ export const useCreatePartnerGoodsTransfer = (
 ) => {
   const queryClient = useQueryClient()
   return useMutation({
+    ...options,
     mutationFn: (payload: CreateGoodsTransferPayload) =>
       sdk.client.fetch<CreateGoodsTransferResponse>(
         `/partners/production-runs/${runId}/transfers`,
@@ -130,6 +131,5 @@ export const useCreatePartnerGoodsTransfer = (
       })
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }

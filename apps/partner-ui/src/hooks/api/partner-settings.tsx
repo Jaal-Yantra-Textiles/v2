@@ -92,6 +92,7 @@ export const useUpdatePartnerSettings = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       await sdk.client.fetch<{ partner: PartnerSettings }>(
         "/partners/update",
@@ -100,14 +101,13 @@ export const useUpdatePartnerSettings = (
           body: payload,
         }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: partnerSettingsQueryKeys.all,
       })
       // The signed-in user carries an embedded copy of the partner record.
       await queryClient.invalidateQueries({ queryKey: ["users", "me"] })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

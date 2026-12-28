@@ -74,16 +74,16 @@ export const useDescribeImage = (
   const queryClient = useQueryClient()
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<DescribeImageResponse>(
         "/partners/ai/describe-image",
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       // Bump the cached usage counter so the next poll isn't needed.
       queryClient.invalidateQueries({ queryKey: aiQueryKeys.detail("usage") })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

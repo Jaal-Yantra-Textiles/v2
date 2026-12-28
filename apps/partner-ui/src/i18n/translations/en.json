@@ -3785,6 +3785,10 @@
     },
     "home": {
       "dashboard": "Dashboard",
+      "createStore": {
+        "phoneLabel": "Pickup phone number",
+        "phoneHint": "The courier calls this number when collecting your parcels."
+      },
       "welcome": "Welcome",
       "customizeDashboard": "Customize",
       "gettingStarted": {
@@ -4003,6 +4007,8 @@
       "expectedDelivery": "Expected delivery",
       "stockLocation": "Stock location",
       "designDetails": "Design details",
+      "sizeSheet": "Size sheet (PDF)",
+      "sizeSheetFailed": "Could not get the size sheet. Try again.",
       "openDesignManager": "Open design manager",
       "noDesign": "No design linked to this order.",
       "activity": {

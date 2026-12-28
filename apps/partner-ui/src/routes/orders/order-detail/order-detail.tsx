@@ -271,7 +271,12 @@ export const OrderDetail = () => {
                     isPhaseAtLeast(deriveRunPhase(production_run), "accepted")
                   }
                 >
-                  <WorkOrderSummarySection kind="design" design={design} designId={designId} />
+                  <WorkOrderSummarySection
+                    kind="design"
+                    design={design}
+                    designId={designId}
+                    runId={(production_run as any)?.id}
+                  />
                   {/* The design's pictures, in the order — the partner sees
                       what they're making without leaving Orders. Links point at
                       the design's media routes nested under this order. */}

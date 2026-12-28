@@ -1,10 +1,12 @@
-import { Component } from "@medusajs/icons"
-import { Badge, Button, Container, Heading, Text } from "@medusajs/ui"
+import { ArrowDownTray, Component } from "@medusajs/icons"
+import { Badge, Button, Container, Heading, Text, toast } from "@medusajs/ui"
+import { useState } from "react"
 import { Link } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 
 import { SectionRow } from "../common/section"
 import { useDate } from "../../hooks/use-date"
+import { fetchRunSizeSheet, saveBlob } from "../../lib/size-sheet-download"
 import { getStatusBadgeColor } from "../../lib/status-badge"
 
 type WorkOrderSummarySectionProps = {
@@ -13,6 +15,8 @@ type WorkOrderSummarySectionProps = {
   inventoryOrder?: any
   /** Design id for the management deep-links (design kind). */
   designId?: string
+  /** The run this job is for; shows the size sheet download (design kind). */
+  runId?: string
 }
 
 /**
@@ -28,9 +32,24 @@ export const WorkOrderSummarySection = ({
   design,
   inventoryOrder,
   designId,
+  runId,
 }: WorkOrderSummarySectionProps) => {
   const { t } = useTranslation()
   const { getFullDate } = useDate()
+  const [sheetLoading, setSheetLoading] = useState(false)
+
+  const downloadSizeSheet = async () => {
+    if (!runId || sheetLoading) return
+    setSheetLoading(true)
+    try {
+      const { blob, fileName } = await fetchRunSizeSheet(runId)
+      saveBlob(blob, fileName)
+    } catch {
+      toast.error(t("partner.workOrders.sizeSheetFailed"))
+    } finally {
+      setSheetLoading(false)
+    }
+  }
 
   if (kind === "design") {
     if (!design) {
@@ -102,14 +121,28 @@ export const WorkOrderSummarySection = ({
         {/* Design details live as a sub-route of the order (breadcrumb
             Orders › id › Design details), keeping the partner in context. The
             full design-management surface stays reachable from the Designs nav. */}
-        {designId && (
+        {(designId || runId) && (
           <div className="flex flex-wrap gap-2 px-6 py-4">
-            <Button size="small" variant="secondary" asChild>
-              <Link to="design-details">
-                <Component />
-                {t("partner.workOrders.designDetails")}
-              </Link>
-            </Button>
+            {designId && (
+              <Button size="small" variant="secondary" asChild>
+                <Link to="design-details">
+                  <Component />
+                  {t("partner.workOrders.designDetails")}
+                </Link>
+              </Button>
+            )}
+            {runId && (
+              <Button
+                size="small"
+                variant="secondary"
+                type="button"
+                onClick={downloadSizeSheet}
+                isLoading={sheetLoading}
+              >
+                <ArrowDownTray />
+                {t("partner.workOrders.sizeSheet")}
+              </Button>
+            )}
           </div>
         )}
       </Container>

@@ -110,11 +110,11 @@ export const useCreateConversation = (
         "/partners/assistant/conversations",
         { method: "POST", body }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: conversationsQueryKeys.lists(),
       })
-      await options?.onSuccess?.(data, variables, context)
+      await options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
 }
@@ -136,14 +136,14 @@ export const useUpdateConversation = (
         `/partners/assistant/conversations/${id}`,
         { method: "PATCH", body }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: conversationsQueryKeys.lists(),
       })
       await queryClient.invalidateQueries({
         queryKey: conversationsQueryKeys.detail(id),
       })
-      await options?.onSuccess?.(data, variables, context)
+      await options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
 }
@@ -158,11 +158,11 @@ export const useDeleteConversation = (
         `/partners/assistant/conversations/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: conversationsQueryKeys.lists(),
       })
-      await options?.onSuccess?.(data, variables, context)
+      await options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
 }

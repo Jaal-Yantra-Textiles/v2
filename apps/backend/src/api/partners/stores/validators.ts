@@ -49,7 +49,20 @@ export const PartnerCreateStoreReq = z
             city: z.string().nullable().optional(),
             province: z.string().nullable().optional(),
             postal_code: z.string().nullable().optional(),
-            country_code: z.string().length(2), // upper-case ISO2 expected by stock locations
+            // Letters only: `length(2)` alone let "XX" and "1!" through, and a
+            // wrong origin country only shows up when a carrier refuses the lane.
+            country_code: z
+              .string()
+              .regex(/^[A-Za-z]{2}$/, "Country must be a two-letter code"), // upper-case ISO2 expected by stock locations
+            // The pickup contact number. Carriers refuse a pickup address
+            // without one, so the portal form asks for it (#2008). Optional
+            // here so older clients and the MCP tool keep working.
+            phone: z
+              .string()
+              .trim()
+              .regex(/^\+?[0-9][0-9 ()-]{5,19}$/, "Enter a valid phone number")
+              .nullable()
+              .optional(),
           })
           .strict(),
         metadata: z.record(z.string(), z.any()).optional(),

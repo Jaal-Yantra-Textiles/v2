@@ -90,6 +90,7 @@ export const useConfirmIncomingDelivery = (
   options?: UseMutationOptions<any, FetchError, ConfirmIncomingDeliveryPayload>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<any>(`/partners/incoming-deliveries/${orderId}/receive`, {
         method: "POST",
@@ -101,6 +102,5 @@ export const useConfirmIncomingDelivery = (
       queryClient.invalidateQueries({ queryKey: inventoryItemsQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

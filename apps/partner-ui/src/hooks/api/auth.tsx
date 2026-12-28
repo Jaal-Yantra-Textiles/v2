@@ -33,6 +33,7 @@ export const useSignInWithEmailPass = (
   >
 ) => {
   return useMutation({
+    ...options,
     // Raw login fetch (not sdk.auth.login) so we can see `verification_required`
     // — the SDK swallows it, sets the actorless token, and returns it, which
     // would let an unverified partner "log in" then break. We only persist the
@@ -66,7 +67,6 @@ export const useSignInWithEmailPass = (
     onSuccess: (...args) => {
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 
@@ -131,11 +131,11 @@ export const useSignUpWithEmailPass = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) => sdk.auth.register("partner", "emailpass", payload),
     onSuccess: (...args) => {
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 
@@ -143,6 +143,7 @@ export const useResetPasswordForEmailPass = (
   options?: UseMutationOptions<void, FetchError, { email: string }>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.auth.resetPassword("partner", "emailpass", {
         identifier: payload.email,
@@ -150,7 +151,6 @@ export const useResetPasswordForEmailPass = (
     onSuccess: (...args) => {
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 
@@ -173,11 +173,11 @@ export const useUpdateProviderForEmailPass = (
   options?: UseMutationOptions<void, FetchError, HttpTypes.AdminUpdateProvider>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.auth.updateProvider("partner", "emailpass", payload, token),
     onSuccess: (...args) => {
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }

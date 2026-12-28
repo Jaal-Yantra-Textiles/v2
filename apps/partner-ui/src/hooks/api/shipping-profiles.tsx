@@ -25,6 +25,7 @@ export const useCreateShippingProfile = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminShippingProfileResponse>(
         `/partners/shipping-profiles`,
@@ -37,7 +38,6 @@ export const useCreateShippingProfile = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -133,6 +133,7 @@ export const useUpdateShippingProfile = (
   >
 ) => {
   const { data, ...rest } = useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminShippingProfileResponse>(
         `/partners/shipping-profiles/${id}`,
@@ -148,7 +149,6 @@ export const useUpdateShippingProfile = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 
   return { ...data, ...rest }
@@ -163,6 +163,7 @@ export const useDeleteShippingProfile = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminShippingProfileDeleteResponse>(
         `/partners/shipping-profiles/${id}`,
@@ -178,6 +179,5 @@ export const useDeleteShippingProfile = (
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

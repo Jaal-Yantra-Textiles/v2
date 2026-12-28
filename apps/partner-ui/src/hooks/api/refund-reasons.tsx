@@ -49,7 +49,7 @@ export const useRefundReasons = (
 
 export const useRefundReason = (
   id: string,
-  query?: Record<string, any>,
+  _query?: Record<string, any>,
   options?: Omit<
     UseQueryOptions<{ refund_reason: RefundReason }, FetchError, { refund_reason: RefundReason }, QueryKey>,
     "queryFn" | "queryKey"
@@ -75,16 +75,16 @@ export const useCreateRefundReason = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (data) =>
       sdk.client.fetch<{ refund_reason: RefundReason }>("/partners/refund-reasons", {
         method: "POST",
         body: data,
       }),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: refundReasonsQueryKeys.lists() })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -97,17 +97,17 @@ export const useUpdateRefundReason = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (data) =>
       sdk.client.fetch<{ refund_reason: RefundReason }>(`/partners/refund-reasons/${id}`, {
         method: "POST",
         body: data,
       }),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: refundReasonsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: refundReasonsQueryKeys.detail(id) })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -115,14 +115,14 @@ export const useDeleteRefundReason = (
   options?: UseMutationOptions<any, FetchError, string>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (id: string) =>
       sdk.client.fetch(`/partners/refund-reasons/${id}`, { method: "DELETE" }),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: refundReasonsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: refundReasonsQueryKeys.details() })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 

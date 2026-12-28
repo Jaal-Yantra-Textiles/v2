@@ -65,6 +65,7 @@ export type CreateStoreWithDefaultsInput = {
       province?: string | null
       postal_code?: string | null
       country_code: string // ISO2, e.g. "US" (stock location expects upper-case)
+      phone?: string | null // pickup contact number; carriers need one
     }
     metadata?: Record<string, any>
   }

@@ -86,12 +86,13 @@ export const useCreateRegion = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ region: HttpTypes.AdminRegion }>(
         `/partners/stores/${storeId}/regions`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: regionsQueryKeys.lists() })
 
       queryClient.invalidateQueries({
@@ -101,9 +102,8 @@ export const useCreateRegion = (
         queryKey: pricePreferencesQueryKeys.details(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -119,12 +119,13 @@ export const useUpdateRegion = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ region: HttpTypes.AdminRegion }>(
         `/partners/stores/${storeId}/regions/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: regionsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: regionsQueryKeys.details() })
 
@@ -135,9 +136,8 @@ export const useUpdateRegion = (
         queryKey: pricePreferencesQueryKeys.details(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -153,17 +153,17 @@ export const useDeleteRegion = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminRegionDeleteResponse>(
         `/partners/stores/${storeId}/regions/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: regionsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: regionsQueryKeys.detail(id) })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

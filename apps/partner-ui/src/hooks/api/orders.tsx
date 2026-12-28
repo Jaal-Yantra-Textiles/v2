@@ -49,7 +49,7 @@ export const useOrder = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/orders/${id}`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/orders/${id}`, { method: "GET", query }),
     queryKey: ordersQueryKeys.detail(id, query),
     ...options,
   })
@@ -66,9 +66,10 @@ export const useUpdateOrder = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminUpdateOrder) =>
-      sdk.client.fetch(`/partners/orders/${id}`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/orders/${id}`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.detail(id),
       })
@@ -82,9 +83,8 @@ export const useUpdateOrder = (
       //   queryKey: ordersQueryKeys.lists(),
       // })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -103,7 +103,7 @@ export const useOrderPreview = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/orders/${id}/preview`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/orders/${id}/preview`, { method: "GET", query }),
     queryKey: ordersQueryKeys.preview(id),
     ...options,
   })
@@ -125,7 +125,7 @@ export const useOrders = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/orders`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/orders`, { method: "GET", query }),
     queryKey: ordersQueryKeys.list(query),
     ...options,
   })
@@ -148,7 +148,7 @@ export const useOrderShippingOptions = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/orders/${id}/shipping-options`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/orders/${id}/shipping-options`, { method: "GET", query }),
     queryKey: ordersQueryKeys.shippingOptions(id),
     ...options,
   })
@@ -171,7 +171,7 @@ export const useOrderChanges = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/orders/${id}/changes`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/orders/${id}/changes`, { method: "GET", query }),
     queryKey: ordersQueryKeys.changes(id),
     ...options,
   })
@@ -194,7 +194,7 @@ export const useOrderLineItems = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/orders/${id}/line-items`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/orders/${id}/line-items`, { method: "GET", query }),
     queryKey: ordersQueryKeys.lineItems(id),
     ...options,
   })
@@ -211,9 +211,10 @@ export const useCreateOrderFulfillment = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminCreateOrderFulfillment) =>
-      sdk.client.fetch(`/partners/orders/${orderId}/fulfillments`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/orders/${orderId}/fulfillments`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.all,
       })
@@ -230,9 +231,8 @@ export const useCreateOrderFulfillment = (
         queryKey: inventoryItemsQueryKeys.details(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -242,9 +242,10 @@ export const useCancelOrderFulfillment = (
   options?: UseMutationOptions<any, FetchError, any>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: { no_notification?: boolean }) =>
-      sdk.client.fetch(`/partners/orders/${orderId}/fulfillments/${fulfillmentId}/cancel`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/orders/${orderId}/fulfillments/${fulfillmentId}/cancel`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.all,
       })
@@ -261,9 +262,8 @@ export const useCancelOrderFulfillment = (
         queryKey: inventoryItemsQueryKeys.details(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -277,9 +277,10 @@ export const useCreateOrderShipment = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminCreateOrderShipment) =>
-      sdk.client.fetch(`/partners/orders/${orderId}/fulfillments/${fulfillmentId}/shipment`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/orders/${orderId}/fulfillments/${fulfillmentId}/shipment`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.all,
       })
@@ -288,9 +289,8 @@ export const useCreateOrderShipment = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -304,9 +304,10 @@ export const useMarkOrderFulfillmentAsDelivered = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
-      sdk.client.fetch(`/partners/orders/${orderId}/fulfillments/${fulfillmentId}/mark-as-delivered`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/orders/${orderId}/fulfillments/${fulfillmentId}/mark-as-delivered`, { method: "POST" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.all,
       })
@@ -315,9 +316,8 @@ export const useMarkOrderFulfillmentAsDelivered = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -326,9 +326,10 @@ export const useCancelOrder = (
   options?: UseMutationOptions<HttpTypes.AdminOrderResponse, FetchError, void>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
-      sdk.client.fetch(`/partners/orders/${orderId}/cancel`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/orders/${orderId}/cancel`, { method: "POST" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.detail(orderId),
       })
@@ -337,9 +338,8 @@ export const useCancelOrder = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -352,9 +352,10 @@ export const useRequestTransferOrder = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminRequestOrderTransfer) =>
-      sdk.client.fetch(`/partners/orders/${orderId}/transfer`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/orders/${orderId}/transfer`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
@@ -363,9 +364,8 @@ export const useRequestTransferOrder = (
         queryKey: ordersQueryKeys.changes(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -374,9 +374,10 @@ export const useCancelOrderTransfer = (
   options?: UseMutationOptions<any, FetchError, void>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
-      sdk.client.fetch(`/partners/orders/${orderId}/transfer/cancel`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/orders/${orderId}/transfer/cancel`, { method: "POST" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
@@ -385,9 +386,8 @@ export const useCancelOrderTransfer = (
         queryKey: ordersQueryKeys.changes(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -400,9 +400,10 @@ export const useCreateOrderCreditLine = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
-      sdk.client.fetch(`/partners/orders/${orderId}/credit-lines`, { method: "POST", body: payload }),
-    onSuccess: (data, variables, context) => {
+      sdk.client.fetch<any>(`/partners/orders/${orderId}/credit-lines`, { method: "POST", body: payload }),
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -411,9 +412,8 @@ export const useCreateOrderCreditLine = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -429,7 +429,7 @@ export const useFulfillmentLabel = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(
+      sdk.client.fetch<any>(
         `/partners/orders/${orderId}/fulfillments/${fulfillmentId}/label`,
         { method: "GET" }
       ),
@@ -451,7 +451,7 @@ export const useFulfillmentTracking = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(
+      sdk.client.fetch<any>(
         `/partners/orders/${orderId}/fulfillments/${fulfillmentId}/tracking`,
         { method: "GET" }
       ),
@@ -472,22 +472,22 @@ export const useSchedulePickup = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: {
       pickup_date: string
       pickup_time: string
       expected_package_count?: number
     }) =>
-      sdk.client.fetch(
+      sdk.client.fetch<any>(
         `/partners/orders/${orderId}/fulfillments/${fulfillmentId}/pickup`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.detail(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -500,9 +500,10 @@ export const useUpdateOrderChange = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: { carry_over_promotions: boolean }) =>
-      sdk.client.fetch(`/partners/orders/changes/${orderChangeId}`, { method: "POST", body: payload }),
-    onSuccess: (data, variables, context) => {
+      sdk.client.fetch<any>(`/partners/orders/changes/${orderChangeId}`, { method: "POST", body: payload }),
+    onSuccess: (data, variables, onMutateResult, context) => {
       const orderId = data.order_change.order_id
 
       queryClient.invalidateQueries({
@@ -517,8 +518,7 @@ export const useUpdateOrderChange = (
         queryKey: ordersQueryKeys.changes(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

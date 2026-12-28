@@ -21,7 +21,7 @@ export const storeQueryKeys = queryKeysFactory(STORE_QUERY_KEY)
  * Workaround to keep the V1 version of retrieving the store.
  */
 export async function retrieveActiveStore(
-  query?: HttpTypes.AdminStoreParams
+  _query?: HttpTypes.AdminStoreParams
 ): Promise<HttpTypes.AdminStoreResponse> {
   const response = await sdk.client.fetch<{ stores: any[] }>(
     `/partners/stores`,
@@ -38,7 +38,7 @@ export async function retrieveActiveStore(
 }
 
 export const useStore = (
-  query?: HttpTypes.SelectParams,
+  _query?: HttpTypes.SelectParams,
   options?: Omit<
     UseQueryOptions<
       { store: any },
@@ -81,12 +81,13 @@ export const useUpdateStore = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ store: any }>(
         `/partners/stores/${storeId || id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: pricePreferencesQueryKeys.list(),
       })
@@ -95,8 +96,7 @@ export const useUpdateStore = (
       })
       queryClient.invalidateQueries({ queryKey: storeQueryKeys.details() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

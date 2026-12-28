@@ -134,6 +134,7 @@ export const useCreatePartnerWarehouse = (
   options?: UseMutationOptions<{ warehouse: { id: string } }, FetchError, CreateWarehousePayload>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<{ warehouse: { id: string } }>(`/partners/warehouses`, {
         method: "POST",
@@ -144,7 +145,6 @@ export const useCreatePartnerWarehouse = (
       queryClient.invalidateQueries({ queryKey: purchaseSuppliersQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 
 export type CreatePurchasePayload = {
@@ -223,6 +223,7 @@ export const useCreatePartnerPurchase = (
   options?: UseMutationOptions<{ purchase: Purchase }, FetchError, CreatePurchasePayload>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<{ purchase: Purchase }>(`/partners/purchases`, {
         method: "POST",
@@ -234,7 +235,6 @@ export const useCreatePartnerPurchase = (
       queryClient.invalidateQueries({ queryKey: partnerIncomingDeliveriesQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -303,13 +303,13 @@ export const useCreatePurchaseBill = (
   >
 ) =>
   useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<{ bill: PurchaseBill }>(`/partners/purchase-bills`, { method: "POST", body: payload }),
     onSuccess: (data, variables, onMutateResult, context) => {
       invalidateBillAndPurchases()
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 
 export const usePayPurchaseBill = (
@@ -317,11 +317,11 @@ export const usePayPurchaseBill = (
   options?: UseMutationOptions<{ bill: PurchaseBill }, FetchError, void>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async () =>
       sdk.client.fetch<{ bill: PurchaseBill }>(`/partners/purchase-bills/${billId}/pay`, { method: "POST" }),
     onSuccess: (data, variables, onMutateResult, context) => {
       invalidateBillAndPurchases()
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })

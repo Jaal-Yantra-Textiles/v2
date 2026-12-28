@@ -330,6 +330,7 @@ export const useMintPartnerQuote = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) => {
       return await sdk.client.fetch<MintPartnerQuoteResponse>(
         "/partners/quotes",
@@ -350,7 +351,6 @@ export const useMintPartnerQuote = (
       ])
       options?.onSuccess?.(data, variables, _mutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -490,6 +490,7 @@ export const usePartnerMintDesignVariant = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload: { design_id: string; currency_code: string }) =>
       await sdk.client.fetch<{ design: MintedDesignVariant }>(
         `/partners/quotes/designs/${payload.design_id}/variant`,
@@ -502,7 +503,6 @@ export const usePartnerMintDesignVariant = (
       })
       options?.onSuccess?.(data, variables, _mutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -570,6 +570,7 @@ export const useRevokePartnerQuote = (
   options?: UseMutationOptions<RevokePartnerQuoteResponse, FetchError, void>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async () =>
       await sdk.client.fetch<RevokePartnerQuoteResponse>(
         `/partners/quotes/${id}/revoke`,
@@ -589,6 +590,5 @@ export const useRevokePartnerQuote = (
       ])
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }

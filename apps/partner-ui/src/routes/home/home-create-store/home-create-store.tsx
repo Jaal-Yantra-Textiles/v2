@@ -2,6 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { Button, Heading, Input, Select, Text, Textarea, toast } from "@medusajs/ui"
 import { useEffect } from "react"
 import { useForm } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { z as zod } from "@medusajs/framework/zod"
 
 import { Form } from "../../../components/common/form"
@@ -13,9 +14,14 @@ import {
   PartnerStoreCreatePayload,
   useCreatePartnerStore,
 } from "../../../hooks/api/partner-stores"
+import { useMe } from "../../../hooks/api/users"
 import { useDocumentDirection } from "../../../hooks/use-document-direction"
 import { countries as countryData } from "../../../lib/data/countries"
 import { extractErrorMessage } from "../../../lib/extract-error-message"
+import {
+  defaultStoreCountry,
+  isPickupPhone,
+} from "../../../lib/store-create-defaults"
 
 const CreateStoreSchema = zod.object({
   store_name: zod.string().min(1, "Store name is required"),
@@ -26,6 +32,13 @@ const CreateStoreSchema = zod.object({
   city: zod.string().optional(),
   province: zod.string().optional(),
   postal_code: zod.string().optional(),
+  // The pickup contact number. A courier will not collect from an address
+  // without one, and the store used to be created with none (#2008).
+  phone: zod
+    .string()
+    .trim()
+    .min(1, "Phone number is required")
+    .refine(isPickupPhone, "Enter a valid phone number"),
 })
 
 type CreateStoreValues = zod.infer<typeof CreateStoreSchema>
@@ -49,7 +62,9 @@ export const HomeCreateStore = () => {
 const HomeCreateStoreForm = () => {
   const direction = useDocumentDirection()
   const { handleSuccess } = useRouteModal()
+  const { t } = useTranslation()
   const { currencies } = usePartnerCurrencies({ limit: 100, offset: 0 })
+  const { user } = useMe()
 
   const form = useForm<CreateStoreValues>({
     defaultValues: {
@@ -61,11 +76,28 @@ const HomeCreateStoreForm = () => {
       city: "",
       province: "",
       postal_code: "",
+      phone: "",
     },
     resolver: zodResolver(CreateStoreSchema),
   })
 
   const selectedCountry = form.watch("country_code")
+
+  // Start from what we already know: the country the partner signed up with
+  // (India when they gave none) and their own phone number. Only fills a field
+  // the partner has not touched, so a late profile load never overwrites typing.
+  const profileCountry = user?.partner?.country_code
+  const profilePhone = user?.phone
+  const profileLoaded = Boolean(user)
+  useEffect(() => {
+    if (!profileLoaded) return
+    if (!form.getFieldState("country_code").isDirty && !form.getValues("country_code")) {
+      form.setValue("country_code", defaultStoreCountry(profileCountry))
+    }
+    if (!form.getFieldState("phone").isDirty && !form.getValues("phone") && profilePhone) {
+      form.setValue("phone", profilePhone)
+    }
+  }, [profileLoaded, profileCountry, profilePhone, form])
 
   // Auto-set currency when country changes
   useEffect(() => {
@@ -115,6 +147,7 @@ const HomeCreateStoreForm = () => {
           province: values.province?.trim() || undefined,
           postal_code: values.postal_code?.trim() || undefined,
           country_code: countryCode.toUpperCase(),
+          phone: values.phone.trim(),
         },
       },
     }
@@ -281,6 +314,26 @@ const HomeCreateStoreForm = () => {
                       <Form.Control>
                         <Input {...field} placeholder="400001" />
                       </Form.Control>
+                    </Form.Item>
+                  )}
+                />
+
+                <Form.Field
+                  control={form.control}
+                  name="phone"
+                  render={({ field }) => (
+                    <Form.Item>
+                      <Form.Label>{t("partner.home.createStore.phoneLabel")}</Form.Label>
+                      <Form.Control>
+                        <Input
+                          {...field}
+                          type="tel"
+                          autoComplete="tel"
+                          placeholder="+91 98765 43210"
+                        />
+                      </Form.Control>
+                      <Form.ErrorMessage />
+                      <Form.Hint>{t("partner.home.createStore.phoneHint")}</Form.Hint>
                     </Form.Item>
                   )}
                 />

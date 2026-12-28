@@ -37,6 +37,8 @@ type PartnerDetails = {
   logo?: string | null
   status?: string | null
   is_verified?: boolean | null
+  /** ISO-3166 alpha-2, e.g. "IN". Where the partner said they operate. */
+  country_code?: string | null
   metadata?: Record<string, any> | null
   admins?: PartnerAdmin[] | null
 }
@@ -188,6 +190,7 @@ export const useUpdateUser = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) => sdk.admin.user.update(id, payload, query),
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: usersQueryKeys.detail(id) })
@@ -198,7 +201,6 @@ export const useUpdateUser = (
 
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 
@@ -221,6 +223,7 @@ export const useUpdateMe = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<UpdateMeResponse>("/partners/me", {
         method: "PATCH",
@@ -230,7 +233,6 @@ export const useUpdateMe = (
       queryClient.invalidateQueries({ queryKey: usersQueryKeys.me() })
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 
@@ -243,6 +245,7 @@ export const useDeleteUser = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () => sdk.admin.user.delete(id),
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: usersQueryKeys.detail(id) })
@@ -253,7 +256,6 @@ export const useDeleteUser = (
 
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 
@@ -286,6 +288,7 @@ export const useSetPhonePin = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ phone: string; pin_set: boolean }>("/partners/me/pin", {
         method: "POST",
@@ -295,6 +298,5 @@ export const useSetPhonePin = (
       queryClient.invalidateQueries({ queryKey: usersQueryKeys.phonePin() })
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
