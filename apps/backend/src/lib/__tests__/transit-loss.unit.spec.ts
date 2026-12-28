@@ -7,11 +7,12 @@ import {
 } from "../transit-loss"
 
 describe("transit loss (founder, 2026-12-28)", () => {
-  it("a courier transfer counts what was shipped; a hand-carried one counts what arrived", () => {
+  it("the maker handed over what the transfer carried, by courier or by hand", () => {
     expect(isCourierTransfer({ shipment_id: "ship_1" })).toBe(true)
     expect(isCourierTransfer({ shipment_id: null })).toBe(false)
     expect(handedOverOnTransfer({ id: "a", shipment_id: "ship_1", quantity: 6, received_quantity: 5 })).toBe(6)
-    expect(handedOverOnTransfer({ id: "b", shipment_id: null, quantity: 6, received_quantity: 5 })).toBe(5)
+    expect(handedOverOnTransfer({ id: "b", shipment_id: null, quantity: 6, received_quantity: 5 })).toBe(6)
+    expect(handedOverOnTransfer({ id: "c", shipment_id: null, quantity: null, received_quantity: 5 })).toBe(5)
   })
 
   it("sums delivered transfers only, capped at ordered", () => {
@@ -64,5 +65,25 @@ describe("count-in limits (#3103 round 2)", () => {
     expect(countInProblem({ shipped: 6, counted: 6, earlier_from_same_origin: 1, made: null, ordered: 6 })).toMatch(/made 6/)
     // A fewer count than shipped is fine.
     expect(countInProblem({ shipped: 6, counted: 5, earlier_from_same_origin: 0, made: 6, ordered: 6 })).toBeNull()
+  })
+})
+
+import { transferInsurance } from "../../workflows/production-runs/create-production-run-transfer"
+
+describe("transit insurance: off by default, the producer may ask (founder, 2026-12-28)", () => {
+  it("is off unless asked for, on the booking or the job", () => {
+    expect(transferInsurance({ carrier: "delhivery" })).toBe(false)
+    expect(transferInsurance({ carrier: "delhivery", run_default: true })).toBe(true)
+    expect(transferInsurance({ carrier: "delhivery", asked: true })).toBe(true)
+    expect(transferInsurance({ carrier: "delhivery", asked: false, run_default: true })).toBe(false)
+  })
+  it("refuses a carrier that cannot insure, never books silently uninsured", () => {
+    expect(() => transferInsurance({ carrier: "shiprocket", asked: true })).toThrow(/only Delhivery/)
+    expect(() => transferInsurance({ carrier: "dtdc", run_default: true })).toThrow(/asks for insured transit/)
+    expect(transferInsurance({ carrier: "dtdc", run_default: true, asked: false })).toBe(false)
+  })
+  it("by hand: refused when asked for explicitly; a job's preference still allows hand delivery", () => {
+    expect(() => transferInsurance({ asked: true })).toThrow(/needs a courier booking/)
+    expect(transferInsurance({ run_default: true })).toBe(false)
   })
 })

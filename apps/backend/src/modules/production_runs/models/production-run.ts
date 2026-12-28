@@ -89,6 +89,14 @@ const ProductionRun = model.define("production_runs", {
    * job is paid on this when set, else on `arrived_quantity`.
    */
   handed_over_quantity: model.float().nullable(),
+  /**
+   * Founder, 2026-12-28 — insure this run's pieces in transit. OFF by default;
+   * the producer may ask for it. Applies to courier bookings on a carrier that
+   * supports it (Delhivery B2B today) and is refused elsewhere, never silently
+   * dropped. Insured + lost → a courier claim for staff; not insured → JYT
+   * absorbs the loss.
+   */
+  insure_in_transit: model.boolean().default(false),
   rejected_quantity: model.float().nullable(),
   rejection_reason: model.text().translatable().nullable(),
   rejection_notes: model.text().translatable().nullable(),

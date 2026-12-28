@@ -130,11 +130,9 @@ setupSharedTestSuite(() => {
       expect(second.status).toBeGreaterThanOrEqual(400)
     })
 
-    it.todo(
-      'BUG: two transfers of 6 on a 6-piece run are both counted in — 12 recorded received for 6 made; the accepted-quantity cap is per transfer, not per run. src/workflows/production-runs/receive-goods-transfer.ts:196'
-    )
-    // Repro: remove `.skip` once fixed — it must pass.
-    it.skip("two transfers of a 6-piece run, both counted in, never put more than 6 pieces into the producer's books", async () => {
+    // Fixed: a count-in that would take the run's pieces received from one place
+    // above what it made is refused (receive-goods-transfer.ts countInProblem).
+    it("two transfers of a 6-piece run, both counted in, never put more than 6 pieces into the producer's books", async () => {
       const { producer, maker, home, runId, container } = await completedProducerRun()
       await fail(api.post(`/partners/production-runs/${runId}/send-to`, { location_id: home }, producer.headers))
       const ids: string[] = []
@@ -155,11 +153,8 @@ setupSharedTestSuite(() => {
       expect(received).toBeLessThanOrEqual(6)
     })
 
-    it.todo(
-      "BUG: counting in 40 on a transfer of 4 records 6 received — capped at the run's accepted 6, never at what the transfer carried. src/workflows/production-runs/receive-goods-transfer.ts:196 (planTransferMove ignores transfer.quantity as a ceiling)"
-    )
-    // Repro: remove `.skip` once fixed — it must pass.
-    it.skip("counting in more than was sent records at most what was sent", async () => {
+    // Fixed: counting in more than the transfer carried is refused.
+    it("counting in more than was sent records at most what was sent", async () => {
       const { producer, maker, home, runId, container } = await completedProducerRun()
       await fail(api.post(`/partners/production-runs/${runId}/send-to`, { location_id: home }, producer.headers))
       const sent = await fail(api.post(`/partners/production-runs/${runId}/transfers`, { quantity: 4, reason: "stock" }, maker.headers))

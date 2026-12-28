@@ -12,7 +12,12 @@
  *  - courier, insured → the loss is an open courier claim; staff close it as
  *    claimed with ₹500 recovered and JYT carries ₹300; a second close is
  *    refused;
- *  - by hand, 6 handed, 5 counted → no carrier to blame, A is paid for 5;
+ *  - by hand, 6 handed, 5 counted → A is still paid for 6, JYT absorbs the
+ *    missing piece (founder, 2026-12-28: a hand-carried shortfall is JYT's too);
+ *  - insurance is off by default; the producer switches it on for the job
+ *    (outsiders get 404), and then a booking on a carrier that cannot insure is
+ *    refused with nothing written; asking for insurance with no courier is
+ *    refused;
  *  - courier, A ships 5 of 6 and 5 arrive → A is paid for 5, nothing lost.
  *
  * The courier booking itself is a carrier call no test can make, so the
@@ -337,16 +342,55 @@ setupSharedTestSuite(() => {
     await job.settle()
   })
 
-  it("by hand, 6 handed, 5 counted: no carrier to blame, A is paid for 5 and nothing is lost", async () => {
+  it("by hand, 6 handed, 5 counted: A is still paid for 6, JYT absorbs the missing piece", async () => {
     const job = await stageJob("byhand")
     const transferId = await job.handOver({ courier: null })
     expect((await job.receive(transferId, 5)).status).toBe(200)
     const runA = await job.runs.retrieveProductionRun(job.runAId)
-    expect(runA.handed_over_quantity).toBe(5)
+    expect(runA.handed_over_quantity).toBe(6)
+    expect(runA.arrived_quantity).toBe(5)
     const offer = runPayableOffer(runA)
-    expect(offer).toMatchObject({ quantity: 5, quantity_basis: "handed_over" })
-    expect(offer.amount).toBe(3400)
-    expect(await lossesFor(job.transfers, transferId)).toHaveLength(0)
+    expect(offer).toMatchObject({ quantity: 6, quantity_basis: "handed_over" })
+    expect(offer.amount).toBe(4080)
+    const losses = await lossesFor(job.transfers, transferId)
+    expect(losses).toHaveLength(1)
+    expect(losses[0]).toMatchObject({ carrier: null, awb: null, insured: false, pieces_lost: 1, status: "absorbed_by_jyt" })
+    expect(Number(losses[0].absorbed_by_jyt_amount)).toBe(800)
+    await job.settle()
+  })
+
+  it("insurance is off by default; the producer may ask for it, and then only an insurable courier can carry the pieces", async () => {
+    const job = await stageJob("insureopt")
+    const url = `/partners/production-runs/${job.runAId}/transit-insurance`
+    expect((await api.get(url, job.producer.headers)).data).toMatchObject({ insure_in_transit: false })
+    // Only the producer who owns the job decides.
+    expect((await fail(api.post(url, { insure_in_transit: true }, job.makerA.headers))).status).toBe(404)
+    const on = await api.post(url, { insure_in_transit: true }, job.producer.headers)
+    expect(on.data).toMatchObject({ insure_in_transit: true, changed: true })
+    expect((await job.runs.retrieveProductionRun(job.runAId)).insure_in_transit).toBe(true)
+
+    const draftsBefore = (await job.transfers.listGoodsTransfers({ production_run_id: job.runAId })).length
+    // A carrier that cannot insure is refused, not booked uninsured.
+    const shiprocket = await fail(
+      api.post(`/partners/production-runs/${job.runAId}/stage/handover`, { carrier: "shiprocket" }, job.makerA.headers)
+    )
+    expect(shiprocket.status).toBe(400)
+    expect(shiprocket.data.message).toMatch(/only Delhivery/)
+    // Asking for insurance with no courier is refused too.
+    const byHandInsured = await fail(
+      api.post(`/partners/production-runs/${job.runAId}/stage/handover`, { insurance: true }, job.makerA.headers)
+    )
+    expect(byHandInsured.status).toBe(400)
+    expect(byHandInsured.data.message).toMatch(/needs a courier booking/)
+    // Nothing was written by either refusal.
+    expect((await job.transfers.listGoodsTransfers({ production_run_id: job.runAId })).length).toBe(draftsBefore)
+
+    // The producer can switch it off again; then any carrier may book.
+    const off = await api.post(url, { insure_in_transit: false }, job.producer.headers)
+    expect(off.data).toMatchObject({ insure_in_transit: false, changed: true })
+    // By hand is always allowed (a loss is JYT's).
+    const transferId = await job.handOver({ courier: null })
+    expect((await job.receive(transferId, 6)).status).toBe(200)
     await job.settle()
   })
 

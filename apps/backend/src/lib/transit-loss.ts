@@ -5,16 +5,17 @@
  * "Claiming through the courier if the insurance is turned on is a good idea
  * and JYT could absorb the lost cost too if insurance is not present."
  *
- * The rule:
- *  - A maker is paid for the pieces they HANDED OVER. On a courier transfer
- *    (one with a booked `inventory_shipment`) that is what was shipped: a
- *    piece the courier loses is never the maker's. On a hand-carried transfer
- *    there is no carrier to blame, so the count at the far end decides.
- *  - A courier transfer counted in short opens one `transit_loss`:
- *      insured booking   → `claim_open`, staff file a claim with the courier;
- *      uninsured booking → `absorbed_by_jyt`.
+ * The rule (founder, 2026-12-28, both decisions):
+ *  - A maker is paid for the pieces they HANDED OVER: what the transfer
+ *    carried, by courier or by hand. A piece missing at the far end is never
+ *    the maker's.
+ *  - A transfer counted in short opens one `transit_loss`:
+ *      insured courier booking → `claim_open`, staff claim from the courier;
+ *      anything else (uninsured courier, or carried by hand) → `absorbed_by_jyt`.
  *    A rejected claim, or the unrecovered part of a paid one, is JYT's too.
  *    Neither the maker nor the producer is charged for it.
+ *  - Insurance is OFF by default; the producer may ask for it
+ *    (`production_runs.insure_in_transit`, or per booking).
  */
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
@@ -44,11 +45,12 @@ export const isCourierTransfer = (t: Pick<TransferLike, "shipment_id"> | null | 
   !!t?.shipment_id
 
 /**
- * Pieces the maker handed over on one DELIVERED transfer: shipped on a courier
- * transfer, counted on a hand-carried one.
+ * Pieces the maker handed over on one DELIVERED transfer: what it carried, by
+ * courier or by hand (founder, 2026-12-28: a hand-carried shortfall is JYT's
+ * too). A transfer with no quantity falls back to what was counted.
  */
 export const handedOverOnTransfer = (t: TransferLike): number =>
-  isCourierTransfer(t) ? num(t.quantity) : num(t.received_quantity)
+  t.quantity == null || t.quantity === "" ? num(t.received_quantity) : num(t.quantity)
 
 /**
  * Pieces the maker handed over across a run's transfers, never above ordered.
@@ -136,7 +138,7 @@ export async function recordTransitLoss(
   transfer: TransferLike,
   receivedQuantity: number
 ): Promise<any | null> {
-  if (!transfer?.production_run_id || !isCourierTransfer(transfer)) return null
+  if (!transfer?.production_run_id) return null
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const service: any = container.resolve(FULLFILLED_ORDERS_MODULE)
 
@@ -144,10 +146,12 @@ export async function recordTransitLoss(
   if (existing) return existing
 
   let shipment: any = null
-  try {
-    ;[shipment] = await service.listInventoryShipments({ id: transfer.shipment_id })
-  } catch {
-    shipment = null
+  if (isCourierTransfer(transfer)) {
+    try {
+      ;[shipment] = await service.listInventoryShipments({ id: transfer.shipment_id })
+    } catch {
+      shipment = null
+    }
   }
   const insured = shipmentInsured(shipment?.provider_refs)
   const plan = planTransitLoss({
@@ -185,7 +189,7 @@ export async function recordTransitLoss(
     throw e
   }
 
-  const awb = row.awb ? ` (${row.carrier ?? "courier"} ${row.awb})` : ""
+  const awb = row.awb ? ` (${row.carrier ?? "courier"} ${row.awb})` : shipment ? " (courier)" : " (carried by hand)"
   const money = `₹${plan.amount}`
   const { alertAdmin } = require("./payments/purchase-bill-payu") as typeof import("./payments/purchase-bill-payu")
   if (plan.status === "claim_open") {
@@ -198,7 +202,7 @@ export async function recordTransitLoss(
     await alertAdmin(
       container,
       "Courier lost pieces — JYT absorbs the loss",
-      `Run ${transfer.production_run_id}: ${plan.pieces_lost} of ${num(transfer.quantity)} pieces shipped on transfer ${transfer.id}${awb} were not counted in. The booking was not insured, so JYT absorbs ${money} (transit loss ${row.id}). The maker is paid for the pieces they shipped. Check with the maker and the receiver that the box really left with ${num(transfer.quantity)}.`
+      `Run ${transfer.production_run_id}: ${plan.pieces_lost} of ${num(transfer.quantity)} pieces shipped on transfer ${transfer.id}${awb} were not counted in. ${shipment ? "The booking was not insured" : "No courier carried them"}, so JYT absorbs ${money} (transit loss ${row.id}). The maker is paid for the pieces they shipped. Check with the maker and the receiver that the box really left with ${num(transfer.quantity)}.`
     )
   }
   logger.info(`[transit-loss] ${row.id}: ${plan.pieces_lost} piece(s) lost on ${transfer.id}, ${plan.status}, ${money}`)

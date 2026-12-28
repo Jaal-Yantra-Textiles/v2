@@ -23,6 +23,8 @@ const HandoverSchema = z.object({
   to_run_id: z.string().min(1).optional(),
   /** Omit to record a hand-delivery with no courier. */
   carrier: z.string().min(1).optional(),
+  /** Insure in transit (Delhivery B2B only). Omitted → the job's own choice, off by default. */
+  insurance: z.boolean().optional(),
   quantity: z.number().positive().optional(),
   weight_grams: z.number().positive().optional(),
   dimensions_cm: z
@@ -97,6 +99,7 @@ export const POST = async (req: AuthenticatedMedusaRequest & { params: { id: str
     reason: "finishing",
     quantity: body.quantity,
     carrier: body.carrier,
+    insurance: body.insurance,
     weightGrams: body.weight_grams,
     dimensionsCm: body.dimensions_cm as any,
     notes: body.notes,

@@ -4536,6 +4536,7 @@
       "finished_at",
       "handed_over_quantity",
       "id",
+      "insure_in_transit",
       "last_reminded_at",
       "lifecycle_transaction_id",
       "metadata",
