@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { groupSecret, isCodeReady, isTwoStepRequired, signInOutcome } from "./two-step"
+import { groupSecret, isCodeReady, isTwoStepRequired, signInOutcome, verifyFailure } from "./two-step"
 
 describe("signInOutcome", () => {
   it("a plain sign-in is signed in", () => {
@@ -89,5 +89,24 @@ describe("isTwoStepRequired", () => {
     expect(isTwoStepRequired({ message: "anything", code: "two_step_required" })).toBe(true)
     expect(isTwoStepRequired({ message: "Unauthorized" })).toBe(false)
     expect(isTwoStepRequired(null)).toBe(false)
+  })
+})
+
+describe("verifyFailure — a refused code (#3016, Medusa 2.24's exact words)", () => {
+  it("the per-person lockout is shown, never 'sign in again'", () => {
+    expect(verifyFailure(400, "Too many failed MFA attempts. Try again later.")).toBe("locked")
+    expect(verifyFailure(429, "")).toBe("locked")
+  })
+  it("a spent challenge goes back to the password", () => {
+    expect(verifyFailure(400, "MFA challenge has too many failed attempts")).toBe("start-again")
+    expect(verifyFailure(401, "")).toBe("start-again")
+  })
+  it("a wrong, reused or spent code is a wrong code", () => {
+    expect(verifyFailure(400, "Invalid MFA challenge code")).toBe("wrong")
+    expect(verifyFailure(400, "Recovery code is invalid or already used")).toBe("wrong")
+  })
+  it("no answer at all is a plain failure", () => {
+    expect(verifyFailure(null, "")).toBe("failed")
+    expect(verifyFailure(500, "")).toBe("failed")
   })
 })

@@ -71,3 +71,24 @@ export const groupSecret = (secret: string): string =>
 /** True when the server refused because two-step sign-in is owed. */
 export const isTwoStepRequired = (body: unknown): boolean =>
   !!body && typeof body === "object" && (body as any).code === "two_step_required"
+
+/**
+ * What a refused code check means for the sign-in screen. The twin of the
+ * apps' `TwoStep.verifyFailure` (keep the three in step):
+ * - `locked`: too many wrong codes for this person. The server locks the
+ *   second step for a while ("Too many failed MFA attempts. Try again
+ *   later.", Medusa 2.24). Its words are shown as they are; signing in again
+ *   would not help until the wait is over. Checked before "too many".
+ * - `start-again`: the challenge is spent (five minutes, five tries).
+ * - `wrong`: a wrong code. A code from the app is accepted once, so a reused
+ *   one lands here too; a recovery code "invalid or already used" as well.
+ * - `failed`: anything else.
+ */
+export type VerifyFailure = "locked" | "start-again" | "wrong" | "failed"
+
+export const verifyFailure = (status: number | null, message: string): VerifyFailure => {
+  if (status === 429 || /try again later/i.test(message)) return "locked"
+  if (status === 401 || /expired|too many|not found|already been completed/i.test(message)) return "start-again"
+  if (status !== null && /invalid|not allowed|already used/i.test(message)) return "wrong"
+  return "failed"
+}
