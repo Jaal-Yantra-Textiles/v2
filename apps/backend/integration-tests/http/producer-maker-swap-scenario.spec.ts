@@ -23,6 +23,7 @@ import { processPayuLinkWebhook } from "../../src/api/store/payu/lib/process-lin
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
+import { materialHoldForJob } from "../../src/lib/jyt-materials"
 import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
@@ -167,6 +168,39 @@ setupSharedTestSuite(() => {
     expect(Number(jobNow.amount)).toBe(Number(job.amount))
     expect((await runs.retrieveProductionRun(oldRun.parent_run_id)).sub_partner_id).toBe(maker2.id)
     expect((await bills.listPurchaseBillAdjustments({ bill_id: took.data.bill.id })).length).toBe(adjBefore) // the bill never moved
+
+    // The job now names the NEW maker: tasks, notices, the material hold and the reads follow it.
+    expect(jobNow.maker_partner_id).toBe(maker2.id)
+    const adminJobs = (await api.get(`/admin/estimate-jobs?maker_partner_id=${maker2.id}`, adminHeaders)).data.estimate_jobs
+    const row = adminJobs.find((j: any) => j.id === job.id)
+    expect(row).toBeTruthy()
+    expect(row.maker.id).toBe(maker2.id)
+    expect(row.maker_run).toMatchObject({ id: s.new_run_id, swapped_from_run_id: runId })
+    // Owed to the new maker: their 4 of 6, not the whole job.
+    // (the job's whole price is rounded to rupees for PayU, so within ₹1)
+    expect(Math.abs(row.maker_owed - s.new_maker_amount)).toBeLessThanOrEqual(1)
+    // JYT fabric sent to the new maker, not counted in there yet, holds THEIR job.
+    const fabric = await bills.createPurchaseBillMaterials({
+      bill_id: took.data.bill.id,
+      design_id: job.design_id,
+      producer_partner_id: producer.id,
+      inventory_item_id: "iitem_swaptest",
+      source: "jyt_location",
+      location_id: home,
+      maker_partner_id: maker2.id,
+      quantity: 5,
+      unit_cost: 100,
+      fee_bps: 0,
+      gst_bps: 0,
+      cost_amount: 500,
+      fee_amount: 0,
+      gst_amount: 0,
+      amount: 500,
+      terms: "on_account",
+      status: "active",
+    })
+    expect(await materialHoldForJob(container, jobNow, { assign: false })).toBe("material_not_at_maker")
+    await bills.deletePurchaseBillMaterials(fabric.id)
 
     // Everyone told.
     const to = async (id: string) => (await n.listNotifications({ receiver_id: id, trigger_type: "estimate_maker_swapped" }, { take: 20 })) as any[]

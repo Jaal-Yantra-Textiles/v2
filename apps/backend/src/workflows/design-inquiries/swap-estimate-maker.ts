@@ -1,15 +1,17 @@
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import { createStep, createWorkflow, StepResponse, transform, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { isStalled, STALL_DAYS } from "../../lib/producer-run-sends"
 import { retrieveRunForProducer } from "../../lib/producer-run-access"
+import { runStepKindForRun } from "../../lib/run-add-steps"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { PARTNER_MODULE } from "../../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
+import { attachProductionRunTasksWorkflow } from "../production-runs/attach-production-run-tasks"
 import { sendPartnerText } from "../whatsapp/send-partner-text"
 import { ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
 
@@ -50,6 +52,8 @@ type SwapPlan = {
   parent_sub_partner_id: string | null
   producer_partner_id: string | null
   job_id: string
+  /** The job's maker before the swap — restored on undo. */
+  job_maker_id: string
   response_id: string | null
   design_id: string
   quantity: number
@@ -161,6 +165,7 @@ const planSwapStep = createStep(
       parent_sub_partner_id: parent?.sub_partner_id ?? null,
       producer_partner_id: producer,
       job_id: job.id,
+      job_maker_id: job.maker_partner_id,
       response_id: meta.design_inquiry_response_id ?? null,
       design_id: run.design_id,
       quantity,
@@ -261,6 +266,26 @@ export const createNewMakerRunStep = createStep(
  * The job, the accepted estimate and the producer's run now point at the new
  * run; later stages wait on it too. Undo: every pointer as it was.
  */
+type RepointUndo = {
+  job_id: string
+  job_maker_id: string
+  old_run_id: string
+  response_id: string | null
+  parent_run_id: string | null
+  parent_sub_partner_id: string | null
+  later: { id: string; depends_on_run_ids: string[] }[]
+}
+
+async function undoRepoint(container: any, prev: RepointUndo) {
+  const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
+  await bills.updatePurchaseBillJobs({ id: prev.job_id, production_run_id: prev.old_run_id, maker_partner_id: prev.job_maker_id })
+  if (prev.response_id) await inquiries.updateDesignInquiryResponses({ id: prev.response_id, production_run_id: prev.old_run_id })
+  if (prev.parent_run_id) await runs.updateProductionRuns({ id: prev.parent_run_id, sub_partner_id: prev.parent_sub_partner_id })
+  for (const l of prev.later) await runs.updateProductionRuns({ id: l.id, depends_on_run_ids: l.depends_on_run_ids })
+}
+
 export const repointJobStep = createStep(
   "swap-estimate-maker-repoint",
   async (input: { plan: SwapPlan; new_run_id: string; new_maker_id: string }, { container }) => {
@@ -268,41 +293,46 @@ export const repointJobStep = createStep(
     const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
     const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
     const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
-    const laterBefore: { id: string; depends_on_run_ids: string[] }[] = []
-
-    await bills.updatePurchaseBillJobs({ id: plan.job_id, production_run_id: new_run_id })
-    if (plan.response_id) {
-      await inquiries.updateDesignInquiryResponses({ id: plan.response_id, production_run_id: new_run_id })
-    }
-    if (plan.parent_run_id) {
-      await runs.updateProductionRuns({ id: plan.parent_run_id, sub_partner_id: input.new_maker_id })
-    }
-    for (const id of plan.later_run_ids) {
-      const r: any = await runs.retrieveProductionRun(id)
-      const deps: string[] = r.depends_on_run_ids ?? []
-      laterBefore.push({ id, depends_on_run_ids: deps })
-      // Still waits on the stalled maker's pieces (if any were made), and on the new maker's.
-      const next = plan.made > 0 ? Array.from(new Set([...deps, new_run_id])) : deps.map((d) => (d === plan.old_run_id ? new_run_id : d))
-      await runs.updateProductionRuns({ id, depends_on_run_ids: next })
-    }
-    return new StepResponse(true, {
+    const undo: RepointUndo = {
       job_id: plan.job_id,
+      job_maker_id: plan.job_maker_id,
       old_run_id: plan.old_run_id,
-      response_id: plan.response_id,
-      parent_run_id: plan.parent_run_id,
-      parent_sub_partner_id: plan.parent_sub_partner_id,
-      later: laterBefore,
-    })
+      response_id: plan.response_id ?? null,
+      parent_run_id: plan.parent_run_id ?? null,
+      parent_sub_partner_id: plan.parent_sub_partner_id ?? null,
+      later: [],
+    }
+
+    try {
+      // The job's maker is the CURRENT maker: rework/QC tasks, their notices, the
+      // material hold and the job and bill reads all follow it. Money does not —
+      // each run's payout keys on that run's own partner and share — so the
+      // stalled maker is still paid for their pieces.
+      await bills.updatePurchaseBillJobs({ id: plan.job_id, production_run_id: new_run_id, maker_partner_id: input.new_maker_id })
+      if (plan.response_id) {
+        await inquiries.updateDesignInquiryResponses({ id: plan.response_id, production_run_id: new_run_id })
+      }
+      if (plan.parent_run_id) {
+        await runs.updateProductionRuns({ id: plan.parent_run_id, sub_partner_id: input.new_maker_id })
+      }
+      for (const id of plan.later_run_ids) {
+        const r: any = await runs.retrieveProductionRun(id)
+        const deps: string[] = r.depends_on_run_ids ?? []
+        undo.later.push({ id, depends_on_run_ids: deps })
+        // Still waits on the stalled maker's pieces (if any were made), and on the new maker's.
+        const next = plan.made > 0 ? Array.from(new Set([...deps, new_run_id])) : deps.map((d) => (d === plan.old_run_id ? new_run_id : d))
+        await runs.updateProductionRuns({ id, depends_on_run_ids: next })
+      }
+    } catch (e) {
+      // A failing step's own compensation never runs: undo what this step wrote.
+      await undoRepoint(container, undo).catch(() => null)
+      throw e
+    }
+    return new StepResponse(true, undo)
   },
   async (prev, { container }) => {
     if (!prev) return
-    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
-    const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
-    const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
-    await bills.updatePurchaseBillJobs({ id: prev.job_id, production_run_id: prev.old_run_id })
-    if (prev.response_id) await inquiries.updateDesignInquiryResponses({ id: prev.response_id, production_run_id: prev.old_run_id })
-    if (prev.parent_run_id) await runs.updateProductionRuns({ id: prev.parent_run_id, sub_partner_id: prev.parent_sub_partner_id })
-    for (const l of prev.later) await runs.updateProductionRuns({ id: l.id, depends_on_run_ids: l.depends_on_run_ids })
+    await undoRepoint(container, prev)
   }
 )
 
@@ -341,6 +371,40 @@ export async function swapEstimateMaker(container: any, input: SwapMakerInput): 
   const plan: SwapPlan = out.result.plan
   const newRunId: string = out.result.new_run_id
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+
+  // The new maker carries on the SAME steps the stalled maker had (the old
+  // run's, else JYT's defaults for the work), JYT's check last. After the swap
+  // is safely written: a failure here never undoes it — staff are told and add
+  // the steps (POST /admin/production-runs/:id/add-steps).
+  try {
+    const newRun: any = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).retrieveProductionRun(newRunId)
+    const steps: any = await attachProductionRunTasksWorkflow(container).run({
+      input: {
+        production_run_id: newRunId,
+        copy_from_run_id: plan.old_run_id,
+        kind: await runStepKindForRun(container, newRun),
+        enforce_jyt_check: true,
+      },
+      throwOnError: false,
+    })
+    const why = steps.errors?.[0]?.error?.message ?? steps.result?.skipped
+    if (why) throw new Error(String(why))
+  } catch (e: any) {
+    logger?.error?.(`[swap-maker] run ${newRunId} has no steps: ${e?.message}`)
+    await (container.resolve(Modules.NOTIFICATION) as any)
+      .createNotifications([
+        {
+          to: "",
+          channel: "feed",
+          template: "admin-ui",
+          data: {
+            title: "A swapped job has no steps",
+            description: `Run ${newRunId} (moved from ${plan.old_run_id}) could not be given its steps: ${e?.message}. Add them from the run (add steps).`,
+          },
+        },
+      ])
+      .catch(() => null)
+  }
 
   const tell = async (partnerId: string | null, title: string, body: string, url: string, key: string) => {
     if (!partnerId) return

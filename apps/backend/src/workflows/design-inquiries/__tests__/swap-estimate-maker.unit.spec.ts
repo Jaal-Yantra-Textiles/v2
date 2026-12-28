@@ -44,7 +44,7 @@ describe("runJobShare — what part of the job a run covers", () => {
  * restored exactly, the new run deleted.
  */
 describe("swapEstimateMakerWorkflow compensation", () => {
-  function world() {
+  function world(opts: { failResponse?: boolean } = {}) {
     const calls: Record<string, any[]> = {}
     const log = (k: string, v: any) => (calls[k] ??= []).push(v)
     const old = {
@@ -68,9 +68,10 @@ describe("swapEstimateMakerWorkflow compensation", () => {
       deleteProductionRuns: jest.fn(async (id: string) => log("runDelete", id)),
     }
     const bills = {
-      retrievePurchaseBillJob: jest.fn(async () => ({ id: "pbjob_1", status: "sent", production_run_id: "run_a", quantity: 6 })),
-      updatePurchaseBillJobs: jest.fn(async () => {
-        throw new Error("job write failed")
+      retrievePurchaseBillJob: jest.fn(async () => ({ id: "pbjob_1", status: "sent", production_run_id: "run_a", maker_partner_id: "prt_a", quantity: 6 })),
+      updatePurchaseBillJobs: jest.fn(async (row: any) => {
+        if (!opts.failResponse) throw new Error("job write failed")
+        log("jobUpdate", row)
       }),
     }
     const container = createMedusaContainer()
@@ -79,7 +80,12 @@ describe("swapEstimateMakerWorkflow compensation", () => {
       [ContainerRegistrationKeys.PG_CONNECTION]: asValue({ raw: async () => ({ rows: [] }) }),
       [PRODUCTION_RUNS_MODULE]: asValue(runs),
       [ORDER_INVENTORY_MODULE]: asValue(bills),
-      [DESIGN_INQUIRY_MODULE]: asValue({ updateDesignInquiryResponses: async () => null }),
+      [DESIGN_INQUIRY_MODULE]: asValue({
+        updateDesignInquiryResponses: async () => {
+          if (opts.failResponse) throw new Error("response write failed")
+          return null
+        },
+      }),
       [FULLFILLED_ORDERS_MODULE]: asValue({ listGoodsTransfers: async () => [] }),
       [PARTNER_MODULE]: asValue({ retrievePartner: async (id: string) => ({ id, status: "active" }) }),
       [Modules.LOCKING]: asValue({
@@ -102,5 +108,18 @@ describe("swapEstimateMakerWorkflow compensation", () => {
     // shrunk to 2 at ₹1,360, then put back to 6 at ₹4,080 in progress
     expect(w.calls.runUpdate[0]).toMatchObject({ id: "run_a", quantity: 2, partner_cost_estimate: 1360 })
     expect(w.calls.runUpdate.at(-1)).toMatchObject({ id: "run_a", quantity: 6, partner_cost_estimate: 4080, status: "in_progress", cancelled_reason: null })
+  })
+
+  it("the re-point failing half-way puts the job back on the old run AND the old maker", async () => {
+    const w = world({ failResponse: true })
+    const out: any = await swapEstimateMakerWorkflow(w.container).run({
+      input: { run_id: "run_a", new_maker_id: "prt_b", actor_type: "admin", actor_id: "u_1", reason: "stalled" },
+      throwOnError: false,
+    })
+    expect(out.errors.map((e: any) => e.error?.message)).toContain("response write failed")
+    // moved to the new maker first, then restored
+    expect(w.calls.jobUpdate[0]).toMatchObject({ id: "pbjob_1", production_run_id: "run_b", maker_partner_id: "prt_b" })
+    expect(w.calls.jobUpdate.at(-1)).toEqual({ id: "pbjob_1", production_run_id: "run_a", maker_partner_id: "prt_a" })
+    expect(w.calls.runDelete).toEqual(["run_b"])
   })
 })

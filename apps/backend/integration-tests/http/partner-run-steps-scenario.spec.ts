@@ -232,6 +232,37 @@ setupSharedTestSuite(() => {
     expect(steps.children.map((c: any) => c.title).sort()).toEqual(["Hand finishing", "JYT Quality Check", "Quality Check"])
   })
 
+  it("a swapped-in maker's run carries on the stalled maker's steps, JYT's check last", async () => {
+    const t = await seedJytTemplates()
+    const w = await upToEstimate()
+    const own = await api.post("/partners/task-templates", { name: "Hand finishing", description: "buttons by hand" }, w.producer.headers)
+    const a = await accept(w, { task_template_ids: [own.data.task_template.id, t.qc] })
+    await payBill(a.data.bill.id)
+    const job = await makerRunOf(a.data.bill.id)
+    const oldRunId = job.production_run_id as string
+    // A run made before JYT's check existed: its recorded steps have no JYT check.
+    const runs: any = getContainer().resolve("production_runs")
+    await runs.updateProductionRuns({ id: oldRunId, dispatched_template_ids: [own.data.task_template.id, t.qc] })
+    const pg: any = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    await pg.raw(`update production_runs set updated_at = now() - interval '11 days' where id = ?`, [oldRunId])
+
+    const maker2 = await login("maker2")
+    const swapped = await fail(
+      api.post(`/partners/production-runs/${oldRunId}/swap-maker`, { new_maker_id: maker2.id, reason: "No progress for weeks" }, w.producer.headers)
+    )
+    expect(swapped.status).toBe(200)
+    const newRunId = swapped.data.swap.new_run_id as string
+
+    const steps = await stepsOf(newRunId)
+    expect(steps.status).toBe("sent_to_partner")
+    expect(steps.template_ids).toEqual([own.data.task_template.id, t.qc, t.jyt_qc])
+    expect(steps.parents).toBe(1)
+    expect(steps.children.map((c: any) => c.title).sort()).toEqual(["Hand finishing", "JYT Quality Check", "Quality Check"])
+    for (const c of steps.children) {
+      expect(c.metadata).toMatchObject({ production_run_id: newRunId, partner_id: maker2.id })
+    }
+  })
+
   it("an embroidery job gets the embroidery defaults", async () => {
     const t = await seedJytTemplates()
     const w = await upToEstimate("hand_embroidery")

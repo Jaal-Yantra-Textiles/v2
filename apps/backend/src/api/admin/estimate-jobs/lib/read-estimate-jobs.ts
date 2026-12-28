@@ -19,6 +19,7 @@ import {
   makerPayoutHold,
   reworkCount,
 } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
+import { runJobShare } from "../../../../lib/estimate-job-share"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../../modules/payment_submissions"
 import { PRODUCTION_RUNS_MODULE } from "../../../../modules/production_runs"
 
@@ -86,11 +87,15 @@ async function shape(container: any, jobs: any[]) {
       maker: { id: j.maker_partner_id, name: names.get(j.maker_partner_id) ?? null },
       quantity: Number(j.quantity),
       amount: Number(j.amount),
-      maker_owed: makerOwedForJob(j.amount, checks, j.commission_bps),
+      // After a swap the job's maker is the new one, owed only for the pieces
+      // their run covers — the same share the payout cap uses.
+      maker_owed: Math.round(makerOwedForJob(j.amount, checks, j.commission_bps) * (run ? runJobShare(run, j) : 1) * 100) / 100,
       // #2791 — JYT's share of the work, off the maker's pay (null rate = older job, no share).
       commission_bps: j.commission_bps ?? null,
       jyt_commission: jobCommission(jobNetAmount(j.amount, checks), j.commission_bps),
-      maker_run: run ? { id: run.id, status: run.status, producer_run_id: run.parent_run_id ?? null } : null,
+      maker_run: run
+        ? { id: run.id, status: run.status, producer_run_id: run.parent_run_id ?? null, swapped_from_run_id: run.metadata?.swapped_from_run_id ?? null }
+        : null,
       quality_check_task_id: real(j.quality_check_task_id),
       rework_task_id: j.rework_task_id ?? null,
       quality_checked_at: j.quality_checked_at ?? null,
