@@ -5,6 +5,7 @@ import { Link } from "react-router-dom"
 import { money } from "../../lib/payment-submission-money"
 import { runStatusColor } from "../../lib/run-formatting"
 import { EstimateJobPhotos, EstimateJobSwap, type ProducerJobSwap } from "./estimate-job-swap"
+import { EstimateJobTransitLosses } from "./estimate-job-transit-losses"
 
 /**
  * #2767 — what a PRODUCER sees on their run of an accepted maker estimate, in
@@ -139,6 +140,8 @@ export const EstimateJobTracking = ({
           swap={job.swap}
         />
       ) : null}
+
+      {producerRunId ? <EstimateJobTransitLosses producerRunId={producerRunId} /> : null}
 
       {job.maker_run.status !== "completed" && job.maker_run.status !== "cancelled" ? (
         <EstimateJobPhotos makerRunId={job.maker_run.id} />
