@@ -363,4 +363,65 @@ setupSharedTestSuite(() => {
       (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming"
     )
   })
+
+  // #3103 — an ORDINARY purchase (to the producer's own warehouse) never took
+  // the cloth off the supplier's warehouse when they sent it; only the
+  // deliver-to-maker path above did. The supplier's stock read high after
+  // every ordinary sale.
+  it("an ordinary purchase: the supplier's send takes it off their warehouse once, and the count-in does not take it again", async () => {
+    const container = getContainer()
+    await ensureHouseStoreRegion(container)
+    await createAdminUser(container)
+    const admin = await getAuthHeaders(api)
+    const adminPost = async (url: string, body: any) => (await api.post(url, body, admin)).data
+    for (const name of ["partner-order-sent", "partner-order-received", "partner-order-shipped"]) {
+      await fail(
+        api.post(
+          "/admin/task-templates",
+          { name, description: `${name} template`, priority: "medium", estimated_duration: 30, eventable: true, notifiable: true, metadata: { workflow_type: "partner_assignment" } },
+          admin
+        )
+      )
+    }
+    const sila = await login("SilaOwn")
+    await makeProducer(sila.id)
+    const woven = await login("WovenOwn")
+    const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+    const warehouse = async (partnerId: string, name: string) => {
+      const id = (
+        await adminPost("/admin/stock-locations", { name: `${name} ${partnerId.slice(-6)}`, address: { address_1: `1 ${name} Road`, city: "Varanasi", country_code: "in" } })
+      ).stock_location.id as string
+      await link.create([{ [PARTNER_MODULE]: { partner_id: partnerId }, [Modules.STOCK_LOCATION]: { stock_location_id: id } }])
+      return id
+    }
+    const silaHome = await warehouse(sila.id, "SilaOwn")
+    const wovenHome = await warehouse(woven.id, "WovenOwn")
+    const cotton = (await adminPost("/admin/inventory-items", { title: "Khadi", sku: `khadi-${Date.now().toString(36)}` })).inventory_item.id as string
+    const inventory: any = container.resolve(Modules.INVENTORY)
+    await inventory.createInventoryLevels([{ inventory_item_id: cotton, location_id: wovenHome, stocked_quantity: 100 }])
+    const stocked = async (loc: string) => {
+      const [l] = await inventory.listInventoryLevels({ inventory_item_id: cotton, location_id: loc })
+      return Number(l?.stocked_quantity ?? 0)
+    }
+
+    const bought = await api.post("/partners/purchases", { supplier_partner_id: woven.id, order_lines: [{ inventory_item_id: cotton, quantity: 3, price: 300 }] }, sila.headers)
+    expect(bought.status).toBe(201)
+    const orderId = bought.data.purchase.id as string
+    const bill = (await api.post("/partners/purchase-bills", { purchase_ids: [orderId], payment_mode: "full" }, sila.headers)).data.bill
+    await payBill(bill.id)
+
+    const wovenView = (await api.get(`/partners/inventory-orders/${orderId}`, woven.headers)).data.inventoryOrder
+    const lineId = wovenView.order_lines[0].id as string
+    expect((await api.post(`/partners/inventory-orders/${orderId}/start`, {}, woven.headers)).status).toBe(200)
+    const sent = await api.post(`/partners/inventory-orders/${orderId}/complete`, { lines: [{ order_line_id: lineId, quantity: 3 }] }, woven.headers)
+    expect(sent.status).toBe(200)
+    // The 3 m left Woven's warehouse when Woven sent it.
+    expect(await stocked(wovenHome)).toBe(97)
+
+    // Sila counts it in at her own warehouse: it lands there, and Woven's stock is not taken twice.
+    const received = await api.post(`/partners/incoming-deliveries/${orderId}/receive`, { lines: [{ order_line_id: lineId, quantity: 3 }] }, sila.headers)
+    expect(received.status).toBe(200)
+    expect(await stocked(silaHome)).toBe(3)
+    expect(await stocked(wovenHome)).toBe(97)
+  })
 })
