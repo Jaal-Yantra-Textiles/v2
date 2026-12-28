@@ -31,9 +31,12 @@
  *
  * From `Processing` ONLY when covered (see {@link CLOSABLE_WHEN_COVERED_STATUSES}).
  *
- * 🔴 An order carrying `metadata.reversal_note` is ALWAYS refused. Receipts on
- * it were reversed by hand and which rows are corrected re-entries is not
- * decidable from the record (same rule as `audit-inventory-receipt-drift`).
+ * 🔴 An order carrying `metadata.reversal_note` is refused unless the operator
+ * names it in `reversal_ruled`. Receipts on it were reversed by hand and which
+ * rows are corrected re-entries is not decidable from the record (same rule as
+ * `audit-inventory-receipt-drift`), so a person has to rule that the receipts
+ * now on it stand. The ruling answers ONLY that question: a short order still
+ * needs `confirmed_on_books`, and every other refusal still applies.
  */
 
 export const RECEIPT_ROUNDING_TOLERANCE = 0.5
@@ -64,6 +67,8 @@ export type CloseAsReceivedInput = {
   lines: CloseAsReceivedLine[]
   /** The operator named this order as confirmed on the books. */
   confirmed_on_books: boolean
+  /** A person ruled that the receipts on this hand-reversed order stand. */
+  reversal_ruled?: boolean
 }
 
 export type CloseAsReceivedPlan =
@@ -92,10 +97,10 @@ export const planCloseAsReceived = (
   }
 
   const reversal = input.metadata?.reversal_note
-  if (reversal) {
+  if (reversal && !input.reversal_ruled) {
     return {
       ok: false,
-      reason: `receipts were reversed by hand ("${String(reversal)}") — which rows stand is not decidable from the record; needs a human`,
+      reason: `receipts were reversed by hand ("${String(reversal)}") — which rows stand is not decidable from the record; needs a human. Name the order in reversal_ruled once someone has ruled that its receipts stand`,
     }
   }
 
