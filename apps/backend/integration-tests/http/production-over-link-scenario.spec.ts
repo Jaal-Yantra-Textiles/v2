@@ -29,7 +29,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { processPayuLinkWebhook } from "../../src/api/store/payu/lib/process-link-webhook"
 import { __resetLinkJtis, linkRequest, signLinkToken } from "../../src/lib/jyt-link"
 import { HOUSE_WAIVER_BY, houseChargeRef } from "../../src/lib/jyt-link-production"
-import { PRODUCTION_EVENTS, syncProductionJobs } from "../../src/lib/jyt-production-link"
+import { GONE_AFTER_MISSES, PRODUCTION_EVENTS, syncProductionJobs } from "../../src/lib/jyt-production-link"
 import { installStoreEmailTemplates } from "../../src/lib/store-email-templates/install"
 import { JYT_NETWORK_MODULE } from "../../src/modules/jyt_network"
 import { DESIGN_INQUIRY_MODULE } from "../../src/modules/design_inquiry"
@@ -463,8 +463,15 @@ setupSharedTestSuite(() => {
       fired.length = 0
 
       // JYT cancelled s-b; s-c no longer comes back at all; s-a's request was deleted there.
-      const end = await syncWith([job("s-a", "received", { request: null }), job("s-b", "cancelled")])
-      expect(end.changed.map((x: any) => [x.reference_id, x.to]).sort()).toEqual([
+      // A cancel applies at once; a job JYT does not show is gone only after GONE_AFTER_MISSES answers in a row.
+      const endAnswer = [job("s-a", "received", { request: null }), job("s-b", "cancelled")]
+      const first = await syncWith(endAnswer)
+      expect(first.changed.map((x: any) => [x.reference_id, x.to])).toEqual([["s-b", "cancelled"]])
+      expect((await state("s-a")).state).toBe("received")
+      expect((await state("s-c")).state).toBe("with_maker")
+      const end = { changed: [] as any[] }
+      for (let i = 1; i < GONE_AFTER_MISSES; i++) end.changed.push(...(await syncWith(endAnswer)).changed)
+      expect([...first.changed, ...end.changed].map((x: any) => [x.reference_id, x.to]).sort()).toEqual([
         ["s-a", "gone_on_jyt"],
         ["s-b", "cancelled"],
         ["s-c", "gone_on_jyt"],

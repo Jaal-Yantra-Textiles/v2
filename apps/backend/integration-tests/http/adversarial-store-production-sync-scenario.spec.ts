@@ -11,9 +11,9 @@
  *   - the routes: a partner who is not the store's own, and a store with the
  *     link not set up, on every `/partners/production/*` route.
  *
- * Each test states what SHOULD happen. A bug is an it.todo naming file:line,
- * with its repro kept beside it as it.skip: the fixer removes `.skip` and the
- * test must then pass.
+ * Each test states what SHOULD happen. The three bugs this pass found (a lost
+ * emit, a flapping job re-announcing steps, a late-tied order never told) are
+ * fixed; their repros run here.
  *
  * Run:
  *   pnpm test:integration:http:shared --runTestsByPath ./integration-tests/http/adversarial-store-production-sync-scenario.spec.ts
@@ -22,7 +22,7 @@ import { generateKeyPairSync } from "node:crypto"
 import { Modules } from "@medusajs/framework/utils"
 
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
-import { PRODUCTION_EVENTS, syncProductionJobs } from "../../src/lib/jyt-production-link"
+import { GONE_AFTER_MISSES, PRODUCTION_EVENTS, syncProductionJobs } from "../../src/lib/jyt-production-link"
 import { installStoreEmailTemplates } from "../../src/lib/store-email-templates/install"
 import { JYT_NETWORK_MODULE } from "../../src/modules/jyt_network"
 import { PARTNER_MODULE } from "../../src/modules/partner"
@@ -106,12 +106,7 @@ setupSharedTestSuite(() => {
     // request view to `request: null`). The store marks it gone_on_jyt, then the
     // next answer has it shipped again. The pieces shipped once: the store must
     // not announce "shipped" a second time.
-    it.todo(
-      "BUG: a job that flaps shipped → gone_on_jyt → shipped fires production.goods_shipped TWICE " +
-        "(isProductionRegression jyt-production-link.ts:168 lets gone_on_jyt → shipped through as a forward move — indexOf(gone_on_jyt) = -1 — " +
-        "and productionEventsFor :59 refires every step's event; 1 shipment → 2 goods_shipped events, 2 status_changed to shipped)"
-    )
-    it.skip("a job that briefly drops out of JYT's answer and comes back does not re-announce steps it already announced", async () => {
+    it("a job that briefly drops out of JYT's answer and comes back does not re-announce steps it already announced", async () => {
       const store = await login("flap-store")
       asStore(store.id)
       const fired: string[] = []
@@ -122,24 +117,57 @@ setupSharedTestSuite(() => {
       await sync([job(ref, "shipped")])
       expect(fired.filter((f) => f === `${ref}:${PRODUCTION_EVENTS.GOODS_SHIPPED}:shipped`)).toHaveLength(1)
 
-      // One answer where JYT could not show the request.
+      // One answer where JYT could not show the request: unknown, not gone.
       await sync([job(ref, "shipped", { request: null })])
-      expect((await mirror(ref)).state).toBe("gone_on_jyt")
+      expect((await mirror(ref)).state).toBe("shipped")
+      expect((await mirror(ref)).missing_count).toBe(1)
 
       // The next answer is whole again.
       await sync([job(ref, "shipped")])
       expect((await mirror(ref)).state).toBe("shipped")
       expect(fired.filter((f) => f === `${ref}:${PRODUCTION_EVENTS.GOODS_SHIPPED}:shipped`)).toHaveLength(1)
       expect(fired.filter((f) => f === `${ref}:${PRODUCTION_EVENTS.STATUS_CHANGED}:shipped`)).toHaveLength(1)
+      expect((await mirror(ref)).missing_count).toBe(0)
+    })
+
+    it("a job missing from 3 answers in a row is gone; when it comes back it announces only what is new", async () => {
+      const store = await login("gone-store")
+      asStore(store.id)
+      const fired: string[] = []
+      const sync = syncer(fired)
+      const ref = `gone-${tag()}`
+
+      await sync([job(ref, "with_maker")])
+      await sync([job(ref, "shipped")])
+      for (let i = 0; i < GONE_AFTER_MISSES - 1; i++) {
+        await sync([job(ref, "shipped", { request: null })])
+        expect((await mirror(ref)).state).toBe("shipped")
+      }
+      await sync([job(ref, "shipped", { request: null })])
+      expect((await mirror(ref)).state).toBe("gone_on_jyt")
+      expect((await mirror(ref)).state_before_gone).toBe("shipped")
+
+      // Back, at the same step: nothing re-announced.
+      await sync([job(ref, "shipped")])
+      expect((await mirror(ref)).state).toBe("shipped")
+      expect(fired.filter((f) => f === `${ref}:${PRODUCTION_EVENTS.GOODS_SHIPPED}:shipped`)).toHaveLength(1)
+      expect(fired.filter((f) => f === `${ref}:${PRODUCTION_EVENTS.STATUS_CHANGED}:shipped`)).toHaveLength(1)
+
+      // Gone again, then back one step further: only the new step is announced.
+      for (let i = 0; i < GONE_AFTER_MISSES; i++) await sync([job(ref, "shipped", { request: null })])
+      expect((await mirror(ref)).state).toBe("gone_on_jyt")
+      await sync([job(ref, "received")])
+      expect((await mirror(ref)).state).toBe("received")
+      expect(fired.filter((f) => f === `${ref}:${PRODUCTION_EVENTS.GOODS_SHIPPED}:received`)).toHaveLength(0)
+      expect(fired.filter((f) => f === `${ref}:${PRODUCTION_EVENTS.GOODS_RECEIVED}:received`)).toHaveLength(1)
+
+      // An explicit cancel from JYT applies at once.
+      await sync([job(ref, "cancelled")])
+      expect((await mirror(ref)).state).toBe("cancelled")
     })
 
     // ── 2. The emit fails after the mirror moved ───────────────────────────
-    it.todo(
-      "BUG: when the event emit fails, the step's events are lost for good — the buyer is never told 'in production' " +
-        "(syncProductionJobsLocked jyt-production-link.ts: moveState commits state=with_maker at :208, then `await emit(events)` at :266 throws; " +
-        "the next sync sees with_maker = with_maker and fires nothing: 1 step, 0 events delivered, buyer_told_in_production_at stays null)"
-    )
-    it.skip("an emit that fails is retried by the next sync: the step's events arrive once", async () => {
+    it("an emit that fails is retried by the next sync: the step's events arrive once", async () => {
       const store = await login("emit-store")
       asStore(store.id)
       const fired: string[] = []
@@ -164,13 +192,7 @@ setupSharedTestSuite(() => {
     })
 
     // ── 3. An order tied after the maker already started ───────────────────
-    it.todo(
-      "BUG: a buyer order tied to a job AFTER the maker started never gets the 'in production' email " +
-        "(linkJobToOrder jyt-production-link.ts:114 only writes order_id; the email is sent only by the STATUS_CHANGED → with_maker " +
-        "event in src/subscribers/jyt-production-buyer-email.ts, which already fired with order_id null: 1 buyer, 0 emails). " +
-        "Also: re-tying to another order keeps buyer_told_in_production_at, so the second buyer is never told either"
-    )
-    it.skip("an order tied after the maker started still hears 'in production', once", async () => {
+    it("an order tied after the maker started still hears 'in production', once; a re-tie tells the new buyer", async () => {
       const store = await login("tie-store")
       asStore(store.id)
       const c = getContainer()
@@ -205,6 +227,32 @@ setupSharedTestSuite(() => {
         await sleep(250)
       }
       expect(told).toHaveLength(1)
+
+      // Untie and tie again to the SAME order: still once.
+      expect((await fail(api.post(`/partners/production/tracking/${ref}/order`, { order_id: null }, store.headers))).status).toBe(200)
+      expect((await fail(api.post(`/partners/production/tracking/${ref}/order`, { order_id: order.id }, store.headers))).status).toBe(200)
+      await sleep(1000)
+      told = (await notifications.listNotifications({ to: buyer })).filter((n: any) => n.template === "order-in-production")
+      expect(told).toHaveLength(1)
+
+      // Re-tied to ANOTHER order: that buyer is told, once.
+      const buyer2 = `adv-late2-${tag()}@buyer.test`
+      const order2 = await (c.resolve(Modules.ORDER) as any).createOrders({
+        email: buyer2,
+        currency_code: "inr",
+        items: [{ title: "Late top", quantity: 2, unit_price: 4000 }],
+        shipping_address: { first_name: "Second", last_name: "B", address_1: "2 Lake Rd", city: "Goa", postal_code: "403001", country_code: "in" },
+      })
+      expect((await fail(api.post(`/partners/production/tracking/${ref}/order`, { order_id: order2.id }, store.headers))).status).toBe(200)
+      await sync([job(ref, "with_maker")])
+      let told2: any[] = []
+      for (let i = 0; i < 20; i++) {
+        told2 = (await notifications.listNotifications({ to: buyer2 })).filter((n: any) => n.template === "order-in-production")
+        if (told2.length) break
+        await sleep(250)
+      }
+      expect(told2).toHaveLength(1)
+      expect((await notifications.listNotifications({ to: buyer })).filter((n: any) => n.template === "order-in-production")).toHaveLength(1)
     })
 
     // ── 4. Who reaches the store's routes ──────────────────────────────────
@@ -232,7 +280,7 @@ setupSharedTestSuite(() => {
       const store = await login("own-store")
       const stranger = await login("stranger")
       asStore(store.id)
-      const got = []
+      const got: string[] = []
       for (const r of ROUTES) got.push(await hit(stranger.headers, r))
       expect(got).toEqual(ROUTES.map(([m, p]) => `${m.toUpperCase()} ${p.split("?")[0]} → 404`))
       // And nothing of the store's mirror is touched by the stranger's tie attempt.
@@ -243,7 +291,7 @@ setupSharedTestSuite(() => {
       const store = await login("bare-store")
       asStore(store.id)
       notConfigured()
-      const got = []
+      const got: string[] = []
       for (const r of ROUTES) got.push(await hit(store.headers, r))
       expect(got).toEqual(ROUTES.map(([m, p]) => `${m.toUpperCase()} ${p.split("?")[0]} → 404`))
       let asked = 0
