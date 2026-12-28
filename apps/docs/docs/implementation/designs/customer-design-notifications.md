@@ -37,7 +37,7 @@ Status transitions (e.g. `In_Development`, `Technical_Review`, `Approved`) are a
 | `design.assigned` | `createDesignWorkflow` (when `customer_id_for_link` is set) | `design-assigned.ts` | `design-assigned` |
 | `design.inventory_linked` | `linkDesignInventoryWorkflow` | `design-inventory-linked.ts` | `design-inventory-linked` |
 | `design.production_started` | `sendProductionRunToProductionWorkflow` | `design-production-started.ts` | `design-production-started` |
-| `design.production_completed` | `production-run-task-updated.ts` subscriber (when all tasks complete) | `design-production-completed.ts` | `design-production-completed` |
+| `production_run.completed` | `completeProductionRunWorkflow` (when the pieces made are counted) | `design-production-completed.ts` | `design-production-completed` |
 
 ---
 
@@ -198,7 +198,7 @@ The notification system integrates with the existing order flow without requirin
    - Creates `design ↔ order` links
    - Creates `ProductionRun` for each design-linked line item
 4. When the production run is dispatched to a partner → `design.production_started` email
-5. When all tasks complete → `design.production_completed` email
+5. When the run is completed with a piece count → "production completed" email. Ticking the last task only finishes the run
 
 The order confirmation email (existing) covers the payment/receipt side. The design notifications cover the production/fulfillment side.
 

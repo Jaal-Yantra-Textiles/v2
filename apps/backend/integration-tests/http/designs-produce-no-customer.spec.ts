@@ -375,6 +375,42 @@ setupSharedTestSuite(() => {
         expect(await findRunBundle(container, lone.run_ids[0], partnerId)).toBeNull()
       })
 
+      it("a bundle's idle designs share one reminder every 3 days, whatever day each started (#1232)", async () => {
+        const container = getContainer()
+        const template = await createTemplate("idle-bundle", "Production")
+        const ids = [await createDesign("Idle A"), await createDesign("Idle B")]
+        const bundle = await produceDesignsAsWorkOrder(container, ids, partnerId, {
+          selections: ids.map((id) => ({ design_id: id, template_ids: [template] })),
+        })
+        const [a, b] = bundle.run_ids
+        const svc: any = container.resolve(PRODUCTION_RUNS_MODULE)
+        const DAY = 86_400_000
+        const started = new Date(Date.now() - 20 * DAY)
+        await svc.updateProductionRuns([a, b].map((id) => ({ id, status: "in_progress", accepted_at: started, started_at: started })))
+        const remind = async (id: string) =>
+          (
+            await emitProductionRunReminderWorkflow(container).run({
+              input: { production_run_id: id, partner_id: partnerId, reminder_kind: "idle" },
+            })
+          ).result as any
+        const age = async (id: string, days: number) => {
+          const [row] = await svc.listProductionRunReminders({ production_run_id: id, rule_key: "idle" })
+          await svc.updateProductionRunReminders({ id: row.id, last_reminded_at: new Date(Date.now() - days * DAY) })
+        }
+
+        // Same day: both are due, one bundle message covers them.
+        expect((await remind(a)).action).toBe("reminded")
+        expect((await remind(b)).action).toBe("reminded")
+
+        // B is due today but A went out yesterday: B waits for A's day.
+        await age(a, 1)
+        await age(b, 3)
+        expect(await remind(b)).toMatchObject({ action: "skipped", reason: "bundle_reminded_recently" })
+        await age(a, 3)
+        expect((await remind(a)).action).toBe("reminded")
+        expect((await remind(b)).action).toBe("reminded")
+      })
+
       it("splits each design's pieces across its own sizes, and refuses a garment with none (#2500)", async () => {
         const container = getContainer()
         const template = await createTemplate("sizes", "Production")

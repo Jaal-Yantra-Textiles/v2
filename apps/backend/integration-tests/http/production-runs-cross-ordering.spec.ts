@@ -30,6 +30,29 @@ setupSharedTestSuite(() => {
       )
     }
 
+    /** #2274: ticking the last step finishes a run; the count completes it. */
+    const countRun = async (runId: string, dependentId: string | null, partnerHeaders: any) => {
+      const { api } = getSharedTestEnv()
+      const read = async (id: string) =>
+        (await api.get(`/admin/production-runs/${id}`, adminHeaders)).data.production_run
+      await waitFor(async () => !!(await read(runId)).finished_at, { timeoutMs: 15_000 })
+      const run = await read(runId)
+      expect(run.status).toBe("in_progress")
+      if (dependentId) {
+        expect((await read(dependentId)).status).toBe("approved")
+      }
+      await api
+        .post(
+          `/partners/production-runs/${runId}/complete`,
+          { produced_quantity: Number(run.quantity) },
+          partnerHeaders
+        )
+        .catch((err: any) => {
+          logAxiosErr(`POST /partners/production-runs/${runId}/complete`, err)
+          throw err
+        })
+    }
+
     const waitFor = async (
       fn: () => Promise<boolean>,
       {
@@ -358,6 +381,8 @@ setupSharedTestSuite(() => {
           })
       }
 
+      await countRun(childA.id, childB.id, partnerAHeaders)
+
       // 7) Wait for child run B to be auto-dispatched (sent_to_partner)
       await waitFor(
         async () => {
@@ -388,6 +413,8 @@ setupSharedTestSuite(() => {
             throw err
           })
       }
+
+      await countRun(childB.id, null, partnerBHeaders)
 
       // 9) Wait for parent run to auto-complete
       await waitFor(
@@ -599,6 +626,8 @@ setupSharedTestSuite(() => {
             throw err
           })
       }
+
+      await countRun(embroider.child.id, stitch.child.id, partnerAHeaders)
 
       // The stitching run — under a DIFFERENT parent — is released and sent,
       // with the template chosen when the wait was attached.

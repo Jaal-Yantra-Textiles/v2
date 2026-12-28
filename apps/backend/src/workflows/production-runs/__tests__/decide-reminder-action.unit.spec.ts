@@ -40,19 +40,11 @@ describe("decideReminderAction (#1093 reminder cap state machine)", () => {
     ).toEqual({ action: "escalated", nextCount: REMINDER_CAP })
   })
 
-  it("cap reached on idle → escalated", () => {
-    const d = decideReminderAction(
-      { reminder_kind: "idle", reminder_count: 5, reminder_status: "active" },
-      "idle"
-    )
-    expect(d.action).toBe("escalated")
-  })
-
   it("already escalated for the same kind → skipped (no repeat)", () => {
     expect(
       decideReminderAction(
-        { reminder_kind: "idle", reminder_count: REMINDER_CAP, reminder_status: "escalated" },
-        "idle"
+        { reminder_kind: "not_started", reminder_count: REMINDER_CAP, reminder_status: "escalated" },
+        "not_started"
       )
     ).toEqual({ action: "skipped", nextCount: REMINDER_CAP })
   })
@@ -69,12 +61,12 @@ describe("decideReminderAction (#1093 reminder cap state machine)", () => {
   })
 
   it("a differing prior escalation does NOT block a new bucket", () => {
-    // Escalated on not_started, but now the run is idle → different bucket,
-    // so the escalation guard is skipped and the new cycle starts.
+    // Escalated on another rule → different bucket, so the escalation guard is
+    // skipped and the new cycle starts.
     expect(
       decideReminderAction(
-        { reminder_kind: "not_started", reminder_count: 9, reminder_status: "escalated" },
-        "idle"
+        { reminder_kind: "idle", reminder_count: 9, reminder_status: "escalated" },
+        "not_started"
       )
     ).toEqual({ action: "reminded", nextCount: 1 })
   })

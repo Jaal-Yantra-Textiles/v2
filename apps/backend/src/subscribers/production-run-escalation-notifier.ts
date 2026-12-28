@@ -83,7 +83,9 @@ async function productionRunEscalationNotifier({
         `${ctx.designName ?? `Run ${runId}`}${
           ctx.quantity != null ? ` (${ctx.quantity} pcs)` : ""
         } was accepted by ${who} and then stopped moving. ` +
-        `The reminders have run out, so no more will be sent. ` +
+        (event.data?.reminder_kind === "idle"
+          ? `They are still reminded every 3 days until it moves. `
+          : `The reminders have run out, so no more will be sent. `) +
         `${ctx.partnerName ?? "The partner"} still holds the work: chase them, or reassign the run if they have dropped it.`
     }
 

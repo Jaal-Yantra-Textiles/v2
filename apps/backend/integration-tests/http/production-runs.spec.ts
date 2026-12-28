@@ -346,7 +346,26 @@ setupSharedTestSuite(() => {
         expect(finishRes.status).toBe(200)
       }
 
-      // 9) Wait until the run and parent run are auto-marked completed
+      // 9) The last step finishes the run; it stays open until counted (#2274)
+      await waitFor(
+        async () => {
+          const res = await api.get(`/admin/production-runs/${childRunId}`, adminHeaders)
+          return !!res.data?.production_run?.finished_at
+        },
+        { timeoutMs: 10_000, intervalMs: 250 }
+      )
+      const uncounted = await api.get(`/admin/production-runs/${childRunId}`, adminHeaders)
+      expect(uncounted.data.production_run.status).toBe("in_progress")
+
+      const counted = await api
+        .post(`/partners/production-runs/${childRunId}/complete`, { produced_quantity: 10 }, partnerHeaders)
+        .catch((err: any) => {
+          logAxiosErr(`POST /partners/production-runs/${childRunId}/complete`, err)
+          throw err
+        })
+      expect(counted.status).toBe(200)
+
+      // The count completes the run, and the parent with it
       await waitFor(
         async () => {
           const runRes = await api.get(`/admin/production-runs/${childRunId}`, adminHeaders)

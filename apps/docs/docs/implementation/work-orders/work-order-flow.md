@@ -146,8 +146,8 @@ stateDiagram-v2
   state "canceled · superseded" as superseded
   assigned --> accepted: partner "Accept this run"
   accepted --> in_progress: partner "Start production"
-  in_progress --> finished: partner "Mark finished"
-  finished --> completed: partner "Complete the run" or all tasks done
+  in_progress --> finished: partner "Mark finished" or last step ticked
+  finished --> completed: "Complete the run" with a piece count
   assigned --> canceled: admin cancel / inactivity job
   accepted --> canceled
   in_progress --> canceled

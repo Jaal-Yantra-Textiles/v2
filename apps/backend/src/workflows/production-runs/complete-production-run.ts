@@ -93,8 +93,8 @@ export type CompleteProductionRunInput = PartnerRunInput & {
   /**
    * #2271 — refuse completion when the run states several sizes/colours and
    * neither `produced_output` nor the plan says which were made. Set by the
-   * HTTP doors where a person is completing and can answer; the WhatsApp and
-   * last-task paths leave it off and record no split rather than block.
+   * HTTP doors where a person is completing and can answer; the WhatsApp path
+   * leaves it off and records no split rather than block.
    */
   require_output_split?: boolean
 }
@@ -437,6 +437,16 @@ const completeRunWithLockStep = createStep(
 
     if (outputError) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, outputError)
+    }
+
+    // Two completions can both pass the policy check before either writes. The
+    // second must stop here: every step after this one banks stock, releases
+    // the runs waiting on this one, or bills (#2274).
+    if (alreadyCompleted) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "Production run is already completed"
+      )
     }
 
     return new StepResponse(

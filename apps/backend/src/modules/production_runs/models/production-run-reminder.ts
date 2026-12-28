@@ -60,7 +60,8 @@ const ProductionRunReminder = model
     /**
      * Cycle lifecycle for THIS rule only.
      *   active    — reminding
-     *   escalated — cap reached and handed off; do not nag or re-escalate
+     *   escalated — cap reached and staff told; do not nag or re-escalate
+     *               (an `idle` run keeps being reminded, #1232)
      *   closed    — the rule stopped applying (reassignment, reset)
      */
     reminder_status: model

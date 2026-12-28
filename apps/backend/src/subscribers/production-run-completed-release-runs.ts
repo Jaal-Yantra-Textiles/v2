@@ -9,9 +9,9 @@ import { networkOnly } from "../lib/instance-profile"
  *
  * The run-to-run twin of `inventory-order-delivered-release-runs`. Hung off
  * `production_run.completed`, which every completion path emits — the
- * partner's complete and the admin complete (both through
- * `completeProductionRunWorkflow`) and the all-tasks-done cascade in
- * `production-run-task-updated` — so a stage finishing by any route hands over
+ * partner's complete, WhatsApp and the admin complete (all through
+ * `completeProductionRunWorkflow`; ticking the last step only finishes a run,
+ * #2274) — so a stage finishing by any route hands over
  * the same way.
  *
  * 🔴 It looks across the WHOLE board, not only under the completed run's

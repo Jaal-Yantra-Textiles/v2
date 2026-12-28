@@ -88,6 +88,10 @@ const fromQueue = async (
 export const isWithPartner = (r: any): boolean =>
   Boolean(r?.partner_id) && ["sent_to_partner", "in_progress"].includes(String(r?.status))
 
+/** Finished, and nobody has said how many were made (#2274). */
+export const isAwaitingRunCount = (r: any): boolean =>
+  Boolean(r?.partner_id) && String(r?.status) === "in_progress" && Boolean(r?.finished_at)
+
 /** A finished partner run nobody has priced — its payout cannot be billed. */
 export const isClosedWithoutPrice = (r: any, now = Date.now(), withinDays = 90): boolean => {
   if (!r?.partner_id || String(r?.status) !== "completed") return false
@@ -144,10 +148,11 @@ const runsWithPartner = async ({ scope }: SpineContext): Promise<BucketResult> =
   const query = scope.resolve("query")
   const { data } = await query.graph({
     entity: "production_runs",
-    fields: ["id", "status", "partner_id", "design_id", "quantity", "updated_at", "accepted_at", "created_at"],
+    fields: ["id", "status", "partner_id", "design_id", "quantity", "updated_at", "accepted_at", "created_at", "finished_at"],
     filters: { status: ["sent_to_partner", "in_progress"] },
   })
-  const runs = asArray<any>(data).filter(isWithPartner)
+  // A finished run waiting for its count has its own box.
+  const runs = asArray<any>(data).filter((r) => isWithPartner(r) && !isAwaitingRunCount(r))
   const names = await nameMaps(scope, runs)
   runs.sort((a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime())
   return {
@@ -165,6 +170,33 @@ const runsWithPartner = async ({ scope }: SpineContext): Promise<BucketResult> =
         { key: "quantity", value: String(r.quantity ?? "—") },
         { key: "last change", value: ago(r.updated_at) ?? "—" },
       ],
+      remove: null,
+    })),
+  }
+}
+
+const runsAwaitingCount = async ({ scope }: SpineContext): Promise<BucketResult> => {
+  const query = scope.resolve("query")
+  const { data } = await query.graph({
+    entity: "production_runs",
+    fields: ["id", "status", "partner_id", "design_id", "quantity", "finished_at"],
+    filters: { status: ["in_progress"] },
+  })
+  const runs = asArray<any>(data).filter(isAwaitingRunCount)
+  const names = await nameMaps(scope, runs)
+  runs.sort((a, b) => new Date(a.finished_at).getTime() - new Date(b.finished_at).getTime())
+  return {
+    count: runs.length,
+    summary: runs.length ? `oldest finished ${ago(runs[0].finished_at)}` : "every finished run is counted",
+    items: runs.map((r) => ({
+      id: r.id,
+      label: names.design.get(r.design_id) || r.id,
+      sublabel: [names.partner.get(r.partner_id), `${r.quantity ?? "?"} ordered`, `finished ${ago(r.finished_at)}`]
+        .filter(Boolean)
+        .join(" · "),
+      status: "count missing",
+      href: `/production-runs/${r.id}`,
+      props: [{ key: "why", value: "no stock, payout or next stage until the pieces made are entered" }],
       remove: null,
     })),
   }
@@ -455,6 +487,7 @@ export const PENDING_WORK_BUCKETS: Bucket[] = [
   { key: "runs-rejected", label: "Rejected production runs", side: "us", href: "/queues/runs-rejected", load: (c) => fromQueue(c, resolveRunsRejected) },
   { key: "goods-to-count", label: "Goods waiting to be counted", side: "us", href: null, load: goodsToCount },
   { key: "parcels-to-confirm", label: "Parcels to mark delivered", side: "us", href: "/orders", load: resolveParcelsToConfirm },
+  { key: "runs-awaiting-count", label: "Runs finished, count missing", side: "partner", href: "/production-runs", load: runsAwaitingCount },
   { key: "runs-with-partner", label: "Runs with a partner", side: "partner", href: "/production-runs", load: runsWithPartner },
   { key: "design-orders-unpaid", label: "Design orders not paid", side: "customer", href: "/design-orders", load: designOrdersAwaitingBuyer },
   { key: "quotes-waiting", label: "Quotes & briefs with buyers", side: "customer", href: "/quotes", load: quotesAwaitingBuyer },

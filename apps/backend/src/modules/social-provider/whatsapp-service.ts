@@ -75,6 +75,14 @@ export interface WhatsAppInteractiveMessage {
   }
 }
 
+/** The words that ask a partner for their count. One copy: the bot's reply and the last-step prompt (#2274). */
+export const completionPromptText = (runId: string, designName: string): string =>
+  `✔️ *Completing Run:* ${runId}\n*Design:* ${designName}\n\n` +
+  `Please reply with the number of *good* pieces, and separately any rejected ones.\n\n` +
+  `Format: \`complete ${runId} produced:95 rejected:5\`\n` +
+  `(95 good + 5 rejected = 100 made)\n\n` +
+  `Or just reply with the number of good pieces: \`complete ${runId} 95\``
+
 export default class WhatsAppService {
   private phoneNumberId: string
   private accessToken: string
@@ -516,11 +524,7 @@ export default class WhatsAppService {
   ): Promise<WhatsAppMessageResponse> {
     return this.sendTextMessage(
       to,
-      `✔️ *Completing Run:* ${runId}\n*Design:* ${designName}\n\n` +
-      `Please reply with the number of *good* pieces, and separately any rejected ones.\n\n` +
-      `Format: \`complete ${runId} produced:95 rejected:5\`\n` +
-      `(95 good + 5 rejected = 100 made)\n\n` +
-      `Or just reply with the number of good pieces: \`complete ${runId} 95\``
+      completionPromptText(runId, designName)
     )
   }
 

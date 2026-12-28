@@ -18,6 +18,12 @@ import { acceptProductionRunWorkflow } from "./accept-production-run"
 import { loadReminderState, persistReminderState } from "./reminder-state"
 import { reminderPauseOf } from "./lib/reminder-pause"
 import { findRunBundle } from "./lib/run-bundle"
+import {
+  bundleRemindedRecently,
+  decideIdleReminder,
+  idleRemindedAt,
+  lastMovedAt,
+} from "./lib/idle-reminder"
 
 export type { ReminderState } from "./reminder-state"
 export { resolveReminderState } from "./reminder-state"
@@ -73,8 +79,9 @@ export const PARKED_ESCALATION_INTERVAL_DAYS = 7
 
 /**
  * #1093 — after this many reminders in a single bucket the run stops being
- * nagged and escalates: assignment_pending → reassignment queue; an
- * already-accepted run (not_started / idle) → admin escalation.
+ * nagged and escalates: assignment_pending → reassignment queue; an accepted
+ * run nobody started → admin escalation. An `idle` run (#1232) tells staff at
+ * the cap too but keeps being reminded: see `lib/idle-reminder.ts`.
  */
 export const REMINDER_CAP = 2
 
@@ -100,7 +107,9 @@ type EmitStepResult = {
  *   - fresh bucket (stored kind differs) → count resets to 0
  *   - already escalated for this kind → skip (no repeat escalation)
  *   - count < CAP → send another reminder (count+1)
- *   - count >= CAP → assignment_pending reassigns; others escalate
+ *   - count >= CAP → assignment_pending reassigns; not_started escalates
+ *
+ * Not used for `idle`, which has no last reminder (`decideIdleReminder`).
  */
 export function decideReminderAction(
   run: {
@@ -108,7 +117,7 @@ export function decideReminderAction(
     reminder_count?: number | null
     reminder_status?: string | null
   },
-  kind: ReminderKind,
+  kind: Exclude<ReminderKind, "idle">,
   cap: number = REMINDER_CAP
 ): { action: EmitAction; nextCount: number } {
   const sameBucket = run.reminder_kind === kind
@@ -386,7 +395,59 @@ const processReminderStep = createStep(
     // already returned when a partner was missing. Narrow for the type system.
     const partnerId = input.partner_id as string
 
-    const { action, nextCount } = decideReminderAction(state, input.reminder_kind)
+    // #2500 — one design of a bundle: its reminder goes to the bundle, which
+    // sends ONE message a day for every design due it. Counting, the cap and
+    // reassignment below stay per run. A failed lookup reminds per run.
+    const bundleOf = () =>
+      findRunBundle(container, input.production_run_id, partnerId).catch(() => null)
+
+    let action: EmitAction
+    let nextCount: number
+    let nextStatus: "active" | "escalated" = "active"
+    let tellStaff = false
+    let bundle: Awaited<ReturnType<typeof bundleOf>> = null
+
+    if (input.reminder_kind === "idle") {
+      // The flow classified this run from a list it read earlier; a run closed
+      // or handed to someone else since then must not be reminded.
+      if (run.status !== "in_progress" || run.partner_id !== partnerId) {
+        return new StepResponse<EmitStepResult>({
+          action: "skipped",
+          event: eventName,
+          reminder_count: state.reminder_count,
+          reason: "not_idle",
+        })
+      }
+      const decision = decideIdleReminder(state, {
+        lastMovedAt: await lastMovedAt(container, run),
+        cap: REMINDER_CAP,
+      })
+      let skipReason: string | null = decision.action === "skipped" ? decision.reason : null
+      if (!skipReason) {
+        bundle = await bundleOf()
+        const siblings = (bundle?.runs ?? []).map((r) => r.id).filter((id) => id !== run.id)
+        if (bundleRemindedRecently(await idleRemindedAt(service, siblings))) {
+          skipReason = "bundle_reminded_recently"
+        }
+      }
+      if (skipReason || decision.action === "skipped") {
+        return new StepResponse<EmitStepResult>({
+          action: "skipped",
+          event: eventName,
+          reminder_count: state.reminder_count,
+          reason: skipReason,
+        })
+      }
+      action = "reminded"
+      nextCount = decision.nextCount
+      nextStatus = decision.nextStatus
+      tellStaff = decision.tellStaff
+    } else {
+      const decision = decideReminderAction(state, input.reminder_kind as "assignment_pending" | "not_started")
+      action = decision.action
+      nextCount = decision.nextCount
+      if (action === "reminded") bundle = await bundleOf()
+    }
 
     if (action === "skipped") {
       return new StepResponse<EmitStepResult>({
@@ -398,12 +459,6 @@ const processReminderStep = createStep(
     }
 
     if (action === "reminded") {
-      // #2500 — one design of a bundle: its reminder goes to the bundle, which
-      // sends ONE message a day for every design due it. Counting, the cap and
-      // reassignment below stay per run. A failed lookup reminds per run.
-      const bundle = await findRunBundle(container, input.production_run_id, partnerId).catch(
-        () => null
-      )
       await eventService.emit([
         {
           name: bundle ? BUNDLED_REMINDER_EVENT : eventName,
@@ -416,6 +471,21 @@ const processReminderStep = createStep(
             ...(bundle ? { work_order_id: bundle.work_order_id } : {}),
           },
         },
+        // #1232 — past the cap, staff hear once; the partner's reminders go on.
+        ...(tellStaff
+          ? [
+              {
+                name: "production_run.reminder_escalated",
+                data: {
+                  production_run_id: input.production_run_id,
+                  partner_id: partnerId,
+                  design_id: input.design_id ?? null,
+                  reminder_kind: input.reminder_kind,
+                  reminder_count: nextCount,
+                },
+              },
+            ]
+          : []),
       ])
       const remindedAt = new Date()
       await persistReminderState(
@@ -425,7 +495,7 @@ const processReminderStep = createStep(
         rowId,
         {
           reminder_count: nextCount,
-          reminder_status: "active",
+          reminder_status: nextStatus,
           last_reminded_at: remindedAt,
         }
       )
@@ -433,7 +503,7 @@ const processReminderStep = createStep(
         id: input.production_run_id,
         reminder_count: nextCount,
         reminder_kind: input.reminder_kind,
-        reminder_status: "active",
+        reminder_status: nextStatus,
         last_reminded_at: remindedAt,
       })
       return new StepResponse<EmitStepResult>({
