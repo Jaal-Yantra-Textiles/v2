@@ -19,7 +19,7 @@ object JytShape {
     val sm = RoundedCornerShape(JytRadius.sm)
     val base = RoundedCornerShape(JytRadius.base)
     val control = RoundedCornerShape(JytRadius.md) // buttons, inputs, badges
-    val container = RoundedCornerShape(JytRadius.lg) // cards
+    val container = RoundedCornerShape(JytRadius.xl) // cards: 12dp, soft (#3041 slice 4)
     val modal = RoundedCornerShape(JytRadius.xl)
     val sheet = RoundedCornerShape(topStart = JytRadius.xl, topEnd = JytRadius.xl)
 }
@@ -27,7 +27,7 @@ object JytShape {
 val JytShapes = Shapes(
     extraSmall = RoundedCornerShape(JytRadius.md), // text fields, menus
     small = RoundedCornerShape(JytRadius.md), // chips, snackbars
-    medium = RoundedCornerShape(JytRadius.lg), // cards
+    medium = RoundedCornerShape(JytRadius.xl), // cards (#3041 slice 4)
     large = RoundedCornerShape(JytRadius.xl), // sheets, FABs
     extraLarge = RoundedCornerShape(JytRadius.xl), // dialogs, bottom sheets
 )

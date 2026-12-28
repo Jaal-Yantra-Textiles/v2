@@ -202,7 +202,7 @@ struct AlbumReviewView: View {
       }
       .padding(16)
     }
-    .background(Color(.systemGroupedBackground))
+    .background(JYTColor.page)
     .onChange(of: index) { new in
       // Leaving a piece with unsaved typing saves it, like the web page.
       let old = lastIndex

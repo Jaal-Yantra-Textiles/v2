@@ -28,7 +28,7 @@ struct AsksSection: View {
       } header: {
         HStack {
           VStack(alignment: .leading, spacing: 2) {
-            Text("Waiting on you")
+            Text("Waiting on you").jytSectionHeading()
             if let line = AskRouting.countLine(result.asks.count) {
               Text(line).textCase(nil).font(.caption)
             }
@@ -94,6 +94,7 @@ struct AsksListView: View {
         HStack { Spacer(); ProgressView(); Spacer() }
       }
     }
+    .jytListPage()
     .navigationTitle("Waiting on you")
     .navigationBarTitleDisplayMode(.inline)
     .refreshable { await load() }
@@ -148,7 +149,7 @@ struct NotificationsView: View {
             Button { if let target { open(target) } } label: {
               HStack(alignment: .top, spacing: 10) {
                 Circle()
-                  .fill(n.is_unread == true ? Color.accentColor : Color.clear)
+                  .fill(n.is_unread == true ? JYTColor.link : Color.clear)
                   .frame(width: 8, height: 8)
                   .padding(.top, 6)
                 VStack(alignment: .leading, spacing: 2) {
@@ -174,6 +175,7 @@ struct NotificationsView: View {
         HStack { Spacer(); ProgressView(); Spacer() }
       }
     }
+    .jytListPage()
     .navigationTitle("Notifications")
     .navigationBarTitleDisplayMode(.inline)
     .refreshable { await load() }

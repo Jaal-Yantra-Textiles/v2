@@ -119,6 +119,7 @@ struct HomeView: View {
         }
       }
       .listStyle(.insetGrouped)
+      .jytListPage()
       // Scrolling Home puts the ask bar's keyboard away.
       .scrollDismissesKeyboard(.immediately)
       // One heading, then the Assistant as a search bar, then the rest
@@ -191,7 +192,7 @@ struct HomeView: View {
         .listRowBackground(Color.clear)
       } header: {
         HStack {
-          Text("Getting started")
+          Text("Getting started").jytSectionHeading()
           Spacer()
           Text("\(steps.filter(\.done).count)/\(steps.count)")
             .monospacedDigit()
@@ -237,7 +238,7 @@ struct HomeView: View {
         }
       } header: {
         HStack {
-          Text("Your products")
+          Text("Your products").jytSectionHeading()
           Spacer()
           if !d.products.isEmpty {
             Button("See all") { path.append(HomeRoute.products) }
@@ -416,7 +417,7 @@ private struct CountTileLabel: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(12)
-    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+    .jytCard()
     .contentShape(Rectangle())
   }
 }

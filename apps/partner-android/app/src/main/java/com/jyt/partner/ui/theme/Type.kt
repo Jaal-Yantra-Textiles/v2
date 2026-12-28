@@ -30,8 +30,9 @@ private fun inter(size: Int, lineHeight: Double, weight: FontWeight) = TextStyle
 /** Medusa UI's type scale (ui-preset typography.ts), rem × 16 = sp. "Plus"
  *  is the 500 weight; "compact" is the 20px line height used in controls. */
 object JytText {
-    val h1 = inter(18, 28.0, FontWeight.Medium) // h1-core
-    val h2 = inter(16, 24.0, FontWeight.Medium) // h2-core
+    // #3041 slice 4: headings one step larger (h1 18→22, h2 16→18).
+    val h1 = inter(22, 30.0, FontWeight.SemiBold) // h1-core
+    val h2 = inter(18, 26.0, FontWeight.SemiBold) // h2-core
     val h3 = inter(14, 20.0, FontWeight.Medium) // h3-core
     val large = inter(16, 25.6, FontWeight.Normal) // txt-large
     val largePlus = inter(16, 25.6, FontWeight.Medium)

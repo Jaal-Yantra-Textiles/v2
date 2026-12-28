@@ -8,8 +8,10 @@
 
 /* Begin PBXBuildFile section */
 		5A3041000000000000000B03 /* AskRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3041000000000000000A03 /* AskRoutingTests.swift */; };
+		5A3041000000000000000B05 /* ThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3041000000000000000A05 /* ThemeTests.swift */; };
 		5A3041000000000000000B02 /* AsksViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3041000000000000000A02 /* AsksViews.swift */; };
 		5A3041000000000000000B01 /* PartnerAsks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3041000000000000000A01 /* PartnerAsks.swift */; };
+		5A3041000000000000000B04 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A3041000000000000000A04 /* Theme.swift */; };
 		5A1000000000000000000031 /* Config.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000011 /* Config.swift */; };
 		5A1000000000000000000032 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1000000000000000000012 /* Models.swift */; };
 		5A2717000000000000001001 /* ProductModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2717000000000000000001 /* ProductModels.swift */; };
@@ -109,8 +111,10 @@
 
 /* Begin PBXFileReference section */
 		5A3041000000000000000A03 /* AskRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskRoutingTests.swift; sourceTree = "<group>"; };
+		5A3041000000000000000A05 /* ThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeTests.swift; sourceTree = "<group>"; };
 		5A3041000000000000000A02 /* AsksViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AsksViews.swift; sourceTree = "<group>"; };
 		5A3041000000000000000A01 /* PartnerAsks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PartnerAsks.swift; sourceTree = "<group>"; };
+		5A3041000000000000000A04 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		5A100000000000000000000A /* JYTPartner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = JYTPartner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		5A1000000000000000000011 /* Config.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Config.swift; sourceTree = "<group>"; };
 		5A1000000000000000000012 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
@@ -262,6 +266,7 @@
 				5A2717000000000000020A /* TwoStep.swift */,
 				5A2717000000000000020C /* TwoStepSetup.swift */,
 				5A3041000000000000000A01 /* PartnerAsks.swift */,
+				5A3041000000000000000A04 /* Theme.swift */,
 				5A100000000000000000002F /* BundleModels.swift */,
 				5A1000000000000000000051 /* TaskModels.swift */,
 				5A30140000000000000000A1 /* GoodsTransferModels.swift */,
@@ -347,6 +352,7 @@
 				5A30140000000000000000A3 /* GoodsTransferModelsTests.swift */,
 				5A2717000000000000020B /* TwoStepTests.swift */,
 				5A3041000000000000000A03 /* AskRoutingTests.swift */,
+				5A3041000000000000000A05 /* ThemeTests.swift */,
 				5A2717000000000000020E /* TwoStepSetupTests.swift */,
 			);
 			path = JYTPartnerTests;
@@ -529,6 +535,7 @@
 				5A2717000000000000021A /* TwoStep.swift in Sources */,
 				5A2717000000000000021C /* TwoStepSetup.swift in Sources */,
 				5A3041000000000000000B01 /* PartnerAsks.swift in Sources */,
+				5A3041000000000000000B04 /* Theme.swift in Sources */,
 				5A2717000000000000021D /* TwoStepSetupView.swift in Sources */,
 				5A1000000000000000000069 /* SharedFolderDetailView.swift in Sources */,
 				5A100000000000000000006A /* PaymentsView.swift in Sources */,
@@ -547,6 +554,7 @@
 				5A30140000000000000001A3 /* GoodsTransferModelsTests.swift in Sources */,
 				5A2717000000000000021B /* TwoStepTests.swift in Sources */,
 				5A3041000000000000000B03 /* AskRoutingTests.swift in Sources */,
+				5A3041000000000000000B05 /* ThemeTests.swift in Sources */,
 				5A2717000000000000021E /* TwoStepSetupTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

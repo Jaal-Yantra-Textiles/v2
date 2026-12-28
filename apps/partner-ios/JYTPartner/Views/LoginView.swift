@@ -137,7 +137,7 @@ struct LoginView: View {
         .padding(.vertical, 6)
         .background(
           RoundedRectangle(cornerRadius: 8)
-            .fill(selected ? Color(.systemBackground) : Color.clear))
+            .fill(selected ? JYTColor.card : Color.clear))
         .overlay(
           RoundedRectangle(cornerRadius: 8)
             .stroke(selected ? Color(.separator) : Color.clear, lineWidth: 1))

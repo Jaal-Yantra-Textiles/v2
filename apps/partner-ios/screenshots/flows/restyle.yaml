@@ -12,13 +12,17 @@ appId: com.jyt.partner
     optional: true
 - waitForAnimationToEnd
 - takeScreenshot: 01-sign-in
-- tapOn: "you@example.com"
+- tapOn:
+    text: "Email"
+    index: 1
 - inputText: "priya@merakiweaves.in"
-- tapOn:
-    point: "50%,51%"
+- tapOn: "Password"
 - inputText: "demo1234"
+- pressKey: Enter
+# Enter on the password field signs in; the button is the fallback.
 - tapOn:
-    point: "50%,58%"
+    text: "^Sign in$"
+    optional: true
 - waitForAnimationToEnd
 - tapOn:
     text: "^Don.t Allow$"
@@ -34,7 +38,9 @@ appId: com.jyt.partner
     timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: 03-notifications
-- back
+- tapOn:
+    point: "9%,10%"
+- waitForAnimationToEnd
 - tapOn: "Accept a new job"
 - waitForAnimationToEnd
 - takeScreenshot: 04-run-from-ask

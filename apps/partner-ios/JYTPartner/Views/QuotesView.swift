@@ -49,7 +49,7 @@ struct QuotesAndRequestsView: View {
       case .buyingRequests: BuyingRequestsView()
       }
     }
-    .background(Color(.systemGroupedBackground))
+    .background(JYTColor.page)
   }
 }
 

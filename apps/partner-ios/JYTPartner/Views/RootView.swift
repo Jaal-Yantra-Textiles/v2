@@ -13,6 +13,9 @@ struct RootView: View {
 
   var body: some View {
     content
+      // #3041 slice 4 — one brand colour app-wide, on the cream page.
+      .tint(JYTColor.tint)
+      .background(JYTColor.page.ignoresSafeArea())
       .onChange(of: scenePhase) { phase in
         // Back in the foreground: refresh a token older than 6 h so a
         // partner who opens the app daily never meets an expired one.
