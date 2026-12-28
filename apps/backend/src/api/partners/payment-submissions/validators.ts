@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { isOwnStorageUrl } from "../../../lib/own-storage-url"
 import { paymentSubmissionMoneyFields } from "../../../workflows/payment_submissions/lib/money-fields"
 
 /**
@@ -15,7 +16,10 @@ export const CreatePaymentSubmissionSchema = z
       .array(
         z.object({
           id: z.string().optional(),
-          url: z.string(),
+          // 🔴 Own storage only (#3131 follow-up): staff open this to pay.
+          url: z
+            .string()
+            .refine((u) => isOwnStorageUrl(u), "document url must be the address our upload routes returned (a file in our storage)"),
           filename: z.string().optional(),
           mimeType: z.string().optional(),
         })

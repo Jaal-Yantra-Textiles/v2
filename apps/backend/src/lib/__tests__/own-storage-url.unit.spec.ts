@@ -40,4 +40,13 @@ describe("own storage URL (#3131)", () => {
     expect(isOwnStorageUrl("http://localhost:9000/static/a.jpg", local)).toBe(true)
     expect(isOwnStorageUrl("http://example.com/static/a.jpg", local)).toBe(false)
   })
+
+  it("takes Cloudflare's resize form of one of our files, nothing else behind /cdn-cgi/", () => {
+    const prod = ownStorageBases({ S3_FILE_URL: "https://cdn.example.com/bucket" })
+    expect(isOwnStorageUrl("https://cdn.example.com/cdn-cgi/image/format=auto,width=400/bucket/logo.png", prod)).toBe(true)
+    expect(isOwnStorageUrl("https://cdn.example.com/cdn-cgi/image/width=1/other/logo.png", prod)).toBe(false)
+    expect(isOwnStorageUrl("https://cdn.example.com/cdn-cgi/image/width=1/bucket/", prod)).toBe(false)
+    expect(isOwnStorageUrl("https://evil.test/cdn-cgi/image/width=1/bucket/logo.png", prod)).toBe(false)
+    expect(isOwnStorageUrl("https://cdn.example.com/cdn-cgi/image/width=1/https://evil.test/bucket/x.png", prod)).toBe(false)
+  })
 })
