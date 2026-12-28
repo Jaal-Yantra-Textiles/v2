@@ -14,7 +14,7 @@ import { createPartnerNotification } from "../../lib/notifications/create-partne
 import { notifyMakersNotChosen } from "../../lib/estimate-not-chosen-notice"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
-import { billHasAnyPayment } from "../../modules/inventory_orders/lib/purchase-bill"
+import { billHasAnyPayment, billPaidByCredit } from "../../modules/inventory_orders/lib/purchase-bill"
 import { MATERIAL_HOLD_MESSAGE } from "../../modules/inventory_orders/lib/jyt-material"
 import { makerOwedForJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
@@ -83,6 +83,8 @@ type JobContext = {
   after_inquiry_id: string | null
   /** A later stage whose earlier job is gone: held, never sent with no pieces to work on. */
   earlier_missing: boolean
+  /** Founder 2026-12-28 — this job remakes pieces lost in transit (its bill is waived by JYT). */
+  replacement: boolean
 }
 
 const claimBilledJobStep = createStep(
@@ -133,8 +135,12 @@ const loadBilledJobStep = createStep(
     // #2935 — a later stage waits on the earlier maker's run. Accept refuses a
     // later stage until the earlier one is a job, so a missing run here means
     // the earlier job was withdrawn since: start this one standalone and say so.
+    // Founder 2026-12-28 — a replacement for pieces lost in transit is priced
+    // on its own (the lost pieces only, no setup fee) and never waits on an
+    // earlier stage: the pieces it remakes were already past it.
+    const replacement = !!job.replaces_transit_loss_id
     let afterRunId: string | null = null
-    const earlier = await findEarlierStage(container, job.design_inquiry_id).catch(() => null)
+    const earlier = replacement ? null : await findEarlierStage(container, job.design_inquiry_id).catch(() => null)
     if (earlier) {
       afterRunId = earlier.maker_run_id
       if (!afterRunId) {
@@ -156,13 +162,14 @@ const loadBilledJobStep = createStep(
       maker_id: job.maker_partner_id,
       quantity: Number(job.quantity),
       unit: response.unit ?? "piece",
-      unit_price: Number(response.unit_price ?? 0),
-      setup_fee: Number(response.setup_fee ?? 0),
+      unit_price: replacement ? Math.round((Number(job.amount) / Math.max(1, Number(job.quantity))) * 100) / 100 : Number(response.unit_price ?? 0),
+      setup_fee: replacement ? 0 : Number(response.setup_fee ?? 0),
       // The estimate's own total (paise and all) is what the maker is owed;
-      // the bill carries it rounded to whole rupees for PayU.
-      total: Number(response.indicative_price ?? job.amount),
+      // the bill carries it rounded to whole rupees for PayU. A replacement's
+      // job carries its own price: the lost pieces only.
+      total: replacement ? Number(job.amount) : Number(response.indicative_price ?? job.amount),
       // #2791 — the maker's run carries what the MAKER is paid (JYT's share off).
-      maker_total: makerOwedForJob(Number(response.indicative_price ?? job.amount), [], job.commission_bps),
+      maker_total: makerOwedForJob(replacement ? Number(job.amount) : Number(response.indicative_price ?? job.amount), [], job.commission_bps),
       commission_bps: job.commission_bps ?? null,
       currency_code: String(job.bill?.currency_code || "inr").toLowerCase(),
       lead_time_days: response.lead_time_days ?? null,
@@ -170,6 +177,7 @@ const loadBilledJobStep = createStep(
       after_run_id: afterRunId,
       after_inquiry_id: earlier?.inquiry_id ?? null,
       earlier_missing: !!earlier && !afterRunId,
+      replacement,
     }
     return new StepResponse(ctx)
   }
@@ -278,10 +286,12 @@ const projectMakerRunStep = createStep(
 
 const recordJobStartedStep = createStep(
   "record-estimate-job-started",
-  async (input: { job_id: string; response_id: string; run_id: string }, { container }) => {
+  async (input: { job_id: string; response_id: string; run_id: string; replacement?: boolean }, { container }) => {
     const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
     const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
     await bills.updatePurchaseBillJobs({ id: input.job_id, production_run_id: input.run_id })
+    // A replacement job leaves the estimate pointing at the original run.
+    if (input.replacement) return new StepResponse(true, undefined as string | undefined)
     await inquiries.updateDesignInquiryResponses({ id: input.response_id, production_run_id: input.run_id })
     return new StepResponse(true, input.response_id)
   },
@@ -298,7 +308,9 @@ const recordJobStartedStep = createStep(
  */
 const repointLaterStagesStep = createStep(
   "repoint-later-estimate-stages",
-  async (input: { inquiry_id: string; design_id: string; run_id: string }, { container }) => {
+  async (input: { inquiry_id: string; design_id: string; run_id: string; replacement?: boolean }, { container }) => {
+    // A replacement remakes pieces already past this stage: later stages keep their run.
+    if (input.replacement) return new StepResponse({ repointed_run_ids: [] as string[] }, [] as RepointedStage[])
     const moved = await repointLaterStages(container, input)
     return new StepResponse({ repointed_run_ids: moved.map((m) => m.run_id) }, moved)
   },
@@ -335,6 +347,38 @@ const notifyMakerOfJobStep = createStep(
       : `₹${a.total.toLocaleString("en-IN")}`
     const what = `${a.quantity} ${a.unit}${a.quantity === 1 ? "" : "s"}`
     const sent = { bell: false, whatsapp: false }
+    if (a.replacement) {
+      // Founder 2026-12-28 — pieces lost in transit, remade at JYT's cost.
+      try {
+        await createPartnerNotification(container as any, {
+          partner_id: a.maker_id,
+          title: "Replacement job",
+          description: `${a.design_name}: ${what} to replace pieces lost in transit, for ${money}. Accept the job to start.`,
+          url,
+          resource_type: "production_run",
+          resource_id: input.run_id,
+          trigger_type: "estimate_accepted",
+          idempotency_key: `transit_loss_replacement:${a.job_id}`,
+        } as any)
+        sent.bell = true
+      } catch {
+        /* best-effort */
+      }
+      try {
+        const out = await sendPartnerText(container as any, {
+          partner_id: a.maker_id,
+          context_type: "transit_loss_replacement",
+          context_id: a.job_id,
+          compose: ({ greet_name }) =>
+            `Namaste ${greet_name}, a replacement job for "${a.design_name}": ${what} to replace pieces lost in transit, ` +
+            `for ${money}. Please accept the job to start: ${base}${url}`,
+        })
+        sent.whatsapp = Boolean(out.sent)
+      } catch {
+        /* best-effort */
+      }
+      return new StepResponse({ ...sent, not_chosen: [] as string[] })
+    }
     try {
       await createPartnerNotification(container as any, {
         partner_id: a.maker_id,
@@ -421,10 +465,16 @@ export const startEstimateJobWorkflow = createWorkflow(
         job_id: job.job_id,
         response_id: job.response_id,
         run_id: childId,
+        replacement: job.replacement,
       }))
     )
     repointLaterStagesStep(
-      transform({ childId, job }, ({ childId, job }) => ({ inquiry_id: job.inquiry_id, design_id: job.design_id, run_id: childId }))
+      transform({ childId, job }, ({ childId, job }) => ({
+        inquiry_id: job.inquiry_id,
+        design_id: job.design_id,
+        run_id: childId,
+        replacement: job.replacement,
+      }))
     )
     flagHeldLaterStageStep(transform({ childId, job }, ({ childId, job }) => ({ run_id: childId, job })))
     const notified = notifyMakerOfJobStep(
@@ -445,7 +495,13 @@ export async function startBillJobs(container: any, billId: string): Promise<str
   const jobs: any[] = await bills.listPurchaseBillJobs({ bill_id: billId, status: "awaiting_payment" })
   if (!jobs.length) return []
   const payments: any[] = await bills.listPurchaseBillPayments({ bill_id: billId })
-  if (!billHasAnyPayment(payments as any)) return []
+  if (!billHasAnyPayment(payments as any)) {
+    // Founder 2026-12-28 — a bill the producer's transit-loss credit covers in
+    // full has no payment to wait for: JYT already carries it.
+    const adjustments: any[] = await bills.listPurchaseBillAdjustments({ bill_id: billId })
+    const [bill] = await bills.listPurchaseBills({ id: billId })
+    if (!bill || !billPaidByCredit(bill, payments, adjustments)) return []
+  }
 
   const started: string[] = []
   for (const job of jobs) {

@@ -168,6 +168,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   ["/partners/production-runs", "production"],
   // #3062 slice 4 — a dedicated store's production on JYT, over the link.
   ["/partners/production", "production"],
+  // Founder 2026-12-28 — pieces lost in transit; the producer chooses credit or a replacement.
+  ["/partners/transit-losses", "production"],
   ["/partners/tasks", "production"],
   ["/partners/assigned-tasks", "production"],
 

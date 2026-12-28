@@ -33,6 +33,9 @@ const PurchaseBillAdjustment = model.define("inventory_purchase_bill_adjustment"
     "material_quality",
     // #3125 hardening — JYT cancelled the maker's run: the unmade share comes off.
     "run_cancelled",
+    // Founder 2026-12-28 — pieces lost in transit on an earlier job, credited
+    // toward this production at JYT's cost (`transit_loss_id`).
+    "transit_loss_credit",
   ]),
   amount: model.bigNumber(),
   status: model.enum(["active", "cancelled"]).default("active"),
@@ -46,6 +49,8 @@ const PurchaseBillAdjustment = model.define("inventory_purchase_bill_adjustment"
   purchase_bill_job_id: model.text().nullable(),
   /** #2990 — the JYT material line a `material_*` credit is for. */
   purchase_bill_material_id: model.text().nullable(),
+  /** The `transit_loss` a `transit_loss_credit` draws on (fullfilled_orders module). */
+  transit_loss_id: model.text().nullable(),
   notes: model.text().nullable(),
   created_by: model.text().nullable(),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "adjustments" }),

@@ -51,12 +51,30 @@ const TransitLoss = model
     resolved_at: model.dateTime().nullable(),
     resolved_by: model.text().nullable(),
     resolution_note: model.text().nullable(),
+    /**
+     * Founder, 2026-12-28 — the PRODUCER is made whole, at JYT's cost, and
+     * chooses how: `credit` (the amount comes off their next production bill)
+     * or `replacement` (a new job for the lost pieces, waived). One choice per
+     * loss; the write is conditional on this being null.
+     */
+    producer_partner_id: model.text().nullable(),
+    producer_choice: model.enum(["credit", "replacement"]).nullable(),
+    producer_choice_at: model.dateTime().nullable(),
+    producer_choice_by: model.text().nullable(),
+    /** What the producer is owed as production credit (= `amount`, frozen at the choice). */
+    credit_amount: model.bigNumber().nullable(),
+    /** The waived bill + job that remake the lost pieces. */
+    replacement_bill_id: model.text().nullable(),
+    replacement_job_id: model.text().nullable(),
+    /** When staff were told the producer had not chosen yet. */
+    choice_reminded_at: model.dateTime().nullable(),
     metadata: model.json().nullable(),
   })
   .indexes([
     { name: "IDX_transit_loss_goods_transfer_id_unique", on: ["goods_transfer_id"], unique: true, where: "deleted_at IS NULL" },
     { name: "IDX_transit_loss_production_run_id", on: ["production_run_id"], where: "deleted_at IS NULL" },
     { name: "IDX_transit_loss_status", on: ["status"], where: "deleted_at IS NULL" },
+    { name: "IDX_transit_loss_producer_partner_id", on: ["producer_partner_id"], where: "deleted_at IS NULL" },
   ])
 
 export default TransitLoss

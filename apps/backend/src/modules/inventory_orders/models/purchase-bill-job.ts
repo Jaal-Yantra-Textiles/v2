@@ -44,6 +44,12 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
    * when the producer accepts. Null on jobs accepted before #2791: no share.
    */
   commission_bps: model.number().nullable(),
+  /**
+   * Founder 2026-12-28 — this job remakes pieces lost in transit on an earlier
+   * job (`transit_loss.id`). Its bill is waived: JYT pays, the maker is paid
+   * as normal. `amount` is the price of the lost pieces only.
+   */
+  replaces_transit_loss_id: model.text().nullable(),
   /** Every check decision on this job, newest last. */
   checks: model.hasMany(() => PurchaseBillJobCheck, { mappedBy: "job" }),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "jobs" }),

@@ -23,6 +23,8 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { runUnitCost } from "../workflows/production-runs/lib/run-payable"
+import { createPartnerNotification } from "./notifications/create-partner-notification"
+import { producerForRun } from "./transit-loss-choice"
 
 type TransferLike = {
   id: string
@@ -162,10 +164,14 @@ export async function recordTransitLoss(
   })
   if (!plan) return null
 
+  // Founder 2026-12-28 — the producer chooses credit or a replacement.
+  const producerPartnerId = await producerForRun(container, run).catch(() => null)
+
   let row: any
   try {
     row = await service.createTransitLosses({
       goods_transfer_id: transfer.id,
+      producer_partner_id: producerPartnerId,
       production_run_id: transfer.production_run_id,
       partner_id: run?.partner_id ?? null,
       shipment_id: transfer.shipment_id ?? null,
@@ -204,6 +210,23 @@ export async function recordTransitLoss(
       "Courier lost pieces — JYT absorbs the loss",
       `Run ${transfer.production_run_id}: ${plan.pieces_lost} of ${num(transfer.quantity)} pieces shipped on transfer ${transfer.id}${awb} were not counted in. ${shipment ? "The booking was not insured" : "No courier carried them"}, so JYT absorbs ${money} (transit loss ${row.id}). The maker is paid for the pieces they shipped. Check with the maker and the receiver that the box really left with ${num(transfer.quantity)}.`
     )
+  }
+  // Founder 2026-12-28 — the producer is made whole and chooses how.
+  if (producerPartnerId) {
+    try {
+      await createPartnerNotification(container as any, {
+        partner_id: producerPartnerId,
+        title: "Pieces lost in transit",
+        description: `${plan.pieces_lost} piece(s) of your job were lost on the way (${money}). JYT covers it: choose credit on your next production, or a replacement job for the lost pieces.`,
+        url: `/production-runs/${run?.parent_run_id ?? transfer.production_run_id}`,
+        resource_type: "production_run",
+        resource_id: run?.parent_run_id ?? transfer.production_run_id,
+        trigger_type: "transit_loss",
+        idempotency_key: `transit_loss:${row.id}`,
+      } as any)
+    } catch {
+      /* best-effort: the run card shows it too */
+    }
   }
   logger.info(`[transit-loss] ${row.id}: ${plan.pieces_lost} piece(s) lost on ${transfer.id}, ${plan.status}, ${money}`)
   return row

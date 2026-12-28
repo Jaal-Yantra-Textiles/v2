@@ -4859,6 +4859,18 @@ export default defineMiddlewares({
       method,
       middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
     })),
+    // Founder 2026-12-28 — the producer sees pieces lost in transit and chooses
+    // credit or a replacement. The choose handler parses its own body.
+    {
+      matcher: "/partners/transit-losses",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/transit-losses/:id/choose",
+      method: "POST",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
     // #3109 gap — the producer asks JYT to replace a stalled maker.
     {
       matcher: "/partners/production-runs/:id/request-replacement",

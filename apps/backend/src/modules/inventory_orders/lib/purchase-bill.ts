@@ -166,6 +166,22 @@ export function nextBillStatus(
   return "awaiting_payment"
 }
 
+/**
+ * Founder 2026-12-28 — nothing is owed and a transit-loss credit is what
+ * covered it: the bill is settled without a payment (jobs may go out).
+ */
+export function billPaidByCredit(
+  bill: BillLike,
+  payments: BillPaymentLike[] | null | undefined,
+  adjustments: Array<BillAdjustmentLike & { reason?: string | null }> | null | undefined
+): boolean {
+  if (bill.status === "cancelled") return false
+  const transitCredit = (adjustments ?? []).some(
+    (a) => a?.kind === "credit" && a.status !== "cancelled" && a.reason === "transit_loss_credit" && n(a.amount) > 0
+  )
+  return transitCredit && billRemainingOwed(bill, payments, adjustments) === 0
+}
+
 /** True once a step was paid or waived — the point at which orders go to suppliers and jobs to makers. */
 export function billHasAnyPayment(payments: BillPaymentLike[] | null | undefined): boolean {
   return billSettledSoFar(payments) > 0
