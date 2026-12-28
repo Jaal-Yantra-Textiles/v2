@@ -184,6 +184,8 @@ export const safeThemePatchSchema = z.object({
           description: z.string().optional(),
           placeholder: z.string().optional(),
           button_text: z.string().optional(),
+          success_text: z.string().optional(),
+          interest: z.string().optional(),
         })
         .optional(),
       trust_banner: z

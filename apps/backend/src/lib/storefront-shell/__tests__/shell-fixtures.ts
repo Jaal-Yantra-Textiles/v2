@@ -117,6 +117,8 @@ export const SAMPLE_SETTINGS: Record<string, Record<string, any>> = {
     description: "No spam.",
     placeholder: "you@example.com",
     button_text: "Join",
+    success_text: "We will write when pre-orders open.",
+    interest: "pre_order",
   },
   process_steps: {
     heading: "How it is made",

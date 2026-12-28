@@ -12,6 +12,7 @@ import Page from "./models/page";
 import  Block  from "./models/blocks";
 import SubscriptionSendLog from "./models/subscription-send-log";
 import WebsiteShellVersion from "./models/website-shell-version";
+import WebsiteSignup from "./models/website-signup";
 
 class WebsiteService extends MedusaService({
   Website,
@@ -20,6 +21,7 @@ class WebsiteService extends MedusaService({
   Block,
   SubscriptionSendLog,
   WebsiteShellVersion,
+  WebsiteSignup,
 }) {
   constructor() {
     super(...arguments)

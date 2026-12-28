@@ -5690,6 +5690,24 @@
       "website_id"
     ]
   },
+  "WebsiteSignup (modules/website/models/website-signup.ts)": {
+    "file": "modules/website/models/website-signup.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "email",
+      "id",
+      "interest",
+      "last_signup_at",
+      "page_url",
+      "signup_count",
+      "source",
+      "status",
+      "unsubscribed_at",
+      "updated_at",
+      "website_id"
+    ]
+  },
   "WorkNote (modules/notes/models/work-note.ts)": {
     "file": "modules/notes/models/work-note.ts",
     "fields": [

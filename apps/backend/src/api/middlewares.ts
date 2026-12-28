@@ -298,6 +298,7 @@ import { pinDesignGroupSchema, updateDesignGroupSchema } from "./admin/designs/[
 // Import already defined above
 import { SendBlogSubscriptionSchema } from "./admin/websites/[id]/pages/[pageId]/subs/route";
 import { subscriptionSchema } from "./web/website/[domain]/validators";
+import { signupRateLimitMiddleware, websiteSignupSchema } from "../lib/website-signups";
 import { websiteThemeSchema } from "./partners/storefront/website/theme/validators";
 // `null` in a theme PUT = remove that key (RFC 7386); stripped for validation, restored in the route.
 import { stripThemeNulls } from "./partners/storefront/website/theme/merge-theme";
@@ -3835,6 +3836,14 @@ export default defineMiddlewares({
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(publishShellSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/storefront/signups",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
       ],
     },
     {
@@ -7847,6 +7856,16 @@ export default defineMiddlewares({
       matcher: "/web/website/:domain/subscribe",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(subscriptionSchema))],
+    },
+    {
+      // A store's own sign-up box. Rate-limited per IP here; the per-store
+      // ceiling is in the route, after the address resolves to a website.
+      matcher: "/web/website/:domain/signup",
+      method: "POST",
+      middlewares: [
+        signupRateLimitMiddleware,
+        validateAndTransformBody(wrapSchema(websiteSignupSchema)),
+      ],
     },
     {
       // Public unsubscribe — GET resolves the (masked) target for the confirm
