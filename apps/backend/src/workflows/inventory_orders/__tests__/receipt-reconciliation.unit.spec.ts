@@ -114,19 +114,20 @@ describe("reconcileOrderReceipts", () => {
   })
 
   /**
-   * 🔴 The load-bearing case, and the reason this is not merely a reporting
-   * problem. `computeAdminDeliveryPosting` posts `ordered − already` with
-   * `already` read from the blob. On this line that is 16 − 6 = 10 units of
-   * stock posted for goods already received, against a correct 16 − 16 = 0.
+   * `computeAdminDeliveryPosting` counts "already delivered" as the LARGER of
+   * the typed receipts and the blob (#1613). This audit used to measure against
+   * the blob alone and reported 59 units of phantom stock on this order that
+   * the live code no longer posts.
    */
-  it("measures the stock an admin Deliver would post that was already received", () => {
+  it("reports no over-posting where the blob understates, because Deliver counts the larger record", () => {
     const result = reconcileOrderReceipts(realOrder)
     const line = result.lines.find((l) => l.line_id === "01K36TE3TR")!
 
-    // 16 received, 0 in the blob → the whole 16 would be posted a second time.
-    expect(line.admin_would_overpost).toBe(16)
-    // Across the order: 16 + 10 + 0 + 21 + 12.
-    expect(result.admin_would_overpost).toBeCloseTo(59, 5)
+    expect(line.blob).toBe(0)
+    expect(line.typed).toBe(16)
+    expect(line.admin_would_overpost).toBe(0)
+    expect(result.admin_would_overpost).toBe(0)
+    expect(result.admin_would_underpost).toBe(0)
   })
 
   /**
@@ -175,8 +176,11 @@ describe("reconcileOrderReceipts", () => {
 
     expect(result.lines[0].drift).toBe(-5)
     expect(result.lines[0].drift_value).toBe(-500)
-    // The admin path would post LESS than it should here, not more.
+    // The admin path would post LESS than it should here, not more:
+    // should post 10 − 4 = 6, posts 10 − 9 = 1.
     expect(result.admin_would_overpost).toBe(0)
+    expect(result.lines[0].admin_would_underpost).toBe(5)
+    expect(result.admin_would_underpost).toBe(5)
   })
 
   it("flags an order carrying a reversal note as undecidable", () => {

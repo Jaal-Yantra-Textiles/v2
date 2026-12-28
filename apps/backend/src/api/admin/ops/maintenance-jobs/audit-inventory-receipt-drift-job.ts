@@ -128,6 +128,7 @@ export const auditInventoryReceiptDriftJob: MaintenanceJob = {
     let undecidable = 0
     let driftValue = 0
     let overpost = 0
+    let underpost = 0
 
     for (const order of (orders || []) as any[]) {
       let result: OrderReconciliation
@@ -148,6 +149,7 @@ export const auditInventoryReceiptDriftJob: MaintenanceJob = {
       disagreeing++
       driftValue += result.drift_value
       overpost += result.admin_would_overpost
+      underpost += result.admin_would_underpost
       if (result.undecidable) undecidable++
 
       /**
@@ -172,6 +174,9 @@ export const auditInventoryReceiptDriftJob: MaintenanceJob = {
             (line.admin_would_overpost > 0
               ? ` · 🔴 an admin Deliver would post ${line.admin_would_overpost} units already received`
               : "") +
+            (line.admin_would_underpost > 0
+              ? ` · ⚠️ an admin Deliver would post ${line.admin_would_underpost} units too few (the blob claims more than was received)`
+              : "") +
             (result.undecidable
               ? ` · ⚠️ UNDECIDABLE: ${result.reversal_note}`
               : ""),
@@ -183,7 +188,12 @@ export const auditInventoryReceiptDriftJob: MaintenanceJob = {
       `Scanned ${(orders || []).length} inventory order(s); ` +
       `${disagreeing} disagree between the typed receipts and the metadata blob. ` +
       `Net ${driftValue >= 0 ? "understated" : "overstated"} by ${money(driftValue)}. ` +
-      `An admin Deliver would post ${overpost} unit(s) of already-received stock across them. ` +
+      (overpost > 0
+        ? `An admin Deliver would post ${overpost} unit(s) of already-received stock across them. `
+        : `An admin Deliver posts no already-received stock: it counts the larger of the two records. `) +
+      (underpost > 0
+        ? `It would post ${underpost} unit(s) too few where the blob claims more than was received. `
+        : "") +
       (undecidable
         ? `⚠️ ${undecidable} carry a reversal_note and are NOT decidable from the record — they need a human. `
         : "") +

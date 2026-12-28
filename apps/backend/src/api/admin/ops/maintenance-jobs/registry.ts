@@ -179,6 +179,7 @@ import { deduplicateTaskTemplateNamesJob } from "./deduplicate-task-template-nam
 import { recordManualInventoryCorrectionJob } from "./record-manual-inventory-correction-job"
 import { bankUnstockedRunJob } from "./bank-unstocked-run-job"
 import { closeReceivedInventoryOrdersJob } from "./close-received-inventory-orders-job"
+import { correctInventoryOrderReceiptsJob } from "./correct-inventory-order-receipts-job"
 import {
   cleanupOrphanedPartnerSalesChannelsJob,
   markPartnerSalesChannelsJob,
@@ -6697,6 +6698,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   recordManualInventoryCorrectionJob,
   bankUnstockedRunJob,
   closeReceivedInventoryOrdersJob,
+  correctInventoryOrderReceiptsJob,
   markPartnerSalesChannelsJob,
   cleanupOrphanedPartnerSalesChannelsJob,
   refreshOpenRunSizePlanJob,
