@@ -3,11 +3,16 @@ import { z } from "@medusajs/framework/zod";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { getPartnerFromAuthContext, assertPartnerOwnsInventoryOrder } from "../../../helpers";
 import { createPaymentAndLinkWorkflow } from "../../../../../workflows/internal_payments/create-payment-and-link";
+import { isOwnStorageUrl } from "../../../../../lib/own-storage-url";
 import { assertProducerPurchaseBillable } from "../../../../../workflows/inventory_orders/lib/producer-purchase-billable";
 
 const attachmentSchema = z.object({
     file_id: z.string().min(1),
-    url: z.string().min(1),
+    // 🔴 Own storage only (#3131 follow-up): staff open this receipt to pay.
+    url: z
+        .string()
+        .min(1)
+        .refine((u) => isOwnStorageUrl(u), "attachment url must be the address our upload routes returned (a file in our storage)"),
     filename: z.string().optional().nullable(),
     mime_type: z.string().optional().nullable(),
     size: z.number().nonnegative().optional().nullable(),

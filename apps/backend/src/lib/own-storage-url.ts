@@ -49,6 +49,18 @@ export function isOwnStorageUrl(raw: unknown, bases: string[] = ownStorageBases(
   }
   if (url.username || url.password) return false
   if (!(url.protocol === "https:" || (url.protocol === "http:" && isLocalHost(url.hostname)))) return false
+  // Cloudflare's resize form of one of our files —
+  // `https://<our host>/cdn-cgi/image/<options>/<our path>` — is our file too
+  // (store themes made by staff and the AI use it). Drop that segment and
+  // check what is left.
+  const resized = url.pathname.match(/^\/cdn-cgi\/image\/[^/]+(\/.*)$/)
+  if (resized) {
+    try {
+      url = new URL(url.origin + resized[1] + url.search)
+    } catch {
+      return false
+    }
+  }
   // Compare the normalised form, so "/../" or an encoded host cannot slip past a prefix.
   const href = url.href
   return bases.some((b) => {

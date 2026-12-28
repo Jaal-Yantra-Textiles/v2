@@ -5,6 +5,10 @@ const TEST_PARTNER_PASSWORD = "supersecret"
 
 jest.setTimeout(90 * 1000)
 
+// Our storage in this suite: a partner theme image must be a file there
+// (#3131 follow-up), so the section images below live under this base.
+process.env.PARTNER_MEDIA_URL_BASES = "https://x.test/"
+
 /**
  * Style kits (jyt#2636): a partner (or an operator) picks a ready-made look.
  * Only style keys change; the shop's own words, photos and links stay.
