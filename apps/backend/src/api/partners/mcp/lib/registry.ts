@@ -741,13 +741,13 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "list_my_asks",
     description:
-      "Everything waiting on this partner right now (\"Waiting on you\"), most urgent first: jobs to accept, prices or answers to send, buying requests to quote, JYT material to confirm, deliveries to count in, bills to pay, and open tasks (including quality checks and rework). Read live: a row disappears once the partner acts. Each row has `kind`, `title`, `line`, `priority`, `since`, `due_at`, the ids, and `web_path` (the portal page to open). Use this first when the partner asks what they need to do. Optional `kinds` (comma-separated) narrows it, e.g. 'run_to_accept,bill_to_pay'. If `partial` is not empty, those kinds could not be read this time: say the list may be incomplete.",
+      "Everything waiting on this partner right now (\"Waiting on you\"), most urgent first: jobs to accept, finished jobs that still need a piece count, prices or answers to send, buying requests to quote, JYT material to confirm, deliveries to count in, bills to pay, and open tasks (including quality checks and rework). Read live: a row disappears once the partner acts. Each row has `kind`, `title`, `line`, `priority`, `since`, `due_at`, the ids, and `web_path` (the portal page to open). Use this first when the partner asks what they need to do. Optional `kinds` (comma-separated) narrows it, e.g. 'run_to_accept,bill_to_pay'. If `partial` is not empty, those kinds could not be read this time: say the list may be incomplete.",
     method: "GET",
     path: "/partners/asks",
     queryParams: ["kinds"],
     inputSchema: obj({
       kinds: STR(
-        "Optional, comma-separated: run_to_accept, estimate_request, quote_invite, material_to_confirm, delivery_to_count, bill_to_pay, task."
+        "Optional, comma-separated: run_to_accept, run_to_count, estimate_request, quote_invite, material_to_confirm, delivery_to_count, bill_to_pay, task."
       ),
     }),
   },

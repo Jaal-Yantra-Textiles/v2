@@ -2,6 +2,7 @@ import {
   buildPendingWorkGraph,
   isBalanceOpen,
   balanceStanding,
+  isAwaitingRunCount,
   isClosedWithoutPrice,
   isDesignOrderAwaitingBuyer,
   isWithPartner,
@@ -17,6 +18,14 @@ describe("pending work — the rules", () => {
     expect(isWithPartner({ partner_id: "p", status: "completed" })).toBe(false)
     // A parent rollup has no partner — it is a heading, not a job.
     expect(isWithPartner({ partner_id: null, status: "in_progress" })).toBe(false)
+  })
+
+  it("a run waits for its count once finished and until it is completed (#2274)", () => {
+    const run = { partner_id: "p", status: "in_progress", finished_at: "2026-11-20" }
+    expect(isAwaitingRunCount(run)).toBe(true)
+    expect(isAwaitingRunCount({ ...run, finished_at: null })).toBe(false)
+    expect(isAwaitingRunCount({ ...run, status: "completed" })).toBe(false)
+    expect(isAwaitingRunCount({ ...run, status: "cancelled" })).toBe(false)
   })
 
   it("a closed partner run with no rate, in the last 90 days, needs a price", () => {

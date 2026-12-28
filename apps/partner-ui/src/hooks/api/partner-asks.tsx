@@ -14,6 +14,7 @@ export type PartnerAsk = {
   id: string
   kind:
     | "run_to_accept"
+    | "run_to_count"
     | "estimate_request"
     | "quote_invite"
     | "material_to_confirm"

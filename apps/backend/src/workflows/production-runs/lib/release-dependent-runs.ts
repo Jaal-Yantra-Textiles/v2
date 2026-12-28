@@ -298,9 +298,9 @@ export const findRunsAwaitingRun = async (
  * completed. The run-to-run twin of `releaseRunsAwaitingInventoryOrder`.
  *
  * Driven by `production_run.completed`, which every completion path emits (the
- * partner's complete, the admin complete — both via
- * `completeProductionRunWorkflow` — and the all-tasks-done cascade), so this is
- * the ONE place a finished stage hands over to the next.
+ * partner's complete, WhatsApp and the admin complete, all via
+ * `completeProductionRunWorkflow`; ticking the last step does not complete a
+ * run, #2274), so this is the ONE place a finished stage hands over to the next.
  */
 export const releaseRunsAwaitingRun = async (
   container: any,

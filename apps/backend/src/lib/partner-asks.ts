@@ -13,7 +13,7 @@
  * its kind is named in `partial` so a screen can say the list may be short.
  *
  * Kinds today (each opens a screen that already exists on the web):
- *   run_to_accept · estimate_request · quote_invite · material_to_confirm ·
+ *   run_to_accept · run_to_count · estimate_request · quote_invite · material_to_confirm ·
  *   delivery_to_count · bill_to_pay · task (includes the producer's quality
  *   check and a maker's rework, which are tasks).
  */
@@ -31,6 +31,7 @@ import { TASKS_MODULE } from "../modules/tasks"
 
 export type PartnerAskKind =
   | "run_to_accept"
+  | "run_to_count"
   | "estimate_request"
   | "quote_invite"
   | "material_to_confirm"
@@ -162,6 +163,33 @@ async function runsToAccept(container: any, partnerId: string, now: Date): Promi
         app: { screen: "run", id: r.id },
       })
     })
+}
+
+/** A run this partner finished and has not said how many pieces came out of (#2274). */
+async function runsToCount(container: any, partnerId: string, now: Date): Promise<PartnerAsk[]> {
+  const svc: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const runs: any[] = await svc.listProductionRuns(
+    { partner_id: partnerId, status: "in_progress", finished_at: { $ne: null } },
+    { take: MAX_PER_KIND, order: { finished_at: "DESC" } }
+  )
+  const waiting = runs.filter((r) => r.partner_id === partnerId && r.finished_at)
+  const names = await designNames(container, waiting.map((r) => r.design_id))
+  return waiting.map((r) => {
+    const design = names.get(r.design_id) ?? r.snapshot?.design?.name ?? null
+    return ask(now, {
+      kind: "run_to_count",
+      title: design ? `Say how many you made: ${design}` : "Say how many pieces you made",
+      line: pieces(r.quantity) ? `${pieces(r.quantity)} ordered` : null,
+      priority: "high",
+      since: iso(r.finished_at),
+      due_at: null,
+      resource_type: "production_run",
+      resource_id: r.id,
+      related: r.design_id ? { design_id: r.design_id } : {},
+      web_path: `/production-runs/${r.id}`,
+      app: { screen: "run", id: r.id },
+    })
+  })
 }
 
 /** A design inquiry or estimate request this partner was invited to and has not answered. */
@@ -358,6 +386,7 @@ async function tasks(container: any, partnerId: string, now: Date): Promise<Part
 
 const READERS: Record<PartnerAskKind, (c: any, p: string, now: Date) => Promise<PartnerAsk[]>> = {
   run_to_accept: runsToAccept,
+  run_to_count: runsToCount,
   estimate_request: estimateRequests,
   quote_invite: quoteInvites,
   material_to_confirm: materialsToConfirm,

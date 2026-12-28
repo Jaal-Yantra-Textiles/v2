@@ -7,8 +7,8 @@ import { networkOnly } from "../lib/instance-profile"
 /**
  * "Production complete" email to the design's customer, on EVERY completion.
  *
- * This used to listen to `design.production_completed`, which only the
- * last-task path (production-run-task-updated) emits, so a run completed from
+ * This used to listen to `design.production_completed`, which only ticking the
+ * last task emitted (nothing does now, #2274), so a run completed from
  * the admin or with the partner's Complete button told the customer nothing
  * (Sreeni's trouser, 2026-12-19). `production_run.completed` is emitted by all
  * of them; the rules on who hears what, and when, live in

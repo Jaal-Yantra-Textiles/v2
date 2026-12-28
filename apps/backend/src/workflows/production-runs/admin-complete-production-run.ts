@@ -242,6 +242,13 @@ export const applyAdminCompletionOverrideStep = createStep(
       PRODUCTION_RUNS_MODULE
     )
 
+    // Someone else completed the run while this override was in flight: that
+    // completion stands, and undoing ours must not reopen it (#2274).
+    const current: any = await productionRunService.retrieveProductionRun(rollback.id).catch(() => null)
+    if (current?.status === "completed") {
+      return
+    }
+
     // Restore verbatim, nulls included — a stamp we added must come back OFF,
     // not merely stay at whatever the failed completion left behind.
     await productionRunService.updateProductionRuns({
