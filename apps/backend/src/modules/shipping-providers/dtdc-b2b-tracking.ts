@@ -13,14 +13,17 @@
  * the block sits (top level or under `data`) and where an event's place is
  * named are read defensively.
  *
- * 🔴 Conservative on purpose. Five event types were seen, all before the
- * parcel moved. They are the only ones given a meaning here. Any other type is
- * kept on the timeline as "Update not recognised" and moves NOTHING: a guess
- * from an unfamiliar word could mark a parcel delivered that is not. Add a
- * type to `DTDC_B2B_EVENT_STATUS` once it has been seen on a real parcel.
+ * 🔴 Conservative on purpose. Only event types seen on a real parcel are
+ * given a meaning here (five on 2026-12-23; five more on D1027739451, picked
+ * up 2026-12-26). Any other type moves NOTHING: a guess from an unfamiliar
+ * word could mark a parcel delivered that is not. On the timeline it shows
+ * DTDC's own words (`customer_update`) when the shared status mapping cannot
+ * read them, else "Update not recognised". Add a type to
+ * `DTDC_B2B_EVENT_STATUS` once it has been seen on a real parcel.
  */
 import { MedusaError } from "@medusajs/framework/utils"
 
+import { shipmentStatusFromTracking } from "../../workflows/inventory_orders/lib/shipment-tracking"
 import type { ShipmentRef, TrackingEvent, TrackingResult } from "./provider-interface"
 
 type FetchLike = (input: string, init?: Record<string, any>) => Promise<any>
@@ -40,10 +43,10 @@ export type DtdcB2bEventMeaning = {
   /** Coarse class for the timeline. */
   scan_type: string
   /** The shipment status this may move the row to; null = no change. */
-  moves_to: "pickup_scheduled" | "cancelled" | null
+  moves_to: "pickup_scheduled" | "picked_up" | "in_transit" | "cancelled" | null
 }
 
-/** Every event type seen live (2026-12-23), and nothing else. */
+/** Every event type seen live (2026-12-23 and 2026-12-26), and nothing else. */
 export const DTDC_B2B_EVENT_STATUS: Readonly<Record<string, DtdcB2bEventMeaning>> = {
   // The booking itself. The row is already "created".
   softdata_upload: { label: "Booked", scan_type: "created", moves_to: null },
@@ -53,6 +56,16 @@ export const DTDC_B2B_EVENT_STATUS: Readonly<Record<string, DtdcB2bEventMeaning>
   // Still at the sender.
   not_picked_up: { label: "Not Picked Up", scan_type: "pickup_scheduled", moves_to: "pickup_scheduled" },
   cancelled: { label: "Cancelled", scan_type: "cancelled", moves_to: "cancelled" },
+  // Seen on D1027739451 (2026-12-25/26). The three before pickup still wait at
+  // the sender; each label carries "Pickup" so the shared mapping reads it so.
+  pickup_awaited: { label: "Pickup Awaited", scan_type: "pickup_scheduled", moves_to: "pickup_scheduled" },
+  assigned_to_hub: { label: "Pickup Assigned To Hub", scan_type: "pickup_scheduled", moves_to: "pickup_scheduled" },
+  pickup_accepted: { label: "Pickup Accepted By Courier", scan_type: "pickup_scheduled", moves_to: "pickup_scheduled" },
+  // Handed over (DTDC records a signature). "Picked Up", never "Pickup
+  // Completed": the shared mapping reads any "Pickup" as still waiting.
+  pickup_completed: { label: "Picked Up", scan_type: "picked_up", moves_to: "picked_up" },
+  // Booked in at DTDC's origin branch after pickup.
+  booked_at_hub: { label: "In Transit (At Origin Branch)", scan_type: "in_transit", moves_to: "in_transit" },
 }
 
 /** Shown for a type with no entry above. Deliberately says nothing a status mapping could read. */
@@ -75,6 +88,19 @@ export function dtdcB2bEventMeaning(type: unknown): DtdcB2bEventMeaning {
   return Object.prototype.hasOwnProperty.call(DTDC_B2B_EVENT_STATUS, key)
     ? DTDC_B2B_EVENT_STATUS[key]
     : UNRECOGNISED
+}
+
+/**
+ * PURE. What the timeline shows for an event type we do not know: DTDC's own
+ * words when the shared mapping cannot read them as any status, else the bare
+ * "Update not recognised". The words never move a shipment: a "Delivered" or
+ * "In Transit" from an unknown type falls back to the bare label.
+ */
+export function dtdcB2bUnrecognisedLabel(customerUpdate: unknown): string {
+  const words = String(customerUpdate ?? "").replace(/\s+/g, " ").trim().slice(0, 80)
+  if (!words) return DTDC_B2B_UNRECOGNISED_LABEL
+  const label = `DTDC: ${words}`
+  return shipmentStatusFromTracking({ current_status: label }) === null ? label : DTDC_B2B_UNRECOGNISED_LABEL
 }
 
 /** PURE. `event_time` (milliseconds, as a number or digits) as ISO; an ISO string is kept; else "". */
@@ -104,8 +130,8 @@ const trackBlock = (body: any): any => {
  *
  * The headline status is the NEWEST event's meaning; with no events, the
  * reply's own `status` when it is one of the known types. Anything else reads
- * "Unknown" (no events) or "Update not recognised" (an unfamiliar newest
- * event): both leave the shipment where it is.
+ * "Unknown" (no events) or, for an unfamiliar newest event, DTDC's words or
+ * "Update not recognised": all leave the shipment where it is.
  */
 export function normalizeDtdcB2bTracking(body: any, awb: string): TrackingResult {
   const block = trackBlock(body)
@@ -115,7 +141,7 @@ export function normalizeDtdcB2bTracking(body: any, awb: string): TrackingResult
     const time = dtdcB2bEventTime(e.event_time)
     const event: TrackingEvent = {
       timestamp: time.iso,
-      status: meaning.label,
+      status: meaning === UNRECOGNISED ? dtdcB2bUnrecognisedLabel(e.customer_update) : meaning.label,
       location: String(e.location ?? e.hub_name ?? e.city ?? ""),
       scan_type: meaning.scan_type,
     }
