@@ -3,6 +3,7 @@ import { useState } from "react"
 
 import { useChooseTransitLoss, usePartnerTransitLosses, type PartnerTransitLoss } from "../../hooks/api/partner-transit-losses"
 import { extractErrorMessage } from "../../lib/extract-error-message"
+import { MakerPicker, type PickedMaker } from "./estimate-job-swap"
 import { money } from "../../lib/payment-submission-money"
 
 /**
@@ -25,15 +26,23 @@ export const EstimateJobTransitLosses = ({ producerRunId }: { producerRunId: str
 
 const TransitLossRow = ({ loss, producerRunId }: { loss: PartnerTransitLoss; producerRunId: string }) => {
   const [confirming, setConfirming] = useState<"credit" | "replacement" | null>(null)
+  // Replacement: the maker who made the pieces by default, or one the producer picks.
+  const [otherMaker, setOtherMaker] = useState(false)
+  const [maker, setMaker] = useState<PickedMaker | null>(null)
+  const back = () => {
+    setConfirming(null)
+    setOtherMaker(false)
+    setMaker(null)
+  }
   const cur = loss.currency_code
   const { mutate, isPending } = useChooseTransitLoss(producerRunId, {
     onSuccess: (_d, v) => {
       toast.success(
         v.choice === "credit"
           ? `${money(loss.amount, cur)} will come off your next production bill.`
-          : "A replacement job for the lost pieces went to the maker."
+          : `A replacement job for the lost pieces went to ${v.maker_partner_id && maker ? maker.name : "the maker"}.`
       )
-      setConfirming(null)
+      back()
     },
     onError: (e) => toast.error(extractErrorMessage(e)),
   })
@@ -61,18 +70,54 @@ const TransitLossRow = ({ loss, producerRunId }: { loss: PartnerTransitLoss; pro
             JYT covers this. Choose once: credit on your next production, or the maker remakes the{" "}
             {pieces} at no cost to you.
           </Text>
-          {confirming ? (
+          {confirming === "replacement" ? (
+            <div className="flex flex-col gap-y-3">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="small"
+                  variant={otherMaker ? "secondary" : "primary"}
+                  onClick={() => {
+                    setOtherMaker(false)
+                    setMaker(null)
+                  }}
+                >
+                  The same maker
+                </Button>
+                <Button size="small" variant={otherMaker ? "primary" : "secondary"} onClick={() => setOtherMaker(true)}>
+                  Another maker
+                </Button>
+              </div>
+              {otherMaker ? <MakerPicker value={maker} onChange={setMaker} /> : null}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="small"
+                  isLoading={isPending}
+                  disabled={otherMaker && !maker}
+                  onClick={() =>
+                    mutate({
+                      id: loss.id,
+                      choice: "replacement",
+                      ...(otherMaker && maker ? { maker_partner_id: maker.id } : {}),
+                    })
+                  }
+                >
+                  {otherMaker
+                    ? maker
+                      ? `Yes, ${maker.name} remakes the ${pieces}`
+                      : "Pick a maker first"
+                    : `Yes, the same maker remakes the ${pieces}`}
+                </Button>
+                <Button size="small" variant="transparent" onClick={back}>
+                  Back
+                </Button>
+              </div>
+            </div>
+          ) : confirming === "credit" ? (
             <div className="flex flex-wrap gap-2">
-              <Button
-                size="small"
-                isLoading={isPending}
-                onClick={() => mutate({ id: loss.id, choice: confirming })}
-              >
-                {confirming === "credit"
-                  ? `Yes, take ${money(loss.amount, cur)} as credit`
-                  : `Yes, remake the ${pieces}`}
+              <Button size="small" isLoading={isPending} onClick={() => mutate({ id: loss.id, choice: "credit" })}>
+                {`Yes, take ${money(loss.amount, cur)} as credit`}
               </Button>
-              <Button size="small" variant="transparent" onClick={() => setConfirming(null)}>
+              <Button size="small" variant="transparent" onClick={back}>
                 Back
               </Button>
             </div>

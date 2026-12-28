@@ -27,6 +27,65 @@ type Props = {
   swap: ProducerJobSwap
 }
 
+export type PickedMaker = { id: string; name: string }
+
+/**
+ * Search for a maker who takes outside work and pick one. Shared by the
+ * stalled-maker swap and the transit-loss replacement (founder 2026-12-28).
+ */
+export const MakerPicker = ({
+  value,
+  onChange,
+}: {
+  value: PickedMaker | null
+  onChange: (maker: PickedMaker) => void
+}) => {
+  const { t } = useTranslation()
+  const [q, setQ] = useState("")
+  const { makers, isFetching } = useSearchMakers({ q: q.trim() || undefined })
+  const pick = value
+  const setPick = onChange
+  return (
+    <div className="flex flex-col gap-y-3">
+      <Input
+        size="small"
+        placeholder={t("partner.workOrders.makerSwap.searchPlaceholder")}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      {q.trim() ? (
+        <div className="flex max-h-56 flex-col gap-y-1 overflow-y-auto">
+          {isFetching ? (
+            <Text size="small" className="text-ui-fg-subtle">
+              {t("partner.workOrders.makerSwap.searching")}
+            </Text>
+          ) : makers.length === 0 ? (
+            <Text size="small" className="text-ui-fg-subtle">
+              {t("partner.workOrders.makerSwap.noMakers")}
+            </Text>
+          ) : (
+            makers.map((m) => (
+              <button
+                key={m.partner.id}
+                type="button"
+                onClick={() => setPick({ id: m.partner.id, name: m.partner.name })}
+                className={
+                  "txt-compact-small rounded-md px-3 py-2 text-left " +
+                  (pick?.id === m.partner.id
+                    ? "bg-ui-bg-highlight text-ui-fg-base"
+                    : "hover:bg-ui-bg-base-hover text-ui-fg-subtle")
+                }
+              >
+                {m.partner.name}
+              </button>
+            ))
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 /**
  * The producer's side of a stalled maker: after `stall_days` with no progress
  * they move the job to another maker, who takes the rest at the old agreed
@@ -35,17 +94,14 @@ type Props = {
 export const EstimateJobSwap = ({ producerRunId, makerRunId, makerName, currency, swap }: Props) => {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [q, setQ] = useState("")
   const [pick, setPick] = useState<{ id: string; name: string } | null>(null)
   const [reason, setReason] = useState("")
-  const { makers, isFetching } = useSearchMakers({ q: q.trim() || undefined }, open)
   const { mutate, isPending } = useSwapJobMaker(makerRunId, producerRunId, {
     onSuccess: () => {
       toast.success(t("partner.workOrders.makerSwap.sent", { name: pick?.name ?? "" }))
       setOpen(false)
       setPick(null)
       setReason("")
-      setQ("")
     },
     onError: (e) => toast.error(extractErrorMessage(e)),
   })
@@ -81,41 +137,7 @@ export const EstimateJobSwap = ({ producerRunId, makerRunId, makerName, currency
         </Button>
       ) : (
         <div className="flex flex-col gap-y-3">
-          <Input
-            size="small"
-            placeholder={t("partner.workOrders.makerSwap.searchPlaceholder")}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-          {q.trim() ? (
-            <div className="flex max-h-56 flex-col gap-y-1 overflow-y-auto">
-              {isFetching ? (
-                <Text size="small" className="text-ui-fg-subtle">
-                  {t("partner.workOrders.makerSwap.searching")}
-                </Text>
-              ) : makers.length === 0 ? (
-                <Text size="small" className="text-ui-fg-subtle">
-                  {t("partner.workOrders.makerSwap.noMakers")}
-                </Text>
-              ) : (
-                makers.map((m) => (
-                  <button
-                    key={m.partner.id}
-                    type="button"
-                    onClick={() => setPick({ id: m.partner.id, name: m.partner.name })}
-                    className={
-                      "txt-compact-small rounded-md px-3 py-2 text-left " +
-                      (pick?.id === m.partner.id
-                        ? "bg-ui-bg-highlight text-ui-fg-base"
-                        : "hover:bg-ui-bg-base-hover text-ui-fg-subtle")
-                    }
-                  >
-                    {m.partner.name}
-                  </button>
-                ))
-              )}
-            </div>
-          ) : null}
+          <MakerPicker value={pick} onChange={setPick} />
           <Textarea
             placeholder={t("partner.workOrders.makerSwap.reasonPlaceholder")}
             value={reason}
