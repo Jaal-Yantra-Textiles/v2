@@ -83,11 +83,15 @@ export type CatalogueDescription = {
       variants: string[]
       max_per_region: number
       required: boolean
+      /** Drawn by today's (classic) storefront. Every type is drawn on a store whose drawing is "shell". */
       drawn_by_storefront: boolean
       /** Takes the two grid_placement settings as well as its own. */
       placeable_on_grid: boolean
       list_settings: string[]
-      settings: any
+      /** The setting names; their exact values come with `settings`, on request. */
+      setting_names: string[]
+      /** Full JSON schema of the settings: only for the types asked for (`elements`). */
+      settings?: any
     }
   >
   grid_placement: { description: string; settings: any }
@@ -102,7 +106,21 @@ function withoutGridPlacement(schema: any): any {
   return { ...schema, properties }
 }
 
-export function describeCatalogue(): CatalogueDescription {
+/** At most this many element types' full settings in one answer (keeps every answer small). */
+export const MAX_DETAILED_ELEMENTS = 8
+
+export type CatalogueOptions = {
+  /**
+   * Element types whose full settings schema to include. The overview (every
+   * type's description, variants, limits and setting names, the brand, the
+   * grid and every operation) always comes; exact setting values only for
+   * these, so the answer stays small however the catalogue grows.
+   */
+  elements?: string[]
+}
+
+export function describeCatalogue(options: CatalogueOptions = {}): CatalogueDescription {
+  const detailed = new Set(options.elements ?? [])
   const regions: CatalogueDescription["regions"] = {}
   for (const region of SHELL_REGIONS) {
     regions[region] = {
@@ -131,7 +149,8 @@ export function describeCatalogue(): CatalogueDescription {
       drawn_by_storefront: def.legacy !== null,
       placeable_on_grid: allowedOnPages(def),
       list_settings: listSettingKeys(def),
-      settings: withoutGridPlacement(jsonSchema(def.settings)),
+      setting_names: Object.keys(def.settings.shape).filter((k) => !GRID_PLACEMENT_KEYS.includes(k)),
+      ...(detailed.has(def.type) ? { settings: withoutGridPlacement(jsonSchema(def.settings)) } : {}),
     }
   }
 
@@ -155,7 +174,8 @@ export function describeCatalogue(): CatalogueDescription {
       "Send data only. There is no way to send HTML, CSS or code; unknown keys are refused.",
       "To change one entry of a list (a FAQ question, a menu link), use the item operations, not update_settings.",
       "Elements marked required are the page frame: they cannot be removed or hidden.",
-      "Elements with drawn_by_storefront=false are stored but not shown yet: never tell the partner they are live.",
+      "Exact settings of a type: call describe_storefront_shell with `elements` (up to 8 type names) before writing its settings. The overview lists only setting names.",
+      "drawn_by_storefront=false: shown only on a store whose drawing is shell (set_drawing, see describe_storefront_styles); on a classic store it is stored, not shown. Never tell the partner it is live unless it is.",
       "Before you write anything, READ the store: get_storefront_shell for what is there now (ids, pages), and the read_tools for its real images, products and collections.",
       "Images are picked, never invented: a setting marked ref=media must be a url that list_storefront_media or list_storefront_products returned for THIS store, copied exactly. Any other image is refused.",
       "Products and collections are picked the same way: a setting marked ref=product or ref=collection must be a handle from list_storefront_products / list_storefront_collections.",
@@ -184,7 +204,7 @@ export function describeCatalogue(): CatalogueDescription {
       element_types: [...PAGE_ELEMENT_TYPES],
     },
     grid_placement: {
-      description: `Every element with placeable_on_grid=true also takes these two settings (set them with update_settings or add_element like any other). The page is ${GRID_COLUMNS} columns wide: column_start is the column the block begins at, column_span how many it covers; without them the block is full width. A span running past column ${GRID_COLUMNS} is cut there. On a phone every block is full width. For an off-centre page. Not drawn yet.`,
+      description: `Every element with placeable_on_grid=true also takes these two settings (set them with update_settings or add_element like any other). The page is ${GRID_COLUMNS} columns wide: column_start is the column the block begins at, column_span how many it covers; without them the block is full width. A span running past column ${GRID_COLUMNS} is cut there. On a phone every block is full width. For an off-centre page. Drawn only when the store's drawing is shell.`,
       settings: {
         column_start: { type: "integer", minimum: 1, maximum: GRID_COLUMNS },
         column_span: { type: "integer", minimum: 1, maximum: GRID_COLUMNS },

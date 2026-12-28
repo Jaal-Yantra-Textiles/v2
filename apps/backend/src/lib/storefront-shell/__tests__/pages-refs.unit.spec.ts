@@ -511,7 +511,7 @@ describe("references to the store's real media and catalogue", () => {
 })
 
 describe("describeCatalogue: pages, picking and reading", () => {
-  const described = describeCatalogue()
+  const described = describeCatalogue({ elements: ["hero", "featured_products"] })
 
   it("marks every reference setting so a model knows to pick, not invent", () => {
     expect(described.elements.hero.settings.properties.background_image_url.ref).toBe("media")

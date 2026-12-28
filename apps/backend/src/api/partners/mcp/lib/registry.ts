@@ -2417,15 +2417,18 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "describe_storefront_shell",
     description:
-      "The catalogue a store is built from: every block type with its settings and allowed values, the brand settings, the grid, and every operation with its arguments. The same for all stores, so call it ONCE per conversation, before writing operations. Do not guess a block type, a setting name or an operation: if it is not in this catalogue it will be refused.",
+      "The catalogue a store is built from: every block type (what it is, its variants, limits and setting names), the brand settings, the grid, and every operation with its arguments. The same for all stores, so call it ONCE per conversation, before writing operations. Before writing a block's settings, call it again with `elements` naming that block type (up to 8, comma-separated, e.g. 'hero,site_header') to get the exact allowed values. Do not guess a block type, a setting name or an operation: if it is not in this catalogue it will be refused.",
     method: "GET",
     path: "/partners/storefront/shell/catalogue",
-    inputSchema: obj({}),
+    queryParams: ["elements"],
+    inputSchema: obj({
+      elements: STR("Up to 8 block types, comma-separated, whose exact settings to include, e.g. 'hero,featured_products'. Omit for the overview."),
+    }),
   },
   {
     name: "describe_storefront_styles",
     description:
-      "Every STYLE a store can set with the set_style operation: store-wide tokens (palette, type sizes, spacing, corners, shadows, buttons, links, pictures) and per-component overrides (header, logo, menu, footer, cart and cart drawer, product page parts, collection, category and search pages, account, checkout frame, pages, forms, badges, empty and loading states). The same for all stores: call it ONCE before any set_style. Styles are saved and versioned but NOT drawn by the storefront yet; never tell the partner a style is live.",
+      "Every STYLE a store can set with the set_style operation: store-wide tokens (palette, type sizes, spacing, corners, shadows, buttons, links, pictures) and per-component overrides (header, logo, menu, footer, cart and cart drawer, product page parts, collection, category and search pages, account, checkout frame, pages, forms, badges, empty and loading states). The same for all stores: call it ONCE before any set_style. Styles are drawn ONLY on a store whose drawing is `shell` (set_drawing; switching it on changes the whole look of the live shop once published, so only on the partner's clear word). On a classic store they are saved and versioned but not shown; settings listed as not drawn yet are never shown. Never tell the partner a style is live unless it is.",
     method: "GET",
     path: "/partners/storefront/shell/styles",
     inputSchema: obj({}),

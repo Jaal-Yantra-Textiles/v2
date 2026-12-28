@@ -88,7 +88,7 @@ export const websiteThemeSchema = z.object({
   // Structural layout choices (jyt#2636). Unset = the classic layout.
   layout: z
     .object({
-      header: z.enum(["classic", "inline", "stacked", "minimal", "editorial"]).optional(),
+      header: z.enum(["classic", "inline", "stacked", "minimal", "mega", "drawer", "editorial"]).optional(),
     })
     .passthrough()
     .optional(),
@@ -141,7 +141,7 @@ export const websiteThemeSchema = z.object({
     .optional(),
   hero: z
     .object({
-      layout: z.enum(["center", "left", "right", "split"]).optional(),
+      layout: z.enum(["center", "left", "right", "split", "editorial", "minimal", "framed"]).optional(),
       animation: animationTypeEnum.optional(),
       bg_animation: z.enum(["none", "ken-burns", "zoom-in", "fade-in", "pan-left", "pan-right"]).optional(),
       badge_text: z.string().optional(),

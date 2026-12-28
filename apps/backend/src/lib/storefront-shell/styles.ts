@@ -205,8 +205,9 @@ export const STYLE_COMPONENTS: Record<string, { description: string; settings: R
     settings: withCommon({
       sticky: set(z.boolean(), "Stays at the top while scrolling."),
       height: set(oneOf(["compact", "normal", "tall"]), "Bar height."),
-      transparent_on_hero: set(z.boolean(), "See-through over the home hero."),
+      transparent_on_hero: set(z.boolean(), "See-through over the home hero (mega and drawer headers)."),
       divider: set(z.boolean(), "A line under the bar."),
+      shrink_on_scroll: set(z.boolean(), "Gets slimmer once the page scrolls (with sticky)."),
     }),
   },
   announcement: {
@@ -236,7 +237,7 @@ export const STYLE_COMPONENTS: Record<string, { description: string; settings: R
   },
   mobile_menu: {
     description: "The menu that slides in on phones.",
-    settings: withCommon({ side: set(oneOf(["left", "right"]), "Side it slides from.") }),
+    settings: withCommon({ side: set(oneOf(["left", "right"]), "Side it slides from (mega and drawer headers).") }),
   },
   footer: {
     description: "The foot of every page.",
@@ -267,6 +268,25 @@ export const STYLE_COMPONENTS: Record<string, { description: string; settings: R
       title_size: set(length(12, 32), "Product name size."),
       price_size: set(length(12, 32), "Price size."),
       show_quick_add: set(z.boolean(), "Show an add-to-cart button on the card."),
+      variant: set(oneOf(["standard", "minimal", "bordered", "overlay"]), "Look: standard, minimal (name over price), bordered (a framed card), overlay (name and price over the picture)."),
+    }),
+  },
+  collection_card: {
+    description: "A collection shown as a card (collection_feature blocks).",
+    settings: withCommon({
+      variant: set(oneOf(["tile", "overlay", "caption"]), "Look: tile (picture over a panel), overlay (title over the picture), caption (a ruled caption under it)."),
+    }),
+  },
+  story_card: {
+    description: "A picture with a short caption (chapter_strip blocks).",
+    settings: withCommon({
+      variant: set(oneOf(["plain", "card", "overlay"]), "Look: plain (caption under), card (framed with text), overlay (text over the picture)."),
+    }),
+  },
+  hero: {
+    description: "The home page's opening banner.",
+    settings: withCommon({
+      height: set(oneOf(["short", "medium", "tall", "screen"]), "Smallest height of the banner (editorial, minimal and framed heroes)."),
     }),
   },
   product_gallery: {
@@ -346,6 +366,22 @@ export const STYLE_COMPONENTS: Record<string, { description: string; settings: R
     },
   },
 }
+
+/**
+ * Settings the shell drawing does not draw yet (whole components, or one
+ * `scope.key`). Described as such, so nobody is told they show.
+ */
+export const NOT_DRAWN_STYLES = new Set([
+  "announcement",
+  "badge",
+  "detail_band",
+  "product_card.show_quick_add",
+  "product_gallery.layout",
+  "product_gallery.thumbnails",
+  "product_info.sticky",
+  "product_info.option_style",
+  "loading.style",
+])
 
 /** Every scope (token group or component) a style path may start with. */
 export const STYLE_SCOPES = [...Object.keys(STYLE_TOKENS), ...Object.keys(STYLE_COMPONENTS)]
@@ -639,7 +675,7 @@ export function describeStyles() {
   const tokens: Record<string, Record<string, string>> = {}
   for (const [scope, settings] of Object.entries(STYLE_TOKENS)) {
     tokens[scope] = {}
-    for (const [key, s] of Object.entries(settings)) tokens[scope][key] = `${schemaWord(s.schema)}: ${s.description}`
+    for (const [key, s] of Object.entries(settings)) tokens[scope][key] = `${schemaWord(s.schema)}: ${s.description}${NOT_DRAWN_STYLES.has(`${scope}.${key}`) ? " Not drawn yet." : ""}`
   }
   const commonKeys = Object.keys(COMMON)
   const components: Record<string, { description: string; own: Record<string, string> }> = {}
@@ -647,9 +683,9 @@ export function describeStyles() {
     const own: Record<string, string> = {}
     for (const [key, s] of Object.entries(c.settings)) {
       if (COMMON[key] && c.settings[key] === COMMON[key]) continue
-      own[key] = `${schemaWord(s.schema)}: ${s.description}`
+      own[key] = `${schemaWord(s.schema)}: ${s.description}${NOT_DRAWN_STYLES.has(`${scope}.${key}`) ? " Not drawn yet." : ""}`
     }
-    components[scope] = { description: c.description, own }
+    components[scope] = { description: `${c.description}${NOT_DRAWN_STYLES.has(scope) ? " Not drawn yet." : ""}`, own }
   }
   const common: Record<string, string> = {}
   for (const key of commonKeys) common[key] = `${schemaWord(COMMON[key].schema)}: ${COMMON[key].description}`
@@ -661,7 +697,8 @@ export function describeStyles() {
       "A length is px or rem within the range given; scales are none|xs|sm|md|lg|xl.",
       `Body, button, header, footer, cart, checkout and empty-state text below ${MIN_CONTRAST}:1 contrast is refused, with the nearest colour that passes.`,
       "drawing: 'classic' (default) keeps today's look; 'shell' draws these styles. Switch with the set_drawing operation, only when the partner asks; it changes the live shop only after publish.",
-      "NOT DRAWN YET: the storefront engine that draws styles has not shipped. Values are saved and versioned, but no store shows them yet. Say so; never tell a partner a style is live.",
+      "Styles are drawn ONLY on a store whose drawing is 'shell'. On a classic store they are saved and versioned but not shown. A setting marked 'Not drawn yet' is never shown. Say so; never tell a partner a style is live unless it is.",
+      "Turning the shell drawing on changes the whole look of the live shop once published (colours, fonts, header, footer, home): only on the partner's clear word, after they have seen a preview.",
     ],
     color_roles: [...COLOR_ROLES],
     tokens,
