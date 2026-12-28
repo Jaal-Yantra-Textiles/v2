@@ -1339,6 +1339,22 @@ class PartnerApi private constructor(
     // ── Album reviews (#2909) ────────────────────────────────────────────
     // Photos JYT asked this partner about: spinning + ₹ ranges per piece.
 
+    // #3041 — everything waiting on this partner, and the bell.
+
+    suspend fun asks(): com.jyt.partner.models.PartnerAsksResponse =
+        get("partners/asks")
+
+    suspend fun notifications(limit: Int = 30, offset: Int = 0): com.jyt.partner.models.PartnerNotificationListResponse =
+        get("partners/notifications?limit=$limit&offset=$offset")
+
+    suspend fun unreadNotifications(): com.jyt.partner.models.PartnerNotificationsUnread =
+        get("partners/notifications/unread")
+
+    /** Marks every bell row read (one last-seen time per partner). */
+    suspend fun markNotificationsRead() {
+        post("partners/notifications/read")
+    }
+
     suspend fun albumReviews(): AlbumReviewListResponse =
         get("partners/album-review-links")
 

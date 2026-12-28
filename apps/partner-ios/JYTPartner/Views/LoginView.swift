@@ -324,8 +324,11 @@ struct TwoStepStepView: View {
         onStartAgain(TwoStep.startAgainMessage)
       case .wrongCode:
         self.code = ""
-        errorText = TwoStep.wrongCodeMessage
+        errorText = TwoStep.wrongCodeMessage(for: method)
         codeFocused = true
+      case .locked(let message):
+        self.code = ""
+        errorText = message
       case .failed:
         errorText = TwoStep.failedMessage
       }

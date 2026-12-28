@@ -171,7 +171,8 @@ class AuthViewModel : ViewModel() {
                         twoStep.value = null
                         loginError.value = TwoStep.START_AGAIN_MESSAGE
                     }
-                    TwoStep.VerifyFailure.WRONG_CODE -> twoStepError.value = TwoStep.WRONG_CODE_MESSAGE
+                    TwoStep.VerifyFailure.WRONG_CODE -> twoStepError.value = TwoStep.wrongCodeMessage(method)
+                    TwoStep.VerifyFailure.LOCKED -> twoStepError.value = TwoStep.lockedMessage(http?.serverMessage)
                     TwoStep.VerifyFailure.FAILED -> twoStepError.value = TwoStep.FAILED_MESSAGE
                 }
                 signingIn.value = false

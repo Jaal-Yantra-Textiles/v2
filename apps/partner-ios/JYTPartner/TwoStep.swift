@@ -82,11 +82,18 @@ enum TwoStep {
     case wrongCode
     /// Something else (network, server): try the same step again.
     case failed
+    /// #3016 — too many wrong codes for this person: the server locks the
+    /// second step for a while. Its own words are shown, as they are; signing
+    /// in again would not help until the wait is over.
+    case locked(String)
   }
 
   /// `status` is nil when no HTTP answer came back at all.
   static func verifyFailure(status: Int?, message: String) -> VerifyFailure {
     let text = message.lowercased()
+    // Before "too many": the per-person lockout reads "Too many failed MFA
+    // attempts. Try again later." (Medusa 2.24); a spent challenge does not.
+    if status == 429 || text.contains("try again later") { return .locked(lockedMessage(message)) }
     let spent = ["expired", "too many", "not found", "already been completed"].contains { text.contains($0) }
     if status == 401 || spent { return .startAgain }
     let wrong = ["invalid", "not allowed", "already used"].contains { text.contains($0) }
@@ -95,7 +102,18 @@ enum TwoStep {
   }
 
   static let startAgainMessage = "That took too long, or there were too many wrong codes. Sign in again."
-  static let wrongCodeMessage = "That code did not match. Try again."
+  /// A code from the app is accepted once, so a reused one is refused too.
+  static let wrongCodeMessage = "That code did not match. Wait for the next code from your app and try again."
+  /// "Recovery code is invalid or already used": each one works once.
+  static let wrongRecoveryCodeMessage = "That recovery code is wrong or was already used. Each code works once."
+  static func wrongCodeMessage(for method: TwoStepMethod) -> String {
+    method == .recoveryCode ? wrongRecoveryCodeMessage : wrongCodeMessage
+  }
+  static let lockedFallback = "Too many tries. Wait a few minutes, then try again."
+  static func lockedMessage(_ server: String) -> String {
+    let trimmed = server.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? lockedFallback : trimmed
+  }
   static let failedMessage = "Could not check the code. Please try again."
 
   private static func nonEmpty(_ value: Any?) -> String? {

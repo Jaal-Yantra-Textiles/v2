@@ -122,6 +122,13 @@ class TwoStepSignInTest {
         assertEquals(TwoStep.VerifyFailure.START_AGAIN, TwoStep.verifyFailure(400, "Too many attempts"))
         assertEquals(TwoStep.VerifyFailure.START_AGAIN, TwoStep.verifyFailure(401, ""))
         assertEquals(TwoStep.VerifyFailure.FAILED, TwoStep.verifyFailure(500, ""))
+        // #3016 — Medusa 2.24's exact words.
+        assertEquals(TwoStep.VerifyFailure.WRONG_CODE, TwoStep.verifyFailure(400, "Invalid MFA challenge code"))
+        assertEquals(TwoStep.VerifyFailure.START_AGAIN, TwoStep.verifyFailure(400, "MFA challenge has too many failed attempts"))
+        assertEquals(TwoStep.VerifyFailure.WRONG_CODE, TwoStep.verifyFailure(400, "Recovery code is invalid or already used"))
+        // The per-person lockout is NOT "sign in again": that would not help for 15 minutes.
+        assertEquals(TwoStep.VerifyFailure.LOCKED, TwoStep.verifyFailure(400, "Too many failed MFA attempts. Try again later."))
+        assertEquals(TwoStep.VerifyFailure.LOCKED, TwoStep.verifyFailure(429, ""))
         // No answer at all (network down): the challenge may still be good.
         assertEquals(TwoStep.VerifyFailure.FAILED, TwoStep.verifyFailure(null, ""))
     }
@@ -224,5 +231,17 @@ class TwoStepSignInTest {
             assertEquals(PartnerException.InvalidResponse, e)
         }
         assertNull(tokens.value)
+    }
+
+    @Test
+    fun lockoutIsShownAsTheServerSaysAndASpentCodeIsExplained() {
+        assertEquals(
+            "Too many failed MFA attempts. Try again later.",
+            TwoStep.lockedMessage("  Too many failed MFA attempts. Try again later. "),
+        )
+        assertEquals(TwoStep.LOCKED_FALLBACK, TwoStep.lockedMessage(""))
+        assertEquals(TwoStep.LOCKED_FALLBACK, TwoStep.lockedMessage(null))
+        assertTrue(TwoStep.wrongCodeMessage(TwoStepMethod.RECOVERY_CODE).contains("already used"))
+        assertTrue(TwoStep.wrongCodeMessage(TwoStepMethod.TOTP).contains("next code"))
     }
 }

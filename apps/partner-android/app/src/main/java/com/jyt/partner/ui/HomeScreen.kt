@@ -176,6 +176,10 @@ fun HomeScreen(
     onAddProduct: () -> Unit,
     /** The ask bar: open the Assistant with this question (empty = just open it). */
     onAsk: (String) -> Unit = {},
+    /** #3041 — a "Waiting on you" row: open the thing itself. */
+    onOpenTarget: (com.jyt.partner.models.AppTarget) -> Unit = {},
+    onSeeAllAsks: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -225,15 +229,21 @@ fun HomeScreen(
             ) {
                 // One heading, then the Assistant as a search bar, then the rest
                 // (same as partner web's Home, 2026-12-19).
-                Column {
-                    Text("Dashboard", style = JytText.h1, color = JytTheme.colors.fgBase)
-                    Text(
-                        d.greeting?.let { "Welcome, $it" } ?: "Welcome",
-                        style = JytText.small,
-                        color = JytTheme.colors.fgSubtle,
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Dashboard", style = JytText.h1, color = JytTheme.colors.fgBase)
+                        Text(
+                            d.greeting?.let { "Welcome, $it" } ?: "Welcome",
+                            style = JytText.small,
+                            color = JytTheme.colors.fgSubtle,
+                        )
+                    }
+                    NotificationsBell(refreshKey = refreshKey + reloads, onClick = onOpenNotifications)
                 }
                 AskBar(onAsk)
+
+                // #3041 — what this partner has to do, first.
+                AsksHomeCard(refreshKey = refreshKey + reloads, onOpen = onOpenTarget, onSeeAll = onSeeAllAsks)
 
                 // Photos JYT asked about come first: they are waiting on this partner.
                 AlbumReviewsHomeCard(refreshKey = refreshKey + reloads, onOpen = onOpenAlbumReview)

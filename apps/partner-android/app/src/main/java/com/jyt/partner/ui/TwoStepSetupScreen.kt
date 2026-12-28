@@ -63,9 +63,10 @@ import kotlinx.coroutines.launch
  * Security. With it on, signing in takes the password AND a 6-digit code from
  * an authenticator app. It belongs to the person, not the partner.
  *
- * One difference from the website, on purpose: the authenticator app is
- * usually on this same phone, so there is no QR code to scan. The key is
- * handed to the authenticator app directly, or copied and typed in.
+ * The authenticator app is usually on this same phone, so the first way is
+ * the button that hands the key to it. A QR code is there too, for an
+ * authenticator on another phone or tablet; or the key is copied and typed in.
+ * The set-up and recovery-code steps block screenshots (FLAG_SECURE).
  *
  * The key and the recovery codes are secrets: they live in the view-model's
  * memory only, and are never logged.
@@ -94,6 +95,9 @@ fun TwoStepSetupScreen(
         }
     }
     BackHandler(enabled = stage != Stage.Status) { leave() }
+    // The key and the recovery codes never land in a screenshot, a screen
+    // recording or the recent-apps preview (#3016).
+    SecureWindow(enabled = stage is Stage.Setup || stage is Stage.Codes)
 
     LaunchedEffect(state.notice) {
         state.notice?.let {
@@ -297,6 +301,21 @@ private fun SetupStage(
                 style = JytText.compactSmall,
                 color = JytTheme.colors.fgError,
             )
+        }
+        // #3016 — an authenticator on another device scans this instead.
+        var showQr by remember { mutableStateOf(false) }
+        JytTextButton(
+            onClick = { showQr = !showQr },
+            modifier = Modifier.fillMaxWidth().testTag("two-step-show-qr"),
+        ) { Text(if (showQr) "Hide QR code" else "Authenticator on another device? Show a QR code") }
+        if (showQr) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                QrCodeImage(
+                    start.otpauthUrl,
+                    label = "QR code to add JYT to an authenticator app",
+                    modifier = Modifier.testTag("two-step-qr"),
+                )
+            }
         }
         Body("Did the app not open? Type this key into it instead:", Modifier.padding(top = 8.dp))
         SecretText(TwoStepSetup.groupSecret(start.secret), Modifier.testTag("two-step-secret"))

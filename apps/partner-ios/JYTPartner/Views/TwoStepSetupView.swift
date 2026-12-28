@@ -381,6 +381,7 @@ private struct TwoStepTurnOnView: View {
     .listStyle(.insetGrouped)
     .scrollDismissesKeyboard(.interactively)
     .task { qr = TwoStepQR.image(for: setup.otpauthURL) }
+    .secretsGuarded()
   }
 
   private func openAuthenticator() {
@@ -479,6 +480,7 @@ private struct TwoStepCodesView: View {
       }
     }
     .listStyle(.insetGrouped)
+    .secretsGuarded()
   }
 }
 
@@ -638,4 +640,52 @@ private enum TwoStepClipboard {
     }
     UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]], options: options)
   }
+}
+
+// MARK: - Keeping the key and the codes off other screens (#3016)
+
+/// iOS cannot block a screenshot. What it can do cheaply:
+/// - cover the key, the QR code and the recovery codes while the app is not
+///   in front, so the app switcher's snapshot never shows them;
+/// - cover them while the screen is being recorded or mirrored;
+/// - after a screenshot, say plainly that it is in Photos and should go.
+private struct SecretsGuard: ViewModifier {
+  @Environment(\.scenePhase) private var scenePhase
+  @State private var captured = UIScreen.main.isCaptured
+  @State private var screenshotTaken = false
+
+  func body(content: Content) -> some View {
+    content
+      .overlay {
+        if TwoStepSetup.shouldHideSecrets(isActive: scenePhase == .active, isCaptured: captured) {
+          ZStack {
+            Color(.systemBackground)
+            Label(
+              captured ? "Hidden while the screen is being recorded" : "Hidden while the app is in the background",
+              systemImage: "eye.slash"
+            )
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .padding()
+          }
+          .ignoresSafeArea()
+          .accessibilityIdentifier("two-step-secrets-hidden")
+        }
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+        captured = UIScreen.main.isCaptured
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
+        screenshotTaken = true
+      }
+      .alert("Screenshot saved", isPresented: $screenshotTaken) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text(TwoStepSetup.screenshotWarning)
+      }
+  }
+}
+
+extension View {
+  fileprivate func secretsGuarded() -> some View { modifier(SecretsGuard()) }
 }

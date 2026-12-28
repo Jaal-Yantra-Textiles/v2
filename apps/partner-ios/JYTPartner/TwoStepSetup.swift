@@ -158,4 +158,14 @@ enum TwoStepSetup {
     guard let value, !value.isEmpty else { return nil }
     return value
   }
+
+  /// #3016 — the key and the recovery codes are covered while the app is not
+  /// in front (the app switcher snapshot) or the screen is being recorded.
+  static func shouldHideSecrets(isActive: Bool, isCaptured: Bool) -> Bool {
+    !isActive || isCaptured
+  }
+
+  static let screenshotWarning =
+    "That screenshot is in your Photos and shows a secret. Once you have saved it somewhere safe, delete the screenshot."
 }
+

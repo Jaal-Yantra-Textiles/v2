@@ -2,12 +2,13 @@ import SwiftUI
 
 /// Auth gate: restores the session on cold start, then swaps between the
 /// login screen and the tabbed partner area. A push tap that named a run
-/// (PushManager.pendingRunID) is honored once the area is up — deep links
+/// (PushManager.pendingTarget) is honored once the area is up — deep links
 /// while signed out fall back to sign-in (the run id is stale by then).
 struct RootView: View {
   @EnvironmentObject private var auth: AuthStore
   @EnvironmentObject private var push: PushManager
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.openURL) private var openURL
   @StateObject private var termsGate = TermsGate()
 
   var body: some View {
@@ -55,18 +56,26 @@ struct RootView: View {
         }
       }
       .sheet(isPresented: Binding(
-        get: { push.pendingRunID != nil },
-        set: { if !$0 { push.pendingRunID = nil } }
+        get: { push.pendingTarget.map { if case .web = $0 { return false } else { return true } } ?? false },
+        set: { if !$0 { push.pendingTarget = nil } }
       )) {
-        if let runID = push.pendingRunID {
+        if let target = push.pendingTarget {
           NavigationStack {
-            RunDetailView(runID: runID)
+            AppTargetView(target: target)
               .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                  Button("Close") { push.pendingRunID = nil }
+                  Button("Close") { push.pendingTarget = nil }
                 }
               }
           }
+        }
+      }
+      // #3041 — a push about something the app has no screen for opens that
+      // page of partner web.
+      .onChange(of: push.pendingTarget) { target in
+        if case .web(let webPath)? = target {
+          push.pendingTarget = nil
+          if let url = AskRouting.webURL(webPath) { openURL(url) }
         }
       }
     }

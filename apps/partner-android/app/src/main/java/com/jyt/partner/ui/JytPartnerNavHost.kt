@@ -102,6 +102,8 @@ object Routes {
     const val ALBUM_REVIEW = "album-review/{linkId}"
     const val PLAN = "plan"
     const val TWO_STEP = "two-step"
+    const val ASKS = "asks"
+    const val NOTIFICATIONS = "notifications"
     // #2717 — reached from Home and the (+) action sheet.
     const val DESIGNS = "designs"
     const val INVENTORY_ORDERS = "inventory-orders"
@@ -157,18 +159,13 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
             val startSignedIn = state is AuthViewModel.State.SignedIn
             key(startSignedIn) {
                 val navController = rememberNavController()
+                val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
                 val pendingTarget by PushManager.pendingTarget.collectAsState()
                 LaunchedEffect(pendingTarget, state) {
                     val target = pendingTarget ?: return@LaunchedEffect
                     if (state is AuthViewModel.State.SignedIn) {
                         PushManager.offerTarget(null)
-                        navController.navigate(
-                            when (target) {
-                                is PushManager.Target.Run -> Routes.run(target.id)
-                                is PushManager.Target.InventoryOrder -> Routes.inventoryOrder(target.id)
-                                is PushManager.Target.IncomingDelivery -> Routes.incomingOrder(target.id)
-                            }
-                        )
+                        openTarget(navController, uriHandler, target)
                     }
                 }
 
@@ -328,6 +325,18 @@ fun JytPartnerNavHost(auth: AuthViewModel) {
                     composable(Routes.PLAN) {
                         PlanBillingScreen(onBack = { navController.popBackStack() })
                     }
+                    composable(Routes.ASKS) {
+                        AsksScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpen = { t -> openTarget(navController, uriHandler, t) },
+                        )
+                    }
+                    composable(Routes.NOTIFICATIONS) {
+                        NotificationsScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpen = { t -> openTarget(navController, uriHandler, t) },
+                        )
+                    }
                     composable(Routes.TWO_STEP) {
                         TwoStepSetupScreen(auth = auth, onBack = { navController.popBackStack() })
                     }
@@ -468,6 +477,26 @@ private enum class Tab(val label: String, val filled: androidx.compose.ui.graphi
     SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
 }
 
+/**
+ * #3041 — open what an ask, a bell row or a push points at. The app's own
+ * screen when it has one, else that page of partner web in the browser.
+ */
+internal fun openTarget(
+    navController: androidx.navigation.NavHostController,
+    uriHandler: androidx.compose.ui.platform.UriHandler,
+    target: com.jyt.partner.models.AppTarget,
+) {
+    when (target) {
+        is com.jyt.partner.models.AppTarget.Run -> navController.navigate(Routes.run(target.id))
+        is com.jyt.partner.models.AppTarget.Task -> navController.navigate(Routes.task(target.id))
+        is com.jyt.partner.models.AppTarget.Enquiry -> navController.navigate(Routes.enquiry(target.id))
+        is com.jyt.partner.models.AppTarget.IncomingDelivery -> navController.navigate(Routes.incomingOrder(target.id))
+        is com.jyt.partner.models.AppTarget.InventoryOrder -> navController.navigate(Routes.inventoryOrder(target.id))
+        is com.jyt.partner.models.AppTarget.Web ->
+            runCatching { uriHandler.openUri(com.jyt.partner.models.AskRouting.webUrl(target.path)) }
+    }
+}
+
 /** A list screen pushed from Home, with a back arrow (it used to be a tab). */
 @Composable
 private fun ListWithBack(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
@@ -496,6 +525,7 @@ private data class QuickAction(
 @Composable
 private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation.NavHostController) {
     val context = LocalContext.current
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val state by auth.state.collectAsState()
     val me = (state as? AuthViewModel.State.SignedIn)?.me
     val individual = me?.workspaceType == "individual"
@@ -632,6 +662,9 @@ private fun MainScaffold(auth: AuthViewModel, navController: androidx.navigation
                     onOpenAlbumReview = { id -> navController.navigate("album-review/$id") },
                     onCreateStore = { navController.navigate(Routes.CREATE_STORE) },
                     onAddProduct = { navController.navigate(Routes.ADD_PRODUCT) },
+                    onOpenTarget = { t -> openTarget(navController, uriHandler, t) },
+                    onSeeAllAsks = { navController.navigate(Routes.ASKS) },
+                    onOpenNotifications = { navController.navigate(Routes.NOTIFICATIONS) },
                     onAsk = { q ->
                         if (q.isNotBlank()) com.jyt.partner.assistant.AssistantHandoff.pending = q
                         // Individuals have no Assistant tab; it is a pushed screen for them.
