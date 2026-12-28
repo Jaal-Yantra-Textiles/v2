@@ -17,3 +17,18 @@ export const adminPublishShellSchema = z.object({
   reason: z.string().trim().min(3).max(500),
 })
 export type AdminPublishShellBody = z.infer<typeof adminPublishShellSchema>
+
+/**
+ * Staff copying a picture into a partner's store media from an address.
+ * https only; the fetch itself refuses private and internal hosts.
+ */
+export const adminImportShellMediaSchema = z.strictObject({
+  url: z
+    .string()
+    .trim()
+    .url()
+    .max(2000)
+    .refine((u) => /^https:\/\//i.test(u), { message: "an https:// address" }),
+  name: z.string().trim().min(1).max(80).optional(),
+})
+export type AdminImportShellMediaBody = z.infer<typeof adminImportShellMediaSchema>

@@ -1,3 +1,5 @@
+import FormData from "form-data"
+
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { makeShellPartner, shellVersionRows } from "../helpers/shell-partner"
@@ -89,6 +91,106 @@ setupSharedTestSuite(() => {
       expect([last.version, last.author, last.status]).toEqual([3, "admin", "draft"])
       // Undo is a draft: the shop keeps version 2 until published.
       expect((await publicTheme()).hero.title).toBe("Future is woven by hand")
+    })
+
+    describe("store media", () => {
+      const upload = (files: Array<{ name: string; type: string; body?: string }>, headers = admin) => {
+        const form = new FormData()
+        for (const f of files) form.append("files", Buffer.from(f.body ?? "picture bytes", "utf-8"), { filename: f.name, contentType: f.type })
+        return api
+          .post(`${base()}/media`, form, { ...headers, headers: { ...headers.headers, ...form.getHeaders() } })
+          .catch((e: any) => e.response)
+      }
+      const heroPicture = (url: string, headers = admin) =>
+        api
+          .post(`${base()}/ops`, { based_on: 1, ops: [{ op: "update_settings", id: "hero", set: { background_image_url: url } }] }, headers)
+          .catch((e: any) => e.response)
+
+      it("staff add a picture to the partner's store media, and only then may the store use it", async () => {
+        const before = await heroPicture("https://example.com/not-in-this-store.jpg")
+        expect(before.status).toBe(422)
+        expect(before.data.errors.map((e: any) => e.code)).toEqual(["unknown_media"])
+
+        const res = await upload([{ name: "home-banner.jpg", type: "image/jpeg" }])
+        expect(res.status).toBe(201)
+        expect(res.data.media).toHaveLength(1)
+        const url = res.data.media[0].url as string
+        expect(url).toBeTruthy()
+        expect(res.data.media[0].source).toBe("library")
+
+        // listed for staff and for the partner themselves
+        const listed = await api.get(`${base()}/media?source=library`, admin)
+        expect(listed.data.media.map((m: any) => m.url)).toContain(url)
+        const theirs = await api.get("/partners/storefront/shell/media?source=library", { headers: p.partnerHeaders })
+        expect(theirs.data.media.map((m: any) => m.url)).toContain(url)
+
+        const saved = await heroPicture(url)
+        expect(saved.status).toBe(200)
+      })
+
+      it("a picture added for one partner is not usable in another partner's store", async () => {
+        const res = await upload([{ name: "mine.png", type: "image/png" }])
+        const url = res.data.media[0].url as string
+        const other = await makeShellPartner(api, getContainer(), { hero: { title: "Other" } })
+        const listed = await api.get(`/admin/partners/${other.partnerId}/storefront/shell/media`, admin)
+        expect(listed.data.media.map((m: any) => m.url)).not.toContain(url)
+        const used = await api
+          .post(`/admin/partners/${other.partnerId}/storefront/shell/ops`, { based_on: 1, ops: [{ op: "update_settings", id: "hero", set: { background_image_url: url } }] }, admin)
+          .catch((e: any) => e.response)
+        expect(used.status).toBe(422)
+      })
+
+      it("refuses what is not a web image, an empty upload, and stores nothing", async () => {
+        const svg = await upload([{ name: "ok.jpg", type: "image/jpeg" }, { name: "logo.svg", type: "image/svg+xml", body: "<svg onload=alert(1)>" }])
+        expect(svg.status).toBe(400)
+        expect(svg.data.message).toMatch(/logo\.svg/)
+        const html = await upload([{ name: "page.jpg", type: "text/html" }])
+        expect(html.status).toBe(400)
+        // a request with no file in it at all
+        const none = await api.post(`${base()}/media`, {}, admin).catch((e: any) => e.response)
+        expect(none.status).toBe(400)
+        expect(none.data.message).toMatch(/No files/)
+        const listed = await api.get(`${base()}/media?source=library`, admin)
+        expect(listed.data.media).toHaveLength(0)
+      })
+
+      it("is staff only, and 404s on a partner that does not exist", async () => {
+        const asPartner = await upload([{ name: "a.jpg", type: "image/jpeg" }], { headers: p.partnerHeaders } as any)
+        expect(asPartner.status).toBe(401)
+        const anon = await api.get(`${base()}/media`).catch((e: any) => e.response)
+        expect(anon.status).toBe(401)
+        const form = new FormData()
+        form.append("files", Buffer.from("x"), { filename: "a.jpg", contentType: "image/jpeg" })
+        const ghost = await api
+          .post("/admin/partners/partner_does_not_exist/storefront/shell/media", form, { ...admin, headers: { ...admin.headers, ...form.getHeaders() } })
+          .catch((e: any) => e.response)
+        expect(ghost.status).toBe(404)
+      })
+
+      it("import from an address: https only, never an internal host, and nothing is stored on refusal", async () => {
+        const bad = [
+          { url: "http://example.com/a.jpg" },
+          { url: "https://169.254.169.254/latest/meta-data/x.jpg" },
+          { url: "https://127.0.0.1/a.jpg" },
+          { url: "https://10.0.0.5/a.jpg" },
+          { url: "https://[::1]/a.jpg" },
+          { url: "https://user:pass@example.com/a.jpg" },
+          { url: "file:///etc/passwd" },
+          { url: "not a url" },
+          {},
+          { url: "https://example.com/a.jpg", folder: "x" },
+        ]
+        for (const body of bad) {
+          const res = await api.post(`${base()}/media/import`, body, admin).catch((e: any) => e.response)
+          expect([400, 422]).toContain(res.status)
+        }
+        const asPartner = await api
+          .post(`${base()}/media/import`, { url: "https://example.com/a.jpg" }, { headers: p.partnerHeaders })
+          .catch((e: any) => e.response)
+        expect(asPartner.status).toBe(401)
+        const listed = await api.get(`${base()}/media?source=library`, admin)
+        expect(listed.data.media).toHaveLength(0)
+      })
     })
   })
 })
