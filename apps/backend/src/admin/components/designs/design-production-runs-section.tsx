@@ -216,6 +216,14 @@ const ProductionRunRow = ({
   const partnerCost = run.partner_cost_estimate
   const hasReviewInfo = finishNotes || completionNotes || partnerCost
 
+  // The decision on what a run PRODUCED is its own axis: a rejected run stays
+  // `completed`, so the status badge alone cannot show it (#1927).
+  const decision: "approved" | "rejected" | null = run.approval_decision ?? null
+  const decidedAt = run.approval_decided_at
+    ? new Date(run.approval_decided_at).toLocaleString()
+    : null
+  const decisionReason = run.approval_reason
+
   return (
     <div className="rounded-md shadow-elevation-card-rest bg-ui-bg-component transition-colors">
       <Link
@@ -240,6 +248,11 @@ const ProductionRunRow = ({
             </div>
             <div className="flex items-center gap-2">
               <Badge color={statusColor(status)}>{status.replace(/_/g, " ")}</Badge>
+              {decision && (
+                <Badge color={decision === "rejected" ? "red" : "green"}>
+                  {decision === "rejected" ? "Output rejected" : "Output approved"}
+                </Badge>
+              )}
               {canDispatch && (
                 <Link
                   to={`/production-runs/${id}/dispatch`}
@@ -264,6 +277,16 @@ const ProductionRunRow = ({
           </div>
         </div>
       </Link>
+
+      {decision && (decidedAt || decisionReason) && (
+        <div className="border-t px-4 py-2">
+          <Text size="xsmall" weight="plus" className="text-ui-fg-subtle">
+            {decision === "rejected" ? "Rejected" : "Approved"}
+            {decidedAt ? ` on ${decidedAt}` : ""}
+          </Text>
+          {decisionReason && <Text size="xsmall">{decisionReason}</Text>}
+        </div>
+      )}
 
       {/* Review info — shown when partner has submitted notes/cost */}
       {hasReviewInfo && (

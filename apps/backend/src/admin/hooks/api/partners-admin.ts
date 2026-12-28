@@ -165,7 +165,11 @@ export type CreatePartnerWithAdminPayload = {
     /** Maker: sellers can find them to drop-ship. */
     dropship_listed?: boolean
   }
-  admin: {
+  /**
+   * Leave out for a partner with no login (#2386): no admin, no sign-in and no
+   * email. "Add Admin" on the partner page invites them later.
+   */
+  admin?: {
     email: string
     first_name?: string
     last_name?: string
@@ -192,7 +196,8 @@ export const useProducerPlans = () => {
 
 export type CreatePartnerWithAdminResponse = {
   partner: AdminPartner
-  partner_admin: AdminPartnerAdmin
+  /** Absent when the partner was created without a login (#2386). */
+  partner_admin?: AdminPartnerAdmin | null
 }
 
 export const useCreatePartnerWithAdmin = (

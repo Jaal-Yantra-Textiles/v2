@@ -580,13 +580,6 @@ const InventoryOrdersPage = () => {
                 <Button
                   size="small"
                   variant="secondary"
-                  onClick={() => navigate("/inventory/import-from-image")}
-                >
-                  Import From Image
-                </Button>
-                <Button
-                  size="small"
-                  variant="secondary"
                   onClick={() => navigate("/chats?entity=inventory_order")}
                 >
                   CreateAI

@@ -117,6 +117,8 @@ export type AdminQuote = Record<string, any> & {
   accepted_at?: string | null
   payment_schedule?: AdminPaymentSchedule | null
   view_count?: number
+  /** First time the buyer opened it; never moves after that (#1419). */
+  viewed_at?: string | null
   last_viewed_at?: string | null
   created_at?: string
 }
