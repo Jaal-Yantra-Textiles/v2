@@ -13481,6 +13481,86 @@
             },
             "bomConsumed_other": {
               "type": "string"
+            },
+            "makerSwap": {
+              "type": "object",
+              "properties": {
+                "stalled": {
+                  "type": "string"
+                },
+                "declined": {
+                  "type": "string"
+                },
+                "sameRate": {
+                  "type": "string"
+                },
+                "sameRateNoFigure": {
+                  "type": "string"
+                },
+                "button": {
+                  "type": "string"
+                },
+                "searchPlaceholder": {
+                  "type": "string"
+                },
+                "searching": {
+                  "type": "string"
+                },
+                "noMakers": {
+                  "type": "string"
+                },
+                "reasonPlaceholder": {
+                  "type": "string"
+                },
+                "pickFirst": {
+                  "type": "string"
+                },
+                "confirm": {
+                  "type": "string"
+                },
+                "cancel": {
+                  "type": "string"
+                },
+                "sent": {
+                  "type": "string"
+                },
+                "waiting": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "stalled",
+                "declined",
+                "sameRate",
+                "sameRateNoFigure",
+                "button",
+                "searchPlaceholder",
+                "searching",
+                "noMakers",
+                "reasonPlaceholder",
+                "pickFirst",
+                "confirm",
+                "cancel",
+                "sent",
+                "waiting"
+              ],
+              "additionalProperties": false
+            },
+            "runPhotos": {
+              "type": "object",
+              "properties": {
+                "button": {
+                  "type": "string"
+                },
+                "added_one": {
+                  "type": "string"
+                },
+                "added_other": {
+                  "type": "string"
+                }
+              },
+              "required": ["button", "added_one", "added_other"],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -13552,7 +13632,9 @@
             "bomSummary_one",
             "bomSummary_other",
             "bomConsumed_one",
-            "bomConsumed_other"
+            "bomConsumed_other",
+            "makerSwap",
+            "runPhotos"
           ],
           "additionalProperties": false
         },

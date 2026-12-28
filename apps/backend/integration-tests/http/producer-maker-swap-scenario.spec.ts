@@ -127,12 +127,21 @@ setupSharedTestSuite(() => {
     expect(agreed).toBeGreaterThan(0)
     const adjBefore = (await bills.listPurchaseBillAdjustments({ bill_id: took.data.bill.id })).length
 
+    // What the producer's own run page shows about the job and the swap (portal "Swap maker").
+    const page = async () =>
+      (await api.get(`/partners/production-runs/${before.parent_run_id}`, producer.headers)).data.estimate_job
+    const p0 = await page()
+    expect(p0.maker_run.id).toBe(runId)
+    expect(p0.swap).toMatchObject({ can_swap: false, stall_days: 10, declined: false, swapped_in: false, quantity: 6 })
+    expect(p0.swap.unit_rate).toBeCloseTo(Number(job.amount) / 6, 2)
+
     const swap = (who: any, id: string, newMaker: string) =>
       fail(api.post(`/partners/production-runs/${id}/swap-maker`, { new_maker_id: newMaker, reason: "No progress for weeks" }, who.headers))
 
     // Not before 10 quiet days.
     expect((await swap(producer, runId, maker2.id)).status).toBe(400)
     await pg.raw(`update production_runs set produced_quantity = 2, updated_at = now() - interval '11 days' where id = ?`, [runId])
+    expect((await page()).swap.can_swap).toBe(true)
     // Only the producer; never to the same maker.
     expect((await swap(maker, runId, maker2.id)).status).toBe(404)
     expect((await swap(outsider, runId, maker2.id)).status).toBe(404)
@@ -165,11 +174,19 @@ setupSharedTestSuite(() => {
     expect((await to(maker.id)).some((x) => /reduced to the pieces you made/i.test(x.data?.title ?? ""))).toBe(true)
     expect((await to(producer.id)).length).toBeGreaterThan(0)
 
+    // The page follows the new maker's run, waiting for them to accept at the old rate.
+    const p1 = await page()
+    expect(p1.maker_run.id).toBe(s.new_run_id)
+    expect(p1.maker.id).toBe(maker2.id)
+    expect(p1.swap).toMatchObject({ can_swap: false, swapped_in: true, waiting_for_accept: true, declined: false })
+    expect(p1.swap.unit_rate).toBeCloseTo(Number(job.amount) / 6, 2)
+
     // No second swap inside the new maker's 10 days.
     expect((await swap(producer, s.new_run_id, maker3.id)).status).toBe(400)
 
     // The new maker accepts at that rate; the stalled maker finishes their 2 — no check opens on their run.
     expect((await fail(api.post(`/partners/production-runs/${s.new_run_id}/accept`, {}, maker2.headers))).status).toBe(200)
+    expect((await page()).swap.waiting_for_accept).toBe(false)
     await api.post(`/partners/production-runs/${runId}/finish`, {}, maker.headers)
     expect((await fail(api.post(`/partners/production-runs/${runId}/complete`, { produced_quantity: 2 }, maker.headers))).status).toBe(200)
     await new Promise((r) => setTimeout(r, 1500))
@@ -203,6 +220,10 @@ setupSharedTestSuite(() => {
     expect(jobAfterDecline).toMatchObject({ status: "sent", production_run_id: run3Id })
     expect((await runs.retrieveProductionRun(oldRun.parent_run_id)).status).not.toBe("cancelled")
     expect((await bills.listPurchaseBillAdjustments({ bill_id: took.data.bill.id })).length).toBe(adjBefore)
+
+    const p3 = await page()
+    expect(p3.maker_run.id).toBe(run3Id)
+    expect(p3.swap).toMatchObject({ declined: true, can_swap: true })
 
     const again = await swap(producer, run3Id, maker2.id)
     expect(again.status).toBe(200)

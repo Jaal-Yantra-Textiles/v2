@@ -104,6 +104,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { PARTNER_MODULE } from "../../../../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../../../../modules/production_runs"
 import type ProductionRunService from "../../../../modules/production_runs/service"
 import { readRunAllocation } from "../../../../lib/production-run-allocation"
@@ -111,6 +112,7 @@ import { partnerVisibleRunTasks } from "../../../../lib/partner-visible-run-task
 import { workOrderIdForRun, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders"
 import { findEstimateMakerRun } from "../../../../workflows/production-runs/lib/estimate-job-parent"
 import { readEstimateJob } from "../../../admin/estimate-jobs/lib/read-estimate-jobs"
+import { isStalled, STALL_DAYS } from "../../../../lib/producer-run-sends"
 import {
   buyerForPartner,
   resolveRunSendTo,
@@ -123,13 +125,37 @@ import {
  * step, and the bill. Never the maker's payout or the check audit trail.
  */
 async function producerEstimateJob(scope: any, service: ProductionRunService, runId: string) {
-  const makerRun = await findEstimateMakerRun(service as any, runId)
-  if (!makerRun) return null
-  const jobId = (makerRun.metadata as any)?.purchase_bill_job_id
+  const firstMakerRun = await findEstimateMakerRun(service as any, runId)
+  if (!firstMakerRun) return null
+  const jobId = (firstMakerRun.metadata as any)?.purchase_bill_job_id
   const job = jobId ? await readEstimateJob(scope, jobId).catch(() => null) : null
+  // After a maker swap the producer's run has two maker runs; the job points at
+  // the one that holds it now (founder 2026-12-28, swap shape A).
+  const currentId = job?.maker_run?.id
+  const makerRun =
+    currentId && currentId !== firstMakerRun.id
+      ? await (service as any).retrieveProductionRun(currentId).catch(() => firstMakerRun)
+      : firstMakerRun
+  const meta = (makerRun.metadata as any) ?? {}
+  const quantity = Number(job?.quantity ?? makerRun.quantity ?? 0) || 0
+  const agreed = Number(job?.amount ?? makerRun.partner_cost_estimate ?? 0) || 0
+  const swappedIn = !!meta.swapped_from_run_id
+  const declinedSwap = swappedIn && makerRun.status === "awaiting_reassignment"
+  // The swap needs the job still with a maker (status `sent`).
+  const jobOpen = !job || job.state == null || !["cancelled", "awaiting_payment", "checked"].includes(String(job.state))
+  const updatedAt = makerRun.updated_at ? new Date(makerRun.updated_at) : null
+  // The job keeps the first maker's id; after a swap name the maker who has it now.
+  let makerName: string | null = job?.maker?.name ?? null
+  if (makerRun.partner_id && makerRun.partner_id !== job?.maker?.id) {
+    const partners: any = scope.resolve(PARTNER_MODULE)
+    const p: any = await partners.retrievePartner(makerRun.partner_id).catch(() => null)
+    makerName = p?.name ?? null
+  } else if (swappedIn && !makerRun.partner_id) {
+    makerName = null
+  }
   return {
     state: job?.state ?? null,
-    maker: { id: makerRun.partner_id ?? null, name: job?.maker?.name ?? null },
+    maker: { id: makerRun.partner_id ?? null, name: makerName },
     maker_run: {
       id: makerRun.id,
       status: makerRun.status,
@@ -137,6 +163,22 @@ async function producerEstimateJob(scope: any, service: ProductionRunService, ru
       started_at: makerRun.started_at ?? null,
       finished_at: makerRun.finished_at ?? null,
       completed_at: makerRun.completed_at ?? null,
+      updated_at: updatedAt ? updatedAt.toISOString() : null,
+    },
+    // Swapping a stalled maker (POST /partners/production-runs/:maker_run_id/swap-maker).
+    // The server decides again on the swap itself; this only says whether to offer it.
+    swap: {
+      can_swap: jobOpen && (declinedSwap || isStalled(makerRun)),
+      stall_days: STALL_DAYS,
+      available_at:
+        updatedAt && !declinedSwap
+          ? new Date(updatedAt.getTime() + STALL_DAYS * 24 * 60 * 60 * 1000).toISOString()
+          : null,
+      swapped_in: swappedIn,
+      waiting_for_accept: swappedIn && makerRun.status === "sent_to_partner" && !makerRun.accepted_at,
+      declined: declinedSwap,
+      quantity,
+      unit_rate: quantity > 0 ? Math.round((agreed / quantity) * 100) / 100 : null,
     },
     amount: job?.amount ?? Number(makerRun.partner_cost_estimate ?? 0),
     currency_code: makerRun.cost_currency ?? null,
