@@ -115,17 +115,17 @@ export const useCreateProductCategory = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ product_category: HttpTypes.AdminProductCategory }>(
         "/partners/product-categories",
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: categoriesQueryKeys.lists() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -138,20 +138,20 @@ export const useUpdateProductCategory = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ product_category: HttpTypes.AdminProductCategory }>(
         `/partners/product-categories/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: categoriesQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: categoriesQueryKeys.detail(id),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -164,20 +164,20 @@ export const useDeleteProductCategory = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<{ id: string; object: string; deleted: boolean }>(
         `/partners/product-categories/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: categoriesQueryKeys.detail(id),
       })
       queryClient.invalidateQueries({ queryKey: categoriesQueryKeys.lists() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -190,12 +190,13 @@ export const useUpdateProductCategoryProducts = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ product_category: { id: string } }>(
         `/partners/product-categories/${id}/products`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: categoriesQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: categoriesQueryKeys.details(),
@@ -207,8 +208,7 @@ export const useUpdateProductCategoryProducts = (
         queryKey: productsQueryKeys.details(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

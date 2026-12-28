@@ -24,7 +24,7 @@ export const inventoryItemLevelsQueryKeys = queryKeysFactory(
 )
 
 export const useInventoryItems = (
-  query?: HttpTypes.AdminInventoryItemParams,
+  query?: HttpTypes.AdminInventoryItemsParams,
   options?: Omit<
     UseQueryOptions<
       HttpTypes.AdminInventoryItemListResponse,
@@ -50,7 +50,7 @@ export const useInventoryItems = (
 
 export const useInventoryItem = (
   id: string,
-  query?: Record<string, any>,
+  _query?: Record<string, any>,
   options?: Omit<
     UseQueryOptions<
       HttpTypes.AdminInventoryItemResponse,
@@ -82,18 +82,18 @@ export const useCreateInventoryItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminCreateInventoryItem) =>
       sdk.client.fetch<HttpTypes.AdminInventoryItemResponse>(
         `/partners/inventory-items`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -106,21 +106,21 @@ export const useUpdateInventoryItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminUpdateInventoryItem) =>
       sdk.client.fetch<HttpTypes.AdminInventoryItemResponse>(
         `/partners/inventory-items/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.lists(),
       })
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.detail(id),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -133,21 +133,21 @@ export const useDeleteInventoryItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminInventoryItemDeleteResponse>(
         `/partners/inventory-items/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.lists(),
       })
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.detail(id),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -161,12 +161,13 @@ export const useDeleteInventoryItemLevel = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminInventoryLevelDeleteResponse>(
         `/partners/inventory-items/${inventoryItemId}/levels/${locationId}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.lists(),
       })
@@ -176,9 +177,8 @@ export const useDeleteInventoryItemLevel = (
       queryClient.invalidateQueries({
         queryKey: inventoryItemLevelsQueryKeys.detail(inventoryItemId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -221,12 +221,13 @@ export const useUpdateInventoryLevel = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminUpdateInventoryLevel) =>
       sdk.client.fetch<HttpTypes.AdminInventoryItemResponse>(
         `/partners/inventory-items/${inventoryItemId}/levels/${locationId}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.lists(),
       })
@@ -239,9 +240,8 @@ export const useUpdateInventoryLevel = (
       queryClient.invalidateQueries({
         queryKey: variantsQueryKeys.details(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -254,12 +254,13 @@ export const useBatchInventoryItemLocationLevels = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminBatchInventoryItemLocationLevelsResponse>(
         `/partners/inventory-items/${inventoryItemId}/levels/batch`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.lists(),
       })
@@ -272,9 +273,8 @@ export const useBatchInventoryItemLocationLevels = (
       queryClient.invalidateQueries({
         queryKey: inventoryItemLevelsQueryKeys.list({ inventoryItemId }),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -286,20 +286,20 @@ export const useBatchInventoryItemsLocationLevels = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminBatchInventoryItemsLocationLevelsResponse>(
         `/partners/inventory-items/batch-levels`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: inventoryItemsQueryKeys.all,
       })
       queryClient.invalidateQueries({
         queryKey: variantsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

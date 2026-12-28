@@ -226,6 +226,7 @@ export const useStartPartnerInventoryOrder = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async () =>
       sdk.client.fetch<PartnerStartInventoryOrderResponse>(
         `/partners/inventory-orders/${orderId}/start`,
@@ -240,7 +241,6 @@ export const useStartPartnerInventoryOrder = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -253,6 +253,7 @@ export const useCompletePartnerInventoryOrder = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<PartnerCompleteInventoryOrderResponse>(
         `/partners/inventory-orders/${orderId}/complete`,
@@ -267,7 +268,6 @@ export const useCompletePartnerInventoryOrder = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -277,6 +277,7 @@ export const useMarkPartnerInventoryOrderReadyForDelivery = (
   options?: UseMutationOptions<{ order: any }, FetchError, void>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async () =>
       sdk.client.fetch<{ order: any }>(
         `/partners/inventory-orders/${orderId}/ready-for-delivery`,
@@ -287,7 +288,6 @@ export const useMarkPartnerInventoryOrderReadyForDelivery = (
       queryClient.invalidateQueries({ queryKey: partnerInventoryOrdersQueryKeys.detail(orderId) })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -405,6 +405,7 @@ export const useCreatePartnerInventoryOrderShipment = (
   options?: UseMutationOptions<{ shipment?: any }, FetchError, PartnerCreateShipmentPayload>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<{ shipment?: any }>(
         `/partners/inventory-orders/${orderId}/shipment`,
@@ -415,7 +416,6 @@ export const useCreatePartnerInventoryOrderShipment = (
       queryClient.invalidateQueries({ queryKey: partnerInventoryOrdersQueryKeys.detail(orderId) })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -482,6 +482,7 @@ export const useSubmitPartnerInventoryOrderPayment = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<PartnerSubmitPaymentResponse>(
         `/partners/inventory-orders/${orderId}/submit-payment`,
@@ -496,7 +497,6 @@ export const useSubmitPartnerInventoryOrderPayment = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -548,6 +548,7 @@ export const usePartnerUpdateInventoryOrderLines = (
   options?: UseMutationOptions<PartnerChangeResponse, FetchError, PartnerUpdateOrderLinesPayload>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload: PartnerUpdateOrderLinesPayload) =>
       sdk.client.fetch<PartnerChangeResponse>(
         `/partners/inventory-orders/${orderId}/order-lines`,
@@ -557,7 +558,6 @@ export const usePartnerUpdateInventoryOrderLines = (
       queryClient.invalidateQueries({ queryKey: partnerInventoryOrdersQueryKeys.detail(orderId) })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 

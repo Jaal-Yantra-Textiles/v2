@@ -211,6 +211,7 @@ export const useCreatePartnerPaymentSubmission = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload: CreatePaymentSubmissionPayload) =>
       await sdk.client.fetch<{ payment_submission: PaymentSubmission }>(
         `/partners/payment-submissions`,
@@ -229,7 +230,6 @@ export const useCreatePartnerPaymentSubmission = (
       })
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 
@@ -251,6 +251,7 @@ export const useSubmitPartnerPaymentSubmission = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async ({
       submissionId,
       ...payload
@@ -275,7 +276,6 @@ export const useSubmitPartnerPaymentSubmission = (
       })
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }
 

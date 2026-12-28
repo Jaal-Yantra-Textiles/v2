@@ -31,7 +31,7 @@ export const useExchange = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/exchanges/${id}`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/exchanges/${id}`, { method: "GET", query }),
     queryKey: exchangesQueryKeys.detail(id, query),
     ...options,
   })
@@ -53,7 +53,7 @@ export const useExchanges = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/exchanges`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/exchanges`, { method: "GET", query }),
     queryKey: exchangesQueryKeys.list(query),
     ...options,
   })
@@ -70,9 +70,10 @@ export const useCreateExchange = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminCreateExchange) =>
-      sdk.client.fetch(`/partners/exchanges`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -85,9 +86,8 @@ export const useCreateExchange = (
         queryKey: exchangesQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -97,9 +97,10 @@ export const useCancelExchange = (
   options?: UseMutationOptions<HttpTypes.AdminExchangeResponse, FetchError>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
-      sdk.client.fetch(`/partners/exchanges/${id}/cancel`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/cancel`, { method: "POST" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -115,9 +116,8 @@ export const useCancelExchange = (
       queryClient.invalidateQueries({
         queryKey: exchangesQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -131,15 +131,15 @@ export const useAddExchangeInboundItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminAddExchangeInboundItems) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/inbound-items`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/inbound-items`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -153,19 +153,19 @@ export const useUpdateExchangeInboundItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminUpdateExchangeInboundItem & { actionId: string }) => {
-      return sdk.client.fetch(`/partners/exchanges/${id}/inbound-items/${actionId}`, { method: "POST", body: payload })
+      return sdk.client.fetch<any>(`/partners/exchanges/${id}/inbound-items/${actionId}`, { method: "POST", body: payload })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -179,9 +179,10 @@ export const useRemoveExchangeInboundItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/inbound-items/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/inbound-items/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -194,9 +195,8 @@ export const useRemoveExchangeInboundItem = (
         queryKey: returnsQueryKeys.details(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -210,15 +210,15 @@ export const useAddExchangeInboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminExchangeAddInboundShipping) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/inbound-shipping`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/inbound-shipping`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -232,18 +232,18 @@ export const useUpdateExchangeInboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminExchangeUpdateInboundShipping & { actionId: string }) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/inbound-shipping/${actionId}`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/inbound-shipping/${actionId}`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -257,16 +257,16 @@ export const useDeleteExchangeInboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/inbound-shipping/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/inbound-shipping/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -280,15 +280,15 @@ export const useAddExchangeOutboundItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminAddExchangeOutboundItems) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/outbound-items`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/outbound-items`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -302,19 +302,19 @@ export const useUpdateExchangeOutboundItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminUpdateExchangeOutboundItem & { actionId: string }) => {
-      return sdk.client.fetch(`/partners/exchanges/${id}/outbound-items/${actionId}`, { method: "POST", body: payload })
+      return sdk.client.fetch<any>(`/partners/exchanges/${id}/outbound-items/${actionId}`, { method: "POST", body: payload })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -328,9 +328,10 @@ export const useRemoveExchangeOutboundItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/outbound-items/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/outbound-items/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -339,9 +340,8 @@ export const useRemoveExchangeOutboundItem = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -355,15 +355,15 @@ export const useAddExchangeOutboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminExchangeAddOutboundShipping) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/outbound-shipping`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/outbound-shipping`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -377,18 +377,18 @@ export const useUpdateExchangeOutboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminExchangeUpdateOutboundShipping & { actionId: string }) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/outbound-shipping/${actionId}`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/outbound-shipping/${actionId}`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -402,15 +402,15 @@ export const useDeleteExchangeOutboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/outbound-shipping/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/outbound-shipping/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -424,9 +424,10 @@ export const useExchangeConfirmRequest = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminRequestExchange) =>
-      sdk.client.fetch(`/partners/exchanges/${id}/request`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/request`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: returnsQueryKeys.all,
       })
@@ -443,9 +444,8 @@ export const useExchangeConfirmRequest = (
         queryKey: exchangesQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -458,9 +458,10 @@ export const useCancelExchangeRequest = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
-      sdk.client.fetch(`/partners/exchanges/${id}/request/cancel`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/exchanges/${id}/request/cancel`, { method: "POST" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -475,8 +476,7 @@ export const useCancelExchangeRequest = (
       queryClient.invalidateQueries({
         queryKey: exchangesQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

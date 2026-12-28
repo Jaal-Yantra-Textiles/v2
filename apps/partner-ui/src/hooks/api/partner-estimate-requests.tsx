@@ -106,6 +106,7 @@ export const useCreateEstimateRequest = (
   options?: UseMutationOptions<{ estimate_request: EstimateRequest }, FetchError, CreateEstimateRequestPayload>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async (payload) =>
       await sdk.client.fetch<{ estimate_request: EstimateRequest }>(
         `/partners/designs/${designId}/estimate-requests`,
@@ -115,7 +116,6 @@ export const useCreateEstimateRequest = (
       await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 
 /** #2947 — one stage of a send: a request, plus which earlier stage it waits for. */

@@ -141,6 +141,7 @@ export const useCreatePartnerPaymentMethod = (
 ) => {
   const queryClient = useQueryClient()
   return useMutation({
+    ...options,
     mutationFn: async (payload: CreatePartnerPaymentMethodPayload) =>
       sdk.client.fetch<{ paymentMethod: PartnerPaymentMethod }>(
         `/partners/${partnerId}/payments/methods`,
@@ -152,7 +153,6 @@ export const useCreatePartnerPaymentMethod = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -177,6 +177,7 @@ export const useUpdatePartnerPaymentMethod = (
 ) => {
   const queryClient = useQueryClient()
   return useMutation({
+    ...options,
     mutationFn: async (payload: UpdatePartnerPaymentMethodPayload) =>
       sdk.client.fetch<{ paymentMethod: PartnerPaymentMethod }>(
         `/partners/${partnerId}/payments/methods/${methodId}`,
@@ -188,7 +189,6 @@ export const useUpdatePartnerPaymentMethod = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -199,6 +199,7 @@ export const useDeletePartnerPaymentMethod = (
 ) => {
   const queryClient = useQueryClient()
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch(`/partners/${partnerId}/payments/methods/${methodId}`, {
         method: "DELETE",
@@ -209,6 +210,5 @@ export const useDeletePartnerPaymentMethod = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

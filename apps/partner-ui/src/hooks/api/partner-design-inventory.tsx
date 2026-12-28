@@ -166,19 +166,19 @@ export const useLinkPartnerDesignInventory = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<PartnerDesignInventoryResponse>(
         `/partners/designs/${designId}/inventory`,
         { method: "POST", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({ queryKey: inventoryKey(designId) })
       await queryClient.invalidateQueries({
         queryKey: partnerDesignsQueryKeys.detail(designId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -192,16 +192,16 @@ export const useUpdatePartnerDesignInventoryLink = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<PartnerDesignInventoryResponse>(
         `/partners/designs/${designId}/inventory/${inventoryItemId}`,
         { method: "PATCH", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({ queryKey: inventoryKey(designId) })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -214,18 +214,18 @@ export const useDelinkPartnerDesignInventory = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<PartnerDesignInventoryResponse>(
         `/partners/designs/${designId}/inventory/delink`,
         { method: "DELETE", body: payload }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({ queryKey: inventoryKey(designId) })
       await queryClient.invalidateQueries({
         queryKey: partnerDesignsQueryKeys.detail(designId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

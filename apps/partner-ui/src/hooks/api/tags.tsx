@@ -102,7 +102,7 @@ export const useInfiniteProductTags = (
 }
 
 export const useCreateProductTag = (
-  query?: HttpTypes.AdminProductTagParams,
+  _query?: HttpTypes.AdminProductTagParams,
   options?: UseMutationOptions<
     HttpTypes.AdminProductTagResponse,
     FetchError,
@@ -110,19 +110,19 @@ export const useCreateProductTag = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (data) =>
       sdk.client.fetch<HttpTypes.AdminProductTagResponse>(
         "/partners/product-tags",
         { method: "POST", body: data }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: productTagsQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -136,12 +136,13 @@ export const useUpdateProductTag = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (data) =>
       sdk.client.fetch<HttpTypes.AdminProductTagResponse>(
         `/partners/product-tags/${id}`,
         { method: "POST", body: data }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: productTagsQueryKeys.lists(),
       })
@@ -149,9 +150,8 @@ export const useUpdateProductTag = (
         queryKey: productTagsQueryKeys.detail(data.product_tag.id, query),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -164,12 +164,13 @@ export const useDeleteProductTag = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async () =>
       sdk.client.fetch<HttpTypes.AdminProductTagDeleteResponse>(
         `/partners/product-tags/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: productTagsQueryKeys.lists(),
       })
@@ -177,8 +178,7 @@ export const useDeleteProductTag = (
         queryKey: productTagsQueryKeys.detail(id),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

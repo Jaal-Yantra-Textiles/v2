@@ -20,9 +20,10 @@ export const useCreatePaymentCollection = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
-      sdk.client.fetch(`/partners/payment-collections`, { method: "POST", body: payload }),
-    onSuccess: (data, variables, context) => {
+      sdk.client.fetch<any>(`/partners/payment-collections`, { method: "POST", body: payload }),
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -35,9 +36,8 @@ export const useCreatePaymentCollection = (
         queryKey: paymentCollectionQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -51,9 +51,10 @@ export const useMarkPaymentCollectionAsPaid = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
-      sdk.client.fetch(`/partners/payment-collections/${paymentCollectionId}/mark-as-paid`, { method: "POST", body: payload }),
-    onSuccess: (data, variables, context) => {
+      sdk.client.fetch<any>(`/partners/payment-collections/${paymentCollectionId}/mark-as-paid`, { method: "POST", body: payload }),
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -66,9 +67,8 @@ export const useMarkPaymentCollectionAsPaid = (
         queryKey: paymentCollectionQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -84,9 +84,10 @@ export const useDeletePaymentCollection = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (id: string) =>
-      sdk.client.fetch(`/partners/payment-collections/${id}`, { method: "DELETE" }),
-    onSuccess: (data, variables, context) => {
+      sdk.client.fetch<any>(`/partners/payment-collections/${id}`, { method: "DELETE" }),
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -99,8 +100,7 @@ export const useDeletePaymentCollection = (
         queryKey: paymentCollectionQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

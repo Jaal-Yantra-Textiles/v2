@@ -68,6 +68,7 @@ export const useUpdateWebsiteAnalytics = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<WebsiteAnalyticsResponse>(
         "/partners/storefront/website/analytics",
@@ -76,12 +77,11 @@ export const useUpdateWebsiteAnalytics = (
           body: payload,
         }
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: websiteAnalyticsQueryKeys.details(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

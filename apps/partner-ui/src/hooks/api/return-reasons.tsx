@@ -51,7 +51,7 @@ export const useReturnReasons = (
 
 export const useReturnReason = (
   id: string,
-  query?: Record<string, any>,
+  _query?: Record<string, any>,
   options?: Omit<
     UseQueryOptions<{ return_reason: ReturnReason }, FetchError, { return_reason: ReturnReason }, QueryKey>,
     "queryFn" | "queryKey"
@@ -70,7 +70,7 @@ export const useReturnReason = (
 }
 
 export const useCreateReturnReason = (
-  query?: any,
+  _query?: any,
   options?: UseMutationOptions<
     { return_reason: ReturnReason },
     FetchError,
@@ -78,22 +78,22 @@ export const useCreateReturnReason = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (data) =>
       sdk.client.fetch<{ return_reason: ReturnReason }>("/partners/return-reasons", {
         method: "POST",
         body: data,
       }),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: returnReasonsQueryKeys.lists() })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
 export const useUpdateReturnReason = (
   id: string,
-  query?: any,
+  _query?: any,
   options?: UseMutationOptions<
     { return_reason: ReturnReason },
     FetchError,
@@ -101,17 +101,17 @@ export const useUpdateReturnReason = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (data) =>
       sdk.client.fetch<{ return_reason: ReturnReason }>(`/partners/return-reasons/${id}`, {
         method: "POST",
         body: data,
       }),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: returnReasonsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: returnReasonsQueryKeys.detail(id) })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -120,14 +120,14 @@ export const useDeleteReturnReason = (
   options?: UseMutationOptions<any, FetchError, void>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch(`/partners/return-reasons/${id}`, { method: "DELETE" }),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: returnReasonsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: returnReasonsQueryKeys.details() })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -139,6 +139,7 @@ export const useDeleteReturnReasonLazy = (
   options?: UseMutationOptions<any, FetchError, string>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (id: string) =>
       sdk.client.fetch(`/partners/return-reasons/${id}`, { method: "DELETE" }),
     onSuccess: (...args) => {
@@ -146,6 +147,5 @@ export const useDeleteReturnReasonLazy = (
       queryClient.invalidateQueries({ queryKey: returnReasonsQueryKeys.details() })
       options?.onSuccess?.(...args)
     },
-    ...options,
   })
 }

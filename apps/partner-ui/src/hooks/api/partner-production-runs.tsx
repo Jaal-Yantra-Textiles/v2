@@ -331,6 +331,7 @@ export const useCreatePartnerProductionRun = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<{ production_run: PartnerProductionRun }>(
         `/partners/designs/${designId}/production-runs`,
@@ -342,7 +343,6 @@ export const useCreatePartnerProductionRun = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 

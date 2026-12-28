@@ -27,7 +27,7 @@ const buildQuery = (params?: Record<string, any>) => {
 
 export const useReservationItem = (
   id: string,
-  query?: Record<string, any>,
+  _query?: Record<string, any>,
   options?: Omit<
     UseQueryOptions<
       { reservation: any },
@@ -86,12 +86,13 @@ export const useUpdateReservationItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ reservation: any }>(
         `/partners/reservations/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: reservationItemsQueryKeys.detail(id),
       })
@@ -104,9 +105,8 @@ export const useUpdateReservationItem = (
       queryClient.invalidateQueries({
         queryKey: inventoryItemLevelsQueryKeys.details(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -118,12 +118,13 @@ export const useCreateReservationItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ reservation: any }>(
         `/partners/reservations`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: reservationItemsQueryKeys.lists(),
       })
@@ -133,9 +134,8 @@ export const useCreateReservationItem = (
       queryClient.invalidateQueries({
         queryKey: inventoryItemLevelsQueryKeys.details(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -148,12 +148,13 @@ export const useDeleteReservationItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<{ id: string; object: string; deleted: boolean }>(
         `/partners/reservations/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: reservationItemsQueryKeys.lists(),
       })
@@ -166,8 +167,7 @@ export const useDeleteReservationItem = (
       queryClient.invalidateQueries({
         queryKey: inventoryItemLevelsQueryKeys.details(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

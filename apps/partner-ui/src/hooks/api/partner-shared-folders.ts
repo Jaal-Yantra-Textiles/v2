@@ -151,21 +151,21 @@ export const useRegisterSharedFolderUpload = (
   const queryClient = useQueryClient()
 
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<{ message: string; media_file: any }>(
         `/partners/shared-folders/${folderId}/upload`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: sharedFoldersQueryKeys.detail(folderId),
       })
       queryClient.invalidateQueries({
         queryKey: sharedFoldersQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -215,20 +215,20 @@ export const useAddSharedFolderComment = (
   const queryClient = useQueryClient()
 
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<{ comment: MediaComment }>(
         `/partners/shared-folders/${folderId}/media/${mediaId}/comments`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: sharedFolderCommentsQueryKeys.detail(mediaId),
       })
       queryClient.invalidateQueries({
         queryKey: sharedFoldersQueryKeys.detail(folderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

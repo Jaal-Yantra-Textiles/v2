@@ -19,7 +19,7 @@ export const productTypesQueryKeys = queryKeysFactory(PRODUCT_TYPES_QUERY_KEY)
 
 export const useProductType = (
   id: string,
-  query?: HttpTypes.AdminProductTypeParams,
+  _query?: HttpTypes.AdminProductTypeParams,
   options?: Omit<
     UseQueryOptions<
       HttpTypes.AdminProductTypeResponse,
@@ -109,17 +109,17 @@ export const useCreateProductType = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ product_type: HttpTypes.AdminProductType }>(
         "/partners/product-types",
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: productTypesQueryKeys.lists() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -132,20 +132,20 @@ export const useUpdateProductType = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ product_type: HttpTypes.AdminProductType }>(
         `/partners/product-types/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: productTypesQueryKeys.detail(id),
       })
       queryClient.invalidateQueries({ queryKey: productTypesQueryKeys.lists() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -158,19 +158,19 @@ export const useDeleteProductType = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<{ id: string; object: string; deleted: boolean }>(
         `/partners/product-types/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: productTypesQueryKeys.detail(id),
       })
       queryClient.invalidateQueries({ queryKey: productTypesQueryKeys.lists() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

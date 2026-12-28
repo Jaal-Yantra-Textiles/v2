@@ -21,7 +21,7 @@ export const shippingOptionsQueryKeys = queryKeysFactory(
 
 export const useShippingOption = (
   id: string,
-  query?: Record<string, any>,
+  _query?: Record<string, any>,
   options?: UseQueryOptions<
     HttpTypes.AdminShippingOptionResponse,
     Error,
@@ -86,21 +86,21 @@ export const useCreateShippingOptions = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminShippingOptionResponse>(
         `/partners/stores/${storeId}/shipping-options`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: stockLocationsQueryKeys.all,
       })
       queryClient.invalidateQueries({
         queryKey: shippingOptionsQueryKeys.all,
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -116,21 +116,21 @@ export const useUpdateShippingOptions = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminShippingOptionResponse>(
         `/partners/stores/${storeId}/shipping-options/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: stockLocationsQueryKeys.all,
       })
       queryClient.invalidateQueries({
         queryKey: shippingOptionsQueryKeys.all,
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -146,12 +146,13 @@ export const useDeleteShippingOption = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminShippingOptionDeleteResponse>(
         `/partners/stores/${storeId}/shipping-options/${optionId}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: stockLocationsQueryKeys.all,
       })
@@ -159,8 +160,7 @@ export const useDeleteShippingOption = (
         queryKey: shippingOptionsQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

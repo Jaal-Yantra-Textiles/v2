@@ -193,6 +193,7 @@ export const useCreatePartnerDesign = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) => {
       return await sdk.client.fetch<{ design: PartnerDesign }>(
         `/partners/designs`,
@@ -203,7 +204,6 @@ export const useCreatePartnerDesign = (
       await queryClient.invalidateQueries({ queryKey: partnerDesignsQueryKeys.lists() })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -216,6 +216,7 @@ export const useUpdatePartnerDesign = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) => {
       return await sdk.client.fetch<{ design: PartnerDesign }>(
         `/partners/designs/${id}`,
@@ -227,7 +228,6 @@ export const useUpdatePartnerDesign = (
       await queryClient.invalidateQueries({ queryKey: partnerDesignsQueryKeys.detail(id) })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -240,6 +240,7 @@ export const useDeletePartnerDesign = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async () => {
       return await sdk.client.fetch<{ id: string; deleted: boolean }>(
         `/partners/designs/${id}`,
@@ -250,7 +251,6 @@ export const useDeletePartnerDesign = (
       await queryClient.invalidateQueries({ queryKey: partnerDesignsQueryKeys.lists() })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -274,6 +274,7 @@ export const useGenerateMoodboard = (
   options?: UseMutationOptions<{ moodboard: MoodboardScene }, FetchError, void>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async () => {
       return await sdk.client.fetch<{ moodboard: MoodboardScene }>(
         `/partners/designs/${id}/moodboard/generate`,
@@ -289,7 +290,6 @@ export const useGenerateMoodboard = (
       await queryClient.invalidateQueries({ queryKey: partnerMoodboardsKey(id) })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -474,6 +474,7 @@ export const useCreateConstructionDetail = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (body: CreateConstructionPayload) =>
       sdk.client.fetch<{ construction_detail: ConstructionDetailRecord }>(
         `/partners/designs/${id}/construction-details`,
@@ -484,7 +485,6 @@ export const useCreateConstructionDetail = (
       await queryClient.invalidateQueries({ queryKey: partnerDesignsQueryKeys.detail(id) })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -494,6 +494,7 @@ export const useDeleteConstructionDetail = (
   options?: UseMutationOptions<{ id: string; deleted: boolean }, FetchError, string>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (detailId: string) =>
       sdk.client.fetch<{ id: string; deleted: boolean }>(
         `/partners/designs/${id}/construction-details/${detailId}`,
@@ -503,7 +504,6 @@ export const useDeleteConstructionDetail = (
       await queryClient.invalidateQueries({ queryKey: partnerDesignsQueryKeys.detail(id) })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -518,6 +518,7 @@ export const useSeedMoodboard = (
   options?: UseMutationOptions<{ moodboard: MoodboardScene | null }, FetchError, void>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async () => {
       return await sdk.client.fetch<{ moodboard: MoodboardScene | null }>(
         `/partners/designs/${id}/moodboard/seed`,
@@ -534,7 +535,6 @@ export const useSeedMoodboard = (
       }
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -548,6 +548,7 @@ export const useSaveMoodboard = (
   options?: UseMutationOptions<{ moodboard: MoodboardScene }, FetchError, MoodboardScene>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (moodboard) => {
       return await sdk.client.fetch<{ moodboard: MoodboardScene }>(
         `/partners/designs/${id}/moodboard`,
@@ -562,7 +563,6 @@ export const useSaveMoodboard = (
       await queryClient.invalidateQueries({ queryKey: partnerMoodboardsKey(id) })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -644,6 +644,7 @@ export const useUpdatePartnerBrief = (
   options?: UseMutationOptions<{ brief: Record<string, any> }, FetchError, PartnerBriefUpdate>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) => {
       return await sdk.client.fetch<{ brief: Record<string, any> }>(
         `/partners/designs/${id}/brief`,
@@ -654,7 +655,6 @@ export const useUpdatePartnerBrief = (
       await queryClient.invalidateQueries({ queryKey: partnerDesignsQueryKeys.detail(id) })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -688,6 +688,7 @@ export const useAttachPartnerDesignMedia = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) => {
       return await sdk.client.fetch<{ message: string; design?: PartnerDesign }>(
         `/partners/designs/${id}/media/attach`,
@@ -701,6 +702,5 @@ export const useAttachPartnerDesignMedia = (
       await queryClient.invalidateQueries({ queryKey: partnerDesignsQueryKeys.detail(id) })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

@@ -104,21 +104,21 @@ export const useLogPartnerConsumption = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) => {
       return await sdk.client.fetch<{ consumption_log: ConsumptionLog }>(
         `/partners/designs/${designId}/consumption-logs`,
         { method: "POST", body: payload }
       )
     },
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({
         queryKey: partnerConsumptionLogsQueryKeys.detail(designId),
       })
       await queryClient.invalidateQueries({
         queryKey: partnerDesignsQueryKeys.detail(designId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

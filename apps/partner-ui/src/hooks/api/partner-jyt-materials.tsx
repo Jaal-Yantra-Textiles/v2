@@ -115,6 +115,7 @@ export const useAttachJytMaterial = (
   options?: UseMutationOptions<{ material: JytMaterialLine | null; materials: JytMaterialLine[] }, FetchError, AttachJytMaterialPayload>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async ({ design_id, ...body }) =>
       sdk.client.fetch<{ material: JytMaterialLine | null; materials: JytMaterialLine[] }>(
         `/partners/designs/${design_id}/jyt-materials`,
@@ -124,7 +125,6 @@ export const useAttachJytMaterial = (
       queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 
 /**
@@ -149,6 +149,7 @@ export const useWithdrawJytMaterial = (
   options?: UseMutationOptions<{ withdrawn: { status: string; credited: number }; materials: JytMaterialLine[] }, FetchError, string>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async (lineId) =>
       sdk.client.fetch<{ withdrawn: { status: string; credited: number }; materials: JytMaterialLine[] }>(
         `/partners/designs/${designId}/jyt-materials/${lineId}`,
@@ -158,7 +159,6 @@ export const useWithdrawJytMaterial = (
       queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 
 export const useDesignJytMaterials = (designId: string, options?: { enabled?: boolean }) => {
@@ -227,6 +227,7 @@ export const useReceiveIncomingJytMaterial = (
   options?: UseMutationOptions<ReceiveIncomingJytMaterialResponse, FetchError, ReceiveIncomingJytMaterialPayload>
 ) =>
   useMutation({
+    ...options,
     mutationFn: async (body) =>
       sdk.client.fetch<ReceiveIncomingJytMaterialResponse>(`/partners/incoming-materials/${lineId}/receive`, {
         method: "POST",
@@ -238,5 +239,4 @@ export const useReceiveIncomingJytMaterial = (
       queryClient.invalidateQueries({ queryKey: inventoryItemsQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })

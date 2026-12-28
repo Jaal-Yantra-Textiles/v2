@@ -85,22 +85,22 @@ export const useCreateTaxRegion = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ tax_region: any }>(
         `/partners/stores/${storeId}/tax-regions`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: taxRegionsQueryKeys.all })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
 export const useUpdateTaxRegion = (
   id: string,
-  query?: HttpTypes.AdminTaxRegionParams,
+  _query?: HttpTypes.AdminTaxRegionParams,
   options?: UseMutationOptions<
     { tax_region: any },
     FetchError,
@@ -112,20 +112,20 @@ export const useUpdateTaxRegion = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ tax_region: any }>(
         `/partners/stores/${storeId}/tax-regions/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: taxRegionsQueryKeys.detail(id),
       })
       queryClient.invalidateQueries({ queryKey: taxRegionsQueryKeys.lists() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -141,12 +141,13 @@ export const useDeleteTaxRegion = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<{ id: string; object: string; deleted: boolean }>(
         `/partners/stores/${storeId}/tax-regions/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: taxRegionsQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: taxRegionsQueryKeys.detail(id),
@@ -154,8 +155,7 @@ export const useDeleteTaxRegion = (
 
       queryClient.invalidateQueries({ queryKey: taxRegionsQueryKeys.details() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

@@ -17,7 +17,7 @@ export const taxRatesQueryKeys = queryKeysFactory(TAX_RATES_QUERY_KEY)
 
 export const useTaxRate = (
   id: string,
-  query?: Record<string, any>,
+  _query?: Record<string, any>,
   options?: Omit<
     UseQueryOptions<
       HttpTypes.AdminTaxRateResponse,
@@ -75,12 +75,13 @@ export const useUpdateTaxRate = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminTaxRateResponse>(
         `/partners/tax-rates/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: taxRatesQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: taxRatesQueryKeys.detail(id),
@@ -88,9 +89,8 @@ export const useUpdateTaxRate = (
 
       queryClient.invalidateQueries({ queryKey: taxRegionsQueryKeys.details() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -102,19 +102,19 @@ export const useCreateTaxRate = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminTaxRateResponse>(
         `/partners/tax-rates`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: taxRatesQueryKeys.lists() })
 
       queryClient.invalidateQueries({ queryKey: taxRegionsQueryKeys.details() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -127,12 +127,13 @@ export const useDeleteTaxRate = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminTaxRateDeleteResponse>(
         `/partners/tax-rates/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: taxRatesQueryKeys.lists() })
       queryClient.invalidateQueries({
         queryKey: taxRatesQueryKeys.detail(id),
@@ -140,8 +141,7 @@ export const useDeleteTaxRate = (
 
       queryClient.invalidateQueries({ queryKey: taxRegionsQueryKeys.details() })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

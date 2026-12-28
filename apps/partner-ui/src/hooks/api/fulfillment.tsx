@@ -19,6 +19,7 @@ export const useCancelFulfillment = (
   options?: UseMutationOptions<any, FetchError, any>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch(`/partners/fulfillments/${id}/cancel`, { method: "POST" }),
     onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
@@ -28,7 +29,6 @@ export const useCancelFulfillment = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -41,6 +41,7 @@ export const useCreateFulfillmentShipment = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminCreateFulfillmentShipment) =>
       sdk.client.fetch<{ fulfillment: HttpTypes.AdminFulfillment }>(`/partners/fulfillments/${fulfillmentId}/shipment`, { method: "POST", body: payload }),
     onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
@@ -49,6 +50,5 @@ export const useCreateFulfillmentShipment = (
       })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

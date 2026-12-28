@@ -193,12 +193,13 @@ export const useCompletePartnerAssignedTaskSubtask = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async () =>
       sdk.client.fetch<PartnerAssignedTaskCompleteSubtaskResponse>(
         `/partners/assigned-tasks/${taskId}/subtasks/${subtaskId}/complete`,
         { method: "POST" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: partnerAssignedTaskSubtasksQueryKey(taskId),
       })
@@ -211,9 +212,8 @@ export const useCompletePartnerAssignedTaskSubtask = (
       // Cross-invalidate production runs
       queryClient.invalidateQueries({ queryKey: ["partner-production-runs"] })
       queryClient.refetchQueries({ queryKey: ["partner-production-runs"] })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -258,12 +258,13 @@ export const useAddPartnerAssignedTaskComment = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload) =>
       sdk.client.fetch<PartnerAssignedTaskAddCommentResponse>(
         `/partners/assigned-tasks/${taskId}/comments`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: partnerAssignedTaskCommentsQueryKey(taskId),
       })
@@ -273,9 +274,8 @@ export const useAddPartnerAssignedTaskComment = (
       queryClient.invalidateQueries({
         queryKey: partnerAssignedTasksQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -284,12 +284,13 @@ export const useAcceptPartnerAssignedTask = (
   options?: UseMutationOptions<PartnerAssignedTaskResponse, FetchError, void>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async () =>
       sdk.client.fetch<PartnerAssignedTaskResponse>(
         `/partners/assigned-tasks/${taskId}/accept`,
         { method: "POST" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: partnerAssignedTasksQueryKeys.lists(),
       })
@@ -299,9 +300,8 @@ export const useAcceptPartnerAssignedTask = (
       // Cross-invalidate production runs (tasks affect their status)
       queryClient.invalidateQueries({ queryKey: ["partner-production-runs"] })
       queryClient.refetchQueries({ queryKey: ["partner-production-runs"] })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -316,12 +316,13 @@ export const useFinishPartnerAssignedTask = (
   options?: UseMutationOptions<PartnerAssignedTaskResponse, FetchError, FinishTaskPayload | void>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: async (payload?: FinishTaskPayload) =>
       sdk.client.fetch<PartnerAssignedTaskResponse>(
         `/partners/assigned-tasks/${taskId}/finish`,
         { method: "POST", body: payload || {} }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: partnerAssignedTasksQueryKeys.lists(),
       })
@@ -330,8 +331,7 @@ export const useFinishPartnerAssignedTask = (
       })
       // Cross-invalidate production runs
       queryClient.invalidateQueries({ queryKey: ["partner-production-runs"] })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

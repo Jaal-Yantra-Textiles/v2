@@ -32,7 +32,7 @@ export const useClaim = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/claims/${id}`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/claims/${id}`, { method: "GET", query }),
     queryKey: claimsQueryKeys.detail(id, query),
     ...options,
   })
@@ -54,7 +54,7 @@ export const useClaims = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/claims`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/claims`, { method: "GET", query }),
     queryKey: claimsQueryKeys.list(query),
     ...options,
   })
@@ -71,9 +71,10 @@ export const useCreateClaim = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminCreateClaim) =>
-      sdk.client.fetch(`/partners/claims`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -86,9 +87,8 @@ export const useCreateClaim = (
         queryKey: claimsQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -98,9 +98,10 @@ export const useCancelClaim = (
   options?: UseMutationOptions<HttpTypes.AdminClaimResponse, FetchError>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
-      sdk.client.fetch(`/partners/claims/${id}/cancel`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/cancel`, { method: "POST" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -116,9 +117,8 @@ export const useCancelClaim = (
       queryClient.invalidateQueries({
         queryKey: claimsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -132,9 +132,10 @@ export const useAddClaimItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminAddClaimItems) =>
-      sdk.client.fetch(`/partners/claims/${id}/claim-items`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/claim-items`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -143,9 +144,8 @@ export const useAddClaimItems = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -159,13 +159,14 @@ export const useUpdateClaimItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminUpdateClaimItem & { actionId: string }) => {
-      return sdk.client.fetch(`/partners/claims/${id}/claim-items/${actionId}`, { method: "POST", body: payload })
+      return sdk.client.fetch<any>(`/partners/claims/${id}/claim-items/${actionId}`, { method: "POST", body: payload })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -174,9 +175,8 @@ export const useUpdateClaimItems = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -190,9 +190,10 @@ export const useRemoveClaimItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/claims/${id}/claim-items/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/claim-items/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -201,9 +202,8 @@ export const useRemoveClaimItem = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -217,9 +217,10 @@ export const useAddClaimInboundItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
-      sdk.client.fetch(`/partners/claims/${id}/inbound-items`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/inbound-items`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -228,9 +229,8 @@ export const useAddClaimInboundItems = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -244,13 +244,14 @@ export const useUpdateClaimInboundItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminUpdateClaimInboundItem & { actionId: string }) => {
-      return sdk.client.fetch(`/partners/claims/${id}/inbound-items/${actionId}`, { method: "POST", body: payload })
+      return sdk.client.fetch<any>(`/partners/claims/${id}/inbound-items/${actionId}`, { method: "POST", body: payload })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -259,9 +260,8 @@ export const useUpdateClaimInboundItem = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -275,9 +275,10 @@ export const useRemoveClaimInboundItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/claims/${id}/inbound-items/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/inbound-items/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -290,9 +291,8 @@ export const useRemoveClaimInboundItem = (
         queryKey: returnsQueryKeys.details(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -306,9 +306,10 @@ export const useAddClaimInboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminClaimAddInboundShipping) =>
-      sdk.client.fetch(`/partners/claims/${id}/inbound-shipping`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/inbound-shipping`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -317,9 +318,8 @@ export const useAddClaimInboundShipping = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -333,12 +333,13 @@ export const useUpdateClaimInboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminClaimUpdateInboundShipping & { actionId: string }) =>
-      sdk.client.fetch(`/partners/claims/${id}/inbound-shipping/${actionId}`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/inbound-shipping/${actionId}`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -347,9 +348,8 @@ export const useUpdateClaimInboundShipping = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -363,9 +363,10 @@ export const useDeleteClaimInboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/claims/${id}/inbound-shipping/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/inbound-shipping/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -374,9 +375,8 @@ export const useDeleteClaimInboundShipping = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -390,9 +390,10 @@ export const useAddClaimOutboundItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminAddClaimOutboundItems) =>
-      sdk.client.fetch(`/partners/claims/${id}/outbound-items`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/outbound-items`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -401,9 +402,8 @@ export const useAddClaimOutboundItems = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -417,13 +417,14 @@ export const useUpdateClaimOutboundItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminUpdateClaimOutboundItem & { actionId: string }) => {
-      return sdk.client.fetch(`/partners/claims/${id}/outbound-items/${actionId}`, { method: "POST", body: payload })
+      return sdk.client.fetch<any>(`/partners/claims/${id}/outbound-items/${actionId}`, { method: "POST", body: payload })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -432,9 +433,8 @@ export const useUpdateClaimOutboundItems = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -444,9 +444,10 @@ export const useRemoveClaimOutboundItem = (
   options?: UseMutationOptions<HttpTypes.AdminClaimResponse, FetchError, string>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/claims/${id}/outbound-items/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/outbound-items/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -455,9 +456,8 @@ export const useRemoveClaimOutboundItem = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -471,9 +471,10 @@ export const useAddClaimOutboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminClaimAddOutboundShipping) =>
-      sdk.client.fetch(`/partners/claims/${id}/outbound-shipping`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/outbound-shipping`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -482,9 +483,8 @@ export const useAddClaimOutboundShipping = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -498,12 +498,13 @@ export const useUpdateClaimOutboundShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminClaimUpdateOutboundShipping & { actionId: string }) =>
-      sdk.client.fetch(`/partners/claims/${id}/outbound-shipping/${actionId}`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/outbound-shipping/${actionId}`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -512,9 +513,8 @@ export const useUpdateClaimOutboundShipping = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -524,9 +524,10 @@ export const useDeleteClaimOutboundShipping = (
   options?: UseMutationOptions<HttpTypes.AdminClaimResponse, FetchError, string>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/claims/${id}/outbound-shipping/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/outbound-shipping/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -535,9 +536,8 @@ export const useDeleteClaimOutboundShipping = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -551,9 +551,10 @@ export const useClaimConfirmRequest = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminRequestClaim) =>
-      sdk.client.fetch(`/partners/claims/${id}/request`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/request`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: returnsQueryKeys.all,
       })
@@ -570,9 +571,8 @@ export const useClaimConfirmRequest = (
         queryKey: claimsQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -582,9 +582,10 @@ export const useCancelClaimRequest = (
   options?: UseMutationOptions<HttpTypes.AdminClaimDeleteResponse, FetchError>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
-      sdk.client.fetch(`/partners/claims/${id}/request/cancel`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/claims/${id}/request/cancel`, { method: "POST" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -599,8 +600,7 @@ export const useCancelClaimRequest = (
       queryClient.invalidateQueries({
         queryKey: claimsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

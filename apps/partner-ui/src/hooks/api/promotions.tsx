@@ -172,6 +172,7 @@ export const useDeletePromotion = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () => partnerPromotion.delete(id),
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: promotionsQueryKeys.lists() })
@@ -181,7 +182,6 @@ export const useDeletePromotion = (
 
       ;(options?.onSuccess as any)?.(...args)
     },
-    ...options,
   })
 }
 
@@ -193,13 +193,13 @@ export const useCreatePromotion = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) => partnerPromotion.create(payload),
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: promotionsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: campaignsQueryKeys.lists() })
       ;(options?.onSuccess as any)?.(...args)
     },
-    ...options,
   })
 }
 
@@ -212,13 +212,13 @@ export const useUpdatePromotion = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) => partnerPromotion.update(id, payload),
     onSuccess: (...args) => {
       queryClient.invalidateQueries({ queryKey: promotionsQueryKeys.all })
 
       ;(options?.onSuccess as any)?.(...args)
     },
-    ...options,
   })
 }
 
@@ -232,6 +232,7 @@ export const usePromotionAddRules = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       partnerPromotion.addRules(id, ruleType, payload),
     onSuccess: (...args) => {
@@ -239,7 +240,6 @@ export const usePromotionAddRules = (
 
       ;(options?.onSuccess as any)?.(...args)
     },
-    ...options,
   })
 }
 
@@ -253,6 +253,7 @@ export const usePromotionRemoveRules = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       partnerPromotion.removeRules(id, ruleType, payload),
     onSuccess: (...args) => {
@@ -260,7 +261,6 @@ export const usePromotionRemoveRules = (
 
       ;(options?.onSuccess as any)?.(...args)
     },
-    ...options,
   })
 }
 
@@ -274,6 +274,7 @@ export const usePromotionUpdateRules = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       partnerPromotion.updateRules(id, ruleType, payload),
     onSuccess: (...args) => {
@@ -281,6 +282,5 @@ export const usePromotionUpdateRules = (
 
       ;(options?.onSuccess as any)?.(...args)
     },
-    ...options,
   })
 }

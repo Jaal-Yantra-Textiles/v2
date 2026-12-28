@@ -1,6 +1,5 @@
 import { FetchError } from "@medusajs/js-sdk"
 import {
-  AdminSalesChannelListResponse,
   AdminSalesChannelResponse,
   HttpTypes,
 } from "@medusajs/types"
@@ -89,18 +88,18 @@ export const useCreateSalesChannel = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ sales_channel: any }>(
         `/partners/stores/${storeId}/sales-channels`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: salesChannelsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -116,12 +115,13 @@ export const useUpdateSalesChannel = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<{ sales_channel: any }>(
         `/partners/stores/${storeId}/sales-channels/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: salesChannelsQueryKeys.lists(),
       })
@@ -129,9 +129,8 @@ export const useUpdateSalesChannel = (
         queryKey: salesChannelsQueryKeys.detail(id),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -147,12 +146,13 @@ export const useDeleteSalesChannel = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<{ id: string; object: string; deleted: boolean }>(
         `/partners/stores/${storeId}/sales-channels/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: salesChannelsQueryKeys.lists(),
       })
@@ -164,9 +164,8 @@ export const useDeleteSalesChannel = (
         queryKey: productsQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -181,12 +180,13 @@ export const useDeleteSalesChannelLazy = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (id: string) =>
       sdk.client.fetch<{ id: string; object: string; deleted: boolean }>(
         `/partners/stores/${storeId}/sales-channels/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: salesChannelsQueryKeys.lists(),
       })
@@ -198,9 +198,8 @@ export const useDeleteSalesChannelLazy = (
         queryKey: productsQueryKeys.all,
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -216,12 +215,13 @@ export const useSalesChannelRemoveProducts = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<AdminSalesChannelResponse>(
         `/partners/stores/${storeId}/sales-channels/${id}/products/batch`,
         { method: "POST", body: { remove: payload } }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: salesChannelsQueryKeys.lists(),
       })
@@ -239,9 +239,8 @@ export const useSalesChannelRemoveProducts = (
         queryKey: productsQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -257,12 +256,13 @@ export const useSalesChannelAddProducts = (
   const storeId = stores?.[0]?.id
 
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<AdminSalesChannelResponse>(
         `/partners/stores/${storeId}/sales-channels/${id}/products/batch`,
         { method: "POST", body: { add: payload } }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: salesChannelsQueryKeys.lists(),
       })
@@ -280,8 +280,7 @@ export const useSalesChannelAddProducts = (
         queryKey: productsQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

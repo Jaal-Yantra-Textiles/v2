@@ -18,7 +18,7 @@ export const shippingOptionTypesQueryKeys = queryKeysFactory(
 
 export const useShippingOptionType = (
   id: string,
-  query?: HttpTypes.SelectParams,
+  _query?: HttpTypes.SelectParams,
   options?: Omit<
     UseQueryOptions<
       HttpTypes.AdminShippingOptionTypeResponse,
@@ -75,19 +75,19 @@ export const useCreateShippingOptionType = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminShippingOptionTypeResponse>(
         `/partners/shipping-option-types`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: shippingOptionTypesQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -100,12 +100,13 @@ export const useUpdateShippingOptionType = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload) =>
       sdk.client.fetch<HttpTypes.AdminShippingOptionTypeResponse>(
         `/partners/shipping-option-types/${id}`,
         { method: "POST", body: payload }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: shippingOptionTypesQueryKeys.detail(id),
       })
@@ -113,9 +114,8 @@ export const useUpdateShippingOptionType = (
         queryKey: shippingOptionTypesQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -128,12 +128,13 @@ export const useDeleteShippingOptionType = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<HttpTypes.AdminShippingOptionTypeDeleteResponse>(
         `/partners/shipping-option-types/${id}`,
         { method: "DELETE" }
       ),
-    onSuccess: (data, variables, context) => {
+    onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({
         queryKey: shippingOptionTypesQueryKeys.detail(id),
       })
@@ -141,8 +142,7 @@ export const useDeleteShippingOptionType = (
         queryKey: shippingOptionTypesQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

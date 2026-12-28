@@ -26,7 +26,7 @@ export const useReturn = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/returns/${id}`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/returns/${id}`, { method: "GET", query }),
     queryKey: returnsQueryKeys.detail(id, query),
     ...options,
   })
@@ -48,7 +48,7 @@ export const useReturns = (
 ) => {
   const { data, ...rest } = useQuery({
     queryFn: async () =>
-      sdk.client.fetch(`/partners/returns`, { method: "GET", query }),
+      sdk.client.fetch<any>(`/partners/returns`, { method: "GET", query }),
     queryKey: returnsQueryKeys.list(query),
     ...options,
   })
@@ -65,9 +65,10 @@ export const useInitiateReturn = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminInitiateReturnRequest) =>
-      sdk.client.fetch(`/partners/returns`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -79,9 +80,8 @@ export const useInitiateReturn = (
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -91,9 +91,10 @@ export const useCancelReturn = (
   options?: UseMutationOptions<HttpTypes.AdminReturnResponse, FetchError>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
-      sdk.client.fetch(`/partners/returns/${id}/cancel`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/cancel`, { method: "POST" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -109,9 +110,8 @@ export const useCancelReturn = (
       queryClient.invalidateQueries({
         queryKey: returnsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -129,9 +129,10 @@ export const useConfirmReturnRequest = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminConfirmReturnRequest) =>
-      sdk.client.fetch(`/partners/returns/${id}/confirm`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/confirm`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -146,9 +147,8 @@ export const useConfirmReturnRequest = (
       queryClient.invalidateQueries({
         queryKey: returnsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -158,9 +158,10 @@ export const useCancelReturnRequest = (
   options?: UseMutationOptions<HttpTypes.AdminReturnResponse, FetchError>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
-      sdk.client.fetch(`/partners/returns/${id}/request/cancel`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/request/cancel`, { method: "POST" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -178,9 +179,8 @@ export const useCancelReturnRequest = (
         queryKey: returnsQueryKeys.lists(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -194,9 +194,10 @@ export const useAddReturnItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminAddReturnItems) =>
-      sdk.client.fetch(`/partners/returns/${id}/items`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/items`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -205,9 +206,8 @@ export const useAddReturnItem = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -221,13 +221,14 @@ export const useUpdateReturnItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminUpdateReturnItems & { actionId: string }) => {
-      return sdk.client.fetch(`/partners/returns/${id}/items/${actionId}`, { method: "POST", body: payload })
+      return sdk.client.fetch<any>(`/partners/returns/${id}/items/${actionId}`, { method: "POST", body: payload })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -236,9 +237,8 @@ export const useUpdateReturnItem = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -252,9 +252,10 @@ export const useRemoveReturnItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/returns/${id}/items/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/items/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -267,9 +268,8 @@ export const useRemoveReturnItem = (
         queryKey: returnsQueryKeys.details(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -283,10 +283,11 @@ export const useUpdateReturn = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminUpdateReturnRequest) => {
-      return sdk.client.fetch(`/partners/returns/${id}/request`, { method: "POST", body: payload })
+      return sdk.client.fetch<any>(`/partners/returns/${id}/request`, { method: "POST", body: payload })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -295,9 +296,8 @@ export const useUpdateReturn = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -311,9 +311,10 @@ export const useAddReturnShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminAddReturnShipping) =>
-      sdk.client.fetch(`/partners/returns/${id}/shipping`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/shipping`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -322,9 +323,8 @@ export const useAddReturnShipping = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -338,12 +338,13 @@ export const useUpdateReturnShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminAddReturnShipping & { actionId: string }) =>
-      sdk.client.fetch(`/partners/returns/${id}/shipping/${actionId}`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/shipping/${actionId}`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -352,9 +353,8 @@ export const useUpdateReturnShipping = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -368,9 +368,10 @@ export const useDeleteReturnShipping = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) =>
-      sdk.client.fetch(`/partners/returns/${id}/shipping/${actionId}`, { method: "DELETE" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/shipping/${actionId}`, { method: "DELETE" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -383,9 +384,8 @@ export const useDeleteReturnShipping = (
         queryKey: returnsQueryKeys.details(),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -403,9 +403,10 @@ export const useInitiateReceiveReturn = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminInitiateReceiveReturn) =>
-      sdk.client.fetch(`/partners/returns/${id}/receive`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/receive`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -414,9 +415,8 @@ export const useInitiateReceiveReturn = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -430,9 +430,10 @@ export const useAddReceiveItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminReceiveItems) =>
-      sdk.client.fetch(`/partners/returns/${id}/receive-items`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/receive-items`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -441,9 +442,8 @@ export const useAddReceiveItems = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -457,13 +457,14 @@ export const useUpdateReceiveItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminUpdateReceiveItems & { actionId: string }) => {
-      return sdk.client.fetch(`/partners/returns/${id}/receive-items/${actionId}`, { method: "POST", body: payload })
+      return sdk.client.fetch<any>(`/partners/returns/${id}/receive-items/${actionId}`, { method: "POST", body: payload })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -472,9 +473,8 @@ export const useUpdateReceiveItem = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -488,10 +488,11 @@ export const useRemoveReceiveItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) => {
-      return sdk.client.fetch(`/partners/returns/${id}/receive-items/${actionId}`, { method: "DELETE" })
+      return sdk.client.fetch<any>(`/partners/returns/${id}/receive-items/${actionId}`, { method: "DELETE" })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -500,9 +501,8 @@ export const useRemoveReceiveItems = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -516,9 +516,10 @@ export const useAddDismissItems = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminDismissItems) =>
-      sdk.client.fetch(`/partners/returns/${id}/dismiss-items`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/dismiss-items`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -527,9 +528,8 @@ export const useAddDismissItems = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -543,13 +543,14 @@ export const useUpdateDismissItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: ({
       actionId,
       ...payload
     }: HttpTypes.AdminUpdateReceiveItems & { actionId: string }) => {
-      return sdk.client.fetch(`/partners/returns/${id}/dismiss-items/${actionId}`, { method: "POST", body: payload })
+      return sdk.client.fetch<any>(`/partners/returns/${id}/dismiss-items/${actionId}`, { method: "POST", body: payload })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -558,9 +559,8 @@ export const useUpdateDismissItem = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -574,10 +574,11 @@ export const useRemoveDismissItem = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (actionId: string) => {
-      return sdk.client.fetch(`/partners/returns/${id}/dismiss-items/${actionId}`, { method: "DELETE" })
+      return sdk.client.fetch<any>(`/partners/returns/${id}/dismiss-items/${actionId}`, { method: "DELETE" })
     },
-    onSuccess: (data: any, variables: any, context: any) => {
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -586,9 +587,8 @@ export const useRemoveDismissItem = (
         queryKey: ordersQueryKeys.preview(orderId),
       })
 
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -602,9 +602,10 @@ export const useConfirmReturnReceive = (
   >
 ) => {
   return useMutation({
+    ...options,
     mutationFn: (payload: HttpTypes.AdminConfirmReceiveReturn) =>
-      sdk.client.fetch(`/partners/returns/${id}/receive/confirm`, { method: "POST", body: payload }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/receive/confirm`, { method: "POST", body: payload }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -619,9 +620,8 @@ export const useConfirmReturnReceive = (
       queryClient.invalidateQueries({
         queryKey: returnsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
 
@@ -631,9 +631,10 @@ export const useCancelReceiveReturn = (
   options?: UseMutationOptions<HttpTypes.AdminReturnResponse, FetchError>
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
-      sdk.client.fetch(`/partners/returns/${id}/receive/cancel`, { method: "POST" }),
-    onSuccess: (data: any, variables: any, context: any) => {
+      sdk.client.fetch<any>(`/partners/returns/${id}/receive/cancel`, { method: "POST" }),
+    onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.details(),
       })
@@ -649,8 +650,7 @@ export const useCancelReceiveReturn = (
       queryClient.invalidateQueries({
         queryKey: returnsQueryKeys.lists(),
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }

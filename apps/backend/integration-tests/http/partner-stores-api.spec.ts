@@ -59,7 +59,13 @@ async function createPartnerWithStore(api: any, adminHeaders: Record<string, any
       region: { name: "Default Region", currency_code: currencyCode, countries: ["us"] },
       location: {
         name: "Main Warehouse",
-        address: { address_1: "123 Main St", city: "New York", postal_code: "10001", country_code: "US" },
+        address: {
+          address_1: "123 Main St",
+          city: "New York",
+          postal_code: "10001",
+          country_code: "US",
+          phone: "+1 212 555 0100",
+        },
       },
     },
     { headers }
@@ -172,6 +178,31 @@ setupSharedTestSuite(() => {
 
         const loc = res.data.stock_locations[0]
         expect(loc.address).toBeDefined()
+        // #2008 — the pickup phone sent at store creation is kept. It used to be
+        // refused by the validator and dropped by the workflow, so every
+        // partner location had no contact number for the courier.
+        expect(loc.address.phone).toBe("+1 212 555 0100")
+      })
+
+      it("refuses a store whose pickup country is not two letters (#2008)", async () => {
+        const res = await api
+          .post(
+            "/partners/stores",
+            {
+              store: {
+                name: "Bad Country Store",
+                supported_currencies: [{ currency_code: partner.currencyCode, is_default: true }],
+              },
+              region: { name: "R", currency_code: partner.currencyCode, countries: ["us"] },
+              location: {
+                name: "W",
+                address: { address_1: "1 St", country_code: "1!" },
+              },
+            },
+            { headers: partner.headers }
+          )
+          .catch((e: any) => e.response)
+        expect(res.status).toBe(400)
       })
     })
 

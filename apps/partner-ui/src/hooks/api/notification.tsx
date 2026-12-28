@@ -119,12 +119,13 @@ export const useMarkAllPartnerNotificationsRead = (
   >,
 ) => {
   return useMutation({
+    ...options,
     mutationFn: () =>
       sdk.client.fetch<PartnerNotificationsUnreadCountResponse>(
         "/partners/notifications/read",
         { method: "POST" },
       ),
-    onSuccess: async (data, variables, context) => {
+    onSuccess: async (data, variables, onMutateResult, context) => {
       // Refresh both the bell list and the badge count after marking read
       await queryClient.invalidateQueries({
         queryKey: notificationQueryKeys.lists(),
@@ -132,8 +133,7 @@ export const useMarkAllPartnerNotificationsRead = (
       await queryClient.invalidateQueries({
         queryKey: notificationQueryKeys.all,
       })
-      options?.onSuccess?.(data, variables, context)
+      options?.onSuccess?.(data, variables, onMutateResult, context)
     },
-    ...options,
   })
 }
