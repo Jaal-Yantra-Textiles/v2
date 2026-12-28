@@ -22,6 +22,8 @@ export const SHOP_PARTNER_ROUTES = new Set([
   // #343 — the "Dedicated server" settings status is the instance's to tell.
   "dedicated",
   "draft-orders",
+  // Settings → Emails: a dedicated store words its own emails.
+  "email-templates",
   "exchanges",
   "fulfillment-providers",
   "fulfillments",
