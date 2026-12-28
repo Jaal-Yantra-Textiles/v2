@@ -31,7 +31,9 @@ export type BrandToken = {
   drawn?: false
 }
 
-const NOT_DRAWN = "Not drawn yet."
+// Colours: drawn on a store whose drawing is "shell" (they seed its palette),
+// not on a classic store.
+const NOT_DRAWN = "Drawn only when the store's drawing is shell."
 
 const color = (key: string, description: string, drawn = true): BrandToken => ({
   schema: hexColor(),

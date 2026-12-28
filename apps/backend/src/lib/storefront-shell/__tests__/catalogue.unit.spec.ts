@@ -10,6 +10,7 @@ import {
   FREE_LAYOUT_MAX_NODES,
   MAX_ELEMENTS_PER_REGION,
   describeCatalogue,
+  MAX_DETAILED_ELEMENTS,
   emptyShell,
   isPlainText,
   isSafeImageUrl,
@@ -563,12 +564,40 @@ describe("validateShell", () => {
 })
 
 describe("describeCatalogue", () => {
-  const described = describeCatalogue()
+  // Every type in full, for the checks below. The tool itself never answers
+  // with all of them at once: see the size budgets.
+  const described = describeCatalogue({ elements: [...ELEMENT_TYPES] })
 
-  it("is plain JSON of a size that fits a tool description", () => {
+  it("is plain JSON", () => {
     const json = JSON.stringify(described)
     expect(JSON.parse(json)).toEqual(described)
-    expect(json.length).toBeLessThan(40_000)
+  })
+
+  // Size budgets (#3033). The answer is what a model reads, so it must stay
+  // small however many blocks we add: the overview carries every type's words,
+  // variants, limits and setting NAMES; exact settings come only for the types
+  // asked for (at most MAX_DETAILED_ELEMENTS). The overview stays under 32k
+  // (the old single limit was 40k for everything, and was full); one type's
+  // settings add under 6k; the worst-case answer (overview + the 8 largest
+  // types in full) must still fit 45k.
+  it("keeps the overview small, and every answer bounded", () => {
+    const overview = JSON.stringify(describeCatalogue())
+    expect(overview.length).toBeLessThan(32_000)
+    expect(Object.values(describeCatalogue().elements).filter((e) => e.settings !== undefined)).toEqual([])
+    const bySize = [...ELEMENT_TYPES]
+      .map((t) => [t, JSON.stringify(describeCatalogue({ elements: [t] })).length - overview.length] as const)
+      .sort((a, b) => b[1] - a[1])
+    for (const [type, extra] of bySize) expect([type, extra < 6_000]).toEqual([type, true])
+    const worst = JSON.stringify(describeCatalogue({ elements: bySize.slice(0, MAX_DETAILED_ELEMENTS).map(([t]) => t) }))
+    expect(worst.length).toBeLessThan(45_000)
+  })
+
+  it("details exactly the types asked for, and names every setting of the rest", () => {
+    const d = describeCatalogue({ elements: ["hero"] })
+    expect(d.elements.hero.settings.properties.title).toBeDefined()
+    expect(d.elements.site_header.settings).toBeUndefined()
+    expect(d.elements.site_header.setting_names).toContain("nav_style")
+    expect(d.elements.hero.setting_names).not.toContain("column_start")
   })
 
   it("lists every element, brand token and operation, from the same source as the checks", () => {
@@ -608,6 +637,8 @@ describe("describeCatalogue", () => {
     expect(Object.keys(described.grid_placement.settings)).toEqual(GRID_PLACEMENT_KEYS)
     expect(described.elements.site_header.placeable_on_grid).toBe(false)
     expect(described.elements.free_layout.drawn_by_storefront).toBe(false)
+    expect(described.elements.site_header.variants).toEqual(expect.arrayContaining(["mega", "drawer"]))
+    expect(described.elements.hero.variants).toEqual(expect.arrayContaining(["editorial", "minimal", "framed"]))
     expect(described.elements.hero.drawn_by_storefront).toBe(true)
   })
 })

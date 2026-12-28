@@ -244,7 +244,10 @@ describe("styles: description for a model", () => {
     expect(Object.keys(d.components)).toEqual(
       expect.arrayContaining(["header", "logo", "nav", "footer", "cart", "cart_drawer", "product_gallery", "product_info", "checkout", "empty_state", "loading"])
     )
-    expect(d.how_it_works.join(" ")).toMatch(/NOT DRAWN YET/)
+    expect(d.how_it_works.join(" ")).toMatch(/drawn ONLY on a store whose drawing is 'shell'/)
+    expect(d.components.badge.description).toMatch(/Not drawn yet/)
+    expect(d.components.product_gallery.own.layout).toMatch(/Not drawn yet/)
+    expect(d.components.product_card.own.variant).not.toMatch(/Not drawn yet/)
     // Every setting names its allowed values: a model must not see a bare "value".
     expect(JSON.stringify(d)).not.toMatch(/"value: /)
     expect(d.tokens.type.h1_size).toMatch(/^length 20-160px/)
@@ -252,9 +255,8 @@ describe("styles: description for a model", () => {
     expect(JSON.stringify(d).length).toBeLessThan(20_000)
   })
 
-  it("the catalogue still fits its limit and points at the styles tool", () => {
+  it("the catalogue points at the styles tool", () => {
     const json = JSON.stringify(describeCatalogue())
-    expect(json.length).toBeLessThan(40_000)
     expect(json).toMatch(/describe_storefront_styles/)
   })
 

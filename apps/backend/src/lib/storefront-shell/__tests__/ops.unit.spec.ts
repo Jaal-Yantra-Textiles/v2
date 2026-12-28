@@ -244,7 +244,7 @@ describe("set_variant / set_hidden", () => {
     expect(e[0]).toMatchObject({
       path: "ops[0].variant",
       code: "invalid_variant",
-      expected: "one of: center | left | right | split",
+      expected: "one of: center | left | right | split | editorial | minimal | framed",
       got: '"diagonal"',
     })
     e = refused(doc, [{ op: "set_variant", id: "banner", variant: "center" }])

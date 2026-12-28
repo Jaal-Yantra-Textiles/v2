@@ -458,6 +458,9 @@ export function toLegacyTheme(source: ShellDoc): LegacyTheme {
  */
 export function legacyGaps(doc: ShellDoc): Array<{ id: string; type: string; reason: string }> {
   const gaps: Array<{ id: string; type: string; reason: string }> = []
+  // A store whose drawing is "shell" is drawn from the shell itself: every
+  // block type, every block in order, and custom pages.
+  if (doc.styles?.drawing === "shell") return gaps
   for (const region of SHELL_REGIONS) {
     const seen = new Set<string>()
     for (const element of doc.regions[region]) {
