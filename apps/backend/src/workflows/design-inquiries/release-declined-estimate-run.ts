@@ -35,6 +35,27 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
     return { released: false as const, reason: "not_an_estimate_run" }
   }
 
+  // A maker who took over a swapped job (founder 2026-12-28) declined it: the
+  // job is NOT released — the first maker may still hold pieces of it, and the
+  // producer already paid for the rest at the agreed rate. Nothing moves; the
+  // producer picks another maker (swap-maker allows it at once).
+  if (meta.swapped_from_run_id) {
+    if (meta.producer_partner_id) {
+      await createPartnerNotification(container, {
+        partner_id: meta.producer_partner_id,
+        title: "The new maker turned the job down",
+        description:
+          "The maker you moved the job to declined it. Nothing changed on your bill — pick another maker for the remaining pieces (you can swap again straight away).",
+        url: `/production-runs/${run.id}`,
+        resource_type: "production_run",
+        resource_id: run.id,
+        trigger_type: "estimate_swapped_run_declined",
+        idempotency_key: `estimate_swapped_run_declined:${run.id}`,
+      } as any).catch(() => null)
+    }
+    return { released: false as const, reason: "swapped_run_declined" }
+  }
+
   const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
   const response: any = await inquiries
     .retrieveDesignInquiryResponse(meta.design_inquiry_response_id)

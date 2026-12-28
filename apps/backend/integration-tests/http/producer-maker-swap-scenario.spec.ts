@@ -188,5 +188,26 @@ setupSharedTestSuite(() => {
     expect((await to(maker2.id)).some((x) => x.data?.title === "Job moved to another maker")).toBe(true)
     expect((await bills.retrievePurchaseBillJob(job.id)).production_run_id).toBe(staff.data.swap.new_run_id)
     expect((await bills.listPurchaseBillAdjustments({ bill_id: took.data.bill.id })).length).toBe(adjBefore)
+
+    // Maker 3 turns the swapped job down: the job is NOT released — no credit, no
+    // cancelled parent, the producer is told to pick another maker and may do so at once.
+    const run3Id = staff.data.swap.new_run_id as string
+    expect((await fail(api.post(`/partners/production-runs/${run3Id}/decline`, { reason: "capacity" }, maker3.headers))).status).toBe(200)
+    let told: any[] = []
+    for (let i = 0; i < 20 && !told.length; i++) {
+      await new Promise((r) => setTimeout(r, 500))
+      told = await n.listNotifications({ receiver_id: producer.id, channel: "feed", trigger_type: "estimate_swapped_run_declined" }, { take: 5 })
+    }
+    expect(told.length).toBe(1)
+    const jobAfterDecline = await bills.retrievePurchaseBillJob(job.id)
+    expect(jobAfterDecline).toMatchObject({ status: "sent", production_run_id: run3Id })
+    expect((await runs.retrieveProductionRun(oldRun.parent_run_id)).status).not.toBe("cancelled")
+    expect((await bills.listPurchaseBillAdjustments({ bill_id: took.data.bill.id })).length).toBe(adjBefore)
+
+    const again = await swap(producer, run3Id, maker2.id)
+    expect(again.status).toBe(200)
+    expect(again.data.swap).toMatchObject({ made: 0, remaining: 4 })
+    expect((await bills.retrievePurchaseBillJob(job.id)).production_run_id).toBe(again.data.swap.new_run_id)
+    expect((await bills.listPurchaseBillAdjustments({ bill_id: took.data.bill.id })).length).toBe(adjBefore)
   })
 })

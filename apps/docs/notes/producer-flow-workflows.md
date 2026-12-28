@@ -183,11 +183,69 @@ idempotency and money.
 | Gap | Rule now | Where |
 |---|---|---|
 | Failed courier booking left a `draft` that blocked every later hop | A booking that fails before the courier confirms cancels its own draft (`metadata.booking_failed` says why). The maker or the producer can also cancel any never-booked hop: `DELETE /partners/production-runs/:id/transfers/:transferId` (conditional on `draft`; a booked hop is refused, a cancelled one answers "Already cancelled") | `create-production-run-transfer.ts` `cancelUnbookedDraft`, `lib/producer-run-sends.ts` |
-| Only staff could replace a stalled maker | **Conservative version:** the producer asks (`POST /partners/production-runs/:id/request-replacement`, reason required) once the run has had no change for **5 days**; once per run; staff get an admin feed item and act (cancel or short-close — the maker is paid for what was made, #3095 — then the producer re-asks for the rest). Nothing about the run changes on the request | `lib/producer-run-sends.ts` `requestMakerReplacement` |
+| Only staff could replace a stalled maker | The producer (or staff) swaps the maker themselves once the run has had no change for **10 days** — see "Swapping a stalled maker" below. The older ask-staff route (`POST /partners/production-runs/:id/request-replacement`) stays, on the same 10 days, and now points staff at the swap | `swap-estimate-maker.ts`, `lib/producer-run-sends.ts` |
 | A maker could send output anywhere, any number of times | On a producer's job: with no send-to set, only to one of the producer's own warehouses (the next stage goes through the stage handover); with send-to set, only there (#3111). Every partner send (any run) and handover is capped: all hops not cancelled, summed, never exceed the pieces made (or ordered, before a count; unknown = no cap) — round 2 sent 60 of 6, and 6 twice | `assertMakerSendAllowed`, `assertWithinSendable` |
 | Stage 2 waited on a declined stage 1 | Already closed by #3110 (`later-stage-hold.ts`): held on decline, re-pointed when a new stage-1 maker starts; tested in `producer-money-hardening.spec.ts` | — |
 
 Test: `integration-tests/http/producer-gaps-scenario.spec.ts`.
+
+## Swapping a stalled maker (founder 2026-12-28)
+
+`POST /partners/production-runs/:id/swap-maker` (producer, own job only — anyone
+else gets 404) and `POST /admin/production-runs/:id/swap-maker` (staff). Body
+`{ new_maker_id, reason }`. Partner MCP tool: `swap_job_maker`.
+
+Rules:
+
+- Only the run that currently holds the job (`job.production_run_id`), only
+  while `sent_to_partner` or `in_progress`, and only after **10 days** with no
+  change. A swapped-in run gets its own 10 days before it can be swapped again.
+- The new maker must be active, and not the old maker or the producer.
+- **Same price (shape A).** The job's agreed total does not change: the old
+  maker is paid for the pieces made and handed over (#3095), and the new maker
+  gets the rest at the same per-piece rate. The producer pays nothing more,
+  and JYT tops nothing up. The new maker sees "accept at the agreed rate" and
+  must accept the run.
+- "Made" = the highest of produced, arrived, and pieces on hops in transit or
+  delivered, capped at the run size. If all pieces are made, the swap is refused.
+- **Made 0:** the old run is cancelled with no money moving (a direct status
+  write, so the cancel-credit subscriber does not fire), and the old maker is
+  told "Job moved to another maker".
+- **The new maker declines:** the job is NOT released. There is no credit, the
+  parent run is not cancelled, and the job stays `sent`. The producer gets
+  "The new maker turned the job down" and can swap again straight away, with no
+  10-day wait (`release-declined-estimate-run.ts` returns `swapped_run_declined`).
+- Notifications (bell, push and WhatsApp text, `estimate_maker_swapped`) go to
+  the old maker, the new maker and the producer.
+
+Workflow `swap-estimate-maker` (lock `swap-estimate-maker:<run_id>`):
+
+| Step | Does | Compensation |
+|---|---|---|
+| `planSwapStep` | Reads and checks everything; works out the split | — (read-only) |
+| `closeOldRunStep` | Made > 0: the run shrinks to `made` at `old_amount`. Made 0: cancelled | Restores the old run exactly |
+| `createNewMakerRunStep` | A copy for the new maker: `remaining` pieces at `new_amount`, `sent_to_partner`, `metadata.swapped_from_run_id` | Deletes it |
+| `repointJobStep` | The job and the response point at the new run, the parent's `sub_partner_id` changes, and later stages' `depends_on` gain (made > 0) or swap to the new run | Restores all of them |
+
+Money after a swap reads typed columns only (`lib/estimate-job-share.ts`
+`runJobShare = run.quantity / job.quantity`):
+
+- The payout cap for each run = what the maker is owed for the job × that run's share.
+- The cancel credit is limited to the run that currently holds the job.
+- The swapped-out run never opens the job's quality check (`not_current_run`)
+  and does not hold the maker payout.
+
+Tests: `producer-maker-swap-scenario.spec.ts`, plus
+`__tests__/swap-estimate-maker.unit.spec.ts` (split and compensation).
+
+## Producer photos
+
+Producers can upload or attach photos to the runs of their own jobs, as the
+maker can: `POST /partners/production-runs/:id/media`, `.../media/attach`, and
+the media library attach (`target_type: production_run`, MCP `attach_media`).
+All three check access with `retrieveRunForMakerOrProducer`
+(`lib/producer-run-access.ts`). Anyone else gets 404. Tested in
+`producer-gaps-scenario.spec.ts`.
 
 ## Bugs found while battle-testing (fixed, each with a test that went red on main)
 
@@ -210,4 +268,6 @@ pnpm test:integration:http:shared ./integration-tests/http/producer-material-har
 pnpm test:integration:http:shared ./integration-tests/http/producer-money-hardening
 pnpm test:integration:http:shared ./integration-tests/http/supplier-to-maker-scenario
 pnpm test:integration:http:shared ./integration-tests/http/production-over-link-scenario
+pnpm test:integration:http:shared ./integration-tests/http/producer-gaps-scenario
+pnpm test:integration:http:shared ./integration-tests/http/producer-maker-swap-scenario
 ```
