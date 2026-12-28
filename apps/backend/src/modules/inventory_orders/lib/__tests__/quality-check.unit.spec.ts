@@ -3,9 +3,9 @@ import { orderBillableLimit } from "../payment-terms"
 import { assertQualityCheck } from "../../../../workflows/inventory_orders/record-quality-check"
 
 /** Everything / nothing / part of ₹1,000 of goods arrived. */
-const FULL = { received_quantity: 5, total: 1000, fully_received: true }
-const NONE = { received_quantity: 0, total: 0, fully_received: false }
-const PART = { received_quantity: 2, total: 400, fully_received: false }
+const FULL = { received_quantity: 5, total: 1000, fully_received: true, has_receipt: true, ordered_value: 1000, received_of_ordered: 1000 }
+const NONE = { received_quantity: 0, total: 0, fully_received: false, has_receipt: false, ordered_value: 1000, received_of_ordered: 0 }
+const PART = { received_quantity: 2, total: 400, fully_received: false, has_receipt: true, ordered_value: 1000, received_of_ordered: 400 }
 
 const producerOrder = (checks: any[] = []) => ({
   total_price: 1000,

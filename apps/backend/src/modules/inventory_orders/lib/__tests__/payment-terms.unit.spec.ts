@@ -1,3 +1,4 @@
+import { valueInventoryOrderByReceipts } from "../../../../workflows/payment_submissions/lib/inventory-order-value"
 import { orderAdvancePercent, orderBillableLimit, orderBillableOffer } from "../payment-terms"
 
 /**
@@ -28,6 +29,9 @@ const got = (total: number, received_quantity = 1, fully_received = false) => ({
   received_quantity,
   total,
   fully_received,
+  has_receipt: received_quantity !== 0,
+  ordered_value: 0,
+  received_of_ordered: total,
 })
 const NONE = got(0, 0)
 
@@ -46,7 +50,7 @@ describe("orderBillableLimit", () => {
     ).toEqual({ limit: 2671.42, basis: "advance", advance_percent: 33 })
   })
 
-  it("leaves a sample order at its ceiling — samples post no receipts", () => {
+  it("leaves a sample order at its ceiling while no receipt is recorded", () => {
     expect(orderBillableLimit({ total_price: 1300, is_sample: true }, NONE).limit).toBe(1300)
   })
 })
@@ -73,9 +77,9 @@ describe("orderBillableLimit — goods received (#1712)", () => {
     expect(orderBillableLimit({ total_price: 63375.75 }, got(64274, 9, false)).limit).toBe(63375.75)
   })
 
-  it("adds recorded tax and shipping to a part delivery", () => {
+  it("adds the same share of tax and shipping as of the goods to a part delivery", () => {
     const charges = [{ type: "tax", amount: 200 }, { type: "shipping", amount: 100 }]
-    expect(orderBillableLimit({ total_price: 10000, charges }, got(4000)).limit).toBe(4300)
+    expect(orderBillableLimit({ total_price: 10000, charges }, got(4000)).limit).toBe(4120)
   })
 
   it("does not take a short-settlement adjustment off twice", () => {
@@ -88,6 +92,67 @@ describe("orderBillableLimit — goods received (#1712)", () => {
     const advance = { total_price: 10000, payment_terms: "advance", advance_percent: 50 }
     expect(orderBillableLimit(advance, got(2000)).limit).toBe(5000)
     expect(orderBillableLimit(advance, got(7000)).limit).toBe(7000)
+  })
+})
+
+/** Founder rulings on cards, 2026-12-29 (#1712), priced from real receipt rows. */
+describe("samples, and tax and shipping on part deliveries (#1712)", () => {
+  const line = (id: string, quantity: number, price: number | null, deltas: number[]) => ({
+    id, quantity, price, line_fulfillments: deltas.map((quantity_delta) => ({ quantity_delta })),
+  })
+  const limitOf = (order: any, ...lines: any[]) =>
+    orderBillableLimit(order, valueInventoryOrderByReceipts(lines)).limit
+  const raises = (tax: number, shipping = 0) => [{ type: "tax", amount: tax }, { type: "shipping", amount: shipping }]
+
+  it("a sample is billable in full until a receipt exists, then only what arrived", () => {
+    const sample = { total_price: 9800, is_sample: true }
+    expect(limitOf(sample, line("a", 3, 2000, []), line("b", 1, 3800, []))).toBe(9800)
+    expect(limitOf(sample, line("a", 3, 2000, [1]), line("b", 1, 3800, [1]))).toBe(5800)
+    expect(limitOf(sample, line("a", 3, 2000, [1, 2]), line("b", 1, 3800, [1]))).toBe(9800)
+    // Corrected back to nothing: a receipt exists and it says nothing came.
+    expect(limitOf(sample, line("a", 3, 2000, [1, -1]), line("b", 1, 3800, []))).toBe(0)
+  })
+
+  it("rounds nothing away: thirds of ₹0.10 tax still reach the agreed total", () => {
+    const order = { total_price: 100, charges: raises(0.1) }
+    const after = (n: number) => limitOf(order, line("a", 3, 33.33, Array(n).fill(1)))
+    expect([1, 2, 3].map(after)).toEqual([33.36, 66.73, 100.1])
+  })
+
+  it("only ever rises as goods arrive, never passes the total, and ends exactly on it", () => {
+    for (const [tax, shipping, price] of [[17.77, 0, 9.99], [1234.56, 0.01, 333.335], [0.01, 0.01, 0.07]]) {
+      for (const pieces of [3, 7, 11]) {
+        const total = Math.round(pieces * price * 100) / 100
+        const order = { total_price: total, charges: raises(tax, shipping) }
+        let billed = 0
+        for (let n = 1; n <= pieces; n++) {
+          const limit = limitOf(order, line("a", pieces, price, Array(n).fill(1)))
+          expect(limit).toBeGreaterThanOrEqual(billed)
+          billed = Math.round((billed + Math.round((limit - billed) * 100) / 100) * 100) / 100
+        }
+        expect(billed).toBe(Math.round((total + tax + shipping) * 100) / 100)
+      }
+    }
+  })
+
+  it("the share is by value, and extra units of one cloth do not raise it", () => {
+    const order = { total_price: 1000, charges: raises(100) }
+    // Half the metres, a tenth of the money.
+    expect(limitOf(order, line("a", 10, 10, [10]), line("b", 10, 90, []))).toBe(110)
+    // Two extra metres are goods worth ₹20; the tax stays a tenth.
+    expect(limitOf(order, line("a", 10, 10, [12]), line("b", 10, 90, []))).toBe(130)
+  })
+
+  it("a missing line with no price yet does not release all the tax", () => {
+    const order = { total_price: 1000, charges: raises(100) }
+    expect(limitOf(order, line("a", 10, 40, [10]), line("b", 10, null, []))).toBe(440)
+  })
+
+  it("an advance is a share of the whole total and is never added to what arrived", () => {
+    const order = { total_price: 1000, charges: raises(100), payment_terms: "advance", advance_percent: 50 }
+    expect(limitOf(order, line("a", 10, 100, []))).toBe(550)
+    expect(limitOf(order, line("a", 10, 100, [4]))).toBe(550)
+    expect(limitOf(order, line("a", 10, 100, [6]))).toBe(660)
   })
 })
 

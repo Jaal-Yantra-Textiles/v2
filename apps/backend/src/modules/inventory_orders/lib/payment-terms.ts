@@ -36,8 +36,8 @@ export type OrderPaymentTerms = {
  * Why the limit is what it is — so a refusal can say which rule bit.
  *
  * - `received`: goods have arrived; what ARRIVED is billable (#1712).
- * - `sample`: a swatch order posts no receipts by design, so it was never gated
- *   on them and is not now.
+ * - `sample`: a swatch order with no receipt recorded. It is billable in full;
+ *   once a receipt exists it follows `received` like any other order.
  * - `advance`: nothing received yet, the order's terms allow this share early.
  * - `awaiting_receipt`: nothing received yet and the order is paid on receipt.
  */
@@ -91,6 +91,20 @@ export type ReceivedGoods = {
   total: number
   /** Every line arrived in full. */
   fully_received: boolean
+  /** A receipt was recorded, even one later corrected back to nothing. */
+  has_receipt: boolean
+  /** The order's lines at their agreed prices, and how much of that arrived. */
+  ordered_value: number
+  received_of_ordered: number
+}
+
+/** PURE: how much of the ordered goods arrived, by value, 0 to 1. */
+const receivedShare = (
+  order: OrderPaymentTerms | null | undefined,
+  received: ReceivedGoods
+): number => {
+  const whole = Math.max(received.ordered_value, Number(order?.total_price) || 0)
+  return whole > 0 ? Math.min(1, received.received_of_ordered / whole) : 0
 }
 
 /**
@@ -100,9 +114,12 @@ export type ReceivedGoods = {
  * - Everything arrived → the order's whole ceiling. The agreed total can differ
  *   from the sum of its line prices (₹35,000 agreed against ₹63,375 of lines),
  *   and once nothing is missing the agreed total is the answer.
- * - Part arrived → the received units at line prices, plus tax and shipping
- *   recorded on the order. Those are real amounts the supplier invoiced, not
- *   goods, so they are not held back with the missing goods.
+ * - Part arrived → the received units at line prices, plus the same share of the
+ *   order's tax and shipping as of its goods, by value (founder, 2026-12-29).
+ *   This is the limit for ALL claims so far, not for one delivery, so nothing
+ *   is lost to rounding: the last delivery moves it to the whole ceiling. The
+ *   share is taken of the larger of the line prices and the agreed goods total,
+ *   so a line with no price yet cannot make the rest look like everything.
  * - ⚠️ A discount or adjustment lowers the ceiling ONLY. An order settled short
  *   carries an adjustment for the very goods that never came; taking it off the
  *   received value as well would deduct the same goods twice.
@@ -117,7 +134,8 @@ const receivedLimit = (
     : round(
         Math.min(
           ceiling,
-          Math.max(0, received.total) + foldOrderCharges(order?.charges).raises
+          Math.max(0, received.total) +
+            foldOrderCharges(order?.charges).raises * receivedShare(order, received)
         )
       )
 
@@ -158,10 +176,11 @@ export const orderBillableLimit = (
     }
   }
 
-  if (order?.is_sample) {
+  // Any receipt at all, and a sample is billed like other goods (founder, 2026-12-29).
+  if (order?.is_sample && !received.has_receipt) {
     return { limit: ceiling, basis: "sample", advance_percent }
   }
-  if (receivedQuantity > 0) {
+  if (receivedQuantity > 0 || order?.is_sample) {
     return {
       limit: Math.max(advanceLimit, receivedLimit(order, ceiling, received)),
       basis: "received",

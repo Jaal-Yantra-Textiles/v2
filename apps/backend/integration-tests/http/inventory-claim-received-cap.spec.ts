@@ -1,7 +1,8 @@
 /**
  * #1712 — a payment claim against an inventory order is at most the value of
  * the goods actually received (founder, 2026-12-29), through every door that
- * writes one: partner create, admin create, line edit and Draft submit.
+ * writes one: partner create, admin create, line edit, Draft submit and the
+ * supplier's own submit-payment.
  *
  * The order is ₹1,000: 4 × ₹100 of cotton and 2 × ₹300 of silk.
  */
@@ -107,6 +108,16 @@ setupSharedTestSuite(() => {
   const adminBill = (lines: any[], extra: any = {}) =>
     settle(api.post("/admin/payment-submissions", { partner_id: partnerId, inventory_order_lines: lines, ...extra }, admin))
 
+  /** The "submit payment" button on the supplier's order page. */
+  const askPayment = (id: string, amount: number, extra: any = {}) =>
+    settle(api.post(`/partners/inventory-orders/${id}/submit-payment`, { amount, payment_type: "Bank", ...extra }, partner))
+  const paymentsOn = async (id: string) => {
+    const { data } = await getContainer()
+      .resolve(ContainerRegistrationKeys.QUERY)
+      .graph({ entity: "inventory_orders", fields: ["id", "internal_payments.id"], filters: { id } })
+    return [data[0].internal_payments ?? []].flat().filter(Boolean)
+  }
+
   it("bills what arrived and not what was ordered, for the partner and for staff", async () => {
     const o = await seedOrder()
     await receive(o.id, o.cotton, 3)
@@ -137,12 +148,127 @@ setupSharedTestSuite(() => {
     expect(await row(o.id)).toMatchObject({ amount: 0, billable_now: 0, payable: false })
   })
 
-  it("allows recorded tax on top of the goods that arrived", async () => {
+  it("releases tax and shipping with the goods, through changes to both, and ends on the exact total", async () => {
     const o = await seedOrder()
+    const charge = async (type: string, amount: number) =>
+      (await api.post(`/admin/inventory-orders/${o.id}/charges`, { type, amount, note: "agreed with the supplier" }, admin)).status
+    expect(await charge("tax", 100)).toBeLessThan(300)
+
+    // 300 of 1,000 of the goods, so 30 of the 100 tax.
     await receive(o.id, o.cotton, 3)
-    await api.post(`/admin/inventory-orders/${o.id}/charges`, { type: "tax", amount: 50 }, admin)
-    expect((await partnerBill(line(o.id, 351))).status).toBe(400)
-    expect((await partnerBill(line(o.id, 350))).status).toBe(201)
+    expect((await partnerBill(line(o.id, 330.01))).status).toBe(400)
+    expect((await partnerBill(line(o.id, 330))).status).toBe(201)
+
+    // Shipping added late: 400 + 40% of 133.33 = 453.33, of which 330 is billed.
+    expect(await charge("shipping", 33.33)).toBeLessThan(300)
+    await receive(o.id, o.cotton, 1)
+    expect(await row(o.id)).toMatchObject({ billable_now: 123.33, payable_ceiling: 1133.33 })
+    expect((await adminBill([line(o.id, 123.34)])).status).toBe(400)
+    expect((await adminBill([line(o.id, 123.33)])).status).toBe(201)
+
+    // A discount lowers the total only; what has arrived is still owed.
+    expect(await charge("discount", 50)).toBeLessThan(300)
+    expect(await row(o.id)).toMatchObject({ billable_now: 0, payable_ceiling: 1083.33 })
+    expect((await partnerBill(line(o.id, 1))).status).toBe(400)
+
+    await receive(o.id, o.silk, 2)
+    expect((await partnerBill(line(o.id, 630.01))).status).toBe(400)
+    expect((await partnerBill(line(o.id, 630))).status).toBe(201)
+    expect(await row(o.id)).toMatchObject({ claimed_total: 1083.33, billable_now: 0 })
+  })
+
+  it("a sample is billable in full until a receipt is recorded, then only what arrived, on every path", async () => {
+    const untouched = await seedOrder({ is_sample: true })
+    expect((await adminBill([line(untouched.id, 1000)])).status).toBe(201)
+
+    const o = await seedOrder({ is_sample: true })
+    await receive(o.id, o.cotton, 3)
+    expect(await row(o.id)).toMatchObject({ amount: 300, billable_now: 300 })
+    for (const res of [await partnerBill(line(o.id, 301)), await adminBill([line(o.id, 301)]), await askPayment(o.id, 301)]) {
+      expect(res.status).toBe(400)
+      expect(res.data.message).toContain("at most 300")
+    }
+    expect((await partnerBill(line(o.id, 300))).status).toBe(201)
+  })
+
+  describe("the supplier's own submit-payment", () => {
+    it("allows the agreed advance before delivery, then never adds it to what arrived", async () => {
+      const plain = await seedOrder()
+      const refused = await askPayment(plain.id, 1)
+      expect(refused.status).toBe(400)
+      expect(refused.data.message).toContain("at most 0 on this order now")
+
+      const o = await seedOrder({ payment_terms: "advance", advance_percent: 50 })
+      const over = await askPayment(o.id, 501)
+      expect(over.status).toBe(400)
+      expect(over.data.message).toContain("at most 500 on this order now")
+      expect((await askPayment(o.id, 500)).status).toBe(200)
+
+      await receive(o.id, o.cotton, 4)
+      expect((await askPayment(o.id, 1)).status).toBe(400)
+      await receive(o.id, o.silk, 1)
+      expect((await askPayment(o.id, 201)).status).toBe(400)
+      expect((await askPayment(o.id, 200)).status).toBe(200)
+    })
+
+    it("is refused the same way through the partner MCP tool", async () => {
+      const o = await seedOrder()
+      await receive(o.id, o.cotton, 3)
+      const call = (amount: number) =>
+        settle(
+          api.post(
+            "/partners/mcp",
+            {
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: { name: "submit_inventory_order_payment", arguments: { orderId: o.id, amount, confirm: true } },
+            },
+            { headers: { ...partner.headers, Accept: "application/json, text/event-stream" } }
+          )
+        )
+      expect(JSON.stringify((await call(301)).data)).toContain("at most 300 on this order now")
+      expect(await paymentsOn(o.id)).toHaveLength(0)
+      await call(300)
+      expect(await paymentsOn(o.id)).toHaveLength(1)
+    })
+
+    it("cannot ask again for goods a payout already claims", async () => {
+      const o = await seedOrder()
+      await receive(o.id, o.cotton, 3)
+      expect((await partnerBill(line(o.id, 200))).status).toBe(201)
+      expect((await askPayment(o.id, 101)).status).toBe(400)
+      expect((await askPayment(o.id, 100)).status).toBe(200)
+    })
+
+    it("does not count a payment twice once staff linked it to the payout it pays", async () => {
+      const o = await seedOrder()
+      await receive(o.id, o.cotton, 4)
+      const paid = (await askPayment(o.id, 200)).data.payment
+      const claim = (await partnerBill(line(o.id, 200))).data.payment_submission
+      // Unlinked, they are 400 of 400.
+      expect((await askPayment(o.id, 1)).status).toBe(400)
+      const linked = await settle(
+        api.post(`/admin/payments/${paid.id}/settles`, { payment_submission_id: claim.id }, admin)
+      )
+      expect(linked.status).toBeLessThan(300)
+      expect((await askPayment(o.id, 201)).status).toBe(400)
+      expect((await askPayment(o.id, 200)).status).toBe(200)
+    })
+
+    it("two requests at the same moment cannot both be allowed, and a retry replays", async () => {
+      const o = await seedOrder()
+      await receive(o.id, o.cotton, 3)
+      const results = await Promise.all([askPayment(o.id, 300), askPayment(o.id, 300), askPayment(o.id, 300)])
+      expect(results.map((r) => r.status).sort()).toEqual([200, 400, 400])
+
+      const again = await seedOrder()
+      await receive(again.id, again.cotton, 3)
+      const key = { idempotency_key: `k-${again.id}` }
+      const twice = await Promise.all([askPayment(again.id, 300, key), askPayment(again.id, 300, key)])
+      expect(twice.map((r) => r.status)).toEqual([200, 200])
+      expect(await paymentsOn(again.id)).toHaveLength(1)
+    })
   })
 
   it("two claims sent at the same moment cannot both take the same goods", async () => {

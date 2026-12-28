@@ -60,7 +60,7 @@ export type PayableInventoryOrder = {
   remaining: number | null
   /**
    * The most a claim made now may ask for (#1712): the goods that arrived plus
-   * tax and shipping, or the advance, less what is already claimed. The figure
+   * their share of tax and shipping, or the advance, less what is already claimed. The figure
    * the write guard enforces.
    */
   billable_now: number | null

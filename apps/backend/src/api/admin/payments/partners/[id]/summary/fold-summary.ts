@@ -20,7 +20,7 @@
  *     for goods, the payable route's `amount` (what arrived, by receipts); for
  *     work, finished runs priced by `defaultRunLineAmount`. One figure on every
  *     screen. `billable_up_to` is the most the write guard accepts now: goods
- *     that arrived plus tax and shipping, less what is already claimed (#1712).
+ *     that arrived plus their share of tax and shipping, less what is already claimed (#1712).
  *     Value not billable yet (goods not counted in) is `awaiting_receipt`,
  *     never owed.
  *  4. Money recorded straight against an order with no payout
@@ -234,7 +234,7 @@ export const foldPartnerPaymentSummary = (input: {
       // `unbilled` is EXACTLY what "Who to pay" and the create-payout screen
       // offer (`amount`: the goods that arrived, by receipts) — one figure on
       // every screen. `billable_up_to` is what the write guard would accept
-      // now: the goods that arrived plus tax and shipping (#1712).
+      // now: the goods that arrived plus their share of tax and shipping (#1712).
       const unbilled = o?.payable ? round2(Math.max(0, num(o.amount))) : 0
       const billable_up_to = o?.payable
         ? round2(Math.max(num(o.billable_now), unbilled))

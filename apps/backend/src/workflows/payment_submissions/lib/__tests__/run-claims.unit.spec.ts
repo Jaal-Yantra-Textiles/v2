@@ -682,7 +682,7 @@ describe("assessInventoryOrderClaims — payment terms (#2315)", () => {
     })
   })
 
-  it("leaves a sample order ungated — it posts no receipts by design", () => {
+  it("leaves a sample order ungated while it has no receipt", () => {
     expect(
       assessInventoryOrderClaims({
         requestedByOrder: new Map([["inv_order_1", 1300]]),
