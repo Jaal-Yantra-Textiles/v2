@@ -5163,6 +5163,15 @@ export default defineMiddlewares({
       ],
     },
     {
+      // #3041 slice 2 — everything waiting on this partner ("Waiting on you").
+      matcher: "/partners/asks",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // #2990 — JYT fabric on its way to this maker.
       matcher: "/partners/incoming-materials",
       method: "GET",

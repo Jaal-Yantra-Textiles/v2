@@ -59,6 +59,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // product, check own usage from anywhere.
   ["/partners/ai", "core"],
   ["/partners/notifications", "core"],
+  // #3041 — "what is waiting on me" must answer from any conversation.
+  ["/partners/asks", "core"],
   // Recipes are how the model finds the ORDER of a multi-step job, before it
   // knows which domain the job lives in. They have to be on every turn: a
   // recipe that loads only after the right words are said is found too late.
@@ -412,6 +414,7 @@ export const ALWAYS_ON_TOOLS: readonly string[] = [
   "list_designs",
   "list_inventory_items",
   "list_notifications",
+  "list_my_asks",
 ]
 
 export type ToolSlice = {
