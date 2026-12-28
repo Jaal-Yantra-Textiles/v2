@@ -19,6 +19,9 @@ const SyncBody = z
  * `update_untouched: true`, rows installed from an older version of the set
  * and never edited are refreshed too.
  *
+ * An email the shop deleted is never reinstalled; `?restore=<key>` brings it
+ * back on purpose.
+ *
  * Answers which keys were created, refreshed, and skipped (and why).
  */
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
@@ -32,8 +35,12 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   if (!parsed.success) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "update_untouched must be true or false")
   }
+  // `?restore=<key>` (repeatable) brings back an email the shop deleted.
+  const raw = (req.query as any)?.restore
+  const restore = (Array.isArray(raw) ? raw : raw ? [raw] : []).map(String).flatMap((k) => k.split(",")).map((k) => k.trim()).filter(Boolean)
   const result = await installStoreEmailTemplates(req.scope, {
     updateUntouched: parsed.data.update_untouched === true,
+    restore,
   })
   res.json(result)
 }

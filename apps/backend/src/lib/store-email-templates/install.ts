@@ -18,8 +18,10 @@ export type InstallSkip = {
    * - `outdated`: installed from an older version and untouched; replaced only
    *   when asked (`updateUntouched`)
    * - `own`: a row the shop (or anyone) made, not from the set — never replaced
+   * - `deleted`: the shop deleted this email — never reinstalled, unless the
+   *   shop asks for it back (`restore`)
    */
-  reason: "present" | "edited" | "outdated" | "own"
+  reason: "present" | "edited" | "outdated" | "own" | "deleted"
   version?: number | null
 }
 
@@ -64,18 +66,27 @@ export function planStoreTemplate(
  */
 export async function installStoreEmailTemplates(
   container: MedusaContainer,
-  opts: { updateUntouched?: boolean; now?: Date } = {}
+  opts: { updateUntouched?: boolean; now?: Date; restore?: string[] } = {}
 ): Promise<InstallResult> {
   if (!isStoreInstance()) return { ran: false, reason: "not a dedicated store instance" }
 
   const service: any = container.resolve(EMAIL_TEMPLATES_MODULE)
   const keys = STORE_EMAIL_TEMPLATES.map((t) => t.template_key)
+  // 🔴 Deleted rows too (#3131 r2): a key with only deleted rows is one the
+  // shop removed on purpose. Reading live rows only made it look missing, so
+  // the 10-minute job re-created it and it started sending again.
   const rows: any[] = await service.listEmailTemplates(
     { template_key: keys, locale: "en" },
-    { take: keys.length * 4 }
+    { take: null, withDeleted: true }
   )
+  const restore = new Set(opts.restore ?? [])
+  const deletedKeys = new Set<string>()
   const byKey = new Map<string, any>()
   for (const r of rows) {
+    if (r.deleted_at) {
+      deletedKeys.add(r.template_key)
+      continue
+    }
     // Prefer the row a send would use: an active one.
     const seen = byKey.get(r.template_key)
     if (!seen || (!seen.is_active && r.is_active)) byKey.set(r.template_key, r)
@@ -86,6 +97,10 @@ export async function installStoreEmailTemplates(
   const skipped: InstallSkip[] = []
   for (const t of STORE_EMAIL_TEMPLATES) {
     const existing = byKey.get(t.template_key)
+    if (!existing && deletedKeys.has(t.template_key) && !restore.has(t.template_key)) {
+      skipped.push({ template_key: t.template_key, reason: "deleted" })
+      continue
+    }
     const plan = planStoreTemplate(existing, opts)
     if (plan.action === "create") {
       await service.createEmailTemplates(storeTemplateRow(t, opts.now))
