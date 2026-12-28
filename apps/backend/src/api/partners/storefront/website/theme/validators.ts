@@ -257,8 +257,6 @@ export const websiteThemeSchema = z.object({
           description: z.string().optional(),
           placeholder: z.string().optional(),
           button_text: z.string().optional(),
-          success_text: z.string().optional(),
-          interest: z.string().optional(),
         })
         .passthrough()
         .optional(),
