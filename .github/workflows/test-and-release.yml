@@ -125,7 +125,40 @@ jobs:
         run: pnpm --filter @jyt/backend check:phantom-imports
       - name: Config dev/prod parity
         run: pnpm --filter @jyt/backend check:prod-config
+      # The heavy build runs on every main push, nightly and manual run. On a
+      # PR it runs only when the PR touches what the build is sensitive to:
+      # dependencies, config, the image, module/link registration. The job
+      # itself ALWAYS runs and reports (the two cheap checks above), so the
+      # check is never missing from a PR: an absent check reads as a pass
+      # (#2095/#2097). A source-only PR that breaks the build is caught by the
+      # main push that follows the merge.
+      - name: Does this PR touch what the build depends on?
+        if: github.event_name == 'pull_request'
+        id: build-inputs
+        uses: tj-actions/changed-files@v45
+        with:
+          files: |
+            pnpm-lock.yaml
+            pnpm-workspace.yaml
+            package.json
+            **/package.json
+            packages/**
+            apps/backend/medusa-config*
+            apps/backend/tsconfig*.json
+            apps/backend/Dockerfile*
+            Dockerfile*
+            .dockerignore
+            apps/backend/scripts/**
+            apps/backend/instrumentation.ts
+            apps/backend/src/modules/*/index.ts
+            apps/backend/src/links/**
+            apps/backend/src/admin/**
+            .github/workflows/test-and-release.yml
+      - name: Prod-config build skipped on this PR
+        if: github.event_name == 'pull_request' && steps.build-inputs.outputs.any_changed != 'true'
+        run: echo "::notice::No dependency, config, image, module or admin change in this PR — the heavy prod build runs on the main push after merge."
       - name: Prod-config build (mirror ECS Dockerfile)
+        if: github.event_name != 'pull_request' || steps.build-inputs.outputs.any_changed == 'true'
         run: pnpm --filter @jyt/backend check:prod-build
 
   test:
@@ -541,7 +574,10 @@ jobs:
   # the main-push run's verdict impossible to miss.
   notify:
     needs: test
-    if: always()
+    # Not on a cancelled run. `always()` alone queued this job for every run a
+    # newer merge had cancelled, so dozens of dead runs sat in the queue waiting
+    # for a runner just to say nothing (2026-12-28: 35 "queued" runs were this).
+    if: ${{ always() && !cancelled() && needs.test.result != 'cancelled' && needs.test.result != 'skipped' }}
     runs-on: ubuntu-latest
     permissions:
       issues: write

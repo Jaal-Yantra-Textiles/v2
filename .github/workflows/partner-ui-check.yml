@@ -56,6 +56,11 @@ on:
       - 'pnpm-workspace.yaml'
       - '.github/workflows/partner-ui-check.yml'
 
+# A newer push to the same PR or branch cancels the older run.
+concurrency:
+  group: partner-ui-check-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
 

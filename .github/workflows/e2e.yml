@@ -73,7 +73,11 @@ on:
       - 'pnpm-lock.yaml'
       - 'apps/backend/package.json'
       - 'apps/partner-ui/package.json'
-      - 'apps/backend/src/api/middlewares.ts'
+      # `apps/backend/src/api/middlewares.ts` is NOT here on purpose (it is in
+      # the main-push list above). Nearly every backend PR edits that one file
+      # to bind a route, so it started a 30-minute browser run on every PR
+      # push and jammed the runner queue (2026-12-28). A middleware change that
+      # breaks an admin screen is caught on the main push after the merge.
       - 'e2e/**'
       - '.github/workflows/e2e.yml'
       # The storefront submodule pointer: a bump (#2639, Next 16) changes the
