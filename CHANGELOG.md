@@ -1,3 +1,10 @@
+## [13.203.2](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.203.1...v13.203.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **inventory-orders:** let a person rule on hand-reversed receipts when closing an order ([#1613](https://github.com/Jaal-Yantra-Textiles/v2/issues/1613)) ([#3175](https://github.com/Jaal-Yantra-Textiles/v2/issues/3175)) ([99f069f](https://github.com/Jaal-Yantra-Textiles/v2/commit/99f069fa9edc564121338157d33cb53c5f666bc9))
+
 ## [13.203.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.203.0...v13.203.1) (2026-12-28)
 
 
