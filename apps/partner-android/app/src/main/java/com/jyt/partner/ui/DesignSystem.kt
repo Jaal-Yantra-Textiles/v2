@@ -70,11 +70,13 @@ fun JytCard(
     val shape = JytShape.container
     val cardModifier = modifier.then(
         if (colors.isDark) Modifier
+        // #3041 slice 4: a soft, warm shadow lifts the white card off the
+        // cream page; the hairline stays faint.
         else Modifier.shadow(
-            elevation = 1.dp,
+            elevation = 3.dp,
             shape = shape,
-            ambientColor = Color.Black.copy(alpha = 0.06f),
-            spotColor = Color.Black.copy(alpha = 0.10f),
+            ambientColor = Color(0xFF3B2F1E).copy(alpha = 0.05f),
+            spotColor = Color(0xFF3B2F1E).copy(alpha = 0.10f),
         )
     )
     val border = BorderStroke(1.dp, colors.borderBase)

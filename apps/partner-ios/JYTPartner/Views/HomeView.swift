@@ -101,13 +101,16 @@ struct HomeView: View {
   @State private var data: HomeData?
   /// #2909 — open albums JYT asked about; loaded beside the rest, never blocks Home.
   @State private var albums: [AlbumReviewSummary] = []
+  /// #3041 — what this partner has to do; nil until it has loaded once.
+  @State private var asks: PartnerAsksResponse?
+  @Environment(\.openURL) private var openURL
   @State private var path = NavigationPath()
 
   private var individual: Bool { auth.partnerMe?.isIndividualPersona == true }
 
   var body: some View {
     NavigationStack(path: $path) {
-      List {
+      JYTList {
         if let data {
           content(data)
         } else {
@@ -116,6 +119,7 @@ struct HomeView: View {
         }
       }
       .listStyle(.insetGrouped)
+      .jytListPage()
       // Scrolling Home puts the ask bar's keyboard away.
       .scrollDismissesKeyboard(.immediately)
       // One heading, then the Assistant as a search bar, then the rest
@@ -123,12 +127,20 @@ struct HomeView: View {
       .navigationTitle("Dashboard")
       .refreshable { await load() }
       .task(id: refreshKey) { await load() }
+      .toolbar {
+        ToolbarItem(placement: .topBarTrailing) {
+          NotificationsBell(refreshKey: refreshKey) { path.append(HomeRoute.notifications) }
+        }
+      }
       .navigationDestination(for: HomeRoute.self) { route in
         switch route {
         case .products: ProductsView(onAddProduct: actions.addProduct, onSetUpStore: actions.setUpStore)
         case .inventory: InventoryOrdersView(embedded: true)
         case .albumReview(let id): AlbumReviewView(linkId: id)
         case .assistant(let ask): AssistantView(initialPrompt: ask)
+        case .asks: AsksListView(open: openTarget)
+        case .notifications: NotificationsView(open: openTarget)
+        case .target(let target): AppTargetView(target: target)
         }
       }
     }
@@ -156,6 +168,9 @@ struct HomeView: View {
       .listRowBackground(Color.clear)
     }
 
+    // #3041 — what this partner has to do, first. A tap opens the thing itself.
+    AsksSection(result: asks, open: openTarget) { path.append(HomeRoute.asks) }
+
     // Photos JYT asked about come first: they are waiting on this partner.
     AlbumReviewsSection(reviews: albums) { path.append(HomeRoute.albumReview($0)) }
 
@@ -177,7 +192,7 @@ struct HomeView: View {
         .listRowBackground(Color.clear)
       } header: {
         HStack {
-          Text("Getting started")
+          Text("Getting started").jytSectionHeading()
           Spacer()
           Text("\(steps.filter(\.done).count)/\(steps.count)")
             .monospacedDigit()
@@ -223,7 +238,7 @@ struct HomeView: View {
         }
       } header: {
         HStack {
-          Text("Your products")
+          Text("Your products").jytSectionHeading()
           Spacer()
           if !d.products.isEmpty {
             Button("See all") { path.append(HomeRoute.products) }
@@ -232,6 +247,15 @@ struct HomeView: View {
           }
         }
       }
+    }
+  }
+
+  /// The app's own screen when it has one, else that page of partner web.
+  private func openTarget(_ target: AppTarget) {
+    if case .web(let webPath) = target {
+      if let url = AskRouting.webURL(webPath) { openURL(url) }
+    } else {
+      path.append(HomeRoute.target(target))
     }
   }
 
@@ -246,6 +270,7 @@ struct HomeView: View {
   @MainActor
   private func load() async {
     async let open = try? PartnerAPI.shared.albumReviews().album_reviews?.filter(\.isOpen)
+    async let waiting = try? PartnerAPI.shared.asks()
     let fresh = await HomeData.load(individual: individual, partnerName: auth.partnerMe?.displayName)
     let openAlbums = await open
     // A load cut short (tab switch, the terms screen covering Home) answers
@@ -254,6 +279,8 @@ struct HomeView: View {
     let next = fresh.keepingKnown(from: data)
     data = next
     if let openAlbums { albums = openAlbums }
+    // A failed load keeps the last good list.
+    if let newAsks = await waiting { asks = newAsks }
     // Once every step is done the card is gone for good on this device,
     // even if a later load can't confirm it.
     if next.checklistKnown {
@@ -269,7 +296,11 @@ struct HomeView: View {
   }
 }
 
-enum HomeRoute: Hashable { case products, inventory, albumReview(String), assistant(String) }
+enum HomeRoute: Hashable {
+  case products, inventory, albumReview(String), assistant(String)
+  /// #3041
+  case asks, notifications, target(AppTarget)
+}
 
 /// Getting started, one card per step (partner web's step cards, phone-sized).
 private struct StepCard: View {
@@ -289,7 +320,7 @@ private struct StepCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       ZStack {
-        Color(.tertiarySystemFill)
+        JYTColor.fill
         Image(systemName: icon)
           .font(.title2)
           .foregroundStyle(step.done ? Color.green : Color.secondary)
@@ -318,7 +349,7 @@ private struct StepCard: View {
       .padding(12)
     }
     .frame(width: 180, alignment: .leading)
-    .background(Color(.secondarySystemGroupedBackground))
+    .background(JYTColor.card)
     .clipShape(RoundedRectangle(cornerRadius: 12))
     .contentShape(Rectangle())
   }
@@ -353,7 +384,7 @@ private struct AskBar: View {
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 10)
-    .background(Color(.secondarySystemGroupedBackground))
+    .background(JYTColor.card)
     .clipShape(RoundedRectangle(cornerRadius: 12))
     .onDisappear { focused = false }
   }
@@ -386,7 +417,7 @@ private struct CountTileLabel: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .padding(12)
-    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+    .jytCard()
     .contentShape(Rectangle())
   }
 }

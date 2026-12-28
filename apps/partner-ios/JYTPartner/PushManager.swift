@@ -24,8 +24,10 @@ import UserNotifications
 final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
   static let shared = PushManager()
 
-  /// The run id a push wants opened — RootView observes this and navigates.
-  @Published var pendingRunID: String?
+  /// What a tapped push wants opened — RootView observes this and opens it.
+  /// #3041: any ask, not only a run (a task, a buying request, a delivery,
+  /// or its partner-web page when the app has no screen for it).
+  @Published var pendingTarget: AppTarget?
 
   private var requestedAuthorization = false
 
@@ -107,9 +109,9 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
     withCompletionHandler completionHandler: @escaping () -> Void
   ) {
     let userInfo = response.notification.request.content.userInfo
-    if let runID = pushRunID(from: userInfo) {
+    if let target = Self.pushTarget(from: userInfo) {
       Task { @MainActor in
-        self.pendingRunID = runID
+        self.pendingTarget = target
       }
     }
     completionHandler()
@@ -117,12 +119,12 @@ final class PushManager: NSObject, ObservableObject, UNUserNotificationCenterDel
 
   /// The payload shape the provider sends: APNs wraps the custom `data` at
   /// the top level; background pushes mirror it into the alert's userInfo.
-  nonisolated private func pushRunID(from userInfo: [AnyHashable: Any]) -> String? {
-    if let data = userInfo["data"] as? [String: Any],
-       let runID = data["production_run_id"] as? String {
-      return runID
-    }
-    return userInfo["production_run_id"] as? String
+  /// The keys are the ones the backend stamps (`pushTargetKeys`).
+  nonisolated static func pushTarget(from userInfo: [AnyHashable: Any]) -> AppTarget? {
+    let data = userInfo["data"] as? [String: Any]
+    return AskRouting.target(keys: { key in
+      (data?[key] as? String) ?? (userInfo[key] as? String)
+    })
   }
 }
 

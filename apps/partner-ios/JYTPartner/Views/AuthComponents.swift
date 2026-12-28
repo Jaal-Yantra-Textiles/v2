@@ -62,7 +62,7 @@ struct AuthFieldStyle: ViewModifier {
     content
       .padding(.horizontal, 12)
       .frame(minHeight: 44)
-      .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 8))
+      .background(JYTColor.card, in: RoundedRectangle(cornerRadius: 8))
       .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(.separator), lineWidth: 1))
   }
 }
@@ -70,11 +70,11 @@ struct AuthFieldStyle: ViewModifier {
 extension View {
   func authField() -> some View { modifier(AuthFieldStyle()) }
 
-  /// The dark full-width primary button.
+  /// The full-width primary button, in the brand indigo (#3041 slice 4).
   func authPrimary() -> some View {
     buttonStyle(.borderedProminent)
       .buttonBorderShape(.roundedRectangle(radius: 8))
-      .tint(Color(.label))
+      .tint(JYTColor.brand)
       .controlSize(.large)
   }
 
@@ -102,7 +102,7 @@ struct AuthColumn<Content: View>: View {
       }
       .scrollDismissesKeyboard(.interactively)
     }
-    .background(Color(.systemGroupedBackground).ignoresSafeArea())
+    .background(JYTColor.page.ignoresSafeArea())
   }
 }
 

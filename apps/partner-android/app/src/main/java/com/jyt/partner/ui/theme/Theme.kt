@@ -21,9 +21,10 @@ import androidx.compose.runtime.ReadOnlyComposable
 private fun schemeFrom(c: JytColors): ColorScheme {
     val base = if (c.isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
-        // Primary = Medusa's dark "inverted" button / fg-base ink.
-        primary = c.fgBase,
-        onPrimary = c.fgOnInverted,
+        // Primary = the brand indigo (#3041 slice 4): the primary button,
+        // focus, the selected switch. Ink stays fg-base.
+        primary = c.buttonInverted,
+        onPrimary = c.contrastFgPrimary,
         primaryContainer = c.bgComponentHover,
         onPrimaryContainer = c.fgBase,
         inversePrimary = c.bgBase,
@@ -34,7 +35,8 @@ private fun schemeFrom(c: JytColors): ColorScheme {
         onSecondaryContainer = c.fgBase,
         // Tertiary = the interactive blue (links, focus).
         tertiary = c.fgInteractive,
-        onTertiary = c.fgOnColor,
+        // On dark the tertiary is the light link indigo: its label is the page ink.
+        onTertiary = if (c.isDark) c.bgSubtle else c.fgOnColor,
         tertiaryContainer = c.bgHighlight,
         onTertiaryContainer = c.tagBlue.text,
         // Page = bg-subtle; cards/bars/sheets = bg-base.

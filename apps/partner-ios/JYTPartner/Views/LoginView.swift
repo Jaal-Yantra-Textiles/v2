@@ -87,7 +87,7 @@ struct LoginView: View {
       } label: {
         HStack(spacing: 8) {
           if submitting {
-            ProgressView().tint(Color(.systemBackground))
+            ProgressView().tint(.white)
             Text("Signing in…")
           } else {
             Text("Sign in")
@@ -137,7 +137,7 @@ struct LoginView: View {
         .padding(.vertical, 6)
         .background(
           RoundedRectangle(cornerRadius: 8)
-            .fill(selected ? Color(.systemBackground) : Color.clear))
+            .fill(selected ? JYTColor.card : Color.clear))
         .overlay(
           RoundedRectangle(cornerRadius: 8)
             .stroke(selected ? Color(.separator) : Color.clear, lineWidth: 1))
@@ -260,7 +260,7 @@ struct TwoStepStepView: View {
       } label: {
         HStack(spacing: 8) {
           if checking {
-            ProgressView().tint(Color(.systemBackground))
+            ProgressView().tint(.white)
             Text("Checking…")
           } else {
             Text("Sign in")
@@ -324,8 +324,11 @@ struct TwoStepStepView: View {
         onStartAgain(TwoStep.startAgainMessage)
       case .wrongCode:
         self.code = ""
-        errorText = TwoStep.wrongCodeMessage
+        errorText = TwoStep.wrongCodeMessage(for: method)
         codeFocused = true
+      case .locked(let message):
+        self.code = ""
+        errorText = message
       case .failed:
         errorText = TwoStep.failedMessage
       }

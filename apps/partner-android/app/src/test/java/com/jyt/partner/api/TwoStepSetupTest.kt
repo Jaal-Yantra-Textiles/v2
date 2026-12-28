@@ -135,6 +135,13 @@ class TwoStepSetupTest {
         assertEquals("Too many factors", TwoStepSetup.startError("Too many factors"))
         assertEquals(TwoStepSetup.START_FAILED, TwoStepSetup.startError(null))
         assertEquals(TwoStepSetup.NEW_CODES_FAILED, TwoStepSetup.newCodesError(""))
+        assertEquals(TwoStepSetup.NEW_CODES_FAILED, TwoStepSetup.newCodesError(null))
+        // New codes need a current code (Medusa 2.24): a wrong one is ours to word.
+        assertEquals(TwoStepSetup.NEW_CODES_WRONG, TwoStepSetup.newCodesError("Invalid MFA verification code"))
+        assertEquals(
+            "Too many failed MFA attempts. Try again later.",
+            TwoStepSetup.newCodesError("Too many failed MFA attempts. Try again later."),
+        )
     }
 
     @Test
@@ -286,16 +293,34 @@ class TwoStepSetupTest {
     }
 
     @Test
-    fun `new recovery codes are asked for with an empty body`() = runBlocking {
+    fun `new recovery codes are asked for with a current code and how it was made`() = runBlocking {
+        // Medusa 2.24 answers an empty body with a 400: `method` and `code` are required.
         enqueueJson("""{"recovery_codes":["eeee-ffff","gggg-hhhh"]}""")
+        enqueueJson("""{"recovery_codes":["iiii-jjjj"]}""")
 
-        val codes = api.newTwoStepRecoveryCodes()
+        val codes = api.newTwoStepRecoveryCodes(TwoStepMethod.TOTP, " 123456 ")
+        api.newTwoStepRecoveryCodes(TwoStepMethod.RECOVERY_CODE, "aaaa-bbbb")
 
         assertEquals(listOf("eeee-ffff", "gggg-hhhh"), codes)
         val sent = server.takeRequest()
         assertEquals("POST", sent.method)
         assertEquals("/auth/mfa/recovery-codes", sent.path)
-        assertEquals("{}", sent.body.readUtf8())
+        assertEquals("""{"method":"totp","code":"123456"}""", sent.body.readUtf8())
+        assertEquals("""{"method":"recovery_code","code":"aaaa-bbbb"}""", server.takeRequest().body.readUtf8())
+        // New codes hand back no new token: the session is left alone.
+        assertEquals("old-session", tokens.value)
+    }
+
+    @Test
+    fun `a wrong code makes no new recovery codes`() = runBlocking {
+        enqueueJson("""{"type":"not_allowed","message":"Invalid MFA verification code"}""", code = 400)
+
+        try {
+            api.newTwoStepRecoveryCodes(TwoStepMethod.TOTP, "000000")
+            fail("a refused code must throw")
+        } catch (e: PartnerException.Http) {
+            assertEquals(TwoStepSetup.NEW_CODES_WRONG, TwoStepSetup.newCodesError(e.serverMessage))
+        }
     }
 
     @Test

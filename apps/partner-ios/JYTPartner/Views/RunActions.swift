@@ -91,7 +91,7 @@ struct RunNextStepSection: View {
               .frame(maxWidth: .infinity)
               .font(.body.weight(.semibold))
           }
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(.jytProminent)
         }
         .padding(.vertical, 4)
       }
@@ -135,7 +135,7 @@ struct FinishRunSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section {
           Text("The design will move to Technical Review for admin to inspect.")
             .font(.footnote)
@@ -403,7 +403,7 @@ struct CompleteRunSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section("Output") {
           HStack {
             Text("Ordered")

@@ -19,7 +19,7 @@ struct PlanBillingView: View {
   }
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         PlanCard(subscription: subscription, loaded: subscriptionLoaded, failed: subscriptionFailed)
         VStack(alignment: .leading, spacing: 8) {
@@ -85,6 +85,7 @@ struct PlanBillingView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Plan & billing")
     .navigationBarTitleDisplayMode(.inline)
     .refreshable { await load() }
@@ -204,7 +205,7 @@ private struct BillRow: View {
         }
       }
       .padding(10)
-      .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+      .background(JYTColor.fill, in: RoundedRectangle(cornerRadius: 8))
 
       if !bill.isPaid, let payURL = bill.pay_url, let url = URL(string: payURL) {
         Button {
@@ -213,7 +214,7 @@ private struct BillRow: View {
           Text("Pay \(PlanBilling.money(bill.amount_due, currency))")
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         if let due = PlanBilling.dueDate(sentAt: bill.sent_at) {
           Text("Due \(PlanBilling.dayMonth(due)). Paid by bank? Reply to the bill email with the reference.")
             .font(.caption)

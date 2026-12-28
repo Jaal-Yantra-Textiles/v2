@@ -93,7 +93,7 @@ struct PaymentsView: View {
   }
 
   var body: some View {
-    List {
+    JYTList {
       if let errorText, submissions.isEmpty {
         Section {
           PartnerContentError(
@@ -184,6 +184,7 @@ struct PaymentsView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Payments")
     .navigationBarTitleDisplayMode(.inline)
     .overlay {
@@ -199,7 +200,7 @@ struct PaymentsView: View {
         } label: {
           Text("Request payment").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .controlSize(.large)
         .padding(16)
       }
@@ -325,6 +326,7 @@ struct PaymentSubmissionView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
+    .jytPage()
     .navigationTitle(submission?.isDraft == true
                      ? "Payment request (draft)"
                      : "Payment request")
@@ -340,7 +342,7 @@ struct PaymentSubmissionView: View {
             Text(sending ? "Submitting…" : "Submit for review")
               .frame(maxWidth: .infinity)
           }
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(.jytProminent)
           .controlSize(.large)
           .disabled(sending)
           .padding(16)
@@ -369,7 +371,7 @@ struct PaymentSubmissionView: View {
 
   @ViewBuilder
   private func detail(_ submission: PaymentSubmission) -> some View {
-    List {
+    JYTList {
       Section("Summary") {
         HStack {
           Text(PaymentFormat.currency(submission.total_amount, submission.currency))
@@ -432,6 +434,7 @@ struct PaymentSubmissionView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
   }
 
   private func statRow(_ label: String, _ value: String) -> some View {
@@ -538,7 +541,7 @@ struct RequestPaymentView: View {
             subtitle: "Completed runs that haven't been paid for show up here.")
         }
       } else {
-        List {
+        JYTList {
           if !claimable.isEmpty {
             Section("Completed work") {
               ForEach(claimable) { run in
@@ -570,8 +573,10 @@ struct RequestPaymentView: View {
           }
         }
         .listStyle(.insetGrouped)
+      .jytListPage()
       }
     }
+    .jytPage()
     .navigationTitle("Request payment")
     .navigationBarTitleDisplayMode(.inline)
     .safeAreaInset(edge: .bottom) {
@@ -583,7 +588,7 @@ struct RequestPaymentView: View {
           Text(buttonTitle)
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .controlSize(.large)
         .disabled(chosen.isEmpty || sending)
         .padding(16)

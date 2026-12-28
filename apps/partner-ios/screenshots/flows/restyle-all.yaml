@@ -1,0 +1,63 @@
+appId: com.jyt.partner
+# #3041 slice 4 — before/after of the restyle: sign-in, Home (with Waiting
+# on you), then every tab and a few detail screens. Not App Store shots.
+---
+- launchApp:
+    clearState: true
+    arguments:
+      DemoSignedOut: "YES"
+      DemoPersona: "manufacturer"
+- tapOn:
+    text: "^Don.t Allow$"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "Email"
+    index: 1
+- inputText: "priya@merakiweaves.in"
+- tapOn: "Password"
+- inputText: "demo1234"
+- pressKey: Enter
+# Enter on the password field signs in; the button is the fallback.
+- tapOn:
+    text: "^Sign in$"
+    optional: true
+- waitForAnimationToEnd
+- tapOn:
+    text: "^Don.t Allow$"
+    optional: true
+- extendedWaitUntil:
+    visible: "Waiting on you"
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: 01-home
+- tapOn: "Accept a new job"
+- waitForAnimationToEnd
+- takeScreenshot: 02-run
+- tapOn:
+    point: "9%,10%"
+- waitForAnimationToEnd
+- tapOn: "Orders"
+- waitForAnimationToEnd
+- takeScreenshot: 03-orders
+- tapOn:
+    point: "50%,35%"
+- waitForAnimationToEnd
+- takeScreenshot: 04-order-detail
+- tapOn:
+    point: "9%,10%"
+- waitForAnimationToEnd
+- tapOn: "Products"
+- waitForAnimationToEnd
+- takeScreenshot: 05-products
+- tapOn: "Profile"
+- waitForAnimationToEnd
+- takeScreenshot: 06-profile
+- scrollUntilVisible:
+    element: "Two-step.*"
+    direction: DOWN
+    optional: true
+- takeScreenshot: 07-profile-lower
+- tapOn: "New"
+- waitForAnimationToEnd
+- takeScreenshot: 08-new

@@ -22,7 +22,7 @@ struct TasksView: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      JYTList {
         if let errorText, tasks.isEmpty {
           Section {
             PartnerContentError(
@@ -50,6 +50,7 @@ struct TasksView: View {
         }
       }
       .listStyle(.insetGrouped)
+      .jytListPage()
       .navigationTitle("Tasks")
       .toolbar {
         ToolbarItem(placement: .navigationBarTrailing) {

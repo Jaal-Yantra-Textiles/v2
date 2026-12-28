@@ -232,6 +232,7 @@ struct AssistantView: View {
       Divider()
       composer
     }
+    .jytPage()
     .navigationTitle("Assistant")
     .navigationBarTitleDisplayMode(.inline)
     .toolbar {
@@ -266,7 +267,7 @@ struct AssistantView: View {
             .font(.subheadline)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(Color(.secondarySystemBackground), in: Capsule())
+            .background(JYTColor.card, in: Capsule())
         }
         .buttonStyle(.plain)
       }
@@ -294,7 +295,7 @@ struct AssistantView: View {
         .focused($composerFocused)
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+        .background(JYTColor.card, in: RoundedRectangle(cornerRadius: 18))
       if vm.busy {
         Button {
           vm.stop()
@@ -437,7 +438,7 @@ private struct ToolCallRow: View {
     }
     .padding(.horizontal, 10)
     .padding(.vertical, 7)
-    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10))
+    .background(JYTColor.card, in: RoundedRectangle(cornerRadius: 10))
   }
 }
 
@@ -479,7 +480,7 @@ private struct MarkdownText: View {
               .font(.system(.footnote, design: .monospaced))
               .padding(10)
           }
-          .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 8))
+          .background(JYTColor.card, in: RoundedRectangle(cornerRadius: 8))
         }
       }
     }

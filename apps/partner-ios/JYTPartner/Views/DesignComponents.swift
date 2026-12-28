@@ -57,7 +57,7 @@ struct DesignThumb: View {
 
   private var placeholder: some View {
     ZStack {
-      Rectangle().fill(Color(.tertiarySystemFill))
+      Rectangle().fill(JYTColor.fill)
       Text(String((name ?? "Design").prefix(1)).uppercased())
         .font(.title3.weight(.semibold))
         .foregroundStyle(.secondary)

@@ -117,6 +117,10 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
+    // Two-step set-up QR code (#3016). Nayuki's QR encoder: MIT, no
+    // dependencies of its own, a 38 KB jar. Encodes on the phone, so the key
+    // never leaves it.
+    implementation("io.nayuki:qrcodegen:1.8.0")
     // FCM — the google-services plugin is applied only when
     // app/google-services.json exists (see the top of this file), so the build
     // succeeds without it and push degrades to a no-op (guarded init).

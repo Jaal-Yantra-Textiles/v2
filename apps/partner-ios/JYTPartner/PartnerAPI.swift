@@ -17,6 +17,13 @@ actor PartnerAPI {
   /// The refresh in flight, if any — concurrent 401s await this one task
   /// instead of each spending the old token on its own refresh.
   private var refreshTask: Task<String, Error>?
+  /// #3016 — turning two-step on swaps the session: from the moment the
+  /// server accepts the code, the old token is refused and the answer carries
+  /// the new one. While that call is in flight no refresh may start on the old
+  /// token (the server would refuse it and sign the partner out), and a
+  /// request that comes back 401 waits for the new token instead. Android
+  /// holds its refresh lock across the same call.
+  private var tokenSwapTask: Task<[String], Error>?
 
   private init() {
     let d = JSONDecoder()
@@ -216,6 +223,16 @@ actor PartnerAPI {
       body: ["method": method.rawValue, "code": code.trimmingCharacters(in: .whitespacesAndNewlines)])
   }
 
+  /// Since Medusa 2.24 the server asks for a current code (authenticator or
+  /// recovery) before it replaces the recovery codes, so a stolen session
+  /// alone cannot make codes that get past two-step sign-in. An empty body
+  /// is a 400.
+  static func twoStepNewCodesRequest(method: TwoStepMethod, code: String) throws -> URLRequest {
+    try twoStepRequest(
+      "POST", "auth/mfa/recovery-codes",
+      body: ["method": method.rawValue, "code": code.trimmingCharacters(in: .whitespacesAndNewlines)])
+  }
+
   /// Begin set-up: the server makes a secret and returns it with the QR
   /// address. A half-finished earlier attempt is cleared first (the server
   /// allows only one at a time, and its secret was never shown again anyway).
@@ -240,8 +257,28 @@ actor PartnerAPI {
   /// token is stored BEFORE this returns (no suspension between reading the
   /// answer and storing it), so nothing runs on the old one in between.
   /// Returns the recovery codes, shown this once.
+  ///
+  /// A refresh already running finishes first; none starts until this ends.
+  /// Not retried on 401 (like Android): the retry would refresh the token
+  /// this call is replacing.
   func confirmTwoStep(factorId: String, code: String) async throws -> [String] {
-    let data = try await authorizedData(try Self.twoStepConfirmRequest(factorId: factorId, code: code))
+    if let refreshTask {
+      _ = try? await refreshTask.value
+    }
+    let request = try Self.twoStepConfirmRequest(factorId: factorId, code: code)
+    let task = Task<[String], Error> {
+      let (data, response) = try await self.session.data(for: Self.authorize(request, token: Keychain.loadToken()))
+      try Self.check(response, data: data)
+      return try Self.storeTwoStepConfirm(data)
+    }
+    tokenSwapTask = task
+    defer { tokenSwapTask = nil }
+    return try await task.value
+  }
+
+  /// Reads the confirm answer and stores its token: no suspension between
+  /// reading it and storing it. No token back is an error.
+  static func storeTwoStepConfirm(_ data: Data) throws -> [String] {
     let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     guard let token = parsed?["token"] as? String, !token.isEmpty else {
       throw TwoStepSetup.NoSession()
@@ -251,9 +288,10 @@ actor PartnerAPI {
     return (parsed?["recovery_codes"] as? [String]) ?? []
   }
 
-  /// POST /auth/mfa/recovery-codes — fresh recovery codes. The old ones stop working.
-  func newTwoStepRecoveryCodes() async throws -> [String] {
-    let data = try await authorizedData(try Self.twoStepRequest("POST", "auth/mfa/recovery-codes", body: [:]))
+  /// POST /auth/mfa/recovery-codes — fresh recovery codes. The old ones stop
+  /// working. The server asks for a current code and refuses a wrong one.
+  func newTwoStepRecoveryCodes(method: TwoStepMethod, code: String) async throws -> [String] {
+    let data = try await authorizedData(try Self.twoStepNewCodesRequest(method: method, code: code))
     let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     return (parsed?["recovery_codes"] as? [String]) ?? []
   }
@@ -295,6 +333,9 @@ actor PartnerAPI {
   /// token can't be refreshed; network/5xx errors propagate as they are.
   @discardableResult
   func refreshToken() async throws -> String {
+    if let tokenSwapTask {
+      _ = try? await tokenSwapTask.value
+    }
     if let refreshTask {
       return try await refreshTask.value
     }
@@ -1108,6 +1149,25 @@ actor PartnerAPI {
   // MARK: - Album reviews (#2909)
   // Photos JYT asked this partner about: spinning + ₹ ranges per piece.
 
+  // MARK: - #3041 Waiting on you + the bell
+
+  func asks() async throws -> PartnerAsksResponse {
+    try await get(path: "partners/asks")
+  }
+
+  func notifications(limit: Int = 30, offset: Int = 0) async throws -> PartnerNotificationListResponse {
+    try await get(path: "partners/notifications?limit=\(limit)&offset=\(offset)")
+  }
+
+  func unreadNotifications() async throws -> PartnerNotificationsUnread {
+    try await get(path: "partners/notifications/unread")
+  }
+
+  /// Marks every bell row read (one last-seen time per partner).
+  func markNotificationsRead() async throws {
+    try await post(path: "partners/notifications/read")
+  }
+
   func albumReviews() async throws -> AlbumReviewListResponse {
     try await get(path: "partners/album-review-links")
   }
@@ -1677,6 +1737,10 @@ actor PartnerAPI {
       return data
     }
 
+    // Two-step being turned on right now: its new token is the one to use.
+    if let tokenSwapTask {
+      _ = try? await tokenSwapTask.value
+    }
     let fresh: String
     if let stored = Keychain.loadToken(), stored != token {
       // Another request refreshed while this one was in flight.

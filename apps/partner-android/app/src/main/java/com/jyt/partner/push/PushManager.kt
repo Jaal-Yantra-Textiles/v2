@@ -40,21 +40,15 @@ object PushManager {
     private const val TAG = "PushManager"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    /** Where a tapped push wants to go — the nav host observes and opens it. */
-    sealed interface Target {
-        data class Run(val id: String) : Target
-        data class InventoryOrder(val id: String) : Target
-        /** #2289 — goods sent TO this partner, waiting for their count. */
-        data class IncomingDelivery(val id: String) : Target
-    }
-
-    private val _pendingTarget = MutableStateFlow<Target?>(null)
-    val pendingTarget: StateFlow<Target?> = _pendingTarget
+    /** Where a tapped push wants to go — the nav host observes and opens it.
+     *  #3041: the same targets a "Waiting on you" row and a bell row open. */
+    private val _pendingTarget = MutableStateFlow<com.jyt.partner.models.AppTarget?>(null)
+    val pendingTarget: StateFlow<com.jyt.partner.models.AppTarget?> = _pendingTarget
 
     @Volatile
     private var requestedAuthorization = false
 
-    fun offerTarget(target: Target?) {
+    fun offerTarget(target: com.jyt.partner.models.AppTarget?) {
         _pendingTarget.value = target
     }
 
@@ -63,14 +57,11 @@ object PushManager {
      * backend stamps (partner-push-on-send, run reminders); a background
      * push delivers the same keys as the launch intent's extras.
      */
-    fun targetFrom(get: (String) -> String?): Target? {
+    fun targetFrom(get: (String) -> String?): com.jyt.partner.models.AppTarget? =
         // #2289 — a count reminder opens the RECEIVING screen, not the
-        // supplier's order view; checked first so it wins over the order id.
-        get("incoming_delivery_id")?.takeIf { it.isNotBlank() }?.let { return Target.IncomingDelivery(it) }
-        get("inventory_order_id")?.takeIf { it.isNotBlank() }?.let { return Target.InventoryOrder(it) }
-        get("production_run_id")?.takeIf { it.isNotBlank() }?.let { return Target.Run(it) }
-        return null
-    }
+        // supplier's order view; named ids first, then resource_type +
+        // resource_id (tasks, buying requests…), then the web page (#3041).
+        com.jyt.partner.models.AskRouting.forKeys(get)
 
     /** One channel for work arriving: new designs, orders and reminders.
      *  Also FCM's default channel (manifest), so background pushes land here. */
@@ -96,7 +87,7 @@ object PushManager {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             data.forEach { (k, v) -> putExtra(k, v) }
         }
-        val key = data["incoming_delivery_id"] ?: data["inventory_order_id"] ?: data["production_run_id"] ?: title
+        val key = data["incoming_delivery_id"] ?: data["inventory_order_id"] ?: data["production_run_id"] ?: data["resource_id"] ?: title
         val pending = PendingIntent.getActivity(
             context,
             key.hashCode(),

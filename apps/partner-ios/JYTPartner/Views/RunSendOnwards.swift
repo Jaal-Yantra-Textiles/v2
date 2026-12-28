@@ -204,7 +204,7 @@ struct RunSendOnwardsSheet: View {
   }
 
   private var form: some View {
-    Form {
+    JYTForm {
       Section("Send to") {
         RunSendToAddress(sendTo: sendTo)
       }
@@ -261,7 +261,7 @@ struct RunSendOnwardsSheet: View {
   }
 
   private func successView(_ transfer: CreatedRunTransfer) -> some View {
-    List {
+    JYTList {
       Section {
         Label(
           transfer.awb?.isEmpty == false ? "Courier booked" : "Recorded, no courier booked",

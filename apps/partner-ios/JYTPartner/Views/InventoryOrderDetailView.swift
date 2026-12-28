@@ -86,7 +86,7 @@ struct InventoryOrderDetailView: View {
   }
 
   var body: some View {
-    List {
+    JYTList {
       if loading {
         Section { HStack { Spacer(); ProgressView(); Spacer() } }
       } else if let errorText, detail == nil && listRow == nil {
@@ -119,6 +119,7 @@ struct InventoryOrderDetailView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     // Pinned actions: they never scroll away, and the list insets its
     // content so nothing hides behind them.
     .safeAreaInset(edge: .bottom) {
@@ -290,7 +291,7 @@ struct InventoryOrderDetailView: View {
     }
     .disabled(acting)
     if primary {
-      button.buttonStyle(.borderedProminent)
+      button.buttonStyle(.jytProminent)
     } else {
       button.buttonStyle(.bordered)
     }
@@ -530,7 +531,7 @@ struct InventoryOrderDetailView: View {
           }
           .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .disabled(sendingEdits)
       }
       ForEach(Array(nextSteps.enumerated()), id: \.element) { index, step in
@@ -822,7 +823,7 @@ private struct DeliveryReceiptSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section {
           if let lines = order.order_lines, !lines.isEmpty {
             ForEach(lines) { line in
@@ -1085,7 +1086,7 @@ struct LineEditorSheet: View {
   }
 
   private var form: some View {
-    Form {
+    JYTForm {
       if draft.isNew {
         Section("Item") {
           TextField("Name (e.g. Matty Cotton)", text: $draft.name)

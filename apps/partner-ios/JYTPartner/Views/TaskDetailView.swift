@@ -44,6 +44,7 @@ struct TaskDetailView: View {
         }
       }
     }
+    .jytPage()
     .navigationTitle("Task")
     .navigationBarTitleDisplayMode(.inline)
     .safeAreaInset(edge: .bottom) {
@@ -74,7 +75,7 @@ struct TaskDetailView: View {
 
   @ViewBuilder
   private func detail(_ task: PartnerTask) -> some View {
-    List {
+    JYTList {
       Section {
         VStack(alignment: .leading, spacing: 6) {
           HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -143,6 +144,7 @@ struct TaskDetailView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .refreshable { await load() }
   }
 
@@ -215,7 +217,7 @@ struct TaskDetailView: View {
              : (canAccept(task) ? "Accept task" : "Finish task"))
           .frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
+      .buttonStyle(.jytProminent)
       .controlSize(.large)
       .disabled(acting)
       .padding(16)

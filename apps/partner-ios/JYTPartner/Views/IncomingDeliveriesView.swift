@@ -37,7 +37,7 @@ struct IncomingDeliveriesView: View {
   @State private var errorText: String?
 
   var body: some View {
-    List {
+    JYTList {
       if let errorText, deliveries.isEmpty {
         Section {
           VStack(spacing: 10) {
@@ -82,6 +82,7 @@ struct IncomingDeliveriesView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Incoming deliveries")
     .overlay {
       if loading && deliveries.isEmpty && errorText == nil {
@@ -175,7 +176,7 @@ struct IncomingDeliveryDetailView: View {
   private var current: IncomingDelivery? { delivery ?? initial }
 
   var body: some View {
-    List {
+    JYTList {
       if let current {
         overview(current)
         if current.outstanding > 0 {
@@ -196,7 +197,7 @@ struct IncomingDeliveryDetailView: View {
                 .frame(maxWidth: .infinity)
                 .font(.body.weight(.semibold))
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.jytProminent)
           } footer: {
             Text("State what actually arrived — it's received against your stock.")
           }
@@ -229,6 +230,7 @@ struct IncomingDeliveryDetailView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Incoming delivery")
     .navigationBarTitleDisplayMode(.inline)
     .refreshable { await load() }
@@ -343,7 +345,7 @@ private struct ReceiveIncomingSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section {
           ForEach(delivery.lines) { line in
             VStack(alignment: .leading, spacing: 4) {

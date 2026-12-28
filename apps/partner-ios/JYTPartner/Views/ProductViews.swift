@@ -15,7 +15,7 @@ struct ProductsView: View {
   @State private var showAdvanced = false
 
   var body: some View {
-    List {
+    JYTList {
       if loading && products.isEmpty {
         HStack { Spacer(); ProgressView(); Spacer() }.listRowBackground(Color.clear)
       } else if let errorText, products.isEmpty {
@@ -57,6 +57,7 @@ struct ProductsView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Products")
     .toolbar {
       if !noStore {
@@ -130,7 +131,7 @@ struct AddProductView: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section {
           ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
@@ -143,7 +144,7 @@ struct AddProductView: View {
                   Text(photos.isEmpty ? "Add photos" : "Add more").font(.footnote.weight(.medium))
                 }
                 .frame(width: 96, height: 96)
-                .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+                .background(JYTColor.fill, in: RoundedRectangle(cornerRadius: 10))
               }
               .accessibilityLabel(photos.isEmpty ? "Add photos" : "Add more photos")
             }

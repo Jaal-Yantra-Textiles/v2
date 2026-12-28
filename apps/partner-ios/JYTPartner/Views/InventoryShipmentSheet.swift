@@ -58,7 +58,7 @@ struct CreateInventoryShipmentSheet: View {
         if let created {
           successView(created)
         } else if let blockedMessage {
-          Form {
+          JYTForm {
             Section {
               Text(blockedMessage).font(.body.weight(.medium))
               Text("Its AWB, label and pickup are in the Shipments section of this order.")
@@ -104,7 +104,7 @@ struct CreateInventoryShipmentSheet: View {
   // MARK: - Form
 
   private var form: some View {
-    Form {
+    JYTForm {
       Section {
         Picker("Carrier", selection: $carrier) {
           ForEach(carriers) { Text($0.displayName).tag($0.id) }
@@ -286,7 +286,7 @@ struct CreateInventoryShipmentSheet: View {
   // MARK: - Success
 
   private func successView(_ shipment: CreatedInventoryShipment) -> some View {
-    List {
+    JYTList {
       Section {
         Label("Shipment created", systemImage: "checkmark.circle.fill")
           .foregroundStyle(.green)

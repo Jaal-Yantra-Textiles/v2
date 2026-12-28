@@ -85,6 +85,10 @@ final class TwoStepSetupTests: XCTestCase {
     XCTAssertEqual(
       TwoStepSetup.turnOffFailure(status: 400, message: "MFA verification code is required to disable MFA"),
       TwoStepSetup.turnOffWrongCode)
+    // New recovery codes need a current code too (Medusa 2.24).
+    XCTAssertEqual(
+      TwoStepSetup.newCodesFailure(status: 400, message: "Invalid MFA verification code"),
+      TwoStepSetup.newCodesWrongCode)
   }
 
   func testAnyOtherReasonTheServerGaveIsShownAsItIs() {
@@ -98,6 +102,9 @@ final class TwoStepSetupTests: XCTestCase {
     XCTAssertEqual(TwoStepSetup.confirmFailure(status: 400, message: ""), TwoStepSetup.confirmFailed)
     XCTAssertEqual(TwoStepSetup.confirmFailure(status: 500, message: "An unknown error occurred."), TwoStepSetup.confirmFailed)
     XCTAssertEqual(TwoStepSetup.turnOffFailure(status: nil, message: ""), TwoStepSetup.turnOffFailed)
+    XCTAssertEqual(TwoStepSetup.newCodesFailure(status: nil, message: ""), TwoStepSetup.newCodesFailed)
+    let tooMany = "Too many failed MFA attempts. Try again later."
+    XCTAssertEqual(TwoStepSetup.newCodesFailure(status: 400, message: tooMany), tooMany)
   }
 
   func testThrownErrorsAreReadTheSameWay() {
@@ -143,5 +150,16 @@ final class TwoStepSetupTests: XCTestCase {
     XCTAssertEqual(request.httpMethod, "DELETE")
     XCTAssertTrue(request.url?.path.hasSuffix("/auth/mfa/factors/mfa_1") ?? false)
     XCTAssertEqual(try body(request), ["method": "recovery_code", "code": "abcd-efgh"])
+  }
+
+  /// Medusa 2.24 answers an empty body with a 400: `method` and `code` are required.
+  func testNewRecoveryCodesSendTheMethodAndTheCode() throws {
+    let request = try PartnerAPI.twoStepNewCodesRequest(method: .totp, code: " 123456 ")
+    XCTAssertEqual(request.httpMethod, "POST")
+    XCTAssertTrue(request.url?.path.hasSuffix("/auth/mfa/recovery-codes") ?? false)
+    XCTAssertEqual(try body(request), ["method": "totp", "code": "123456"])
+    XCTAssertEqual(
+      try body(PartnerAPI.twoStepNewCodesRequest(method: .recoveryCode, code: "abcd-efgh")),
+      ["method": "recovery_code", "code": "abcd-efgh"])
   }
 }

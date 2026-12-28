@@ -59,6 +59,20 @@ final class TwoStepTests: XCTestCase {
     XCTAssertEqual(TwoStep.verifyFailure(status: 500, message: ""), .failed)
     // No answer at all (network down): the challenge may still be good.
     XCTAssertEqual(TwoStep.verifyFailure(status: nil, message: ""), .failed)
+    // #3016 — Medusa 2.24's exact words.
+    XCTAssertEqual(TwoStep.verifyFailure(status: 400, message: "Invalid MFA challenge code"), .wrongCode)
+    XCTAssertEqual(TwoStep.verifyFailure(status: 400, message: "MFA challenge has too many failed attempts"), .startAgain)
+    XCTAssertEqual(TwoStep.verifyFailure(status: 400, message: "Recovery code is invalid or already used"), .wrongCode)
+    // The per-person lockout is NOT "sign in again": that would not help for 15 minutes.
+    XCTAssertEqual(
+      TwoStep.verifyFailure(status: 400, message: "Too many failed MFA attempts. Try again later."),
+      .locked("Too many failed MFA attempts. Try again later."))
+    XCTAssertEqual(TwoStep.verifyFailure(status: 429, message: ""), .locked(TwoStep.lockedFallback))
+  }
+
+  func testASpentCodeIsExplainedByMethod() {
+    XCTAssertTrue(TwoStep.wrongCodeMessage(for: .recoveryCode).contains("already used"))
+    XCTAssertTrue(TwoStep.wrongCodeMessage(for: .totp).contains("next code"))
   }
 
   func testPendingStepNeverPrintsItsToken() {

@@ -94,20 +94,39 @@ object TwoStep {
 
         /** Something else (network, server): try the same step again. */
         FAILED,
+
+        /** #3016 — too many wrong codes for this person: the server locks the
+         *  second step for a while. Its own words are shown as they are
+         *  ([lockedMessage]); signing in again would not help until then. */
+        LOCKED,
     }
 
     private val spent = Regex("expired|too many|not found|already been completed", RegexOption.IGNORE_CASE)
     private val wrong = Regex("invalid|not allowed|already used", RegexOption.IGNORE_CASE)
 
     /** [status] is null when no HTTP answer came back at all. */
+    // Before "too many": the per-person lockout reads "Too many failed MFA
+    // attempts. Try again later." (Medusa 2.24); a spent challenge does not.
+    private val locked = Regex("try again later", RegexOption.IGNORE_CASE)
+
     fun verifyFailure(status: Int?, serverMessage: String): VerifyFailure = when {
+        status == 429 || locked.containsMatchIn(serverMessage) -> VerifyFailure.LOCKED
         status == 401 || spent.containsMatchIn(serverMessage) -> VerifyFailure.START_AGAIN
         status != null && wrong.containsMatchIn(serverMessage) -> VerifyFailure.WRONG_CODE
         else -> VerifyFailure.FAILED
     }
 
     const val START_AGAIN_MESSAGE = "That took too long, or there were too many wrong codes. Sign in again."
-    const val WRONG_CODE_MESSAGE = "That code did not match. Try again."
+    /** A code from the app is accepted once, so a reused one is refused too. */
+    const val WRONG_CODE_MESSAGE = "That code did not match. Wait for the next code from your app and try again."
+    /** "Recovery code is invalid or already used": each one works once. */
+    const val WRONG_RECOVERY_CODE_MESSAGE = "That recovery code is wrong or was already used. Each code works once."
+    const val LOCKED_FALLBACK = "Too many tries. Wait a few minutes, then try again."
+
+    fun wrongCodeMessage(method: TwoStepMethod): String =
+        if (method == TwoStepMethod.RECOVERY_CODE) WRONG_RECOVERY_CODE_MESSAGE else WRONG_CODE_MESSAGE
+
+    fun lockedMessage(serverMessage: String?): String = serverMessage?.trim().orEmpty().ifEmpty { LOCKED_FALLBACK }
     const val FAILED_MESSAGE = "Could not check the code. Please try again."
 
     private fun JsonObject.string(key: String): String? =

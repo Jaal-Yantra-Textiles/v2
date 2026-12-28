@@ -23,7 +23,7 @@ struct DesignsView: View {
   }
 
   private var content: some View {
-      List {
+      JYTList {
         if let errorText, designs.isEmpty {
           ContentErrorView(message: errorText) {
             Task { await load(reset: true) }
@@ -44,6 +44,7 @@ struct DesignsView: View {
         }
       }
       .listStyle(.insetGrouped)
+      .jytListPage()
       .navigationTitle("Designs")
       .searchable(text: $search, prompt: "Search designs…")
       .onSubmit(of: .search) { Task { await load(reset: true) } }

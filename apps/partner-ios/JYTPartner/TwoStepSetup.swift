@@ -99,6 +99,7 @@ enum TwoStepSetup {
   static let confirmFailed = "Could not turn it on. Please try again."
   static let turnOffWrongCode = "That code did not match."
   static let turnOffFailed = "That did not work. Please try again."
+  static let newCodesWrongCode = "That code did not match."
   static let newCodesFailed = "Could not make new codes. Please try again."
   static let noAuthenticatorApp =
     "No authenticator app opened. Install one (Google Authenticator, Microsoft Authenticator, Authy or a similar one), or copy the key below into it."
@@ -138,6 +139,14 @@ enum TwoStepSetup {
       fallback: turnOffFailed)
   }
 
+  /// New recovery codes need a current code too (Medusa 2.24), so a wrong
+  /// one reads the same as it does when turning off.
+  static func newCodesFailure(status: Int?, message: String) -> String {
+    failureText(
+      status: status, message: message, wrongCodeWords: ["invalid", "required"], wrongCode: newCodesWrongCode,
+      fallback: newCodesFailed)
+  }
+
   /// The same, straight from a thrown error.
   static func text(for error: Error, _ read: (Int?, String) -> String) -> String {
     if error is NoSession { return noSessionMessage }
@@ -149,4 +158,14 @@ enum TwoStepSetup {
     guard let value, !value.isEmpty else { return nil }
     return value
   }
+
+  /// #3016 — the key and the recovery codes are covered while the app is not
+  /// in front (the app switcher snapshot) or the screen is being recorded.
+  static func shouldHideSecrets(isActive: Bool, isCaptured: Bool) -> Bool {
+    !isActive || isCaptured
+  }
+
+  static let screenshotWarning =
+    "That screenshot is in your Photos and shows a secret. Once you have saved it somewhere safe, delete the screenshot."
 }
+

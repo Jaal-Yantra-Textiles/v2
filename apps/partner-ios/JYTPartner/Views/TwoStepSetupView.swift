@@ -23,10 +23,9 @@ struct TwoStepSetupView: View {
   /// Recovery codes being shown, this once.
   @State private var shownCodes: ShownCodes?
   @State private var starting = false
-  @State private var makingCodes = false
   @State private var actionError: String?
   @State private var notice: String?
-  @State private var confirmNewCodes = false
+  @State private var askingNewCodes = false
   @State private var turningOff = false
 
   var body: some View {
@@ -57,7 +56,7 @@ struct TwoStepSetupView: View {
   }
 
   private var statusList: some View {
-    List {
+    JYTList {
       if let status {
         let screen = TwoStepSetup.screen(for: status)
         Section {
@@ -99,7 +98,7 @@ struct TwoStepSetupView: View {
               }
               .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.jytProminent)
             .controlSize(.large)
             .disabled(starting)
             .accessibilityIdentifier("two-step-turn-on")
@@ -115,16 +114,12 @@ struct TwoStepSetupView: View {
             .font(.subheadline)
             .foregroundStyle(.secondary)
             Button {
-              confirmNewCodes = true
+              notice = nil
+              askingNewCodes = true
             } label: {
-              HStack(spacing: 8) {
-                if makingCodes { ProgressView() }
-                Text("Get new recovery codes")
-              }
+              Text("Get new recovery codes")
             }
-            .disabled(makingCodes)
             .accessibilityIdentifier("two-step-new-codes")
-            errorLine
           } header: {
             Text("Recovery codes")
           }
@@ -135,7 +130,7 @@ struct TwoStepSetupView: View {
             } label: {
               Text("Turn off")
             }
-            .disabled(factorId == nil || makingCodes)
+            .disabled(factorId == nil)
             .accessibilityIdentifier("two-step-turn-off")
           } footer: {
             Text("This covers your own sign-in. Each person on your team turns it on for themselves.")
@@ -156,16 +151,37 @@ struct TwoStepSetupView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .refreshable { await load() }
-    .alert("Get new recovery codes?", isPresented: $confirmNewCodes) {
-      Button("Get new codes") { newCodes() }
-      Button("Cancel", role: .cancel) {}
-    } message: {
-      Text("Your old recovery codes stop working straight away. Use this if you have used them up or lost them.")
+    // The server asks for a current code before it replaces the recovery
+    // codes (Medusa 2.24), so this collects one rather than a yes/no.
+    .sheet(isPresented: $askingNewCodes) {
+      TwoStepCodeSheet(
+        title: "Get new recovery codes?",
+        appBody:
+          "Type the current 6-digit code from your authenticator app. Your old recovery codes stop working straight away.",
+        recoveryBody: "Type one of your recovery codes. Your old recovery codes stop working straight away.",
+        confirmLabel: "Get new codes",
+        destructive: false,
+        failure: TwoStepSetup.newCodesFailure
+      ) { method, code in
+        let codes = try await PartnerAPI.shared.newTwoStepRecoveryCodes(method: method, code: code)
+        askingNewCodes = false
+        shownCodes = ShownCodes(codes: codes, fresh: true)
+      }
     }
     .sheet(isPresented: $turningOff) {
       if let status, case .on(let factorId?) = TwoStepSetup.screen(for: status) {
-        TwoStepTurnOffSheet(factorId: factorId) {
+        TwoStepCodeSheet(
+          title: "Turn off two-step sign-in",
+          appBody:
+            "Type the current 6-digit code from your authenticator app. After this, your password alone signs you in.",
+          recoveryBody: "Type one of your recovery codes. After this, your password alone signs you in.",
+          confirmLabel: "Turn off",
+          destructive: true,
+          failure: TwoStepSetup.turnOffFailure
+        ) { method, code in
+          try await PartnerAPI.shared.turnOffTwoStep(factorId: factorId, method: method, code: code)
           turningOff = false
           notice = "Two-step sign-in is off."
           Task { await load() }
@@ -224,23 +240,6 @@ struct TwoStepSetupView: View {
     }
   }
 
-  private func newCodes() {
-    guard !makingCodes else { return }
-    makingCodes = true
-    actionError = nil
-    notice = nil
-    Task {
-      defer { makingCodes = false }
-      do {
-        let codes = try await PartnerAPI.shared.newTwoStepRecoveryCodes()
-        shownCodes = ShownCodes(codes: codes, fresh: true)
-      } catch {
-        actionError = TwoStepSetup.text(for: error) { status, message in
-          TwoStepSetup.failureText(status: status, message: message, fallback: TwoStepSetup.newCodesFailed)
-        }
-      }
-    }
-  }
 }
 
 /// Recovery codes on screen. `fresh` = made again for an account already on.
@@ -270,7 +269,7 @@ private struct TwoStepTurnOnView: View {
   private var ready: Bool { TwoStep.isCodeReady(.totp, code) }
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         Text(
           "Open an authenticator app (Google Authenticator, Microsoft Authenticator, Authy or a similar one) and add JYT to it."
@@ -283,7 +282,7 @@ private struct TwoStepTurnOnView: View {
           Label("Open in authenticator app", systemImage: "arrow.up.forward.app")
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .controlSize(.large)
         .accessibilityIdentifier("two-step-open-app")
         if let openError {
@@ -367,7 +366,7 @@ private struct TwoStepTurnOnView: View {
           }
           .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .controlSize(.large)
         .disabled(checking || !ready)
         .accessibilityIdentifier("two-step-setup-confirm")
@@ -381,8 +380,10 @@ private struct TwoStepTurnOnView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .scrollDismissesKeyboard(.interactively)
     .task { qr = TwoStepQR.image(for: setup.otpauthURL) }
+    .secretsGuarded()
   }
 
   private func openAuthenticator() {
@@ -431,7 +432,7 @@ private struct TwoStepCodesView: View {
   @State private var copied = false
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         if !shown.fresh {
           Label("Two-step sign-in is now on.", systemImage: "checkmark.circle")
@@ -474,23 +475,35 @@ private struct TwoStepCodesView: View {
         } label: {
           Text("Done").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .controlSize(.large)
         .disabled(!saved)
         .accessibilityIdentifier("two-step-setup-done")
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
+    .secretsGuarded()
   }
 }
 
-// MARK: - Turning it off
+// MARK: - A current code first
 
-/// The server asks for a current code before it turns two-step off: one from
-/// the app, or a recovery code when the phone with the app is gone.
-private struct TwoStepTurnOffSheet: View {
-  let factorId: String
-  let onTurnedOff: () -> Void
+/// The server asks for a current code before it turns two-step off or makes
+/// new recovery codes: one from the app, or a recovery code when the phone
+/// with the app is gone. The server checks the code; this only collects it.
+private struct TwoStepCodeSheet: View {
+  let title: String
+  /// Shown above the 6-digit field.
+  let appBody: String
+  /// Shown above the recovery-code field.
+  let recoveryBody: String
+  let confirmLabel: String
+  let destructive: Bool
+  /// Reads a refusal into the line to show.
+  let failure: (Int?, String) -> String
+  /// Do the thing with this code. Throw to stay on this step.
+  let action: @MainActor (TwoStepMethod, String) async throws -> Void
 
   @Environment(\.dismiss) private var dismiss
   @State private var method: TwoStepMethod = .totp
@@ -504,13 +517,9 @@ private struct TwoStepTurnOffSheet: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      JYTList {
         Section {
-          Text(
-            isRecovery
-              ? "Type one of your recovery codes. After this, your password alone signs you in."
-              : "Type the current 6-digit code from your authenticator app. After this, your password alone signs you in."
-          )
+          Text(isRecovery ? recoveryBody : appBody)
           .font(.subheadline)
           .foregroundStyle(.secondary)
           if isRecovery {
@@ -544,12 +553,12 @@ private struct TwoStepTurnOffSheet: View {
         }
 
         Section {
-          Button(role: .destructive) {
+          Button(role: destructive ? .destructive : nil) {
             submit()
           } label: {
             HStack(spacing: 8) {
               if busy { ProgressView() }
-              Text("Turn off")
+              Text(confirmLabel)
             }
             .frame(maxWidth: .infinity)
           }
@@ -572,7 +581,8 @@ private struct TwoStepTurnOffSheet: View {
         }
       }
       .listStyle(.insetGrouped)
-      .navigationTitle("Turn off two-step sign-in")
+      .jytListPage()
+      .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
@@ -593,14 +603,14 @@ private struct TwoStepTurnOffSheet: View {
     errorText = nil
     Task {
       do {
-        try await PartnerAPI.shared.turnOffTwoStep(factorId: factorId, method: method, code: code)
+        // Sent once and not kept: each code works one time.
+        try await action(method, code)
         busy = false
-        onTurnedOff()
       } catch {
         busy = false
         // A wrong code stays on this step: clear it and ask again.
         self.code = ""
-        errorText = TwoStepSetup.text(for: error, TwoStepSetup.turnOffFailure)
+        errorText = TwoStepSetup.text(for: error, failure)
         codeFocused = true
       }
     }
@@ -634,4 +644,52 @@ private enum TwoStepClipboard {
     }
     UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]], options: options)
   }
+}
+
+// MARK: - Keeping the key and the codes off other screens (#3016)
+
+/// iOS cannot block a screenshot. What it can do cheaply:
+/// - cover the key, the QR code and the recovery codes while the app is not
+///   in front, so the app switcher's snapshot never shows them;
+/// - cover them while the screen is being recorded or mirrored;
+/// - after a screenshot, say plainly that it is in Photos and should go.
+private struct SecretsGuard: ViewModifier {
+  @Environment(\.scenePhase) private var scenePhase
+  @State private var captured = UIScreen.main.isCaptured
+  @State private var screenshotTaken = false
+
+  func body(content: Content) -> some View {
+    content
+      .overlay {
+        if TwoStepSetup.shouldHideSecrets(isActive: scenePhase == .active, isCaptured: captured) {
+          ZStack {
+            JYTColor.page
+            Label(
+              captured ? "Hidden while the screen is being recorded" : "Hidden while the app is in the background",
+              systemImage: "eye.slash"
+            )
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .padding()
+          }
+          .ignoresSafeArea()
+          .accessibilityIdentifier("two-step-secrets-hidden")
+        }
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIScreen.capturedDidChangeNotification)) { _ in
+        captured = UIScreen.main.isCaptured
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
+        screenshotTaken = true
+      }
+      .alert("Screenshot saved", isPresented: $screenshotTaken) {
+        Button("OK", role: .cancel) {}
+      } message: {
+        Text(TwoStepSetup.screenshotWarning)
+      }
+  }
+}
+
+extension View {
+  fileprivate func secretsGuarded() -> some View { modifier(SecretsGuard()) }
 }

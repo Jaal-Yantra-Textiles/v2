@@ -105,7 +105,7 @@ struct AllOrdersView: View {
   private var filtered: Bool { kind != nil || status != .any }
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         filterBar
           .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
@@ -162,6 +162,7 @@ struct AllOrdersView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Orders")
     .searchable(text: $search, prompt: "Search orders…")
     .onSubmit(of: .search) { Task { await load(reset: true) } }
@@ -227,7 +228,7 @@ struct AllOrdersView: View {
       .font(.subheadline.weight(on ? .semibold : .regular))
       .padding(.horizontal, 12)
       .padding(.vertical, 7)
-      .background(on ? Color.accentColor.opacity(0.15) : Color(.secondarySystemGroupedBackground), in: Capsule())
+      .background(on ? Color.accentColor.opacity(0.15) : JYTColor.card, in: Capsule())
       .foregroundStyle(on ? Color.accentColor : Color.primary)
   }
 
@@ -313,7 +314,7 @@ struct PortalHandoffView: View {
   let order: PartnerOrder
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         LabeledContent("Order", value: order.title ?? "Ship for a seller")
         if let work = order.workStatus {
@@ -329,6 +330,7 @@ struct PortalHandoffView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle("Ship for seller")
     .navigationBarTitleDisplayMode(.inline)
   }
@@ -356,7 +358,7 @@ struct OrderRow: View {
           .font(.title3)
           .foregroundStyle(.secondary)
           .frame(width: 44, height: 44)
-          .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 8))
+          .background(JYTColor.fill, in: RoundedRectangle(cornerRadius: 8))
       }
       VStack(alignment: .leading, spacing: 5) {
         HStack(alignment: .firstTextBaseline) {
@@ -454,7 +456,7 @@ struct SalesOrderDetailView: View {
   private var currency: String { shown.currency_code ?? listRow.currency_code ?? "INR" }
 
   var body: some View {
-    List {
+    JYTList {
       Section {
         HStack(spacing: 6) {
           let pay = SalesOrderStatus.payment(shown.payment_status)
@@ -546,6 +548,7 @@ struct SalesOrderDetailView: View {
       }
     }
     .listStyle(.insetGrouped)
+      .jytListPage()
     .navigationTitle(Text(verbatim: "Order #\(listRow.display_id ?? 0)"))
     .navigationBarTitleDisplayMode(.inline)
     .refreshable { await load() }

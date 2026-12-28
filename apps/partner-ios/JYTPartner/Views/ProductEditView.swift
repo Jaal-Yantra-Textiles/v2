@@ -29,7 +29,7 @@ struct ProductEditView: View {
   @FocusState private var focused: Bool
 
   var body: some View {
-    Form {
+    JYTForm {
       if let product {
         photosSection
         Section {
@@ -141,7 +141,7 @@ struct ProductEditView: View {
               Text("Add photos").font(.footnote.weight(.medium))
             }
             .frame(width: 96, height: 96)
-            .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+            .background(JYTColor.fill, in: RoundedRectangle(cornerRadius: 10))
           }
           .accessibilityLabel("Add photos")
         }
@@ -291,7 +291,7 @@ struct VariantEditSheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         if !variant.optionLine.isEmpty {
           Section { Text(variant.optionLine).foregroundStyle(.secondary) }
         }
@@ -685,7 +685,7 @@ private struct MakerPaySheet: View {
 
   var body: some View {
     NavigationStack {
-      Form {
+      JYTForm {
         Section {
           Picker(MakerPay.title, selection: $fixed) {
             Text(MakerPay.modeCut).tag(false)
@@ -810,7 +810,7 @@ private struct DropshipMakerPicker: View {
 
   var body: some View {
     NavigationStack {
-      List {
+      JYTList {
         ForEach(DropshipRules.filter(makers, query: query)) { m in
           Button {
             chosen = m
@@ -867,7 +867,7 @@ struct RemotePhotoTile: View {
         if case .success(let image) = phase {
           image.resizable().scaledToFill()
         } else {
-          Color(.tertiarySystemFill)
+          JYTColor.fill
         }
       }
       .frame(width: 96, height: 96)

@@ -366,10 +366,20 @@ class PartnerApi private constructor(
         recoveryCodesOf(answer)
     }
 
-    /** POST /auth/mfa/recovery-codes — fresh codes. The old ones stop working. */
-    suspend fun newTwoStepRecoveryCodes(): List<String> {
+    /**
+     * POST /auth/mfa/recovery-codes — fresh codes. The old ones stop working.
+     *
+     * Since Medusa 2.24 the server asks for a current code (authenticator or
+     * recovery) before it replaces them, so a stolen session alone cannot
+     * make codes that get past two-step sign-in. An empty body is a 400.
+     */
+    suspend fun newTwoStepRecoveryCodes(method: TwoStepMethod, code: String): List<String> {
+        val body = json.encodeToString(
+            TwoStepVerifyBody.serializer(),
+            TwoStepVerifyBody(method.wire, code.trim()),
+        )
         val request = baseRequest("auth/mfa/recovery-codes")
-            .post("{}".toRequestBody("application/json".toMediaType())).build()
+            .post(body.toRequestBody("application/json".toMediaType())).build()
         return recoveryCodesOf(jsonObjectOf(execute(request)))
     }
 
@@ -1328,6 +1338,22 @@ class PartnerApi private constructor(
 
     // ── Album reviews (#2909) ────────────────────────────────────────────
     // Photos JYT asked this partner about: spinning + ₹ ranges per piece.
+
+    // #3041 — everything waiting on this partner, and the bell.
+
+    suspend fun asks(): com.jyt.partner.models.PartnerAsksResponse =
+        get("partners/asks")
+
+    suspend fun notifications(limit: Int = 30, offset: Int = 0): com.jyt.partner.models.PartnerNotificationListResponse =
+        get("partners/notifications?limit=$limit&offset=$offset")
+
+    suspend fun unreadNotifications(): com.jyt.partner.models.PartnerNotificationsUnread =
+        get("partners/notifications/unread")
+
+    /** Marks every bell row read (one last-seen time per partner). */
+    suspend fun markNotificationsRead() {
+        post("partners/notifications/read")
+    }
 
     suspend fun albumReviews(): AlbumReviewListResponse =
         get("partners/album-review-links")

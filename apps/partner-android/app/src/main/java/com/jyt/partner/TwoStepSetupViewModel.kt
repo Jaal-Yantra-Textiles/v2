@@ -41,6 +41,9 @@ class TwoStepSetupViewModel(application: Application) : AndroidViewModel(applica
 
         /** Asking for a current code before turning it off. */
         data object TurnOff : Stage
+
+        /** Asking for a current code before making new recovery codes. */
+        data object NewCodes : Stage
     }
 
     data class State(
@@ -123,13 +126,29 @@ class TwoStepSetupViewModel(application: Application) : AndroidViewModel(applica
         _state.update { it.copy(stage = Stage.Status, error = null) }
     }
 
-    /** "Get new recovery codes", after the person agreed the old ones stop working. */
-    fun newRecoveryCodes() {
+    /** "Get new recovery codes": the server wants a current code first. */
+    fun askNewCodes() {
+        if (_state.value.busy) return
+        _state.update { it.copy(stage = Stage.NewCodes, error = null) }
+    }
+
+    fun cancelNewCodes() {
+        if (_state.value.busy) return
+        _state.update { it.copy(stage = Stage.Status, error = null) }
+    }
+
+    /**
+     * Make new recovery codes with a current code. A wrong one stays on this
+     * step. The code is sent once and not kept: each code works one time, so
+     * it is never reused for anything else.
+     */
+    fun newRecoveryCodes(method: TwoStepMethod, code: String) {
+        if (_state.value.stage != Stage.NewCodes) return
         if (_state.value.busy) return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
-                val codes = api.newTwoStepRecoveryCodes()
+                val codes = api.newTwoStepRecoveryCodes(method, code)
                 _state.update { it.copy(busy = false, stage = Stage.Codes(codes, justTurnedOn = false)) }
             } catch (e: Exception) {
                 _state.update { it.copy(busy = false, error = TwoStepSetup.newCodesError(serverMessage(e))) }
