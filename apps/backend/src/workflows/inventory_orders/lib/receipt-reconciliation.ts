@@ -82,10 +82,18 @@ export type LineReconciliation = {
   /** The drift priced at the line's per-unit price. */
   drift_value: number
   /**
-   * What an admin "Deliver" would post today (`ordered − blob`) minus what it
-   * should post (`ordered − typed`). Positive ⇒ that much phantom stock.
+   * What an admin "Deliver" would post today minus what it should post
+   * (`ordered − typed`). "Today" is the LIVE rule: `already` is the larger of
+   * the typed receipts and the blob (`resolveDeliveredByLine`, #1613), so this
+   * is 0 on every line. It used to be measured against the blob alone, which
+   * reported phantom stock the live code no longer posts.
    */
   admin_would_overpost: number
+  /**
+   * The exposure the larger-of rule leaves: where the BLOB claims more than
+   * the typed receipts, Deliver posts that much LESS than it should.
+   */
+  admin_would_underpost: number
 }
 
 export type OrderReconciliation = {
@@ -96,8 +104,10 @@ export type OrderReconciliation = {
   drift_value: number
   /** True when any line disagrees at all. */
   disagrees: boolean
-  /** Σ of the positive per-line over-posting exposure. */
+  /** Σ of the positive per-line over-posting exposure (0 under the live rule). */
   admin_would_overpost: number
+  /** Σ of the per-line under-posting exposure. */
+  admin_would_underpost: number
   /**
    * ⚠️ Set when the order carries a `reversal_note`. On the one order examined
    * by hand it reads "Reversed 9 incorrect fulfillments on 2026-02-28 — lines
@@ -165,6 +175,7 @@ export function reconcileOrderReceipts(input: {
   let blobTotal = 0
   let driftValue = 0
   let overpost = 0
+  let underpost = 0
 
   for (const line of (input.orderlines || []).filter(Boolean)) {
     const lineId = String(line.id)
@@ -183,17 +194,21 @@ export function reconcileOrderReceipts(input: {
     const unitPrice = num(line.price)
     const drift = typed - blob
 
-    // What the admin path would post today vs what it should. Clamped at 0 per
-    // line: a line where the blob OVERstates does not offset one where it
-    // understates — they are two separate wrong stock movements.
-    const wouldPost = Math.max(0, ordered - blob)
+    // What the admin path would post today vs what it should. "Today" is the
+    // rule `computeAdminDeliveryPosting` really applies: already delivered =
+    // the larger of the two records. Clamped at 0 per line: an over- and an
+    // under-posting are two separate wrong stock movements and never offset.
+    const alreadyLive = Math.max(blob, typed)
+    const wouldPost = Math.max(0, ordered - alreadyLive)
     const shouldPost = Math.max(0, ordered - typed)
     const lineOverpost = Math.max(0, wouldPost - shouldPost)
+    const lineUnderpost = Math.max(0, shouldPost - wouldPost)
 
     typedTotal += typed
     blobTotal += blob
     driftValue += drift * unitPrice
     overpost += lineOverpost
+    underpost += lineUnderpost
 
     lines.push({
       line_id: lineId,
@@ -206,6 +221,7 @@ export function reconcileOrderReceipts(input: {
       drift,
       drift_value: drift * unitPrice,
       admin_would_overpost: lineOverpost,
+      admin_would_underpost: lineUnderpost,
     })
   }
 
@@ -219,6 +235,7 @@ export function reconcileOrderReceipts(input: {
     drift_value: driftValue,
     disagrees: lines.some((l) => l.drift !== 0),
     admin_would_overpost: overpost,
+    admin_would_underpost: underpost,
     undecidable: reversalNote !== null,
     reversal_note: reversalNote,
   }
