@@ -214,7 +214,7 @@ private struct BillRow: View {
           Text("Pay \(PlanBilling.money(bill.amount_due, currency))")
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         if let due = PlanBilling.dueDate(sentAt: bill.sent_at) {
           Text("Due \(PlanBilling.dayMonth(due)). Paid by bank? Reply to the bill email with the reference.")
             .font(.caption)

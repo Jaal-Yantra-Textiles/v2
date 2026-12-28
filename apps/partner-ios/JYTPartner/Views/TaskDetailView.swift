@@ -217,7 +217,7 @@ struct TaskDetailView: View {
              : (canAccept(task) ? "Accept task" : "Finish task"))
           .frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
+      .buttonStyle(.jytProminent)
       .controlSize(.large)
       .disabled(acting)
       .padding(16)

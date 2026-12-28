@@ -200,7 +200,7 @@ struct PaymentsView: View {
         } label: {
           Text("Request payment").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .controlSize(.large)
         .padding(16)
       }
@@ -342,7 +342,7 @@ struct PaymentSubmissionView: View {
             Text(sending ? "Submitting…" : "Submit for review")
               .frame(maxWidth: .infinity)
           }
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(.jytProminent)
           .controlSize(.large)
           .disabled(sending)
           .padding(16)
@@ -588,7 +588,7 @@ struct RequestPaymentView: View {
           Text(buttonTitle)
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .controlSize(.large)
         .disabled(chosen.isEmpty || sending)
         .padding(16)

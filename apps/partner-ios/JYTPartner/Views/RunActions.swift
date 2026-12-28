@@ -91,7 +91,7 @@ struct RunNextStepSection: View {
               .frame(maxWidth: .infinity)
               .font(.body.weight(.semibold))
           }
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(.jytProminent)
         }
         .padding(.vertical, 4)
       }

@@ -197,7 +197,7 @@ struct IncomingDeliveryDetailView: View {
                 .frame(maxWidth: .infinity)
                 .font(.body.weight(.semibold))
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.jytProminent)
           } footer: {
             Text("State what actually arrived — it's received against your stock.")
           }

@@ -291,7 +291,7 @@ struct InventoryOrderDetailView: View {
     }
     .disabled(acting)
     if primary {
-      button.buttonStyle(.borderedProminent)
+      button.buttonStyle(.jytProminent)
     } else {
       button.buttonStyle(.bordered)
     }
@@ -531,7 +531,7 @@ struct InventoryOrderDetailView: View {
           }
           .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .disabled(sendingEdits)
       }
       ForEach(Array(nextSteps.enumerated()), id: \.element) { index, step in

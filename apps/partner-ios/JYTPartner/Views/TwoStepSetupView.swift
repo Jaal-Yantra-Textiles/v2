@@ -98,7 +98,7 @@ struct TwoStepSetupView: View {
               }
               .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.jytProminent)
             .controlSize(.large)
             .disabled(starting)
             .accessibilityIdentifier("two-step-turn-on")
@@ -282,7 +282,7 @@ private struct TwoStepTurnOnView: View {
           Label("Open in authenticator app", systemImage: "arrow.up.forward.app")
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .controlSize(.large)
         .accessibilityIdentifier("two-step-open-app")
         if let openError {
@@ -366,7 +366,7 @@ private struct TwoStepTurnOnView: View {
           }
           .frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .controlSize(.large)
         .disabled(checking || !ready)
         .accessibilityIdentifier("two-step-setup-confirm")
@@ -475,7 +475,7 @@ private struct TwoStepCodesView: View {
         } label: {
           Text("Done").frame(maxWidth: .infinity)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .controlSize(.large)
         .disabled(!saved)
         .accessibilityIdentifier("two-step-setup-done")

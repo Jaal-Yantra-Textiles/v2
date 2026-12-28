@@ -35,7 +35,8 @@ private fun schemeFrom(c: JytColors): ColorScheme {
         onSecondaryContainer = c.fgBase,
         // Tertiary = the interactive blue (links, focus).
         tertiary = c.fgInteractive,
-        onTertiary = c.fgOnColor,
+        // On dark the tertiary is the light link indigo: its label is the page ink.
+        onTertiary = if (c.isDark) c.bgSubtle else c.fgOnColor,
         tertiaryContainer = c.bgHighlight,
         onTertiaryContainer = c.tagBlue.text,
         // Page = bg-subtle; cards/bars/sheets = bg-base.

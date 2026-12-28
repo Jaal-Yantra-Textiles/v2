@@ -55,7 +55,7 @@ struct InventoryShipmentActions: View {
         } label: {
           if booking { ProgressView() } else { Text("Book pickup").frame(maxWidth: .infinity) }
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .disabled(booking)
       }
 

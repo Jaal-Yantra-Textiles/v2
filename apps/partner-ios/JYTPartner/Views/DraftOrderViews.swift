@@ -801,7 +801,7 @@ struct SalesOrderActions: View {
           ShareLink(item: shareURL, message: Text("Here is the link to pay for your order")) {
             Label("Share", systemImage: "square.and.arrow.up")
           }
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(.jytProminent)
         }
         .padding(28)
         .presentationDetents([.medium])

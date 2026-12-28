@@ -45,4 +45,15 @@ class ThemeContrastTest {
         }
         aa("primary button", c.contrastFgPrimary, c.buttonInverted)
     }
+
+    /** Every filled surface that carries a label, light and dark. */
+    @Test fun filledButtonLabelsAreReadable() {
+        for ((mode, c) in listOf("light" to LightJytColors, "dark" to DarkJytColors)) {
+            aa("$mode primary", c.contrastFgPrimary, c.buttonInverted)
+            aa("$mode primary pressed", c.contrastFgPrimary, c.buttonInvertedPressed)
+            aa("$mode interactive fill", c.fgOnColor, c.bgInteractive)
+            // Theme.kt: onTertiary on tertiary (= fgInteractive).
+            aa("$mode tertiary", if (c.isDark) c.bgSubtle else c.fgOnColor, c.fgInteractive)
+        }
+    }
 }

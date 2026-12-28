@@ -183,7 +183,7 @@ struct TermsAcceptanceView: View {
             }
             .frame(maxWidth: .infinity)
           }
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(.jytProminent)
           .controlSize(.large)
           .disabled(!agreed || submitting)
         }

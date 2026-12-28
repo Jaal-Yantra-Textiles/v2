@@ -105,7 +105,7 @@ private struct RestoreFailedView: View {
         .multilineTextAlignment(.center)
         .padding(.horizontal, 40)
       Button("Retry", action: onRetry)
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
       Button("Sign out", role: .destructive, action: onSignOut)
         .font(.footnote)
         .padding(.top, 8)
@@ -347,7 +347,7 @@ private struct StoreSetupSheet: View {
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
       Link("Open the partner portal", destination: PartnerPortal.base)
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
     }
     .padding(28)
   }

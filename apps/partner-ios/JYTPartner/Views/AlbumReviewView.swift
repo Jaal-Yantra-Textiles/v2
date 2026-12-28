@@ -273,7 +273,7 @@ struct AlbumReviewView: View {
       } label: {
         Text(saving ? "Saving…" : "Save & next").frame(maxWidth: .infinity)
       }
-      .buttonStyle(.borderedProminent)
+      .buttonStyle(.jytProminent)
       .controlSize(.large)
       .disabled(saving)
       if i > 0 {

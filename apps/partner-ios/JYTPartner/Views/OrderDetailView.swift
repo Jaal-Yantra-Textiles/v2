@@ -330,7 +330,7 @@ struct OrderDetailView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
           }
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(.jytProminent)
           .disabled(acting || uploading)
         } else if uploading {
           HStack(spacing: 8) {
@@ -393,7 +393,7 @@ struct OrderDetailView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
           }
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(.jytProminent)
           .disabled(acting)
         }
       } header: {

@@ -586,7 +586,7 @@ struct EnquiryQuoteCard: View {
             Spacer()
           }
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.jytProminent)
         .disabled(busy)
       }
 

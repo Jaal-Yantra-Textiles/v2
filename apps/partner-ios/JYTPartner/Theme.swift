@@ -122,3 +122,21 @@ struct JYTList<Content: View>: View {
   @ViewBuilder let content: Content
   var body: some View { List { content }.jytListPage() }
 }
+
+/// A filled button in the brand indigo. The stock `.borderedProminent` takes
+/// the app tint, which in dark mode is the lighter link indigo: white on it
+/// is only 3.2. This keeps the fill deep (#2B3A67 light, #3A4C85 dark) so
+/// the white label is 11.0 / 8.2 in both. A destructive role stays red.
+struct JYTProminentButtonStyle: PrimitiveButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    if configuration.role == .destructive {
+      Button(configuration).buttonStyle(.borderedProminent)
+    } else {
+      Button(configuration).buttonStyle(.borderedProminent).tint(JYTColor.brand)
+    }
+  }
+}
+
+extension PrimitiveButtonStyle where Self == JYTProminentButtonStyle {
+  static var jytProminent: JYTProminentButtonStyle { JYTProminentButtonStyle() }
+}

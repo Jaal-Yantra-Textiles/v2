@@ -139,7 +139,7 @@ struct AdvancedProductCreateView: View {
           } label: {
             if saving { ProgressView() } else { Text("Publish").fontWeight(.semibold) }
           }
-          .buttonStyle(.borderedProminent)
+          .buttonStyle(.jytProminent)
           .disabled(saving || !needed.isEmpty || store == nil)
         }
       } else {
@@ -147,7 +147,7 @@ struct AdvancedProductCreateView: View {
           if stepIndex > 0 { Button("Back") { move(-1) } }
           Spacer()
           Button("Next: \(steps[min(stepIndex + 1, steps.count - 1)].title)") { move(1) }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.jytProminent)
         }
       }
     }
