@@ -1297,6 +1297,13 @@ const DECLINE_REASON_TOKENS: DeclineReason[] = ["capacity", "materials", "schedu
  * returns action="decline" so the prompt flow fires.
  */
 /**
+ * `accept_prod_run_X` says which run it is for, whatever its title. Its title
+ * ("✅ Accept") is also a template button's, and going by the title sent the
+ * tap to the conversation's last run instead of its own.
+ */
+const namesItsRun = (buttonReplyId: string): boolean => /^[a-z]+(_[a-z]+)?_prod_run_/.test(buttonReplyId)
+
+/**
  * Did this tap come from a template QUICK_REPLY (title only, no run id)?
  *
  * The distinction matters because only that shape has to guess at the run —
@@ -1306,7 +1313,7 @@ export function isTemplateTitleButton(
   buttonReplyId: string | undefined,
   buttonReplyTitle: string | undefined
 ): boolean {
-  if (!buttonReplyId) return false
+  if (!buttonReplyId || namesItsRun(buttonReplyId)) return false
   return Boolean(
     (buttonReplyTitle && BUTTON_TITLE_ACTIONS[buttonReplyTitle]) ||
       BUTTON_TITLE_ACTIONS[buttonReplyId]
@@ -1389,9 +1396,9 @@ export function resolveRunActionFromButton(
 ): { action: string; runId: string } | null {
   if (!buttonReplyId) return null
 
-  const titleAction =
-    (buttonReplyTitle && BUTTON_TITLE_ACTIONS[buttonReplyTitle]) ||
-    BUTTON_TITLE_ACTIONS[buttonReplyId]
+  const titleAction = namesItsRun(buttonReplyId)
+    ? undefined
+    : (buttonReplyTitle && BUTTON_TITLE_ACTIONS[buttonReplyTitle]) || BUTTON_TITLE_ACTIONS[buttonReplyId]
   if (titleAction) {
     /*
      * 🔴 `pending_run_id` IS ONE SLOT ON THE CONVERSATION. Meta forbids
