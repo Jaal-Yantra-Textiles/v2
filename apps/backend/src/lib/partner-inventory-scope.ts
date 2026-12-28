@@ -135,6 +135,57 @@ export function assertExclusive(s: ScopedItem) {
   }
 }
 
+/**
+ * PURE: products behind an item that are not the partner's — a product is
+ * theirs when it is sold in one of their stores' channels.
+ */
+export function foreignProductIds(
+  variants: Array<{ product?: { id?: string | null; sales_channels?: Array<{ id?: string | null } | null> | null } | null } | null> | null | undefined,
+  ownChannelIds: Iterable<string>
+): string[] {
+  const own = new Set(ownChannelIds)
+  const out = new Set<string>()
+  for (const v of variants ?? []) {
+    const product = v?.product
+    if (!product?.id) continue
+    const channels = (product.sales_channels ?? []).map((c) => c?.id).filter(Boolean) as string[]
+    if (!channels.some((c) => own.has(c))) out.add(product.id)
+  }
+  return Array.from(out)
+}
+
+/**
+ * 🔴 An item behind a product that is NOT the partner's (JYT's, or another
+ * partner's) is read-only to them, even when its only stock sits at their
+ * location — the drop-ship shape (#3096): JYT's kurta, stocked at the maker.
+ * Levels alone cannot tell; who owns the product can. They still count and
+ * adjust their own stock of it (the level routes do not call this). #3131.
+ */
+export async function assertItemNotBehindForeignProduct(
+  container: MedusaContainer,
+  scope: InventoryScope,
+  partnerId: string,
+  itemId: string
+) {
+  if (scope.open) return
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const [{ data: items }, { data: partners }] = await Promise.all([
+    query.graph({
+      entity: "inventory_items",
+      fields: ["id", "variants.id", "variants.product.id", "variants.product.sales_channels.id"],
+      filters: { id: itemId },
+    }),
+    query.graph({ entity: "partners", fields: ["id", "stores.default_sales_channel_id"], filters: { id: partnerId } }),
+  ])
+  const ownChannels = ((partners?.[0]?.stores ?? []) as any[]).map((s) => s?.default_sales_channel_id).filter(Boolean)
+  if (foreignProductIds(items?.[0]?.variants ?? [], ownChannels).length) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This item is the stock of a product that is not yours (for example a JYT product you ship for), so its details can't be changed or deleted here. You can still count and adjust your own stock of it."
+    )
+  }
+}
+
 const key = (itemId: string, locationId: string) => `${itemId}@${locationId}`
 
 /**

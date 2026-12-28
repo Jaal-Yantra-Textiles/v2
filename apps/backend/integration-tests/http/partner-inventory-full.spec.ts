@@ -195,5 +195,69 @@ setupSharedTestSuite(() => {
       const dropLast = await api.delete(`/partners/inventory/items/${itemId}/location-levels/${wh1}`, { ...A.h, ...ok })
       expect(dropLast.status).toBe(400)
     })
+
+    it("#3131: the stock item behind someone else's product is read-only, even stocked only at the maker; their own product's item stays editable", async () => {
+      const maker = await createPartner("dsmaker")
+      const other = await createPartner("dsother")
+      const wh = await linkWarehouse(maker.id, "Maker Jaipur")
+      const container = getContainer()
+      const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+      const products: any = container.resolve(Modules.PRODUCT)
+      const inv: any = container.resolve(Modules.INVENTORY)
+      const channels: any = container.resolve(Modules.SALES_CHANNEL)
+      const stores: any = container.resolve(Modules.STORE)
+
+      // setup: a store (and its channel) for a partner.
+      const storeFor = async (partnerId: string, name: string) => {
+        const [ch] = await channels.createSalesChannels([{ name: `${name} channel` }])
+        const [st] = await stores.createStores([{ name, default_sales_channel_id: ch.id }])
+        await link.create({ [PARTNER_MODULE]: { partner_id: partnerId }, [Modules.STORE]: { store_id: st.id } })
+        return ch.id as string
+      }
+      // setup: a product in `channelId` whose one variant's stock item sits ONLY at the maker's warehouse.
+      const productAtMaker = async (title: string, channelId: string | null) => {
+        const u = `${Date.now()}${Math.random().toString(36).slice(2, 6)}`
+        const [product] = await products.createProducts([
+          { title: `${title} ${u}`, options: [{ title: "Size", values: ["M"] }], variants: [{ title: "M", options: { Size: "M" } }] },
+        ])
+        if (channelId) {
+          await link.create({ [Modules.PRODUCT]: { product_id: product.id }, [Modules.SALES_CHANNEL]: { sales_channel_id: channelId } })
+        }
+        const [item] = await inv.createInventoryItems([{ sku: `SKU-${u}`, title: `${title} M` }])
+        await inv.createInventoryLevels([{ inventory_item_id: item.id, location_id: wh, stocked_quantity: 5 }])
+        await link.create({ [Modules.PRODUCT]: { variant_id: product.variants[0].id }, [Modules.INVENTORY]: { inventory_item_id: item.id } })
+        return item.id as string
+      }
+
+      const makerChannel = await storeFor(maker.id, "Maker store")
+      const otherChannel = await storeFor(other.id, "Other store")
+      const [jytChannel] = await channels.createSalesChannels([{ name: "JYT house" }])
+
+      const jytItem = await productAtMaker("JYT kurta", jytChannel.id) // drop-ship: JYT's product, maker's stock
+      const otherItem = await productAtMaker("Other's stole", otherChannel)
+      const ownItem = await productAtMaker("Maker's own dupatta", makerChannel)
+
+      for (const [itemId, title] of [[jytItem, "JYT kurta M"], [otherItem, "Other's stole M"]] as const) {
+        // They see it and count their own stock of it (the drop-ship rule).
+        expect((await api.get(`/partners/inventory/items/${itemId}`, maker.h)).status).toBe(200)
+        const adjust = await api.post(`/partners/inventory/items/${itemId}/location-levels/${wh}/adjust`, { adjustment: -1, reason: "used" }, { ...maker.h, ...ok })
+        expect(adjust.status).toBe(200)
+        // They cannot rename or delete it.
+        const rename = await api.post(`/partners/inventory/items/${itemId}`, { title: "hijacked" }, { ...maker.h, ...ok })
+        const del = await api.delete(`/partners/inventory/items/${itemId}`, { ...maker.h, ...ok })
+        expect([itemId, rename.status, del.status]).toEqual([itemId, 400, 400])
+        expect(String(rename.data.message)).toMatch(/not yours/)
+        const after = await inv.listInventoryItems({ id: itemId })
+        expect(after.map((i: any) => i.title)).toEqual([title])
+        const [lvl] = await inv.listInventoryLevels({ inventory_item_id: itemId, location_id: wh })
+        expect(Number(lvl.stocked_quantity)).toBe(4)
+      }
+
+      // Their own product's item: rename and delete work.
+      const renamed = await api.post(`/partners/inventory/items/${ownItem}`, { title: "Dupatta, mulberry" }, maker.h)
+      expect(renamed.status).toBe(200)
+      expect(renamed.data.inventory_item.title).toBe("Dupatta, mulberry")
+      expect((await api.delete(`/partners/inventory/items/${ownItem}`, maker.h)).status).toBe(200)
+    })
   })
 })
