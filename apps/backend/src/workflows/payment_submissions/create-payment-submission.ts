@@ -836,6 +836,7 @@ const validateDesignsForSubmissionStep = createStep(
           // #3095 — the ceiling closes once made + rejected reaches the order.
           "rejected_quantity",
           "arrived_quantity",
+          "handed_over_quantity",
           "metadata",
           "partner_cost_estimate",
           "cost_type",
@@ -1311,6 +1312,7 @@ const validateRunLinesStep = createStep(
         "short_closed_at",
         "rejected_quantity",
         "arrived_quantity",
+        "handed_over_quantity",
         "metadata",
         "partner_cost_estimate",
         "cost_type",

@@ -98,6 +98,13 @@ export type CreateProductionRunTransferInput = {
    */
   freightMode?: FreightMode
   billingAddress?: FreightBillingAddress
+  /**
+   * Founder, 2026-12-28: insure this hop in transit. Omitted → the run's own
+   * choice (`insure_in_transit`, off by default). Only a courier booking on a
+   * carrier that supports it (Delhivery B2B) can be insured; anything else is
+   * refused before anything is written, never booked silently uninsured.
+   */
+  insurance?: boolean
   /** Acting user's email recorded on a freshly-registered pickup (#427). */
   actingEmail?: string
   notes?: string
@@ -351,6 +358,45 @@ export async function cancelUnbookedDraft(
   }
 }
 
+/** Carriers whose bookings can carry transit insurance (Delhivery B2B's `rov_insurance`). */
+export const INSURABLE_CARRIERS = new Set(["delhivery"])
+
+/**
+ * PURE. Whether this hop is insured, or why it cannot be (founder,
+ * 2026-12-28: insurance off by default, the producer may ask for it).
+ *
+ *  - asked explicitly → that answer; else the run's own choice;
+ *  - insured by hand (no carrier) → refused when asked explicitly; a run that
+ *    prefers insurance can still be carried by hand (no courier, so a loss is
+ *    JYT's, as for any uninsured hop);
+ *  - insured on a carrier that cannot insure → refused, never booked
+ *    silently uninsured.
+ */
+export function transferInsurance(input: {
+  asked?: boolean
+  run_default?: boolean
+  carrier?: string | null
+}): boolean {
+  const want = input.asked ?? input.run_default === true
+  if (!want) return false
+  if (!input.carrier) {
+    if (input.asked === true) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "Insurance needs a courier booking. Choose a carrier that insures (Delhivery), or send the pieces without insurance."
+      )
+    }
+    return false
+  }
+  if (!INSURABLE_CARRIERS.has(String(input.carrier).toLowerCase())) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `${input.carrier} cannot insure parcels here; only Delhivery (B2B) can. ${input.asked === true ? "Book with Delhivery, or send without insurance (insurance: false)." : "This job asks for insured transit: book with Delhivery, or send with insurance: false."} Nothing was booked.`
+    )
+  }
+  return true
+}
+
 export async function createProductionRunTransfer(
   container: MedusaContainer,
   input: CreateProductionRunTransferInput
@@ -443,6 +489,12 @@ export async function createProductionRunTransfer(
   }
 
   const quantity = transferQuantity(run, input.quantity)
+
+  const insure = transferInsurance({
+    asked: input.insurance,
+    run_default: run?.insure_in_transit === true,
+    carrier: input.carrier,
+  })
 
   // The transfer row is created FIRST, before any carrier call. Two reasons:
   // the carrier reference has to be per-hop (`create/adhoc` dedupes on it, and
@@ -631,6 +683,9 @@ export async function createProductionRunTransfer(
   // the operator gave neither a GSTIN nor a PAN, read it from our records.
   // 🔴 On the customer leg only the buyer's own GSTIN will do, never JYT's.
   if (input.freightMode) shipmentInput.freight_mode = input.freightMode
+  // Only reached on a carrier that can insure (checked above); the lane router
+  // still refuses insurance on a retail-lane booking rather than drop it.
+  if (insure) shipmentInput.insurance = true
   if (input.billingAddress) shipmentInput.billing_address = { ...input.billingAddress }
   if (
     input.freightMode === "fod" &&

@@ -4844,6 +4844,13 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
     },
+    // Founder, 2026-12-28 — the producer asks for transit insurance on a job
+    // (off by default). The handler parses its own body.
+    ...(["GET", "POST"] as const).map((method) => ({
+      matcher: "/partners/production-runs/:id/transit-insurance",
+      method,
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    })),
     // #3109 gap — the producer asks JYT to replace a stalled maker.
     {
       matcher: "/partners/production-runs/:id/request-replacement",

@@ -42,6 +42,8 @@ const CreateTransferSchema = z.object({
   quantity: z.number().positive().optional(),
   /** Omit to record the hop without booking a carrier. */
   carrier: z.string().optional(),
+  /** Insure in transit (Delhivery B2B only). Omitted → the job's own choice, off by default. */
+  insurance: z.boolean().optional(),
   weight_grams: z.number().positive().optional(),
   dimensions_cm: z
     .object({
@@ -123,6 +125,7 @@ export async function POST(
     reason: body.reason,
     quantity: body.quantity,
     carrier: body.carrier,
+    insurance: body.insurance,
     weightGrams: body.weight_grams,
     dimensionsCm: body.dimensions_cm as any,
     preferredCourierId: body.preferred_courier_id,

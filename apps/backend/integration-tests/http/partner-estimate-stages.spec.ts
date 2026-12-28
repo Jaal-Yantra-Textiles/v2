@@ -257,12 +257,14 @@ setupSharedTestSuite(() => {
     // Receiving twice is refused (it would count the pieces twice).
     expect((await receive(makerB)).status).toBe(400)
 
-    // B's count is what A is paid for (founder, 2026-12-28): all 6 arrived,
-    // so A's job pays its whole figure, counted from the arrival.
+    // A is paid for what A handed over (founder, 2026-12-28). By hand there is
+    // no courier to blame, so B's count decides: all 6 arrived, so A's job pays
+    // its whole figure.
     const countedA = await runs.retrieveProductionRun(runA.id)
     expect(countedA.arrived_quantity).toBe(6)
+    expect(countedA.handed_over_quantity).toBe(6)
     const offerA = runPayableOffer(countedA)
-    expect(offerA).toMatchObject({ quantity: 6, quantity_basis: "arrived", payable: true })
+    expect(offerA).toMatchObject({ quantity: 6, quantity_basis: "handed_over", payable: true })
     expect(offerA.amount).toBe(Number(countedA.partner_cost_estimate))
 
     // ── The producer's material follows the job ──────────────────────────

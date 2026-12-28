@@ -135,7 +135,7 @@ const assertEstimateJobPayoutReleasedStep = createStep(
 
     const runs: any[] = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).listProductionRuns(
       { id: runIds },
-      { select: ["id", "metadata", "quantity", "produced_quantity", "arrived_quantity"] }
+      { select: ["id", "metadata", "quantity", "produced_quantity", "arrived_quantity", "handed_over_quantity"] }
     )
     const estimateRuns = runs.filter((r) => r?.metadata?.source === ESTIMATE_RUN_SOURCE && r.metadata?.purchase_bill_job_id)
     if (!estimateRuns.length) return new StepResponse({ checked: 0 })
@@ -155,7 +155,7 @@ const assertEstimateJobPayoutReleasedStep = createStep(
       }
       // A partial credit lowered what the maker is owed; a payout submitted
       // before it still carries the old figure.
-      // Founder, 2026-12-28: and only for the pieces that arrived (or were
+      // Founder, 2026-12-28: and only for the pieces handed over (or arrived, or
       // made, before any count) — the same share the payout was drafted at.
       if (job) {
         const full = makerOwedForJob(job.amount, job.checks ?? [], job.commission_bps)

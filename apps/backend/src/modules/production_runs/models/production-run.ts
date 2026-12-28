@@ -80,6 +80,23 @@ const ProductionRun = model.define("production_runs", {
    * estimate job is paid for these pieces, not for the whole agreed total.
    */
   arrived_quantity: model.float().nullable(),
+  /**
+   * Founder, 2026-12-28 — pieces the maker HANDED OVER on its delivered
+   * transfers: the shipped quantity on a courier transfer (a piece the courier
+   * loses is a transit loss, claimed from the courier or absorbed by JYT —
+   * never the maker's), the counted quantity on a hand-carried one (no carrier
+   * to blame, so the count decides). Never above ordered. A maker's estimate
+   * job is paid on this when set, else on `arrived_quantity`.
+   */
+  handed_over_quantity: model.float().nullable(),
+  /**
+   * Founder, 2026-12-28 — insure this run's pieces in transit. OFF by default;
+   * the producer may ask for it. Applies to courier bookings on a carrier that
+   * supports it (Delhivery B2B today) and is refused elsewhere, never silently
+   * dropped. Insured + lost → a courier claim for staff; not insured → JYT
+   * absorbs the loss.
+   */
+  insure_in_transit: model.boolean().default(false),
   rejected_quantity: model.float().nullable(),
   rejection_reason: model.text().translatable().nullable(),
   rejection_notes: model.text().translatable().nullable(),
