@@ -246,5 +246,55 @@ setupSharedTestSuite(() => {
         (await api.post(`/partners/media/${file.data.media_file.id}/attach`, { target_type: "product", target_id: "prod_nope" }, { headers: assignee.headers, ...ok })).status
       ).toBe(400)
     })
+
+    it("#3131: an assigned partner detaching their copy of a URL never strips the owner's image or thumbnail", async () => {
+      const owner = A
+      const assignee = B
+      const designs: any = getContainer().resolve(DESIGN_MODULE)
+      const ownerUrl = "https://cdn.test/partners/owner-front.jpg"
+      const design = await api.post("/partners/designs", { name: "Owner design", design_type: "Original" }, { headers: owner.headers })
+      const designId = design.data.design.id
+      const mine = await api.post("/partners/media", fileBody("owner-front.jpg"), { headers: owner.headers })
+      expect((await api.post(`/partners/media/${mine.data.media_file.id}/attach`, { target_type: "design", target_id: designId, is_thumbnail: true }, { headers: owner.headers })).status).toBe(201)
+      // setup: the design is assigned to the second partner.
+      await (getContainer().resolve(ContainerRegistrationKeys.LINK) as any).create({
+        [DESIGN_MODULE]: { design_id: designId },
+        [PARTNER_MODULE]: { partner_id: assignee.id },
+      })
+
+      // 1. The assignee files a record with the owner's URL, attaches, detaches.
+      const copy = await api.post("/partners/media", fileBody("owner-front.jpg", { name: "copy.jpg" }), { headers: assignee.headers })
+      expect(copy.status).toBe(201)
+      expect((await api.post(`/partners/media/${copy.data.media_file.id}/attach`, { target_type: "design", target_id: designId }, { headers: assignee.headers })).status).toBe(201)
+      expect((await api.post(`/partners/media/${copy.data.media_file.id}/detach`, { target_type: "design", target_id: designId }, { headers: assignee.headers })).status).toBe(200)
+      let row = await designs.retrieveDesign(designId)
+      expect((row.media_files ?? []).map((m: any) => m.url)).toContain(ownerUrl)
+      expect(row.thumbnail_url).toBe(ownerUrl)
+
+      // 2. The assignee adds their own photo as the thumbnail, then detaches it:
+      //    their photo goes, and the owner's thumbnail comes back.
+      const theirs = await api.post("/partners/media", fileBody("assignee-shot.jpg"), { headers: assignee.headers })
+      expect((await api.post(`/partners/media/${theirs.data.media_file.id}/attach`, { target_type: "design", target_id: designId, is_thumbnail: true }, { headers: assignee.headers })).status).toBe(201)
+      expect((await designs.retrieveDesign(designId)).thumbnail_url).toBe("https://cdn.test/partners/assignee-shot.jpg")
+      expect((await api.post(`/partners/media/${theirs.data.media_file.id}/detach`, { target_type: "design", target_id: designId }, { headers: assignee.headers })).status).toBe(200)
+      row = await designs.retrieveDesign(designId)
+      expect((row.media_files ?? []).map((m: any) => m.url)).toEqual([ownerUrl])
+      expect(row.thumbnail_url).toBe(ownerUrl)
+
+      // 3. The assignee adds a photo first, the owner attaches the same URL; the
+      //    assignee's detach leaves it, since the owner still uses it.
+      const shared = await api.post("/partners/media", fileBody("both.jpg"), { headers: assignee.headers })
+      expect((await api.post(`/partners/media/${shared.data.media_file.id}/attach`, { target_type: "design", target_id: designId }, { headers: assignee.headers })).status).toBe(201)
+      const ownerCopy = await api.post("/partners/media", fileBody("both.jpg"), { headers: owner.headers })
+      expect((await api.post(`/partners/media/${ownerCopy.data.media_file.id}/attach`, { target_type: "design", target_id: designId }, { headers: owner.headers })).status).toBe(201)
+      expect((await api.post(`/partners/media/${shared.data.media_file.id}/detach`, { target_type: "design", target_id: designId }, { headers: assignee.headers })).status).toBe(200)
+      expect(((await designs.retrieveDesign(designId)).media_files ?? []).map((m: any) => m.url)).toContain("https://cdn.test/partners/both.jpg")
+
+      // The owner detaching their own image still takes it off.
+      expect((await api.post(`/partners/media/${mine.data.media_file.id}/detach`, { target_type: "design", target_id: designId }, { headers: owner.headers })).status).toBe(200)
+      row = await designs.retrieveDesign(designId)
+      expect((row.media_files ?? []).map((m: any) => m.url)).not.toContain(ownerUrl)
+      expect(row.thumbnail_url).toBeNull()
+    })
   })
 })
