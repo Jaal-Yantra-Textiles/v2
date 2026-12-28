@@ -1,6 +1,5 @@
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
-import { orderPayableCeiling } from "../../../modules/inventory_orders/lib/order-charges"
 import { orderBillableLimit } from "../../../modules/inventory_orders/lib/payment-terms"
 import { valueInventoryOrderByReceipts } from "../../payment_submissions/lib/inventory-order-value"
 
@@ -43,9 +42,10 @@ export async function assertProducerPurchaseBillable(scope: any, orderId: string
   const order = data?.[0]
   if (!order?.buyer_partner_id) return
 
-  const ceiling = orderPayableCeiling(order, order.charges ?? [])
-  const received = valueInventoryOrderByReceipts(order.orderlines ?? []).received_quantity
-  const { limit, basis } = orderBillableLimit(order, ceiling, received)
+  const { limit, basis } = orderBillableLimit(
+    order,
+    valueInventoryOrderByReceipts(order.orderlines ?? [])
+  )
   const payments = Array.isArray(order.internal_payments) ? order.internal_payments : order.internal_payments ? [order.internal_payments] : []
   const already = payments
     .filter((p: any) => p && !["Cancelled", "Rejected", "Failed"].includes(String(p.status)))

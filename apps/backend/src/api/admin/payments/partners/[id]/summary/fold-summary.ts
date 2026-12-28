@@ -19,8 +19,8 @@
  *  3. Unbilled = EXACTLY what "Who to pay" and the create-payout screen offer:
  *     for goods, the payable route's `amount` (what arrived, by receipts); for
  *     work, finished runs priced by `defaultRunLineAmount`. One figure on every
- *     screen. A fully received goods order may be billed up to its whole
- *     remaining ceiling incl. tax/charges — reported as `billable_up_to`.
+ *     screen. `billable_up_to` is the most the write guard accepts now: goods
+ *     that arrived plus tax and shipping, less what is already claimed (#1712).
  *     Value not billable yet (goods not counted in) is `awaiting_receipt`,
  *     never owed.
  *  4. Money recorded straight against an order with no payout
@@ -65,6 +65,8 @@ export type SummaryOrder = {
   received_quantity: number
   claimed_total: number
   remaining: number | null
+  /** The most a claim made now may ask for — what the write guard enforces (#1712). */
+  billable_now?: number | null
   payable: boolean
   recorded_total?: number
 }
@@ -231,13 +233,11 @@ export const foldPartnerPaymentSummary = (input: {
       const remaining = o?.remaining == null ? 0 : Math.max(0, num(o.remaining))
       // `unbilled` is EXACTLY what "Who to pay" and the create-payout screen
       // offer (`amount`: the goods that arrived, by receipts) — one figure on
-      // every screen. A fully received order may be billed up to its whole
-      // remaining ceiling (goods + tax/charges): that is `billable_up_to`.
-      const fullyReceived =
-        !!o && o.ordered_total != null && num(o.receipts_total) >= num(o.ordered_total) - EPS
+      // every screen. `billable_up_to` is what the write guard would accept
+      // now: the goods that arrived plus tax and shipping (#1712).
       const unbilled = o?.payable ? round2(Math.max(0, num(o.amount))) : 0
       const billable_up_to = o?.payable
-        ? round2(fullyReceived ? Math.max(remaining, unbilled) : unbilled)
+        ? round2(Math.max(num(o.billable_now), unbilled))
         : 0
       const awaiting_receipt = o ? round2(Math.max(0, remaining - billable_up_to)) : 0
       const covered = round2(agg.paid + agg.credited)

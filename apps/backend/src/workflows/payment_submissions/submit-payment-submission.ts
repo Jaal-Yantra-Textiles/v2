@@ -24,6 +24,10 @@ import {
   designsBlockedByOpenClaims,
   designOpenClaimsMessage,
 } from "./lib/design-open-claims"
+import {
+  assertInventoryLinesWithinLimit,
+  inventoryClaimLineOf,
+} from "./lib/inventory-claim-guard"
 import { HELD_PAYOUT_BLOCK_MESSAGE } from "./lib/run-retention"
 import { heldPayoutBlockFor } from "./lib/held-payout-block"
 
@@ -150,6 +154,13 @@ const validateSubmissionForSubmitStep = createStep(
         "Submission has no items to submit."
       )
     }
+
+    // #1712 — receipts can be corrected between drafting and submitting.
+    await assertInventoryLinesWithinLimit(container, service, {
+      partner_id: String(submission.partner_id || ""),
+      submission_id: String(input.submission_id),
+      lines: items.flatMap((i) => inventoryClaimLineOf(i) ?? []),
+    })
 
     const designIds = [
       ...new Set(

@@ -1244,7 +1244,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         inventory_order_lines: {
           type: "array",
           description:
-            "Payout lines sourced from INVENTORY ORDERS — material bought from the partner. Each { inventory_order_id (required), amount?, currency?, paid_ahead_note? }. Left absent, the amount is derived from what was actually received. 🔑 Money ALREADY paid before delivery beyond the order's advance share: set `paid_ahead_note` (why) with an explicit `amount` — the line may then bill up to the ordered total before goods arrive, without changing the order's payment terms.",
+            "Payout lines sourced from INVENTORY ORDERS — material bought from the partner. Each { inventory_order_id (required), amount?, currency?, paid_ahead_note? }. Left absent, the amount is derived from what was actually received. A claim may total at most the value of the goods received so far (plus tax and shipping on the order), or the agreed advance; a sample order is not held to this. 🔑 Money ALREADY paid before delivery beyond the order's advance share: set `paid_ahead_note` (why) with an explicit `amount` — the line may then bill up to the ordered total before goods arrive, without changing the order's payment terms.",
           items: {
             type: "object",
             properties: {

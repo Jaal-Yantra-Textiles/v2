@@ -52,8 +52,12 @@ import {
 } from "./lib/inventory-order-value"
 import { listPayableDropshipShipments } from "../../lib/dropship-supplier-pay"
 import { listStoreSaleSettlements } from "../../lib/seller-store-settlement"
-import { orderPayableCeiling } from "../../modules/inventory_orders/lib/order-charges"
-import { orderBillableLimit } from "../../modules/inventory_orders/lib/payment-terms"
+import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
+import {
+  INVENTORY_CLAIM_LOCK,
+  inventoryClaimLockKey,
+} from "./lib/inventory-claim-guard"
+import { orderBillableOffer } from "../../modules/inventory_orders/lib/payment-terms"
 import {
   resolveRunLinePrice,
   runPayableOffer,
@@ -1612,29 +1616,23 @@ const validateInventoryOrderLinesStep = createStep(
       const value = valueInventoryOrderByReceipts(order.orderlines || [])
 
       /**
-       * An amountless line on an ADVANCE order with nothing received defaults
-       * to the advance still unclaimed (#2315) — the receipts figure would be 0
-       * and refuse a payout the terms allow. The guard below still has the
-       * final word on it.
+       * An amountless line bills exactly what the payable list offers — the
+       * receipts not yet claimed, or the advance before any (#2315, #1712).
+       * With nothing left to offer it falls back to the receipts figure, so the
+       * guard below refuses it with the real reason.
        */
-      const ceiling = orderPayableCeiling(order, order.charges)
-      const terms = orderBillableLimit(order, ceiling, value.received_quantity)
+      const { amount: offered, limit: terms } = orderBillableOffer(
+        order,
+        value,
+        claimed.get(line.inventory_order_id)?.claimed_total ?? 0
+      )
       const isAdvance = terms.basis === "advance"
-      const advanceLeft = isAdvance
-        ? Math.round(
-            Math.max(
-              0,
-              terms.limit -
-                (claimed.get(line.inventory_order_id)?.claimed_total ?? 0)
-            ) * 100
-          ) / 100
-        : 0
 
       const amount =
         line.amount != null && Number.isFinite(Number(line.amount))
           ? Math.round(Number(line.amount) * 100) / 100
-          : isAdvance
-            ? advanceLeft
+          : isAdvance || offered > 0
+            ? offered
             : value.total
 
       const paidAheadNote = line.paid_ahead_note?.trim() || null
@@ -1698,9 +1696,8 @@ const validateInventoryOrderLinesStep = createStep(
      * only ways out were to overstate the payout or to reject a payment that
      * really happened.
      *
-     * So compare a SUM against the ordered `total_price` — never the receipts
-     * value, which on that same order derives ₹64,274 and is HIGHER than the
-     * ordered total, so an amountless line defaulting to it is refused.
+     * So compare a SUM against what the order may have billed: the value of
+     * the goods that arrived (#1712), never above the ordered total.
      */
     const requestedByOrder = new Map<string, number>()
     for (const line of validated) {
@@ -2505,6 +2502,15 @@ export const createPaymentSubmissionWorkflow = createWorkflow(
       currency,
     })
 
+    // Held from reading what is already claimed until this claim is written.
+    // No key, no lock, when the submission bills no goods.
+    const inventoryLockKey = transform({ input }, ({ input }) =>
+      input.inventory_order_lines?.length
+        ? inventoryClaimLockKey(input.partner_id)
+        : undefined
+    ) as any
+    acquireLockStep({ key: inventoryLockKey, ...INVENTORY_CLAIM_LOCK })
+
     const validatedInventoryLines = validateInventoryOrderLinesStep({
       partner_id: input.partner_id,
       inventory_order_lines: input.inventory_order_lines || [],
@@ -2534,6 +2540,7 @@ export const createPaymentSubmissionWorkflow = createWorkflow(
       dropshipLines: validatedDropshipLines,
       storeSaleLines: validatedStoreSaleLines,
     })
+    releaseLockStep({ key: inventoryLockKey })
 
     linkSubmissionToPartnerStep({
       submission_id: submission.id,

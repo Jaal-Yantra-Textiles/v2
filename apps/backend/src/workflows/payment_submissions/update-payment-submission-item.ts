@@ -11,6 +11,13 @@ import {
 
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../modules/payment_submissions"
 import PaymentSubmissionsService from "../../modules/payment_submissions/service"
+import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
+import {
+  assertInventoryLinesWithinLimit,
+  INVENTORY_CLAIM_LOCK,
+  inventoryClaimLineOf,
+  inventoryClaimLockKey,
+} from "./lib/inventory-claim-guard"
 import { heldTwinIdsOf } from "./lib/apply-run-retention"
 import {
   designsBilledWithoutRunEvidence,
@@ -95,6 +102,83 @@ type PriorRun = {
   partner_id?: string | null
   status?: string | null
 }
+
+/**
+ * PURE: what a line bills after an edit. The guard above the write and the
+ * write itself both ask this, so the figure checked is the figure stored.
+ */
+const editedLineMoney = (
+  edit: Pick<UpdatePaymentSubmissionItemInput, "quantity" | "unit_amount" | "amount">,
+  item: { amount?: any; quantity?: any; unit_amount?: any }
+) => {
+  const previous = {
+    amount: Number(item.amount ?? 0),
+    quantity: Number(item.quantity ?? 1),
+    unit_amount:
+      item.unit_amount === null || item.unit_amount === undefined
+        ? null
+        : Number(item.unit_amount),
+  }
+
+  /**
+   * Money is recomputed through the SAME resolver create uses, so an edited
+   * line and a created one cannot disagree about what "9 x 850" costs. An
+   * unsupplied field keeps its current value rather than reverting to a
+   * default — a PATCH that silently reset the rate would be a worse defect
+   * than the one this route fixes.
+   */
+  const quantity =
+    edit.quantity !== undefined ? edit.quantity : previous.quantity
+
+  /**
+   * A line whose amount was TYPED carries no rate (`unit_amount` is null by
+   * design — see `resolveDesignLineAmount`). Changing only its quantity
+   * therefore cannot change what it bills: there is nothing to multiply, and
+   * inventing a rate by dividing the total back out is precisely what that
+   * null exists to prevent. The quantity is descriptive on such a line, so it
+   * moves and the amount stands.
+   */
+  const rate =
+    edit.unit_amount !== undefined
+      ? edit.unit_amount
+      : edit.amount !== undefined
+        ? null
+        : previous.unit_amount
+
+  return (
+    edit.amount === undefined && rate === null
+      ? { amount: previous.amount, quantity, unit_amount: null }
+      : resolveDesignLineAmount({
+          unit_cost: 0,
+          quantity,
+          override: edit.amount,
+          unit_override: rate,
+        })
+  )
+}
+
+/** The lock a goods line's edit must hold; no key for any other line. */
+const resolveInventoryClaimLockStep = createStep(
+  "resolve-inventory-claim-lock-for-item-edit",
+  async (input: UpdatePaymentSubmissionItemInput, { container }) => {
+    const service: PaymentSubmissionsService = container.resolve(
+      PAYMENT_SUBMISSIONS_MODULE
+    )
+    const [submission] = (await service.listPaymentSubmissions(
+      { id: [input.submission_id] },
+      { relations: ["items"] }
+    )) as any[]
+    const item = (submission?.items || []).find(
+      (i: any) => String(i.id) === String(input.item_id)
+    )
+    return new StepResponse({
+      key:
+        item?.inventory_order_id && submission?.partner_id
+          ? inventoryClaimLockKey(String(submission.partner_id))
+          : undefined,
+    })
+  }
+)
 
 const validateItemEditStep = createStep(
   "validate-payment-submission-item-edit",
@@ -190,6 +274,26 @@ const validateItemEditStep = createStep(
           )
         }
       }
+    }
+
+    /**
+     * #1712 — a goods line may not be edited past what the order may have
+     * billed. Only when the money moves: a note on a line that is already over
+     * must stay possible.
+     */
+    const goodsLine = inventoryClaimLineOf(item, editedLineMoney(input, item).amount)
+    if (goodsLine && goodsLine.amount !== Number(item.amount ?? 0)) {
+      await assertInventoryLinesWithinLimit(container, service, {
+        partner_id: String(submission.partner_id || ""),
+        submission_id: String(submission.id),
+        lines: [
+          goodsLine,
+          ...items
+            .filter((i) => String(i.id) !== String(item.id))
+            .flatMap((i) => inventoryClaimLineOf(i) ?? [])
+            .filter((l) => l.inventory_order_id === goodsLine.inventory_order_id),
+        ],
+      })
     }
 
     // A store-sale line may not be edited past what the sale still owes the seller.
@@ -391,40 +495,7 @@ const applyItemEditStep = createStep(
       metadata: item.metadata ?? null,
     }
 
-    /**
-     * Money is recomputed through the SAME resolver create uses, so an edited
-     * line and a created one cannot disagree about what "9 x 850" costs. An
-     * unsupplied field keeps its current value rather than reverting to a
-     * default — a PATCH that silently reset the rate would be a worse defect
-     * than the one this route fixes.
-     */
-    const quantity =
-      edit.quantity !== undefined ? edit.quantity : previous.quantity
-
-    /**
-     * A line whose amount was TYPED carries no rate (`unit_amount` is null by
-     * design — see `resolveDesignLineAmount`). Changing only its quantity
-     * therefore cannot change what it bills: there is nothing to multiply, and
-     * inventing a rate by dividing the total back out is precisely what that
-     * null exists to prevent. The quantity is descriptive on such a line, so it
-     * moves and the amount stands.
-     */
-    const rate =
-      edit.unit_amount !== undefined
-        ? edit.unit_amount
-        : edit.amount !== undefined
-          ? null
-          : previous.unit_amount
-
-    const line =
-      edit.amount === undefined && rate === null
-        ? { amount: previous.amount, quantity, unit_amount: null }
-        : resolveDesignLineAmount({
-            unit_cost: 0,
-            quantity,
-            override: edit.amount,
-            unit_override: rate,
-          })
+    const line = editedLineMoney(edit, previous)
 
     if (!(line.amount > 0)) {
       throw new MedusaError(
@@ -536,11 +607,14 @@ const readSubmissionBackStep = createStep(
 export const updatePaymentSubmissionItemWorkflow = createWorkflow(
   "update-payment-submission-item",
   (input: UpdatePaymentSubmissionItemInput) => {
+    const lock = resolveInventoryClaimLockStep(input)
+    acquireLockStep({ key: lock.key as any, ...INVENTORY_CLAIM_LOCK })
     const validated = validateItemEditStep(input)
 
     applyItemEditStep({ edit: input, item: validated.item })
 
     recomputeSubmissionTotalStep({ submission_id: input.submission_id })
+    releaseLockStep({ key: lock.key as any })
 
     const submission = readSubmissionBackStep({
       submission_id: input.submission_id,

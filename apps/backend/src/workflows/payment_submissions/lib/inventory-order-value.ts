@@ -83,6 +83,11 @@ export type InventoryOrderValue = {
   total: number
   /** Units received across the order, for the human-readable breakdown. */
   received_quantity: number
+  /**
+   * Every line arrived in full (#1712). Judged line by line: extra units of one
+   * material never stand in for another that is still missing.
+   */
+  fully_received: boolean
 }
 
 const num = (value: unknown): number => {
@@ -102,12 +107,16 @@ export function valueInventoryOrderByReceipts(
   lines: InventoryOrderLineForValue[]
 ): InventoryOrderValue {
   const valued: ValuedLine[] = []
+  let short = false
 
   for (const line of lines || []) {
     const received = (line.line_fulfillments || []).reduce(
       (sum, event) => sum + num(event?.quantity_delta),
       0
     )
+
+    // Receipts are floats (kg, metres): 10.4 + 10.6 must read as 21.
+    if (received < num(line.quantity) - 0.0005) short = true
 
     if (received === 0) continue
 
@@ -135,12 +144,14 @@ export function valueInventoryOrderByReceipts(
   const total =
     Math.round(valued.reduce((sum, line) => sum + line.amount, 0) * 100) / 100
 
+  const received_quantity =
+    Math.round(valued.reduce((sum, line) => sum + line.received, 0) * 100) / 100
+
   return {
     lines: valued,
     total,
-    received_quantity:
-      Math.round(valued.reduce((sum, line) => sum + line.received, 0) * 100) /
-      100,
+    received_quantity,
+    fully_received: received_quantity > 0 && !short,
   }
 }
 
