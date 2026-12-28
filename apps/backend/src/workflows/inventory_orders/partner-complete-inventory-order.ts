@@ -164,7 +164,7 @@ const takeSupplierStockForMakerDeliveryStep = createStep(
   "partner-complete-take-supplier-stock-for-maker-delivery",
   async (
     input: { orderId: string; partnerId?: string; lines: Array<{ order_line_id: string; quantity: number }> },
-    { container }
+    { container, context }
   ) => {
     const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
     const { data } = await query.graph({
@@ -173,7 +173,7 @@ const takeSupplierStockForMakerDeliveryStep = createStep(
       filters: { id: input.orderId },
     })
     const order = data?.[0]
-    const taken: Array<{ inventory_item_id: string; location_id: string; quantity: number }> = []
+    const taken: Array<{ inventory_item_id: string; location_id: string; quantity: number; order_line_id?: string }> = []
     if (!order) return new StepResponse({ taken }, { taken })
     // The supplier's warehouse is the order's `from_location` link, not a column.
     const fromId = (await getInventoryOrderRoute(container as any, input.orderId)).fromId
@@ -200,7 +200,22 @@ const takeSupplierStockForMakerDeliveryStep = createStep(
       const [level] = await inventory.listInventoryLevels({ inventory_item_id: itemId, location_id: fromId })
       if (!level) continue
       await inventory.adjustInventory(itemId, fromId, -qty)
-      taken.push({ inventory_item_id: itemId, location_id: fromId, quantity: qty })
+      taken.push({ inventory_item_id: itemId, location_id: fromId, quantity: qty, order_line_id: l.order_line_id })
+    }
+    // Mark this send's dispatches as taken, so the past-sends correction
+    // (`correct-supplier-stock-for-past-sends`) never takes them again.
+    if (taken.length && context?.transactionId) {
+      const dispatches: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+      const mine: any[] = await dispatches.listInventoryDispatches(
+        { inventory_order_id: input.orderId, transaction_id: context.transactionId },
+        { take: null }
+      )
+      const lines = new Set(taken.map((t) => t.order_line_id))
+      const now = new Date()
+      const rows = mine
+        .filter((d) => lines.has(String(d.inventory_order_line_id)))
+        .map((d) => ({ id: d.id, supplier_stock_taken_at: now, supplier_stock_location_id: fromId }))
+      if (rows.length) await dispatches.updateInventoryDispatches(rows)
     }
     return new StepResponse({ taken }, { taken })
   },

@@ -2118,6 +2118,8 @@
       "notes",
       "partner_id",
       "quantity",
+      "supplier_stock_location_id",
+      "supplier_stock_taken_at",
       "tracking_number",
       "transaction_id",
       "updated_at"
