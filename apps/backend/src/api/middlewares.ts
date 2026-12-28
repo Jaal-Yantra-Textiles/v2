@@ -307,6 +307,11 @@ import {
   publishShellSchema,
   restoreShellSchema,
 } from "./partners/storefront/shell/validators";
+import {
+  adminApplyShellOpsSchema,
+  adminPublishShellSchema,
+  adminRestoreShellSchema,
+} from "./admin/partners/[id]/storefront/shell/validators";
 import { PartnerAssistantChatSchema } from "./partners/assistant/chat/validators";
 import { PartnerAssistantSummarizeSchema } from "./partners/assistant/summarize/validators";
 import { CreateConversationSchema as PartnerCreateConversationSchema, UpdateConversationSchema as PartnerUpdateConversationSchema } from "./partners/assistant/conversations/validators";
@@ -6711,6 +6716,22 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/storefront/website/theme",
       method: "PUT",
       middlewares: [stripThemeNulls, validateAndTransformBody(websiteThemeSchema)],
+    },
+    // Staff twin of the partner store shell (#3033): same ops core, author 'admin'.
+    {
+      matcher: "/admin/partners/:id/storefront/shell/ops",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminApplyShellOpsSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/storefront/shell/publish",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminPublishShellSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/storefront/shell/versions/:version/restore",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminRestoreShellSchema))],
     },
     {
       matcher: "/admin/partners",
