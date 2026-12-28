@@ -7166,7 +7166,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "get_production_run_cost_summary",
     description:
-      "Get a production run's computed cost rollup: material, energy, labour and partner cost, grand total and cost per unit.",
+      "Get a production run's computed cost rollup: material, energy, labour and partner cost, grand total and cost per unit. A per-unit partner rate is multiplied by the pieces MADE (capped at ordered); `partner.quantity_basis` says \"ordered\" while nothing has been recorded as made yet.",
     method: "GET",
     path: "/admin/production-runs/:id/cost-summary",
     pathParams: ["id"],
