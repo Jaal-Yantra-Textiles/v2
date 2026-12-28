@@ -4,6 +4,8 @@ import {
   runPayableAmount,
   runPayableOffer,
   runUnitCost,
+  estimatePieceShare,
+  estimatePieces,
 } from "../lib/run-payable"
 
 describe("runPayableAmount", () => {
@@ -126,30 +128,67 @@ describe("assessRunPayout", () => {
   // The breakdown exists so a payment line can say "4 x 100". If it did not
   // reconcile with the total it would be worse than absent: a partner would be
   // shown arithmetic that does not produce the number they were paid.
-  it("returns a breakdown that reproduces the total, for both cost types", () => {
+  it("a per-unit rate × quantity reproduces the total; a total carries no rate (#3095)", () => {
     const perUnit = assessRunPayout(completed)
-    const total = assessRunPayout({
-      ...completed,
-      cost_type: "total",
-      partner_cost_estimate: 400,
-    })
+    if (!perUnit.eligible) throw new Error("expected an eligible payout")
+    expect(perUnit.unit_amount! * perUnit.quantity).toBeCloseTo(perUnit.amount, 2)
 
-    for (const payout of [perUnit, total]) {
-      if (!payout.eligible) throw new Error("expected an eligible payout")
-      expect(payout.unit_amount * payout.quantity).toBeCloseTo(payout.amount, 2)
-    }
+    const total = assessRunPayout({ ...completed, cost_type: "total", partner_cost_estimate: 400 })
+    if (!total.eligible) throw new Error("expected an eligible payout")
+    expect(total.amount).toBe(400)
+    expect(total.unit_amount).toBeNull()
   })
 
-  it("divides a total back out to a per-unit rate", () => {
+  it("a total stays the agreed total, never a rounded rate × quantity (#1596, #3095)", () => {
     const payout = assessRunPayout({
       ...completed,
       cost_type: "total",
-      quantity: 4,
-      partner_cost_estimate: 7650,
-    })
+      quantity: 9,
+      produced_quantity: 9,
+      partner_cost_estimate: 10000,
+    } as any)
     if (!payout.eligible) throw new Error("expected an eligible payout")
-    expect(payout.amount).toBe(7650)
-    expect(payout.unit_amount).toBe(1912.5)
+    expect(payout).toMatchObject({ amount: 10000, quantity: 9, unit_amount: null })
+  })
+
+  describe("#3095 pays for what was MADE, never more than was ordered", () => {
+    it("ordered 10, made 8 at 1,200 → 9,600, not 12,000", () => {
+      const payout = assessRunPayout({
+        ...completed,
+        cost_type: "per_unit",
+        quantity: 10,
+        produced_quantity: 8,
+        partner_cost_estimate: 1200,
+      } as any)
+      expect(payout).toMatchObject({ eligible: true, amount: 9600, quantity: 8, unit_amount: 1200 })
+    })
+    it("made more than ordered → billed at the ordered quantity", () => {
+      const payout = assessRunPayout({
+        ...completed,
+        cost_type: "per_unit",
+        quantity: 10,
+        produced_quantity: 12,
+        partner_cost_estimate: 1200,
+      } as any)
+      expect(payout).toMatchObject({ amount: 12000, quantity: 10 })
+    })
+    it("no output recorded → the ordered quantity stands in", () => {
+      const payout = assessRunPayout({
+        ...completed,
+        cost_type: "per_unit",
+        quantity: 10,
+        produced_quantity: null,
+        partner_cost_estimate: 1200,
+      } as any)
+      expect(payout).toMatchObject({ amount: 12000, quantity: 10 })
+    })
+    it("the draft's figure is the payable screen's figure", () => {
+      const run = { ...completed, cost_type: "per_unit", quantity: 10, produced_quantity: 7, partner_cost_estimate: 850 } as any
+      const payout = assessRunPayout(run)
+      const offer = runPayableOffer(run)
+      if (!payout.eligible) throw new Error("expected an eligible payout")
+      expect([payout.amount, payout.quantity]).toEqual([offer.amount, offer.quantity])
+    })
   })
 
   // A per-unit run with no quantity bills one unit (runPayableAmount's own
@@ -406,5 +445,66 @@ describe("resolveRunLinePrice — a derived rate is never written down", () => {
 
     expect(price?.amount).toBe(8400)
     expect(price?.unit_amount).toBe(1200)
+  })
+})
+
+describe("founder 2026-12-28 — a maker's estimate job is paid for the pieces that ARRIVED", () => {
+  const estimate = { metadata: { source: "partner.estimate_accepted" } }
+  const job = (over: Record<string, any> = {}) =>
+    ({
+      id: "run_b",
+      design_id: "d",
+      partner_id: "maker_b",
+      status: "completed",
+      quantity: 6,
+      cost_type: "total",
+      partner_cost_estimate: 9000,
+      ...estimate,
+      ...over,
+    }) as any
+
+  it("a fixed total of ₹9,000 for 6, with 5 arrived, pays ₹7,500", () => {
+    const offer = runPayableOffer(job({ produced_quantity: 6, arrived_quantity: 5 }))
+    expect(offer).toMatchObject({ amount: 7500, quantity: 5, quantity_basis: "arrived", unit_amount: 1500, unit_is_derived: true })
+    expect(assessRunPayout(job({ produced_quantity: 6, arrived_quantity: 5 }))).toMatchObject({ eligible: true, amount: 7500, quantity: 5, unit_amount: null })
+  })
+
+  it("the maker's net (₹7,650 for 6) is pro-rated the same way: 5 arrived → ₹6,375", () => {
+    expect(runPayableOffer(job({ partner_cost_estimate: 7650, produced_quantity: 5 })).amount).toBe(6375)
+    expect(runPayableOffer(job({ partner_cost_estimate: 7650, produced_quantity: 6, arrived_quantity: 5 })).amount).toBe(6375)
+  })
+
+  it("before any count, what was MADE is paid; all 6 made and none counted pays the whole total", () => {
+    expect(runPayableOffer(job({ produced_quantity: 5 }))).toMatchObject({ amount: 7500, quantity_basis: "produced" })
+    expect(runPayableOffer(job({ produced_quantity: 6 }))).toMatchObject({ amount: 9000, quantity: 6 })
+  })
+
+  it("never more than ordered: 8 counted on an order of 6 pays the agreed total", () => {
+    expect(runPayableOffer(job({ produced_quantity: 6, arrived_quantity: 8 }))).toMatchObject({ amount: 9000, quantity: 6 })
+  })
+
+  it("nothing arrived pays nothing — and the draft is refused as no_cost, not written at ₹0", () => {
+    expect(runPayableOffer(job({ produced_quantity: 6, arrived_quantity: 0 })).amount).toBe(0)
+    expect(assessRunPayout(job({ produced_quantity: 6, arrived_quantity: 0 }))).toEqual({ eligible: false, reason: "no_cost" })
+  })
+
+  it("a per-piece estimate job also counts what arrived once counted: ₹800 x 5", () => {
+    const perUnit = job({ cost_type: "per_unit", partner_cost_estimate: 800, produced_quantity: 6, arrived_quantity: 5 })
+    expect(runPayableOffer(perUnit)).toMatchObject({ amount: 4000, quantity: 5, unit_amount: 800, unit_is_derived: false })
+  })
+
+  it("money is rounded to 2 decimals: ₹10,000 for 9 with 7 arrived is ₹7,777.78", () => {
+    expect(runPayableOffer(job({ quantity: 9, partner_cost_estimate: 10000, produced_quantity: 9, arrived_quantity: 7 })).amount).toBe(7777.78)
+  })
+
+  it("a run that is NOT an estimate job keeps the agreed total verbatim (#1596)", () => {
+    const ordinary = job({ metadata: { source: "admin.designs.manual" }, produced_quantity: 5 })
+    expect(runPayableOffer(ordinary)).toMatchObject({ amount: 9000, quantity: 5, quantity_basis: "produced" })
+  })
+
+  it("the share the payout cap uses agrees with the offer", () => {
+    expect(estimatePieceShare(job({ produced_quantity: 6, arrived_quantity: 5 }))).toBeCloseTo(5 / 6)
+    expect(estimatePieceShare(job({ metadata: {}, produced_quantity: 5 }))).toBe(1)
+    expect(estimatePieces(job({}))).toEqual({ pieces: 6, ordered: 6, basis: "ordered" })
   })
 })

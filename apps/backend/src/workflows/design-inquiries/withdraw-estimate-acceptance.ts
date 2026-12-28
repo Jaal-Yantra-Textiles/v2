@@ -1,6 +1,7 @@
 import { StepResponse, WorkflowResponse, createStep, createWorkflow } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { cancelPendingBillPayment } from "../../lib/payments/cancel-open-bill-payment"
 import { deactivatePayuLink } from "../../lib/payments/payu-link-admin"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -23,8 +24,23 @@ export type WithdrawEstimateInput = {
   inquiry_id: string
 }
 
-const withdrawEstimateAcceptanceStep = createStep(
-  "withdraw-estimate-acceptance",
+const NO_LONGER = "This estimate is paid for and the job has gone to the maker; it can no longer be withdrawn"
+
+type Withdrawal = {
+  inquiry_id: string
+  inquiry_status: string
+  response_id: string
+  accepted_at: string | Date
+  production_run_id: string | null
+  job_id: string
+  bill_id: string
+  bill_status: string
+  pending_payments: { id: string; payu_invoice: string | null }[]
+}
+
+/** Step 1 — read and refuse (no change, nothing to undo). */
+const validateWithdrawalStep = createStep(
+  "withdraw-estimate-validate",
   async (input: WithdrawEstimateInput, { container }) => {
     const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
     const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
@@ -46,53 +62,124 @@ const withdrawEstimateAcceptanceStep = createStep(
       { relations: ["bill", "bill.payments"], take: 1 }
     )
     if (!job || job.status !== "awaiting_payment" || billHasAnyPayment(job.bill?.payments ?? [])) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        "This estimate is paid for and the job has gone to the maker; it can no longer be withdrawn"
-      )
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NO_LONGER)
     }
+    const w: Withdrawal = {
+      inquiry_id: inquiry.id,
+      inquiry_status: inquiry.status,
+      response_id: accepted.id,
+      accepted_at: accepted.accepted_at,
+      production_run_id: accepted.production_run_id ?? null,
+      job_id: job.id,
+      bill_id: job.bill_id ?? job.bill?.id,
+      bill_status: job.bill?.status,
+      pending_payments: (job.bill?.payments ?? [])
+        .filter((p: any) => p.status === "pending")
+        .map((p: any) => ({ id: p.id, payu_invoice: p.payu_invoice ?? null })),
+    }
+    return new StepResponse(w)
+  }
+)
 
+/** Step 2 — claim: the job is cancelled only while still unpaid. Undo: back to awaiting payment. */
+export const claimWithdrawnJobStep = createStep(
+  "withdraw-estimate-claim-job",
+  async (w: Withdrawal, { container }) => {
     const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
     const claimed = await pg.raw(
       `update inventory_purchase_bill_job set status = 'cancelled', updated_at = now()
         where id = ? and status = 'awaiting_payment' and deleted_at is null
         returning id`,
-      [job.id]
+      [w.job_id]
     )
-    if (!(claimed?.rows ?? []).length) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        "This estimate is paid for and the job has gone to the maker; it can no longer be withdrawn"
-      )
-    }
+    if (!(claimed?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NO_LONGER)
+    return new StepResponse(true, w.job_id)
+  },
+  async (jobId, { container }) => {
+    if (!jobId) return
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    await pg.raw(
+      `update inventory_purchase_bill_job set status = 'awaiting_payment', updated_at = now() where id = ? and status = 'cancelled'`,
+      [jobId]
+    )
+  }
+)
 
-    for (const p of job.bill?.payments ?? []) {
-      if (p.status !== "pending") continue
-      await bills.updatePurchaseBillPayments({ id: p.id, status: "cancelled" })
+/** Step 3 — the bill is cancelled. Undo: its status before. */
+export const cancelWithdrawnBillStep = createStep(
+  "withdraw-estimate-cancel-bill",
+  async (w: Withdrawal, { container }) => {
+    await (container.resolve(ORDER_INVENTORY_MODULE) as any).updatePurchaseBills({ id: w.bill_id, status: "cancelled" })
+    return new StepResponse(true, { id: w.bill_id, status: w.bill_status })
+  },
+  async (prev, { container }) => {
+    if (!prev?.status) return
+    await (container.resolve(ORDER_INVENTORY_MODULE) as any).updatePurchaseBills({ id: prev.id, status: prev.status })
+  }
+)
+
+/** Step 4 — the acceptance is released. Undo: accepted again, at its original time. */
+export const releaseWithdrawnAcceptanceStep = createStep(
+  "withdraw-estimate-release-acceptance",
+  async (w: Withdrawal, { container }) => {
+    const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
+    await inquiries.updateDesignInquiryResponses({ id: w.response_id, accepted_at: null, production_run_id: null })
+    return new StepResponse(true, { id: w.response_id, accepted_at: w.accepted_at, production_run_id: w.production_run_id })
+  },
+  async (prev, { container }) => {
+    if (!prev) return
+    await (container.resolve(DESIGN_INQUIRY_MODULE) as any).updateDesignInquiryResponses(prev)
+  }
+)
+
+/** Step 5 — the request is open again. Undo: its status before. */
+export const reopenWithdrawnInquiryStep = createStep(
+  "withdraw-estimate-reopen-inquiry",
+  async (w: Withdrawal, { container }) => {
+    await (container.resolve(DESIGN_INQUIRY_MODULE) as any).updateDesignInquiries({ id: w.inquiry_id, status: "open" })
+    return new StepResponse(true, { id: w.inquiry_id, status: w.inquiry_status })
+  },
+  async (prev, { container }) => {
+    if (!prev?.status) return
+    await (container.resolve(DESIGN_INQUIRY_MODULE) as any).updateDesignInquiries({ id: prev.id, status: prev.status })
+  }
+)
+
+/**
+ * Step 6 — after every record change: pending pay links are cancelled (each
+ * conditionally — one paid meanwhile stays paid) and the PayU link switched
+ * off. An outside system: never undone. Then a payment that landed anyway
+ * goes to a human.
+ */
+const closePayLinksStep = createStep(
+  "withdraw-estimate-close-pay-links",
+  async (w: Withdrawal, { container }) => {
+    for (const p of w.pending_payments) {
+      if (!(await cancelPendingBillPayment(container, p.id, { cancelled_reason: "estimate withdrawn" }))) continue
       if (p.payu_invoice) await deactivatePayuLink(String(p.payu_invoice)).catch(() => null)
     }
-    await bills.updatePurchaseBills({ id: job.bill_id ?? job.bill?.id, status: "cancelled" })
-    await inquiries.updateDesignInquiryResponses({ id: accepted.id, accepted_at: null, production_run_id: null })
-    await inquiries.updateDesignInquiries({ id: inquiry.id, status: "open" })
-
-    // A payment that landed between the read above and the cancel: money in
-    // for a job nobody will do. Say so where a human looks.
-    const after: any[] = await bills.listPurchaseBillPayments({ bill_id: job.bill_id ?? job.bill?.id })
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const after: any[] = await bills.listPurchaseBillPayments({ bill_id: w.bill_id })
     if (billHasAnyPayment(after as any)) {
       await alertAdmin(
         container,
         "Payment on a withdrawn estimate",
-        `Bill ${job.bill_id} was withdrawn by the producer but has a paid payment. Refund the producer.`
+        `Bill ${w.bill_id} was withdrawn by the producer but has a paid payment. Refund the producer.`
       )
     }
-    return new StepResponse({ response_id: accepted.id, bill_id: job.bill_id ?? job.bill?.id, job_id: job.id })
+    return new StepResponse({ response_id: w.response_id, bill_id: w.bill_id, job_id: w.job_id })
   }
 )
 
 export const withdrawEstimateAcceptanceWorkflow = createWorkflow(
   "withdraw-estimate-acceptance",
   function (input: WithdrawEstimateInput) {
-    const out = withdrawEstimateAcceptanceStep(input)
+    const w = validateWithdrawalStep(input)
+    claimWithdrawnJobStep(w)
+    cancelWithdrawnBillStep(w)
+    releaseWithdrawnAcceptanceStep(w)
+    reopenWithdrawnInquiryStep(w)
+    const out = closePayLinksStep(w)
     return new WorkflowResponse(out)
   }
 )

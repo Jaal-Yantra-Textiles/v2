@@ -34,9 +34,12 @@ import {
   listPartnerClaims,
 } from "./lib/run-claims"
 import {
+  convertAmount,
   normaliseCurrency,
   resolveSubmissionCurrency,
+  withConversion,
 } from "./lib/submission-currency"
+import { fetchExchangeRate } from "../../lib/fx/exchange-rate"
 import { resolveRunLineAmount } from "./lib/run-line-amount"
 import {
   assertBreakdownMatchesTotal,
@@ -53,7 +56,7 @@ import { orderPayableCeiling } from "../../modules/inventory_orders/lib/order-ch
 import { orderBillableLimit } from "../../modules/inventory_orders/lib/payment-terms"
 import {
   resolveRunLinePrice,
-  runPayableAmount,
+  runPayableOffer,
   type RunForPayout,
 } from "../production-runs/lib/run-payable"
 import { PARTNER_MODULE } from "../../modules/partner"
@@ -663,6 +666,14 @@ const validateDesignsForSubmissionStep = createStep(
          * the bands exist to express.
          */
         !suppliedBreakdowns[d.id]?.length &&
+        /**
+         * A design whose line names its finished runs is priced from THOSE
+         * runs (#3095/#3098), so the design's own stored cost is not needed.
+         * A producer's estimate-job design never carries one, and asking for it
+         * stopped every estimate-job payout draft. The run price is still
+         * checked: a line that comes out at 0 is refused below.
+         */
+        !runBackedDesignIds.has(d.id) &&
         !isUsableCost(d.estimated_cost) &&
         !isUsableCost((d as any).production_cost)
     )
@@ -822,6 +833,11 @@ const validateDesignsForSubmissionStep = createStep(
            * close is ignored on this path.
            */
           "short_closed_at",
+          // #3095 — the ceiling closes once made + rejected reaches the order.
+          "rejected_quantity",
+          "arrived_quantity",
+          "handed_over_quantity",
+          "metadata",
           "partner_cost_estimate",
           "cost_type",
         ],
@@ -1016,6 +1032,14 @@ const validateDesignsForSubmissionStep = createStep(
         override: overrides[d.id],
         unit_override: unitAmounts[d.id],
       })
+      if (!(Number(line.amount) > 0)) {
+        // Same refusal as the missing-cost check above: a line that bills 0
+        // only looks like a claim. Reached when the named runs carry no price.
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `Designs missing cost: ${d.name || d.id}`
+        )
+      }
 
       return {
         id: d.id,
@@ -1226,12 +1250,37 @@ export type ValidatedInventoryLine = {
  * names a commissioning order, every run on the line must actually belong to
  * it, or the line's provenance is decoration.
  */
+/**
+ * PURE: the currency a run line's amount is stated in. The caller's word
+ * first; else the runs' `cost_currency` (they must agree — one line cannot
+ * add AUD and INR runs together); else the submission's own currency.
+ * Exported for the unit test.
+ */
+export function runLineCurrency(
+  stated: string | null | undefined,
+  runs: Array<{ id?: string; cost_currency?: string | null }>,
+  target: string
+): string {
+  const explicit = normaliseCurrency(stated)
+  if (explicit) return explicit
+  const costed = [...new Set(runs.map((r) => normaliseCurrency(r.cost_currency)).filter(Boolean))]
+  if (costed.length > 1) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `Runs ${runs.map((r) => r.id).join(", ")} are costed in different currencies (${costed.join(", ").toUpperCase()}). Put them on separate lines.`
+    )
+  }
+  return costed[0] || normaliseCurrency(target) || "inr"
+}
+
 const validateRunLinesStep = createStep(
   "validate-run-lines-for-submission",
   async (
     input: {
       partner_id: string
       run_lines: NonNullable<CreatePaymentSubmissionInput["run_lines"]>
+      /** The submission's currency — every line is converted into it. */
+      currency?: string
     },
     { container }
   ) => {
@@ -1261,8 +1310,13 @@ const validateRunLinesStep = createStep(
         // #1596 short-close — read by `runBillableCeiling` inside
         // `assessRunClaims` below. Omit it and every close is ignored here.
         "short_closed_at",
+        "rejected_quantity",
+        "arrived_quantity",
+        "handed_over_quantity",
+        "metadata",
         "partner_cost_estimate",
         "cost_type",
+        "cost_currency",
         "order_id",
       ],
       filters: { id: allRunIds },
@@ -1342,7 +1396,9 @@ const validateRunLinesStep = createStep(
       }
     }
 
-    const validated: ValidatedRunLine[] = lines.map((line) => {
+    const target = normaliseCurrency(input.currency) || "inr"
+    const validated: ValidatedRunLine[] = []
+    for (const line of lines) {
       const lineRuns = (line.run_ids || []).map((id) => runById.get(id)!)
 
       if (line.order_id) {
@@ -1363,26 +1419,60 @@ const validateRunLinesStep = createStep(
           runs: lineRuns,
           amount: line.amount,
           quantity: line.quantity,
-          deriveAmount: (run) => runPayableAmount(run as any),
+          // #3095 — the payable screen's figure: made, capped at ordered.
+          deriveAmount: (run) => runPayableOffer(run as any).amount,
         })
       } catch (e: any) {
         throw new MedusaError(MedusaError.Types.INVALID_DATA, e.message)
       }
 
-      return {
+      /*
+       * #3097 — the line's own currency: what the caller stated, else the
+       * runs' `cost_currency`. A run costed in AUD on an INR payout was added
+       * to the rupee total as rupees. It is converted at a rate that is
+       * recorded on the line; with no rate the line is refused, never added
+       * unconverted (see lib/submission-currency).
+       */
+      const source = runLineCurrency(line.currency, lineRuns, target)
+      let amount = resolved.amount
+      let unitAmount = resolved.unit_amount
+      let costBreakdown: Record<string, unknown> = resolved.cost_breakdown
+      if (source !== target) {
+        let rate: number | null = null
+        try {
+          rate = await fetchExchangeRate(source, target)
+        } catch {
+          rate = null
+        }
+        let converted
+        try {
+          converted = convertAmount({ amount, from: source, to: target, rate })
+        } catch (e: any) {
+          throw new MedusaError(
+            MedusaError.Types.INVALID_DATA,
+            `Runs ${line.run_ids.join(", ")} are costed in ${source.toUpperCase()} and this payout is in ${target.toUpperCase()}, and no exchange rate could be found. ` +
+              `State the amount in ${target.toUpperCase()}, or try again when the rate is available.`
+          )
+        }
+        amount = converted.amount
+        unitAmount = unitAmount == null ? null : Math.round(unitAmount * converted.conversion!.rate * 100) / 100
+        costBreakdown = withConversion(costBreakdown, converted.conversion) ?? costBreakdown
+      }
+
+      validated.push({
         run_ids: line.run_ids,
         label:
           line.label ||
           (line.order_id
             ? `Production for order ${line.order_id}`
             : `Production runs (${line.run_ids.length})`),
-        amount: resolved.amount,
+        amount,
         quantity: resolved.quantity,
-        unit_amount: resolved.unit_amount,
+        unit_amount: unitAmount,
         order_id: line.order_id ?? null,
-        cost_breakdown: resolved.cost_breakdown,
-      }
-    })
+        cost_breakdown: costBreakdown,
+      })
+    }
 
     return new StepResponse(validated)
   }
@@ -2403,9 +2493,16 @@ export const createPaymentSubmissionWorkflow = createWorkflow(
       cost_overrides: costOverrides.tasks,
     })
 
+    // Resolved before the lines: a run line is converted into this currency.
+    const currency = resolveSubmissionCurrencyStep({
+      partner_id: input.partner_id,
+      currency: input.currency,
+    })
+
     const validatedRunLines = validateRunLinesStep({
       partner_id: input.partner_id,
       run_lines: input.run_lines || [],
+      currency,
     })
 
     const validatedInventoryLines = validateInventoryOrderLinesStep({
@@ -2421,11 +2518,6 @@ export const createPaymentSubmissionWorkflow = createWorkflow(
     const validatedStoreSaleLines = validateStoreSaleLinesStep({
       partner_id: input.partner_id,
       store_sale_lines: input.store_sale_lines || [],
-    })
-
-    const currency = resolveSubmissionCurrencyStep({
-      partner_id: input.partner_id,
-      currency: input.currency,
     })
 
     const submission = createSubmissionRecordStep({

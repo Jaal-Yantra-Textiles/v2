@@ -6,7 +6,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { getPartnerFromAuthContext } from "../../helpers"
 import { DEPLOYMENT_MODULE } from "../../../../modules/deployment"
 import type DeploymentService from "../../../../modules/deployment/service"
-import { resolveHostingProviderForPartner } from "../../../../modules/deployment/providers/resolve-partner-provider"
+import { resolveDomainHostingForPartner } from "../../../../modules/deployment/providers/resolve-partner-provider"
 import { getStorefrontRefs } from "../helpers"
 
 /**
@@ -48,7 +48,7 @@ export const POST = async (
   }
 
   const { providerName, provider, projectRef } =
-    await resolveHostingProviderForPartner(partner, req.scope)
+    await resolveDomainHostingForPartner(partner, req.scope)
   const deployment: DeploymentService = req.scope.resolve(DEPLOYMENT_MODULE)
 
   if (providerName === "vercel") {

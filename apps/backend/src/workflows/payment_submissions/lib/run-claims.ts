@@ -314,6 +314,7 @@ export function requestedRunQuantities(
 export type RunCeiling = {
   quantity?: number | string | null
   produced_quantity?: number | string | null
+  rejected_quantity?: number | string | null
   short_closed_at?: Date | string | null
   ceiling: number | null
 }
@@ -609,14 +610,46 @@ export async function listPartnerPriorLines(
 ): Promise<PriorRunLine[]> {
   const items = await listPartnerSubmissionItems(service, partnerId, options)
 
-  return ((items || []) as any[]).map((item) => ({
+  return ((items || []) as any[]).flatMap((item) => {
+    const line = priorRunLineFromItem(item, options?.excludeSubmissionId)
+    return line ? [line] : []
+  })
+}
+
+/**
+ * PURE: one payout line as the claim guards read it.
+ *
+ * 🔴 #3095 — a HELD (retention) line names no run on its own row
+ * (`production_run_ids: []`, so no design or runless guard counts it twice),
+ * but it IS part of the run's money. Read as a claim on nothing, rejecting or
+ * deleting the pay-now half freed the run, a new payout billed it in full, and
+ * the held part was released on top — the run paid 115%. So a live held line
+ * claims its run WHOLLY: no other payout can bill that run while it lives.
+ *
+ * The one exception is its own pay-now twin: when the guard is judging that
+ * payout (`excludeSubmissionId` = the twin), the pair is one claim and the held
+ * half must not block it.
+ */
+export function priorRunLineFromItem(item: any, excludeSubmissionId?: string): PriorRunLine | null {
+  const base = {
     submission_id: item.submission?.id ?? item.submission_id ?? null,
     submission_status: item.submission?.status ?? null,
-    production_run_ids: (item.production_run_ids || []) as string[],
     inventory_order_id: item.inventory_order_id ?? null,
     amount: item.amount ?? null,
+  }
+  if (String(item.source_type || "") === "retention") {
+    const breakdown = (item.cost_breakdown || {}) as Record<string, unknown>
+    const runId = String(breakdown.production_run_id ?? item.submission?.held_for_run_id ?? "")
+    const twin = breakdown.pay_now_submission_id ? String(breakdown.pay_now_submission_id) : null
+    if (!runId) return null
+    if (excludeSubmissionId && twin && twin === String(excludeSubmissionId)) return null
+    return { ...base, production_run_ids: [runId], quantity: null }
+  }
+  return {
+    ...base,
+    production_run_ids: (item.production_run_ids || []) as string[],
     quantity: item.quantity ?? null,
-  }))
+  }
 }
 
 /**
@@ -651,7 +684,7 @@ export async function listRunOrderedQuantities(
      * query never asked for always sees `undefined` — here that would silently
      * ignore every short close and keep offering units nobody will make.
      */
-    fields: ["id", "quantity", "produced_quantity", "short_closed_at"],
+    fields: ["id", "quantity", "produced_quantity", "rejected_quantity", "short_closed_at"],
     filters: { id: ids },
   })
 
@@ -661,6 +694,7 @@ export async function listRunOrderedQuantities(
       {
         quantity: run.quantity,
         produced_quantity: run.produced_quantity,
+        rejected_quantity: run.rejected_quantity,
         short_closed_at: run.short_closed_at,
         ceiling: runBillableCeiling(run),
       },

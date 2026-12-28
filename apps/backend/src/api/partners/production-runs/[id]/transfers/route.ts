@@ -2,12 +2,15 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
+import { retrieveRunForProducer } from "../../../../../lib/producer-run-access"
+import { assertMakerSendAllowed } from "../../../../../lib/producer-run-sends"
 import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orders"
 import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_orders/lib/transfer-carrier"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
 import { resolveTransferDestination } from "../../../../../workflows/production-runs/lib/run-send-to"
 import { transferFreightFields } from "../../../../../workflows/production-runs/lib/transfer-freight-body"
+import { transferQuantity } from "../../../../../workflows/production-runs/lib/goods-transfer-shipment"
 
 /**
  * Partner-facing goods movement for a production run (#891).
@@ -39,6 +42,8 @@ const CreateTransferSchema = z.object({
   quantity: z.number().positive().optional(),
   /** Omit to record the hop without booking a carrier. */
   carrier: z.string().optional(),
+  /** Insure in transit (Delhivery B2B only). Omitted → the job's own choice, off by default. */
+  insurance: z.boolean().optional(),
   weight_grams: z.number().positive().optional(),
   dimensions_cm: z
     .object({
@@ -104,6 +109,14 @@ export async function POST(
     audience: "partner",
   })
 
+  // #3109 gap: a producer's job goes only to the producer's own warehouse
+  // (unless JYT set where), and never more pieces than were made.
+  await assertMakerSendAllowed(req.scope, {
+    run,
+    destination: destination as any,
+    quantity: transferQuantity(run, body.quantity),
+  })
+
   const transfer = await createProductionRunTransfer(req.scope, {
     productionRunId: req.params.id,
     toLocationId: destination.kind === "location" ? destination.locationId : undefined,
@@ -112,6 +125,7 @@ export async function POST(
     reason: body.reason,
     quantity: body.quantity,
     carrier: body.carrier,
+    insurance: body.insurance,
     weightGrams: body.weight_grams,
     dimensionsCm: body.dimensions_cm as any,
     preferredCourierId: body.preferred_courier_id,
@@ -136,7 +150,11 @@ export async function GET(
       .json({ error: "Partner authentication required - no actor ID" })
   }
 
-  await assertPartnerOwnsRun(req, req.params.id, partnerId)
+  // The maker's own hops, and — read-only — the producer who hired them,
+  // who confirms the last hop with `.../transfers/:transferId/receive`.
+  await assertPartnerOwnsRun(req, req.params.id, partnerId).catch(() =>
+    retrieveRunForProducer(req.scope, req.params.id, partnerId)
+  )
 
   const service: any = req.scope.resolve(FULLFILLED_ORDERS_MODULE)
   /** Same carrier hydration the admin route returns (#1553). */

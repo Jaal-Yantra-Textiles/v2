@@ -201,8 +201,9 @@ setupSharedTestSuite(() => {
       const orderId = done.data.order.id as string
 
       // The maker is told at once: a bell entry and a push in the partner app.
-      const alerts = await alertsFor(supplier.id, "dropship.order_placed", orderId, 2)
-      expect(alerts.map((n: any) => n.channel).sort()).toEqual(["feed", "push"])
+      const alerts = await alertsFor(supplier.id, "dropship.order_placed", orderId, 3)
+      // Since #3099 the maker also gets the order by email.
+      expect(alerts.map((n: any) => n.channel).sort()).toEqual(["email", "feed", "push"])
       expect(alerts[0].data.title).toMatch(/^New order to ship for /)
       expect(JSON.stringify(alerts[0].data)).not.toMatch(/Quilt Buyer|Lal Chowk|unit_price/)
       // The seller is not told they have an order to ship.

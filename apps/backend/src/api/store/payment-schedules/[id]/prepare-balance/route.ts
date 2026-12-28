@@ -139,7 +139,13 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       currency_code: collection?.currency_code ?? base.balance.currency_code,
     },
     payment_session: clientSecret
-      ? { id: session.id, provider_id: session.provider_id, client_secret: clientSecret }
+      ? {
+          id: session.id,
+          provider_id: session.provider_id,
+          client_secret: clientSecret,
+          // A Stripe Connect direct charge: Stripe.js must load with it.
+          connect_account_id: (session.data as any)?.connect_account_id ?? null,
+        }
       : null,
   })
 }

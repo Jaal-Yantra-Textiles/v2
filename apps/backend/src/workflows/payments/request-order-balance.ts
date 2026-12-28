@@ -5,10 +5,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
-import {
-  createOrUpdateOrderPaymentCollectionWorkflow,
-  createPaymentSessionsWorkflow,
-} from "@medusajs/core-flows"
+import { createOrUpdateOrderPaymentCollectionWorkflow } from "@medusajs/core-flows"
 
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import {
@@ -20,7 +17,11 @@ import {
   type BalancePlan,
 } from "../../lib/payments/balance-collection"
 import { createPayuBalanceLink } from "../../lib/payments/payu-balance"
-import { isStaleStripeSession, pickStripeSession } from "../../lib/payments/ensure-stripe-session"
+import {
+  ensureStripeSessionForCollection,
+  isStaleStripeSession,
+  pickStripeSession,
+} from "../../lib/payments/ensure-stripe-session"
 
 /**
  * Raise the balance on an order and mint the link that collects it.
@@ -203,13 +204,14 @@ const ensureBalanceSessionStep = createStep(
      * and the partner with nothing to send.
      */
     try {
-      await createPaymentSessionsWorkflow(container).run({
-        input: {
-          payment_collection_id: input.payment_collection_id,
-          provider_id: "pp_stripe_stripe",
-        },
-      })
-      return new StepResponse({ ok: true })
+      // Region-aware: an Australian order gets a session on JYT's AU account,
+      // a partner on Connect gets Connect. A hard-coded `pp_stripe_stripe` threw
+      // "not enabled in the cart's region" for any region without it.
+      const ensured = await ensureStripeSessionForCollection(
+        container,
+        input.payment_collection_id
+      )
+      return new StepResponse({ ok: !!ensured.session })
     } catch {
       return new StepResponse({ ok: false })
     }

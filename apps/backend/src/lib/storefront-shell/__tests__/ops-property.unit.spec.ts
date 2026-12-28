@@ -33,7 +33,8 @@ const CALLS_PER_SEQUENCE = 6
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v))
 /** Page operations have their own seeded run in pages.unit.spec.ts. */
-const REGION_OP_NAMES = OP_NAMES.filter((n) => !n.endsWith("_page"))
+// Style operations have their own spec (styles.unit.spec.ts).
+const REGION_OP_NAMES = OP_NAMES.filter((n) => !n.endsWith("_page") && n !== "set_style" && n !== "set_drawing")
 const elements = (doc: ShellDoc): ShellElement[] => SHELL_REGIONS.flatMap((r) => doc.regions[r])
 
 const BRAND_SAMPLE: Record<string, any> = {

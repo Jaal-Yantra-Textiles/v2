@@ -38,10 +38,41 @@ export type RunCostSummary = {
   material: { total: number; items: any[] }
   energy: { total: number; breakdown: any[] }
   labor: { total: number; total_hours: number; rate_per_hour: number | null }
-  partner: { estimate: number | null; cost_type: string; total: number | null }
+  partner: {
+    estimate: number | null
+    cost_type: string
+    total: number | null
+    /** Pieces a per-unit rate was multiplied by (null for a fixed total). */
+    quantity: number | null
+    /** "made" once the run records what it made, "ordered" until then. */
+    quantity_basis: "made" | "ordered" | null
+  }
   grand_total: number | null
   cost_per_unit: number | null
   total_consumption_logs: number
+}
+
+/**
+ * The pieces a PER-UNIT partner rate is multiplied by (founder 2026-12-28):
+ * what was MADE, never above what was ordered — the same rule the payout uses
+ * (#3095/#3098). Until the run records what it made, the ordered quantity
+ * stands in, and the summary says so (`quantity_basis: "ordered"`).
+ *
+ * 🔴 It used to be rate × ORDERED: 10 ordered × ₹1,200 = ₹12,000 on a run that
+ * made 8, and `cost_per_unit` (₹12,000 ÷ 8 = ₹1,500) then priced the product
+ * 25% high at approval. Now ₹9,600 and ₹1,200.
+ */
+export function partnerPieceBasis(run: {
+  quantity?: number | string | null
+  produced_quantity?: number | string | null
+}): { pieces: number; basis: "made" | "ordered" } {
+  const ordered = Number(run?.quantity)
+  const hasOrdered = Number.isFinite(ordered) && ordered > 0
+  const produced = run?.produced_quantity == null ? NaN : Number(run.produced_quantity)
+  if (Number.isFinite(produced) && produced >= 0) {
+    return { pieces: hasOrdered ? Math.min(produced, ordered) : produced, basis: "made" }
+  }
+  return { pieces: hasOrdered ? ordered : 1, basis: "ordered" }
 }
 
 export async function computeRunCostSummary(
@@ -189,12 +220,10 @@ export async function computeRunCostSummary(
     ? Number((run as any).partner_cost_estimate)
     : null
   const costType = (run as any).cost_type || "total"
+  const basis = partnerPieceBasis(run as any)
   let partnerTotal: number | null = null
   if (partnerCost != null) {
-    partnerTotal =
-      costType === "per_unit"
-        ? partnerCost * ((run as any).quantity || 1)
-        : partnerCost
+    partnerTotal = costType === "per_unit" ? partnerCost * basis.pieces : partnerCost
   }
 
   const knownCosts = [materialTotal, energyTotal, laborTotal, partnerTotal].filter(
@@ -227,7 +256,13 @@ export async function computeRunCostSummary(
       total_hours: totalLaborHours,
       rate_per_hour: laborRatePerUnit,
     },
-    partner: { estimate: partnerCost, cost_type: costType, total: partnerTotal },
+    partner: {
+      estimate: partnerCost,
+      cost_type: costType,
+      total: partnerTotal,
+      quantity: costType === "per_unit" ? basis.pieces : null,
+      quantity_basis: costType === "per_unit" ? basis.basis : null,
+    },
     grand_total: grandTotal,
     cost_per_unit: costPerUnit,
     total_consumption_logs: logs.length,

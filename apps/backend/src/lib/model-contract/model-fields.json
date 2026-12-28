@@ -1435,6 +1435,7 @@
       "id",
       "is_active",
       "locale",
+      "metadata",
       "name",
       "subject",
       "template_key",
@@ -1544,6 +1545,7 @@
       "metadata",
       "name",
       "parent_folder",
+      "partner_id",
       "path",
       "slug",
       "sort_order",
@@ -2116,6 +2118,8 @@
       "notes",
       "partner_id",
       "quantity",
+      "supplier_stock_location_id",
+      "supplier_stock_taken_at",
       "tracking_number",
       "transaction_id",
       "updated_at"
@@ -2255,7 +2259,9 @@
       "created_at",
       "currency_code",
       "deleted_at",
+      "deliver_to_partner_id",
       "expected_delivery_date",
+      "for_production_run_id",
       "id",
       "is_sample",
       "metadata",
@@ -2633,6 +2639,25 @@
       "updated_at"
     ]
   },
+  "JytNetworkSetting (modules/jyt_network/models/jyt-network-setting.ts)": {
+    "file": "modules/jyt_network/models/jyt-network-setting.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "id",
+      "last_error",
+      "metadata",
+      "report_sales",
+      "share_products",
+      "shared_at",
+      "shared_count",
+      "shared_hash",
+      "status_sent_at",
+      "status_sent_hash",
+      "updated_at",
+      "withdrawn_at"
+    ]
+  },
   "KitBroadcast (modules/kit/models/kit-broadcast.ts)": {
     "file": "modules/kit/models/kit-broadcast.ts",
     "fields": [
@@ -2741,6 +2766,150 @@
       "updated_at"
     ]
   },
+  "LinkAccount (modules/jyt_link/models/link-account.ts)": {
+    "file": "modules/jyt_link/models/link-account.ts",
+    "fields": [
+      "created_at",
+      "credit_limit",
+      "currency_code",
+      "deleted_at",
+      "house",
+      "id",
+      "metadata",
+      "network_report_sales",
+      "network_reported_at",
+      "network_share_products",
+      "note",
+      "partner_id",
+      "raw_credit_limit",
+      "updated_at"
+    ]
+  },
+  "LinkDepositEntry (modules/jyt_link/models/link-deposit-entry.ts)": {
+    "file": "modules/jyt_link/models/link-deposit-entry.ts",
+    "fields": [
+      "amount",
+      "created_at",
+      "created_by",
+      "currency_code",
+      "deleted_at",
+      "id",
+      "kind",
+      "maker_order_id",
+      "metadata",
+      "partner_id",
+      "raw_amount",
+      "reason",
+      "source_ref",
+      "updated_at"
+    ]
+  },
+  "LinkListing (modules/jyt_link/models/link-listing.ts)": {
+    "file": "modules/jyt_link/models/link-listing.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "description",
+      "handle",
+      "id",
+      "images",
+      "metadata",
+      "partner_id",
+      "prices",
+      "product_ref",
+      "subtitle",
+      "synced_at",
+      "thumbnail",
+      "title",
+      "updated_at",
+      "url"
+    ]
+  },
+  "LinkMakerItem (modules/jyt_link/models/link-maker-item.ts)": {
+    "file": "modules/jyt_link/models/link-maker-item.ts",
+    "fields": [
+      "courier_estimate",
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "from_location_id",
+      "id",
+      "maker_partner_id",
+      "metadata",
+      "paid_by",
+      "partner_id",
+      "raw_courier_estimate",
+      "raw_unit_price",
+      "status",
+      "title",
+      "unit_price",
+      "updated_at",
+      "weight_grams"
+    ]
+  },
+  "LinkMakerOrder (modules/jyt_link/models/link-maker-order.ts)": {
+    "file": "modules/jyt_link/models/link-maker-order.ts",
+    "fields": [
+      "accepted_at",
+      "awb",
+      "canceled_at",
+      "carrier",
+      "charged_amount",
+      "cod_amount",
+      "cod_commission_amount",
+      "cod_jyt_brought",
+      "cod_jyt_ref",
+      "cod_paid_on_amount",
+      "cod_paid_on_at",
+      "cod_paid_on_by",
+      "cod_payout_ref",
+      "courier_estimate",
+      "courier_included",
+      "created_at",
+      "decline_reason",
+      "declined_at",
+      "deleted_at",
+      "delivered_at",
+      "display_ref",
+      "from_location_id",
+      "held_amount",
+      "id",
+      "instance_audience",
+      "lines",
+      "maker_paid_by",
+      "maker_paid_confirmed_at",
+      "maker_partner_id",
+      "maker_pay",
+      "maker_pay_refunded",
+      "metadata",
+      "partner_id",
+      "purpose",
+      "raw_charged_amount",
+      "raw_cod_amount",
+      "raw_cod_commission_amount",
+      "raw_cod_paid_on_amount",
+      "raw_courier_estimate",
+      "raw_held_amount",
+      "raw_maker_pay",
+      "raw_return_charge",
+      "reference_id",
+      "released_at",
+      "return_charge",
+      "return_kind",
+      "return_reason",
+      "return_settled_at",
+      "returned_at",
+      "ship_to",
+      "shipped_at",
+      "status",
+      "stock_added",
+      "stock_note",
+      "stock_received_at",
+      "tracking_url",
+      "updated_at",
+      "weight_grams"
+    ]
+  },
   "LinkPayment (modules/jyt_link/models/link-payment.ts)": {
     "file": "modules/jyt_link/models/link-payment.ts",
     "fields": [
@@ -2750,6 +2919,8 @@
       "deleted_at",
       "id",
       "instance_audience",
+      "jyt_brought",
+      "jyt_ref",
       "last_notified_at",
       "merchant",
       "metadata",
@@ -2758,14 +2929,56 @@
       "partner_id",
       "partner_payment_config_id",
       "raw_amount",
+      "raw_seller_commission_amount",
+      "raw_seller_fee_amount",
+      "raw_seller_paid_amount",
       "raw_verified_amount",
       "reference",
       "refunds",
+      "seller_commission_amount",
+      "seller_fee_amount",
+      "seller_paid_amount",
+      "seller_paid_at",
+      "seller_paid_by",
+      "seller_payout_ref",
       "status",
       "txnid",
       "updated_at",
       "verified_amount",
       "verified_at"
+    ]
+  },
+  "LinkProductionJob (modules/jyt_link/models/link-production-job.ts)": {
+    "file": "modules/jyt_link/models/link-production-job.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "design_id",
+      "id",
+      "inquiry_id",
+      "kind",
+      "metadata",
+      "partner_id",
+      "reference_id",
+      "request_hash",
+      "result",
+      "updated_at"
+    ]
+  },
+  "LinkReferral (modules/jyt_link/models/link-referral.ts)": {
+    "file": "modules/jyt_link/models/link-referral.ts",
+    "fields": [
+      "code",
+      "created_at",
+      "created_by",
+      "deleted_at",
+      "id",
+      "label",
+      "metadata",
+      "partner_id",
+      "revoked_at",
+      "revoked_by",
+      "updated_at"
     ]
   },
   "LinkShipment (modules/jyt_link/models/link-shipment.ts)": {
@@ -2983,6 +3196,21 @@
       "user_id"
     ]
   },
+  "MediaAttachment (modules/media/models/media-attachment.ts)": {
+    "file": "modules/media/models/media-attachment.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "id",
+      "media_file_id",
+      "metadata",
+      "partner_id",
+      "target_id",
+      "target_type",
+      "updated_at",
+      "url"
+    ]
+  },
   "MediaComment (modules/media/models/media-comment.ts)": {
     "file": "modules/media/models/media-comment.ts",
     "fields": [
@@ -3025,6 +3253,7 @@
       "metadata",
       "mime_type",
       "original_name",
+      "partner_id",
       "tags",
       "title",
       "updated_at",
@@ -3091,6 +3320,29 @@
       "status",
       "updated_at",
       "wa_message_id"
+    ]
+  },
+  "NetworkProductionJob (modules/jyt_network/models/network-production-job.ts)": {
+    "file": "modules/jyt_network/models/network-production-job.ts",
+    "fields": [
+      "bill_id",
+      "buyer_told_in_production_at",
+      "created_at",
+      "deleted_at",
+      "design_id",
+      "id",
+      "job_id",
+      "last_error",
+      "maker_name",
+      "maker_run_id",
+      "metadata",
+      "order_id",
+      "reference_id",
+      "request_id",
+      "state",
+      "state_changed_at",
+      "synced_at",
+      "updated_at"
     ]
   },
   "Note (modules/notes/models/note.ts)": {
@@ -3228,6 +3480,7 @@
       "metadata",
       "name",
       "onboarded_by_jyt",
+      "payout_retention_bps",
       "raw_materials_on_account_limit",
       "status",
       "storefront_branch",
@@ -3468,6 +3721,27 @@
       "shipping_carrier",
       "shipping_currency_code",
       "status",
+      "updated_at"
+    ]
+  },
+  "PartnerInventoryAdjustment (modules/partner_inventory/models/inventory-adjustment.ts)": {
+    "file": "modules/partner_inventory/models/inventory-adjustment.ts",
+    "fields": [
+      "created_at",
+      "created_by",
+      "deleted_at",
+      "delta",
+      "id",
+      "inventory_item_id",
+      "location_id",
+      "note",
+      "partner_id",
+      "raw_delta",
+      "raw_stocked_after",
+      "raw_stocked_before",
+      "reason",
+      "stocked_after",
+      "stocked_before",
       "updated_at"
     ]
   },
@@ -3975,6 +4249,9 @@
       "currency",
       "deleted_at",
       "documents",
+      "held_for_run_id",
+      "held_until",
+      "hold_reason",
       "id",
       "items",
       "metadata",
@@ -4260,6 +4537,7 @@
       "approval_reason",
       "approved_product_id",
       "approved_variant_id",
+      "arrived_quantity",
       "cancelled_at",
       "cancelled_reason",
       "captured_at",
@@ -4281,7 +4559,9 @@
       "execution_mode",
       "finish_notes",
       "finished_at",
+      "handed_over_quantity",
       "id",
+      "insure_in_transit",
       "last_reminded_at",
       "lifecycle_transaction_id",
       "metadata",
@@ -4529,6 +4809,42 @@
       "usage_guidelines",
       "weight",
       "width"
+    ]
+  },
+  "RunQualityFailure (modules/production_runs/models/run-quality-failure.ts)": {
+    "file": "modules/production_runs/models/run-quality-failure.ts",
+    "fields": [
+      "amount",
+      "created_at",
+      "credit_id",
+      "credited_amount",
+      "currency_code",
+      "deducted_from_held",
+      "deducted_from_submission_id",
+      "deleted_at",
+      "design_id",
+      "fault",
+      "id",
+      "metadata",
+      "notes",
+      "partner_id",
+      "photos",
+      "production_run_id",
+      "quantity",
+      "rate",
+      "raw_amount",
+      "raw_credited_amount",
+      "raw_deducted_from_held",
+      "raw_rate",
+      "reason",
+      "recorded_by",
+      "recorded_by_type",
+      "resolved_at",
+      "resolved_by",
+      "rework_task_id",
+      "rework_tries",
+      "status",
+      "updated_at"
     ]
   },
   "SegmentMember (modules/ad-planning/models/segment-member.ts)": {
@@ -5045,6 +5361,39 @@
       "updated_at",
       "visual_observations",
       "weave_or_knit"
+    ]
+  },
+  "TransitLoss (modules/fullfilled_orders/models/transit_loss.ts)": {
+    "file": "modules/fullfilled_orders/models/transit_loss.ts",
+    "fields": [
+      "absorbed_by_jyt_amount",
+      "amount",
+      "awb",
+      "carrier",
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "goods_transfer_id",
+      "id",
+      "insured",
+      "metadata",
+      "partner_id",
+      "pieces_lost",
+      "production_run_id",
+      "raw_absorbed_by_jyt_amount",
+      "raw_amount",
+      "raw_recovered_amount",
+      "raw_unit_value",
+      "received_quantity",
+      "recovered_amount",
+      "resolution_note",
+      "resolved_at",
+      "resolved_by",
+      "shipment_id",
+      "shipped_quantity",
+      "status",
+      "unit_value",
+      "updated_at"
     ]
   },
   "UnifiedOrderKind (modules/unified_order_kind/models/unified-order-kind.ts)": {

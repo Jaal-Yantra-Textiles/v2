@@ -327,6 +327,58 @@ setupSharedTestSuite(() => {
       expect(await stockAt(item, destWh)).toBe(9)
     })
 
+    it("#3131 r2: a receiver can never count in more than the supplier recorded sending; the rest counts once it is sent", async () => {
+      for (const name of ["partner-order-sent", "partner-order-received", "partner-order-shipped", "partner-line-partial"]) {
+        await api
+          .post(
+            "/admin/task-templates",
+            { name, description: `${name} template`, priority: "medium", estimated_duration: 30, eventable: true, notifiable: true, metadata: { workflow_type: "partner_assignment" } },
+            adminHeaders
+          )
+          .catch(() => null)
+      }
+      const supplier = await makePartner("sentcap-sup")
+      const receiver = await makePartner("sentcap-recv")
+      const supplierWh = await makeLocation("Sentcap Supplier")
+      const receiverWh = await makeLocation("Sentcap Receiver")
+      await linkWarehouse(receiver.id, receiverWh)
+      const item = await makeItem("Matka Silk")
+      const order = await makeOrder(supplierWh, receiverWh, [{ item, qty: 4.8 }])
+      const lineId = order.lineIds[0]
+
+      await post(`/admin/inventory-orders/${order.id}/send-to-partner`, { partnerId: supplier.id, notes: "#3131" }, adminHeaders)
+      await post(`/partners/inventory-orders/${order.id}/start`, {}, supplier.headers)
+      // The supplier sends 2 m of the 4.8 m ordered.
+      const sent = await post(`/partners/inventory-orders/${order.id}/complete`, { lines: [{ order_line_id: lineId, quantity: 2 }] }, supplier.headers)
+      expect(sent.status).toBe(200)
+
+      const receive = (qty: number) =>
+        api
+          .post(`/partners/incoming-deliveries/${order.id}/receive`, { lines: [{ order_line_id: lineId, quantity: qty }] }, receiver.headers)
+          .catch((e: any) => e.response)
+
+      // Counting 4.8 would make 2.8 m from nothing: refused, nothing posted.
+      const over = await receive(4.8)
+      expect(over.status).toBe(400)
+      expect(String(over.data.message)).toMatch(/recorded sending 2 of 4.8/)
+      expect(await stockAt(item, receiverWh)).toBe(0)
+      // Our team's "receive everything outstanding" is capped the same way.
+      const all = await api.post(`/admin/inventory-orders/${order.id}/receive`, {}, adminHeaders).catch((e: any) => e.response)
+      expect(all.status).toBe(200)
+      expect(await stockAt(item, receiverWh)).toBe(2)
+      // Nothing left to count until more is sent.
+      expect((await receive(0.5)).status).toBe(400)
+      expect(await stockAt(item, receiverWh)).toBe(2)
+
+      // The supplier sends the other 2.8 m; now it counts in.
+      const rest = await api
+        .post(`/partners/inventory-orders/${order.id}/complete`, { lines: [{ order_line_id: lineId, quantity: 2.8 }] }, supplier.headers)
+        .catch((e: any) => e.response)
+      expect(rest.status).toBe(200)
+      expect((await receive(2.8)).status).toBe(200)
+      expect(await stockAt(item, receiverWh)).toBe(4.8)
+    })
+
     it("reminds the RECEIVING partner to count a delivery left uncounted for 3 days, once (#2289 S4)", async () => {
       for (const name of ["partner-order-sent", "partner-order-received", "partner-order-shipped"]) {
         await post(

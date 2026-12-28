@@ -24,6 +24,17 @@ const PaymentSubmission = model.define("payment_submission", {
   rejection_reason: model.text().nullable(),
   notes: model.text().nullable(),
   documents: model.json().nullable(), // [{ id, url, filename, mimeType }] — partner bills/invoices
+  /**
+   * #3095 — the HELD part of a run payout (retention). A held payout is a
+   * second Draft beside the run's pay-now payout, carrying one `retention`
+   * line that names no run and no design — so no run/design claim guard counts
+   * it twice; the pay-now line alone claims the pieces. It may not be approved
+   * before `held_until`, nor while the run has a quality failure open or in
+   * rework. Typed columns, not metadata — they decide when money moves.
+   */
+  hold_reason: model.enum(["retention"]).nullable(),
+  held_until: model.dateTime().nullable(),
+  held_for_run_id: model.text().nullable(),
   metadata: model.json().nullable(),
   items: model.hasMany(() => PaymentSubmissionItem, {
     mappedBy: "submission",

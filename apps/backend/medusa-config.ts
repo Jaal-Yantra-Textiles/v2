@@ -369,14 +369,9 @@ module.exports = defineConfig({
     // ALB an in-memory cache loses the challenge whenever the verify request
     // lands on the other task. One process here, one cache, always found.
     //
-    // The block below is the DEPRECATED Cache module. Nothing needs it since
-    // 2.24; it is kept commented only as a pointer.
-    // {
-    //   resolve: "@medusajs/medusa/cache-redis",
-    //   options: {
-    //     redisUrl: process.env.REDIS_URL,
-    //   },
-    // },
+    // The deprecated Cache module (`@medusajs/medusa/cache-redis`) used to be
+    // listed here and in prod. Nothing resolves it since 2.24; it is gone from
+    // every config (#3065).
     // {
     //   resolve: "@medusajs/medusa/event-bus-redis",
     //   options: {
@@ -495,7 +490,7 @@ module.exports = defineConfig({
     // Payment module: register providers only when their creds are present, so
     // dev/test stay clean without keys (mirrors medusa-config.prod.ts). The
     // built-in system provider (pp_system_default) is always available.
-    ...(process.env.STRIPE_API_KEY || process.env.PAYU_MERCHANT_KEY || process.env.BTCPAY_SERVER_KEY
+    ...(process.env.STRIPE_API_KEY || process.env.STRIPE_AU_KEY || process.env.PAYU_MERCHANT_KEY || process.env.BTCPAY_SERVER_KEY
       ? [
           {
             resolve: "@medusajs/medusa/payment",
@@ -556,6 +551,26 @@ module.exports = defineConfig({
                            * The charge is now taken at checkout rather than
                            * authorised and captured later (#1840).
                            */
+                          capture: true,
+                        },
+                      },
+                    ]
+                  : []),
+                /**
+                 * JYT's Australian Stripe account → `pp_stripe_stripe-au`, the default for
+                 * the Australia region. Same stock provider and options as "stripe" above, a
+                 * second account. Registered only when its key is set. The publishable key
+                 * pages render with is picked per session in src/lib/payments/stripe-accounts.ts.
+                 */
+                ...(process.env.STRIPE_AU_KEY
+                  ? [
+                      {
+                        resolve: "@medusajs/medusa/payment-stripe",
+                        id: "stripe-au",
+                        options: {
+                          apiKey: process.env.STRIPE_AU_KEY,
+                          webhookSecret: process.env.STRIPE_AU_WEBHOOK_SECRET,
+                          automaticPaymentMethods: true,
                           capture: true,
                         },
                       },
@@ -965,8 +980,17 @@ module.exports = defineConfig({
     resolve: "./src/modules/location_ownership",
   },
   {
+    // #3062 slice 6 — the adjustment log behind /partners/inventory.
+    resolve: "./src/modules/partner_inventory",
+  },
+  {
     // #343 — records of courier/PayU work JYT does for dedicated instances.
     resolve: "./src/modules/jyt_link",
+  },
+  {
+    // #3090 — a dedicated store's JYT network switches (share products,
+    // report JYT-brought sales). Empty on JYT itself.
+    resolve: "./src/modules/jyt_network",
   },
   {
     resolve: "./src/modules/marketing",

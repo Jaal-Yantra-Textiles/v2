@@ -263,3 +263,55 @@ describe("the signed notice JYT sends the instance", () => {
     expect(verifyInstanceNotice(pass, "payu").ok).toBe(false)
   })
 })
+
+describe("PayU via JYT: a deposit top-up (#3062)", () => {
+  it("always goes to JYT's account, even when the partner's sales use their own", async () => {
+    const h = harness()
+    h.deps.jytMerchant = () => JYT
+    const s = await linkPayuSession(h.deps, SILA, SESSION, { purpose: "deposit_topup" })
+    expect(s).toMatchObject({ key: "jytkey", merchant: "jyt" })
+    expect(h.rows[0]).toMatchObject({ merchant: "jyt", metadata: { purpose: "deposit_topup" } })
+    expect(h.deps.merchantFor).not.toHaveBeenCalled()
+  })
+
+  it("is refused when JYT's own PayU account is not set up", async () => {
+    const h = harness()
+    await expect(linkPayuSession(h.deps, SILA, SESSION, { purpose: "deposit_topup" })).rejects.toThrow(/not set up/)
+    expect(h.rows).toHaveLength(0)
+  })
+
+  it("an ordinary session carries no purpose", async () => {
+    const h = harness()
+    await linkPayuSession(h.deps, SILA, SESSION)
+    expect(h.rows[0].metadata).toBeUndefined()
+  })
+
+  it("the after-capture step runs when PayU confirms, on the webhook and on verify, and not when PayU says unpaid", async () => {
+    const h = harness()
+    h.deps.jytMerchant = () => JYT
+    const onCaptured = jest.fn(async () => {})
+    h.deps.onCaptured = onCaptured
+    const s = await linkPayuSession(h.deps, SILA, SESSION, { purpose: "deposit_topup" })
+
+    h.verify.mockResolvedValueOnce({ paid: false, status: "pending", amount: 0, raw: {} } as any)
+    await linkPayuVerify(h.deps, SILA, s.txnid)
+    expect(onCaptured).not.toHaveBeenCalled()
+
+    await routeLinkPayuWebhook(h.deps, { txnid: s.txnid })
+    await linkPayuVerify(h.deps, SILA, s.txnid)
+    expect(onCaptured).toHaveBeenCalledTimes(2)
+    expect(onCaptured).toHaveBeenLastCalledWith(
+      expect.objectContaining({ txnid: s.txnid, status: "captured", verified_amount: 2100, metadata: { purpose: "deposit_topup" } })
+    )
+  })
+
+  it("a failing after-capture step does not break the verify answer", async () => {
+    const h = harness()
+    h.deps.jytMerchant = () => JYT
+    h.deps.onCaptured = jest.fn(async () => {
+      throw new Error("db down")
+    })
+    const s = await linkPayuSession(h.deps, SILA, SESSION, { purpose: "deposit_topup" })
+    await expect(linkPayuVerify(h.deps, SILA, s.txnid)).resolves.toMatchObject({ paid: true, status: "captured" })
+  })
+})

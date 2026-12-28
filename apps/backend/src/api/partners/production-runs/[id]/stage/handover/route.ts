@@ -12,6 +12,8 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
 import { createProductionRunTransfer } from "../../../../../../workflows/production-runs/create-production-run-transfer"
+import { transferQuantity } from "../../../../../../workflows/production-runs/lib/goods-transfer-shipment"
+import { assertWithinSendable, piecesAlreadySent } from "../../../../../../lib/producer-run-sends"
 import { HANDOVER_TO_RUN_KEY } from "../../../../../../workflows/production-runs/lib/estimate-stage"
 import { resolvePartnerLocation } from "../../../../../../workflows/production-runs/lib/partner-location"
 import { findNextStageRuns, listOutgoingHandovers, loadStageRunForPartner, partnerNames } from "../helpers"
@@ -21,6 +23,8 @@ const HandoverSchema = z.object({
   to_run_id: z.string().min(1).optional(),
   /** Omit to record a hand-delivery with no courier. */
   carrier: z.string().min(1).optional(),
+  /** Insure in transit (Delhivery B2B only). Omitted → the job's own choice, off by default. */
+  insurance: z.boolean().optional(),
   quantity: z.number().positive().optional(),
   weight_grams: z.number().positive().optional(),
   dimensions_cm: z
@@ -86,12 +90,16 @@ export const POST = async (req: AuthenticatedMedusaRequest & { params: { id: str
     )
   }
 
+  // #3109 gap: never more pieces on the road than the maker made.
+  assertWithinSendable(run, await piecesAlreadySent(req.scope, run.id), transferQuantity(run, body.quantity))
+
   const transfer = await createProductionRunTransfer(req.scope, {
     productionRunId: run.id,
     toLocationId: destination.location_id,
     reason: "finishing",
     quantity: body.quantity,
     carrier: body.carrier,
+    insurance: body.insurance,
     weightGrams: body.weight_grams,
     dimensionsCm: body.dimensions_cm as any,
     notes: body.notes,

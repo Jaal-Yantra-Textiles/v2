@@ -6,6 +6,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../../../../../modules/production_run
 import type ProductionRunService from "../../../../../../modules/production_runs/service"
 import { updateDesignWorkflow } from "../../../../../../workflows/designs/update-design"
 import { listSingleDesignsWorkflow } from "../../../../../../workflows/designs/list-single-design"
+import { assertAttachableMedia } from "../../../../../../lib/partner-url-guard"
 
 const attachMediaSchema = z.object({
   media_files: z
@@ -80,6 +81,10 @@ export async function POST(
   ).run({
     input: { id: designId, fields: ["*"] },
   })
+
+  // 🔴 A new address must be a file in our storage; one already on the design
+  // may be re-sent (#3131 follow-up).
+  assertAttachableMedia(media_files, mergedMeta, currentDesign)
 
   const existing = (currentDesign as any)?.media_files || []
   const existingMeta = (currentDesign as any)?.metadata || {}

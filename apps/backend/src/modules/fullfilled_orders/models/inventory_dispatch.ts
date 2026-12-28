@@ -31,6 +31,14 @@ const InventoryDispatch = model.define("inventory_dispatch", {
   notes: model.text().nullable(),
   /** The completing workflow's transaction, for rollback and tracing. */
   transaction_id: model.text().nullable(),
+  /**
+   * When this dispatch's goods came off the supplier's own warehouse, and
+   * which one (#3103). Set by the send since #3132, and by the
+   * `correct-supplier-stock-for-past-sends` job for older sends. Null: no
+   * stock was taken for it. Read before taking, so nothing is taken twice.
+   */
+  supplier_stock_taken_at: model.dateTime().nullable(),
+  supplier_stock_location_id: model.text().nullable(),
   metadata: model.json().nullable(),
 })
 

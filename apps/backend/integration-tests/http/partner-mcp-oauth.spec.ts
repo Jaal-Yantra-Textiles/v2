@@ -919,7 +919,7 @@ setupSharedTestSuite(() => {
       const out = await processPayuLinkWebhook(
         container,
         { status: "success", udf1: `pbill:${rows[0].id}`, txnid: `T-${rows[0].id}` },
-        { verifyTransaction: (async () => ({ paid: true, status: "success", amount: null, raw: {} })) as any }
+        { verifyTransaction: (async (_t: string, _m?: number, ref?: string) => ({ paid: true, status: "success", amount: null, raw: { udf1: ref } })) as any }
       )
       expect(out.completed).toBe(true)
       const [job] = await bills.listPurchaseBillJobs({ bill_id: res.data.bill.id })

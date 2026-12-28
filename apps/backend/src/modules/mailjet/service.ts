@@ -162,13 +162,24 @@ class MailjetNotificationProviderService extends AbstractNotificationProviderSer
       htmlContent = templateData?.html || templateData?.message || "No content available"
     }
 
+    // A template sender may be "Shop Name <hello@shop.in>". Mailjet wants the
+    // address and the name apart; the whole string in Email is refused.
+    const from = mailjetAddress(fromEmail, fromName)
+    // Replies: a dedicated store's emails name the shop's own address
+    // (`_template_reply_to`, set by the send path). Without it a buyer's reply
+    // went to the sender address, not the shop. Only Resend set it before.
+    const replyTo = templateData?._template_reply_to
+      ? mailjetAddress(String(templateData._template_reply_to))
+      : null
+
     try {
       const result = await this.mailjetClient
         .post("send", { version: "v3.1" })
         .request({
           Messages: [
             {
-              From: { Email: fromEmail, Name: fromName },
+              From: from,
+              ...(replyTo ? { ReplyTo: replyTo } : {}),
               To: [{ Email: notification.to }],
               Subject: subject,
               HTMLPart: htmlContent || "No content",
@@ -306,3 +317,20 @@ class MailjetNotificationProviderService extends AbstractNotificationProviderSer
 }
 
 export default MailjetNotificationProviderService
+
+/**
+ * PURE: "Name <addr@x>" or "addr@x" → Mailjet's `{ Email, Name }`. The name in
+ * the string wins over the fallback name.
+ */
+export function mailjetAddress(
+  raw: string,
+  fallbackName?: string
+): { Email: string; Name?: string } {
+  const text = String(raw || "").trim()
+  const m = text.match(/^\s*"?([^"<]*?)"?\s*<\s*([^>\s]+)\s*>\s*$/)
+  if (m) {
+    const name = m[1].trim() || fallbackName
+    return name ? { Email: m[2], Name: name } : { Email: m[2] }
+  }
+  return fallbackName ? { Email: text, Name: fallbackName } : { Email: text }
+}

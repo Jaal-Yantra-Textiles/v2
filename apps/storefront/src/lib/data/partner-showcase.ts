@@ -19,6 +19,8 @@ export type ShowcasePartner = {
   /** #2444 — has a public page at /partners/<handle>. */
   is_public?: boolean
   storefront_url: string | null
+  /** JYT's referral code for a dedicated store; add as `?ref=` to its links. */
+  jyt_ref?: string | null
   store: { id: string; name: string }
   categories: Array<{ id: string; name: string; handle: string }>
   collections: Array<{ id: string; title: string; handle: string }>

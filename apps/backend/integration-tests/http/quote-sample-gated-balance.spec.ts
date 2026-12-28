@@ -361,7 +361,7 @@ setupSharedTestSuite(() => {
         expect((await schedules().findByOrderId(orderId)).balance_status).toBe("due")
 
         const settled = await settlePayuBalance(container(), s.id, { txnid: "txn_ok" }, {
-          verifyTransaction: async () => ({ paid: true, status: "success", amount: Number(s.balance_amount) } as any),
+          verifyTransaction: async (_t: string, _m?: number, ref?: string) => ({ paid: true, status: "success", amount: Number(s.balance_amount), raw: { udf1: ref } } as any),
         })
         expect(settled.settled).toBe(true)
 

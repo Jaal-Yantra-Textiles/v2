@@ -21,6 +21,8 @@ export type PreparedPaymentCollection = {
       provider_id: string
       status: string
       client_secret: string | null
+      /** Set for a Stripe Connect direct charge (the partner's account). */
+      connect_account_id?: string | null
     } | null
   }
   settled: boolean

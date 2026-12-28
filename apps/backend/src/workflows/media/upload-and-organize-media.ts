@@ -238,6 +238,8 @@ export type CreateMediaRecordsStepInput = {
   folderId?: string;
   albumIds?: string[];
   metadata?: Record<string, any>;
+  /** #3062 slice 5: the partner who owns these files (typed column). Omit for admin uploads. */
+  partnerId?: string;
 };
 
 export const createMediaRecordsStep = createStep(
@@ -261,6 +263,7 @@ export const createMediaRecordsStep = createStep(
           ...(input.folderId && { folder_id: input.folderId }), // Only include folder if it's defined
           is_public: true,
           metadata: input.metadata || {},
+          ...(input.partnerId && { partner_id: input.partnerId }),
         });
         
         // Associate with albums if provided
@@ -326,6 +329,8 @@ export type UploadAndOrganizeMediaInput = {
   existingFolderId?: string;
   existingAlbumIds?: string[];
   metadata?: Record<string, any>;
+  /** #3062 slice 5: the partner who owns these files. Omit for admin uploads. */
+  partnerId?: string;
 };
 
 // Main composite workflow
@@ -368,6 +373,7 @@ export const uploadAndOrganizeMediaWorkflow = createWorkflow(
       folderId: computedFolderId,
       albumIds: computedAlbumIds,
       metadata: input.metadata,
+      partnerId: input.partnerId,
     });
 
     return new WorkflowResponse({

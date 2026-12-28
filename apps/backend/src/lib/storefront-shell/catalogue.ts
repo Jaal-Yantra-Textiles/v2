@@ -188,9 +188,9 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "site_header",
     description:
-      "The bar at the top of every page: logo, menu links, search, account and cart icons. Variants: classic (menu button left, logo centre), inline (logo left, links in the bar with drop-downs), stacked (big centred logo, links underneath), minimal (logo left, icons right), editorial (no bar: a line of small grey text across the top, `meta_left` and the local time at the left, `meta_right` lines at the far right, search and cart as plain words next to the menu links, and the logo set apart below; NOT drawn by the storefront yet). `nav_style` sets how menu links look: plain, underline, or marker (underlined with a small dot, filled on the current page). `floating_on_scroll` keeps the menu as a small floating strip while scrolling. `logo_position` offset sets the logo off-centre to the left; `logo_overlap` lets it stay in place over the content while scrolling.",
+      "The bar at the top of every page: logo, menu links, search, account and cart icons. Variants: classic (menu button left, logo centre), inline (logo left, links in the bar with drop-downs), stacked (big centred logo, links underneath), minimal (logo left, icons right), mega (logo left, links in the bar; a link with children opens a wide panel of them with a feature tile; becomes a slide-in menu on phones), drawer (menu button, centred logo, cart; the menu slides in from the side), editorial (no bar: a line of small grey text across the top, `meta_left` and the local time at the left, `meta_right` lines at the far right, search and cart as plain words next to the menu links, and the logo set apart below). mega, drawer and editorial are drawn only on a store whose drawing is shell (elsewhere the classic header shows). `nav_style` sets how menu links look: plain, underline, or marker (underlined with a small dot, filled on the current page). `floating_on_scroll` keeps the menu as a small floating strip while scrolling. `logo_position` offset sets the logo off-centre to the left; `logo_overlap` lets it stay in place over the content while scrolling.",
     regions: ["header"],
-    variants: ["classic", "inline", "stacked", "minimal", "editorial"],
+    variants: ["classic", "inline", "stacked", "minimal", "mega", "drawer", "editorial"],
     settings: z.strictObject({
       links: z.array(navLink).max(30).optional(),
       show_account_link: z.boolean().optional(),
@@ -220,7 +220,7 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "site_footer",
     description:
-      "The foot of every page: a line about the shop, copyright, social links, up to 12 plain `links` (for example to custom pages) and an optional newsletter sign-up. `style` columns is the usual footer; editorial is one quiet line of small text and underlined links (NOT drawn by the storefront yet).",
+      "The foot of every page: a line about the shop, copyright, social links, up to 12 plain `links` (for example to custom pages) and an optional newsletter sign-up. `style` columns is the usual footer; editorial is one quiet line of small text and underlined links (drawn only on a store whose drawing is shell).",
     regions: ["footer"],
     variants: [],
     settings: z.strictObject({
@@ -242,9 +242,9 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "hero",
     description:
-      "The big opening banner of the home page: headline, supporting lines, up to two buttons, an optional background photo and a few feature bullets. Variants place the text: center, left, right, or split (text beside the photo).",
+      "The big opening banner of the home page: headline, supporting lines, up to two buttons, an optional background photo and a few feature bullets. Variants place the text: center, left, right, or split (text beside the photo); and, drawn only on a store whose drawing is shell: editorial (a very large headline beside a short note, the photo full width below), minimal (text only, centred, two buttons), framed (the photo as a rounded card, text over its lower left).",
     regions: ["home"],
-    variants: ["center", "left", "right", "split"],
+    variants: ["center", "left", "right", "split", "editorial", "minimal", "framed"],
     settings: z.strictObject({
       animation: z.enum(ANIMATION_TYPES).optional(),
       bg_animation: z
@@ -466,7 +466,7 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "featured_products",
     description:
-      "A hand-picked row of products. Give `product_handles` to show exactly those products in that order; or `collection_handle` to show a collection; or neither to show the newest. `limit` caps how many. Handles must come from list_storefront_products / list_storefront_collections. Variants set the columns: grid-2, grid-3, grid-4. NOT drawn by the storefront yet.",
+      "A hand-picked row of products. Give `product_handles` to show exactly those products in that order; or `collection_handle` to show a collection; or neither to show the newest. `limit` caps how many. Handles must come from list_storefront_products / list_storefront_collections. Variants set the columns: grid-2, grid-3, grid-4. Drawn only when the store's drawing is shell.",
     regions: ["home"],
     variants: ["grid-2", "grid-3", "grid-4"],
     settings: z.strictObject({
@@ -485,7 +485,7 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "chapter_strip",
     description:
-      "A row of 2-6 stills, each with a short caption under it, numbered like chapters (I, II, III or 1, 2, 3). `active` is the chapter in full colour; with `mute_inactive` the others are washed out until pointed at. Stills only: no video yet. NOT drawn by the storefront yet.",
+      "A row of 2-6 stills, each with a short caption under it, numbered like chapters (I, II, III or 1, 2, 3). `active` is the chapter in full colour; with `mute_inactive` the others are washed out until pointed at. Stills only: no video yet. Drawn only when the store's drawing is shell.",
     regions: ["home"],
     variants: [],
     settings: z.strictObject({
@@ -502,7 +502,7 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "collection_feature",
     description:
-      "One collection shown as a single picture with a small label. Variants: label-left (the label and an underlined link to the collection sit in the far left column, the picture starts in the middle of the page), stacked (label above the picture). `collection_handle` must come from list_storefront_collections; `image_url` from list_storefront_media. NOT drawn by the storefront yet.",
+      "One collection shown as a single picture with a small label. Variants: label-left (the label and an underlined link to the collection sit in the far left column, the picture starts in the middle of the page), stacked (label above the picture). `collection_handle` must come from list_storefront_collections; `image_url` from list_storefront_media. Drawn only when the store's drawing is shell.",
     regions: ["home"],
     variants: ["label-left", "stacked"],
     settings: z.strictObject({
@@ -519,7 +519,7 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "editorial_feature",
     description:
-      "One large picture, a small strip of up to 4 thumbnails under it, and a short note set alone in the far column. Variants: media-left (picture left, note far right), media-right. Images from list_storefront_media. NOT drawn by the storefront yet.",
+      "One large picture, a small strip of up to 4 thumbnails under it, and a short note set alone in the far column. Variants: media-left (picture left, note far right), media-right. Images from list_storefront_media. Drawn only when the store's drawing is shell.",
     regions: ["home"],
     variants: ["media-left", "media-right"],
     settings: z.strictObject({
@@ -538,7 +538,7 @@ const DEFINITIONS: ElementDefinition[] = [
   define({
     type: "free_layout",
     description:
-      "A custom section built from five safe pieces that nest: stack (a column or row), grid (1-4 columns), text, image, button. Use it only when no ready block fits. At most 4 levels deep and 40 pieces. NOT drawn by the storefront yet.",
+      "A custom section built from five safe pieces that nest: stack (a column or row), grid (1-4 columns), text, image, button. Use it only when no ready block fits. At most 4 levels deep and 40 pieces. Drawn only when the store's drawing is shell.",
     regions: ["home"],
     variants: [],
     settings: freeLayoutSettingsSchema,

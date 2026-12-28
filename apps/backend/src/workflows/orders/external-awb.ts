@@ -231,6 +231,13 @@ export type AttachExternalAwbInput = {
   orderId: string
   fulfillmentId: string
   awb: string
+  /**
+   * #3062 — the waybill this one takes the place of, when the caller KNOWS
+   * that booking was cancelled with the carrier (a maker cancelled a label on
+   * JYT and booked another). Only that exact waybill may be written over; any
+   * other live waybill is still refused.
+   */
+  replacesCanceledAwb?: string
   /** Carrier name as the operator knows it. Not required to be integrated. */
   carrier: string
   trackingUrl?: string
@@ -368,7 +375,9 @@ export async function attachExternalAwb(
   // That is the #1225 orphan class, which is exactly what the cancel flow was
   // built to prevent; make the operator go through it.
   const existingAwb = fulfillment.data?.waybill || fulfillment.data?.tracking_number
-  if (existingAwb && String(existingAwb) !== awb) {
+  const replaced =
+    !!existingAwb && !!input.replacesCanceledAwb && String(existingAwb) === String(input.replacesCanceledAwb).trim()
+  if (existingAwb && String(existingAwb) !== awb && !replaced) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
       `Fulfillment ${input.fulfillmentId} already carries AWB ${existingAwb}. Cancel or detach it first — attaching over a live waybill leaves it billable with nothing pointing at it.`
@@ -389,7 +398,12 @@ export async function attachExternalAwb(
   // discoverable to any later status push or manual lookup.
   const trackingUrl = resolveExternalTrackingUrl(carrier, awb, input.trackingUrl)
 
-  const labels = buildAttachAwbLabels(fulfillment.labels, {
+  // A cancelled waybill's label row goes with it: nothing should find this
+  // fulfilment by a waybill the carrier no longer knows.
+  const keptLabels = replaced
+    ? (fulfillment.labels || []).filter((l: any) => l?.tracking_number !== String(existingAwb))
+    : fulfillment.labels
+  const labels = buildAttachAwbLabels(keptLabels, {
     tracking_number: awb,
     tracking_url: trackingUrl,
     label_url: input.labelUrl || "",

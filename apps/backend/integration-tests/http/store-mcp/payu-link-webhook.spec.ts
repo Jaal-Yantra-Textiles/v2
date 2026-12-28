@@ -163,17 +163,17 @@ setupSharedTestSuite(() => {
     it("completes the cart into an order when PayU re-verification confirms it, idempotently", async () => {
       const cartId = await buildCompletableCart()
       const payload = { status: "success", udf1: cartId, txnid: "918188", mihpayid: "mih_1" }
-      const verifyTransaction = jest.fn(async () => ({
+      const verifyTransaction = jest.fn(async (_t: string, _m?: number, ref?: string) => ({
         paid: true,
         status: "success",
         amount: 9999,
-        raw: {},
+        raw: { udf1: ref },
       }))
 
       const r1 = await processPayuLinkWebhook(getContainer(), payload, { verifyTransaction })
       expect(r1.completed).toBe(true)
       expect(typeof r1.order_id).toBe("string")
-      expect(verifyTransaction).toHaveBeenCalledWith("918188", expect.anything())
+      expect(verifyTransaction).toHaveBeenCalledWith("918188", expect.anything(), cartId)
 
       // Replay → idempotent: same order, no second completion.
       const r2 = await processPayuLinkWebhook(getContainer(), payload, { verifyTransaction })
@@ -197,7 +197,7 @@ setupSharedTestSuite(() => {
     })
 
     it("reports cart_not_found without throwing for an unknown cart", async () => {
-      const verifyTransaction = jest.fn(async () => ({ paid: true, status: "success", amount: 1, raw: {} }))
+      const verifyTransaction = jest.fn(async (_t: string, _m?: number, ref?: string) => ({ paid: true, status: "success", amount: 1, raw: { udf1: ref } }))
       const r = await processPayuLinkWebhook(
         getContainer(),
         { status: "success", udf1: "cart_nope", txnid: "t3" },

@@ -111,6 +111,7 @@ import updateDesignWorkflow from "../../../../../../workflows/designs/update-des
 import listSingleDesignsWorkflow from "../../../../../../workflows/designs/list-single-design"
 import { getPartnerFromAuthContext } from "../../../../helpers"
 import { z } from "@medusajs/framework/zod"
+import { assertAttachableMedia } from "../../../../../../lib/partner-url-guard"
 
 // Payload schema for attaching media to a design
 const partnerAttachMediaSchema = z.object({
@@ -118,7 +119,7 @@ const partnerAttachMediaSchema = z.object({
     .array(
       z.object({
         id: z.string().optional(),
-        // Accept absolute URLs or provider keys (e.g., "uploads/2025/09/19/file.jpg")
+        // Own storage only, or an address already on the design (checked below).
         url: z.string().min(1),
         isThumbnail: z.boolean().optional().default(false),
       })
@@ -176,6 +177,10 @@ export const POST = async (
   const { result: currentDesign } = await listSingleDesignsWorkflow(req.scope).run({
     input: { id: designId, fields: ["*"] },
   })
+
+  // 🔴 A new address must be a file in our storage; one already on the design
+  // may be re-sent (#3131 follow-up).
+  assertAttachableMedia(media_files, metadata, currentDesign)
 
   const existingMedia = Array.isArray(currentDesign?.media_files) ? currentDesign.media_files : []
   const existingMeta = (currentDesign?.metadata as Record<string, any> | undefined) || {}

@@ -52,6 +52,9 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // Media uploads are cross-cutting (design references, product photos,
   // storefront assets) so they must be reachable from any conversation.
   ["/partners/medias", "core"],
+  // #3062 slice 5 — the partner media library.
+  ["/partners/media", "core"],
+  ["/partners/media-folders", "core"],
   // AI vision + usage are cross-cutting — describe an image for a design OR a
   // product, check own usage from anywhere.
   ["/partners/ai", "core"],
@@ -84,6 +87,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
 
   // ---- orders: fulfilment + the whole post-purchase lifecycle ----
   ["/partners/orders", "orders"],
+  // "Ship for sellers": orders this partner makes and ships for another seller.
+  ["/partners/dropship-shipments", "orders"],
   ["/partners/order-edits", "orders"],
   ["/partners/returns", "orders"],
   ["/partners/claims", "orders"],
@@ -115,6 +120,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // ---- storefront: store channels + the public site + store configuration ----
   ["/partners/stores", "storefront"],
   ["/partners/storefront", "storefront"],
+  // #3062 slice 7 — store visitor analytics.
+  ["/partners/analytics", "storefront"],
 
   // Sub-trees of /partners/stores that belong to ANOTHER domain by meaning.
   //
@@ -159,13 +166,20 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // production run (accept/finish a dispatched task), so they ride the
   // production slice — an ask about a task is an ask about a run.
   ["/partners/production-runs", "production"],
+  // #3062 slice 4 — a dedicated store's production on JYT, over the link.
+  ["/partners/production", "production"],
   ["/partners/tasks", "production"],
   ["/partners/assigned-tasks", "production"],
 
   // ---- inventory: items, levels, raw materials, inventory orders, reservations ----
   ["/partners/inventory-items", "inventory"],
   ["/partners/inventory-orders", "inventory"],
+  // #3062 slice 3 — buying material from a supplier (optionally delivered
+  // straight to a maker) is an inventory order the producer places.
+  ["/partners/purchases", "inventory"],
   ["/partners/reservations", "inventory"],
+  // #3062 slice 6 — full inventory scoped to the partner.
+  ["/partners/inventory", "inventory"],
 
   // ---- customers: the partner's buyers + groups ----
   ["/partners/customers", "customers"],
@@ -181,6 +195,9 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // Store credit a partner gives a customer, and whether JYT credit works in
   // their store. Money ("credit" is money vocabulary), not customer admin.
   ["/partners/store-credits", "money"],
+  ["/partners/jyt-balance", "money"],
+  // Buying stock from a maker is asked for as stock ("order more stock"), not as money.
+  ["/partners/maker-stock-orders", "inventory"],
   ["/partners/store-credit-settings", "money"],
   ["/partners/payment-collections", "money"],
 ]
@@ -277,6 +294,7 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
   ],
   storefront: [
     "store", "stores", "storefront", "website", "web site", "page", "pages",
+    "analytics", "visitors", "traffic", "page views", "conversion",
     "block", "blocks", "domain", "provision", "provisioning", "deploy",
     "redeploy", "seed", "region", "regions",
     "homepage", "home page", "landing", "hero",

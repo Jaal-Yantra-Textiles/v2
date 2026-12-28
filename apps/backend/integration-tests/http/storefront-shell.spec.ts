@@ -153,6 +153,67 @@ setupSharedTestSuite(() => {
       expect((await publicTheme(a.domain)).hero.title).toBe("Old title")
     })
 
+    it("styles: described, saved as a draft, refused below 4.5:1, published only into the shell part", async () => {
+      expect((await safe(api.get("/partners/storefront/shell/styles"))).status).toBe(401)
+      const described = await api.get("/partners/storefront/shell/styles", { headers: a.headers })
+      expect(Object.keys(described.data.styles.operations).sort()).toEqual(["set_drawing", "set_style"])
+      expect(described.data.styles.components.cart.own.heading).toMatch(/text/)
+
+      // Unreadable text: refused whole, with the ratio and a colour that passes, nothing saved.
+      const low = await safe(
+        api.post(
+          "/partners/storefront/shell/ops",
+          { based_on: 1, ops: [{ op: "set_style", set: { "palette.background": "#ffffff", "palette.text": "#d0d0d0" } }] },
+          { headers: a.headers }
+        )
+      )
+      expect(low.status).toBe(422)
+      expect(low.data.errors[0]).toMatchObject({ code: "low_contrast", path: "styles.palette.text" })
+      expect(low.data.message).toMatch(/nearest colour that passes is #[0-9a-f]{6}/)
+      expect(await versionRows(a.websiteId)).toHaveLength(0)
+
+      // A value that tries to be CSS is refused.
+      const css = await safe(
+        api.post(
+          "/partners/storefront/shell/ops",
+          { based_on: 1, ops: [{ op: "set_style", set: { "header.background": "red;background:url(https://evil.test/x)" } }] },
+          { headers: a.headers }
+        )
+      )
+      expect(css.status).toBe(422)
+
+      const saved = await api.post(
+        "/partners/storefront/shell/ops",
+        {
+          based_on: 1,
+          ops: [
+            { op: "set_style", set: { "palette.background": "#f7f4ef", "palette.text": "#1f1a1c", "header.sticky": true, "cart.heading": "Your bag" } },
+            { op: "set_drawing", drawing: "shell" },
+          ],
+        },
+        { headers: a.headers }
+      )
+      expect(saved.status).toBe(200)
+      expect(saved.data).toMatchObject({ saved: true, latest_version: 2 })
+      // A draft never reaches the shop.
+      expect((await publicTheme(a.domain)).shell).toBeUndefined()
+
+      const published = await api.post("/partners/storefront/shell/publish", { version: 2 }, { headers: a.headers })
+      expect(published.status).toBe(200)
+      const theme = await publicTheme(a.domain)
+      expect(theme.shell.styles).toMatchObject({
+        drawing: "shell",
+        values: { header: { sticky: true }, cart: { heading: "Your bag" } },
+        palette: { background: "#f7f4ef", text: "#1f1a1c", primary: "#123456" },
+      })
+      // Classic keys of the theme are untouched by styles.
+      expect(theme.colors).toEqual({ primary: "#123456" })
+
+      // An old-editor save keeps the styles.
+      await api.put("/partners/storefront/website/theme", { hero: { title: "Old editor" } }, { headers: a.headers })
+      expect((await publicTheme(a.domain)).shell.styles.drawing).toBe("shell")
+    })
+
     it("refuses an image, product or collection the store does not have", async () => {
       const res = await safe(
         api.post(

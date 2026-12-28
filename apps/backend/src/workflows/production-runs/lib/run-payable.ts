@@ -14,6 +14,7 @@
 import { isProvenanceRun } from "../../consumption-logs/lib/reconcile-production-consumption"
 import { isAggregateRun } from "./run-kind"
 import { DYE_JOB_SOURCE } from "../../dye-jobs/lib/dye-job-rules"
+import { ESTIMATE_RUN_SOURCE } from "../../design-inquiries/estimate-job-constants"
 
 export type RunForPayout = {
   id?: string
@@ -38,6 +39,16 @@ export type RunForPayout = {
    * gets the pre-#1877 answer rather than a wrong one — see `run-kind.ts`.
    */
   child_run_count?: number | null
+  /**
+   * Pieces that arrived where they were sent (a maker's estimate-job run only;
+   * null until counted). See `estimatePieces`.
+   */
+  arrived_quantity?: number | null
+  /**
+   * Pieces the maker handed over (shipped on a courier transfer, counted on a
+   * hand-carried one). Paid on this when set. See `estimatePieces`.
+   */
+  handed_over_quantity?: number | null
 }
 
 /**
@@ -110,6 +121,63 @@ export const runUnitCost = (run: RunForPayout | null | undefined): number => {
   return Math.round((cost / units) * 100) / 100
 }
 
+/** A maker's run made from an accepted estimate (#2753). Callers must FETCH `metadata`. */
+export const isEstimateJobRun = (run: Pick<RunForPayout, "metadata"> | null | undefined): boolean =>
+  run?.metadata?.source === ESTIMATE_RUN_SOURCE
+
+const countOrNull = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === "") return null
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+
+/**
+ * Founder, 2026-12-28 (#3095): a maker's estimate job is paid for the pieces
+ * that ARRIVED, "pay what was made". A fixed-total estimate job used to pay the
+ * whole agreed total even when a piece was lost on the way.
+ *
+ * The count, one source: `arrived_quantity` (the next stage's or the
+ * producer's count, written from received transfers); before any count
+ * exists, what was MADE (`produced_quantity`); never above what was ordered.
+ * Returns null for any run that is not an estimate job, which keeps today's
+ * rule there: a total is the agreed total (#1596).
+ *
+ * Maker-fault QA failures are NOT subtracted here: they come off the held part
+ * of the payout afterwards (#3095 retention, failed pieces x rate), so arrived
+ * 5 then 1 failed pays for 4, once.
+ */
+export const estimatePieces = (
+  run: (RunForPayout & { produced_quantity?: number | null }) | null | undefined
+): { pieces: number; ordered: number | null; basis: "handed_over" | "arrived" | "produced" | "ordered" } | null => {
+  if (!run) return null
+  // Founder, 2026-12-28: paid for what the maker HANDED OVER. A piece a
+  // courier lost is a transit loss (courier claim or JYT), never the maker's.
+  const handedOver = countOrNull(run.handed_over_quantity)
+  const arrived = countOrNull(run.arrived_quantity)
+  if (!isEstimateJobRun(run) && arrived === null && handedOver === null) return null
+  const orderedRaw = Number(run.quantity)
+  const ordered = Number.isFinite(orderedRaw) && orderedRaw > 0 ? orderedRaw : null
+  const cap = (n: number) => (ordered === null ? n : Math.min(n, ordered))
+  if (handedOver !== null) return { pieces: cap(handedOver), ordered, basis: "handed_over" }
+  if (arrived !== null) return { pieces: cap(arrived), ordered, basis: "arrived" }
+  const produced = countOrNull(run.produced_quantity)
+  if (produced !== null && produced > 0) return { pieces: cap(produced), ordered, basis: "produced" }
+  return { pieces: ordered ?? 1, ordered, basis: "ordered" }
+}
+
+/**
+ * The share of an estimate job's agreed figure the maker has earned: pieces ÷
+ * ordered (1 when the run is not an estimate job or carries no ordered
+ * quantity). Used by the payout cap so it agrees with the offer.
+ */
+export const estimatePieceShare = (
+  run: (RunForPayout & { produced_quantity?: number | null }) | null | undefined
+): number => {
+  const p = estimatePieces(run)
+  if (!p || !p.ordered) return 1
+  return Math.max(0, Math.min(1, p.pieces / p.ordered))
+}
+
 /**
  * What `payable-runs` OFFERS for one run — the figure an operator reads on the
  * screen and then acts on.
@@ -146,7 +214,7 @@ export type RunPayableOffer = {
    * enforces (#1676).
    */
   quantity: number
-  quantity_basis: "produced" | "ordered"
+  quantity_basis: "produced" | "ordered" | "arrived" | "handed_over"
   /**
    * What is owed.
    *
@@ -193,10 +261,14 @@ export const runPayableOffer = (
    * with NO agreed quantity has no `ordered` to clamp against, so it offers
    * what was made.
    */
-  const quantity = hasOrdered ? Math.min(offered, ordered) : offered
+  const generalQuantity = hasOrdered ? Math.min(offered, ordered) : offered
   /** Honest about the clamp: a produced figure cut back to ordered IS ordered. */
-  const quantity_basis: "produced" | "ordered" =
-    hasProduced && quantity === produced ? "produced" : "ordered"
+  const generalBasis: "produced" | "ordered" =
+    hasProduced && generalQuantity === produced ? "produced" : "ordered"
+  // An estimate job counts what ARRIVED once it is counted (founder, 2026-12-28).
+  const piecesForJob = estimatePieces(run)
+  const quantity = piecesForJob ? piecesForJob.pieces : generalQuantity
+  const quantity_basis: "produced" | "ordered" | "arrived" | "handed_over" = piecesForJob ? piecesForJob.basis : generalBasis
 
   const agreed = Number(run?.partner_cost_estimate)
   const hasAgreed = Number.isFinite(agreed) && agreed > 0
@@ -238,8 +310,25 @@ export const runPayableOffer = (
    * is derived purely so a screen can show a rate, and is flagged as such
    * because `unit_amount * quantity` will not reproduce `amount`.
    */
+  if (piecesForJob && piecesForJob.ordered) {
+    /**
+     * A fixed-total ESTIMATE job (founder, 2026-12-28): paid for the pieces
+     * that arrived. ₹9,000 for 6 with 5 arrived is ₹7,500. The rate shown is
+     * the agreed total over the ORDERED pieces, still flagged derived.
+     */
+    const rate = agreed / piecesForJob.ordered
+    return {
+      unit_amount: Math.round(rate * 100) / 100,
+      unit_is_derived: true,
+      quantity,
+      quantity_basis,
+      amount: Math.round(agreed * (quantity / piecesForJob.ordered) * 100) / 100,
+      payable: true,
+    }
+  }
+
   return {
-    unit_amount: Math.round((agreed / quantity) * 100) / 100,
+    unit_amount: Math.round((agreed / Math.max(quantity, 1)) * 100) / 100,
     unit_is_derived: true,
     quantity,
     quantity_basis,
@@ -297,11 +386,11 @@ export type PayoutEligibility =
       partner_id: string
       /** What the run is worth in total — already multiplied. */
       amount: number
-      /** Units the total covers, and the rate per unit, so a payment line can
-       *  say "9 x 850" instead of a bare 7650. Both are derived from the same
-       *  figures `amount` is, so they always reconcile. */
+      /** Units the total covers (made, capped at ordered), and the AGREED rate
+       *  per unit so a payment line can say "9 x 850" instead of a bare 7650.
+       *  `unit_amount` is null for a total: there is no agreed rate behind it. */
       quantity: number
-      unit_amount: number
+      unit_amount: number | null
     }
   | { eligible: false; reason: string }
 
@@ -384,24 +473,30 @@ export const assessRunPayout = (
     return { eligible: false, reason: "aggregate_run" }
   }
 
-  const amount = runPayableAmount(run)
-  if (amount <= 0) {
+  /**
+   * 🔴 #3095 — the SAME figure `payable-runs` offers: what was made, never
+   * more than was ordered; a total stays the agreed total.
+   *
+   * This used to bill the ORDERED quantity (`runPayableAmount`), so a run of
+   * 10 that made 8 drafted ₹12,000 while the payable screen said ₹9,600 —
+   * the draft paid for pieces that were never made. Founder, 2026-12-27: pay
+   * is for what was made. `produced_quantity` already excludes the pieces
+   * rejected during the run (they are reported beside it), so nothing more is
+   * subtracted here. `runPayableAmount` itself is unchanged: the unified-order
+   * projection still reads the ordered figure.
+   */
+  const offer = runPayableOffer(run as RunForPayout & { produced_quantity?: number | null })
+  if (!offer.payable || offer.amount <= 0) {
     return { eligible: false, reason: "no_cost" }
   }
-
-  // The ordered quantity, matching runPayableAmount's multiplier exactly — a
-  // second, differently-derived quantity here would let the breakdown disagree
-  // with the total it is supposed to explain.
-  const ordered = Number(run.quantity)
-  const quantity = Number.isFinite(ordered) && ordered > 0 ? ordered : 1
-
-  // For a "total" cost_type the rate is the total divided back out; for
-  // "per_unit" it is what the partner typed. Either way unit x quantity
-  // reproduces `amount`.
-  const unit_amount =
-    run.cost_type === "per_unit"
-      ? Number(run.partner_cost_estimate)
-      : Math.round((amount / quantity) * 100) / 100
+  const amount = offer.amount
+  const quantity = offer.quantity
+  /**
+   * A rate only when one was AGREED (per unit). For a total the rate would be
+   * derived, and writing it down states a price nobody agreed to: ₹10,000 over
+   * 9 pieces is 1,111.11 × 9 = ₹9,999.99 against a line of ₹10,000 (#1596).
+   */
+  const unit_amount = offer.unit_is_derived ? null : offer.unit_amount
 
   return {
     eligible: true,

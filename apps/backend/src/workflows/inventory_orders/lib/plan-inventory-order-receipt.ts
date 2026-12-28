@@ -38,6 +38,17 @@ export type ReceiptOrderLine = {
   inventory_item_id: string | null
   /** Locations linked to the item itself — the last-resort destination. */
   item_location_ids?: string[]
+  /**
+   * What the supplier recorded sending on this line (Σ `inventory_dispatch`),
+   * or null/undefined when the ORDER has no dispatch record at all (an older
+   * order, or goods our team receives that nobody dispatched in the app).
+   *
+   * 🔴 When the supplier has recorded what they sent, a receipt can never
+   * count more than that: Woven sends 2 m of 4.8 m, the maker counts 4.8 m,
+   * and 2.8 m appear from nothing — and "received" decides what Woven may
+   * bill (#3131 round 2). Counting LESS is the short-delivery path.
+   */
+  dispatched?: number | null
 }
 
 export type PlanReceiptInput = {
@@ -115,9 +126,16 @@ const OVER_RECEIPT_TOLERANCE = 0.01
 
 const round = (n: number): number => Number(n.toFixed(6))
 
-/** What is still outstanding on a line — ordered minus already received. */
-export const outstandingOn = (line: ReceiptOrderLine): number =>
-  round(Math.max(0, (Number(line.quantity ?? 0) || 0) - (line.received || 0)))
+/**
+ * What is still outstanding on a line — ordered minus already received, and
+ * never more than the supplier recorded sending, where they recorded it.
+ */
+export const outstandingOn = (line: ReceiptOrderLine): number => {
+  const ordered = Number(line.quantity ?? 0) || 0
+  const sent = line.dispatched == null ? null : Number(line.dispatched) || 0
+  const cap = sent == null ? ordered : Math.min(ordered, sent)
+  return round(Math.max(0, cap - (line.received || 0)))
+}
 
 export function planInventoryOrderReceipt(
   input: PlanReceiptInput
@@ -176,8 +194,12 @@ export function planInventoryOrderReceipt(
     const alreadyClaimed = claimedInPayload.get(String(line.id)) ?? 0
     const remaining = round(outstandingOn(line) - alreadyClaimed)
     if (qty > remaining + OVER_RECEIPT_TOLERANCE) {
+      const sentNote =
+        line.dispatched != null && Number(line.dispatched) < (Number(line.quantity ?? 0) || 0)
+          ? ` (the supplier has recorded sending ${round(Number(line.dispatched))} of ${line.quantity}; the rest must be recorded as sent before it can be counted)`
+          : ""
       overReceipts.push(
-        `line ${line.id}: ${remaining} outstanding but ${qty} claimed` +
+        `line ${line.id}: ${remaining} outstanding but ${qty} claimed${sentNote}` +
           (alreadyClaimed
             ? ` (${alreadyClaimed} already claimed by an earlier split in this receipt)`
             : "")

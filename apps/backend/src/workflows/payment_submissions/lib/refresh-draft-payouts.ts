@@ -1,6 +1,8 @@
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../modules/payment_submissions"
 import { assessRunPayout } from "../../production-runs/lib/run-payable"
 import { hydrateRunKind } from "../../production-runs/lib/run-kind"
+import { listHeldPayoutsForRun } from "./apply-run-retention"
+import { splitRetention } from "./run-retention"
 
 /**
  * Re-price the unclaimed DRAFT payouts that were pre-filled from a run, after
@@ -69,6 +71,22 @@ export const refreshUnclaimedDraftPayouts = async (
     { relations: ["submission"] }
   )) as any[]
 
+  /**
+   * 🔴 #3095 — the run's payout is split for retention: the pay-now line was
+   * lowered by the held share on purpose, so re-pricing it to the run's full
+   * figure would pay the held share twice. Instead the PAIR is re-split at the
+   * share it was split at — but only while both are untouched Drafts and
+   * nothing has been taken from the held part. Anything else is left for a
+   * human, and reported.
+   */
+  const held = await listHeldPayoutsForRun(scope, runId)
+  if (held.length) {
+    const out = await resplitHeldPair(scope, runId, held, payout, items || [])
+    if (out.ok) refreshed.push(...out.refreshed)
+    else skipped.push(...held.map((h: any) => String(h.id)))
+    return { refreshed, skipped }
+  }
+
   for (const item of items || []) {
     const claims = (item?.production_run_ids ?? []) as string[]
     if (!Array.isArray(claims) || !claims.includes(runId)) {
@@ -93,7 +111,7 @@ export const refreshUnclaimedDraftPayouts = async (
     const unchanged =
       Number(item.amount) === payout.amount &&
       Number(item.quantity) === payout.quantity &&
-      Number(item.unit_amount) === payout.unit_amount
+      (item.unit_amount == null ? null : Number(item.unit_amount)) === payout.unit_amount
     if (unchanged) {
       continue
     }
@@ -127,4 +145,76 @@ export const refreshUnclaimedDraftPayouts = async (
   }
 
   return { refreshed, skipped }
+}
+
+
+/**
+ * #3095 — re-split a run's pay-now + held pair at a corrected figure, at the
+ * share it was split at. Refuses (ok:false) unless: one held Draft with one
+ * line; one pay-now Draft line naming only this run; and the held amount still
+ * equals that share of the old figure (no quality failure has taken from it).
+ */
+const resplitHeldPair = async (
+  scope: any,
+  runId: string,
+  held: any[],
+  payout: { amount: number; quantity: number },
+  items: any[]
+): Promise<{ ok: true; refreshed: string[] } | { ok: false }> => {
+  if (held.length !== 1 || String(held[0].status) !== "Draft" || (held[0].items || []).length !== 1) {
+    return { ok: false }
+  }
+  const heldSub = held[0]
+  const heldLine = heldSub.items[0]
+  const bps = Number(heldLine?.cost_breakdown?.retention_bps)
+  const fullBefore = Number(heldLine?.cost_breakdown?.full_amount)
+  if (!Number.isInteger(bps) || !(bps > 0) || !Number.isFinite(fullBefore)) return { ok: false }
+  if (Math.abs(splitRetention(fullBefore, bps).held - Number(heldLine.amount)) > 0.005) return { ok: false }
+
+  const payNowLines = items.filter((i) => {
+    const claims = (i?.production_run_ids ?? []) as string[]
+    return Array.isArray(claims) && claims.includes(runId)
+  })
+  if (payNowLines.length !== 1) return { ok: false }
+  const line = payNowLines[0]
+  if ((line.production_run_ids as string[]).length !== 1 || String(line?.submission?.status) !== "Draft") {
+    return { ok: false }
+  }
+
+  const { pay_now, held: heldNow } = splitRetention(payout.amount, bps)
+  if (
+    Math.abs(Number(line.amount) - pay_now) < 0.005 &&
+    Number(line.quantity) === payout.quantity &&
+    Math.abs(Number(heldLine.amount) - heldNow) < 0.005
+  ) {
+    return { ok: true, refreshed: [] }
+  }
+
+  const service: any = scope.resolve(PAYMENT_SUBMISSIONS_MODULE)
+  const payNowId = String(line.submission?.id || line.submission_id || "")
+  const prevBreakdown = (line.cost_breakdown as Record<string, any>) || {}
+  await service.updatePaymentSubmissionItems({
+    id: line.id,
+    amount: pay_now,
+    quantity: payout.quantity,
+    unit_amount: null,
+    cost_breakdown: {
+      ...prevBreakdown,
+      retention: { ...(prevBreakdown.retention || {}), retention_bps: bps, full_amount: payout.amount, held: heldNow },
+    },
+  })
+  const siblings = (await service.listPaymentSubmissionItems({ submission_id: payNowId }, {})) as any[]
+  const total = (siblings || []).reduce(
+    (sum: number, s: any) => sum + (String(s.id) === String(line.id) ? pay_now : Number(s.amount) || 0),
+    0
+  )
+  await service.updatePaymentSubmissions({ id: payNowId, total_amount: Math.round(total * 100) / 100 })
+
+  await service.updatePaymentSubmissionItems({
+    id: heldLine.id,
+    amount: heldNow,
+    cost_breakdown: { ...(heldLine.cost_breakdown || {}), full_amount: payout.amount, pay_now },
+  })
+  await service.updatePaymentSubmissions({ id: heldSub.id, total_amount: heldNow })
+  return { ok: true, refreshed: [payNowId, String(heldSub.id)] }
 }

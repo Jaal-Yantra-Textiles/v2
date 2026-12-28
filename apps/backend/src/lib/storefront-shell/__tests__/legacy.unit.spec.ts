@@ -297,7 +297,7 @@ describe("theme -> shell -> theme, the differences (each one on purpose)", () =>
     theme.navigation.links.push({ label: "Bad", href: "javascript:void(0)" })
     theme.navigation.links[0].target = "_blank"
     theme.hero.features = Array.from({ length: 10 }, (_, i) => ({ title: `F${i}` }))
-    theme.layout.header = "mega"
+    theme.layout.header = "diagonal"
     theme.home_sections.show_categories = "yes"
     theme.footer = "none"
     const { doc, notes } = convertLegacyTheme(theme)

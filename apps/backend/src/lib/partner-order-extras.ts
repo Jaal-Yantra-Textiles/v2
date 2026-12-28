@@ -4,6 +4,7 @@ import { readIncomingDeliveries } from "../api/partners/lib/incoming-deliveries"
 import { resolvePartnerHomeLocationById } from "../api/partners/lib/partner-home-location"
 import { resolveDesignThumbnail } from "./design-thumbnail"
 import { loadSupplierShipments } from "./dropship-supplier"
+import { loadLinkMakerShipments } from "./jyt-link-maker-shipments"
 
 /**
  * #2948 — one Orders list for partners (founder, 2026-12-20).
@@ -48,13 +49,15 @@ export function dropshipRow(s: any): ExtraOrderRow {
   const items = (s?.items ?? []) as any[]
   const pieces = items.reduce((n, i) => n + (Number(i?.quantity) || 0), 0)
   const seller = s?.seller_name ? `For ${s.seller_name}` : "For a seller"
+  // An order from a seller's own server has no JYT order number: show the seller's.
+  const ref = !s?.display_id && s?.display_ref ? ` · order ${s.display_ref}` : ""
   return {
     id: String(s.order_id),
     display_id: s?.display_id ?? null,
     created_at: s?.created_at ?? null,
     order_kind: "dropship",
     link: `/orders/ship-for-sellers/${s.order_id}`,
-    title: `${seller} · ${pieces} ${pieces === 1 ? "piece" : "pieces"}`,
+    title: `${seller}${ref} · ${pieces} ${pieces === 1 ? "piece" : "pieces"}`,
     unified_order_status: { partner_status: DROPSHIP_STATUS[s?.status] ?? "new" },
     total: null,
     currency_code: null,
@@ -178,8 +181,13 @@ export async function loadExtraOrderRows(
   const rows: ExtraOrderRow[] = []
 
   if (kinds.includes("dropship")) {
-    const shipments = await safe(() => loadSupplierShipments(container, partnerId), [] as any[])
-    rows.push(...shipments.map(dropshipRow))
+    // #3062: orders from sellers on a dedicated server are shipped the same way
+    // and sit in the same list. Read apart, so one failing does not hide the other.
+    const [shipments, fromInstances] = await Promise.all([
+      safe(() => loadSupplierShipments(container, partnerId), [] as any[]),
+      safe(() => loadLinkMakerShipments(container, partnerId), [] as any[]),
+    ])
+    rows.push(...shipments.map(dropshipRow), ...fromInstances.map(dropshipRow))
   }
 
   if (kinds.includes("incoming")) {

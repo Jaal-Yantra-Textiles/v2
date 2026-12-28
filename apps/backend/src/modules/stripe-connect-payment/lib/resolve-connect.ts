@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { parseFeePercent } from "./fee"
 import partnerRegionLink from "../../../links/partner-region"
+import { STRIPE_AU_PROVIDER_ID } from "../../../lib/payments/stripe-accounts"
 
 /**
  * The provider id that stores a partner's connected-account config AND is the
@@ -167,6 +168,16 @@ export const dedupeStripeProviders = <T extends { id?: string | null }>(
   const winner = connected ? CONNECT_CHECKOUT_PROVIDER_ID : STANDARD_STRIPE_PROVIDER_ID
   const loser = connected ? STANDARD_STRIPE_PROVIDER_ID : CONNECT_CHECKOUT_PROVIDER_ID
   const list = providers || []
+  /**
+   * JYT's Australian Stripe account (`pp_stripe_stripe-au`) is the default
+   * wherever a region enables it: a buyer there pays the AU account, never the
+   * main one. Connect still wins for an onboarded partner.
+   */
+  if (!connected && list.some((p) => p?.id === STRIPE_AU_PROVIDER_ID)) {
+    return list.filter(
+      (p) => p?.id !== STANDARD_STRIPE_PROVIDER_ID && p?.id !== CONNECT_CHECKOUT_PROVIDER_ID
+    )
+  }
   const hasWinner = list.some((p) => p?.id === winner)
   if (!hasWinner) return list
   return list.filter((p) => p?.id !== loser)

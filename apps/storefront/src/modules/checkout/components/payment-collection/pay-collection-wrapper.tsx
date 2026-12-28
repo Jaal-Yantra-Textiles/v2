@@ -1,8 +1,9 @@
 "use client"
 
 import { Elements } from "@stripe/react-stripe-js"
-import { loadStripe } from "@stripe/stripe-js"
 import { Text } from "@medusajs/ui"
+
+import { stripeKeyFor, stripePromiseFor } from "@lib/stripe-keys"
 
 import PayCollectionForm from "./pay-collection-form"
 
@@ -24,26 +25,22 @@ import PayCollectionForm from "./pay-collection-form"
  * Stripe happens client-side. This mirrors `payment-wrapper/index.tsx`, which
  * is `"use client"` for exactly the same reason.
  */
-const stripeKey =
-  process.env.NEXT_PUBLIC_STRIPE_KEY ||
-  process.env.NEXT_PUBLIC_MEDUSA_PAYMENTS_PUBLISHABLE_KEY
-
-const medusaAccountId = process.env.NEXT_PUBLIC_MEDUSA_PAYMENTS_ACCOUNT_ID
-
-const stripePromise = stripeKey
-  ? loadStripe(
-      stripeKey,
-      medusaAccountId ? { stripeAccount: medusaAccountId } : undefined
-    )
-  : null
-
 export default function PayCollectionWrapper({
   clientSecret,
   amountLabel,
+  providerId,
+  connectAccountId,
 }: {
   clientSecret: string
   amountLabel: string
+  /** The session's provider: decides which Stripe account's key loads. */
+  providerId?: string | null
+  /** Set for a Stripe Connect direct charge: the partner's account. */
+  connectAccountId?: string | null
 }) {
+  const stripeKey = stripeKeyFor(providerId)
+  const stripePromise = stripePromiseFor(providerId, connectAccountId)
+
   /**
    * A missing key is an operator problem, not a buyer problem. `StripeWrapper`
    * THROWS on it, which would take the page down; here it degrades to a line
@@ -61,7 +58,7 @@ export default function PayCollectionWrapper({
   }
 
   return (
-    <Elements options={{ clientSecret }} stripe={stripePromise}>
+    <Elements key={`${stripeKey}|${connectAccountId ?? ""}`} options={{ clientSecret }} stripe={stripePromise}>
       <PayCollectionForm amountLabel={amountLabel} />
     </Elements>
   )

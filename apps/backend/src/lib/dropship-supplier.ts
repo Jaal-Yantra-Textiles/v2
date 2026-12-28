@@ -26,6 +26,29 @@ export type SupplierShipmentStatus = "new" | "accepted" | "label_booked" | "ship
 /** Where the supplier's "I'll pack this" lives on the order. An acknowledgement only: nothing is paid or moved by it. */
 export const DROPSHIP_ACCEPT_KEY = "dropship_supplier"
 
+/**
+ * order.metadata key: makers who said no to a shared-store order (gap 3 of
+ * #3096). A list, one entry per (maker, point). A declined order leaves that
+ * maker's list for good — never accepted, never labelled, never owed by them —
+ * and goes back to the seller (or JYT) to fulfil or move.
+ */
+export const DROPSHIP_DECLINES_KEY = "dropship_declines"
+
+export type DropshipDecline = {
+  partner_id: string
+  location_id: string
+  reason: string
+  declined_at: string
+}
+
+/** PURE — the declines recorded on an order (malformed entries dropped). */
+export function readDropshipDeclines(orderMetadata: any): DropshipDecline[] {
+  const raw = (orderMetadata as any)?.[DROPSHIP_DECLINES_KEY]
+  return (Array.isArray(raw) ? raw : []).filter(
+    (d: any) => d && typeof d.partner_id === "string" && typeof d.location_id === "string"
+  )
+}
+
 export type SupplierShipment = {
   order_id: string
   display_id: number | null
@@ -102,6 +125,8 @@ export function supplierShipmentFor(
   // The seller already fulfilled it from their own (or another) location:
   // it is not this supplier's to ship.
   if (existing && !mine.has(existing.location_id)) return null
+  // This maker said no (#3096 gap 3): it is no longer theirs to see or ship.
+  if (!existing && readDropshipDeclines(order.metadata).some((d) => d.location_id === point.id)) return null
 
   const mixed = myLines.length !== items.length || myPointIds.size > 1
   const data = existing?.data || {}

@@ -211,7 +211,7 @@ export interface PayableRun {
    * apart rather than inferring it from the basis.
    */
   payable_quantity: number
-  quantity_basis: "produced" | "ordered"
+  quantity_basis: "produced" | "ordered" | "arrived" | "handed_over"
   unit_amount: number
   /**
    * 🔴 Whether `unit_amount` was COMPUTED rather than agreed.

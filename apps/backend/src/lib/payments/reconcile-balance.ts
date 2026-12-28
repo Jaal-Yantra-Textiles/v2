@@ -1,6 +1,7 @@
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
+import { collectShortBalanceRemainder, type ShortBalanceRemainder } from "./short-balance-remainder"
 import {
   settleBalance,
   summariseBalancePayments,
@@ -155,6 +156,7 @@ export async function reconcileBalanceForSchedule(
       "payment_collections.payments.captured_at",
       "payment_collections.payments.canceled_at",
       "payment_collections.payments.refunded_total",
+      "payment_collections.payments.data",
     ],
     filters: { id: schedule.order_id },
   })
@@ -210,6 +212,21 @@ export async function reconcileBalanceForSchedule(
   const verdict = settleBalance(schedule.balance_amount, state)
 
   if (!verdict.settled) {
+    if (state.captured > 0 && Math.round(state.captured * 100) < Math.round(expected * 100)) {
+      // Founder 2026-12-28: ask the buyer for the rest automatically.
+      const remainder = await collectShortBalanceRemainder(container, {
+        schedule_id: scheduleId,
+        order_id: schedule.order_id,
+        expected,
+        captured: state.captured,
+      }).catch((e: any) => {
+        container
+          .resolve(ContainerRegistrationKeys.LOGGER)
+          ?.warn?.(`[balance] remainder for ${scheduleId} could not be raised: ${e?.message ?? e}`)
+        return null
+      })
+      await alertShortBalance(container, schedule, expected, state, remainder)
+    }
     return {
       schedule_id: scheduleId,
       marked_paid: false,
@@ -237,5 +254,57 @@ export async function reconcileBalanceForSchedule(
     state,
     payment_collection_id: candidate.id,
     reason: verdict.reason,
+  }
+}
+
+/**
+ * #3097 — the card was charged less than the balance. The balance stays due
+ * (the rest is still owed) and staff are told once per captured figure: the
+ * reconcile runs on every buyer poll and every sweep, so the notification is
+ * keyed by schedule and amount.
+ */
+async function alertShortBalance(
+  container: any,
+  schedule: any,
+  expected: number,
+  state: BalancePaymentState,
+  remainder: ShortBalanceRemainder | null = null
+) {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const owed = Math.round((expected - state.captured) * 100) / 100
+  const cur = String(state.currency_code || schedule.currency_code || "").toUpperCase()
+  logger?.warn?.(
+    `[balance] schedule=${schedule.id} order=${schedule.order_id} SHORT — captured ${state.captured} of ${expected}, ${owed} still owed`
+  )
+  try {
+    await container.resolve(Modules.NOTIFICATION).createNotifications({
+      to: "",
+      channel: "feed",
+      template: "admin-ui",
+      idempotency_key: `balance-short:${schedule.id}:${Math.round(state.captured * 100)}`,
+      data: {
+        title: `Balance paid short: ${cur} ${state.captured} of ${expected}`,
+        description: remainder?.emailed
+          ? `The card was charged ${cur} ${owed} less than the balance. The balance stays due; a payment link for the rest was emailed to the buyer (${remainder.to}).`
+          : remainder
+            ? `The card was charged ${cur} ${owed} less than the balance. The balance stays due; a link for the rest is ready but was NOT emailed (no email on the order) — send it by hand: ${remainder.pay_url}`
+            : `The card was charged ${cur} ${owed} less than the balance. The balance stays due; ask the buyer for the rest.`,
+        metadata: {
+          kind: "balance_paid_short",
+          order_id: schedule.order_id,
+          payment_schedule_id: schedule.id,
+          captured: state.captured,
+          expected,
+          owed,
+          link_sent: !!remainder?.emailed,
+          pay_url: remainder?.pay_url ?? null,
+          remainder_collection_id: remainder?.payment_collection_id ?? null,
+          severity: "warning",
+          action_required: true,
+        },
+      },
+    } as any)
+  } catch (e: any) {
+    logger?.warn?.(`[balance] short-payment alert failed for ${schedule.id}: ${e?.message ?? e}`)
   }
 }

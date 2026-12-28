@@ -53,6 +53,16 @@ describe("store shell storage rules", () => {
       expect(JSON.stringify(merged.legacy_extras ?? {})).not.toContain("our-story")
     })
 
+    it("keeps the store's styles and drawing switch through an old-editor edit", () => {
+      const styled = apply(published, [
+        { op: "set_style", set: { "header.sticky": true, "cart.heading": "Your bag" } },
+        { op: "set_drawing", drawing: "shell" },
+      ])
+      const merged = mergeLegacyEdit(styled, { ...publishedTheme(styled), hero: { title: "After" } })!
+      expect(merged.styles).toEqual({ drawing: "shell", values: { header: { sticky: true }, cart: { heading: "Your bag" } } })
+      expect(publishedTheme(merged).shell.styles.drawing).toBe("shell")
+    })
+
     it("returns null rather than an invalid shell", () => {
       const broken = JSON.parse(JSON.stringify(published)) as ShellDoc
       broken.pages![0].slug = "Not A Slug"

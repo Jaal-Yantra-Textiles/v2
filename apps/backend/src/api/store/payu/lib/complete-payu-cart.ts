@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows"
+import { isPayuProviderId } from "../../../../lib/payments/is-payu-provider"
 
 /**
  * THE one way a PayU checkout cart becomes an order.
@@ -70,7 +71,7 @@ export async function completePayuCart(
   }
 
   const paymentSession = cart.payment_collection?.payment_sessions?.find((s: any) =>
-    s.provider_id?.startsWith("pp_payu")
+    isPayuProviderId(s.provider_id)
   )
   if (!paymentSession) return { kind: "no_payu_session" }
 

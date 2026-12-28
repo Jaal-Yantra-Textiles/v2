@@ -38,7 +38,21 @@ export type RunCeilingInput = {
   /** Ordered quantity — `production_runs.quantity`. */
   quantity?: number | string | null
   produced_quantity?: number | string | null
+  /** Pieces rejected during the run — final; they will not be made (#3095). */
+  rejected_quantity?: number | string | null
   short_closed_at?: Date | string | null
+}
+
+/**
+ * A RECORDED count, where 0 is a real answer ("none were made"), unlike
+ * `finitePositive`. null/undefined/garbage stay null — absence is never a
+ * penalty — but an explicit 0 must not read as "not recorded" (#3095 review:
+ * a run with every piece rejected stayed billable for all 10).
+ */
+const recordedCount = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === "") return null
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 ? n : null
 }
 
 const finitePositive = (value: unknown): number | null => {
@@ -58,6 +72,18 @@ export const runBillableCeiling = (run: RunCeilingInput | null | undefined): num
   const ordered = finitePositive(run.quantity)
 
   if (!run.short_closed_at) {
+    /**
+     * 🔴 #3095 — every ordered piece accounted for. When made + rejected
+     * reaches the order, no more pieces are coming, so the ceiling is what was
+     * made. Without this, paying for the 8 made (of 10, 2 rejected) left 2
+     * units billable — the 2 rejects, ₹2,400 for nothing. A run still short of
+     * its order keeps the ordered ceiling, so pieces made later stay billable.
+     */
+    const made = recordedCount(run.produced_quantity)
+    const rejected = recordedCount(run.rejected_quantity) ?? 0
+    if (ordered != null && made != null && made + rejected >= ordered) {
+      return Math.min(ordered, made)
+    }
     return ordered
   }
 

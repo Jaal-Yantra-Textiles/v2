@@ -4,6 +4,7 @@ import { FULLFILLED_ORDERS_MODULE } from "../../../modules/fullfilled_orders"
 import { PRODUCTION_RUNS_MODULE } from "../../../modules/production_runs"
 import { resolvePartnerLocation } from "../../production-runs/lib/partner-location"
 import { levelKey } from "./apply-to-inventory"
+import { readSupplierDeliveryLoans } from "../../../lib/supplier-delivery-loans"
 
 /**
  * CONSIGNMENT BY TRANSFER — the second record that says "this cloth at a
@@ -182,6 +183,23 @@ const readKeys = async (
     logger?.warn?.(
       `[consumption-apply] could not read material loans for runs ${runIds.join(", ")}: ${e?.message ?? e}`
     )
+  }
+  // #3062 slice 3 — material a supplier delivered straight to the run's maker
+  // and that the maker counted in names its run the same way a loan does.
+  try {
+    const delivered = await readSupplierDeliveryLoans(container, runIds)
+    loans = loans.concat(
+      delivered
+        .filter((d) => d.status === "delivered" && d.inventory_item_id && inventoryItemIds.includes(d.inventory_item_id))
+        .map((d) => ({
+          for_production_run_id: d.for_production_run_id,
+          inventory_item_id: d.inventory_item_id as string,
+          to_location_id: d.to_location_id,
+        }))
+    )
+  } catch (e: any) {
+    const logger: any = (container as any).resolve?.("logger")
+    logger?.warn?.(`[consumption-apply] could not read supplier deliveries for runs ${runIds.join(", ")}: ${e?.message ?? e}`)
   }
   const byLoan: Record<string, Set<string>> = {}
   for (const l of loans || []) {

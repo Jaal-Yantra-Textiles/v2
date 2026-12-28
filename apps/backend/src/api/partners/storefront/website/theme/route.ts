@@ -4,6 +4,8 @@ import { updateWebsiteWorkflow } from "../../../../../workflows/website/update-w
 import { deepMergeTheme, rawThemeBody, withNullRemovals } from "./merge-theme"
 import { themeWithoutShell } from "../../../../../lib/storefront-shell-store/pure"
 import { WebsiteTheme } from "./validators"
+import { themeImageProblems, OWN_STORAGE_URL_MESSAGE } from "../../../../../lib/partner-url-guard"
+import { MedusaError } from "@medusajs/framework/utils"
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const { website } = await getPartnerWebsite(
@@ -30,6 +32,16 @@ export const PUT = async (
   // Without the `shell` part: the workflow rewrites it from the new shell
   // version this save becomes (see syncShellAfterThemeWrite).
   const existing = themeWithoutShell(website.theme || website.metadata?.theme || {})
+
+  // 🔴 A new image address must be in our storage or a path on the store's own
+  // site; one already saved in the theme is kept (#3131 follow-up).
+  const bad = themeImageProblems(incoming, existing)
+  if (bad.length) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `theme image ${OWN_STORAGE_URL_MESSAGE}, or a path on your own site: ${bad.slice(0, 5).join(", ")}`
+    )
+  }
 
   // Deep merge: preserves sections not sent by the frontend
   const merged = deepMergeTheme(existing, withNullRemovals(incoming, rawThemeBody(req)))

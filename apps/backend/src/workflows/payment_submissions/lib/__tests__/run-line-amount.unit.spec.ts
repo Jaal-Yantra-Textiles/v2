@@ -141,3 +141,13 @@ describe("resolveRunLineAmount", () => {
     expect(line.amount).toBe(8973.57)
   })
 })
+
+describe("#3095 a run line never bills more pieces than were ordered", () => {
+  it("made 12 of 10 → quantity 10", () => {
+    const r = resolveRunLineAmount({
+      runs: [{ id: "run_1", quantity: 10, produced_quantity: 12 } as any],
+      amount: 5000,
+    })
+    expect(r.quantity).toBe(10)
+  })
+})

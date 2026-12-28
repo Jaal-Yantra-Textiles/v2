@@ -47,6 +47,28 @@ export type PartnerBillRunRow = {
 }
 
 /** Never fails a bill run: a missing module (or table) just adds no parcels. */
+/**
+ * #3062 — included parcels the partner's maker orders already took in the
+ * period. They are decided when the order is placed and cannot be taken back,
+ * so they come first; the bill's own parcels get what is left of the 5.
+ */
+export function makerOrdersIncludedIn(rows: any[], period: { start: Date; end: Date }): number {
+  return (rows || []).filter((o) => {
+    const t = new Date(o?.created_at ?? 0).getTime()
+    return !!o?.courier_included && o.status !== "canceled" && t >= period.start.getTime() && t < period.end.getTime()
+  }).length
+}
+
+async function includedAlreadyFor(container: any, partnerId: string, period: { start: Date; end: Date }): Promise<number> {
+  try {
+    const link: any = container.resolve(JYT_LINK_MODULE)
+    const rows: any[] = await link.listLinkMakerOrders({ partner_id: partnerId, courier_included: true }, { take: null })
+    return makerOrdersIncludedIn(rows, period)
+  } catch {
+    return 0
+  }
+}
+
 async function linkParcelsFor(container: any, partnerId: string, alreadyBilled: Set<string>): Promise<BillShipment[]> {
   try {
     const link: any = container.resolve(JYT_LINK_MODULE)
@@ -243,6 +265,7 @@ export async function runPartnerBills(
         renewals,
         fees,
         shipments,
+        included_already: await includedAlreadyFor(container, partnerId, period),
         offers,
         owed_now: owedNow,
         open_credits: openCredits,

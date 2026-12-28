@@ -1,3 +1,6 @@
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { createStep, createWorkflow, StepResponse, transform, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
+
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -6,6 +9,7 @@ import { billRefundDue, nextBillStatus } from "../../modules/inventory_orders/li
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { cancelProductionRunCascade } from "../production-runs/lib/cancel-production-run-cascade"
 import { ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
+import { holdLaterStages } from "./later-stage-hold"
 
 /**
  * #2753 S2d — undo an accepted estimate whose maker declined the job.
@@ -39,25 +43,31 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
     return { released: false as const, reason: "already_released" }
   }
 
-  if (run.parent_run_id) {
-    await cancelProductionRunCascade(container, run.parent_run_id, "The maker declined the job")
-  } else {
-    await cancelProductionRunCascade(container, run.id, "The maker declined the job")
-  }
-
-  await inquiries.updateDesignInquiryResponses({
-    id: response.id,
-    accepted_at: null,
-    production_run_id: null,
-    metadata: {
-      ...(response.metadata ?? {}),
-      declined_run_id: run.id,
-      declined_at: new Date().toISOString(),
+  // The record changes, all or nothing (#3109 follow-up): release the
+  // acceptance, reopen the request, take the job off the bill — then cancel
+  // the runs, which is last because a cancel cascade cannot be undone.
+  const out: any = await releaseDeclinedEstimateRunWorkflow(container).run({
+    input: {
+      run_id: run.id,
+      cascade_run_id: run.parent_run_id ?? run.id,
+      response_id: response.id,
+      response_metadata: response.metadata ?? {},
+      accepted_at: response.accepted_at ?? null,
+      inquiry_id: meta.design_inquiry_id,
+      job_id: meta.purchase_bill_job_id ?? null,
     },
+    throwOnError: false,
   })
-  await inquiries.updateDesignInquiries({ id: meta.design_inquiry_id, status: "open" })
-
-  const refund = await creditDeclinedJob(container, meta.purchase_bill_job_id, run.id)
+  if (out.errors?.length) {
+    const err = out.errors[0]?.error
+    throw err instanceof Error ? err : new MedusaError(err?.type ?? MedusaError.Types.UNEXPECTED_STATE, err?.message ?? String(err))
+  }
+  if (out.result?.released === false) {
+    return { released: false as const, reason: "already_released" }
+  }
+  const refund = await refundDueAfterDecline(container, out.result?.credit ?? null, run.id)
+  // A paid later stage that waited on this maker's pieces is held, never stranded.
+  const heldStages = await holdLaterStages(container, run).catch(() => [] as string[])
 
   if (meta.producer_partner_id) {
     try {
@@ -77,33 +87,146 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
       /* best-effort */
     }
   }
-  return { released: true as const, response_id: response.id, inquiry_id: meta.design_inquiry_id, refund_due: refund }
+  return {
+    released: true as const,
+    response_id: response.id,
+    inquiry_id: meta.design_inquiry_id,
+    refund_due: refund,
+    held_later_stage_run_ids: heldStages,
+  }
+}
+
+type ReleasedAcceptance = { response_id: string; run_id: string; metadata: Record<string, unknown>; accepted_at: string | Date | null }
+
+type CreditUndo = { job_id: string; adjustment_id: string; bill_id: string; bill_status: string }
+type CreditOut = { bill_id: string } | null
+
+type ReleaseInput = {
+  run_id: string
+  cascade_run_id: string
+  response_id: string
+  response_metadata: Record<string, unknown>
+  /** The acceptance time, put back exactly if a later step fails. */
+  accepted_at: string | Date | null
+  inquiry_id: string
+  job_id: string | null
 }
 
 /**
- * The maker turned down a PAID job: it comes off the producer's bill as a
- * `maker_declined` credit, which makes what they paid show as owed back.
- * Once per job (the job leaves `sent`). Returns the refund now due on the bill.
+ * Step 1 — release the acceptance, conditionally: only while it still names
+ * this run, so two declines (or a decline racing a withdraw) release once.
+ * Undo: the acceptance as it was.
  */
-async function creditDeclinedJob(container: any, jobId: string | undefined, runId: string): Promise<number> {
-  if (!jobId) return 0
+export const releaseAcceptanceStep = createStep(
+  "release-declined-estimate-acceptance",
+  async (input: ReleaseInput, { container }) => {
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    const metadata = { ...(input.response_metadata ?? {}), declined_run_id: input.run_id, declined_at: new Date().toISOString() }
+    const won = await pg.raw(
+      `update design_inquiry_response set accepted_at = null, production_run_id = null, metadata = ?::jsonb, updated_at = now()
+        where id = ? and production_run_id = ? and deleted_at is null returning id`,
+      [JSON.stringify(metadata), input.response_id, input.run_id]
+    )
+    if (!(won?.rows ?? []).length) return new StepResponse<boolean, ReleasedAcceptance | null>(false, null)
+    return new StepResponse<boolean, ReleasedAcceptance | null>(true, {
+      response_id: input.response_id,
+      run_id: input.run_id,
+      metadata: input.response_metadata,
+      accepted_at: input.accepted_at,
+    })
+  },
+  async (prev, { container }) => {
+    if (!prev) return
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    await pg.raw(
+      `update design_inquiry_response set accepted_at = ?, production_run_id = ?, metadata = ?::jsonb, updated_at = now()
+        where id = ? and production_run_id is null`,
+      [prev.accepted_at, prev.run_id, JSON.stringify(prev.metadata ?? {}), prev.response_id]
+    )
+  }
+)
+
+/** Step 2 — the request is open again. Undo: its status before. */
+export const reopenInquiryStep = createStep(
+  "reopen-declined-estimate-inquiry",
+  async (input: { inquiry_id: string; released: boolean }, { container }) => {
+    if (!input.released) return new StepResponse<boolean, { id: string; status: string } | null>(false, null)
+    const inquiries: any = container.resolve(DESIGN_INQUIRY_MODULE)
+    const before: any = await inquiries.retrieveDesignInquiry(input.inquiry_id)
+    await inquiries.updateDesignInquiries({ id: input.inquiry_id, status: "open" })
+    return new StepResponse<boolean, { id: string; status: string } | null>(true, { id: input.inquiry_id, status: before.status as string })
+  },
+  async (prev, { container }) => {
+    if (!prev) return
+    await (container.resolve(DESIGN_INQUIRY_MODULE) as any).updateDesignInquiries({ id: prev.id, status: prev.status })
+  }
+)
+
+/**
+ * Step 3 — a PAID job comes off the producer's bill: cancelled, credited
+ * (`maker_declined`), bill status refreshed. Once per job (it leaves `sent`).
+ * Undo: the credit deleted, the job and bill back to their old status.
+ */
+export const creditDeclinedJobStep = createStep(
+  "credit-declined-estimate-job",
+  async (input: { job_id: string | null; run_id: string; released: boolean }, { container }) => {
+    if (!input.released || !input.job_id) return new StepResponse<CreditOut, CreditUndo | null>(null, null)
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const job: any = await bills.retrievePurchaseBillJob(input.job_id).catch(() => null)
+    if (!job || job.status !== "sent") return new StepResponse<CreditOut, CreditUndo | null>(null, null)
+    const billBefore: any = await bills.retrievePurchaseBill(job.bill_id)
+    await bills.updatePurchaseBillJobs({ id: job.id, status: "cancelled" })
+    const adj = await bills.createPurchaseBillAdjustments({
+      bill_id: job.bill_id,
+      kind: "credit",
+      reason: "maker_declined",
+      amount: Number(job.amount),
+      purchase_bill_job_id: job.id,
+      notes: `The maker declined run ${input.run_id}`,
+    })
+    const bill: any = await bills.retrievePurchaseBill(job.bill_id, { relations: ["payments", "adjustments"] })
+    await bills.updatePurchaseBills({ id: bill.id, status: nextBillStatus(bill, bill.payments ?? [], bill.adjustments ?? []) })
+    return new StepResponse<CreditOut, CreditUndo | null>(
+      { bill_id: job.bill_id as string },
+      { job_id: job.id as string, adjustment_id: adj.id as string, bill_id: job.bill_id as string, bill_status: billBefore.status as string }
+    )
+  },
+  async (prev, { container }) => {
+    if (!prev) return
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    await bills.deletePurchaseBillAdjustments(prev.adjustment_id)
+    await bills.updatePurchaseBillJobs({ id: prev.job_id, status: "sent" })
+    await bills.updatePurchaseBills({ id: prev.bill_id, status: prev.bill_status })
+  }
+)
+
+/** Step 4 — cancel the producer's run and the maker's (one cascade). Last: it cannot be undone. */
+const cancelDeclinedRunsStep = createStep(
+  "cancel-declined-estimate-runs",
+  async (input: { cascade_run_id: string; released: boolean }, { container }) => {
+    if (input.released) await cancelProductionRunCascade(container, input.cascade_run_id, "The maker declined the job")
+    return new StepResponse(true)
+  }
+)
+
+export const releaseDeclinedEstimateRunWorkflow = createWorkflow(
+  "release-declined-estimate-run",
+  (input: ReleaseInput) => {
+    const released = releaseAcceptanceStep(input)
+    reopenInquiryStep(transform({ input, released }, ({ input, released }) => ({ inquiry_id: input.inquiry_id, released: !!released })))
+    const credit = creditDeclinedJobStep(
+      transform({ input, released }, ({ input, released }) => ({ job_id: input.job_id, run_id: input.run_id, released: !!released }))
+    )
+    cancelDeclinedRunsStep(transform({ input, released }, ({ input, released }) => ({ cascade_run_id: input.cascade_run_id, released: !!released })))
+    return new WorkflowResponse({ released, credit })
+  }
+)
+
+/** After the decline: what the producer paid that is now owed back, and the admin told. Never throws. */
+async function refundDueAfterDecline(container: any, credit: { bill_id: string } | null, runId: string): Promise<number> {
+  if (!credit) return 0
   const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
-  const job: any = await bills.retrievePurchaseBillJob(jobId).catch(() => null)
-  if (!job || job.status !== "sent") return 0
-  await bills.updatePurchaseBillJobs({ id: job.id, status: "cancelled" })
-  await bills.createPurchaseBillAdjustments({
-    bill_id: job.bill_id,
-    kind: "credit",
-    reason: "maker_declined",
-    amount: Number(job.amount),
-    purchase_bill_job_id: job.id,
-    notes: `The maker declined run ${runId}`,
-  })
-  const bill: any = await bills.retrievePurchaseBill(job.bill_id, { relations: ["payments", "adjustments"] })
-  await bills.updatePurchaseBills({
-    id: bill.id,
-    status: nextBillStatus(bill, bill.payments ?? [], bill.adjustments ?? []),
-  })
+  const bill: any = await bills.retrievePurchaseBill(credit.bill_id, { relations: ["payments", "adjustments"] })
   const due = billRefundDue(bill, bill.payments ?? [], bill.adjustments ?? [])
   if (due > 0) {
     await alertAdmin(

@@ -61,6 +61,12 @@ export type StripePageParams = {
   state: StripePageState
   /** Stripe publishable key (pk_...). Required for state="pay". */
   publishableKey?: string | null
+  /**
+   * The connected account a Stripe Connect DIRECT charge lives on. Stripe.js
+   * must be told it, or confirming the intent fails with "No such
+   * payment_intent" (the intent is not on the platform account).
+   */
+  stripeAccount?: string | null
   /** The session client_secret. Required for state="pay". */
   clientSecret?: string | null
   /** Display amount, e.g. "$1,299.00". */
@@ -100,6 +106,11 @@ export function buildStripePaymentPageHtml(p: StripePageParams): string {
   }
 
   const pk = JSON.stringify(p.publishableKey || "")
+  // Only a well-formed account id is embedded in the page script.
+  const acct =
+    p.stripeAccount && /^acct_[A-Za-z0-9]+$/.test(p.stripeAccount)
+      ? JSON.stringify({ stripeAccount: p.stripeAccount })
+      : null
   const cs = JSON.stringify(p.clientSecret || "")
   const returnUrl = JSON.stringify(p.returnUrl || "")
 
@@ -114,7 +125,7 @@ export function buildStripePaymentPageHtml(p: StripePageParams): string {
     </div>`
 
   const script = `
-    const stripe = Stripe(${pk});
+    const stripe = Stripe(${pk}${acct ? `, ${acct}` : ""});
     const clientSecret = ${cs};
     const returnUrl = ${returnUrl};
     const form = document.getElementById("payment-form");

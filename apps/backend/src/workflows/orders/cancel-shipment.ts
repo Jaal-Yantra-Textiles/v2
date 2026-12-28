@@ -12,6 +12,8 @@ import {
   shipmentRefFromFulfillment,
 } from "../../modules/shipping-providers/resolver"
 import { EMAIL_TEMPLATES_MODULE } from "../../modules/email_templates"
+import { storeEmailSendContext } from "../../lib/store-email-templates/send-context"
+import { registerEmailTemplateHelpers } from "../email/steps/fetch-email-template"
 import { PARTNER_BILLING_MODULE } from "../../modules/partner_billing"
 import type { ShippingReversal } from "../../modules/partner_billing/shipping-ledger"
 
@@ -505,8 +507,13 @@ export async function notifyCustomerOfCarrierChange(
       current_year: String(new Date().getFullYear()),
     }
 
-    const html = Handlebars.compile(template.html_content)(templateData)
-    const subject = Handlebars.compile(template.subject)(templateData)
+    // #343: a dedicated store's own name, logo and reply address.
+    const storeContext = await storeEmailSendContext(container)
+    registerEmailTemplateHelpers()
+    const renderData = storeContext ? { ...templateData, store: storeContext.store } : templateData
+
+    const html = Handlebars.compile(template.html_content)(renderData)
+    const subject = Handlebars.compile(template.subject)(renderData)
 
     const notifications = container.resolve(
       Modules.NOTIFICATION
@@ -521,6 +528,7 @@ export async function notifyCustomerOfCarrierChange(
         _template_html_content: html,
         _template_from: template.from,
         _template_processed: true,
+        ...(storeContext?.reply_to ? { _template_reply_to: storeContext.reply_to } : {}),
       },
     })
     return true

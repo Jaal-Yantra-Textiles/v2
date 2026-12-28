@@ -76,6 +76,8 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    * pins the tool's forward list to those names.
    */
   "admin:create_inventory_order_shipment",
+  /** #3062 — revoking a JYT referral code takes no body: the code is in the path. */
+  "admin:revoke_partner_link_referral",
   /**
    * The inventory-shipment cancel validates in the handler with its own zod
    * (`reason`, `force`), like the booking route above it. No matcher binds it.
@@ -262,10 +264,34 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    * validator. The tools' `bodyParams` were written from those schemas, and
    * `partner-mcp-oauth.spec.ts` calls each tool through to its route.
    */
+  /**
+   * #3062 — "Ship for sellers" and stock orders. The label route parses its
+   * own body (`parseMakerLabelRequest`: carrier, weight_grams, dimensions_cm),
+   * decline reads `reason` off the body, accept / cancel-label / cancel-stock
+   * take no body. `partner-money-tools.unit.spec.ts` pins the forward lists.
+   */
+  "partner:accept_seller_shipment",
+  "partner:book_seller_shipment_label",
+  "partner:decline_seller_shipment",
+  "partner:cancel_seller_shipment_label",
+  "partner:cancel_maker_stock_order",
   "partner:send_pieces_to_next_stage",
   "partner:confirm_pieces_received",
   "partner:confirm_material_received",
   "partner:send_material_to_maker",
+  /**
+   * #3062 slice 4 — a dedicated store's production tools. Their routes
+   * (`/partners/production/*`) only forward the body over the link; JYT
+   * validates it at `/link/production/*` (src/api/link/production/validators.ts),
+   * and production-over-link-scenario.spec.ts drives each through.
+   */
+  "partner:production_create_design",
+  "partner:production_send_estimate_request",
+  "partner:production_accept_estimate",
+  "partner:production_quality_check",
+  "partner:production_set_send_to",
+  "partner:production_receive_goods",
+  "partner:production_link_order",
   // Core routes: core registers its own validator, so it never appears in this
   // repo's middlewares config. The product/variant/option ones are contract-
   // checked against core's imported validators in the sibling spec

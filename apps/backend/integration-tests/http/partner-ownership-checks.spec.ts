@@ -1,4 +1,4 @@
-import { ProductStatus } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules, ProductStatus } from "@medusajs/framework/utils"
 
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
@@ -256,6 +256,99 @@ setupSharedTestSuite(() => {
           { validateStatus: () => true }
         )
         expect(anonymous.status).toBe(401)
+      })
+    })
+
+    describe("store defaults", () => {
+      const DEFAULTS = ["default_sales_channel_id", "default_region_id", "default_location_id"] as const
+
+      const storeRow = async (storeId: string, as: () => any) => {
+        const res = await api.get(`/partners/stores/${storeId}`, as())
+        expect(res.status).toBe(200)
+        return res.data.store
+      }
+
+      /** A region that belongs to one partner only (store setup may share a region row). */
+      const regionOf = async (partnerId: string, label: string) => {
+        const container = getContainer()
+        const regionService: any = container.resolve(Modules.REGION)
+        const region = await regionService.createRegions({
+          name: `Own Region ${label} ${Date.now()}`,
+          currency_code: a.currencyCode,
+        })
+        const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+        await link.create({
+          partner: { partner_id: partnerId },
+          [Modules.REGION]: { region_id: region.id },
+        })
+        return region.id as string
+      }
+
+      it("a store cannot take another partner's channel, region or location", async () => {
+        const before = await storeRow(a.storeId, asA)
+        const theirs = await storeRow(b.storeId, asB)
+        const theirRegionId = await regionOf(b.partnerId, "b")
+
+        for (const key of DEFAULTS) expect(before[key]).toBeTruthy()
+        expect(theirs.default_sales_channel_id).not.toBe(before.default_sales_channel_id)
+        expect(theirs.default_location_id).toBeTruthy()
+        expect(theirs.default_location_id).not.toBe(before.default_location_id)
+
+        const attempts: Array<Record<string, string>> = [
+          { default_sales_channel_id: theirs.default_sales_channel_id },
+          { default_region_id: theirRegionId },
+          { default_location_id: theirs.default_location_id },
+          { default_sales_channel_id: "sc_does_not_exist" },
+          { default_region_id: "reg_does_not_exist" },
+          { default_location_id: "sloc_does_not_exist" },
+        ]
+        for (const attempt of attempts) {
+          const res = await api.post(
+            `/partners/stores/${a.storeId}`,
+            { name: "Renamed with a refused default", ...attempt },
+            asA()
+          )
+          expect({ attempt, status: res.status }).toEqual({ attempt, status: 404 })
+        }
+
+        const after = await storeRow(a.storeId, asA)
+        expect(after.name).toBe(before.name)
+        for (const key of DEFAULTS) expect(after[key]).toBe(before[key])
+      })
+
+      it("a store can still be renamed, with its current defaults sent back", async () => {
+        const before = await storeRow(a.storeId, asA)
+
+        const renamed = await api.post(`/partners/stores/${a.storeId}`, { name: "Renamed Store" }, asA())
+        expect(renamed.status).toBe(200)
+
+        const resent = await api.post(
+          `/partners/stores/${a.storeId}`,
+          {
+            name: "Renamed Again",
+            default_sales_channel_id: before.default_sales_channel_id,
+            default_region_id: before.default_region_id,
+            default_location_id: before.default_location_id,
+          },
+          asA()
+        )
+        expect(resent.status).toBe(200)
+
+        const after = await storeRow(a.storeId, asA)
+        expect(after.name).toBe("Renamed Again")
+        for (const key of DEFAULTS) expect(after[key]).toBe(before[key])
+      })
+
+      it("a store can take another region of the same partner", async () => {
+        const ownRegionId = await regionOf(a.partnerId, "a")
+
+        const res = await api.post(
+          `/partners/stores/${a.storeId}`,
+          { default_region_id: ownRegionId },
+          asA()
+        )
+        expect(res.status).toBe(200)
+        expect((await storeRow(a.storeId, asA)).default_region_id).toBe(ownRegionId)
       })
     })
   })

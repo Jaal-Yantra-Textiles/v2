@@ -1,0 +1,43 @@
+/**
+ * #3062 slice 4 — bodies the instance sends to /link/production/*. The same
+ * shapes as the partner routes, plus `reference_id` (the instance's own id for
+ * the write) where a repeat must not write twice. Never a partner id: the
+ * partner is the registry entry that signed the token.
+ */
+import { z } from "@medusajs/framework/zod"
+
+import { PartnerCreateDesignReq } from "../../partners/designs/validators"
+import {
+  PartnerAcceptEstimateReq,
+  PartnerCreateEstimateRequestReq,
+} from "../../partners/designs/[designId]/estimate-requests/validators"
+import { partnerEstimateJobCheckSchema } from "../../partners/estimate-jobs/validators"
+
+const Reference = z.string().trim().min(1).max(200)
+
+export const LinkProductionDesignSchema = (PartnerCreateDesignReq as any).extend({ reference_id: Reference })
+export type LinkProductionDesignBody = z.infer<typeof LinkProductionDesignSchema>
+
+export const LinkProductionEstimateRequestSchema = (PartnerCreateEstimateRequestReq as any).extend({
+  reference_id: Reference,
+  design_id: z.string().min(1),
+})
+export type LinkProductionEstimateRequestBody = z.infer<typeof LinkProductionEstimateRequestSchema>
+
+export const LinkProductionAcceptSchema = PartnerAcceptEstimateReq
+export type LinkProductionAcceptBody = z.infer<typeof LinkProductionAcceptSchema>
+
+/** Withdraw and pay carry no fields; the signed body is `{}`. */
+export const LinkProductionEmptySchema = z.object({}).strict()
+
+export const LinkProductionCheckSchema = partnerEstimateJobCheckSchema.extend({ reference_id: Reference })
+export type LinkProductionCheckBody = z.infer<typeof LinkProductionCheckSchema>
+
+export const LinkProductionSendToSchema = z.object({ location_id: z.string().min(1).nullable() })
+export type LinkProductionSendToBody = z.infer<typeof LinkProductionSendToSchema>
+
+export const LinkProductionReceiveSchema = z.object({
+  received_quantity: z.number().min(0).optional(),
+  notes: z.string().trim().max(1000).optional(),
+})
+export type LinkProductionReceiveBody = z.infer<typeof LinkProductionReceiveSchema>

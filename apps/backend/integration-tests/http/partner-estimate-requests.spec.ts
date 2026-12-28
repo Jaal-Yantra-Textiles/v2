@@ -209,7 +209,8 @@ setupSharedTestSuite(() => {
   }
 
   // S2e — PayU stand-ins: the settle path re-verifies with PayU, injected here.
-  const payuPaid = async () => ({ paid: true, status: "success", amount: null, raw: {} })
+  // PayU's own record of a genuine txn carries the udf1 it was paid against.
+  const payuPaid = async (_txnid?: string, _min?: number, ref?: string) => ({ paid: true, status: "success", amount: null, raw: { udf1: ref } })
   const payuNotPaid = async () => ({ paid: false, status: "failure", amount: null, raw: {} })
   const pendingPaymentId = async (billId: string) => {
     const rows = await (getContainer().resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillPayments({
@@ -506,6 +507,7 @@ setupSharedTestSuite(() => {
     expect((await readEstimate()).bill).toMatchObject({ balance_on_hold: true, quality_check_task_id: taskId })
 
     // The maker's payout is drafted on completion — but cannot be approved yet.
+    // (A producer design carries no stored cost: the draft is priced from the run. #3098 broke this.)
     const submissions: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
     const drafted = await until(
       () => submissions.listPaymentSubmissions({ partner_id: maker.id }) as Promise<any[]>,
@@ -877,7 +879,7 @@ setupSharedTestSuite(() => {
     // Third failure → money back.
     const last = await fail("still uneven")
     expect(last.status).toBe(201)
-    expect(last.data.check).toMatchObject({ outcome: "money_back", credit_amount: 9600, reworks_used: 2 })
+    expect(last.data.check).toMatchObject({ outcome: "money_back", credit_amount: 9600, refund_due: 4800, reworks_used: 2 })
     const job = await t.readJob()
     expect(job.status).toBe("cancelled")
     expect(job.checks.map((c: any) => c.outcome).sort()).toEqual(["money_back", "rework", "rework"])

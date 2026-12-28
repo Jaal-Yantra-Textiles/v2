@@ -24,6 +24,8 @@ import Payment_reportsService from "../../modules/payment_reports/service"
 import PartnerPaymentMethodsLink from "../../links/partner-payment-methods-link"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { resolveSubmissionSource } from "./lib/submission-source"
+import { estimatePayoutOverCap } from "./lib/estimate-payout-cap"
+import { estimatePieceShare } from "../production-runs/lib/run-payable"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import {
   MAKER_PAYOUT_HOLD_MESSAGE,
@@ -31,7 +33,11 @@ import {
   makerPayoutHold,
 } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
+import { HELD_PAYOUT_BLOCK_MESSAGE } from "./lib/run-retention"
+import { heldPayoutBlockFor } from "./lib/held-payout-block"
 import { DYE_JOB_SOURCE, DYE_PAYOUT_HOLD_MESSAGE, dyePayoutHold } from "../dye-jobs/lib/dye-job-rules"
+import { rejectHeldTwinsStep } from "./lib/reject-held-twins-step"
+import { appliedCreditTotal, netPayoutAmount } from "./lib/applied-credits"
 
 export type ReviewPaymentSubmissionInput = {
   submission_id: string
@@ -129,12 +135,13 @@ const assertEstimateJobPayoutReleasedStep = createStep(
 
     const runs: any[] = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).listProductionRuns(
       { id: runIds },
-      { select: ["id", "metadata"] }
+      { select: ["id", "metadata", "quantity", "produced_quantity", "arrived_quantity", "handed_over_quantity"] }
     )
     const estimateRuns = runs.filter((r) => r?.metadata?.source === ESTIMATE_RUN_SOURCE && r.metadata?.purchase_bill_job_id)
     if (!estimateRuns.length) return new StepResponse({ checked: 0 })
 
     const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const owed = new Map<string, number>()
     for (const run of estimateRuns) {
       const job: any = await bills
         .retrievePurchaseBillJob(run.metadata.purchase_bill_job_id, { relations: ["bill", "checks"] })
@@ -148,18 +155,77 @@ const assertEstimateJobPayoutReleasedStep = createStep(
       }
       // A partial credit lowered what the maker is owed; a payout submitted
       // before it still carries the old figure.
-      if (job && estimateRuns.length === 1) {
-        const owed = makerOwedForJob(job.amount, job.checks ?? [], job.commission_bps)
-        const asked = Number(input.amount_override ?? input.total_amount ?? 0)
-        if (asked > owed + 0.5) {
-          throw new MedusaError(
-            MedusaError.Types.NOT_ALLOWED,
-            `This payout asks ₹${asked} but the maker is owed ₹${owed} for this job (after JYT's share and any partial credit). Approve it with amount_override ${owed}.`
-          )
-        }
+      // Founder, 2026-12-28: and only for the pieces handed over (or arrived, or
+      // made, before any count) — the same share the payout was drafted at.
+      if (job) {
+        const full = makerOwedForJob(job.amount, job.checks ?? [], job.commission_bps)
+        owed.set(run.id, Math.round(full * estimatePieceShare(run) * 100) / 100)
       }
     }
+    // Capped per job, and in all: it used to be capped only when the payout
+    // carried exactly one estimate run.
+    const over = estimatePayoutOverCap({
+      items: input.items ?? [],
+      owed,
+      total_amount: input.total_amount,
+      amount_override: input.amount_override,
+    })
+    if (over) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        over.run_id
+          ? `This payout asks ₹${over.asked} for the maker's job on run ${over.run_id}, but the maker is owed ₹${over.owed} for it (after JYT's share and any partial credit).`
+          : `This payout asks ₹${over.asked} but the maker is owed ₹${over.owed} (their jobs after JYT's share and any partial credit, plus any other lines). Approve it with amount_override ${over.owed}.`
+      )
+    }
     return new StepResponse({ checked: estimateRuns.length })
+  }
+)
+
+/**
+ * #3095 — the HELD part of a run payout (retention) is paid only after its
+ * hold ends AND no quality failure that is the maker's fault is still open or
+ * in rework on the run: such a failure may yet take money from it. Rejecting
+ * is never held.
+ */
+const assertHeldPayoutReleasedStep = createStep(
+  "assert-held-payout-released",
+  async (input: { action: string; submission: any }, { container }) => {
+    if (input.action !== "approve") return new StepResponse({ checked: 0 })
+    const block = await heldPayoutBlockFor(container, input.submission)
+    if (block) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `This payout cannot be approved yet: ${HELD_PAYOUT_BLOCK_MESSAGE[block]}.`
+      )
+    }
+    return new StepResponse({ checked: input.submission?.hold_reason ? 1 : 0 })
+  }
+)
+
+// #3095 — what applied credits already discharged on this payout.
+const loadAppliedCreditsStep = createStep(
+  "load-applied-credits-for-payout",
+  async (
+    input: { submission_id: string; partner_id: string | null; total_amount: number | string | null; amount_override?: number | null },
+    { container }
+  ) => {
+    const credited = await appliedCreditTotal(container as any, input.partner_id, input.submission_id)
+    const total = Number(input.total_amount) || 0
+    /**
+     * Credits that swallow the whole payout (or more) are refused, never paid
+     * as ₹0 or a negative figure — the payout's lines changed after the credit
+     * was applied, and a human must sort out which is wrong. An explicit
+     * `amount_override` is the FINAL amount paid and is never reduced again,
+     * but it does not excuse credits larger than the payout.
+     */
+    if (credited > 0 && credited >= total - 0.005) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `Credits applied to this payout (₹${credited}) are as large as or larger than the payout itself (₹${total}). Fix the payout or the credit before approving — nothing would be left to pay.`
+      )
+    }
+    return new StepResponse(credited)
   }
 )
 
@@ -503,6 +569,13 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
       }))
     )
 
+    assertHeldPayoutReleasedStep(
+      transform({ submission, input }, ({ submission, input }) => ({
+        action: input.action,
+        submission,
+      }))
+    )
+
     updateSubmissionStatusStep({
       submission_id: input.submission_id,
       action: input.action,
@@ -511,15 +584,30 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
       notes: input.notes,
     })
 
-    const paymentAmount = transform(
-      { submission, input },
-      (data) => {
-        const base = Number(data.submission.total_amount || 0)
-        return data.input.amount_override ?? base
-      }
-    )
-
     const isApproval = transform(input, (i) => i.action === "approve")
+
+    /**
+     * 🔴 #3095 — credits applied to this payout come OFF what it pays. They
+     * used to be read only by the ledger, so a ₹3,360 owed credit applied to a
+     * ₹6,000 payout still paid ₹6,000 and the debt was never collected.
+     */
+    const credited = when(isApproval, (val) => val).then(() =>
+      loadAppliedCreditsStep({
+        submission_id: input.submission_id,
+        partner_id: submission.partner_id,
+        total_amount: submission.total_amount,
+        amount_override: input.amount_override ?? null,
+      })
+    )
+    const expectedAmount = transform({ submission, credited }, (data) =>
+      netPayoutAmount(data.submission.total_amount, Number(data.credited ?? 0))
+    )
+    // An explicit override is the FINAL figure paid — never reduced by credits
+    // again (staff typed the reduced figure before credits lowered it themselves).
+    const paymentAmount = transform(
+      { expectedAmount, input },
+      (data) => data.input.amount_override ?? data.expectedAmount
+    )
 
     const paidToMethod = when(isApproval, (val) => val).then(() =>
       resolvePaidToMethodStep({
@@ -537,7 +625,7 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
       createReconciliationRecordStep({
         submission_id: input.submission_id,
         partner_id: submission.partner_id,
-        expected_amount: submission.total_amount,
+        expected_amount: expectedAmount,
         actual_amount: paymentAmount,
         source_type: source!.source_type,
         source_id: source!.source_id,
@@ -579,6 +667,10 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
     // Rejection branch: status is now Rejected. Fire the event so the
     // partner gets notified with the reason.
     const isRejection = transform(input, (i) => i.action === "reject")
+    // #3095 — a rejected pay-now payout takes its held twin with it.
+    when(isRejection, (val) => val).then(() =>
+      rejectHeldTwinsStep({ submission_id: input.submission_id, why: "rejected" })
+    )
     when(isRejection, (val) => val).then(() =>
       emitRejectedEventStep({
         event_name: "payment_submission.rejected",

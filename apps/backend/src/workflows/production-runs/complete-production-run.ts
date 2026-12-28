@@ -14,6 +14,7 @@ import {
   when,
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
+import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
 
 import { CONSUMPTION_LOG_MODULE } from "../../modules/consumption_log"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
@@ -583,6 +584,9 @@ const loadRunSoldQuantityStep = createStep(
     new StepResponse(await soldQuantityForRun(container, input.production_run_id))
 )
 
+/** A run made from a producer's accepted estimate: its price is the estimate's, never the completion form's. */
+const isEstimateJobRun = (run: any) => run?.metadata?.source === ESTIMATE_RUN_SOURCE
+
 export const completeProductionRunWorkflow = createWorkflow(
   "complete-production-run",
   function (input: CompleteProductionRunInput) {
@@ -614,8 +618,10 @@ export const completeProductionRunWorkflow = createWorkflow(
       rejected_quantity: data.input.rejected_quantity,
       rejection_reason: data.input.rejection_reason,
       rejection_notes: data.input.rejection_notes,
-      cost_estimate: data.input.partner_cost_estimate,
-      cost_type: data.input.cost_type,
+      // A maker's estimate job has its price fixed by the accepted estimate
+      // (what the producer paid for): the maker cannot restate it on completion.
+      cost_estimate: isEstimateJobRun(data.run) ? undefined : data.input.partner_cost_estimate,
+      cost_type: isEstimateJobRun(data.run) ? undefined : data.input.cost_type,
       notes: data.input.notes,
       allow_shortfall: data.input.allow_shortfall,
       produced_output: data.input.produced_output,
@@ -666,11 +672,13 @@ export const completeProductionRunWorkflow = createWorkflow(
      */
     const designUpdateInput = transform({ run, input }, (data) => ({
       design_id: (data.run as any).design_id || null,
-      cost_value: runUnitCost({
-        partner_cost_estimate: data.input.partner_cost_estimate,
-        cost_type: data.input.cost_type,
-        quantity: (data.run as any).quantity,
-      }),
+      cost_value: isEstimateJobRun(data.run)
+        ? 0
+        : runUnitCost({
+            partner_cost_estimate: data.input.partner_cost_estimate,
+            cost_type: data.input.cost_type,
+            quantity: (data.run as any).quantity,
+          }),
     }))
 
     updateDesignOnCompleteStep(designUpdateInput)

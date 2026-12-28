@@ -166,6 +166,7 @@ import { backfillDispatchedTemplateIdsJob } from "./backfill-dispatched-template
 import { backfillPaymentLineRunProvenanceJob } from "./backfill-payment-line-run-provenance-job"
 import { backfillUnifiedOrderLinksJob } from "./backfill-unified-order-links-job"
 import { backfillInventoryOrderPaymentLinksJob } from "./backfill-inventory-order-payment-links-job"
+import { correctSupplierStockForPastSendsJob } from "./correct-supplier-stock-for-past-sends-job"
 import { backfillSubmissionPaidAtJob } from "./backfill-submission-paid-at-job"
 import { clearFalsePageNotFoundFlagsJob } from "./clear-false-page-not-found-flags-job"
 import { removeDeclaredBotVisitsJob } from "./remove-declared-bot-visits-job"
@@ -6695,6 +6696,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   backfillPaymentLineRunProvenanceJob,
   backfillUnifiedOrderLinksJob,
   backfillInventoryOrderPaymentLinksJob,
+  correctSupplierStockForPastSendsJob,
   backfillSubmissionPaidAtJob,
   clearFalsePageNotFoundFlagsJob,
   removeDeclaredBotVisitsJob,

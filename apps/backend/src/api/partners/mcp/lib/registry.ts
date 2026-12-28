@@ -878,6 +878,455 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     ),
   },
 
+  // ===== Inventory, full and scoped (#3062 slice 6) ==========================
+  {
+    name: "list_inventory",
+    description:
+      "Inventory items at the partner's own warehouses and store locations, with each item's stock per location (only their locations) and totals. Filter by text, SKU or one location. JYT's warehouses and other partners' stock never appear.",
+    method: "GET",
+    path: "/partners/inventory/items",
+    queryParams: ["q", "sku", "location_id", "limit", "offset", "order"],
+    inputSchema: obj({
+      ...PAGINATION,
+      q: STR("Text to search in title or SKU."),
+      sku: STR("Exact SKU."),
+      location_id: STR("Only items stocked at this location (one of list_inventory_locations)."),
+      order: STR("Sort field, '-field' for descending, e.g. '-created_at' or 'title'."),
+    }),
+  },
+  {
+    name: "get_inventory",
+    description: "One inventory item with its stock at each of the partner's locations.",
+    method: "GET",
+    path: "/partners/inventory/items/:id",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Inventory item id.") }, ["id"]),
+  },
+  {
+    name: "create_inventory",
+    description:
+      "Create an inventory item stocked at one or more of the partner's own locations (location ids from list_inventory_locations).",
+    method: "POST",
+    path: "/partners/inventory/items",
+    write: true,
+    bodyParams: ["title", "sku", "description", "material", "origin_country", "hs_code", "mid_code", "weight", "length", "height", "width", "requires_shipping", "thumbnail", "location_levels"],
+    inputSchema: obj(
+      {
+        title: STR("Item name, e.g. 'Kantha cotton, indigo'."),
+        sku: STR("Optional SKU."),
+        description: STR("Optional description."),
+        material: STR("Optional material."),
+        origin_country: STR("Optional 2-letter country code."),
+        hs_code: STR("Optional HS code."),
+        mid_code: STR("Optional MID code."),
+        requires_shipping: BOOL("Whether it ships (default true)."),
+        thumbnail: STR("Optional image address (from an upload, never invented)."),
+        weight: NUM("Optional weight in grams."),
+        length: NUM("Optional length in cm."),
+        height: NUM("Optional height in cm."),
+        width: NUM("Optional width in cm."),
+        location_levels: {
+          type: "array",
+          description: "Where it is stocked: [{ location_id, stocked_quantity? }]. At least one of the partner's locations.",
+          items: obj({ location_id: STR("Location id."), stocked_quantity: INT("Starting stock.") }, ["location_id"]),
+        },
+      },
+      ["title", "location_levels"]
+    ),
+  },
+  {
+    name: "update_inventory",
+    description:
+      "Edit an inventory item's title, SKU or dimensions. Refused when the item is also stocked outside the partner's locations (e.g. JYT fabric).",
+    method: "POST",
+    path: "/partners/inventory/items/:id",
+    pathParams: ["id"],
+    write: true,
+    previewPath: "/partners/inventory/items/:id",
+    bodyParams: ["title", "sku", "description", "material", "origin_country", "hs_code", "mid_code", "weight", "length", "height", "width", "requires_shipping", "thumbnail"],
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id."),
+        title: STR("Title."),
+        sku: STR("SKU."),
+        description: STR("Description."),
+        material: STR("Material."),
+        origin_country: STR("2-letter country code."),
+        hs_code: STR("HS code."),
+        mid_code: STR("Optional MID code."),
+        requires_shipping: BOOL("Whether it ships (default true)."),
+        thumbnail: STR("Optional image address (from an upload, never invented)."),
+        weight: NUM("Weight in grams."),
+        length: NUM("Length in cm."),
+        height: NUM("Height in cm."),
+        width: NUM("Width in cm."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "delete_inventory",
+    description:
+      "Delete an inventory item that only the partner stocks. Refused for shared or JYT-held stock. Sensitive — requires confirmation.",
+    method: "DELETE",
+    path: "/partners/inventory/items/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ id: STR("Inventory item id.") }, ["id"]),
+  },
+  {
+    name: "adjust_inventory",
+    description:
+      "Change an item's stock at one of the partner's locations by an amount (+5 adds, -3 removes), with a reason. Logged; see list_inventory_adjustments. Never below 0 or below what is reserved. JYT-held stock is refused.",
+    method: "POST",
+    path: "/partners/inventory/items/:id/location-levels/:location_id/adjust",
+    pathParams: ["id", "location_id"],
+    write: true,
+    previewPath: "/partners/inventory/items/:id",
+    bodyParams: ["adjustment", "reason", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id."),
+        location_id: STR("One of the partner's location ids."),
+        adjustment: INT("Signed change, not 0."),
+        reason: { type: "string", enum: ["count", "damaged", "lost", "found", "returned", "received", "used", "other"], description: "Why the stock changed." },
+        note: STR("Optional note."),
+      },
+      ["id", "location_id", "adjustment", "reason"]
+    ),
+  },
+  {
+    name: "list_inventory_adjustments",
+    description: "The partner's stock-change history made through adjust_inventory (newest first). Changes by orders or production runs are not in it.",
+    method: "GET",
+    path: "/partners/inventory/adjustments",
+    queryParams: ["inventory_item_id", "location_id", "reason", "limit", "offset"],
+    inputSchema: obj({
+      ...PAGINATION,
+      inventory_item_id: STR("Only this item."),
+      location_id: STR("Only this location."),
+      reason: STR("Only this reason."),
+    }),
+  },
+  {
+    name: "list_inventory_reservations",
+    description: "Reservations at the partner's own locations.",
+    method: "GET",
+    path: "/partners/inventory/reservations",
+    queryParams: ["inventory_item_id", "location_id", "line_item_id", "limit", "offset"],
+    inputSchema: obj({
+      ...PAGINATION,
+      inventory_item_id: STR("Only this item."),
+      location_id: STR("Only this location."),
+      line_item_id: STR("Only this order line."),
+    }),
+  },
+  {
+    name: "create_inventory_reservation",
+    description: "Reserve stock of an item at one of the partner's locations.",
+    method: "POST",
+    path: "/partners/inventory/reservations",
+    write: true,
+    bodyParams: ["inventory_item_id", "location_id", "quantity", "description", "line_item_id", "allow_backorder", "metadata"],
+    inputSchema: obj(
+      { inventory_item_id: STR("Inventory item id."), location_id: STR("Location id."), quantity: INT("How many."), description: STR("Optional note."), line_item_id: STR("Optional order line it is for."), allow_backorder: BOOL("Allow reserving more than is in stock."), metadata: { type: "object", description: "Optional extra data." } },
+      ["inventory_item_id", "location_id", "quantity"]
+    ),
+  },
+  {
+    name: "list_inventory_locations",
+    description: "The partner's own stock locations (warehouses and store locations), with addresses. Never JYT's.",
+    method: "GET",
+    path: "/partners/inventory/stock-locations",
+    queryParams: ["q", "limit", "offset"],
+    inputSchema: obj({ ...PAGINATION, q: STR("Text to search in the name.") }),
+  },
+
+  // ===== Media library (#3062 slice 5) ======================================
+  {
+    name: "list_media",
+    description:
+      "The partner's own media library: files they uploaded, newest first. Filter by text, folder ('root' = in no folder), file type, date, or where a file is used (attached_to 'design:<id>', 'production_run:<id>' or 'product:<id>'). Only ever the partner's own files.",
+    method: "GET",
+    path: "/partners/media",
+    queryParams: ["q", "folder_id", "file_type", "created_after", "created_before", "attached_to", "limit", "offset"],
+    inputSchema: obj({
+      ...PAGINATION,
+      q: STR("Text to search in file name or title."),
+      folder_id: STR("A folder id from list_media_folders, or 'root' for files in no folder."),
+      file_type: { type: "string", enum: ["image", "video", "audio", "document", "archive", "other"], description: "Only this kind of file." },
+      created_after: STR("ISO date: only files uploaded on or after."),
+      created_before: STR("ISO date: only files uploaded on or before."),
+      attached_to: STR("Only files used on this record: 'design:<id>', 'production_run:<id>' or 'product:<id>'."),
+    }),
+  },
+  {
+    name: "get_media",
+    description: "One file from the partner's library, with every record it is attached to.",
+    method: "GET",
+    path: "/partners/media/:id",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Media file id.") }, ["id"]),
+  },
+  {
+    name: "add_media_to_library",
+    description:
+      "File an uploaded file into the partner's library. Upload the bytes first (the app's upload, or /partners/medias/uploads/*), then pass the returned address as url. Never invent an address.",
+    method: "POST",
+    path: "/partners/media",
+    write: true,
+    bodyParams: ["url", "name", "mime_type", "size", "title", "description", "alt_text", "caption", "tags", "folder_id", "width", "height"],
+    inputSchema: obj(
+      {
+        url: STR("The uploaded file's address, exactly as the upload returned it."),
+        name: STR("File name, e.g. 'kantha-front.jpg'."),
+        mime_type: STR("e.g. image/jpeg."),
+        size: INT("Size in bytes."),
+        title: STR("Optional title."),
+        description: STR("Optional description."),
+        alt_text: STR("Optional alt text for images."),
+        caption: STR("Optional caption."),
+        tags: { type: "array", items: { type: "string" }, description: "Optional tags." },
+        folder_id: STR("Optional: one of the partner's folders."),
+        width: INT("Optional image width in pixels."),
+        height: INT("Optional image height in pixels."),
+      },
+      ["url", "name", "mime_type", "size"]
+    ),
+  },
+  {
+    name: "update_media",
+    description: "Edit a library file's title, description, alt text, caption or tags.",
+    method: "POST",
+    path: "/partners/media/:id",
+    pathParams: ["id"],
+    write: true,
+    previewPath: "/partners/media/:id",
+    bodyParams: ["title", "description", "alt_text", "caption", "tags"],
+    inputSchema: obj(
+      {
+        id: STR("Media file id."),
+        title: STR("Title."),
+        description: STR("Description."),
+        alt_text: STR("Alt text."),
+        caption: STR("Caption."),
+        tags: { type: "array", items: { type: "string" }, description: "Tags (replaces the list)." },
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "move_media",
+    description: "Move a library file into one of the partner's folders, or out of folders (folder_id null).",
+    method: "POST",
+    path: "/partners/media/:id/move",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["folder_id"],
+    inputSchema: obj(
+      { id: STR("Media file id."), folder_id: { type: ["string", "null"], description: "Target folder id, or null for no folder." } },
+      ["id", "folder_id"]
+    ),
+  },
+  {
+    name: "attach_media",
+    description:
+      "Show a library file on one of the partner's records: a design (owned or assigned), an open production run (goes on its design), or a product in their store (store_id required). is_thumbnail makes it the main picture.",
+    method: "POST",
+    path: "/partners/media/:id/attach",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["target_type", "target_id", "store_id", "is_thumbnail"],
+    inputSchema: obj(
+      {
+        id: STR("Media file id."),
+        target_type: { type: "string", enum: ["design", "production_run", "product"], description: "What to attach it to." },
+        target_id: STR("The design, production run or product id."),
+        store_id: STR("Products only: the partner's store id."),
+        is_thumbnail: BOOL("Make it the main picture."),
+      },
+      ["id", "target_type", "target_id"]
+    ),
+  },
+  {
+    name: "detach_media",
+    description: "Take a library file off a design, production run or product.",
+    method: "POST",
+    path: "/partners/media/:id/detach",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["target_type", "target_id"],
+    inputSchema: obj(
+      {
+        id: STR("Media file id."),
+        target_type: { type: "string", enum: ["design", "production_run", "product"], description: "Where it is attached." },
+        target_id: STR("The design, production run or product id."),
+      },
+      ["id", "target_type", "target_id"]
+    ),
+  },
+  {
+    name: "delete_media",
+    description:
+      "Delete a file from the partner's library. Refused while it is attached anywhere (detach first). Sensitive — requires confirmation.",
+    method: "DELETE",
+    path: "/partners/media/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ id: STR("Media file id.") }, ["id"]),
+  },
+  {
+    name: "get_store_analytics_overview",
+    description:
+      "The partner's store traffic in a date range: unique visitors, sessions, page views, bounce rate (share of one-page sessions), orders on their store and conversion (orders / sessions, %). Aggregates only, never who the visitors were.",
+    method: "GET",
+    path: "/partners/analytics/overview",
+    queryParams: ["from", "to", "website_id"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+    }),
+  },
+  {
+    name: "get_store_analytics_timeseries",
+    description:
+      "One store-traffic number per day or per week (quiet days show 0): page views, visitors, sessions or orders.",
+    method: "GET",
+    path: "/partners/analytics/timeseries",
+    queryParams: ["from", "to", "website_id", "bucket", "metric"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      bucket: { type: "string", enum: ["day", "week"], description: "Group by day (default) or ISO week." },
+      metric: { type: "string", enum: ["pageviews", "visitors", "sessions", "orders"], description: "Which number (default pageviews)." },
+    }),
+  },
+  {
+    name: "get_store_top_pages",
+    description:
+      "The partner store's most-viewed pages: path, page views, visitors.",
+    method: "GET",
+    path: "/partners/analytics/top-pages",
+    queryParams: ["from", "to", "website_id", "limit"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      limit: NUM("How many rows (1-100, default 10)."),
+    }),
+  },
+  {
+    name: "get_store_top_products",
+    description:
+      "The partner store's most-viewed product pages, by product handle: views, visitors, add-to-cart events, orders and pieces sold in the range.",
+    method: "GET",
+    path: "/partners/analytics/top-products",
+    queryParams: ["from", "to", "website_id", "limit"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      limit: NUM("How many rows (1-100, default 10)."),
+    }),
+  },
+  {
+    name: "get_store_traffic_sources",
+    description:
+      "Where the partner store's visitors came from: referring site (domain only; 'direct' when none) and utm campaigns (source / medium / campaign), with sessions and visitors.",
+    method: "GET",
+    path: "/partners/analytics/sources",
+    queryParams: ["from", "to", "website_id", "limit"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      limit: NUM("How many rows (1-100, default 10)."),
+    }),
+  },
+  {
+    name: "get_store_visitor_countries",
+    description:
+      "The partner store's visitors by country (ISO code; 'unknown' when not known).",
+    method: "GET",
+    path: "/partners/analytics/countries",
+    queryParams: ["from", "to", "website_id", "limit"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      limit: NUM("How many rows (1-100, default 10)."),
+    }),
+  },
+  {
+    name: "get_store_visitor_devices",
+    description:
+      "The partner store's visitors by device type, browser and operating system.",
+    method: "GET",
+    path: "/partners/analytics/devices",
+    queryParams: ["from", "to", "website_id", "limit"],
+    inputSchema: obj({
+      from: STR("Start date (YYYY-MM-DD or ISO time). Default: 30 days before 'to'."),
+      to: STR("End date (YYYY-MM-DD or ISO time). Default: now. A range can be at most 366 days."),
+      website_id: STR("Only this one of the partner's websites. Leave out for all of them."),
+      limit: NUM("How many rows (1-100, default 10)."),
+    }),
+  },
+  {
+    name: "list_media_folders",
+    description: "The partner's own media folders (flat list; parent_folder_id gives the tree).",
+    method: "GET",
+    path: "/partners/media-folders",
+    inputSchema: obj({}),
+  },
+  {
+    name: "get_media_folder",
+    description: "One of the partner's folders with its files and sub-folders.",
+    method: "GET",
+    path: "/partners/media-folders/:folderId",
+    pathParams: ["folderId"],
+    inputSchema: obj({ folderId: STR("Folder id.") }, ["folderId"]),
+  },
+  {
+    name: "create_media_folder",
+    description: "Make a folder in the partner's library, optionally inside another of their folders.",
+    method: "POST",
+    path: "/partners/media-folders",
+    write: true,
+    bodyParams: ["name", "description", "parent_folder_id"],
+    inputSchema: obj(
+      {
+        name: STR("Folder name."),
+        description: STR("Optional description."),
+        parent_folder_id: STR("Optional parent folder (the partner's own)."),
+      },
+      ["name"]
+    ),
+  },
+  {
+    name: "update_media_folder",
+    description: "Rename or describe one of the partner's folders.",
+    method: "POST",
+    path: "/partners/media-folders/:folderId",
+    pathParams: ["folderId"],
+    write: true,
+    bodyParams: ["name", "description"],
+    inputSchema: obj({ folderId: STR("Folder id."), name: STR("New name."), description: STR("Description.") }, ["folderId"]),
+  },
+  {
+    name: "delete_media_folder",
+    description: "Delete one of the partner's folders. Only an empty folder can be deleted. Sensitive — requires confirmation.",
+    method: "DELETE",
+    path: "/partners/media-folders/:folderId",
+    pathParams: ["folderId"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ folderId: STR("Folder id.") }, ["folderId"]),
+  },
+
   // ===== Production runs =====================================================
   {
     name: "get_production_run_cost_summary",
@@ -1968,9 +2417,20 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "describe_storefront_shell",
     description:
-      "The catalogue a store is built from: every block type with its settings and allowed values, the brand settings, the grid, and every operation with its arguments. The same for all stores, so call it ONCE per conversation, before writing operations. Do not guess a block type, a setting name or an operation: if it is not in this catalogue it will be refused.",
+      "The catalogue a store is built from: every block type (what it is, its variants, limits and setting names), the brand settings, the grid, and every operation with its arguments. The same for all stores, so call it ONCE per conversation, before writing operations. Before writing a block's settings, call it again with `elements` naming that block type (up to 8, comma-separated, e.g. 'hero,site_header') to get the exact allowed values. Do not guess a block type, a setting name or an operation: if it is not in this catalogue it will be refused.",
     method: "GET",
     path: "/partners/storefront/shell/catalogue",
+    queryParams: ["elements"],
+    inputSchema: obj({
+      elements: STR("Up to 8 block types, comma-separated, whose exact settings to include, e.g. 'hero,featured_products'. Omit for the overview."),
+    }),
+  },
+  {
+    name: "describe_storefront_styles",
+    description:
+      "Every STYLE a store can set with the set_style operation: store-wide tokens (palette, type sizes, spacing, corners, shadows, buttons, links, pictures) and per-component overrides (header, logo, menu, footer, cart and cart drawer, product page parts, collection, category and search pages, account, checkout frame, pages, forms, badges, empty and loading states). The same for all stores: call it ONCE before any set_style. Styles are drawn ONLY on a store whose drawing is `shell` (set_drawing; switching it on changes the whole look of the live shop once published, so only on the partner's clear word). On a classic store they are saved and versioned but not shown; settings listed as not drawn yet are never shown. Never tell the partner a style is live unless it is.",
+    method: "GET",
+    path: "/partners/storefront/shell/styles",
     inputSchema: obj({}),
   },
   {
@@ -4414,6 +4874,49 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["list_estimate_requests"],
   },
 
+  // ===== #2732 / #3062 slice 3 — buy material from a supplier partner =======
+  {
+    name: "buy_materials",
+    description:
+      "Order material from a supplier partner (producer plan). By default it is delivered to YOUR warehouse. With `deliver_to` it goes STRAIGHT to a maker who is working one of your jobs on that design (e.g. silk from a weaver to your stitcher): the maker's warehouse is looked up by the server, the maker counts it in, and it is set aside for their job. You stay the buyer: the order waits until you pay it on a purchase bill, then goes to the supplier. A repeat of the same order within two minutes returns the first one. Sensitive: it creates an order you will be billed for.",
+    method: "POST",
+    path: "/partners/purchases",
+    bodyParams: ["supplier_partner_id", "order_lines", "currency_code", "expected_delivery_date", "notes", "deliver_to"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        supplier_partner_id: STR("The supplier's partner id."),
+        order_lines: {
+          type: "array",
+          description: "What to buy: one line per material.",
+          items: obj(
+            {
+              inventory_item_id: STR("The material (iitem_...) the supplier stocks."),
+              quantity: NUM("How much, in the material's unit."),
+              price: NUM("The agreed price per unit."),
+            },
+            ["inventory_item_id", "quantity", "price"]
+          ),
+        },
+        currency_code: STR("Three letters, e.g. inr. Default inr."),
+        expected_delivery_date: STR("When you expect it (ISO date)."),
+        notes: STR("A note for the supplier."),
+        deliver_to: obj(
+          {
+            maker_partner_id: STR("The maker it should go to."),
+            design_id: STR("Your design the maker is working on."),
+            run_id: STR("Only if that maker has more than one open job of yours on the design."),
+          },
+          ["maker_partner_id", "design_id"]
+        ),
+      },
+      ["supplier_partner_id", "order_lines"]
+    ),
+    sideEffects: "Creates a Pending order; nothing reaches the supplier (or the maker) until you pay it.",
+    nextSteps: [],
+  },
+
   // ===== #2990 — JYT's own fabric, set aside for a design ==================
   {
     name: "list_jyt_materials",
@@ -4702,6 +5205,156 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     sideEffects: "The credit's remaining balance goes to zero. Cannot be undone; give a new credit instead.",
   },
   {
+    name: "get_jyt_balance",
+    description:
+      "Your prepaid balance with JYT. It pays the courier cost when a JYT maker ships an order for you. Returns `balance` { balance, held, credit_limit, available }, `included_parcels` (how many light parcels this month ship with the courier cost on JYT), `entries` (top-ups and charges, newest first) and `waiting` (orders held back until the balance covers them). `held` is set aside for parcels not shipped yet. Topping up is done from the portal (Settings > JYT balance); there is no tool for it.",
+    method: "GET",
+    path: "/partners/jyt-balance",
+    inputSchema: obj({}),
+  },
+  {
+    name: "list_seller_shipments",
+    description:
+      "SHIP FOR SELLERS: orders another seller's store took that YOU make and ship. Each has `status` (new = waiting for you to accept; accepted; label_booked; shipped; delivered), `seller_name`, `items`, `ship_to`, `pay` { amount, paid_by: seller | jyt, note } (🔑 when the SELLER pays you, book the label only once you have been paid: booking it tells the seller and JYT you were paid in full), `cod_amount` (cash the courier collects from the buyer; not your money), `purpose` (stock = the seller bought the pieces for themselves), `can_book`, `can_decline`, `can_cancel_label`, `returned`.",
+    method: "GET",
+    path: "/partners/dropship-shipments",
+    inputSchema: obj({}),
+    nextSteps: ["accept_seller_shipment", "book_seller_shipment_label", "decline_seller_shipment"],
+  },
+  {
+    name: "get_seller_shipment",
+    description: "One order you ship for a seller, with the same fields as list_seller_shipments.",
+    method: "GET",
+    path: "/partners/dropship-shipments/:orderId",
+    pathParams: ["orderId"],
+    inputSchema: obj({ orderId: STR("The shipment's `order_id` from list_seller_shipments.") }, ["orderId"]),
+  },
+  {
+    name: "accept_seller_shipment",
+    description:
+      "Tell the seller you will pack this order. It moves no stock and books nothing; it only stops the reminders and lets the seller see you have it.",
+    method: "POST",
+    path: "/partners/dropship-shipments/:orderId/accept",
+    pathParams: ["orderId"],
+    write: true,
+    inputSchema: obj({ orderId: STR("The shipment's `order_id` from list_seller_shipments.") }, ["orderId"]),
+    nextSteps: ["book_seller_shipment_label"],
+  },
+  {
+    name: "book_seller_shipment_label",
+    description:
+      "BOOK THE COURIER for an order you ship for a seller. Sensitive: requires confirm:true. 🔴 A real courier booking that costs money, and when the seller pays you directly it is your word that you were PAID IN FULL: ask the maker before booking. `weight_grams` is the PACKED parcel on a scale, never a guess. Refused when the seller's balance with JYT does not cover the courier.",
+    method: "POST",
+    path: "/partners/dropship-shipments/:orderId/label",
+    pathParams: ["orderId"],
+    bodyParams: ["carrier", "weight_grams", "dimensions_cm"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        orderId: STR("The shipment's `order_id` from list_seller_shipments."),
+        carrier: { type: "string", enum: ["dtdc", "delhivery", "shiprocket", "bluedart"], description: "The courier." },
+        weight_grams: { type: "integer", description: "The packed parcel's weight in grams." },
+        dimensions_cm: {
+          type: "object",
+          description: "Optional: the box in cm.",
+          properties: { length: { type: "number" }, width: { type: "number" }, height: { type: "number" } },
+        },
+        confirm: BOOL("Must be true to book."),
+      },
+      ["orderId", "carrier", "weight_grams"]
+    ),
+    sideEffects: "Books a real parcel with the courier and charges the courier cost.",
+    nextSteps: ["get_seller_shipment"],
+  },
+  {
+    name: "decline_seller_shipment",
+    description:
+      "Say NO to an order a seller's own server sent you (ids starting `lmo_`; `can_decline` is true). Only before a label is booked. The seller reads your `reason` and ships it themselves. It cannot be taken back: ask the maker first.",
+    method: "POST",
+    path: "/partners/dropship-shipments/:orderId/decline",
+    pathParams: ["orderId"],
+    bodyParams: ["reason"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        orderId: STR("The shipment's `order_id` (`lmo_...`)."),
+        reason: STR("Why you cannot make or ship it. The seller reads this."),
+        confirm: BOOL("Must be true to decline."),
+      },
+      ["orderId", "reason"]
+    ),
+    sideEffects: "Closes the order for you. The seller is told and the money it held on their balance is freed.",
+  },
+  {
+    name: "cancel_seller_shipment_label",
+    description:
+      "Cancel a label you booked for a seller's order (ids starting `lmo_`; `can_cancel_label` is true), before the courier picks the parcel up. The courier charge goes back to the seller and you can book another label. If the courier refuses to cancel, nothing changes.",
+    method: "DELETE",
+    path: "/partners/dropship-shipments/:orderId/label",
+    pathParams: ["orderId"],
+    write: true,
+    inputSchema: obj({ orderId: STR("The shipment's `order_id` (`lmo_...`).") }, ["orderId"]),
+    nextSteps: ["book_seller_shipment_label"],
+  },
+  {
+    name: "list_maker_stock_orders",
+    description:
+      "STOCK YOU BOUGHT FROM A MAKER: pieces you ordered from a maker you have an agreement with on JYT, sent to your own address (not to a buyer). Returns `stock_orders` (each with `status`: awaiting_funds = your JYT balance does not cover it yet, the maker cannot see it; released; accepted; label_booked; shipped; delivered; returned; canceled, plus `maker_pay`, `maker_paid_by`, `carrier`, `awb`, `tracking_url`) and `items`: the agreements you can buy from, with the maker's price per piece (`unit_price`) and who pays the maker (`paid_by`: partner = you pay the maker directly and they ship once paid; jyt = JYT pays them from your balance).",
+    method: "GET",
+    path: "/partners/maker-stock-orders",
+    inputSchema: obj({}),
+    nextSteps: ["order_stock_from_maker", "get_jyt_balance"],
+  },
+  {
+    name: "order_stock_from_maker",
+    description:
+      "BUY STOCK FROM A MAKER, sent to your own address. Sensitive: requires confirm:true, because it commits money: the maker is owed `unit_price` x `quantity`, and the courier cost comes from your JYT balance (plus the maker's pay when `paid_by` is jyt). `item_id` is an agreement from list_maker_stock_orders `items`. If your balance does not cover it the order waits (`awaiting_funds`) and the maker is not told until you top up. India only for now. Receiving the pieces does not change your stock count: add the stock yourself when they arrive.",
+    method: "POST",
+    path: "/partners/maker-stock-orders",
+    write: true,
+    sensitive: true,
+    bodyParams: ["item_id", "quantity", "reference", "to"],
+    inputSchema: obj(
+      {
+        item_id: STR("The agreement id (`lmi_...`) from list_maker_stock_orders `items`."),
+        quantity: { type: "integer", description: "How many pieces." },
+        reference: STR("Optional: your own key for this purchase (letters, digits, - and _). Sending the same one again changes nothing."),
+        to: {
+          type: "object",
+          description: "Where the maker sends it: your own address.",
+          properties: {
+            name: { type: "string" },
+            phone: { type: "string" },
+            address_1: { type: "string" },
+            address_2: { type: "string" },
+            city: { type: "string" },
+            state: { type: "string" },
+            pincode: { type: "string" },
+            country: { type: "string", description: "Leave out for India." },
+          },
+          required: ["name", "phone", "address_1", "city", "state", "pincode"],
+        },
+        confirm: BOOL("Must be true to place the order."),
+      },
+      ["item_id", "quantity", "to"]
+    ),
+    sideEffects: "Creates a stock order with the maker and sets money aside on your JYT balance. The maker is told when the balance covers it.",
+    nextSteps: ["list_maker_stock_orders", "get_jyt_balance"],
+  },
+  {
+    name: "cancel_maker_stock_order",
+    description:
+      "Take back a stock order you placed with a maker. Works until the maker books the courier; after that the answer says `canceled: false` and why. The money it set aside on your JYT balance is free again.",
+    method: "POST",
+    path: "/partners/maker-stock-orders/:id/cancel",
+    pathParams: ["id"],
+    write: true,
+    inputSchema: obj({ id: STR("The stock order id (`lmo_...`) from list_maker_stock_orders.") }, ["id"]),
+    nextSteps: ["list_maker_stock_orders"],
+  },
+  {
     name: "get_store_credit_settings",
     description:
       "Whether your store accepts JYT's network store credit (`accepts_network_credit`). On unless you switched it off. JYT pays for that credit, so you are paid in full for the order either way. Your own store credit is not affected. Read.",
@@ -4721,6 +5374,243 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     inputSchema: obj(
       { accepts_network_credit: BOOL("true = your store accepts JYT credit; false = it does not.") },
       ["accepts_network_credit"]
+    ),
+  },
+  // ===== #3062 slice 4 — a DEDICATED store runs production on JYT ==========
+  // These tools exist only on a dedicated store (404 elsewhere: on JYT use the
+  // design / estimate tools above). Each call goes to JYT over the link; the
+  // making and the maker's pay stay on JYT.
+  {
+    name: "production_find_makers",
+    description:
+      "Dedicated store only. Find makers on JYT who can make a design: by technique slug, material, product type or free text. Read.",
+    method: "GET",
+    path: "/partners/production/makers",
+    queryParams: ["technique", "material", "product_type", "q", "quantity", "limit"],
+    inputSchema: obj({
+      technique: STR("Technique slug, e.g. 'stitching'."),
+      material: STR("Material."),
+      product_type: STR("Product type."),
+      q: STR("Free text."),
+      quantity: INT("Pieces needed."),
+      limit: INT("Max makers (default 20)."),
+    }),
+    nextSteps: ["production_create_design", "production_send_estimate_request"],
+  },
+  {
+    name: "production_create_design",
+    description: "Dedicated store only. Make a design on JYT, owned by this store, to send to makers. Write.",
+    method: "POST",
+    path: "/partners/production/designs",
+    bodyParams: ["reference_id", "name", "description", "design_type", "priority", "product_type"],
+    write: true,
+    inputSchema: obj(
+      {
+        reference_id: STR("Your own id for this write (any unique text). Send the same one on a retry: it is done once."),
+        name: STR("Design name, e.g. 'Oshen top'."),
+        description: STR("What it is."),
+        design_type: { type: "string", enum: ["Original", "Derivative", "Custom", "Collaboration"], description: "How original." },
+        priority: { type: "string", enum: ["Low", "Medium", "High", "Urgent"], description: "Priority." },
+        product_type: STR("What the design is, e.g. 'top'."),
+      },
+      ["reference_id", "name"]
+    ),
+    nextSteps: ["production_send_estimate_request"],
+  },
+  {
+    name: "production_send_estimate_request",
+    description:
+      "Dedicated store only. Ask up to 5 JYT makers to price your design (one stage). Optionally tie it to a buyer order on this store (order_id): the buyer then gets the 'in production' email when the maker starts. Sensitive: every maker is messaged at once.",
+    method: "POST",
+    path: "/partners/production/estimate-requests",
+    bodyParams: ["reference_id", "design_id", "maker_ids", "facets", "note", "after_request_id", "order_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        reference_id: STR("Your own id for this write (any unique text). Send the same one on a retry: it is done once."),
+        design_id: STR("Design id from production_create_design."),
+        maker_ids: { type: "array", items: { type: "string" }, description: "1 to 5 maker ids from production_find_makers." },
+        facets: {
+          type: "object",
+          description: "What is being asked. Fill in as much as is known: a bare ask gets a guessed price.",
+          properties: {
+            technique: STR("Technique slug as on rate cards, e.g. 'stitching', 'hand_embroidery'."),
+            quantity: INT("How many pieces."),
+            material: STR("The material, e.g. 'Matka silk'."),
+            size: STR("Size or sizes."),
+            style_text: STR("The look, in words."),
+            complexity: { type: "string", enum: ["simple", "moderate", "complex"], description: "How intricate." },
+            finishes: { type: "array", items: { type: "string" }, description: "Finishes." },
+          },
+          required: ["technique", "quantity"],
+          additionalProperties: false,
+        },
+        note: STR("A note to the makers."),
+        after_request_id: STR("For a later stage: the earlier request it comes after."),
+        order_id: STR("A buyer order on this store these pieces are for (stays on this store)."),
+      },
+      ["reference_id", "design_id", "maker_ids", "facets"]
+    ),
+    sideEffects: "Messages every maker named immediately.",
+    nextSteps: ["production_list_estimate_requests"],
+  },
+  {
+    name: "production_list_estimate_requests",
+    description: "Dedicated store only. One design's requests on JYT: each maker's price, the accepted one, its bill and job. Read.",
+    method: "GET",
+    path: "/partners/production/designs/:designId/estimate-requests",
+    pathParams: ["designId"],
+    inputSchema: obj({ designId: STR("Design id.") }, ["designId"]),
+    nextSteps: ["production_accept_estimate"],
+  },
+  {
+    name: "production_accept_estimate",
+    description:
+      "Dedicated store only. Take one maker's estimate. Opens a bill on JYT; call production_pay_bill next. Safe to repeat. Sensitive: commits you to that price.",
+    method: "POST",
+    path: "/partners/production/estimate-requests/:requestId/accept",
+    pathParams: ["requestId"],
+    bodyParams: ["response_id", "payment_mode", "deposit_pct"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        requestId: STR("The estimate request id."),
+        response_id: STR("The maker's estimate (from production_list_estimate_requests)."),
+        payment_mode: { type: "string", enum: ["deposit", "full"], description: "Deposit now (default) or all now." },
+        deposit_pct: INT("Deposit percent, 1 to 99 (default 50)."),
+      },
+      ["requestId", "response_id"]
+    ),
+    nextSteps: ["production_pay_bill", "production_withdraw_acceptance"],
+  },
+  {
+    name: "production_withdraw_acceptance",
+    description: "Dedicated store only. Take back an accepted estimate that has no money in yet. Sensitive.",
+    method: "POST",
+    path: "/partners/production/estimate-requests/:requestId/withdraw",
+    pathParams: ["requestId"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ requestId: STR("The estimate request id.") }, ["requestId"]),
+  },
+  {
+    name: "production_pay_bill",
+    description:
+      "Dedicated store only. Pay what is due on a maker-job bill. JYT's own store is charged to its JYT ledger at once (the maker starts now); any other store gets a PayU link to pay. Safe to repeat. Sensitive: money.",
+    method: "POST",
+    path: "/partners/production/bills/:billId/pay",
+    pathParams: ["billId"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ billId: STR("Bill id from production_accept_estimate.") }, ["billId"]),
+    nextSteps: ["production_jobs"],
+  },
+  {
+    name: "production_quality_check",
+    description:
+      "Dedicated store only. Pass or fail the maker's finished work (failing needs notes; the maker reworks). Sensitive: a pass releases the maker's balance.",
+    method: "POST",
+    path: "/partners/production/jobs/:jobId/quality-check",
+    pathParams: ["jobId"],
+    bodyParams: ["reference_id", "result", "notes", "photos"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        jobId: STR("The job id (job_id in production_jobs)."),
+        reference_id: STR("Your own id for this write (any unique text). Send the same one on a retry: it is done once."),
+        result: { type: "string", enum: ["passed", "failed"], description: "Your verdict." },
+        notes: STR("What is wrong (required to fail)."),
+        photos: { type: "array", items: { type: "string" }, description: "Photo URLs." },
+      },
+      ["jobId", "reference_id", "result"]
+    ),
+  },
+  {
+    name: "production_get_send_to",
+    description: "Dedicated store only. Where the maker will send the finished pieces, and your own warehouses on JYT. Read.",
+    method: "GET",
+    path: "/partners/production/runs/:runId/send-to",
+    pathParams: ["runId"],
+    inputSchema: obj({ runId: STR("The maker's run id (maker_run_id in production_jobs).") }, ["runId"]),
+    nextSteps: ["production_set_send_to"],
+  },
+  {
+    name: "production_set_send_to",
+    description: "Dedicated store only. Send the finished pieces to one of your own warehouses (null clears it). Write.",
+    method: "POST",
+    path: "/partners/production/runs/:runId/send-to",
+    pathParams: ["runId"],
+    bodyParams: ["location_id"],
+    write: true,
+    inputSchema: obj(
+      {
+        runId: STR("The maker's run id."),
+        location_id: { type: ["string", "null"], description: "One of your_location_ids from production_get_send_to, or null." },
+      },
+      ["runId", "location_id"]
+    ),
+  },
+  {
+    name: "production_list_transfers",
+    description: "Dedicated store only. The maker's shipments of the finished pieces. Read.",
+    method: "GET",
+    path: "/partners/production/runs/:runId/transfers",
+    pathParams: ["runId"],
+    inputSchema: obj({ runId: STR("The maker's run id.") }, ["runId"]),
+    nextSteps: ["production_receive_goods"],
+  },
+  {
+    name: "production_receive_goods",
+    description: "Dedicated store only. The pieces reached your warehouse: count them in. Safe to repeat. Write.",
+    method: "POST",
+    path: "/partners/production/runs/:runId/transfers/:transferId/receive",
+    pathParams: ["runId", "transferId"],
+    bodyParams: ["received_quantity", "notes"],
+    write: true,
+    inputSchema: obj(
+      {
+        runId: STR("The maker's run id."),
+        transferId: STR("The shipment id from production_list_transfers."),
+        received_quantity: NUM("How many arrived."),
+        notes: STR("Anything to note."),
+      },
+      ["runId", "transferId"]
+    ),
+  },
+  {
+    name: "production_jobs",
+    description:
+      "Dedicated store only. Every production job this store runs on JYT, as the last sync saw it: state (asking_makers, estimates_in, awaiting_payment, with_maker, awaiting_check, rework, checked, shipped, received, cancelled), job, bill, maker run, buyer order. Read.",
+    method: "GET",
+    path: "/partners/production",
+    inputSchema: obj({}),
+    nextSteps: ["production_sync"],
+  },
+  {
+    name: "production_sync",
+    description: "Dedicated store only. Read every job's status from JYT now (it also runs every 10 minutes). Write (local mirror).",
+    method: "POST",
+    path: "/partners/production/sync",
+    write: true,
+    inputSchema: obj({}),
+  },
+  {
+    name: "production_link_order",
+    description: "Dedicated store only. Tie a production job to a buyer order on this store (or null to untie). Write.",
+    method: "POST",
+    path: "/partners/production/tracking/:referenceId/order",
+    pathParams: ["referenceId"],
+    bodyParams: ["order_id"],
+    write: true,
+    inputSchema: obj(
+      {
+        referenceId: STR("The job's reference_id (from production_jobs)."),
+        order_id: { type: ["string", "null"], description: "The buyer order id, or null." },
+      },
+      ["referenceId", "order_id"]
     ),
   },
 ]

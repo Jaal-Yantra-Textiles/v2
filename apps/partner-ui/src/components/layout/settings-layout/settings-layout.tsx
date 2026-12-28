@@ -51,6 +51,8 @@ const useSettingRoutes = (): INavItem[] => {
       { label: t("partner.settingsSidebar.providers", "Providers"), to: "/settings/providers" },
       ...dedicatedSettingsRoute(hasInstance, t("partner.settingsSidebar.dedicated")),
       { label: t("partner.settingsSidebar.planBilling"), to: "/settings/plan" },
+      // #3062 — only a shop on its own server draws on this balance today.
+      ...(hasInstance ? [{ label: t("partner.settingsSidebar.jytBalance"), to: "/settings/jyt-balance" }] : []),
       // #2732 — linked from the terms email.
       { label: "Terms", to: "/settings/terms" },
       // #2937 — AI apps (ChatGPT, Claude) connected to this account.

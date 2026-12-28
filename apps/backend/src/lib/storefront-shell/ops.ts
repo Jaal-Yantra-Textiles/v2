@@ -17,6 +17,13 @@ import { z } from "zod"
 
 import { BRAND_TOKENS, BRAND_TOKEN_PATHS, splitTokenPath } from "./brand"
 import {
+  DRAWINGS,
+  STYLE_SCOPES,
+  knownKeys,
+  splitStylePath,
+  styleSetting,
+} from "./styles"
+import {
   ELEMENT_TYPES,
   ElementDefinition,
   PAGE_ELEMENT_TYPES,
@@ -128,6 +135,15 @@ export const OP_SCHEMAS = {
     set: values.optional(),
     unset: z.array(z.string()).optional(),
   }),
+  set_style: z.strictObject({
+    op: z.literal("set_style"),
+    set: values.optional(),
+    unset: z.array(z.string()).optional(),
+  }),
+  set_drawing: z.strictObject({
+    op: z.literal("set_drawing"),
+    drawing: z.enum(DRAWINGS),
+  }),
   add_page: z.strictObject({
     op: z.literal("add_page"),
     id: id.optional(),
@@ -179,6 +195,10 @@ export const OP_DESCRIPTIONS: Record<ShellOpName, string> = {
     "Replace the whole menu of the site header. Each link is { label, href, children? }; children make a one-level drop-down.",
   set_brand:
     "Set or unset brand tokens, addressed as group.key (e.g. colors.primary, typography.font_family).",
+  set_style:
+    "Set or unset STYLES (deep styling), addressed scope.key: store-wide tokens (palette.surface, type.h1_size, button_primary.fill) or component overrides (header.background, cart.heading, product_gallery.layout). Read describe_storefront_styles first. Text below 4.5:1 contrast is refused with the nearest colour that passes. Not drawn yet.",
+  set_drawing:
+    "Choose how the store is drawn: 'classic' (today's look) or 'shell' (draws styles and the newer blocks). Only when the partner asks; nothing changes for visitors until publish.",
   add_page:
     "Add a custom page (About, Our story, Size guide), served at /pages/<slug>. It starts empty: fill it with add_element using `page`. To link to it from the menu or a button, use the link `page:<page id>`. Omit `id` to have one made from the slug.",
   update_page:
@@ -196,6 +216,8 @@ export type ApplyOpsResult = {
   changed_ids: string[]
   brand_changed: boolean
 }
+
+const STYLE_PATH_RULE = `scope.key, with scope one of: ${STYLE_SCOPES.join(", ")}`
 
 /* ── helpers ─────────────────────────────────────────────────────────────── */
 
@@ -766,6 +788,71 @@ function applyOne(work: Work, op: ShellOp, i: number): ShellError[] {
         const [group, key] = splitTokenPath(path)!
         doc.brand[group][key] = set[path]
       }
+      work.brand_changed = true
+      return []
+    }
+
+    case "set_style": {
+      const set = op.set ?? {}
+      const unset = op.unset ?? []
+      if (Object.keys(set).length === 0 && unset.length === 0) {
+        return fail(i, "", "empty_change", "`set` and/or `unset` with at least one style", "neither")
+      }
+      for (let u = 0; u < unset.length; u++) {
+        if (!splitStylePath(unset[u])) {
+          return fail(i, `unset[${u}]`, "unknown_style", STYLE_PATH_RULE, unset[u])
+        }
+        if (Object.prototype.hasOwnProperty.call(set, unset[u])) {
+          return fail(i, `unset[${u}]`, "set_and_unset", "a style that is not also in `set`", unset[u])
+        }
+      }
+      const errors: ShellError[] = []
+      for (const path of Object.keys(set)) {
+        const setting = styleSetting(path)
+        if (!setting) {
+          const scope = path.split(".")[0]
+          const expected = STYLE_SCOPES.includes(scope)
+            ? oneOf(knownKeys(scope).map((k) => `${scope}.${k}`))
+            : STYLE_PATH_RULE
+          errors.push(...fail(i, `set.${path}`, "unknown_style", expected, path))
+          continue
+        }
+        const parsed = setting.schema.safeParse(set[path])
+        if (!parsed.success) {
+          errors.push(
+            ...fromZodIssues(parsed.error.issues, set[path], (p) => joinPath(`ops[${i}].set.${path}`, p), {
+              op_index: i,
+            })
+          )
+        }
+      }
+      if (errors.length) return errors
+      const styles = (doc.styles ??= {})
+      const values = (styles.values ??= {})
+      for (const path of unset) {
+        const [scope, key] = splitStylePath(path)!
+        if (values[scope]) {
+          delete values[scope][key]
+          if (Object.keys(values[scope]).length === 0) delete values[scope]
+        }
+      }
+      for (const path of Object.keys(set)) {
+        const [scope, key] = splitStylePath(path)!
+        ;(values[scope] ??= {})[key] = set[path]
+      }
+      if (Object.keys(values).length === 0) delete styles.values
+      if (Object.keys(styles).length === 0) delete doc.styles
+      // Contrast is judged once, on the result of the whole call (validateShell
+      // in applyOps), so a fix spread over two operations still passes.
+      work.brand_changed = true
+      return []
+    }
+
+    case "set_drawing": {
+      const styles = (doc.styles ??= {})
+      if (op.drawing === "classic") delete styles.drawing
+      else styles.drawing = op.drawing
+      if (Object.keys(styles).length === 0) delete doc.styles
       work.brand_changed = true
       return []
     }

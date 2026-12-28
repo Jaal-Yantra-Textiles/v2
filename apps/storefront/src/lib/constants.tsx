@@ -20,6 +20,11 @@ export const paymentInfoMap: Record<
   },
   // Single buyer-facing "Stripe" — Connect (merchant-direct) + standard resolve
   // per the owning partner's onboarding status; the buyer never sees the split (#985).
+  // JYT's Australian Stripe account — the Australia region's default (/au).
+  "pp_stripe_stripe-au": {
+    title: "Card & more",
+    icon: <CreditCard />,
+  },
   "pp_stripe-connect_stripe-connect": {
     title: "Card & more",
     icon: <CreditCard />,

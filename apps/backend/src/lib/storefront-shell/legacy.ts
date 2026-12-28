@@ -29,6 +29,7 @@
  *     `/cdn-cgi/image/` photo URL is unwrapped; HTML tags are stripped from
  *     text. Each of these is reported in `notes`.
  */
+import { ColorRole, Drawing, resolvePalette } from "./styles"
 import { BRAND_TOKENS, emptyBrand, splitTokenPath } from "./brand"
 import {
   DEFAULT_HOME_SECTIONS_ORDER,
@@ -457,6 +458,9 @@ export function toLegacyTheme(source: ShellDoc): LegacyTheme {
  */
 export function legacyGaps(doc: ShellDoc): Array<{ id: string; type: string; reason: string }> {
   const gaps: Array<{ id: string; type: string; reason: string }> = []
+  // A store whose drawing is "shell" is drawn from the shell itself: every
+  // block type, every block in order, and custom pages.
+  if (doc.styles?.drawing === "shell") return gaps
   for (const region of SHELL_REGIONS) {
     const seen = new Set<string>()
     for (const element of doc.regions[region]) {
@@ -492,6 +496,16 @@ export type StorefrontShell = {
   home: StorefrontElement[]
   /** Visible pages with their visible elements. */
   pages: Array<Omit<ShellPage, "hidden" | "elements"> & { elements: StorefrontElement[] }>
+  /**
+   * Deep styling, only when the store has any. `palette` is every colour role
+   * resolved (styles, then brand colours, then defaults), so the storefront
+   * never has to repeat that rule. Absent = classic drawing, no styles.
+   */
+  styles?: {
+    drawing: Drawing
+    values: Record<string, Record<string, unknown>>
+    palette: Record<ColorRole, string>
+  }
 }
 
 /**
@@ -510,5 +524,14 @@ export function toStorefrontShell(source: ShellDoc): StorefrontShell {
     pages: (doc.pages ?? [])
       .filter((page) => !page.hidden)
       .map(({ hidden: _hidden, ...page }) => ({ ...page, elements: shown(page.elements) })),
+    ...(doc.styles
+      ? {
+          styles: {
+            drawing: doc.styles.drawing ?? "classic",
+            values: cloneJson(doc.styles.values ?? {}),
+            palette: resolvePalette(doc.styles, doc.brand),
+          },
+        }
+      : {}),
   }
 }

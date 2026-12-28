@@ -31,7 +31,9 @@ export type BrandToken = {
   drawn?: false
 }
 
-const NOT_DRAWN = "Not drawn yet."
+// Colours: drawn on a store whose drawing is "shell" (they seed its palette),
+// not on a classic store.
+const NOT_DRAWN = "Drawn only when the store's drawing is shell."
 
 const color = (key: string, description: string, drawn = true): BrandToken => ({
   schema: hexColor(),
@@ -99,34 +101,34 @@ export const BRAND_TOKENS: Record<string, BrandToken> = {
     schema: z.enum(["filled", "outline", "underline"]),
     legacy: ["buttons", "primary_style"],
     description:
-      "Main buttons: filled, outline or underline (underlined words, no box). NOT drawn by the storefront yet.",
+      "Main buttons: filled, outline or underline (underlined words, no box). Not drawn yet.",
     drawn: false,
   },
   "radius.image": {
     schema: cssLength(),
     legacy: ["buttons", "image_radius"],
     description:
-      "Corner rounding of pictures and cards: 0px is square. NOT drawn by the storefront yet.",
+      "Corner rounding of pictures and cards: 0px is square. Not drawn yet.",
     drawn: false,
   },
   "typography.letter_case": {
     schema: z.enum(["normal", "uppercase"]),
     legacy: ["typography", "letter_case"],
     description:
-      "uppercase sets menu links, labels and buttons in capitals. NOT drawn by the storefront yet.",
+      "uppercase sets menu links, labels and buttons in capitals. Not drawn yet.",
     drawn: false,
   },
   "typography.heading_scale": {
     schema: z.enum(["display", "text"]),
     legacy: ["typography", "heading_scale"],
     description:
-      "display is the usual large headings; text sets every heading at body size, for a quiet typewritten page. NOT drawn by the storefront yet.",
+      "display is the usual large headings; text sets every heading at body size, for a quiet typewritten page. Not drawn yet.",
     drawn: false,
   },
   "typography.link_style": {
     schema: z.enum(["plain", "underline"]),
     legacy: ["typography", "link_style"],
-    description: "underline draws every text link underlined. NOT drawn by the storefront yet.",
+    description: "underline draws every text link underlined. Not drawn yet.",
     drawn: false,
   },
   "radius.button": {

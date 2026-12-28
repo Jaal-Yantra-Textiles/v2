@@ -1910,8 +1910,14 @@ setupSharedTestSuite(() => {
       const drafted = await submissionsNaming(designId, runId)
       expect(drafted).toHaveLength(1)
       expect(drafted[0].status).toBe("Draft")
-      // 5 ordered x 900. `runPayableAmount` bills the ORDERED quantity (#456).
-      expect(Number(drafted[0].total_amount)).toBe(4500)
+      // 5 made x 900 = 4,500, of which a new maker's 15% (₹675) is HELD on a
+      // second payout until quality is known (#3095): ₹3,825 to pay now.
+      expect(Number(drafted[0].total_amount)).toBe(3825)
+      const held = (await (getContainer().resolve("payment_submissions") as any).listPaymentSubmissions({
+        held_for_run_id: runId,
+        hold_reason: "retention",
+      })) as any[]
+      expect(held.map((h) => [h.status, Number(h.total_amount)])).toEqual([["Draft", 675]])
     })
 
     it("does not draft a SECOND time when the price is corrected again", async () => {
@@ -1941,9 +1947,16 @@ setupSharedTestSuite(() => {
 
       // One draft, re-priced by `refreshUnclaimedDraftPayouts` — never two.
       // Two pre-fills for one run is two answers to one question.
+      // #3095 — re-priced as a PAIR: 5 × 950 = 4,750 → ₹4,037.50 to pay now
+      // + ₹712.50 held (15%), never 4,750 now plus the old held part.
       const subs = await submissionsNaming(designId, runId)
       expect(subs).toHaveLength(1)
-      expect(Number(subs[0].total_amount)).toBe(4750)
+      expect(Number(subs[0].total_amount)).toBe(4037.5)
+      const held = (await (getContainer().resolve("payment_submissions") as any).listPaymentSubmissions({
+        held_for_run_id: runId,
+        hold_reason: "retention",
+      })) as any[]
+      expect(held.map((h) => [h.status, Number(h.total_amount)])).toEqual([["Draft", 712.5]])
     })
 
     /**

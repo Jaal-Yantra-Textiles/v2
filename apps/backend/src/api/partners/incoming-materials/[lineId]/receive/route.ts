@@ -14,9 +14,8 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 
-import { applyMaterialReceipt, billsWithWaitingJobs } from "../../../../../lib/jyt-materials"
+import { receiveJytMaterial } from "../../../../../lib/jyt-materials"
 import { ORDER_INVENTORY_MODULE } from "../../../../../modules/inventory_orders"
-import { startBillJobs } from "../../../../../workflows/design-inquiries/start-estimate-job"
 import { getPartnerFromAuthContext } from "../../../helpers"
 import type { PartnerReceiveIncomingMaterialReq } from "../../validators"
 
@@ -31,7 +30,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<PartnerReceiveIncomin
     return res.status(404).json({ message: `Incoming material ${req.params.lineId} not found` })
   }
   const body = req.validatedBody
-  const out = await applyMaterialReceipt(req.scope, {
+  const out = await receiveJytMaterial(req.scope, {
     line_id: line.id,
     counted: body.counted,
     damaged: body.damaged ?? 0,
@@ -41,15 +40,11 @@ export const POST = async (req: AuthenticatedMedusaRequest<PartnerReceiveIncomin
     by_type: "partner",
   })
 
-  const started: string[] = []
-  for (const billId of await billsWithWaitingJobs(req.scope, out.design_id)) {
-    started.push(...(await startBillJobs(req.scope, billId)))
-  }
   // No money in the answer: the maker sees quantities only.
   res.json({
     line_id: out.line_id,
     accepted_quantity: out.accepted_quantity,
     shortfall_quantity: out.shortfall_quantity,
-    started_job_ids: started,
+    started_job_ids: out.started_job_ids,
   })
 }

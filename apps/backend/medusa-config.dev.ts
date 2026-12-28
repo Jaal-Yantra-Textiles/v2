@@ -120,10 +120,22 @@ module.exports = defineConfig({
     },
 
     // Production-ready modules
+    // The CACHING module on Redis (where Auth keeps two-step sign-in and
+    // OAuth state since Medusa 2.24). It replaces the deprecated Cache module
+    // (`@medusajs/medusa/cache-redis`), which nothing resolves any more.
     {
-      resolve: "@medusajs/medusa/cache-redis",
+      resolve: "@medusajs/medusa/caching",
       options: {
-        redisUrl: process.env.REDIS_URL,
+        providers: [
+          {
+            resolve: "@medusajs/caching-redis",
+            id: "caching-redis",
+            is_default: true,
+            options: {
+              redisUrl: process.env.REDIS_URL,
+            },
+          },
+        ],
       },
     },
     {

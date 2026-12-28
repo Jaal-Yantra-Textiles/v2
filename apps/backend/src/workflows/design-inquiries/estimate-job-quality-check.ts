@@ -1,9 +1,10 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
+import { createStep, createWorkflow, StepResponse, transform, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
-import { nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
+import { billRefundDue, nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import {
   MAX_REWORK_TRIES,
   jobNetAmount,
@@ -391,6 +392,8 @@ export type DecideJobCheckResult = {
   outcome: "passed" | "rework" | "money_back" | "partial_credit"
   rework_task_id?: string
   credit_amount?: number
+  /** money_back: what the producer paid that is now due back (never more than they paid). */
+  refund_due?: number
   reworks_used: number
 }
 
@@ -477,22 +480,21 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
 
   // ── Failed: rework, or — after two reworks — the money comes back.
   const outcome = nextFailureOutcome(checks)
+  if (outcome === "money_back") {
+    return moneyBack(container, job, openTask, checks, input)
+  }
   const won = await pg.raw(
     `update inventory_purchase_bill_job set quality_check_task_id = null, updated_at = now()
-      ${outcome === "money_back" ? ", status = 'cancelled'" : ""}
       where id = ? and quality_check_task_id = ? and quality_checked_at is null and deleted_at is null returning id`,
     [job.id, openTask]
   )
   if (!(won?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)
-  // Money back: the failed pieces leave the stock count (they stay with the
-  // maker as rejects; nobody paid for them and the design is the producer's).
-  const stockMoves = outcome === "money_back" ? await writeOffJobStock(container, job.production_run_id) : null
-  const check = await recordCheck(container, { ...base, result: "failed", outcome, ...(stockMoves ? { stock_moves: stockMoves } : {}) })
+  const check = await recordCheck(container, { ...base, result: "failed", outcome })
   await closeTask(container, openTask, "cancelled")
   const reworksUsed = checks.filter((c) => c.outcome === "rework").length + (outcome === "rework" ? 1 : 0)
   const designName = await designNameOf(container, job.design_id)
 
-  if (outcome === "rework") {
+  {
     const reworkTaskId = await makeJobTask(container, {
       template: REWORK_TEMPLATE_NAME,
       partner_id: job.maker_partner_id,
@@ -525,36 +527,56 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
     return { job_id: job.id, check_id: check.id, outcome: "rework", rework_task_id: reworkTaskId, reworks_used: reworksUsed }
   }
 
-  // Money back: the job's amount comes off the bill; the maker is not paid.
-  // The producer gets back everything they paid for the work, JYT's share included.
+}
+
+/**
+ * The third failure: every record change runs as `estimateJobMoneyBackWorkflow`
+ * (all or nothing); the admin alert and the two messages follow, never undone.
+ */
+async function moneyBack(container: any, job: any, openTask: string, checks: any[], input: DecideJobCheckInput): Promise<DecideJobCheckResult> {
   const amount = jobNetAmount(job.amount, checks)
-  await bills.createPurchaseBillAdjustments({
-    bill_id: job.bill.id,
-    kind: "credit",
-    reason: "replacements_exhausted",
-    amount,
-    purchase_bill_job_id: job.id,
-    notes: `The maker's work failed the check after ${MAX_REWORK_TRIES} reworks. ${input.notes ?? ""}`.trim(),
-    created_by: input.decided_by,
+  const { result, errors } = await runMoneyBack(container, {
+      job_id: job.id,
+      task_id: openTask,
+      bill_id: job.bill.id,
+      run_id: job.production_run_id ?? null,
+      amount,
+      notes: input.notes ?? null,
+      photos: input.photos?.length ? input.photos : null,
+      decided_by: input.decided_by,
+      decided_by_type: input.decided_by_type,
   })
-  await refreshBillStatus(container, job.bill.id)
-  await cancelOpenBillPayment(container, job.bill.id, "a maker's job failed its last check")
-  const rejected = await rejectMakerPayouts(container, job.production_run_id, "The work failed the producer's quality check after two reworks; the producer's money is returned.")
+  if (errors.length) throw errors[0]
+  const stockMoves = result.stockMoves as JobStockMoves
+  const rejected = result.rejected as string[]
+  const refundDue = Number(result.refundDue) || 0
+  const check = result.check as { id: string }
+  const reworksUsed = checks.filter((c) => c.outcome === "rework").length
+  const designName = await designNameOf(container, job.design_id)
   await alertAdmin(
     container,
     "Maker job failed its last check — refund due",
-    `Job ${job.id} on bill ${job.bill.id} failed after ${MAX_REWORK_TRIES} reworks. ₹${amount} is credited to the producer; send it back and record it with record_purchase_bill_refund. ` +
+    `Job ${job.id} on bill ${job.bill.id} failed after ${MAX_REWORK_TRIES} reworks. ₹${amount} came off the producer's bill; ` +
+      (refundDue > 0
+        ? `₹${refundDue} of what they paid is due back: send it and record it with record_purchase_bill_refund. `
+        : `nothing they paid is due back. `) +
       `${rejected.length ? `Rejected the maker's payout(s) ${rejected.join(", ")}. ` : ""}${describeStockMoves(stockMoves)}`
   )
   await notify(container, {
     partner_id: job.bill.buyer_partner_id,
-    title: "Your money is coming back",
-    description: `${designName}: the maker's work failed after two reworks. ₹${amount} comes back to you.`,
+    title: refundDue > 0 ? "Your money is coming back" : "You owe nothing for this job",
+    description:
+      refundDue > 0
+        ? `${designName}: the maker's work failed after two reworks. ₹${refundDue} you paid comes back to you.`
+        : `${designName}: the maker's work failed after two reworks. The job is off your bill.`,
     url: `/designs/${job.design_id}`,
     resource_type: "design",
     resource_id: job.design_id,
     key: `estimate_job_money_back:${job.id}`,
-    whatsapp: `the maker's work on "${designName}" failed after two reworks. ₹${amount} will be returned to you by JYT.`,
+    whatsapp:
+      refundDue > 0
+        ? `the maker's work on "${designName}" failed after two reworks. ₹${refundDue} you paid will be returned to you by JYT.`
+        : `the maker's work on "${designName}" failed after two reworks. The job is off your bill; you owe nothing for it.`,
   })
   await notify(container, {
     partner_id: job.maker_partner_id,
@@ -568,7 +590,7 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
       `the work on "${designName}" failed the producer's check after two reworks, so this job is closed without payment. ` +
       `The pieces are rejects: please keep them aside and do not sell them — the design belongs to the producer.`,
   })
-  return { job_id: job.id, check_id: check.id, outcome: "money_back", credit_amount: amount, reworks_used: reworksUsed }
+  return { job_id: job.id, check_id: check.id, outcome: "money_back", credit_amount: amount, refund_due: refundDue, reworks_used: reworksUsed }
 }
 
 // ─── The maker's payout ─────────────────────────────────────────────────────
@@ -669,4 +691,217 @@ const describeStockMoves = (m: JobStockMoves | null) => {
     `${removed} piece(s) taken out of stock at the maker's location (they stay with the maker as rejects).` +
     (left ? ` ${left} piece(s) could NOT be removed (already reserved or missing) — check that stock by hand.` : "")
   )
+}
+
+// ─── Money back as a Medusa workflow (#3109 follow-up) ──────────────────────
+//
+// The third failed check used to be eleven writes in a row: a crash half way
+// left a cancelled job with no credit, or a credit with the maker's payout
+// still standing. Each record change is now its own step with a compensation
+// that puts back exactly what it changed; the PayU link cancel, the admin
+// alert and the messages run after every record change, and are never undone.
+
+export type MoneyBackInput = {
+  job_id: string
+  task_id: string
+  bill_id: string
+  run_id: string | null
+  amount: number
+  notes: string | null
+  photos: string[] | null
+  decided_by: string | null
+  decided_by_type: "partner" | "admin"
+}
+
+/** Step 1 — claim: the job leaves `sent` and the open check closes, under a conditional update. */
+export const claimMoneyBackStep = createStep(
+  "estimate-money-back-claim-job",
+  async (input: MoneyBackInput, { container }) => {
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    const won = await pg.raw(
+      `update inventory_purchase_bill_job set quality_check_task_id = null, status = 'cancelled', updated_at = now()
+        where id = ? and quality_check_task_id = ? and quality_checked_at is null and deleted_at is null returning id`,
+      [input.job_id, input.task_id]
+    )
+    if (!(won?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)
+    return new StepResponse(true, { job_id: input.job_id, task_id: input.task_id })
+  },
+  async (claimed, { container }) => {
+    if (!claimed) return
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    await pg.raw(
+      `update inventory_purchase_bill_job set quality_check_task_id = ?, status = 'sent', updated_at = now()
+        where id = ? and status = 'cancelled' and quality_check_task_id is null`,
+      [claimed.task_id, claimed.job_id]
+    )
+  }
+)
+
+/** Step 2 — the failed pieces leave the maker's stock count. Undo: put back exactly what was taken. */
+export const writeOffJobStockStep = createStep(
+  "estimate-money-back-write-off-stock",
+  async (input: { run_id: string | null }, { container }) => {
+    const moves = await writeOffJobStock(container, input.run_id)
+    return new StepResponse(moves, moves.removed)
+  },
+  async (removed, { container }) => {
+    if (!removed?.length) return
+    const inventory: any = container.resolve(Modules.INVENTORY)
+    for (const line of removed) {
+      await inventory.adjustInventory(line.inventory_item_id, line.location_id, line.quantity)
+    }
+  }
+)
+
+/** Step 3 — the check row. Undo: delete it. */
+export const recordMoneyBackCheckStep = createStep(
+  "estimate-money-back-record-check",
+  async (input: { row: Record<string, unknown> }, { container }) => {
+    const check = await recordCheck(container, input.row)
+    return new StepResponse({ id: check.id as string }, check.id as string)
+  },
+  async (checkId, { container }) => {
+    if (!checkId) return
+    await (container.resolve(ORDER_INVENTORY_MODULE) as any).deletePurchaseBillJobChecks(checkId)
+  }
+)
+
+/** Step 4 — the producer's check task is cancelled. Undo: its status before. */
+export const closeCheckTaskStep = createStep(
+  "estimate-money-back-close-task",
+  async (input: { task_id: string }, { container }) => {
+    const tasks: any = container.resolve(TASKS_MODULE)
+    const before: any = await tasks.retrieveTask(input.task_id).catch(() => null)
+    await closeTask(container, input.task_id, "cancelled")
+    return new StepResponse(true, before ? { id: before.id as string, status: before.status as string } : undefined)
+  },
+  async (before, { container }) => {
+    if (!before) return
+    await (container.resolve(TASKS_MODULE) as any).updateTasks({ id: before.id, status: before.status })
+  }
+)
+
+/** Step 5 — the job's amount comes off the bill. Undo: delete that credit. */
+export const creditJobOnBillStep = createStep(
+  "estimate-money-back-credit-bill",
+  async (input: MoneyBackInput, { container }) => {
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const adj = await bills.createPurchaseBillAdjustments({
+      bill_id: input.bill_id,
+      kind: "credit",
+      reason: "replacements_exhausted",
+      amount: input.amount,
+      purchase_bill_job_id: input.job_id,
+      notes: `The maker's work failed the check after ${MAX_REWORK_TRIES} reworks. ${input.notes ?? ""}`.trim(),
+      created_by: input.decided_by,
+    })
+    return new StepResponse({ id: adj.id as string }, adj.id as string)
+  },
+  async (adjustmentId, { container }) => {
+    if (!adjustmentId) return
+    await (container.resolve(ORDER_INVENTORY_MODULE) as any).deletePurchaseBillAdjustments(adjustmentId)
+  }
+)
+
+/** Step 6 — the bill's status follows the credit. Undo: the status before. */
+export const refreshBillStatusStep = createStep(
+  "estimate-money-back-refresh-bill",
+  async (input: { bill_id: string }, { container }) => {
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const before: any = await bills.retrievePurchaseBill(input.bill_id)
+    await refreshBillStatus(container, input.bill_id)
+    return new StepResponse(true, { id: input.bill_id, status: before.status as string })
+  },
+  async (before, { container }) => {
+    if (!before) return
+    await (container.resolve(ORDER_INVENTORY_MODULE) as any).updatePurchaseBills({ id: before.id, status: before.status })
+  }
+)
+
+/** Step 7 — the maker's open payouts for the run are rejected. Undo: each back to its status and reason before. */
+export const rejectMakerPayoutsStep = createStep(
+  "estimate-money-back-reject-payouts",
+  async (input: { run_id: string | null }, { container }) => {
+    const before: { id: string; status: string; rejection_reason: string | null }[] = []
+    if (input.run_id) {
+      for (const item of await openPayoutsForRun(container, input.run_id)) {
+        const status = String(item.submission?.status ?? "")
+        if (!["Draft", "Pending", "Under_Review"].includes(status)) continue
+        if (before.some((b) => b.id === item.submission.id)) continue
+        before.push({ id: item.submission.id, status, rejection_reason: item.submission.rejection_reason ?? null })
+      }
+    }
+    const rejected = await rejectMakerPayouts(
+      container,
+      input.run_id,
+      "The work failed the producer's quality check after two reworks; the producer's money is returned."
+    )
+    return new StepResponse(rejected, before.filter((b) => rejected.includes(b.id)))
+  },
+  async (before, { container }) => {
+    if (!before?.length) return
+    const service: any = container.resolve(PAYMENT_SUBMISSIONS_MODULE)
+    for (const b of before) {
+      await service.updatePaymentSubmissions({ id: b.id, status: b.status, rejection_reason: b.rejection_reason })
+    }
+  }
+)
+
+/**
+ * Step 8 — after every record change: an open pay link for the old amount is
+ * cancelled (best-effort, an outside system — never "un-cancelled"), and the
+ * refund now due is read from the bill.
+ */
+const cancelLinkAndReadRefundStep = createStep(
+  "estimate-money-back-cancel-link",
+  async (input: { bill_id: string }, { container }) => {
+    await cancelOpenBillPayment(container, input.bill_id, "a maker's job failed its last check").catch(() => null)
+    const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const after: any = await bills.retrievePurchaseBill(input.bill_id, { relations: ["payments", "adjustments"] })
+    return new StepResponse(billRefundDue(after, after.payments ?? [], after.adjustments ?? []))
+  }
+)
+
+export const estimateJobMoneyBackWorkflow = createWorkflow(
+  "estimate-job-money-back",
+  (input: MoneyBackInput) => {
+    claimMoneyBackStep(input)
+    const runInput = transform({ input }, ({ input }) => ({ run_id: input.run_id }))
+    const stockMoves = writeOffJobStockStep(runInput)
+    const checkRow = transform({ input, stockMoves }, ({ input, stockMoves }) => ({
+      row: {
+        job_id: input.job_id,
+        task_id: input.task_id,
+        notes: input.notes,
+        photos: input.photos,
+        decided_by: input.decided_by,
+        decided_by_type: input.decided_by_type,
+        result: "failed",
+        outcome: "money_back",
+        stock_moves: stockMoves,
+      },
+    }))
+    const check = recordMoneyBackCheckStep(checkRow)
+    closeCheckTaskStep(transform({ input }, ({ input }) => ({ task_id: input.task_id })))
+    creditJobOnBillStep(input)
+    const billInput = transform({ input }, ({ input }) => ({ bill_id: input.bill_id }))
+    refreshBillStatusStep(billInput)
+    const rejected = rejectMakerPayoutsStep(runInput)
+    const refundDue = cancelLinkAndReadRefundStep(billInput)
+    return new WorkflowResponse({ check, stockMoves, rejected, refundDue })
+  }
+)
+
+/**
+ * Run the money-back workflow and hand back its errors (already compensated)
+ * as plain Errors — explicit, rather than trusting `run()` to throw.
+ */
+export async function runMoneyBack(container: any, input: MoneyBackInput): Promise<{ result: any; errors: Error[] }> {
+  const out: any = await estimateJobMoneyBackWorkflow(container).run({ input, throwOnError: false })
+  const errors: Error[] = (out.errors ?? []).map((e: any) => {
+    const err = e?.error
+    if (err instanceof Error) return err
+    return new MedusaError(err?.type ?? MedusaError.Types.UNEXPECTED_STATE, err?.message ?? String(err))
+  })
+  return { result: out.result, errors }
 }

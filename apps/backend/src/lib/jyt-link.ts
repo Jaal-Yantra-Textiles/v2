@@ -15,10 +15,28 @@
  *     partner id.
  * Removing the entry (or its key) cuts the instance off at the next request.
  *
+ * #3062 — the token can also carry `bh`, a fingerprint of the request body.
+ * Without it the token proves WHO is asking but not WHAT they asked: anyone
+ * holding a fresh token could swap the body. Routes that move money or goods
+ * (`/link/maker-orders`) mount `requireSignedLinkBody` and refuse a request
+ * whose body does not match. Older routes accept a token without it, so an
+ * instance on older code keeps working.
+ *
+ * #3125 hardening — the token also carries `rq`, the request it was minted
+ * for: `"<METHOD> <path?query>"`. Without it, one fresh token signed for an
+ * empty body (paying a bill) could be sent to another route with the same
+ * body (withdrawing the acceptance). JYT refuses a token whose `rq` is not
+ * this request. A token WITHOUT `rq` (an instance image older than this) is
+ * accepted only where it cannot be re-aimed that way: never on
+ * `/link/production/*`, and on other routes only for a GET or a POST with a
+ * non-empty body. Sila's trial image calls only `/link/shipping/*` and
+ * `/link/payu/*` (GETs and non-empty POSTs), so it keeps working until it is
+ * rebuilt; then `LINK_LEGACY_TOKENS` can be dropped.
+ *
  * Env on the instance: JYT_LINK_PRIVATE_KEY, JYT_LINK_PARTNER_ID,
  * JYT_INSTANCE_AUDIENCE (shared with sign-on), JYT_LINK_URL (optional).
  */
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import jwt from "jsonwebtoken"
 
@@ -49,7 +67,7 @@ export type LinkCaller = {
 }
 
 export type LinkVerifyResult =
-  | { ok: true; caller: LinkCaller; jti: string; exp: number }
+  | { ok: true; caller: LinkCaller; jti: string; exp: number; body_hash: string | null; request: string | null }
   | { ok: false; status: 401; message: string }
 
 const refuse = (message: string): LinkVerifyResult => ({ ok: false, status: 401, message })
@@ -101,6 +119,8 @@ export function verifyLinkToken(token: string): LinkVerifyResult {
     ok: true,
     jti: claims.jti,
     exp: claims.exp,
+    body_hash: typeof claims.bh === "string" && claims.bh ? claims.bh : null,
+    request: typeof claims.rq === "string" && claims.rq ? claims.rq : null,
     caller: {
       partner_id: instance.partner_id,
       audience: instance.audience,
@@ -157,7 +177,79 @@ export function requireJytLink(req: MedusaRequest, res: MedusaResponse, next: Me
     res.status(result.status).json({ type: "unauthorized", message: result.message })
     return
   }
+  const refused = linkRequestRefusal(req, result.request)
+  if (refused) {
+    res.status(401).json({ type: "unauthorized", message: refused })
+    return
+  }
   ;(req as any).jyt_link = result.caller
+  ;(req as any).jyt_link_body_hash = result.body_hash
+  next()
+}
+
+/** PURE — what a token's `rq` must say for this request. */
+export function linkRequestTarget(method: string | undefined, pathWithQuery: string | undefined): string {
+  return `${String(method || "GET").toUpperCase()} ${String(pathWithQuery || "")}`
+}
+
+/** Tokens without `rq` are still accepted (older instance images) where they cannot be re-aimed. */
+export const LINK_LEGACY_TOKENS = true
+
+const isEmptyBody = (body: unknown) =>
+  body === undefined ||
+  body === null ||
+  (typeof body === "object" && !Array.isArray(body) && Object.keys(body as object).length === 0)
+
+/**
+ * PURE (reads only the request) — why this token may not be used for this
+ * request, or null. With `rq`, it must name exactly this method and path.
+ * Without it, see LINK_LEGACY_TOKENS.
+ */
+export function linkRequestRefusal(req: MedusaRequest, claimed: string | null): string | null {
+  const url = String((req as any).originalUrl ?? (req as any).url ?? "")
+  const method = String((req as any).method ?? "GET").toUpperCase()
+  if (claimed) {
+    return claimed === linkRequestTarget(method, url) ? null : "Link token was signed for another request"
+  }
+  const path = url.split("?")[0]
+  if (!LINK_LEGACY_TOKENS || path === "/link/production" || path.startsWith("/link/production/")) {
+    return "Link token does not say which request it is for"
+  }
+  if (method !== "GET" && method !== "HEAD" && isEmptyBody((req as any).body)) {
+    return "Link token does not say which request it is for"
+  }
+  return null
+}
+
+/** Keys sorted at every level, so both sides hash the same text whatever order the keys were written in. */
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical)
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {}
+    for (const key of Object.keys(value as object).sort()) out[key] = canonical((value as any)[key])
+    return out
+  }
+  return value
+}
+
+/** PURE — the fingerprint of a JSON body. `undefined` fields are dropped first, as JSON would on the wire. */
+export function linkBodyHash(body: unknown): string {
+  const wire = body === undefined ? null : JSON.parse(JSON.stringify(body))
+  return createHash("sha256").update(JSON.stringify(canonical(wire))).digest("base64url")
+}
+
+/**
+ * After `requireJytLink`, on routes where the body decides money or goods:
+ * the token must carry the body's fingerprint and it must match what arrived.
+ * Reads `req.body` (what was parsed off the wire), never the validated copy,
+ * which a schema may have trimmed.
+ */
+export function requireSignedLinkBody(req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) {
+  const claimed = (req as any).jyt_link_body_hash as string | null | undefined
+  if (!claimed || claimed !== linkBodyHash((req as any).body)) {
+    res.status(401).json({ type: "unauthorized", message: "Link token does not match this request" })
+    return
+  }
   next()
 }
 
@@ -175,8 +267,11 @@ export function linkBaseUrl(): string {
   return (process.env.JYT_LINK_URL || DEFAULT_LINK_URL).replace(/\/+$/, "")
 }
 
-/** A fresh one-minute token for one request. */
-export function signLinkToken(): string {
+/**
+ * A fresh one-minute token for one request. With a body, the token is bound
+ * to it (`bh`); with a target, to the method and path it is for (`rq`).
+ */
+export function signLinkToken(body?: unknown, target?: { method: string; path: string }): string {
   const key = pem(process.env.JYT_LINK_PRIVATE_KEY)
   const audience = process.env.JYT_INSTANCE_AUDIENCE
   const partnerId = process.env.JYT_LINK_PARTNER_ID
@@ -185,7 +280,10 @@ export function signLinkToken(): string {
       "JYT link is not set up on this store (JYT_LINK_PRIVATE_KEY, JYT_INSTANCE_AUDIENCE, JYT_LINK_PARTNER_ID)"
     )
   }
-  return jwt.sign({}, key, {
+  const claims: Record<string, string> = {}
+  if (body !== undefined) claims.bh = linkBodyHash(body)
+  if (target) claims.rq = linkRequestTarget(target.method, target.path)
+  return jwt.sign(claims, key, {
     algorithm: "ES256",
     issuer: audience,
     audience: LINK_AUDIENCE,
@@ -204,17 +302,29 @@ export class JytLinkError extends Error {
 
 type FetchLike = (url: string, init: any) => Promise<{ ok: boolean; status: number; json(): Promise<any>; text(): Promise<string> }>
 
+/** The path and query as fetch will put them on the wire (URL-normalised), which is what JYT compares. */
+function sentPath(url: string, rel: string): string {
+  try {
+    const u = new URL(url)
+    return `${u.pathname}${u.search}`
+  } catch {
+    return rel
+  }
+}
+
 /** Instance → JYT call. Signs a new token every time (each jti is single use). */
 export async function linkRequest<T = any>(
   path: string,
   init: { method?: "GET" | "POST"; body?: unknown } = {},
   fetchImpl: FetchLike = (globalThis.fetch as any)
 ): Promise<T> {
-  const url = `${linkBaseUrl()}${path.startsWith("/") ? path : `/${path}`}`
+  const rel = path.startsWith("/") ? path : `/${path}`
+  const url = `${linkBaseUrl()}${rel}`
+  const method = init.method ?? (init.body === undefined ? "GET" : "POST")
   const res = await fetchImpl(url, {
-    method: init.method ?? (init.body === undefined ? "GET" : "POST"),
+    method,
     headers: {
-      authorization: `Bearer ${signLinkToken()}`,
+      authorization: `Bearer ${signLinkToken(init.body, { method, path: sentPath(url, rel) })}`,
       "content-type": "application/json",
       accept: "application/json",
       "user-agent": "jyt-link/1",

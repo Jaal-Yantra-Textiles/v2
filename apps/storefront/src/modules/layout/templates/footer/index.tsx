@@ -10,6 +10,7 @@ import NewsletterForm from "@modules/layout/components/newsletter-form"
 
 import FooterThreads from "./footer-threads"
 import FooterWeave from "./footer-weave"
+import { withJytRef } from "@lib/util/with-jyt-ref"
 
 const FOOTER_PARTNER_LIMIT = 8
 
@@ -217,7 +218,7 @@ export default async function Footer() {
                     </LocalizedClientLink>
                   ) : partner.storefront_url ? (
                     <a
-                      href={partner.storefront_url}
+                      href={withJytRef(partner.storefront_url, partner.jyt_ref)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="hover:text-ui-fg-base"

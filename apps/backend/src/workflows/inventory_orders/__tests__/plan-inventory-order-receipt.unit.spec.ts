@@ -187,6 +187,15 @@ describe("outstandingOn", () => {
       outstandingOn({ id: "l", quantity: 17.6, received: 2.15, inventory_item_id: "i" })
     ).toBe(15.45)
   })
+  it("#3131 r2: never more than the supplier recorded sending, where they recorded it", () => {
+    expect(outstandingOn({ id: "l", quantity: 4.8, received: 0, dispatched: 2, inventory_item_id: "i" })).toBe(2)
+    expect(outstandingOn({ id: "l", quantity: 4.8, received: 2, dispatched: 2, inventory_item_id: "i" })).toBe(0)
+    expect(outstandingOn({ id: "l", quantity: 4.8, received: 0, dispatched: 0, inventory_item_id: "i" })).toBe(0)
+    // No dispatch record on the order: the ordered cap, as before.
+    expect(outstandingOn({ id: "l", quantity: 4.8, received: 0, dispatched: null, inventory_item_id: "i" })).toBe(4.8)
+    // More recorded as sent than ordered still caps at ordered.
+    expect(outstandingOn({ id: "l", quantity: 4.8, received: 0, dispatched: 6, inventory_item_id: "i" })).toBe(4.8)
+  })
 })
 
 describe("postingsFromPlannedLines", () => {
