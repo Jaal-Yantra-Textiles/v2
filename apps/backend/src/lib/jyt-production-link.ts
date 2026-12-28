@@ -20,6 +20,7 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 
 import { JYT_NETWORK_MODULE } from "../modules/jyt_network"
 import { isLinkConfigured, JytLinkError, linkRequest } from "./jyt-link"
+import { tellBuyerInProduction } from "./jyt-production-buyer-email"
 
 export const PRODUCTION_EVENTS = {
   STATUS_CHANGED: "production.status_changed",
@@ -121,6 +122,11 @@ export async function linkJobToOrder(container: any, referenceId: string, orderI
     if (!order) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Order not found")
   }
   await svc.updateNetworkProductionJobs({ id: row.id, order_id: orderId })
+  // Tied after the maker started: the "in production" moment has passed, so
+  // tell this buyer now (once per order; a buyer already told is not told again).
+  if (orderId && MAKER_STEPS.includes(row.state)) {
+    await tellBuyerInProduction(container, referenceId, orderId)
+  }
   return mirrorRow(container, referenceId)
 }
 
@@ -176,6 +182,12 @@ export function isProductionRegression(from: string | null, to: string): boolean
 
 const STATUS_PAGE = 200
 const TERMINAL = new Set(["cancelled", GONE_ON_JYT])
+/**
+ * Answers in a row that must miss a job before the store calls it gone. One
+ * miss (a cold read, one design's view failing) is unknown, not gone; with the
+ * 10-minute sync, 3 misses is half an hour of JYT not showing it.
+ */
+export const GONE_AFTER_MISSES = 3
 
 export async function syncProductionJobs(container: any, deps: ProductionSyncDeps = {}) {
   if (!isLinkConfigured()) return { skipped: true, changed: [] as any[] }
@@ -201,21 +213,57 @@ async function syncProductionJobsLocked(container: any, deps: ProductionSyncDeps
   const jobs: any[] = status?.jobs ?? []
   const changed: Array<{ reference_id: string; from: string | null; to: string }> = []
   const ignored: Array<{ reference_id: string; from: string | null; to: string }> = []
-  const events: Array<{ name: string; data: Record<string, any> }> = []
 
-  // Move one row's state only if it is still what we read: a second writer loses, and fires nothing.
-  const moveState = async (row: any, from: string | null, to: string, extra: Record<string, any>) => {
+  /**
+   * Move one row's state only if it is still what we read: a second writer
+   * loses, and owes nothing. The events the move owes go into the row's outbox
+   * in the SAME update, so they cannot be lost between the move and the emit.
+   * `eventsFrom` is the step the events are judged from (a job back from gone
+   * is judged from where it was, so it never re-announces a step).
+   */
+  const moveState = async (
+    row: any,
+    from: string | null,
+    to: string,
+    extra: Record<string, any>,
+    opts: { eventsFrom?: string | null; set?: Record<string, any> } = {}
+  ) => {
+    const eventsFrom = opts.eventsFrom === undefined ? from : opts.eventsFrom
+    const owed = productionEventsFor(eventsFrom, to).map((name) => ({
+      name,
+      data: { reference_id: row.reference_id, from: eventsFrom, to, ...extra },
+    }))
+    const set = opts.set ?? {}
+    const cols = Object.keys(set)
     const won = await pg.raw(
-      `update network_production_job set state = ?, state_changed_at = ?, updated_at = now()
+      `update network_production_job
+          set state = ?, state_changed_at = ?, updated_at = now(),
+              pending_events = case when ?::jsonb = '[]'::jsonb then pending_events
+                                    else coalesce(pending_events, '[]'::jsonb) || ?::jsonb end
+              ${cols.map((c) => `, "${c}" = ?`).join("")}
         where id = ? and state is not distinct from ? and deleted_at is null returning id`,
-      [to, now(), row.id, from]
+      [to, now(), JSON.stringify(owed), JSON.stringify(owed), ...cols.map((c) => set[c]), row.id, from]
     )
     if (!(won?.rows ?? []).length) return false
     changed.push({ reference_id: row.reference_id, from, to })
-    for (const name of productionEventsFor(from, to)) {
-      events.push({ name, data: { reference_id: row.reference_id, from, to, order_id: row.order_id ?? null, ...extra } })
-    }
     return true
+  }
+
+  /** JYT's answer did not show this job. Gone only after GONE_AFTER_MISSES in a row. */
+  const missed = async (row: any) => {
+    if (TERMINAL.has(row.state)) return
+    const misses = Number(row.missing_count ?? 0) + 1
+    if (misses < GONE_AFTER_MISSES) {
+      await svc.updateNetworkProductionJobs({ id: row.id, missing_count: misses })
+      return
+    }
+    await moveState(
+      row,
+      row.state ?? null,
+      GONE_ON_JYT,
+      { design_id: row.design_id ?? null, job_id: row.job_id ?? null, maker_run_id: row.maker_run_id ?? null },
+      { set: { missing_count: misses, state_before_gone: row.state ?? null } }
+    )
   }
 
   const seen = new Set<string>()
@@ -231,8 +279,6 @@ async function syncProductionJobsLocked(container: any, deps: ProductionSyncDeps
       })
     }
     const from: string | null = row.state ?? null
-    // JYT answered the reference but its request is gone (deleted there).
-    const to: string = job.request === null && job.request_id ? GONE_ON_JYT : job.state
     const patch: Record<string, any> = {
       design_id: job.design_id ?? row.design_id ?? null,
       request_id: job.request_id ?? row.request_id ?? null,
@@ -243,26 +289,91 @@ async function syncProductionJobsLocked(container: any, deps: ProductionSyncDeps
       synced_at: now(),
       last_error: null,
     }
+
+    // JYT answered the reference but could not show its request: a miss, not (yet) gone.
+    if (job.request === null && job.request_id) {
+      await svc.updateNetworkProductionJobs({ id: row.id, synced_at: now() })
+      await missed(row)
+      continue
+    }
+
+    const to: string = job.state
+    patch.missing_count = 0
+    const extra = { design_id: patch.design_id, job_id: patch.job_id, maker_run_id: patch.maker_run_id }
+
+    // Back from gone: judged from where it was before, so steps already announced stay announced.
+    if (from === GONE_ON_JYT) {
+      const was: string | null = row.state_before_gone ?? null
+      await svc.updateNetworkProductionJobs({ id: row.id, ...patch })
+      if (was && isProductionRegression(was, to)) {
+        ignored.push({ reference_id: job.reference_id, from: was, to })
+        await moveState(row, from, was, extra, { eventsFrom: was, set: { state_before_gone: null } })
+      } else {
+        await moveState(row, from, to, extra, { eventsFrom: was, set: { state_before_gone: null } })
+      }
+      continue
+    }
+
     if (from !== to && isProductionRegression(from, to)) {
       ignored.push({ reference_id: job.reference_id, from, to })
       patch.metadata = { ...(row.metadata ?? {}), ignored_regression: { from, to, at: now().toISOString() } }
     }
     await svc.updateNetworkProductionJobs({ id: row.id, ...patch })
     if (from !== to && !isProductionRegression(from, to)) {
-      await moveState(row, from, to, { design_id: patch.design_id, job_id: patch.job_id, maker_run_id: patch.maker_run_id })
+      await moveState(row, from, to, extra)
     }
   }
 
-  // A job JYT no longer returns at all is gone there. Only judged on a complete list:
-  // with a full page, an old job may simply be past the end.
+  // A job a complete list does not show is a miss. Only judged on a complete
+  // list: with a full page, an old job may simply be past the end.
   if (Array.isArray(status?.jobs) && jobs.length < STATUS_PAGE) {
     const mirror: any[] = await svc.listNetworkProductionJobs({}, { take: 5000 })
     for (const row of mirror) {
       if (seen.has(row.reference_id) || TERMINAL.has(row.state) || !row.request_id) continue
-      await moveState(row, row.state ?? null, GONE_ON_JYT, { design_id: row.design_id ?? null, job_id: row.job_id ?? null, maker_run_id: row.maker_run_id ?? null })
+      await missed(row)
     }
   }
 
-  await emit(events)
-  return { skipped: false, changed, ignored, events: events.map((e) => e.name) }
+  // Deliver every owed event: this sync's, and any an earlier emit failed to
+  // deliver. The outbox is cleared only after the bus took them, so each step's
+  // events go out once. The order a row is tied to NOW goes with them.
+  const owing = await pg.raw(
+    `select id, order_id, pending_events from network_production_job
+      where pending_events is not null and deleted_at is null order by state_changed_at nulls first, id`
+  )
+  const rows: any[] = owing?.rows ?? []
+  const events: Array<{ name: string; data: Record<string, any> }> = []
+  for (const r of rows) {
+    const list = Array.isArray(r.pending_events) ? r.pending_events : []
+    for (const e of list) events.push({ name: e.name, data: { ...(e.data ?? {}), order_id: r.order_id ?? null } })
+  }
+  let emit_error: string | null = null
+  if (events.length) {
+    try {
+      await emit(events)
+      await pg("network_production_job")
+        .whereIn(
+          "id",
+          rows.map((r) => r.id)
+        )
+        .update({ pending_events: null, updated_at: pg.fn.now() })
+    } catch (e: any) {
+      emit_error = String(e?.message || e)
+      const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+      logger.warn(`[jyt-production] ${events.length} event(s) not delivered, kept for the next sync: ${emit_error}`)
+      await pg("network_production_job")
+        .whereIn(
+          "id",
+          rows.map((r) => r.id)
+        )
+        .update({ last_error: `events not delivered: ${emit_error}`.slice(0, 500) })
+    }
+  }
+  return {
+    skipped: false,
+    changed,
+    ignored,
+    events: emit_error ? [] : events.map((e) => e.name),
+    ...(emit_error ? { emit_error, events_kept: events.length } : {}),
+  }
 }

@@ -3327,6 +3327,7 @@
     "fields": [
       "bill_id",
       "buyer_told_in_production_at",
+      "buyer_told_order_ids",
       "created_at",
       "deleted_at",
       "design_id",
@@ -3336,10 +3337,13 @@
       "maker_name",
       "maker_run_id",
       "metadata",
+      "missing_count",
       "order_id",
+      "pending_events",
       "reference_id",
       "request_id",
       "state",
+      "state_before_gone",
       "state_changed_at",
       "synced_at",
       "updated_at"

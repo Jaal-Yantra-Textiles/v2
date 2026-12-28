@@ -25,6 +25,25 @@ const NetworkProductionJob = model.define("network_production_job", {
   order_id: model.text().index().nullable(),
   /** The buyer was told "in production" (claimed before sending, so once). */
   buyer_told_in_production_at: model.dateTime().nullable(),
+  /**
+   * Every buyer order already told "in production" for this job. A job re-tied
+   * to another order tells the new buyer; each order hears it once.
+   */
+  buyer_told_order_ids: model.array().nullable(),
+  /**
+   * Outbox: the events a state move owes, written in the same update as the
+   * move and cleared only after the bus took them. An emit that fails is
+   * delivered by the next sync, and only once.
+   */
+  pending_events: model.json().nullable(),
+  /**
+   * Answers in a row that did not show this job (absent from a complete list,
+   * or its request missing). One miss is unknown, not gone: the job is marked
+   * gone only after GONE_AFTER_MISSES misses. Reset by any answer that shows it.
+   */
+  missing_count: model.number().default(0),
+  /** The state the job was in when it was marked gone: a job that comes back is judged from here. */
+  state_before_gone: model.text().nullable(),
   synced_at: model.dateTime().nullable(),
   last_error: model.text().nullable(),
   metadata: model.json().nullable(),
