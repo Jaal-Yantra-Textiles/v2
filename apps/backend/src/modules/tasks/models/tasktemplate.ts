@@ -27,9 +27,22 @@ const TaskTemplate = model.define("task_template", {
     eventable: model.boolean().default(false),
     notifiable: model.boolean().default(false),
     message_template: model.text().translatable().nullable(),
-    
+
+    /**
+     * Who owns this template. NULL = JYT's own (global), seen by every partner
+     * and the only ones admin dispatch resolves by name. A partner id = that
+     * partner's own steps: they see and edit them, no other partner does.
+     */
+    owner_partner_id: model.text().nullable(),
+
     metadata: model.json().nullable(),
-});
+}).indexes([
+    {
+        name: "IDX_task_template_owner_partner_id",
+        on: ["owner_partner_id"],
+        where: "deleted_at IS NULL",
+    },
+]);
 
 export { TaskCategory };
 export default TaskTemplate;

@@ -63,8 +63,16 @@ import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "./partner-plan-fea
 import { waiveNextBillStep } from "./payments/waive-bill-step"
 import { listEstimateRequests } from "./producer-estimate-requests"
 import { partnerOwnLocationIds, retrieveRunForProducer } from "./producer-run-access"
+import {
+  createPartnerTemplate,
+  deletePartnerTemplate,
+  listPartnerTemplates,
+  type PartnerTemplateInput,
+  updatePartnerTemplate,
+  viewTemplate,
+} from "./partner-task-templates"
 
-export type LinkProductionKind = "design" | "estimate_request" | "quality_check"
+export type LinkProductionKind = "design" | "estimate_request" | "quality_check" | "task_template"
 
 export { HOUSE_WAIVER_BY, HOUSE_WAIVER_REASON, houseChargeRef } from "./house-ledger"
 
@@ -272,7 +280,7 @@ export async function linkAcceptEstimate(
   container: any,
   caller: LinkCaller,
   inquiryId: string,
-  input: { response_id: string; payment_mode?: "deposit" | "full"; deposit_pct?: number }
+  input: { response_id: string; payment_mode?: "deposit" | "full"; deposit_pct?: number; task_template_ids?: string[] }
 ) {
   const inquiry = await linkOwnedRequest(container, caller, inquiryId)
   const locking: any = container.resolve(Modules.LOCKING)
@@ -302,6 +310,7 @@ export async function linkAcceptEstimate(
           response_id: input.response_id,
           payment_mode: input.payment_mode,
           deposit_pct: input.deposit_pct,
+          task_template_ids: input.task_template_ids ?? null,
         },
       })
       const bill = await readPurchaseBill(container, caller.partner_id, result.bill_id)
@@ -656,4 +665,37 @@ export async function linkProductionStatus(container: any, caller: LinkCaller, o
     })
   }
   return { jobs, count: jobs.length, as_of: new Date().toISOString() }
+}
+
+// ─── Task templates (founder 2026-12-28) ────────────────────────────────────
+// A dedicated store's own production steps, kept on JYT (where its makers'
+// runs live). Same rules as the partner routes: JYT's plus its own, never
+// another partner's; only its own can change.
+
+export async function linkListTaskTemplates(container: any, caller: LinkCaller) {
+  const task_templates = await listPartnerTemplates(container, caller.partner_id)
+  return { task_templates, count: task_templates.length }
+}
+
+/** Create once per reference: a repeat replays, the same reference with another body is 409. */
+export async function linkCreateTaskTemplate(
+  container: any,
+  caller: LinkCaller,
+  input: { reference_id: string } & PartnerTemplateInput
+) {
+  const { reference_id, ...body } = input as any
+  const out = await oncePerReference(container, caller, "task_template", reference_id, input, async () => {
+    const row = await createPartnerTemplate(container, caller.partner_id, body)
+    return { result: { task_template: viewTemplate(row, caller.partner_id) } }
+  })
+  return { ...out.result, replayed: out.replayed }
+}
+
+export async function linkUpdateTaskTemplate(container: any, caller: LinkCaller, id: string, input: PartnerTemplateInput) {
+  const row = await updatePartnerTemplate(container, caller.partner_id, id, input)
+  return { task_template: viewTemplate(row, caller.partner_id) }
+}
+
+export async function linkDeleteTaskTemplate(container: any, caller: LinkCaller, id: string) {
+  return deletePartnerTemplate(container, caller.partner_id, id)
 }

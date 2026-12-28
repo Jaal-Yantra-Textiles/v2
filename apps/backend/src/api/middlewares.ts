@@ -660,7 +660,14 @@ import {
   LinkProductionEstimateRequestSchema,
   LinkProductionReceiveSchema,
   LinkProductionSendToSchema,
+  LinkTaskTemplateCreateSchema,
+  LinkTaskTemplateUpdateSchema,
 } from "./link/production/validators"
+import { AdminAddRunStepsReq } from "./admin/production-runs/[id]/add-steps/validators"
+import {
+  PartnerCreateTaskTemplateReq,
+  PartnerUpdateTaskTemplateReq,
+} from "./partners/task-templates/validators"
 import {
   LinkMakerOrderCancelSchema,
   LinkMakerOrderReturnSchema,
@@ -1405,6 +1412,9 @@ export default defineMiddlewares({
       ["/link/production/jobs/:jobId/quality-check", LinkProductionCheckSchema],
       ["/link/production/runs/:runId/send-to", LinkProductionSendToSchema],
       ["/link/production/runs/:runId/transfers/:transferId/receive", LinkProductionReceiveSchema],
+      ["/link/production/task-templates", LinkTaskTemplateCreateSchema],
+      ["/link/production/task-templates/:id", LinkTaskTemplateUpdateSchema],
+      ["/link/production/task-templates/:id/delete", LinkProductionEmptySchema],
     ] as Array<[string, any]>).map(([matcher, schema]) => ({
       matcher,
       method: "POST" as const,
@@ -7642,6 +7652,12 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(wrapSchema(AdminApproveProductionRunReq))],
     },
     {
+      // Founder 2026-12-28 — steps for a run already with its maker.
+      matcher: "/admin/production-runs/:id/add-steps",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminAddRunStepsReq))],
+    },
+    {
       matcher: "/admin/production-runs/:id/send-to-production",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminSendProductionRunToProductionReq))],
@@ -8778,6 +8794,40 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerUpdateDesignBriefSchema)),
       ],
+    },
+    // Founder 2026-12-28 — partner-scoped task templates (production steps).
+    {
+      matcher: "/partners/task-templates",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/task-templates",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCreateTaskTemplateReq)),
+      ],
+    },
+    {
+      matcher: "/partners/task-templates/:id",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/task-templates/:id",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerUpdateTaskTemplateReq)),
+      ],
+    },
+    {
+      matcher: "/partners/task-templates/:id",
+      method: "DELETE",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
     },
     {
       // Roadmap #6 Phase 4 — partner-originated (self-approved) runs

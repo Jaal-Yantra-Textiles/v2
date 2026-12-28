@@ -9,6 +9,7 @@ import {
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { assertMakerOpen } from "../../lib/maker-search"
+import { resolvePartnerTemplateSelection } from "../../lib/partner-task-templates"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
@@ -50,6 +51,11 @@ export type AcceptEstimateInput = {
   response_id: string
   payment_mode?: BillMode
   deposit_pct?: number
+  /**
+   * The steps the maker will work through, task template ids in order: JYT's
+   * or the producer's own. Leave out for JYT's defaults for the technique.
+   */
+  task_template_ids?: string[] | null
 }
 
 export type AcceptedEstimate = {
@@ -126,6 +132,11 @@ const validateAcceptEstimateStep = createStep(
       lead_time_days: response.lead_time_days ?? null,
       firm_until: response.firm_until ? new Date(response.firm_until).toISOString() : null,
     }
+    // The producer's pick of steps: refused here, before anything is billed,
+    // if it names a template that is not JYT's or theirs.
+    if (input.task_template_ids?.length) {
+      await resolvePartnerTemplateSelection(container, input.producer_partner_id, input.task_template_ids)
+    }
     if (!(Math.round(accepted.total) > 0)) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This estimate has no price to pay")
     }
@@ -178,7 +189,14 @@ const claimEstimateStep = createStep(
 const billEstimateJobStep = createStep(
   "bill-estimate-job",
   async (
-    input: { accepted: AcceptedEstimate; producer_partner_id: string; design_id: string; payment_mode?: BillMode; deposit_pct?: number },
+    input: {
+      accepted: AcceptedEstimate
+      producer_partner_id: string
+      design_id: string
+      payment_mode?: BillMode
+      deposit_pct?: number
+      task_template_ids?: string[] | null
+    },
     { container }
   ) => {
     const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
@@ -206,6 +224,7 @@ const billEstimateJobStep = createStep(
       quantity: a.quantity,
       amount: Math.round(a.total),
       commission_bps,
+      task_template_ids: input.task_template_ids?.length ? Array.from(new Set(input.task_template_ids)) : null,
     })
     return new StepResponse({ bill_id: bill.id as string, job_id: job.id as string }, { bill_id: bill.id, job_id: job.id })
   },
@@ -277,6 +296,7 @@ export const acceptEstimateWorkflow = createWorkflow(
         design_id: input.design_id,
         payment_mode: input.payment_mode,
         deposit_pct: input.deposit_pct,
+        task_template_ids: input.task_template_ids ?? null,
       }))
     )
     const credit = applyTransitLossCreditStep(transform({ billed }, ({ billed }) => ({ bill_id: billed.bill_id })))

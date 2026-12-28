@@ -12,6 +12,10 @@ import {
   PartnerCreateEstimateRequestReq,
 } from "../../partners/designs/[designId]/estimate-requests/validators"
 import { partnerEstimateJobCheckSchema } from "../../partners/estimate-jobs/validators"
+import {
+  PartnerCreateTaskTemplateReq,
+  PartnerUpdateTaskTemplateReq,
+} from "../../partners/task-templates/validators"
 
 const Reference = z.string().trim().min(1).max(200)
 
@@ -41,3 +45,10 @@ export const LinkProductionReceiveSchema = z.object({
   notes: z.string().trim().max(1000).optional(),
 })
 export type LinkProductionReceiveBody = z.infer<typeof LinkProductionReceiveSchema>
+
+/** Founder 2026-12-28 — a dedicated store's own task templates. */
+export const LinkTaskTemplateCreateSchema = (PartnerCreateTaskTemplateReq as any).extend({ reference_id: Reference }).strict()
+export type LinkTaskTemplateCreateBody = z.infer<typeof LinkTaskTemplateCreateSchema>
+
+export const LinkTaskTemplateUpdateSchema = PartnerUpdateTaskTemplateReq
+export type LinkTaskTemplateUpdateBody = z.infer<typeof LinkTaskTemplateUpdateSchema>

@@ -7820,6 +7820,31 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     sideEffects: "Creates partner tasks from the templates and notifies the assigned partner.",
   },
   {
+    name: "add_production_run_steps",
+    description:
+      "Give steps (tasks) to a production run that is ALREADY with its maker (sent, accepted or in progress) and has none — e.g. a maker's estimate job or a partner's own run made before runs got steps. Uses the same task creator as dispatch. Does NOT change the run's status and does NOT message the maker again. Refused (409) when the run already has steps; asking again for exactly the steps it has answers already:true and writes nothing. For a run still waiting for dispatch use send_production_run_to_production. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/production-runs/:id/add-steps",
+    pathParams: ["id"],
+    previewPath: "/admin/production-runs/:id",
+    write: true,
+    sensitive: true,
+    bodyParams: ["template_ids"],
+    inputSchema: obj(
+      {
+        id: STR("Production run id."),
+        template_ids: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "Task template ids in the order the maker works them (from list_task_templates; JYT's or the run partner's own). Leave out for JYT's defaults for the job's technique (stitching: Pattern Cutting, Stitching, Quality Check).",
+        },
+      },
+      ["id"]
+    ),
+    sideEffects: "Creates the run's parent task and one child task per step, linked to the run, its partner and design. No status change, no message.",
+  },
+  {
     name: "list_task_templates",
     description:
       "List the task templates available to dispatch a production run with, ORGANISED BY CATEGORY — the catalogue of process steps. Categories are the real structure: 'Pre Production' (Sampling, Cutting, Measurement, Stitching, Embroidery and Painting), 'Production' (Research, Pattern Cutting, Stitching, Quality Check, Block Printing), 'Design Orders' and 'Partner Orders' (the partner-* lifecycle templates). Every tool that takes template_names needs names FROM HERE: a name that does not exist fails the dispatch with 'Missing task templates'. Use it to show the user a real choice instead of guessing. ⚠️ A NAME ALONE MAY NOT IDENTIFY A TEMPLATE — 'Stitching' exists in BOTH Pre Production and Production, and they are different steps. Always read `category.name` alongside the name, present the category to the user when a name is duplicated, and narrow with category_name when you know which stage you mean.",

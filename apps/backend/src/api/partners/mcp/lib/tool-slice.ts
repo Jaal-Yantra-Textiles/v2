@@ -172,6 +172,7 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   ["/partners/production", "production"],
   // Founder 2026-12-28 — pieces lost in transit; the producer chooses credit or a replacement.
   ["/partners/transit-losses", "production"],
+  ["/partners/task-templates", "production"],
   ["/partners/tasks", "production"],
   ["/partners/assigned-tasks", "production"],
 

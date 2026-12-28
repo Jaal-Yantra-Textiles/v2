@@ -4855,7 +4855,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests/:requestId/accept",
     pathParams: ["designId", "requestId"],
-    bodyParams: ["response_id", "payment_mode", "deposit_pct"],
+    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -4865,11 +4865,78 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         response_id: STR("The maker's estimate to take (from list_estimate_requests)."),
         payment_mode: { type: "string", enum: ["deposit", "full"], description: "Deposit now and balance later (default), or all now." },
         deposit_pct: INT("Deposit percent, 1 to 99 (default 50)."),
+        task_template_ids: {
+          type: "array",
+          items: { type: "string" },
+          description:
+            "The steps the maker works through, in order: task template ids from list_task_templates (JYT's or your own). Leave out for JYT's defaults for the technique (stitching: Pattern Cutting, Stitching, Quality Check).",
+        },
       },
       ["designId", "requestId", "response_id"]
     ),
     sideEffects: "Creates a bill and a payment link. The other makers on the request are not chosen.",
     nextSteps: ["list_estimate_requests", "withdraw_estimate_acceptance"],
+  },
+  // ===== Founder 2026-12-28 — task templates (the steps a run gets) ========
+  {
+    name: "list_task_templates",
+    description:
+      "The steps you can give a production run or a maker's job: JYT's templates (owner 'jyt', read-only) and your own (owner 'partner', editable). Use the ids in accept_estimate's task_template_ids. Leave the pick out and JYT's defaults apply (stitching: Pattern Cutting, Stitching, Quality Check).",
+    method: "GET",
+    path: "/partners/task-templates",
+    inputSchema: obj({}, []),
+    nextSteps: ["create_task_template", "accept_estimate"],
+  },
+  {
+    name: "create_task_template",
+    description: "Make one of your own steps (a task template). Only you see it. Names must be unique among your own templates.",
+    method: "POST",
+    path: "/partners/task-templates",
+    bodyParams: ["name", "description", "priority", "estimated_duration", "category_id"],
+    write: true,
+    inputSchema: obj(
+      {
+        name: STR("The step's name, e.g. 'Hand finishing'."),
+        description: STR("What the maker does in this step."),
+        priority: { type: "string", enum: ["low", "medium", "high"], description: "Default medium." },
+        estimated_duration: INT("Minutes the step usually takes."),
+        category_id: STR("Optional category id (from list_task_templates' categories)."),
+      },
+      ["name"]
+    ),
+    nextSteps: ["list_task_templates"],
+  },
+  {
+    name: "update_task_template",
+    description: "Edit one of YOUR OWN steps. JYT's templates cannot be changed. Runs already given this step keep their copy.",
+    method: "POST",
+    path: "/partners/task-templates/:id",
+    pathParams: ["id"],
+    bodyParams: ["name", "description", "priority", "estimated_duration", "category_id"],
+    write: true,
+    inputSchema: obj(
+      {
+        id: STR("Your template id."),
+        name: STR("New name."),
+        description: STR("New description."),
+        priority: { type: "string", enum: ["low", "medium", "high"], description: "Priority." },
+        estimated_duration: INT("Minutes."),
+        category_id: STR("Category id."),
+      },
+      ["id"]
+    ),
+    nextSteps: ["list_task_templates"],
+  },
+  {
+    name: "delete_task_template",
+    description: "Delete one of YOUR OWN steps. JYT's templates cannot be deleted. Runs already given it keep their tasks. Sensitive.",
+    method: "DELETE",
+    path: "/partners/task-templates/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ id: STR("Your template id.") }, ["id"]),
+    nextSteps: ["list_task_templates"],
   },
   {
     name: "list_transit_losses",

@@ -98,5 +98,7 @@ export const PartnerAcceptEstimateReq = z.object({
   response_id: z.string().min(1),
   payment_mode: z.enum(["deposit", "full"]).optional(),
   deposit_pct: z.number().int().min(1).max(99).optional(),
+  /** The maker's steps, task template ids in order (JYT's or yours). Leave out for the defaults. */
+  task_template_ids: z.array(z.string().min(1)).min(1).max(30).optional(),
 })
 export type PartnerAcceptEstimateReq = z.infer<typeof PartnerAcceptEstimateReq>

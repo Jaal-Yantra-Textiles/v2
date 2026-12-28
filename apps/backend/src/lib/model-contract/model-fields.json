@@ -2350,6 +2350,7 @@
       "replaces_transit_loss_id",
       "rework_task_id",
       "status",
+      "task_template_ids",
       "updated_at"
     ]
   },
@@ -5309,6 +5310,7 @@
       "metadata",
       "name",
       "notifiable",
+      "owner_partner_id",
       "priority",
       "required_fields",
       "updated_at"
