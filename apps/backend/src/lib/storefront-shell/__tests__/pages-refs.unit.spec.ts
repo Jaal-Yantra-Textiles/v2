@@ -533,6 +533,7 @@ describe("describeCatalogue: pages, picking and reading", () => {
       "get_storefront_shell",
       "list_storefront_media",
       "list_storefront_products",
+      "describe_storefront_styles",
       "list_storefront_collections",
     ])
     expect(described.how_it_works.join(" ")).toMatch(/never invented/)

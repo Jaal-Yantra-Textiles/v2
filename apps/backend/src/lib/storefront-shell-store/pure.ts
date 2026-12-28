@@ -67,7 +67,7 @@ export function publishedTheme(doc: ShellDoc): Theme {
  *
  * The old theme is converted, then everything it has no words for is carried
  * over from the published document: custom pages, and blocks the old theme
- * cannot describe, back at the place they had. Returns null when the result
+ * cannot describe, back at the place they had, and the styles. Returns null when the result
  * is not a valid shell (the caller then records nothing).
  */
 export function mergeLegacyEdit(published: ShellDoc, theme: unknown): ShellDoc | null {
@@ -89,6 +89,8 @@ export function mergeLegacyEdit(published: ShellDoc, theme: unknown): ShellDoc |
     const pages = published.pages.filter((page) => !taken.has(page.id))
     if (pages.length) doc.pages = JSON.parse(JSON.stringify(pages))
   }
+  // The old theme has no words for styles or the drawing switch: carry them.
+  if (published.styles) doc.styles = JSON.parse(JSON.stringify(published.styles))
   return validateShell(doc).ok ? doc : null
 }
 
