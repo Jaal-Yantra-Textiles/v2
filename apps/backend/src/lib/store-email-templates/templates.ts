@@ -130,6 +130,23 @@ ${shipAddress("shipping_address")}`,
     }),
   },
 
+  {
+    // sender: subscribers/jyt-production-buyer-email.ts (#3062 slice 4) → order_id (display id), customer_name, items[]
+    template_key: "order-in-production",
+    name: "Order in production",
+    description: "To the buyer when the maker starts making their pieces.",
+    template_type: "order",
+    audience: "buyer",
+    subject: "Your order {{orderRef order_id}} is being made",
+    html_content: layout({
+      preheader: "The maker has started on order {{orderRef order_id}}.",
+      title: "Your order is being made",
+      body: `${greeting("customer_name")}
+<p>The maker has started on your order <strong>{{orderRef order_id}}</strong>. We will write again when it ships.</p>
+${itemsTable("items", "title", "quantity")}`,
+    }),
+  },
+
   // ── Shipping ──────────────────────────────────────────────────────────
   {
     // sender: workflows/email/workflows/send-shipment-status-email.ts (shipped)

@@ -166,6 +166,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // production run (accept/finish a dispatched task), so they ride the
   // production slice — an ask about a task is an ask about a run.
   ["/partners/production-runs", "production"],
+  // #3062 slice 4 — a dedicated store's production on JYT, over the link.
+  ["/partners/production", "production"],
   ["/partners/tasks", "production"],
   ["/partners/assigned-tasks", "production"],
 

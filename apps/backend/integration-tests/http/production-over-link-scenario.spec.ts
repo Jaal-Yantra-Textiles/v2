@@ -29,6 +29,9 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { processPayuLinkWebhook } from "../../src/api/store/payu/lib/process-link-webhook"
 import { __resetLinkJtis, linkRequest, signLinkToken } from "../../src/lib/jyt-link"
 import { HOUSE_WAIVER_BY, houseChargeRef } from "../../src/lib/jyt-link-production"
+import { PRODUCTION_EVENTS, syncProductionJobs } from "../../src/lib/jyt-production-link"
+import { installStoreEmailTemplates } from "../../src/lib/store-email-templates/install"
+import { JYT_NETWORK_MODULE } from "../../src/modules/jyt_network"
 import { DESIGN_INQUIRY_MODULE } from "../../src/modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { JYT_LINK_MODULE } from "../../src/modules/jyt_link"
@@ -413,6 +416,190 @@ setupSharedTestSuite(() => {
 
       // A paying store's money never touches a ledger.
       expect(await link_.listLinkDepositEntries({ partner_id: w.sila.id })).toHaveLength(0)
+    })
+
+    it("the store's sync: a step backwards is ignored, two syncs at once fire once, cancelled and gone jobs leave the mirror's open list", async () => {
+      const w = await world()
+      const c = w.container
+      const network: any = c.resolve(JYT_NETWORK_MODULE)
+      const job = (ref: string, state: string, extra: Record<string, any> = {}) => ({
+        reference_id: ref,
+        design_id: `d-${ref}`,
+        request_id: `inq-${ref}`,
+        state,
+        request: { id: `inq-${ref}` },
+        ...extra,
+      })
+      const fired: string[] = []
+      const syncWith = (jobs: any[], delay = 0) =>
+        syncProductionJobs(c, {
+          fetchStatus: async () => {
+            if (delay) await sleep(delay)
+            return { jobs }
+          },
+          emit: async (list) => {
+            fired.push(...list.map((e) => `${e.data.reference_id}:${e.name}:${e.data.to}`))
+          },
+        })
+      const state = async (ref: string) => (await network.listNetworkProductionJobs({ reference_id: ref }))[0]
+
+      expect((await syncWith([job("s-a", "shipped"), job("s-b", "with_maker"), job("s-c", "with_maker")])).changed).toHaveLength(3)
+      fired.length = 0
+
+      // A stale read says the shipped job is back with the maker: recorded, not applied, nothing refired.
+      const back = await syncWith([job("s-a", "with_maker"), job("s-b", "with_maker"), job("s-c", "with_maker")])
+      expect(back.changed).toEqual([])
+      expect(back.ignored).toEqual([{ reference_id: "s-a", from: "shipped", to: "with_maker" }])
+      expect((await state("s-a")).state).toBe("shipped")
+      expect((await state("s-a")).metadata.ignored_regression).toMatchObject({ from: "shipped", to: "with_maker" })
+      expect(fired).toEqual([])
+
+      // Two syncs at the same moment see the same change: it fires once.
+      const next = [job("s-a", "received"), job("s-b", "awaiting_check"), job("s-c", "with_maker")]
+      const both = await Promise.all([syncWith(next, 200), syncWith(next, 0)])
+      expect(both.flatMap((r: any) => r.changed).map((x: any) => x.reference_id).sort()).toEqual(["s-a", "s-b"])
+      expect(fired.filter((f) => f === "s-b:production.quality_check_due:awaiting_check")).toHaveLength(1)
+      expect(fired.filter((f) => f.startsWith("s-a:") && f.includes("status_changed"))).toHaveLength(1)
+      fired.length = 0
+
+      // JYT cancelled s-b; s-c no longer comes back at all; s-a's request was deleted there.
+      const end = await syncWith([job("s-a", "received", { request: null }), job("s-b", "cancelled")])
+      expect(end.changed.map((x: any) => [x.reference_id, x.to]).sort()).toEqual([
+        ["s-a", "gone_on_jyt"],
+        ["s-b", "cancelled"],
+        ["s-c", "gone_on_jyt"],
+      ])
+      expect((await state("s-c")).state).toBe("gone_on_jyt")
+      // Gone and cancelled stay put: nothing moves, nothing fires again.
+      fired.length = 0
+      expect((await syncWith([])).changed).toEqual([])
+      expect(fired).toEqual([])
+    })
+
+    it("the store's own side: /partners/production forwards over the link, the mirror follows each step, events fire once, the buyer hears 'in production' once", async () => {
+      const w = await world()
+      const c = w.container
+      const network: any = c.resolve(JYT_NETWORK_MODULE)
+      await (c.resolve(JYT_LINK_MODULE) as any).createLinkAccounts({ partner_id: w.sila.id, credit_limit: 0, house: true })
+      // The store's own emails, as its 10-minute job installs them.
+      process.env.JYT_INSTANCE_PROFILE = "store"
+      await installStoreEmailTemplates(c)
+      delete process.env.JYT_INSTANCE_PROFILE
+      const buyer = `oshen-${Date.now().toString(36)}@buyer.test`
+      const order = await (c.resolve(Modules.ORDER) as any).createOrders({
+        email: buyer,
+        currency_code: "inr",
+        items: [{ title: "Oshen top", quantity: 6, unit_price: 4000 }],
+        shipping_address: { first_name: "Oshen", last_name: "B", address_1: "1 Lake Rd", city: "Goa", postal_code: "403001", country_code: "in" },
+      })
+
+      const mine = (path: string, body?: any) =>
+        fail(body === undefined ? api.get(path, w.sila.headers) : api.post(path, body, w.sila.headers))
+      // Only the store's own partner; a maker logged in here gets nothing.
+      expect((await fail(api.get("/partners/production", w.makerA.headers))).status).toBe(404)
+      expect((await fail(api.get("/partners/production"))).status).toBe(401)
+
+      const events: string[] = []
+      const sync = () =>
+        syncProductionJobs(c, {
+          emit: async (list) => {
+            events.push(...list.map((e) => e.name))
+            await (c.resolve(Modules.EVENT_BUS) as any).emit(list)
+          },
+        })
+      const mirror = async () => (await network.listNetworkProductionJobs({ reference_id: "store-req-1" }))[0]
+      /** Some steps land a moment later (the QC task comes from a subscriber): sync until one changes. */
+      const syncUntilChange = async () => {
+        let r: any
+        for (let i = 0; i < 40; i++) {
+          r = await sync()
+          if (r.changed.length) return r
+          await sleep(250)
+        }
+        return r
+      }
+
+      const makers = await mine("/partners/production/makers?technique=stitching&quantity=6")
+      expect(makers.status).toBe(200)
+      expect(makers.data.makers.map((m: any) => m.partner.id)).toEqual(expect.arrayContaining([w.makerA.id]))
+
+      const d = await mine("/partners/production/designs", { reference_id: "store-design-1", name: "Oshen top", description: "x", design_type: "Original", priority: "High" })
+      expect(d.status).toBe(201)
+      const designId = d.data.design.id as string
+      const sent = await mine("/partners/production/estimate-requests", {
+        reference_id: "store-req-1",
+        design_id: designId,
+        maker_ids: [w.makerA.id, w.makerB.id],
+        facets: { technique: "stitching", quantity: 6 },
+        order_id: order.id,
+      })
+      expect(sent.status).toBe(201)
+      const requestId = sent.data.estimate_request.id as string
+      expect(await mirror()).toMatchObject({ design_id: designId, request_id: requestId, order_id: order.id, state: null })
+      // order_id stayed on the store: JYT never saw it.
+      const jytRow = (await (c.resolve(JYT_LINK_MODULE) as any).listLinkProductionJobs({ reference_id: "store-req-1" }))[0]
+      expect(JSON.stringify(jytRow)).not.toContain(order.id)
+
+      await api.post(`/partners/inquiries/${requestId}/submit`, { verdict: "can_make", unit_price: 800 }, w.makerA.headers)
+      const listed = await mine(`/partners/production/designs/${designId}/estimate-requests`)
+      const est = (listed.data.estimate_requests[0].estimates as any[]).find((e) => e.maker.id === w.makerA.id)
+      const took = await mine(`/partners/production/estimate-requests/${requestId}/accept`, { response_id: est.response_id })
+      expect(took.status).toBe(200)
+      expect((await sync()).changed).toEqual([{ reference_id: "store-req-1", from: null, to: "awaiting_payment" }])
+
+      const paid = await mine(`/partners/production/bills/${took.data.bill.id}/pay`, {})
+      expect(paid.data.paid_by).toBe("house_ledger")
+      expect((await mine("/partners/production/sync", {})).data.changed).toEqual([
+        { reference_id: "store-req-1", from: "awaiting_payment", to: "with_maker" },
+      ])
+      const m1 = await mirror()
+      expect(m1).toMatchObject({ state: "with_maker", job_id: took.data.job_id, bill_id: took.data.bill.id })
+      expect(m1.maker_run_id).toBeTruthy()
+
+      // The buyer hears "in production" from the store, once.
+      const notifications: any = c.resolve(Modules.NOTIFICATION)
+      const told = async () => {
+        for (let i = 0; i < 40; i++) {
+          const rows = (await notifications.listNotifications({ to: buyer })).filter((n: any) => n.template === "order-in-production")
+          if (rows.length) return rows
+          await sleep(250)
+        }
+        return []
+      }
+      expect(await told()).toHaveLength(1)
+      expect((await mirror()).buyer_told_in_production_at).toBeTruthy()
+      expect((await sync()).changed).toEqual([])
+
+      await makeIt(w, m1.maker_run_id)
+      events.length = 0
+      expect((await syncUntilChange()).changed).toEqual([{ reference_id: "store-req-1", from: "with_maker", to: "awaiting_check" }])
+      expect(events).toEqual([PRODUCTION_EVENTS.STATUS_CHANGED, PRODUCTION_EVENTS.QUALITY_CHECK_DUE])
+
+      const qc = await mine(`/partners/production/jobs/${took.data.job_id}/quality-check`, { reference_id: "store-qc-1", result: "passed" })
+      expect(qc.status).toBe(200)
+      const set = await mine(`/partners/production/runs/${m1.maker_run_id}/send-to`, { location_id: w.silaHome })
+      expect(set.data).toMatchObject({ send_to_location_id: w.silaHome })
+      expect((await mine(`/partners/production/runs/${m1.maker_run_id}/send-to`, { location_id: w.otherHome })).status).toBe(400)
+
+      const shipped = await fail(api.post(`/partners/production-runs/${m1.maker_run_id}/transfers`, { quantity: 6, reason: "stock" }, w.makerA.headers))
+      const transferId = shipped.data.goods_transfer.transfer_id as string
+      events.length = 0
+      expect((await syncUntilChange()).changed).toEqual([{ reference_id: "store-req-1", from: "awaiting_check", to: "shipped" }])
+      expect(events).toEqual([PRODUCTION_EVENTS.STATUS_CHANGED, PRODUCTION_EVENTS.GOODS_SHIPPED])
+
+      const transfers = await mine(`/partners/production/runs/${m1.maker_run_id}/transfers`)
+      expect(transfers.data.transfers.map((t: any) => t.id)).toContain(transferId)
+      const rec = await mine(`/partners/production/runs/${m1.maker_run_id}/transfers/${transferId}/receive`, { received_quantity: 6 })
+      expect(rec.data.receipt).toMatchObject({ already_received: false, received_quantity: 6 })
+      events.length = 0
+      expect((await syncUntilChange()).changed).toEqual([{ reference_id: "store-req-1", from: "shipped", to: "received" }])
+      expect(events).toEqual([PRODUCTION_EVENTS.STATUS_CHANGED, PRODUCTION_EVENTS.GOODS_RECEIVED])
+
+      // JYT's errors come back as JYT said them.
+      expect((await mine("/partners/production/bills/pbill_nope/pay", {})).status).toBe(404)
+      const listedJobs = await mine("/partners/production")
+      expect(listedJobs.data.jobs.map((j: any) => [j.reference_id, j.state])).toEqual([["store-req-1", "received"]])
+      expect(await told()).toHaveLength(1)
     })
   })
 })
