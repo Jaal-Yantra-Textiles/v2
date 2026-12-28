@@ -160,6 +160,9 @@ export function nextBillStatus(
   adjustments?: BillAdjustmentLike[] | null
 ): BillStatus {
   if (bill.status === "cancelled") return "cancelled"
+  // Founder 2026-12-28 — a transit-loss credit that covers everything owed
+  // settles the bill: it never reads as waiting for money.
+  if (billPaidByCredit({ ...bill, status: undefined }, payments, adjustments as any)) return "paid"
   const paid = billSettledSoFar(payments)
   if (paid > 0 && nextBillStep({ ...bill, status: undefined }, payments, adjustments) === null) return "paid"
   if ((payments ?? []).some((p) => p.kind === "deposit" && stepDone(p))) return "deposit_paid"

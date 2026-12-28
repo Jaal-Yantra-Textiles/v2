@@ -1,7 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
-import {
+import { billPaidByCredit,
   billPaidSoFar,
   billWaivedSoFar,
   billRefundDue,
@@ -112,6 +112,8 @@ async function shape(container: any, jobs: any[]) {
         ? {
             id: bill.id,
             status: bill.status,
+            /** Founder 2026-12-28 — the producer's transit-loss credit covers it: nothing to pay. */
+            paid_by_credit: billPaidByCredit(bill, payments, adjustments),
             payment_mode: bill.payment_mode,
             total: Number(bill.total),
             paid: billPaidSoFar(payments),

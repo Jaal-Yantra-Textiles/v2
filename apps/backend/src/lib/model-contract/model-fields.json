@@ -2294,6 +2294,7 @@
       "materials",
       "metadata",
       "orders",
+      "paid_by_credit_at",
       "payment_mode",
       "payments",
       "raw_total",

@@ -18,7 +18,11 @@ import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { BillMode, DEFAULT_DEPOSIT_PCT } from "../../modules/inventory_orders/lib/purchase-bill"
 import { resolveRetailFeeRates } from "../../modules/partner_billing/resolve-fee-rate"
 import { openPurchaseBillPaymentStep } from "../inventory_orders/purchase-bill"
-import { applyTransitLossCreditsToBill, cancelTransitLossCreditAdjustments } from "../../lib/transit-loss-choice"
+import {
+  applyTransitLossCreditsToBill,
+  cancelTransitLossCreditAdjustments,
+  refreshBillCreditStatus,
+} from "../../lib/transit-loss-choice"
 import { startBillJobs } from "./start-estimate-job"
 
 export { ESTIMATE_RUN_ROLE, ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
@@ -226,6 +230,8 @@ const applyTransitLossCreditStep = createStep(
   "apply-transit-loss-credit",
   async (input: { bill_id: string }, { container }) => {
     const out = await applyTransitLossCreditsToBill(container, input.bill_id)
+    // A bill the credit covers in full is `paid` (paid_by_credit_at), never "awaiting payment".
+    if (out.applied > 0) await refreshBillCreditStatus(container, input.bill_id)
     return new StepResponse(
       { applied: out.applied, fully_covered: out.applied > 0 && out.owed_after <= 0 },
       out.adjustment_ids

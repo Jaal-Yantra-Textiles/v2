@@ -12,6 +12,7 @@
  * Run:
  *   pnpm test:integration:http:shared ./integration-tests/http/transit-loss-choice-adversarial
  */
+import { cancelTransitLossCreditAdjustments } from "../../src/lib/transit-loss-choice"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
 import { makeTransitLossFixture } from "../helpers/transit-loss-job"
@@ -126,6 +127,49 @@ setupSharedTestSuite(() => {
     const [j] = await job.bills.listPurchaseBillJobs({ bill_id: billId })
     expect(j.status).toBe("sent")
     expect(j.production_run_id).toBeTruthy()
+
+    // Paid, by credit: never "awaiting payment", no money due, no PayU link on asking.
+    const stored = await job.bills.retrievePurchaseBill(billId)
+    expect(stored.status).toBe("paid")
+    expect(stored.paid_by_credit_at).toBeTruthy()
+    const view = (await api.get(`/partners/purchase-bills/${billId}`, job.producer.headers)).data.bill
+    expect(view).toMatchObject({ status: "paid", paid_by_credit: true, due_now: null, pay_link: null })
+    const pay = await fail(api.post(`/partners/purchase-bills/${billId}/pay`, {}, job.producer.headers))
+    expect(pay.status).toBe(400)
+    expect(await fx.pendingPayments(billId)).toHaveLength(0)
+
+    // The credit is withdrawn later: the bill owes ₹800 again and says so; the credit is open again.
+    const adjIds = (await transitCredits(job.bills, billId)).map((a: any) => a.id)
+    await cancelTransitLossCreditAdjustments(getContainer(), adjIds)
+    const reopened = await job.bills.retrievePurchaseBill(billId)
+    expect(reopened.status).toBe("awaiting_payment")
+    expect(reopened.paid_by_credit_at).toBeNull()
+    const view2 = (await api.get(`/partners/purchase-bills/${billId}`, job.producer.headers)).data.bill
+    expect(view2).toMatchObject({ paid_by_credit: false, due_now: { kind: "full", amount: 800 } })
+    const mine = (await api.get("/partners/transit-losses", job.producer.headers)).data.transit_losses.find((t: any) => t.id === loss.id)
+    expect(mine).toMatchObject({ credit_used: 0, credit_remaining: 800 })
+  })
+
+  it("a bill the credit covers only in part asks for the rest, and is not paid by credit", async () => {
+    const job = await fx.stageJob("adv-part")
+    const loss = await job.loseOne()
+    expect((await choose(loss.id, { choice: "credit" }, job.producer.headers)).status).toBe(200)
+    const d = await fx.newDesign(job.producer, "part")
+    const { req } = await fx.askAndQuote(job.producer, job.makerA, d, { quantity: 3, unit_price: 800 })
+    const res = await fx.accept(job.producer, d, req, "deposit")
+    const billId = res.data.bill.id
+    const stored = await job.bills.retrievePurchaseBill(billId)
+    expect(stored.status).toBe("awaiting_payment")
+    expect(stored.paid_by_credit_at).toBeNull()
+    const view = (await api.get(`/partners/purchase-bills/${billId}`, job.producer.headers)).data.bill
+    // ₹2,400 less ₹800 credit = ₹1,600 owed; the deposit (50% of 2,400 = 1,200) never exceeds it.
+    expect(view).toMatchObject({ paid_by_credit: false, credits: 800, owed_total: 1600 })
+    expect(view.due_now.amount).toBeLessThanOrEqual(1600)
+    const [pending] = await fx.pendingPayments(billId)
+    expect(Number(pending.amount)).toBe(view.due_now.amount)
+    await fx.payBill(billId)
+    const after = (await api.get(`/partners/purchase-bills/${billId}`, job.producer.headers)).data.bill
+    expect(after.due_now.amount).toBe(1600 - view.due_now.amount)
   })
 
   it("a replacement sent to the producer themselves is refused and the choice stays open", async () => {

@@ -29,6 +29,8 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, generateEntityId, MedusaError } from "@medusajs/framework/utils"
 
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
+import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
+import { billPaidByCredit, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { producerOnRun } from "./producer-run-access"
 
@@ -252,13 +254,37 @@ export async function applyTransitLossCreditsToBill(container: any, billId: stri
   })
 }
 
-/** Undo `applyTransitLossCreditsToBill` (compensation): the credit is open again. */
+/**
+ * Re-derive a bill's status after its transit-loss credit changed, and keep
+ * `paid_by_credit_at` in step: set when the credit covers everything owed
+ * (status `paid`, no money asked), cleared when it no longer does.
+ */
+export async function refreshBillCreditStatus(container: any, billId: string): Promise<{ status: string; paid_by_credit: boolean } | null> {
+  const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+  const bill: any = await svc.retrievePurchaseBill(billId, { relations: ["payments", "adjustments"] }).catch(() => null)
+  if (!bill) return null
+  const payments = (bill.payments ?? []).filter((p: any) => !p.deleted_at)
+  const adjustments = (bill.adjustments ?? []).filter((a: any) => !a.deleted_at)
+  const status = nextBillStatus(bill, payments, adjustments)
+  const byCredit = billPaidByCredit(bill, payments, adjustments)
+  const paidByCreditAt = byCredit ? bill.paid_by_credit_at ?? new Date() : null
+  if (status !== bill.status || !!bill.paid_by_credit_at !== byCredit) {
+    await svc.updatePurchaseBills({ id: bill.id, status, paid_by_credit_at: paidByCreditAt })
+  }
+  return { status, paid_by_credit: byCredit }
+}
+
+/** Undo `applyTransitLossCreditsToBill` (compensation, or staff withdrawing a credit): the credit is open again. */
 export async function cancelTransitLossCreditAdjustments(container: any, adjustmentIds: string[]): Promise<void> {
   if (!adjustmentIds?.length) return
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const rows: any[] = await pg("inventory_purchase_bill_adjustment").select("bill_id").whereIn("id", adjustmentIds)
   await pg("inventory_purchase_bill_adjustment")
     .whereIn("id", adjustmentIds)
     .update({ status: "cancelled", updated_at: new Date() })
+  for (const billId of Array.from(new Set(rows.map((r) => r.bill_id).filter(Boolean)))) {
+    await refreshBillCreditStatus(container, billId as string)
+  }
 }
 
 /** What the producer and staff see for one loss. */
