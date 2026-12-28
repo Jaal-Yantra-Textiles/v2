@@ -418,6 +418,64 @@ setupSharedTestSuite(() => {
       expect(await link_.listLinkDepositEntries({ partner_id: w.sila.id })).toHaveLength(0)
     })
 
+    it("the store's sync: a step backwards is ignored, two syncs at once fire once, cancelled and gone jobs leave the mirror's open list", async () => {
+      const w = await world()
+      const c = w.container
+      const network: any = c.resolve(JYT_NETWORK_MODULE)
+      const job = (ref: string, state: string, extra: Record<string, any> = {}) => ({
+        reference_id: ref,
+        design_id: `d-${ref}`,
+        request_id: `inq-${ref}`,
+        state,
+        request: { id: `inq-${ref}` },
+        ...extra,
+      })
+      const fired: string[] = []
+      const syncWith = (jobs: any[], delay = 0) =>
+        syncProductionJobs(c, {
+          fetchStatus: async () => {
+            if (delay) await sleep(delay)
+            return { jobs }
+          },
+          emit: async (list) => {
+            fired.push(...list.map((e) => `${e.data.reference_id}:${e.name}:${e.data.to}`))
+          },
+        })
+      const state = async (ref: string) => (await network.listNetworkProductionJobs({ reference_id: ref }))[0]
+
+      expect((await syncWith([job("s-a", "shipped"), job("s-b", "with_maker"), job("s-c", "with_maker")])).changed).toHaveLength(3)
+      fired.length = 0
+
+      // A stale read says the shipped job is back with the maker: recorded, not applied, nothing refired.
+      const back = await syncWith([job("s-a", "with_maker"), job("s-b", "with_maker"), job("s-c", "with_maker")])
+      expect(back.changed).toEqual([])
+      expect(back.ignored).toEqual([{ reference_id: "s-a", from: "shipped", to: "with_maker" }])
+      expect((await state("s-a")).state).toBe("shipped")
+      expect((await state("s-a")).metadata.ignored_regression).toMatchObject({ from: "shipped", to: "with_maker" })
+      expect(fired).toEqual([])
+
+      // Two syncs at the same moment see the same change: it fires once.
+      const next = [job("s-a", "received"), job("s-b", "awaiting_check"), job("s-c", "with_maker")]
+      const both = await Promise.all([syncWith(next, 200), syncWith(next, 0)])
+      expect(both.flatMap((r: any) => r.changed).map((x: any) => x.reference_id).sort()).toEqual(["s-a", "s-b"])
+      expect(fired.filter((f) => f === "s-b:production.quality_check_due:awaiting_check")).toHaveLength(1)
+      expect(fired.filter((f) => f.startsWith("s-a:") && f.includes("status_changed"))).toHaveLength(1)
+      fired.length = 0
+
+      // JYT cancelled s-b; s-c no longer comes back at all; s-a's request was deleted there.
+      const end = await syncWith([job("s-a", "received", { request: null }), job("s-b", "cancelled")])
+      expect(end.changed.map((x: any) => [x.reference_id, x.to]).sort()).toEqual([
+        ["s-a", "gone_on_jyt"],
+        ["s-b", "cancelled"],
+        ["s-c", "gone_on_jyt"],
+      ])
+      expect((await state("s-c")).state).toBe("gone_on_jyt")
+      // Gone and cancelled stay put: nothing moves, nothing fires again.
+      fired.length = 0
+      expect((await syncWith([])).changed).toEqual([])
+      expect(fired).toEqual([])
+    })
+
     it("the store's own side: /partners/production forwards over the link, the mirror follows each step, events fire once, the buyer hears 'in production' once", async () => {
       const w = await world()
       const c = w.container

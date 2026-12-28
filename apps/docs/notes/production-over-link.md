@@ -198,3 +198,11 @@ when a maker run is cancelled.
   cancels the bill, reopens the request, and writes the ledger refund. Once the
   maker has started, it is refused: ask JYT to cancel, and what was made stays
   paid.
+## Store sync rules
+
+`syncProductionJobs` (store side) follows these rules:
+
+- **One sync at a time.** A lock covers the whole sync. Each state change is also a conditional update ("only if the state is still what I read"), so a second writer changes nothing and fires nothing.
+- **Steps never go backwards once the maker has the job.** A read that says shipped → with_maker is kept in `metadata.ignored_regression` and not applied, and no events fire. Rework may go back to a check. A move back to before payment is a new round (the store withdrew), and it is applied.
+- **Cancelled on JYT is mirrored as `cancelled`.**
+- **Gone on JYT becomes `gone_on_jyt`.** That covers a request deleted there, and a job JYT no longer returns at all. Missing jobs are judged only when JYT's list came back complete, so an old job past the end of a full page is never marked gone.

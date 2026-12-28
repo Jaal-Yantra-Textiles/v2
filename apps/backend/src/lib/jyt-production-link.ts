@@ -16,7 +16,7 @@
  *   - `production.goods_received` when they arrived.
  */
 import { randomUUID } from "node:crypto"
-import { MedusaError, Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { JYT_NETWORK_MODULE } from "../modules/jyt_network"
 import { isLinkConfigured, JytLinkError, linkRequest } from "./jyt-link"
@@ -151,10 +151,43 @@ export type ProductionSyncDeps = {
  * the store has no row for (started before the mirror existed, or a lost
  * answer) are added. A no-op where the link is not set up (JYT itself).
  */
+/** The store's own states beyond JYT's: the job no longer comes back from JYT at all. */
+export const GONE_ON_JYT = "gone_on_jyt"
+
+/** After the maker has the job, the steps only move forward (rework may go back to a check). */
+const MAKER_STEPS = ["with_maker", "awaiting_check", "rework", "checked", "shipped", "received"]
+
+/**
+ * PURE — should a sync move the mirror from `from` to `to`?
+ *  - a step backwards once the maker has the job (shipped → with_maker) is a stale
+ *    or out-of-order read: recorded, never applied, no events refired;
+ *  - `rework` may go anywhere (the maker redoes, then it is checked again);
+ *  - a move back to before payment is a new round (the store withdrew): applied;
+ *  - `cancelled` and `gone_on_jyt` always apply.
+ */
+export function isProductionRegression(from: string | null, to: string): boolean {
+  if (!from || from === to) return false
+  if (to === "cancelled" || to === GONE_ON_JYT) return false
+  if (from === "rework") return false
+  const a = MAKER_STEPS.indexOf(from)
+  const b = MAKER_STEPS.indexOf(to)
+  return a >= 0 && b >= 0 && b < a
+}
+
+const STATUS_PAGE = 200
+const TERMINAL = new Set(["cancelled", GONE_ON_JYT])
+
 export async function syncProductionJobs(container: any, deps: ProductionSyncDeps = {}) {
   if (!isLinkConfigured()) return { skipped: true, changed: [] as any[] }
+  const locking: any = container.resolve(Modules.LOCKING)
+  // One sync at a time: two at once (the job and a "sync now" tap) must not both see the change.
+  return locking.execute("jyt-production-sync", () => syncProductionJobsLocked(container, deps), { timeout: 120 })
+}
+
+async function syncProductionJobsLocked(container: any, deps: ProductionSyncDeps) {
   const svc: any = container.resolve(JYT_NETWORK_MODULE)
-  const fetchStatus = deps.fetchStatus ?? (() => linkRequest("/link/production/status"))
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const fetchStatus = deps.fetchStatus ?? (() => linkRequest(`/link/production/status?limit=${STATUS_PAGE}`))
   const emit =
     deps.emit ??
     (async (events) => {
@@ -165,13 +198,41 @@ export async function syncProductionJobs(container: any, deps: ProductionSyncDep
   const now = deps.now ?? (() => new Date())
 
   const status = await fetchStatus()
+  const jobs: any[] = status?.jobs ?? []
   const changed: Array<{ reference_id: string; from: string | null; to: string }> = []
+  const ignored: Array<{ reference_id: string; from: string | null; to: string }> = []
   const events: Array<{ name: string; data: Record<string, any> }> = []
-  for (const job of status?.jobs ?? []) {
+
+  // Move one row's state only if it is still what we read: a second writer loses, and fires nothing.
+  const moveState = async (row: any, from: string | null, to: string, extra: Record<string, any>) => {
+    const won = await pg.raw(
+      `update network_production_job set state = ?, state_changed_at = ?, updated_at = now()
+        where id = ? and state is not distinct from ? and deleted_at is null returning id`,
+      [to, now(), row.id, from]
+    )
+    if (!(won?.rows ?? []).length) return false
+    changed.push({ reference_id: row.reference_id, from, to })
+    for (const name of productionEventsFor(from, to)) {
+      events.push({ name, data: { reference_id: row.reference_id, from, to, order_id: row.order_id ?? null, ...extra } })
+    }
+    return true
+  }
+
+  const seen = new Set<string>()
+  for (const job of jobs) {
     if (!job?.reference_id) continue
+    seen.add(job.reference_id)
     let row = await mirrorRow(container, job.reference_id)
-    if (!row) row = await svc.createNetworkProductionJobs({ reference_id: job.reference_id })
+    if (!row) {
+      row = await svc.createNetworkProductionJobs({ reference_id: job.reference_id }).catch(async (e: any) => {
+        const again = await mirrorRow(container, job.reference_id)
+        if (again) return again
+        throw e
+      })
+    }
     const from: string | null = row.state ?? null
+    // JYT answered the reference but its request is gone (deleted there).
+    const to: string = job.request === null && job.request_id ? GONE_ON_JYT : job.state
     const patch: Record<string, any> = {
       design_id: job.design_id ?? row.design_id ?? null,
       request_id: job.request_id ?? row.request_id ?? null,
@@ -182,27 +243,26 @@ export async function syncProductionJobs(container: any, deps: ProductionSyncDep
       synced_at: now(),
       last_error: null,
     }
-    if (from !== job.state) {
-      patch.state = job.state
-      patch.state_changed_at = now()
-      changed.push({ reference_id: job.reference_id, from, to: job.state })
-      for (const name of productionEventsFor(from, job.state)) {
-        events.push({
-          name,
-          data: {
-            reference_id: job.reference_id,
-            from,
-            to: job.state,
-            order_id: row.order_id ?? null,
-            design_id: patch.design_id,
-            job_id: patch.job_id,
-            maker_run_id: patch.maker_run_id,
-          },
-        })
-      }
+    if (from !== to && isProductionRegression(from, to)) {
+      ignored.push({ reference_id: job.reference_id, from, to })
+      patch.metadata = { ...(row.metadata ?? {}), ignored_regression: { from, to, at: now().toISOString() } }
     }
     await svc.updateNetworkProductionJobs({ id: row.id, ...patch })
+    if (from !== to && !isProductionRegression(from, to)) {
+      await moveState(row, from, to, { design_id: patch.design_id, job_id: patch.job_id, maker_run_id: patch.maker_run_id })
+    }
   }
+
+  // A job JYT no longer returns at all is gone there. Only judged on a complete list:
+  // with a full page, an old job may simply be past the end.
+  if (Array.isArray(status?.jobs) && jobs.length < STATUS_PAGE) {
+    const mirror: any[] = await svc.listNetworkProductionJobs({}, { take: 5000 })
+    for (const row of mirror) {
+      if (seen.has(row.reference_id) || TERMINAL.has(row.state) || !row.request_id) continue
+      await moveState(row, row.state ?? null, GONE_ON_JYT, { design_id: row.design_id ?? null, job_id: row.job_id ?? null, maker_run_id: row.maker_run_id ?? null })
+    }
+  }
+
   await emit(events)
-  return { skipped: false, changed, events: events.map((e) => e.name) }
+  return { skipped: false, changed, ignored, events: events.map((e) => e.name) }
 }
