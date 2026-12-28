@@ -318,6 +318,39 @@ export function assertReplaceableTransfer(
   }
 }
 
+/**
+ * A hop whose carrier booking failed before anything was booked: cancel its
+ * `draft` so it stops blocking the next attempt (#3109). Conditional on the row
+ * still being a draft — never touches a hop that got further. Best-effort: the
+ * caller still sees the booking error either way.
+ */
+export async function cancelUnbookedDraft(
+  transferService: any,
+  transferId: string,
+  bookingError: any,
+  logger?: any
+): Promise<boolean> {
+  try {
+    const row = await transferService.retrieveGoodsTransfer(transferId).catch(() => null)
+    if (!row || row.status !== "draft") return false
+    await transferService.updateGoodsTransfers({
+      id: transferId,
+      status: "cancelled",
+      metadata: {
+        ...((row.metadata ?? {}) as Record<string, unknown>),
+        booking_failed: {
+          message: String(bookingError?.message ?? bookingError).slice(0, 500),
+          at: new Date().toISOString(),
+        },
+      },
+    })
+    return true
+  } catch (e: any) {
+    logger?.error?.(`[goods-transfer] ${transferId}: booking failed and the draft could not be cancelled: ${e?.message}`)
+    return false
+  }
+}
+
 export async function createProductionRunTransfer(
   container: MedusaContainer,
   input: CreateProductionRunTransferInput
@@ -477,6 +510,17 @@ export async function createProductionRunTransfer(
   }
 
   const carrier = input.carrier
+  /**
+   * #3109 gap: everything from here until the carrier confirms the booking runs
+   * inside one try. A failure in this window means NOTHING was booked, so the
+   * draft row written above is cancelled (with the reason) instead of being
+   * left behind — a left-over draft counted as a live hop and refused every
+   * later handover of the same pieces. After a successful booking nothing is
+   * undone: a waybill exists and the row must say so.
+   */
+  let result
+  let pickupLocationName: string
+  try {
   const provider = await resolveShippingProvider(container, carrier)
   if (!provider.createShipment) {
     throw new MedusaError(
@@ -505,7 +549,6 @@ export async function createProductionRunTransfer(
   // deliberately NO any-registered-pickup fallback — every party shares one
   // Shiprocket account, so "first registered pickup" is someone else's warehouse.
   const fromLocation = await getStockLocation(container, fromLocationId)
-  let pickupLocationName: string
   try {
     // Register with the carrier actually being used. This used to always call
     // Shiprocket, so a Delhivery transfer shipped from a nickname Delhivery had
@@ -606,7 +649,6 @@ export async function createProductionRunTransfer(
     shipmentInput.billing_address.gst_number = payer.gst_number
   }
 
-  let result
   try {
     result = await provider.createShipment(shipmentInput)
   } catch (e: any) {
@@ -623,6 +665,10 @@ export async function createProductionRunTransfer(
       )
     }
     throw e
+  }
+  } catch (bookingError: any) {
+    await cancelUnbookedDraft(transferService, transfer.id, bookingError, logger)
+    throw bookingError
   }
 
   // Carrier refs land on an `inventory_shipment` row — the same shape the

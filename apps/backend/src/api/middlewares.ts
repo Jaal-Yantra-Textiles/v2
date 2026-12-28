@@ -4844,6 +4844,18 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
     },
+    // #3109 gap — the producer asks JYT to replace a stalled maker.
+    {
+      matcher: "/partners/production-runs/:id/request-replacement",
+      method: "POST",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    // #3109 gap — the maker or the producer cancels a hop that never got booked.
+    {
+      matcher: "/partners/production-runs/:id/transfers/:transferId",
+      method: "DELETE",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
     // #2935 — stages of a producer's quote job: view, hand the pieces on, receive.
     {
       matcher: "/partners/production-runs/:id/stage",

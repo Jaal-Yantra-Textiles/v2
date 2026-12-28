@@ -36,7 +36,11 @@ const req = (body: any, actor = "partner_1") =>
     body,
     scope: {
       resolve: (k: string) =>
-        k === PRODUCTION_RUNS_MODULE ? { retrieveProductionRun: async () => RUN } : undefined,
+        k === PRODUCTION_RUNS_MODULE
+          ? { retrieveProductionRun: async () => RUN }
+          : k === "fullfilled_orders"
+            ? { listGoodsTransfers: async () => [] } // nothing sent yet: the piece cap allows the send
+            : undefined,
     },
   }) as any
 
