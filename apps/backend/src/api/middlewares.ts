@@ -650,6 +650,7 @@ import {
 import { VerifyWeaverSchema } from "./web/census/verify/validators";
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
+import { ADMIN_CORE_ORDER_WRITE_ROUTES, refuseWorkOrder } from "../lib/work-orders/admin-work-order-guard";
 import { storeInstanceRouteGuard } from "../lib/instance-profile"
 import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
 import {
@@ -6308,6 +6309,13 @@ export default defineMiddlewares({
       method: "GET",
       middlewares: [],
     },
+    // #2305 Medusa's own order write routes refuse a work order: they change
+    // the order alone and leave its runs / inventory order open.
+    ...ADMIN_CORE_ORDER_WRITE_ROUTES.map((r) => ({
+      matcher: r.matcher,
+      method: "POST" as const,
+      middlewares: [refuseWorkOrder(r.orderIdFrom)],
+    })),
     // #2403 a partner order's fulfilment must not book a carrier by surprise
     // (GOF #189: the store option booked Delhivery under an admin DTDC booking).
     {

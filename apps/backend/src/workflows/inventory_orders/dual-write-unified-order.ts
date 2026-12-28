@@ -54,11 +54,16 @@ const LEGACY_TO_CORE_STATUS: Record<string, string> = {
 
 // §5 — legacy status → unified metadata.partner_status (the shared
 // assigned→…→completed vocabulary T3 panels key on; "partial" marks
-// partially-delivered work that is still open). Pending and Cancelled are
-// absent on purpose: "assigned" is stamped by send-to-partner, and the §5
-// table defines no partner_status for either, so the mirror leaves the
-// existing value untouched rather than inventing one.
-const LEGACY_TO_PARTNER_STATUS: Record<string, string> = {
+// partially-delivered work that is still open). Pending is absent on purpose:
+// "assigned" is stamped by send-to-partner, so the mirror leaves the existing
+// value untouched rather than inventing one.
+//
+// #2304 — Cancelled used to be absent too, so a cancelled order kept
+// `in_progress` / `finished` / `partial` and the partner's status section went
+// on showing live work. A cancelled run already says "cancelled"
+// (run-partner-status.ts); this says the same.
+export const LEGACY_TO_PARTNER_STATUS: Record<string, string> = {
+  Cancelled: "cancelled",
   Processing: "in_progress",
   // #790 — packed/ready is still in-progress work (distinct from Shipped's
   // "finished"); reuses the existing vocabulary so no panel/label changes.

@@ -778,7 +778,19 @@ export const WORK_ORDER_COLLATION_WINDOW_DAYS = 14
 export const findOpenPartnerWorkOrder = async (
   container: MedusaContainer,
   partnerId: string,
-  opts: { withinDays?: number } = {}
+  opts: {
+    withinDays?: number
+    /**
+     * The customer order the joining runs belong to, if any (#2319).
+     *
+     * A work order minted for a customer's order carries that order's id in
+     * `metadata.source_order_id`. It is THAT customer's work order, so only
+     * runs of the same customer order may join it. Left unset (stock or
+     * unrelated runs), every customer work order is skipped: the Oshen stock
+     * run became a fifth line on one customer's work order #116 this way.
+     */
+    sourceOrderId?: string | null
+  } = {}
 ): Promise<{ order_id: string; created_at: string } | null> => {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   if (!partnerId) return null
@@ -838,6 +850,11 @@ export const findOpenPartnerWorkOrder = async (
          * an OPEN status, and the #1597 window below. A settled or stale order
          * is never appended to.
          */
+        // #2319 — a customer's work order only takes that customer's runs.
+        const ownerOrderId = o?.metadata?.source_order_id
+        if (ownerOrderId && String(ownerOrderId) !== String(opts.sourceOrderId ?? "")) {
+          return false
+        }
         // Open. `completed` and `canceled` are settled; anything else collects.
         if (["completed", "canceled", "cancelled"].includes(String(o?.status ?? ""))) {
           return false

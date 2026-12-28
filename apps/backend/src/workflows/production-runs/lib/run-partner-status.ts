@@ -35,6 +35,13 @@ export const deriveRunPartnerStatus = (
       return "completed"
     case "cancelled":
       return opts.declined ? "declined" : "cancelled"
+    // #2303 — a partner's decline parks the run for reassignment; it is not
+    // cancelled. Say "declined" at that moment so the work order stops reading
+    // "assigned" to someone who said no. A run parked by the reminder cap
+    // (nobody declined) writes nothing, and the next dispatch writes
+    // "assigned" again for the new partner.
+    case "awaiting_reassignment":
+      return opts.declined ? "declined" : undefined
     default:
       return undefined
   }

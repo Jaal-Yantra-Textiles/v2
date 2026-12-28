@@ -32,6 +32,33 @@ describe("deriveRunPartnerStatus", () => {
     ).toBe("declined")
   })
 
+  /**
+   * #2303 — a partner's decline PARKS the run (`awaiting_reassignment`), it
+   * does not cancel it, so the branch above never ran for a real decline and
+   * `declined` could not be written. The work order kept saying "assigned".
+   */
+  it("says declined for a run the partner declined and that is parked for reassignment", () => {
+    expect(
+      deriveRunPartnerStatus({ status: "awaiting_reassignment" }, { declined: true })
+    ).toBe("declined")
+  })
+
+  it("says nothing for a run parked by the reminder cap: nobody declined it", () => {
+    expect(deriveRunPartnerStatus({ status: "awaiting_reassignment" })).toBeUndefined()
+    expect(
+      deriveRunPartnerStatus({ status: "awaiting_reassignment" }, { declined: false })
+    ).toBeUndefined()
+  })
+
+  it("never lets a declined flag relabel live work", () => {
+    // Adversarial: the flag only means something on a stopped or parked run.
+    expect(deriveRunPartnerStatus({ status: "sent_to_partner" }, { declined: true })).toBe("assigned")
+    expect(
+      deriveRunPartnerStatus({ status: "in_progress", started_at: new Date() }, { declined: true })
+    ).toBe("in_progress")
+    expect(deriveRunPartnerStatus({ status: "completed" }, { declined: true })).toBe("completed")
+  })
+
   it("leaves the live vocabulary untouched", () => {
     expect(deriveRunPartnerStatus({ status: "sent_to_partner" })).toBe("assigned")
     expect(
@@ -56,6 +83,15 @@ describe("deriveRunPartnerStatus", () => {
 })
 
 describe("aggregatePartnerStatus", () => {
+  it("a parked run does not drag a collated order's status (#2303)", () => {
+    expect(
+      aggregatePartnerStatus([
+        { status: "awaiting_reassignment" },
+        { status: "in_progress", started_at: new Date() },
+      ])
+    ).toBe("in_progress")
+  })
+
   it("cancels the order only when EVERY run is cancelled", () => {
     // ⚠️ The multi-run half of the same hole: the old code mapped each run and
     // did `.filter(Boolean)`, so an all-cancelled order produced an empty list
