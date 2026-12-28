@@ -139,7 +139,7 @@ describe("a dedicated store", () => {
     })
 
   it("lists the instance's own rows: default when untouched, off when removed", async () => {
-    const seed = installed()
+    const seed: any[] = installed()
     seed.find((r: any) => r.template_key === "order-refunded")!.deleted_at = new Date()
     const templates = fakeTemplates(seed)
     const c: any = fakeContainer({ templates })
@@ -166,7 +166,7 @@ describe("a dedicated store", () => {
   })
 
   it("reset brings back an email the shop removed", async () => {
-    const seed = installed()
+    const seed: any[] = installed()
     seed.find((r: any) => r.template_key === "order-refunded")!.deleted_at = new Date()
     const templates = fakeTemplates(seed)
     const c: any = fakeContainer({ templates })
