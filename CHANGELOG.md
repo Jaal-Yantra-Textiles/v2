@@ -1,3 +1,13 @@
+# [13.203.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.202.0...v13.203.0) (2026-12-28)
+
+
+### Features
+
+* **partner-emails:** partners word their shop's emails, shared and dedicated ([#3162](https://github.com/Jaal-Yantra-Textiles/v2/issues/3162)) ([b39a6cf](https://github.com/Jaal-Yantra-Textiles/v2/commit/b39a6cf385586373c37dd6b84226b88eaa5714f7))
+* **partner-ui:** producers swap a stalled maker and add run photos from the job card ([#3062](https://github.com/Jaal-Yantra-Textiles/v2/issues/3062)) ([#3149](https://github.com/Jaal-Yantra-Textiles/v2/issues/3149)) ([7d0e3cc](https://github.com/Jaal-Yantra-Textiles/v2/commit/7d0e3ccf67c66c34b880d77505dc83218e0d3de9)), closes [#3148](https://github.com/Jaal-Yantra-Textiles/v2/issues/3148) [#3148](https://github.com/Jaal-Yantra-Textiles/v2/issues/3148) [#3075](https://github.com/Jaal-Yantra-Textiles/v2/issues/3075) [#3153](https://github.com/Jaal-Yantra-Textiles/v2/issues/3153)
+* **partner-ui:** Settings → Emails, word your shop's emails ([#3163](https://github.com/Jaal-Yantra-Textiles/v2/issues/3163)) ([fef54d9](https://github.com/Jaal-Yantra-Textiles/v2/commit/fef54d941d0c6c3bb68946f0b31d8445b4c5309f))
+* **producer:** swap a stalled maker after 10 days; producers attach photos to their job's runs ([#3148](https://github.com/Jaal-Yantra-Textiles/v2/issues/3148)) ([64a640e](https://github.com/Jaal-Yantra-Textiles/v2/commit/64a640ed18d9269d27821e92d47c2334192d0019)), closes [#3095](https://github.com/Jaal-Yantra-Textiles/v2/issues/3095) [#3138](https://github.com/Jaal-Yantra-Textiles/v2/issues/3138) [#3129](https://github.com/Jaal-Yantra-Textiles/v2/issues/3129) [#3130](https://github.com/Jaal-Yantra-Textiles/v2/issues/3130) [#3129](https://github.com/Jaal-Yantra-Textiles/v2/issues/3129)
+
 # [13.202.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.201.0...v13.202.0) (2026-12-28)
 
 
