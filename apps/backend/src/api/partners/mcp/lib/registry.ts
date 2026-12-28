@@ -2423,6 +2423,14 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     inputSchema: obj({}),
   },
   {
+    name: "describe_storefront_styles",
+    description:
+      "Every STYLE a store can set with the set_style operation: store-wide tokens (palette, type sizes, spacing, corners, shadows, buttons, links, pictures) and per-component overrides (header, logo, menu, footer, cart and cart drawer, product page parts, collection, category and search pages, account, checkout frame, pages, forms, badges, empty and loading states). The same for all stores: call it ONCE before any set_style. Styles are saved and versioned but NOT drawn by the storefront yet; never tell the partner a style is live.",
+    method: "GET",
+    path: "/partners/storefront/shell/styles",
+    inputSchema: obj({}),
+  },
+  {
     name: "list_storefront_media",
     description:
       "Every image this partner's store may use: images uploaded to the store's media (logo, banners, story pictures), their capability photos and their products' own images. An image setting must be a `url` copied exactly from this list; any other address is refused (unknown_media). If the picture the partner wants is not here, ask them to upload it in the app first: never invent or borrow an address.",

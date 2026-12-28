@@ -8,6 +8,7 @@
 import { z } from "zod"
 
 import { BRAND_TOKENS } from "./brand"
+import { describeStyles } from "./styles"
 import {
   ELEMENT_CATALOGUE,
   GRID_COLUMNS,
@@ -136,6 +137,9 @@ export function describeCatalogue(): CatalogueDescription {
 
   const operations: CatalogueDescription["operations"] = {}
   for (const name of OP_NAMES) {
+    // Style operations are described with the styles (describeStorefrontStyles),
+    // which have their own size budget; the catalogue only points there.
+    if ((STYLE_OP_NAMES as readonly string[]).includes(name)) continue
     operations[name] = {
       description: OP_DESCRIPTIONS[name],
       shape: jsonSchema(OP_SCHEMAS[name]),
@@ -157,6 +161,7 @@ export function describeCatalogue(): CatalogueDescription {
       "Products and collections are picked the same way: a setting marked ref=product or ref=collection must be a handle from list_storefront_products / list_storefront_collections.",
       "Operations in one call run in the order given: add a page before anything that links to it or sits on it. max_per_region counts per list, so each custom page has its own allowance.",
       "Links into the shop are written /store (all products), /collections/<collection handle>, /products/<product handle>.",
+      "Deeper styling of every part: describe_storefront_styles.",
       "Custom pages: add_page, then add_element with `page` to fill it. Link to a page as page:<page id> (in the menu, a button, anywhere a link goes); never write its address by hand.",
     ],
     value_rules: {
@@ -179,7 +184,7 @@ export function describeCatalogue(): CatalogueDescription {
       element_types: [...PAGE_ELEMENT_TYPES],
     },
     grid_placement: {
-      description: `Every element with placeable_on_grid=true also takes these two settings (set them with update_settings or add_element like any other). The page is ${GRID_COLUMNS} columns wide: column_start is the column the block begins at, column_span how many it covers; without them the block is full width. A span running past column ${GRID_COLUMNS} is cut there. On a phone every block is full width. Use them for an off-centre, asymmetric page. NOT drawn by the storefront yet.`,
+      description: `Every element with placeable_on_grid=true also takes these two settings (set them with update_settings or add_element like any other). The page is ${GRID_COLUMNS} columns wide: column_start is the column the block begins at, column_span how many it covers; without them the block is full width. A span running past column ${GRID_COLUMNS} is cut there. On a phone every block is full width. For an off-centre page. Not drawn yet.`,
       settings: {
         column_start: { type: "integer", minimum: 1, maximum: GRID_COLUMNS },
         column_span: { type: "integer", minimum: 1, maximum: GRID_COLUMNS },
@@ -198,6 +203,10 @@ export function describeCatalogue(): CatalogueDescription {
         description: "The store's own published products. The only source of values for ref=product settings.",
         returns: "[{ handle, title, thumbnail?, images: [url], collection_handle? }]",
       },
+      describe_storefront_styles: {
+        description: "Every style and the set_style / set_drawing operations.",
+        returns: "{ tokens, components, operations }",
+      },
       list_storefront_collections: {
         description: "The collections this store shows. The only source of values for ref=collection settings.",
         returns: "[{ handle, title, product_count }]",
@@ -207,4 +216,15 @@ export function describeCatalogue(): CatalogueDescription {
     elements,
     operations,
   }
+}
+
+const STYLE_OP_NAMES = ["set_style", "set_drawing"] as const
+
+/** The styles description plus the two operations that change styles. */
+export function describeStorefrontStyles() {
+  const operations: Record<string, { description: string; shape: any }> = {}
+  for (const name of STYLE_OP_NAMES) {
+    operations[name] = { description: OP_DESCRIPTIONS[name], shape: jsonSchema(OP_SCHEMAS[name]) }
+  }
+  return { ...describeStyles(), operations }
 }

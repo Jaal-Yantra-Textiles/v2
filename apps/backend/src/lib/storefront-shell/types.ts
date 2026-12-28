@@ -57,12 +57,19 @@ export type ShellPage = {
   elements: ShellElement[]
 }
 
+import type { ShellStyles } from "./styles"
+
 export type ShellDoc = {
   schema_version: number
   brand: ShellBrand
   regions: Record<ShellRegion, ShellElement[]>
   /** Custom pages. Absent = none. */
   pages?: ShellPage[]
+  /**
+   * Deep styling (#3033): store-wide style tokens, per-component overrides and
+   * the per-store drawing switch. Absent = none, drawn the classic way.
+   */
+  styles?: ShellStyles
   /**
    * Keys found in an old theme that the shell has no place for. Carried only
    * so the old-theme view (`toLegacyTheme`) gives them back unchanged. No

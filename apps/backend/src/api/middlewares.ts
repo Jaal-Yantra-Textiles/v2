@@ -3797,6 +3797,14 @@ export default defineMiddlewares({
       ],
     },
     {
+      matcher: "/partners/storefront/shell/styles",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       matcher: "/partners/storefront/shell/ops",
       method: "POST",
       middlewares: [

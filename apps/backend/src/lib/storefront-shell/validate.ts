@@ -22,6 +22,7 @@ import {
   measureFreeLayout,
 } from "./free-layout"
 import { collectPageLinks } from "./refs"
+import { validateStyles } from "./styles"
 import { isPlainText } from "./safe-values"
 import {
   BRAND_GROUPS,
@@ -43,7 +44,7 @@ import {
 
 export type ShellValidation = { ok: boolean; errors: ShellError[] }
 
-const DOC_KEYS = ["schema_version", "brand", "regions", "pages", "legacy_extras"]
+const DOC_KEYS = ["schema_version", "brand", "regions", "pages", "styles", "legacy_extras"]
 const ELEMENT_KEYS = ["id", "type", "variant", "hidden", "settings"]
 const PAGE_KEYS = ["id", "slug", "title", "seo", "hidden", "elements"]
 const SEO_KEYS = ["title", "description"]
@@ -467,6 +468,10 @@ export function validateShell(doc: unknown): ShellValidation {
   }
 
   /* legacy extras */
+  if (doc.styles !== undefined) {
+    errors.push(...validateStyles(doc.styles, isPlainObject(doc.brand) ? doc.brand : undefined))
+  }
+
   if (doc.legacy_extras !== undefined) {
     if (!isPlainObject(doc.legacy_extras)) {
       errors.push(err("legacy_extras", "invalid_type", "object", doc.legacy_extras))

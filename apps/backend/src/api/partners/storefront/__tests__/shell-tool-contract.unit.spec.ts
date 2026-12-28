@@ -16,6 +16,7 @@ import {
 const SHELL_TOOLS = [
   "get_storefront_shell",
   "describe_storefront_shell",
+  "describe_storefront_styles",
   "list_storefront_media",
   "list_storefront_products",
   "list_storefront_collections",
