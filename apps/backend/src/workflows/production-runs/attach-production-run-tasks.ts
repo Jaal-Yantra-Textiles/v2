@@ -124,8 +124,10 @@ export const planProductionRunTasksStep = createStep(
         const svc: any = container.resolve(TASKS_MODULE)
         const rows: any[] = await svc.listTaskTemplates({ id: ids }, { take: null, relations: ["category"] })
         const byId = new Map(rows.map((r) => [String(r.id), r]))
-        const ordered = ids.map((id) => byId.get(id)).filter(Boolean)
+        let ordered = ids.map((id) => byId.get(id)).filter(Boolean)
         if (ordered.length === ids.length) {
+          // A copied run made before JYT's check existed still ends with it.
+          if (input.enforce_jyt_check) ordered = withJytCheck(ordered, await jytQualityCheckTemplate(container))
           return new StepResponse({ skip: false, reason: null, run, templates: ordered.map(describe), source: "copy" })
         }
       }

@@ -58,6 +58,8 @@ type ReplacementPlan = {
   amount: number
   commission_bps: number | null
   currency_code: string
+  /** The original job's picked steps (founder 2026-12-29); null = JYT's defaults. JYT's check is added last when the job starts. */
+  task_template_ids: string[] | null
 }
 
 const num = (v: unknown) => {
@@ -106,6 +108,7 @@ const validateReplacementStep = createStep(
       amount,
       commission_bps: job.commission_bps ?? null,
       currency_code: String(job.bill?.currency_code || row.currency_code || "inr").toLowerCase(),
+      task_template_ids: Array.isArray(job.task_template_ids) && job.task_template_ids.length ? job.task_template_ids : null,
     }
     return new StepResponse(plan)
   }
@@ -147,6 +150,7 @@ const createReplacementBillStep = createStep(
         quantity: plan.quantity,
         amount: plan.amount,
         commission_bps: plan.commission_bps,
+        task_template_ids: plan.task_template_ids,
         replaces_transit_loss_id: plan.transit_loss_id,
       })
     } catch (e) {

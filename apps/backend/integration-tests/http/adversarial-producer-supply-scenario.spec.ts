@@ -164,11 +164,8 @@ setupSharedTestSuite(() => {
       expect(r.status >= 400 || Number(row.received_quantity) <= 4).toBe(true)
     })
 
-    it.todo(
-      "BUG (low): send-to accepts JYT's core warehouse when it is linked to the producer by mistake — partner inventory (#3118) excludes core locations, send-to does not. src/lib/producer-run-access.ts:39 (partnerOwnLocationIds)"
-    )
-    // Repro: remove `.skip` once fixed — it must pass.
-    it.skip("JYT's own warehouse, linked to the producer by mistake, is not a send-to choice", async () => {
+    // Fixed by #3143: JYT's own warehouse is never a producer's send-to.
+    it("JYT's own warehouse, linked to the producer by mistake, is not a send-to choice", async () => {
       const { producer, runId, container } = await completedProducerRun()
       const jyt = await warehouse(producer.id, "JYT Dharamshala")
       // setup: mark it JYT's core warehouse.

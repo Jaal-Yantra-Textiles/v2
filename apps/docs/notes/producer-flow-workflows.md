@@ -235,6 +235,19 @@ Money after a swap reads typed columns only (`lib/estimate-job-share.ts`
 - The swapped-out run never opens the job's quality check (`not_current_run`)
   and does not hold the maker payout.
 
+After the swap (fix, 2026-12-29):
+
+- The job's `maker_partner_id` moves to the new maker (undo restores the old
+  one). Rework and check tasks, their notices, the material hold and the job
+  and bill reads follow it. No payout reads it: each run is paid by its own
+  partner and share.
+- The admin job row's `maker_owed` is the current run's share, not the whole job.
+- The new maker's run carries on the old run's steps (`attach-production-run-tasks`
+  with `copy_from_run_id`), JYT Quality Check last. If that fails the swap
+  stands and staff get a feed item to add the steps.
+- A replacement job for pieces lost in transit copies the original job's
+  picked steps (`task_template_ids`); JYT Quality Check is added last when it starts.
+
 Tests: `producer-maker-swap-scenario.spec.ts`, plus
 `__tests__/swap-estimate-maker.unit.spec.ts` (split and compensation).
 

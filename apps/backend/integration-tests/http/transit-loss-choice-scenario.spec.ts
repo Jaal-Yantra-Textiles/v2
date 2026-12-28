@@ -22,6 +22,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import alertJob from "../../src/jobs/transit-loss-choice-alerts"
 import { DESIGN_INQUIRY_MODULE } from "../../src/modules/design_inquiry"
+import { TASKS_MODULE } from "../../src/modules/tasks"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
 import { makeTransitLossFixture } from "../helpers/transit-loss-job"
@@ -101,6 +102,15 @@ setupSharedTestSuite(() => {
   it("replacement: a waived job for the lost piece goes to the maker; the producer pays nothing", async () => {
     const job = await fx.stageJob("replace")
     const loss = await job.loseOne()
+    // Founder 2026-12-29: the replacement copies the original job's picked steps; JYT's check is still last.
+    const tasks: any = getContainer().resolve(TASKS_MODULE)
+    const [prod] = await tasks.createTaskCategories([{ name: "Production" }])
+    const mk = (name: string, extra: Record<string, unknown> = {}) =>
+      tasks.createTaskTemplates({ name, description: name, category_id: prod.id, ...extra })
+    const finishing = (await mk("Finishing")).id as string
+    const qc = (await mk("Quality Check")).id as string
+    const jytQc = (await mk("JYT Quality Check", { done_by: "jyt" })).id as string
+    await job.bills.updatePurchaseBillJobs({ id: job.jobA.id, task_template_ids: [finishing, qc] })
     const res = await api.post(`/partners/transit-losses/${loss.id}/choose`, { choice: "replacement" }, job.producer.headers)
     expect(res.status).toBe(200)
     expect(res.data.transit_loss).toMatchObject({ producer_choice: "replacement" })
@@ -121,6 +131,8 @@ setupSharedTestSuite(() => {
     const makerRun = await job.runs.retrieveProductionRun(rjob.production_run_id)
     expect(makerRun).toMatchObject({ partner_id: job.makerA.id, quantity: 1, status: "sent_to_partner" })
     expect(Number(makerRun.partner_cost_estimate)).toBe(680)
+    expect(rjob.task_template_ids).toEqual([finishing, qc])
+    expect(makerRun.dispatched_template_ids).toEqual([finishing, qc, jytQc])
     // Not chained behind the earlier stage, and the original estimate keeps its run.
     expect(makerRun.depends_on_run_ids ?? []).toEqual([])
     const response = await (getContainer().resolve(DESIGN_INQUIRY_MODULE) as any).retrieveDesignInquiryResponse(
