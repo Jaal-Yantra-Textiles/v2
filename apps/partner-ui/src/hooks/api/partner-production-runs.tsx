@@ -320,12 +320,20 @@ export type CreatePartnerProductionRunPayload = {
   run_type?: "production" | "sample"
   /** #2753 — always in_house; another maker makes a design through maker estimates. */
   execution_mode: "in_house"
+  /** The run's steps, in order. Left out: JYT's usual steps. */
+  task_template_ids?: string[]
+}
+
+export type CreatePartnerProductionRunResult = {
+  production_run: PartnerProductionRun
+  /** The run was made but its steps were not: say so. */
+  steps_error?: string | null
 }
 
 export const useCreatePartnerProductionRun = (
   designId: string,
   options?: UseMutationOptions<
-    { production_run: PartnerProductionRun },
+    CreatePartnerProductionRunResult,
     FetchError,
     CreatePartnerProductionRunPayload
   >
@@ -333,7 +341,7 @@ export const useCreatePartnerProductionRun = (
   return useMutation({
     ...options,
     mutationFn: async (payload) =>
-      sdk.client.fetch<{ production_run: PartnerProductionRun }>(
+      sdk.client.fetch<CreatePartnerProductionRunResult>(
         `/partners/designs/${designId}/production-runs`,
         { method: "POST", body: payload }
       ),

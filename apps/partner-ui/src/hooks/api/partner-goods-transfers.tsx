@@ -43,6 +43,15 @@ export type GoodsTransfer = {
   shipment_id?: string | null
   shipped_at?: string | null
   received_at?: string | null
+  received_quantity?: number | null
+  /** The courier booking, when there is one. */
+  shipment?: {
+    carrier: string | null
+    awb: string | null
+    tracking_url: string | null
+  } | null
+  /** Set on a hop to the next maker, which the stage panel shows instead. */
+  metadata?: Record<string, unknown> | null
   notes?: string | null
   created_at?: string
 }
@@ -130,6 +139,66 @@ export const useCreatePartnerGoodsTransfer = (
         queryKey: goodsTransfersQueryKeys.list(runId),
       })
       options?.onSuccess?.(...args)
+    },
+  })
+}
+
+
+export type GoodsReceipt = {
+  transfer_id: string
+  run_id: string
+  /** True when it was counted in before: nothing moved this time. */
+  already_received: boolean
+  received_quantity: number
+  /** False while the run's stock waits for its approval. */
+  moved: boolean
+}
+
+/** The producer counts in the maker's pieces. `runId` is the maker's run. */
+export const useReceiveGoodsTransfer = (
+  runId: string,
+  options?: UseMutationOptions<
+    { receipt: GoodsReceipt },
+    FetchError,
+    { transfer_id: string; received_quantity: number; notes?: string }
+  >
+) => {
+  const queryClient = useQueryClient()
+  const { onSuccess, ...rest } = options ?? {}
+  return useMutation({
+    ...rest,
+    mutationFn: ({ transfer_id, ...body }) =>
+      sdk.client.fetch<{ receipt: GoodsReceipt }>(
+        `/partners/production-runs/${runId}/transfers/${transfer_id}/receive`,
+        { method: "POST", body }
+      ),
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: goodsTransfersQueryKeys.list(runId) })
+      // Pieces short of what was sent become a transit loss on the job.
+      queryClient.invalidateQueries({ queryKey: ["partner-transit-losses"] })
+      onSuccess?.(...args)
+    },
+  })
+}
+
+/** Cancel a transfer no courier has been booked for (the maker or the producer). */
+export const useCancelGoodsTransfer = (
+  runId: string,
+  options?: UseMutationOptions<{ goods_transfer: GoodsTransfer; message: string }, FetchError, string>
+) => {
+  const queryClient = useQueryClient()
+  const { onSettled, ...rest } = options ?? {}
+  return useMutation({
+    ...rest,
+    mutationFn: (transferId) =>
+      sdk.client.fetch<{ goods_transfer: GoodsTransfer; message: string }>(
+        `/partners/production-runs/${runId}/transfers/${transferId}`,
+        { method: "DELETE" }
+      ),
+    // Also after a refusal: it was booked or received meanwhile, so show that.
+    onSettled: (...args) => {
+      queryClient.invalidateQueries({ queryKey: goodsTransfersQueryKeys.list(runId) })
+      onSettled?.(...args)
     },
   })
 }

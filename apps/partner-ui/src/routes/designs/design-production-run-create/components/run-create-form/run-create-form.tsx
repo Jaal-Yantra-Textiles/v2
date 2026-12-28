@@ -1,14 +1,17 @@
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "@medusajs/framework/zod"
 import { Button, Heading, Input, Select, Text, toast } from "@medusajs/ui"
+import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { Form } from "../../../../../components/common/form"
 import { RouteFocusModal, useRouteModal } from "../../../../../components/modals"
+import { RunStepsPicker } from "../../../../../components/work-orders/run-steps-picker"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useCreatePartnerProductionRun } from "../../../../../hooks/api/partner-production-runs"
+import { stepsPayload } from "../../../../../lib/run-steps"
 
 /**
  * A production run the partner makes THEMSELVES. #2753 (founder 2026-12-05):
@@ -34,6 +37,8 @@ export const RunCreateForm = ({ designId }: Props) => {
     resolver: zodResolver(RunCreateSchema),
   })
 
+  /** Null: untouched, so the server gives the run its usual steps. */
+  const [steps, setSteps] = useState<string[] | null>(null)
   const { mutateAsync, isPending } = useCreatePartnerProductionRun(designId)
 
   const handleSubmit = form.handleSubmit(async (data) => {
@@ -42,10 +47,12 @@ export const RunCreateForm = ({ designId }: Props) => {
         quantity: data.quantity,
         run_type: data.run_type,
         execution_mode: "in_house",
+        ...stepsPayload(steps),
       },
       {
-        onSuccess: () => {
-          toast.success(t("partner.designs.runCreate.started"))
+        onSuccess: ({ steps_error }) => {
+          if (steps_error) toast.warning(t("partner.designs.runCreate.stepsFailed"))
+          else toast.success(t("partner.designs.runCreate.started"))
           handleSuccess()
         },
         onError: (e) => toast.error(e.message),
@@ -114,6 +121,9 @@ export const RunCreateForm = ({ designId }: Props) => {
                 )}
               />
             </div>
+
+            {/* The server's defaults for a partner's own run are the stitching ones. */}
+            <RunStepsPicker technique="stitching" value={steps} onChange={setSteps} />
 
             <div className="bg-ui-bg-subtle flex flex-col gap-y-1 rounded-lg px-4 py-3">
               <Text size="small" weight="plus">Want another maker to make it?</Text>

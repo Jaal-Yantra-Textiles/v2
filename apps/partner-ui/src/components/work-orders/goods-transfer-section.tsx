@@ -8,10 +8,13 @@ import {
   Select,
   Text,
   toast,
+  usePrompt,
 } from "@medusajs/ui"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 
 import {
+  useCancelGoodsTransfer,
   useCreatePartnerGoodsTransfer,
   usePartnerGoodsTransfers,
   type GoodsTransfer,
@@ -19,6 +22,7 @@ import {
 import { usePartnerProductionRun } from "../../hooks/api/partner-production-runs"
 import { useStockLocations } from "../../hooks/api/stock-locations"
 import { extractErrorMessage } from "../../lib/extract-error-message"
+import { canCancelTransfer } from "../../lib/goods-transfer-view"
 import {
   RUN_TRANSFER_CARRIERS,
   runTransferNeedsWeight,
@@ -92,6 +96,8 @@ type Props = {
 }
 
 export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
+  const { t } = useTranslation()
+  const prompt = usePrompt()
   const [open, setOpen] = useState(false)
   const [toLocationId, setToLocationId] = useState("")
   const [reason, setReason] = useState<GoodsTransfer["reason"]>("stock")
@@ -126,6 +132,20 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
 
   const { mutateAsync: createTransfer, isPending } =
     useCreatePartnerGoodsTransfer(runId)
+
+  const cancel = useCancelGoodsTransfer(runId, {
+    onSuccess: () => toast.success(t("partner.workOrders.pieces.cancelled")),
+    onError: (e) => toast.error(extractErrorMessage(e)),
+  })
+  const handleCancel = async (transfer: GoodsTransfer) => {
+    const ok = await prompt({
+      title: t("partner.workOrders.pieces.cancelTitle"),
+      description: t("partner.workOrders.pieces.cancelText", { count: transfer.quantity }),
+      confirmText: t("partner.workOrders.pieces.cancelConfirm"),
+      cancelText: t("partner.workOrders.pieces.keep"),
+    })
+    if (ok) cancel.mutate(transfer.id)
+  }
 
   const locationName = (id?: string | null) =>
     locations.find((l: any) => l.id === id)?.name || id || "—"
@@ -188,23 +208,37 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
         </Text>
       ) : (
         <div className="flex flex-col gap-y-2">
-          {transfers.map((t) => (
+          {transfers.map((transfer) => (
             <div
-              key={t.id}
+              key={transfer.id}
               className="flex items-center justify-between gap-x-3"
             >
               <Text size="small">
-                {t.quantity} × →{" "}
-                {t.to_location_id
-                  ? locationName(t.to_location_id)
-                  : t.to_order_id
+                {transfer.quantity} × →{" "}
+                {transfer.to_location_id
+                  ? sendTo?.location_id === transfer.to_location_id
+                    ? sendTo.name
+                    : locationName(transfer.to_location_id)
+                  : transfer.to_order_id
                     ? "Customer"
                     : "—"}
-                <span className="text-ui-fg-subtle"> · {t.reason}</span>
+                <span className="text-ui-fg-subtle"> · {transfer.reason}</span>
               </Text>
-              <Badge size="2xsmall" color={STATUS_COLOR[t.status]}>
-                {t.status.replace("_", " ")}
-              </Badge>
+              <div className="flex shrink-0 items-center gap-x-2">
+                {canCancelTransfer(transfer) && (
+                  <Button
+                    size="small"
+                    variant="transparent"
+                    disabled={cancel.isPending}
+                    onClick={() => void handleCancel(transfer)}
+                  >
+                    {t("partner.workOrders.pieces.cancel")}
+                  </Button>
+                )}
+                <Badge size="2xsmall" color={STATUS_COLOR[transfer.status]}>
+                  {transfer.status.replace("_", " ")}
+                </Badge>
+              </div>
             </div>
           ))}
         </div>
@@ -231,7 +265,9 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
                     </Text>
                   )}
                   <Text size="xsmall" className="text-ui-fg-subtle">
-                    Set by JYT. Ask JYT if this needs to change.
+                    {runDetail?.metadata?.producer_partner_id && sendTo.kind === "location"
+                      ? t("partner.workOrders.pieces.setByProducer")
+                      : "Set by JYT. Ask JYT if this needs to change."}
                   </Text>
                 </div>
               ) : (

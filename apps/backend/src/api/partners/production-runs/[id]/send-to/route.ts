@@ -17,24 +17,27 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
-import { partnerOwnLocationIds, retrieveRunForProducer } from "../../../../../lib/producer-run-access"
+import { partnerOwnLocations, retrieveRunForProducer, type PartnerOwnLocation } from "../../../../../lib/producer-run-access"
 import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { planSendToWrite, runSendToTarget } from "../../../../../workflows/production-runs/lib/run-send-to"
 
 const SendToSchema = z.object({ location_id: z.string().min(1).nullable() })
 
-const view = (run: any, locations: string[]) => ({
+const view = (run: any, locations: PartnerOwnLocation[]) => ({
   production_run_id: run.id as string,
   send_to_kind: (run.send_to_kind ?? null) as string | null,
   send_to_location_id: (run.send_to_location_id ?? null) as string | null,
-  your_location_ids: locations,
+  your_location_ids: locations.map((l) => l.id),
+  // The names, so a screen can offer them without a second read (a dedicated
+  // store's own location list has different ids).
+  your_locations: locations,
 })
 
 export const GET = async (req: AuthenticatedMedusaRequest & { params: { id: string } }, res: MedusaResponse) => {
   const partnerId = req.auth_context?.actor_id
   if (!partnerId) throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Partner authentication required")
   const run = await retrieveRunForProducer(req.scope, req.params.id, partnerId)
-  res.json(view(run, await partnerOwnLocationIds(req.scope, partnerId)))
+  res.json(view(run, await partnerOwnLocations(req.scope, partnerId)))
 }
 
 export const POST = async (req: AuthenticatedMedusaRequest & { params: { id: string } }, res: MedusaResponse) => {
@@ -52,9 +55,9 @@ export const POST = async (req: AuthenticatedMedusaRequest & { params: { id: str
   if (run.send_to_kind === "customer") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "JYT set these pieces to go to a customer. Ask JYT to change it.")
   }
-  const mine = await partnerOwnLocationIds(req.scope, partnerId)
+  const mine = await partnerOwnLocations(req.scope, partnerId)
   const locationId = parsed.data.location_id
-  if (locationId && !mine.includes(locationId)) {
+  if (locationId && !mine.some((l) => l.id === locationId)) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "Choose one of your own warehouses.")
   }
   const columns = planSendToWrite(locationId ? { kind: "location", location_id: locationId } : { kind: null }, run)

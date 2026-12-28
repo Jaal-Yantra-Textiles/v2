@@ -24,6 +24,7 @@ export const RunNextAction = ({
   isSample,
   actionable,
   isPending,
+  reworkOpen,
   onAction,
 }: {
   run: any
@@ -31,6 +32,8 @@ export const RunNextAction = ({
   /** false when the partner's design assignment is cancelled — no actions. */
   actionable?: boolean
   isPending?: boolean
+  /** The pieces came back to be redone: the Quality section carries the action. */
+  reworkOpen?: boolean
   onAction: (key: RunActionKey) => void
 }) => {
   const { t } = useTranslation()
@@ -45,7 +48,7 @@ export const RunNextAction = ({
       status === "cancelled"
         ? "partner.workOrders.nextAction.noneCancelled"
         : "partner.workOrders.nextAction.noneDone"
-    if (status !== "cancelled" && status !== "completed") {
+    if ((status !== "cancelled" && status !== "completed") || reworkOpen) {
       return null
     }
     return (

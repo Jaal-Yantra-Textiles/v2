@@ -1,6 +1,5 @@
 import { Heading, StatusBadge, Text } from "@medusajs/ui"
 import type { ReactNode } from "react"
-import { Link } from "react-router-dom"
 
 import { money } from "../../lib/payment-submission-money"
 import { runStatusColor } from "../../lib/run-formatting"
@@ -115,21 +114,6 @@ export const EstimateJobTracking = ({
           </>
         ) : null}
       </div>
-
-      {job.state === "rework" ? (
-        <Text size="small" className="text-ui-fg-subtle">
-          The maker is redoing the pieces ({job.reworks_used}
-          {job.reworks_allowed ? ` of ${job.reworks_allowed}` : ""}). You'll get a
-          new check when they finish.
-        </Text>
-      ) : job.quality_check_task_id && job.state === "awaiting_check" ? (
-        <Link
-          to={`/tasks/${job.quality_check_task_id}`}
-          className="txt-compact-small-plus text-ui-fg-interactive hover:text-ui-fg-interactive-hover w-fit"
-        >
-          Check the maker's work
-        </Link>
-      ) : null}
 
       {job.swap && producerRunId ? (
         <EstimateJobSwap

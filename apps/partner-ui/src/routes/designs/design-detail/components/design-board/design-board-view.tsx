@@ -539,7 +539,7 @@ const StageCard = ({
   onTogglePanel,
 }: StageCardProps) => {
   const { t } = useTranslation()
-  const { onAccept, onWithdraw, accepting, withdrawing } = useEstimateActions(designId)
+  const { onAccept, onWithdraw, accepting, withdrawing, acceptModal } = useEstimateActions(designId)
   const f = request.facets
   const accepted = request.estimates.find((e) => e.state === "accepted") ?? null
   const bill = accepted?.bill ?? null
@@ -655,7 +655,7 @@ const StageCard = ({
                     {t("partner.designs.board.work.acceptBlocked", { n: after ?? stage - 1 })}
                   </span>
                 ) : (
-                  <Btn tone="main" disabled={accepting} onClick={() => onAccept(request.id, e)}>
+                  <Btn tone="main" disabled={accepting} onClick={() => onAccept(request, e)}>
                     {t("partner.designs.board.work.accept")}
                   </Btn>
                 ))}
@@ -704,6 +704,7 @@ const StageCard = ({
       {job && bill?.quality_check_task_id && !bill.quality_checked_at && !bill.rework_task_id && (
         <ReportProblem bill={bill} />
       )}
+      {acceptModal}
     </Container>
   )
 }
