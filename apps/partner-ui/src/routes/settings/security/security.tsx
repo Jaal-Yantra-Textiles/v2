@@ -138,24 +138,13 @@ export const SettingsSecurity = () => {
 
         {status && (available || isOn) && (
           <div className="flex flex-col gap-y-3 px-6 py-4">
-            <Alert variant="warning" className="p-3" data-testid="two-step-app-warning">
-              <div className="flex flex-col gap-y-1">
-                <Text size="small" weight="plus">
-                  {t("partner.twoStep.appWarning.title", "The JYT phone app cannot ask for this code yet")}
-                </Text>
-                <Text size="small">
-                  {isOn
-                    ? t(
-                        "partner.twoStep.appWarning.bodyOn",
-                        "While this is on you can sign in on this website only. The phone app will say so and will not sign you in, and links sent on WhatsApp will ask you to sign in here first."
-                      )
-                    : t(
-                        "partner.twoStep.appWarning.bodyOff",
-                        "If you turn this on, the phone app will sign you out and will not sign you in again until you turn it off here. Links sent on WhatsApp will ask you to sign in first. This website keeps working."
-                      )}
-                </Text>
-              </div>
-            </Alert>
+            {/* #3041 — both phone apps ask for the code at sign-in since #3002. */}
+            <Text size="small" className="text-ui-fg-subtle" data-testid="two-step-apps-note">
+              {t(
+                "partner.twoStep.appsNote",
+                "The JYT phone apps ask for this code when you sign in, the same as this website. Links sent on WhatsApp ask you to sign in first."
+              )}
+            </Text>
             <Text size="small" className="text-ui-fg-subtle">
               {t(
                 "partner.twoStep.personal",

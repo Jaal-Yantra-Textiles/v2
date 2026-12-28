@@ -48,15 +48,17 @@ const render = () =>
   )
 
 describe("Settings → Security: two-step sign-in", () => {
-  it("off: says Off, offers Turn on, and warns about the phone app before they press it", () => {
+  it("off: says Off, offers Turn on, and says the phone apps ask for the code too", () => {
     status.mockReturnValue(loaded())
     const html = render()
     expect(html).toContain("Two-step sign-in")
     expect(html).toContain(">Off<")
     expect(html).toContain('data-testid="two-step-turn-on"')
     expect(html).not.toContain('data-testid="two-step-turn-off"')
-    expect(html).toContain("The JYT phone app cannot ask for this code yet")
-    expect(html).toContain("If you turn this on, the phone app will sign you out")
+    expect(html).toContain("The JYT phone apps ask for this code when you sign in")
+    // #3041 — the old "the app cannot ask for the code" warning is gone for good.
+    expect(html).not.toContain("cannot ask for this code")
+    expect(html).not.toContain("will sign you out")
     // Recovery codes only exist once it is on.
     expect(html).not.toContain('data-testid="two-step-new-codes"')
   })
@@ -68,7 +70,8 @@ describe("Settings → Security: two-step sign-in", () => {
     expect(html).toContain('data-testid="two-step-turn-off"')
     expect(html).toContain('data-testid="two-step-new-codes"')
     expect(html).not.toContain('data-testid="two-step-turn-on"')
-    expect(html).toContain("While this is on you can sign in on this website only")
+    expect(html).toContain("The JYT phone apps ask for this code when you sign in")
+    expect(html).not.toContain("on this website only")
   })
 
   it("🔴 server not set up for it: says so plainly and offers NO button to press", () => {
