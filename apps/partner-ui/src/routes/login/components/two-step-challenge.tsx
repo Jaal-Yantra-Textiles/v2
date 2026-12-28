@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next"
 import type { TwoStepPending } from "../../../hooks/api/auth"
 import { useVerifyTwoStepChallenge } from "../../../hooks/api/two-step"
 import { isFetchError } from "../../../lib/is-fetch-error"
-import { isCodeReady, type TwoStepMethod } from "../../../lib/two-step"
+import { isCodeReady, verifyFailure, type TwoStepMethod } from "../../../lib/two-step"
 
 type Props = {
   pending: TwoStepPending
@@ -41,17 +41,26 @@ export const TwoStepChallenge = ({ pending, onSignedIn, onBack }: Props) => {
       onSignedIn()
     } catch (e) {
       const message = isFetchError(e) ? e.message || "" : ""
+      const failure = verifyFailure(isFetchError(e) ? e.status ?? null : null, message)
       setCode("")
-      // The challenge lives five minutes and allows five wrong tries. After
-      // that it cannot be answered: the only way on is the password again.
-      if (/expired|too many|not found|already been completed/i.test(message) || (isFetchError(e) && e.status === 401)) {
+      if (failure === "start-again") {
         onBack("start-again")
         return
       }
       setError(
-        /invalid|not allowed|already used/i.test(message)
-          ? t("partner.twoStep.login.errors.wrong", "That code did not match. Try again.")
-          : t("partner.twoStep.login.errors.failed", "Could not check the code. Please try again.")
+        failure === "locked"
+          ? message.trim() || t("partner.twoStep.login.errors.locked", "Too many tries. Wait a few minutes, then try again.")
+          : failure === "wrong"
+            ? method === "recovery_code"
+              ? t(
+                  "partner.twoStep.login.errors.wrongRecovery",
+                  "That recovery code is wrong or was already used. Each code works once."
+                )
+              : t(
+                  "partner.twoStep.login.errors.wrong",
+                  "That code did not match. Wait for the next code from your app and try again."
+                )
+            : t("partner.twoStep.login.errors.failed", "Could not check the code. Please try again.")
       )
     }
   }

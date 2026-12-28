@@ -23,6 +23,7 @@ import { AskBar } from "./components/home-ask-bar"
 import { HomeActionCards } from "./components/home-action-cards"
 import { GettingStartedCards, QuickSettingsCards } from "./components/home-step-cards"
 import { HomeAssistantPanel, useHomeAssistantOpen } from "./components/home-assistant-panel"
+import { HomeWaitingOnYou } from "./components/home-waiting-on-you"
 
 // ─── Main ────────────────────────────────────────────────────────────────────
 
@@ -209,6 +210,9 @@ export const Home = () => {
         </div>
         <AskBar />
       </div>
+
+      {/* #3041 — what the partner has to do, first. */}
+      <HomeWaitingOnYou />
 
       <HomeActionCards hasStore={hasStore} />
 
