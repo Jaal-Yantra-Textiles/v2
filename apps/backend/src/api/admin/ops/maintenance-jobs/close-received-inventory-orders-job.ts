@@ -34,6 +34,7 @@ const paramsSchema = z.object({
     `order_ids must name 1–${MAX_CLOSE_AS_RECEIVED} inventory orders`
   ),
   confirmed_on_books: idList,
+  reversal_ruled: idList,
   note: z.string().trim().min(5, "note is required: say how the stock was verified"),
 })
 
@@ -61,7 +62,7 @@ export const closeReceivedInventoryOrdersJob: MaintenanceJob = {
   id: "close-received-inventory-orders",
   label: "Close inventory orders already on the books as Delivered (no stock, no message)",
   description:
-    "Move Shipped/Partial inventory orders (or Processing ones whose typed receipts cover every line) whose goods are ALREADY on the books to Delivered — WITHOUT posting stock (admin Deliver would post them a second time) and WITHOUT the status-changed event (which WhatsApps the partner). An order closes when its typed receipts cover every line (±0.5 for pre-2026-06-12 integer rounding), or when you name it in confirmed_on_books after verifying its stock by other means. Always refuses an order with metadata.reversal_note. Mirrors the work-order status, stamps metadata.closed_as_received, writes a timeline row, and stops the overdue reminders. Refuses an order that a production run still waits on (depends_on_inventory_order_ids) — that needs a real receipt. Dry-run shows the decision per order.",
+    "Move Shipped/Partial inventory orders (or Processing ones whose typed receipts cover every line) whose goods are ALREADY on the books to Delivered — WITHOUT posting stock (admin Deliver would post them a second time) and WITHOUT the status-changed event (which WhatsApps the partner). An order closes when its typed receipts cover every line (±0.5 for pre-2026-06-12 integer rounding), or when you name it in confirmed_on_books after verifying its stock by other means. Refuses an order with metadata.reversal_note unless it is named in reversal_ruled. Mirrors the work-order status, stamps metadata.closed_as_received, writes a timeline row, and stops the overdue reminders. Refuses an order that a production run still waits on (depends_on_inventory_order_ids) — that needs a real receipt. Dry-run shows the decision per order.",
   params: [
     {
       name: "order_ids",
@@ -75,6 +76,13 @@ export const closeReceivedInventoryOrdersJob: MaintenanceJob = {
       required: false,
       description:
         "Comma-separated subset of order_ids whose stock you verified on the books although typed receipts fall short",
+    },
+    {
+      name: "reversal_ruled",
+      type: "string",
+      required: false,
+      description:
+        "Comma-separated subset of order_ids whose receipts were reversed by hand (metadata.reversal_note) and where a person has ruled that the receipts now on the order stand. Say who ruled in the note. A short order still needs confirmed_on_books too.",
     },
     {
       name: "note",
@@ -91,14 +99,17 @@ export const closeReceivedInventoryOrdersJob: MaintenanceJob = {
         parsed.error.issues.map((i) => i.message).join("; ")
       )
     }
-    const { order_ids, confirmed_on_books, note } = parsed.data
+    const { order_ids, confirmed_on_books, reversal_ruled, note } = parsed.data
     const confirmed = new Set(confirmed_on_books)
-    const stray = confirmed_on_books.filter((id) => !order_ids.includes(id))
-    if (stray.length) {
-      throw new MedusaError(
-        MedusaError.Types.INVALID_DATA,
-        `confirmed_on_books names orders not in order_ids: ${stray.join(", ")}`
-      )
+    const ruled = new Set(reversal_ruled)
+    for (const [name, ids] of Object.entries({ confirmed_on_books, reversal_ruled })) {
+      const stray = ids.filter((id) => !order_ids.includes(id))
+      if (stray.length) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `${name} names orders not in order_ids: ${stray.join(", ")}`
+        )
+      }
     }
 
     const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -167,6 +178,7 @@ export const closeReceivedInventoryOrdersJob: MaintenanceJob = {
         status: order.status,
         metadata: order.metadata,
         confirmed_on_books: confirmed.has(id),
+        reversal_ruled: ruled.has(id),
         lines: ((order.orderlines ?? []) as any[]).filter(Boolean).map((ol) => ({
           id: String(ol.id),
           quantity: ol.quantity,
@@ -187,13 +199,15 @@ export const closeReceivedInventoryOrdersJob: MaintenanceJob = {
             .map((l) => `${l.line_id} (${l.received}/${l.ordered})`)
             .join(", ")} — operator confirmed on the books`
         : ""
+      const reversalRuled = ruled.has(id) && Boolean(order.metadata?.reversal_note)
+      const ruledNote = reversalRuled ? " · hand-reversed receipts ruled to stand" : ""
       const change: MaintenanceChange = {
         entity: "inventory_order",
         id,
         field: "status",
         before: order.status,
         after: "Delivered",
-        note: `${plan.mode}${shortNote} · no stock posted, no partner message`,
+        note: `${plan.mode}${shortNote}${ruledNote} · no stock posted, no partner message`,
       }
 
       if (dry_run) {
@@ -209,6 +223,7 @@ export const closeReceivedInventoryOrdersJob: MaintenanceJob = {
           previous_status: order.status,
           mode: plan.mode,
           short_lines: plan.short_lines,
+          ...(reversalRuled ? { reversal_ruled: true } : {}),
           note,
           job: "close-received-inventory-orders",
         },

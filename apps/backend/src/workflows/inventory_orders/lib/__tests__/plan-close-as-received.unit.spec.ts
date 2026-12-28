@@ -41,7 +41,7 @@ describe("planCloseAsReceived", () => {
     })
   })
 
-  it("always refuses an order whose receipts were reversed by hand, even if confirmed", () => {
+  it("refuses an order whose receipts were reversed by hand, even if confirmed", () => {
     const plan = planCloseAsReceived({
       ...base,
       status: "Partial",
@@ -51,6 +51,45 @@ describe("planCloseAsReceived", () => {
     })
     expect(plan.ok).toBe(false)
     expect(!plan.ok && plan.reason).toContain("reversed by hand")
+  })
+
+  describe("a hand-reversed order someone has ruled on (inv_order_01K36TE2WB)", () => {
+    const reversed = {
+      ...base,
+      status: "Partial",
+      metadata: { reversal_note: "Reversed 9 incorrect fulfillments" },
+      reversal_ruled: true,
+    }
+    const short = [
+      { id: "l1", quantity: 16, received: 16 },
+      { id: "l2", quantity: 80, received: 0 },
+    ]
+
+    it("closes short when it is also confirmed, and names the short lines", () => {
+      expect(
+        planCloseAsReceived({ ...reversed, confirmed_on_books: true, lines: short })
+      ).toEqual({
+        ok: true,
+        mode: "confirmed",
+        short_lines: [{ line_id: "l2", ordered: 80, received: 0 }],
+      })
+    })
+
+    it("does not let the ruling stand in for confirmed_on_books", () => {
+      const plan = planCloseAsReceived({ ...reversed, lines: short })
+      expect(plan.ok).toBe(false)
+      expect(!plan.ok && plan.reason).toContain("l2: 0 of 80")
+    })
+
+    it("does not open a status that cannot be closed", () => {
+      const plan = planCloseAsReceived({
+        ...reversed,
+        status: "Cancelled",
+        confirmed_on_books: true,
+        lines: short,
+      })
+      expect(plan.ok).toBe(false)
+    })
   })
 
   it("closes a Processing order whose receipts cover every line (HR Handloom bill 573, 2026-11-02)", () => {
