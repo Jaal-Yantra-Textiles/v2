@@ -435,12 +435,19 @@ describe("styles: gradients", () => {
     expect(mixHex("#000000", "#ffffff", 0.5)).toBe("#808080")
   })
 
-  it("is described for a model, and marked not drawn until the storefront draws it", () => {
+  it("is described for a model, and no longer marked not drawn", () => {
     const d = describeStyles()
-    expect(d.tokens.button_primary.gradient_from).toMatch(/^colour: .*Not drawn yet\.$/)
+    expect(d.tokens.button_primary.gradient_from).toMatch(/^colour: /)
+    // drawn by the storefront since nextjs-starter-medusa#97: no longer marked
+    for (const scope of ["button_primary", "button_secondary"]) {
+      for (const key of ["gradient_from", "gradient_via", "gradient_via_2", "gradient_to", "gradient_direction", "gradient_midpoint"]) {
+        expect(d.tokens[scope][key]).not.toMatch(/Not drawn yet/)
+        expect(d.components.hero.own[key]).not.toMatch(/Not drawn yet/)
+      }
+    }
     expect(d.tokens.button_primary.gradient_direction).toMatch(/^to_bottom\|to_right\|diagonal: /)
     expect(d.tokens.button_primary.gradient_midpoint).toMatch(/^number 20-80: /)
-    expect(d.components.hero.own.gradient_to).toMatch(/Not drawn yet/)
+    expect(d.components.hero.own.gradient_to).toMatch(/^colour: /)
     expect(d.how_it_works.join(" ")).toMatch(/along the whole gradient/)
     expect(JSON.stringify(d).length).toBeLessThan(20_000)
   })
@@ -475,10 +482,10 @@ describe("styles: heading colour", () => {
     refused(doc, [{ op: "set_style", set: { "palette.background": "#0f5f78", "palette.text": "#ffffff" } }])
   })
 
-  it("takes no CSS and is marked not drawn yet", () => {
+  it("takes no CSS and is described as drawn", () => {
     refused(emptyShell(), [{ op: "set_style", set: { "type.heading_color": "red; } body { display: none" } }])
     refused(emptyShell(), [{ op: "set_style", set: { "type.heading_color": "var(--x)" } }])
-    expect(describeStyles().tokens.type.heading_color).toMatch(/Not drawn yet/)
+    expect(describeStyles().tokens.type.heading_color).not.toMatch(/Not drawn yet/)
   })
 })
 

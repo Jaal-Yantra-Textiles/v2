@@ -402,10 +402,6 @@ export const NOT_DRAWN_STYLES = new Set([
   "product_info.sticky",
   "product_info.option_style",
   "loading.style",
-  // Gradients (founder 2026-12-29): saved and checked here; taken off this list
-  // when the storefront draws them.
-  ...GRADIENT_SCOPES.flatMap((scope) => Object.keys(GRADIENT).map((key) => `${scope}.${key}`)),
-  "type.heading_color",
 ])
 
 /** Every scope (token group or component) a style path may start with. */
