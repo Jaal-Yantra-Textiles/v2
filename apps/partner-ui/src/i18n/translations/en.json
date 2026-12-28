@@ -4099,6 +4099,27 @@
             "soldOn": "Pick the date of the sale."
           }
         }
+      },
+      "makerSwap": {
+        "stalled": "No progress from the maker for {{days}} days. You can move this job to another maker.",
+        "declined": "The new maker turned the job down. Pick another maker and it goes to them straight away.",
+        "sameRate": "The new maker takes the pieces still to make at the agreed {{rate}} a piece. The maker so far is paid for what they made, and you pay nothing more.",
+        "sameRateNoFigure": "The new maker takes the pieces still to make at the agreed rate. The maker so far is paid for what they made, and you pay nothing more.",
+        "button": "Swap maker",
+        "searchPlaceholder": "Search makers by name or craft",
+        "searching": "Looking for makers…",
+        "noMakers": "No makers found. Try another word.",
+        "reasonPlaceholder": "Why are you moving the job? The makers see this.",
+        "pickFirst": "Pick a maker",
+        "confirm": "Send the job to {{name}}",
+        "cancel": "Not now",
+        "sent": "Sent to {{name}}. They need to accept it.",
+        "waiting": "Waiting for {{name}} to accept the job at the agreed rate."
+      },
+      "runPhotos": {
+        "button": "Add photos",
+        "added_one": "{{count}} photo added",
+        "added_other": "{{count}} photos added"
       }
     },
     "inventoryOrders": {

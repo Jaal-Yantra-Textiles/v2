@@ -523,3 +523,68 @@ export const useReportPartnerSale = (
     ...restOptions,
   })
 }
+
+/**
+ * Founder 2026-12-28 (swap shape A): the PRODUCER moves their job off a maker
+ * whose run has had no progress for 10 days. `makerRunId` is the MAKER's run
+ * (estimate_job.maker_run.id); `producerRunId` is the producer's own run, whose
+ * page shows the job. The new maker gets the rest at the old agreed rate.
+ */
+export const useSwapJobMaker = (
+  makerRunId: string,
+  producerRunId: string,
+  options?: UseMutationOptions<{ swap: Record<string, any> }, FetchError, { new_maker_id: string; reason: string }>
+) => {
+  const { onSuccess, ...restOptions } = options || {}
+  return useMutation({
+    mutationFn: async (body) =>
+      await sdk.client.fetch<{ swap: Record<string, any> }>(
+        `/partners/production-runs/${makerRunId}/swap-maker`,
+        { method: "POST", body }
+      ),
+    onSuccess: (data, variables, onMutateResult, context) => {
+      queryClient.invalidateQueries({ queryKey: partnerProductionRunsQueryKeys.detail(producerRunId) })
+      queryClient.invalidateQueries({ queryKey: partnerProductionRunsQueryKeys.lists() })
+      onSuccess?.(data, variables, onMutateResult, context)
+    },
+    ...restOptions,
+  })
+}
+
+/**
+ * Founder 2026-12-28: a producer (or the maker) puts photos on the job's run.
+ * Uploads the files, then attaches them to the run's design.
+ */
+export const useAddRunPhotos = (
+  runId: string,
+  options?: UseMutationOptions<{ files: Array<{ id?: string; url: string }> }, FetchError, File[]>
+) => {
+  const { onSuccess, ...restOptions } = options || {}
+  return useMutation({
+    mutationFn: async (files) => {
+      const formData = new FormData()
+      for (const f of files) formData.append("files", f)
+      const uploaded = await sdk.client.fetch<{ files: Array<{ id?: string; url: string }> }>(
+        `/partners/production-runs/${runId}/media`,
+        {
+          method: "POST",
+          // Let the browser set the multipart boundary.
+          headers: { "content-type": null } as any,
+          body: formData,
+        }
+      )
+      if (uploaded.files?.length) {
+        await sdk.client.fetch(`/partners/production-runs/${runId}/media/attach`, {
+          method: "POST",
+          body: { media_files: uploaded.files.map((f) => ({ id: f.id, url: f.url })) },
+        })
+      }
+      return uploaded
+    },
+    onSuccess: (data, variables, onMutateResult, context) => {
+      queryClient.invalidateQueries({ queryKey: ["partner-designs"] })
+      onSuccess?.(data, variables, onMutateResult, context)
+    },
+    ...restOptions,
+  })
+}

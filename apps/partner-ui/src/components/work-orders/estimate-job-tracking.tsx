@@ -4,6 +4,7 @@ import { Link } from "react-router-dom"
 
 import { money } from "../../lib/payment-submission-money"
 import { runStatusColor } from "../../lib/run-formatting"
+import { EstimateJobPhotos, EstimateJobSwap, type ProducerJobSwap } from "./estimate-job-swap"
 
 /**
  * #2767 — what a PRODUCER sees on their run of an accepted maker estimate, in
@@ -21,7 +22,10 @@ export type ProducerEstimateJob = {
     started_at: string | null
     finished_at: string | null
     completed_at: string | null
+    updated_at?: string | null
   }
+  /** Swapping a stalled maker (founder 2026-12-28). Absent on older servers. */
+  swap?: ProducerJobSwap
   amount: number
   currency_code: string | null
   quality_check_task_id: string | null
@@ -42,6 +46,7 @@ export type ProducerEstimateJob = {
 
 const makerStep = (r: ProducerEstimateJob["maker_run"]) => {
   if (r.status === "cancelled") return "Cancelled"
+  if (r.status === "awaiting_reassignment") return "Turned down, pick another maker"
   if (r.completed_at || r.status === "completed") return "Completed"
   if (r.finished_at) return "Finished, waiting for your check"
   if (r.started_at) return "Making it"
@@ -60,7 +65,14 @@ const Row = ({ label, value }: { label: string; value: ReactNode }) => (
   </div>
 )
 
-export const EstimateJobTracking = ({ job }: { job: ProducerEstimateJob }) => {
+export const EstimateJobTracking = ({
+  job,
+  producerRunId,
+}: {
+  job: ProducerEstimateJob
+  /** The producer's own run (this page). Needed to swap the maker. */
+  producerRunId?: string
+}) => {
   const cur = job.currency_code
   const bill = job.bill
   const step = makerStep(job.maker_run)
@@ -116,6 +128,20 @@ export const EstimateJobTracking = ({ job }: { job: ProducerEstimateJob }) => {
         >
           Check the maker's work
         </Link>
+      ) : null}
+
+      {job.swap && producerRunId ? (
+        <EstimateJobSwap
+          producerRunId={producerRunId}
+          makerRunId={job.maker_run.id}
+          makerName={job.maker.name}
+          currency={cur}
+          swap={job.swap}
+        />
+      ) : null}
+
+      {job.maker_run.status !== "completed" && job.maker_run.status !== "cancelled" ? (
+        <EstimateJobPhotos makerRunId={job.maker_run.id} />
       ) : null}
 
       {bill?.pay_url && bill.due_now && !bill.balance_on_hold ? (

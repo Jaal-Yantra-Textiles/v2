@@ -283,7 +283,7 @@ export const ProductionRunCard = ({
       {/* #2018 — the action first. Above the reassignment notice, the stepper
           and every section: this is what the partner came here to do. */}
       {estimateJob ? (
-        <EstimateJobTracking job={estimateJob} />
+        <EstimateJobTracking job={estimateJob} producerRunId={runId} />
       ) : (
         <RunNextAction
           run={run}
