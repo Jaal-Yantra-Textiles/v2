@@ -1145,7 +1145,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "attach_media",
     description:
-      "Show a library file on one of the partner's records: a design (owned or assigned), an open production run (goes on its design), or a product in their store (store_id required). is_thumbnail makes it the main picture.",
+      "Show a library file on one of the partner's records: a design (owned or assigned), an open production run — their own, or a maker's run on a job they hired (goes on its design) — or a product in their store (store_id required). is_thumbnail makes it the main picture.",
     method: "POST",
     path: "/partners/media/:id/attach",
     pathParams: ["id"],
@@ -1431,6 +1431,25 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   // producer lends. The four writes message or ship, so each is `sensitive`
   // (asks for `confirm: true`). Both ends of every movement are worked out by
   // the route — a tool cannot ship anywhere but the next maker's warehouse.
+  {
+    name: "swap_job_maker",
+    description:
+      "Move a job you bought from a maker who has made no progress for 10 days to another maker (founder 2026-12-28). The first maker keeps and is paid for the pieces they made; the new maker gets the rest at the SAME agreed rate (you pay nothing more) and must accept the job. Not allowed again until the new maker's run has been quiet 10 days. Messages both makers.",
+    method: "POST",
+    path: "/partners/production-runs/:id/swap-maker",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["new_maker_id", "reason"],
+    inputSchema: obj(
+      {
+        id: STR("The stalled maker's production-run id."),
+        new_maker_id: STR("The partner id of the new maker (from search_makers)."),
+        reason: STR("Why, in a sentence (3–500 characters)."),
+      },
+      ["id", "new_maker_id", "reason"]
+    ),
+  },
   {
     name: "get_run_stage",
     description:

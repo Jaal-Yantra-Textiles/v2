@@ -11,9 +11,9 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import { MEDIA_MODULE } from "../modules/media"
 import { DESIGN_MODULE } from "../modules/designs"
-import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import designPartnersLink from "../links/design-partners-link"
 import { assertStoreOwnsProduct, getPartnerFromAuthContext, validatePartnerStoreAccess } from "../api/partners/helpers"
+import { retrieveRunForMakerOrProducer } from "./producer-run-access"
 
 export const MEDIA_FILE_TYPES = ["image", "video", "audio", "document", "archive", "other"] as const
 export type MediaFileType = (typeof MEDIA_FILE_TYPES)[number]
@@ -111,7 +111,8 @@ export type AttachTargetInput = {
 /**
  * The record a file is attached to, after proving the partner may change it.
  * Design: the owner, or a partner the design is assigned to (as the existing
- * design attach route allows). Run: the run's own partner, while open.
+ * design attach route allows). Run: the run's maker or the producer who
+ * hired them, while open.
  * Product: a product sold in that partner's store.
  */
 export async function assertAttachTarget(
@@ -125,9 +126,9 @@ export async function assertAttachTarget(
     return { design_id: target.target_id }
   }
   if (target.target_type === "production_run") {
-    const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
-    const run = await runs.retrieveProductionRun(target.target_id).catch(() => null)
-    if (!run || run.partner_id !== partnerId) {
+    // The run's maker, or the producer who hired them (founder 2026-12-28).
+    const run: any = await retrieveRunForMakerOrProducer(container, target.target_id, partnerId).catch(() => null)
+    if (!run) {
       throw new MedusaError(MedusaError.Types.NOT_FOUND, "Production run not found")
     }
     if (["completed", "cancelled"].includes(String(run.status))) {

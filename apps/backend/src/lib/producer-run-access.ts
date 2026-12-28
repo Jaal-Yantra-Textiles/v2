@@ -66,3 +66,16 @@ export async function partnerOwnLocationIds(container: any, partnerId: string): 
   const core = await jytCoreLocationIds(container, ids)
   return ids.filter((id) => !core.has(id))
 }
+
+/**
+ * The run, when `partnerId` is its maker (`partner_id`) or the producer who
+ * hired that maker. Used where both may act on the run — photos (founder
+ * 2026-12-28: producers can put photos on their job's runs too). Anyone else
+ * reads as missing (404).
+ */
+export async function retrieveRunForMakerOrProducer(container: any, runId: string, partnerId: string) {
+  const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
+  const run: any = await runs.retrieveProductionRun(runId).catch(() => null)
+  if (run && run.partner_id === partnerId) return run
+  return retrieveRunForProducer(container, runId, partnerId)
+}

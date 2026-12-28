@@ -2,11 +2,10 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
-import { PRODUCTION_RUNS_MODULE } from "../../../../../../modules/production_runs"
-import type ProductionRunService from "../../../../../../modules/production_runs/service"
 import { updateDesignWorkflow } from "../../../../../../workflows/designs/update-design"
 import { listSingleDesignsWorkflow } from "../../../../../../workflows/designs/list-single-design"
 import { assertAttachableMedia } from "../../../../../../lib/partner-url-guard"
+import { retrieveRunForMakerOrProducer } from "../../../../../../lib/producer-run-access"
 
 const attachMediaSchema = z.object({
   media_files: z
@@ -32,14 +31,10 @@ export async function POST(
 
   const id = req.params.id
 
-  const productionRunService: ProductionRunService =
-    req.scope.resolve(PRODUCTION_RUNS_MODULE)
+  // The run's maker, or the producer who hired them (founder 2026-12-28).
+  const run = await retrieveRunForMakerOrProducer(req.scope, id, partnerId).catch(() => null)
 
-  const run = await productionRunService
-    .retrieveProductionRun(id)
-    .catch(() => null)
-
-  if (!run || (run as any).partner_id !== partnerId) {
+  if (!run) {
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,
       `Production run ${id} not found`

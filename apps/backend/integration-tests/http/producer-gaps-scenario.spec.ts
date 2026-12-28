@@ -2,7 +2,7 @@
  * #3109's producer gaps, closed:
  *
  *  - a maker who STALLS: the producer may ask JYT to replace them once the job
- *    has had no progress for 5 days — not before, once per run, never the maker;
+ *    has had no progress for 10 days — not before, once per run, never the maker;
  *  - where the pieces go: with no destination set, a producer's job goes only
  *    to the producer's own warehouse, and never more pieces than were made;
  *  - a hop that never got booked can be cancelled by the maker or the producer
@@ -27,6 +27,8 @@ import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
 jest.setTimeout(180 * 1000)
+// The media library accepts only addresses in our storage; the test storage is this prefix.
+process.env.PARTNER_MEDIA_URL_BASES = "https://cdn.test/partners/"
 
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()
@@ -116,10 +118,10 @@ setupSharedTestSuite(() => {
       await api.post(`/partners/production-runs/${runId}/${step}`, {}, maker.headers)
     }
 
-    // ── Stall: not before 5 quiet days; then once; never by the maker or an outsider.
+    // ── Stall: not before 10 quiet days; then once; never by the maker or an outsider.
     const ask = (who: any) => fail(api.post(`/partners/production-runs/${runId}/request-replacement`, { reason: "No word for a week" }, who.headers))
     expect((await ask(producer)).status).toBe(400)
-    await pg.raw(`update production_runs set updated_at = now() - interval '6 days' where id = ?`, [runId])
+    await pg.raw(`update production_runs set updated_at = now() - interval '11 days' where id = ?`, [runId])
     expect((await ask(maker)).status).toBe(404)
     expect((await ask(outsider)).status).toBe(404)
     const asked = await ask(producer)
@@ -130,6 +132,31 @@ setupSharedTestSuite(() => {
     expect(acts).toHaveLength(1)
     const run = await runs.retrieveProductionRun(runId)
     expect(run.status).toBe("in_progress") // nothing about the run changes; staff decide
+
+    // ── Photos: the producer who hired the maker may put photos on the run (founder 2026-12-28), an outsider may not.
+    const filed = async (who: any, name: string) =>
+      (await api.post("/partners/media", { url: `https://cdn.test/partners/${name}`, name, mime_type: "image/jpeg", size: 1234 }, who.headers)).data
+        .media_file.id as string
+    const producerPhoto = await filed(producer, "producer-check.jpg")
+    const viaLibrary = await fail(
+      api.post(`/partners/media/${producerPhoto}/attach`, { target_type: "production_run", target_id: runId }, producer.headers)
+    )
+    expect([200, 201]).toContain(viaLibrary.status)
+    const viaRun = await fail(
+      api.post(`/partners/production-runs/${runId}/media/attach`, { media_files: [{ url: "https://cdn.test/partners/producer-2.jpg" }] }, producer.headers)
+    )
+    expect(viaRun.status).toBe(200)
+    const outsiderPhoto = await filed(outsider, "outsider.jpg")
+    expect(
+      (await fail(api.post(`/partners/media/${outsiderPhoto}/attach`, { target_type: "production_run", target_id: runId }, outsider.headers))).status
+    ).toBe(404)
+    expect(
+      (await fail(api.post(`/partners/production-runs/${runId}/media/attach`, { media_files: [{ url: "https://cdn.test/x.jpg" }] }, outsider.headers))).status
+    ).toBe(404)
+    // The maker still can.
+    expect(
+      (await fail(api.post(`/partners/production-runs/${runId}/media/attach`, { media_files: [{ url: "https://cdn.test/partners/maker.jpg" }] }, maker.headers))).status
+    ).toBe(200)
 
     await api.post(`/partners/production-runs/${runId}/finish`, {}, maker.headers)
     expect((await fail(api.post(`/partners/production-runs/${runId}/complete`, { produced_quantity: 6 }, maker.headers))).status).toBe(200)

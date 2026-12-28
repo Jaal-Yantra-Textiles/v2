@@ -38,6 +38,7 @@ import { heldPayoutBlockFor } from "./lib/held-payout-block"
 import { DYE_JOB_SOURCE, DYE_PAYOUT_HOLD_MESSAGE, dyePayoutHold } from "../dye-jobs/lib/dye-job-rules"
 import { rejectHeldTwinsStep } from "./lib/reject-held-twins-step"
 import { appliedCreditTotal, netPayoutAmount } from "./lib/applied-credits"
+import { runJobShare } from "../../lib/estimate-job-share"
 
 export type ReviewPaymentSubmissionInput = {
   submission_id: string
@@ -146,7 +147,10 @@ const assertEstimateJobPayoutReleasedStep = createStep(
       const job: any = await bills
         .retrievePurchaseBillJob(run.metadata.purchase_bill_job_id, { relations: ["bill", "checks"] })
         .catch(() => null)
-      const hold = makerPayoutHold(job, job?.bill)
+      // Founder 2026-12-28: a maker whose job moved on (swapped out) is paid for
+      // the pieces they made without waiting on the new maker's check.
+      const swappedOut = !!job && job.production_run_id !== run.id
+      const hold = swappedOut ? null : makerPayoutHold(job, job?.bill)
       if (hold) {
         throw new MedusaError(
           MedusaError.Types.NOT_ALLOWED,
@@ -159,7 +163,7 @@ const assertEstimateJobPayoutReleasedStep = createStep(
       // made, before any count) — the same share the payout was drafted at.
       if (job) {
         const full = makerOwedForJob(job.amount, job.checks ?? [], job.commission_bps)
-        owed.set(run.id, Math.round(full * estimatePieceShare(run) * 100) / 100)
+        owed.set(run.id, Math.round(full * runJobShare(run, job) * estimatePieceShare(run) * 100) / 100)
       }
     }
     // Capped per job, and in all: it used to be capped only when the payout

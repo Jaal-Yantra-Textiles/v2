@@ -169,8 +169,8 @@ export async function cancelDraftRunTransfer(
   return { goods_transfer: await service.retrieveGoodsTransfer(args.transferId), message: "Cancelled" }
 }
 
-/** A maker counts as stalled after this long with no change on their run. */
-export const STALL_DAYS = 5
+/** A maker counts as stalled after this long with no change on their run (founder 2026-12-28: 10 days). */
+export const STALL_DAYS = 10
 const STALL_OPEN = new Set(["sent_to_partner", "in_progress"])
 
 /**
@@ -186,9 +186,9 @@ export function isStalled(run: { status?: string | null; updated_at?: string | D
 
 /**
  * The producer asks JYT to replace a stalled maker (#3109 gap, conservative
- * version): staff decide and act in one step from the admin feed (cancel or
- * short-close the run — the maker is paid for what was made, #3095 — and the
- * producer re-asks for the rest). Nothing about the run changes here.
+ * version, kept beside the producer's own swap): staff act from the admin
+ * feed with the same swap (`swap-estimate-maker`). Nothing about the run
+ * changes here.
  * Refused before `STALL_DAYS` of silence; asked once per run.
  */
 export async function requestMakerReplacement(
@@ -235,7 +235,7 @@ export async function requestMakerReplacement(
         template: "admin-ui",
         data: {
           title: "Producer asks to replace a stalled maker",
-          description: `Run ${run.id} has had no progress for ${STALL_DAYS}+ days. Reason: ${args.reason}. Cancel or short-close it (the maker is paid for what was made), then the producer re-asks for the rest.`,
+          description: `Run ${run.id} has had no progress for ${STALL_DAYS}+ days. Reason: ${args.reason}. Swap the maker (POST /admin/production-runs/:id/swap-maker — the first maker is paid for what they made, the new one takes the rest at the agreed rate); the producer can also swap it themselves.`,
         },
       },
     ])
