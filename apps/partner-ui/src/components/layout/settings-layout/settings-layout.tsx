@@ -47,6 +47,8 @@ const useSettingRoutes = (): INavItem[] => {
         to: "/settings/payment-submissions",
       },
       { label: t("partner.settingsSidebar.paymentConfig"), to: "/settings/payment-providers" },
+      // The wording of the emails the shop sends (shared and own server alike).
+      { label: "Emails", to: "/settings/emails" },
       // #343 — the partner's own email (and later more) or JYT's default.
       { label: t("partner.settingsSidebar.providers", "Providers"), to: "/settings/providers" },
       ...dedicatedSettingsRoute(hasInstance, t("partner.settingsSidebar.dedicated")),

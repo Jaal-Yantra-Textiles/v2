@@ -1437,6 +1437,11 @@ export function getPartnerRouteMap(): RouteObject[] {
                   path: "connected-apps",
                   lazy: () => import("../../routes/settings/connected-apps"),
                 },
+                // Settings → Emails: the wording of the emails the shop sends.
+                {
+                  path: "emails",
+                  lazy: () => import("../../routes/settings/emails"),
+                },
                 // #343 — own provider accounts (email first) or JYT's default.
                 {
                   path: "providers",
