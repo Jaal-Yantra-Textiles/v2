@@ -2,6 +2,7 @@ import {
   DTDC_B2B_EVENT_STATUS,
   DTDC_B2B_UNRECOGNISED_LABEL,
   dtdcB2bEventMeaning,
+  dtdcB2bUnrecognisedLabel,
   dtdcB2bEventTime,
   normalizeDtdcB2bTracking,
   trackDtdcB2b,
@@ -82,9 +83,14 @@ describe("the event types seen live, and only those", () => {
     // The table says what each type may do; the shared mapping (which the
     // hourly sync and the webhooks use) must read the label the same way.
     expect(Object.keys(DTDC_B2B_EVENT_STATUS).sort()).toEqual([
+      "assigned_to_hub",
+      "booked_at_hub",
       "cancelled",
       "not_picked_up",
+      "pickup_accepted",
       "pickup_arrival",
+      "pickup_awaited",
+      "pickup_completed",
       "pickup_scheduled",
       "softdata_upload",
     ])
@@ -109,9 +115,58 @@ describe("the event types seen live, and only those", () => {
     expect(status("cancelled")).toBe("cancelled")
   })
 
-  it("none of them can mark a parcel as moving or delivered", () => {
+  it("the types seen on D1027739451 (picked up 26 Dec): waiting, then picked up, then in transit", () => {
+    const status = (type: string) =>
+      shipmentStatusFromTracking({
+        current_status: normalizeDtdcB2bTracking({ events: [{ type, event_time: T0 }] }, "A1").current_status,
+      })
+    expect(status("pickup_awaited")).toBe("pickup_scheduled")
+    expect(status("assigned_to_hub")).toBe("pickup_scheduled")
+    expect(status("pickup_accepted")).toBe("pickup_scheduled")
+    expect(status("pickup_completed")).toBe("picked_up")
+    expect(status("booked_at_hub")).toBe("in_transit")
+  })
+
+  it("replays D1027739451 as DTDC sent it: the headline is in transit, and the shipment only moves forward", () => {
+    const types = [
+      "softdata_upload",
+      "pickup_awaited",
+      "pickup_scheduled",
+      "assigned_to_hub",
+      "pickup_accepted",
+      "pickup_arrival",
+      "pickup_completed",
+      "booked_at_hub",
+    ]
+    const body = {
+      status: "booked_at_hub",
+      events: types.map((type, i) => ({
+        type,
+        event_time: T0 + i * HOUR,
+        hub_name: i < 3 ? "BAHARAMPORE BRANCH" : "ISLAMPUR (MSD)",
+        customer_update: type,
+      })),
+    }
+    const t = normalizeDtdcB2bTracking(body, "D1027739451")
+    expect(t.current_status).toBe("In Transit (At Origin Branch)")
+    expect(shipmentStatusFromTracking(t)).toBe("in_transit")
+    expect(t.events.map((e) => e.status)).not.toContain(DTDC_B2B_UNRECOGNISED_LABEL)
+    expect(t.events[0].location).toBe("ISLAMPUR (MSD)")
+    // Walking the events oldest first, the status never steps back.
+    let current: any = "created"
+    for (const type of types) {
+      const next = shipmentStatusFromTracking({ current_status: dtdcB2bEventMeaning(type).label })
+      if (next && shouldAdvanceShipmentStatus(current, next)) current = next
+    }
+    expect(current).toBe("in_transit")
+    // A late "awaited" never pulls a picked-up parcel back to waiting.
+    expect(shouldAdvanceShipmentStatus("picked_up", "pickup_scheduled")).toBe(false)
+    expect(shouldAdvanceShipmentStatus("in_transit", "picked_up")).toBe(false)
+  })
+
+  it("none of them can mark a parcel out for delivery, delivered or returned", () => {
     for (const meaning of Object.values(DTDC_B2B_EVENT_STATUS)) {
-      expect(["picked_up", "in_transit", "out_for_delivery", "delivered", "rto"]).not.toContain(
+      expect(["out_for_delivery", "delivered", "rto"]).not.toContain(
         shipmentStatusFromTracking({ current_status: meaning.label })
       )
     }
@@ -173,6 +228,28 @@ describe("normalizeDtdcB2bTracking", () => {
     expect(next).toBe("cancelled")
     expect(shouldAdvanceShipmentStatus("created", next)).toBe(true)
     expect(shouldAdvanceShipmentStatus("in_transit", next)).toBe(false)
+  })
+
+  it("an unknown type shows DTDC's own words, unless the mapping could read them; it moves nothing either way", () => {
+    expect(dtdcB2bUnrecognisedLabel("Bagged for line haul")).toBe("DTDC: Bagged for line haul")
+    expect(dtdcB2bUnrecognisedLabel("  ")).toBe(DTDC_B2B_UNRECOGNISED_LABEL)
+    expect(dtdcB2bUnrecognisedLabel(null)).toBe(DTDC_B2B_UNRECOGNISED_LABEL)
+    for (const words of ["Delivered", "Out For Delivery", "In Transit", "RTO Initiated", "Picked Up", "Shipped", "Cancelled"]) {
+      const t = normalizeDtdcB2bTracking(
+        { events: [{ type: "mystery_type", event_time: T0, customer_update: words }] },
+        "A1"
+      )
+      expect(t.events[0].status).toBe(DTDC_B2B_UNRECOGNISED_LABEL)
+      expect(shipmentStatusFromTracking(t)).toBeNull()
+      expect(publicStatusFromTracking(t, "booked")).toBe("booked")
+    }
+    const t = normalizeDtdcB2bTracking(
+      { events: [{ type: "bagged", event_time: T0, customer_update: "Bagged for line haul" }] },
+      "A1"
+    )
+    expect(t.current_status).toBe("DTDC: Bagged for line haul")
+    expect(shipmentStatusFromTracking(t)).toBeNull()
+    expect(publicStatusFromTracking(t, "booked")).toBe("booked")
   })
 
   it("an unfamiliar newest event hides nothing older, and still moves nothing", () => {
