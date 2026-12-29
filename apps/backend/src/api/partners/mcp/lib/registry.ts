@@ -1670,7 +1670,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "message_maker",
     description:
-      "Write to, or remind, the maker on work you gave them: a job, an estimate request or a stock order. Plain words, 1 to 500 characters; links, phone numbers, email addresses and UPI ids are refused. At most 5 messages and 1 reminder about the same work in 24 hours. It goes to the maker's JYT app and phone at once, and to WhatsApp only if they wrote to JYT there in the last 24 hours. It cannot be recalled. Sensitive: show the partner the exact text and get a yes before every send. The answer's `delivery.summary` says where it went; never say it was delivered or read.",
+      "Write to, or remind, the maker on work you gave them: a job, an estimate request or a stock order. Plain words, 1 to 500 characters; links, phone numbers, email addresses and UPI ids are refused. At most 5 messages and 1 reminder about the same work in 24 hours. It goes to the maker's JYT app and phone at once, and to WhatsApp where it can go. It cannot be recalled. Sensitive: show the partner the exact text and get a yes before every send. The answer's `delivery.summary` says where it went; never say it was delivered or read.",
     method: "POST",
     path: "/partners/work-messages",
     bodyParams: ["about_type", "about_id", "maker_id", "kind", "text", "request_key"],

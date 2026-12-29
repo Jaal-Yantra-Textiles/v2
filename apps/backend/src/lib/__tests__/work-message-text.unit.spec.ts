@@ -1,5 +1,7 @@
 import { cleanWorkMessage, hasPhoneNumber, MAX_WORK_MESSAGE, oneLine, stripHtml } from "../work-message-text"
 import { deliverySummary, whatsappText } from "../work-messages"
+import { PARTNER_RUN_TEMPLATES, TEMPLATE_NAMES } from "../../scripts/whatsapp-templates/partner-run-templates"
+import { isTemplateUnavailable, templateLanguageFor, templateVariable } from "../../workflows/whatsapp/send-partner-text"
 
 describe("work message text", () => {
   it("keeps ordinary words, line breaks and Hindi joiners", () => {
@@ -76,11 +78,42 @@ describe("work message text", () => {
     const shut = deliverySummary({ in_app: "sent", phone: "no_phone", whatsapp: "window_closed" })
     expect(shut).toContain("No phone has the JYT app")
     expect(shut).toContain("Not sent on WhatsApp")
-    expect(open + shut).not.toMatch(/delivered/i)
+    const pending = deliverySummary({ in_app: "sent", phone: "sent", whatsapp: "template_not_ready" })
+    expect(pending).toContain("Not sent on WhatsApp")
+    expect(pending).not.toContain("Sent on WhatsApp")
+    expect(open + shut + pending).not.toMatch(/delivered/i)
   })
 
   it.each(["english", "hinglish", "devanagari"])("tells a WhatsApp reader (%s) where to answer", (language) => {
     const text = whatsappText({ from: "Studio A", label: "Matka top", body: "Ready?", url: "https://p.test/x", language })
     for (const part of ["Studio A", "Matka top", "Ready?", "https://p.test/x", "JYT"]) expect(text).toContain(part)
+  })
+
+  it("folds a message for a template variable, which Meta refuses with line breaks or wide gaps", () => {
+    expect(templateVariable("Use blue.\n\nNot\tred     please ")).toBe("Use blue. Not red please")
+  })
+
+  it("picks the template's language from what the maker chose, else from their number", () => {
+    expect(["hi", "hi-IN", "hi_deva", "en", "en-AU"].map((c) => templateLanguageFor(c, "+61400000000"))).toEqual(["hi", "hi", "hi", "en", "en"])
+    expect(templateLanguageFor(null, "+91 90000 00001")).toBe("hi")
+    expect(templateLanguageFor(null, "61400000000")).toBe("en")
+  })
+
+  it("knows a template Meta will not send yet from any other refusal", () => {
+    const refusal = (code: number) => new Error(`WhatsApp API error: 404 - {"error":{"message":"x","code":${code}}}`)
+    expect([132001, 132015, 132016].every((c) => isTemplateUnavailable(refusal(c)))).toBe(true)
+    expect([131026, 132000, 13200].some((c) => isTemplateUnavailable(refusal(c)))).toBe(false)
+    expect(isTemplateUnavailable(new Error("fetch failed"))).toBe(false)
+  })
+
+  it("the template is word for word what Meta was sent, in both languages", () => {
+    const spec = PARTNER_RUN_TEMPLATES.find((t) => t.name === TEMPLATE_NAMES.PARTNER_WORK_MESSAGE)!
+    expect(spec.name).toBe("jyt_partner_work_message_v1")
+    expect(spec.languages.map((l) => [l.language, l.body])).toEqual([
+      ["en", "Hello {{1}}, {{2}} has sent you a message on JYT about {{3}}: {{4}} Please open the job in the JYT app to answer them."],
+      ["hi", "Namaste {{1}}, {{2}} ne JYT par {{3}} ke baare mein message bheja hai: {{4}} Jawab dene ke liye JYT app mein kaam kholiye."],
+    ])
+    for (const l of spec.languages)
+      expect(l.buttons).toEqual([expect.objectContaining({ type: "URL", text: "Open job", url: "https://partner.jaalyantra.com/{{1}}" })])
   })
 })

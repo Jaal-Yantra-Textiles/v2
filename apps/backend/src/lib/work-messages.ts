@@ -7,9 +7,9 @@
  * piece of work and the two partners on it FROM THE CALLER, so nobody can name
  * a partner they have no work with. Anything else reads as missing (404).
  *
- * Goes to the maker's bell and phone app. WhatsApp only inside an open 24-hour
- * window: the one approved prose template says "reply and we'll pick it up",
- * which is not true here, so outside the window nothing is sent on WhatsApp.
+ * Goes to the maker's bell, phone app and WhatsApp: as text inside an open
+ * 24-hour window, else as `jyt_partner_work_message_v1`. That template speaks to
+ * a maker, so an answer reaches the producer on WhatsApp only inside the window.
  */
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
@@ -17,7 +17,8 @@ import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
 import { MESSAGING_MODULE } from "../modules/messaging"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { reminderPauseOf } from "../workflows/production-runs/lib/reminder-pause"
-import { sendPartnerText } from "../workflows/whatsapp/send-partner-text"
+import { TEMPLATE_NAMES } from "../scripts/whatsapp-templates/partner-run-templates"
+import { isTemplateUnavailable, sendPartnerText } from "../workflows/whatsapp/send-partner-text"
 import { containerMakerOrderDeps } from "./jyt-link-maker-orders"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
 import { producerOfRun } from "./producer-run-sends"
@@ -37,7 +38,7 @@ const REPLY_DAYS = 14
 export type WorkMessageDelivery = {
   in_app: "sent" | "failed"
   phone: "sent" | "no_phone" | "failed"
-  whatsapp: "sent" | "window_closed" | "not_connected" | "failed"
+  whatsapp: "sent" | "window_closed" | "template_not_ready" | "not_connected" | "failed"
   summary: string
 }
 
@@ -219,6 +220,7 @@ export function deliverySummary(d: Omit<WorkMessageDelivery, "summary">): string
     {
       sent: "Sent on WhatsApp.",
       window_closed: "Not sent on WhatsApp: they have not written to JYT there in the last 24 hours.",
+      template_not_ready: "Not sent on WhatsApp: WhatsApp has not approved this kind of message yet.",
       not_connected: "Not sent on WhatsApp: they are not connected there.",
       failed: "Not sent on WhatsApp: it was refused.",
     }[d.whatsapp],
@@ -284,12 +286,21 @@ async function deliver(container: any, row: any, work: Work, fromName: string): 
       partner_id: row.to_partner_id,
       context_type: "work_message",
       context_id: row.id,
-      only_in_window: true,
+      ...(toMaker
+        ? {
+            closed_window_template: ({ greet_name }: { greet_name: string }) => ({
+              name: TEMPLATE_NAMES.PARTNER_WORK_MESSAGE,
+              params: [oneLine(greet_name, "Partner"), fromName, work.label, row.body],
+              button: url.replace(/^\//, ""),
+            }),
+          }
+        : { only_in_window: true }),
       compose: ({ language }) =>
         whatsappText({ from: fromName, label: work.label, body: row.body, url: `${portal()}${url}`, language }),
     })
     whatsapp = out.sent ? "sent" : out.reason === "window_closed" ? "window_closed" : "not_connected"
   } catch (e: any) {
+    if (isTemplateUnavailable(e)) whatsapp = "template_not_ready"
     logger.warn(`[work-message] whatsapp failed for ${row.id}: ${e?.message}`)
   }
 

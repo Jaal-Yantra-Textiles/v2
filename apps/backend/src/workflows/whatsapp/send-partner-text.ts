@@ -30,6 +30,29 @@ export type PartnerTextOutcome =
 
 export type PartnerTextLanguage = ReturnType<typeof proseLanguageFor>
 
+/** A template of its own for outside the window: its body variables in order, and its URL button's. */
+export type ClosedWindowTemplate = { name: string; params: string[]; button?: string }
+
+/** PURE. Meta refuses a variable holding a newline, a tab or four spaces in a row. */
+export const templateVariable = (value: string): string => value.replace(/\s+/g, " ").trim()
+
+/** PURE. The template's language for a partner: what they chose, else what is read where their number is from. */
+export const templateLanguageFor = (languageCode: string | null, phone: string): "en" | "hi" =>
+  languageCode
+    ? proseLanguageFor(languageCode) === "english"
+      ? "en"
+      : "hi"
+    : phone.replace(/\D/g, "").startsWith("91")
+      ? "hi"
+      : "en"
+
+/**
+ * PURE. Meta will not send this template now: it is missing or not approved in
+ * that language (132001), paused (132015) or disabled (132016).
+ */
+export const isTemplateUnavailable = (error: unknown): boolean =>
+  /"code":\s*(132001|132015|132016)\b/.test(String((error as any)?.message ?? error ?? ""))
+
 const WINDOW_MS = 24 * 60 * 60 * 1000
 
 export async function sendPartnerText(
@@ -48,6 +71,8 @@ export async function sendPartnerText(
     buttons?: Array<{ id: string; title: string }>
     /** Send only inside the 24-hour window; outside it nothing goes, no template. */
     only_in_window?: boolean
+    /** Goes outside the window in place of the prose template. A refusal by Meta is thrown. */
+    closed_window_template?: (facts: { greet_name: string }) => ClosedWindowTemplate
   }
 ): Promise<PartnerTextOutcome> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -96,10 +121,8 @@ export async function sendPartnerText(
     (conversation.metadata as any)?.language || primary?.preferred_language || null
   const language = proseLanguageFor(languageCode || "hi")
 
-  const text = input.compose({
-    greet_name: primary?.first_name || partner.name || "Partner",
-    language,
-  })
+  const greet_name = primary?.first_name || partner.name || "Partner"
+  const text = input.compose({ greet_name, language })
 
   const [inbound] = await messaging.listAndCountMessagingMessages(
     { conversation_id: conversation.id, direction: "inbound" },
@@ -129,6 +152,7 @@ export async function sendPartnerText(
   let content = text
   let truncated = false
   let waMessageId: string | null = null
+  let templateName: string = TEMPLATE_NAMES.PARTNER_MESSAGE
   // Buttons only for a partner who has opted in on WhatsApp and picked a
   // language: a tap from anyone else lands in the consent prompt instead.
   const optedIn = (conversation.metadata as any)?.consent_given === true && !!(conversation.metadata as any)?.language
@@ -148,6 +172,19 @@ export async function sendPartnerText(
   } else if (windowOpen) {
     const r: any = await whatsapp.sendTextMessage(phone, text)
     waMessageId = r?.messages?.[0]?.id ?? null
+  } else if (input.closed_window_template) {
+    via = "template"
+    const own = input.closed_window_template({ greet_name })
+    const params = own.params.map(templateVariable)
+    templateName = own.name
+    content = params.join(" · ")
+    const r: any = await whatsapp.sendTemplateMessage(phone, own.name, templateLanguageFor(languageCode, phone), [
+      { type: "body", parameters: params.map((p) => ({ type: "text", text: p })) },
+      ...(own.button
+        ? [{ type: "button", sub_type: "url", index: 0, parameters: [{ type: "text", text: own.button }] }]
+        : []),
+    ])
+    waMessageId = r?.messages?.[0]?.id ?? null
   } else {
     via = "template"
     const flat = flattenForTemplate(text)
@@ -166,7 +203,7 @@ export async function sendPartnerText(
     conversation_id: conversation.id,
     direction: "outbound",
     sender_name: "JYT Bot",
-    content: via === "template" ? `[template:${TEMPLATE_NAMES.PARTNER_MESSAGE}] ${content}` : content,
+    content: via === "template" ? `[template:${templateName}] ${content}` : content,
     message_type: via,
     wa_message_id: waMessageId,
     status: "sent",

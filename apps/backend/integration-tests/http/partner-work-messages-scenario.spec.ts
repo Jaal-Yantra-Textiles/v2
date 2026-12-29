@@ -43,7 +43,9 @@ setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()
 
   describe("producer ↔ maker messages about their work", () => {
-    let wa: Array<{ type: string; to: string; payload: any }> = []
+    let wa: Array<{ type: string; to: string; payload: any; language?: string; components?: any[] }> = []
+    /** What Meta answers a template send with, instead of taking it. */
+    let refuseTemplate: string | null = null
     let restoreWa: () => void = () => undefined
     let phoneSeq = 0
     let admin: any
@@ -190,8 +192,9 @@ setupSharedTestSuite(() => {
       const names = ["sendTextMessage", "sendInteractiveMessage", "sendTemplateMessage"] as const
       const originals = Object.fromEntries(names.map((n) => [n, whatsapp[n].bind(whatsapp)]))
       for (const n of names) {
-        whatsapp[n] = async (to: string, payload: any) => {
-          wa.push({ type: n, to, payload })
+        whatsapp[n] = async (to: string, payload: any, language?: string, components?: any[]) => {
+          if (n === "sendTemplateMessage" && refuseTemplate) throw new Error(refuseTemplate)
+          wa.push({ type: n, to, payload, language, components })
           return { messages: [{ id: `wamid.mock_${Date.now()}_${wa.length}` }] }
         }
       }
@@ -204,6 +207,7 @@ setupSharedTestSuite(() => {
         sp.getWhatsAppForPlatform = getters.p
       }
       wa = []
+      refuseTemplate = null
     })
     afterEach(() => restoreWa())
 
@@ -235,13 +239,19 @@ setupSharedTestSuite(() => {
     })
 
     it("a job: message, reminder and answer reach the right side, with a record both and staff can read", async () => {
-      // WhatsApp closed, no phone: it says so, and no template goes in its place.
+      // No phone, and the WhatsApp window is closed: the approved template goes.
       const first = await send(producer, { ...job(), text: "<script>steal()</script>Use the <b>blue</b> thread please" })
       expect(first.status).toBe(201)
       expect(first.data.message.text).toBe("Use the blue thread please")
-      expect(first.data.delivery).toMatchObject({ in_app: "sent", phone: "no_phone", whatsapp: "window_closed" })
+      expect(first.data.delivery).toMatchObject({ in_app: "sent", phone: "no_phone", whatsapp: "sent" })
       expect(JSON.stringify(first.data)).not.toMatch(/delivered/i)
-      expect(wa).toEqual([])
+      expect(wa).toHaveLength(1)
+      expect(wa[0]).toMatchObject({ type: "sendTemplateMessage", to: maker.phone, payload: "jyt_partner_work_message_v1", language: "hi" })
+      expect(wa[0].components).toEqual([
+        { type: "body", parameters: ["Meera", "Studio Producer", "Matka top", "Use the blue thread please"].map((text) => ({ type: "text", text })) },
+        { type: "button", sub_type: "url", index: 0, parameters: [{ type: "text", text: `production-runs/${runId}` }] },
+      ])
+      wa = []
 
       const messageId = first.data.message.id
       const rows = (await svc(Modules.NOTIFICATION).listNotifications({ receiver_id: maker.id, trigger_type: "work_message.message" }, { take: 20 })) as any[]
@@ -434,6 +444,38 @@ setupSharedTestSuite(() => {
       const pg: any = getContainer().resolve("__pg_connection__")
       await pg.raw(`update partner_work_message set created_at = now() - interval '25 hours' where about_id = ?`, [id])
       expect((await send(producer, { ...job(id), text: "A new day" })).status).toBe(201)
+    })
+
+    it("outside the WhatsApp window: one line, the maker's language, one per tap, and never claimed when Meta refuses", async () => {
+      const id = await freshJob()
+      await svc(MESSAGING_MODULE).updateMessagingConversations({ id: maker.conversation_id, metadata: { language: "en" } })
+      const body = { ...job(id), text: "Two things:\n\n1. Use blue.\n2. Photo please?", request_key: "tap-wa-000001" }
+      const first = await send(producer, body)
+      expect(first.data.delivery.whatsapp).toBe("sent")
+      expect(first.data.message.text).toContain("\n")
+      expect((await send(producer, body)).status).toBe(200)
+      expect(wa).toHaveLength(1)
+      expect(wa[0]).toMatchObject({ payload: "jyt_partner_work_message_v1", language: "en" })
+      expect(wa[0].components![0].parameters[3].text).toBe("Two things: 1. Use blue. 2. Photo please?")
+
+      // Not approved yet: the app still has it, and the sender is told the truth.
+      refuseTemplate = 'WhatsApp API error: 404 - {"error":{"message":"(#132001) Template name does not exist in the translation","code":132001}}'
+      const pending = await send(producer, { ...job(id), text: "Any update today?" })
+      expect(pending.status).toBe(201)
+      expect(pending.data.delivery).toMatchObject({ in_app: "sent", whatsapp: "template_not_ready" })
+      expect(pending.data.delivery.summary).toContain("Not sent on WhatsApp")
+      expect(pending.data.delivery.summary).not.toContain("Sent on WhatsApp")
+      const thread = await svc(MESSAGING_MODULE).listMessagingMessages({ context_type: "work_message", context_id: pending.data.message.id })
+      expect(thread).toEqual([])
+      refuseTemplate = 'WhatsApp API error: 400 - {"error":{"message":"Undeliverable","code":131026}}'
+      expect((await send(producer, { ...job(id), text: "Hello again" })).data.delivery.whatsapp).toBe("failed")
+
+      // The template speaks to a maker: an answer to the producer never uses it.
+      refuseTemplate = null
+      wa = []
+      const answer = await reply(maker, first.data.message.id, { text: "Yes, tomorrow" })
+      expect(answer.data.delivery.whatsapp).toBe("window_closed")
+      expect(wa).toEqual([])
     })
 
     it("text that may not go is refused and nothing is saved", async () => {

@@ -32,6 +32,7 @@ export const WorkMessagesDrawer = ({
   const [key, setKey] = useState(() => crypto.randomUUID())
   const end = useRef<HTMLDivElement>(null)
   const count = data?.messages.length ?? 0
+  const lastSent = data?.messages.filter((m) => m.mine).pop()?.id
   useEffect(() => end.current?.scrollIntoView({ block: "nearest" }), [count])
 
   const replyTo = data?.role === "maker" ? messageToAnswer(data.messages) : null
@@ -74,7 +75,7 @@ export const WorkMessagesDrawer = ({
               {count ? (
                 <ol className="flex flex-col gap-y-3">
                   {data.messages.map((m) => (
-                    <Message key={m.id} message={m} />
+                    <Message key={m.id} message={m} latest={m.id === lastSent} />
                   ))}
                 </ol>
               ) : null}
@@ -134,7 +135,8 @@ export const WorkMessagesDrawer = ({
   )
 }
 
-const Message = ({ message: m }: { message: WorkMessage }) => {
+/** How it went out is said on the newest one sent; on every message it would bury the thread. */
+const Message = ({ message: m, latest }: { message: WorkMessage; latest: boolean }) => {
   const { t } = useTranslation()
   const { getRelativeDate } = useDate()
   return (
@@ -151,7 +153,7 @@ const Message = ({ message: m }: { message: WorkMessage }) => {
       <Text size="small" className="whitespace-pre-line break-words">
         {m.text}
       </Text>
-      {m.mine && m.delivery?.summary ? (
+      {latest && m.delivery?.summary ? (
         <Text size="xsmall" className="text-ui-fg-subtle mt-2">
           {m.delivery.summary}
         </Text>
