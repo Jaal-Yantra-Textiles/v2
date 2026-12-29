@@ -23,5 +23,6 @@ describe("what an order pays", () => {
     expect(payoutNote(p({ paid_earlier: true }))).toBe("paid")
     expect(payoutNote(p({}))).toBe("ready")
     expect(payoutNote(p({ state: "return_window" }))).toBe("return_window")
+    expect(payoutNote(p({ state: "check_payment" }))).toBe("check_payment")
   })
 })

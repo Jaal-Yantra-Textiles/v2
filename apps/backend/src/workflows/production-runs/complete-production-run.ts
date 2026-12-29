@@ -99,6 +99,27 @@ export type CompleteProductionRunInput = PartnerRunInput & {
   require_output_split?: boolean
 }
 
+/**
+ * PURE: the failed count this completion stands on.
+ *
+ * What is reported now wins. When the reply is only the good number, the count
+ * told with the finish (WhatsApp takes it then) stands, but never for a piece
+ * now reported good: 6 good of 6 leaves no failed piece, whatever was said
+ * before the rework.
+ */
+export function failedCountForCompletion(input: {
+  reported?: number | null
+  stored?: number | null
+  assigned?: number | null
+  produced?: number | null
+}): number | null {
+  if (input.reported != null) return input.reported
+  if (input.stored == null) return null
+  const assigned = Number(input.assigned ?? 0)
+  if (!(assigned > 0) || input.produced == null) return input.stored
+  return Math.min(input.stored, Math.max(0, assigned - Number(input.produced)))
+}
+
 export type CompletionOutputCheck =
   | { ok: true; shortfall: number }
   | { ok: false; reason: string }
@@ -360,6 +381,8 @@ const completeRunWithLockStep = createStep(
     let previousStatus: string | null = null
     let alreadyCompleted = false
     let outputError: string | null = null
+    let rejected: number | null = null
+    let previousRejected: number | null = null
 
     await lockingService.execute(lockKey, async () => {
       const freshRun = await service.retrieveProductionRun(input.production_run_id) as any
@@ -376,9 +399,13 @@ const completeRunWithLockStep = createStep(
        * Thrown outside the lock — releasing it first, so a rejected completion
        * cannot hold the run locked behind a validation failure.
        */
-      // Failed pieces already told to us when the work was finished (WhatsApp
-      // takes them then) still count when the reply is only the good number.
-      const rejected = input.rejected_quantity ?? freshRun.rejected_quantity ?? undefined
+      previousRejected = freshRun.rejected_quantity ?? null
+      rejected = failedCountForCompletion({
+        reported: input.rejected_quantity,
+        stored: freshRun.rejected_quantity,
+        assigned: freshRun.quantity,
+        produced: input.produced_quantity,
+      })
       const check = checkCompletionOutput({
         assigned: freshRun.quantity,
         produced: input.produced_quantity,
@@ -427,7 +454,8 @@ const completeRunWithLockStep = createStep(
         status: "completed" as any,
         completed_at: new Date(),
         ...(input.produced_quantity != null ? { produced_quantity: input.produced_quantity } : {}),
-        ...(input.rejected_quantity != null ? { rejected_quantity: input.rejected_quantity } : {}),
+        // What was checked is what is stored, and what the event below says.
+        ...(rejected != null ? { rejected_quantity: rejected } : {}),
         ...(input.rejection_reason ? { rejection_reason: input.rejection_reason } : {}),
         ...(input.rejection_notes ? { rejection_notes: input.rejection_notes } : {}),
         ...(input.cost_estimate ? { partner_cost_estimate: input.cost_estimate } : {}),
@@ -453,8 +481,14 @@ const completeRunWithLockStep = createStep(
     }
 
     return new StepResponse(
-      { completed: !alreadyCompleted },
-      alreadyCompleted ? null : { production_run_id: input.production_run_id, previous_status: previousStatus }
+      { completed: !alreadyCompleted, rejected_quantity: rejected as number | null },
+      alreadyCompleted
+        ? null
+        : {
+            production_run_id: input.production_run_id,
+            previous_status: previousStatus,
+            previous_rejected: previousRejected as number | null,
+          }
     )
   },
   async (rollbackData, { container }) => {
@@ -465,6 +499,8 @@ const completeRunWithLockStep = createStep(
       status: (rollbackData.previous_status || "in_progress") as any,
       completed_at: null,
       produced_output: null,
+      // A failed completion must not leave its count behind for the retry.
+      rejected_quantity: rollbackData.previous_rejected,
     })
   }
 )
@@ -701,12 +737,12 @@ export const completeProductionRunWorkflow = createWorkflow(
      * per size/colour made (minting a draft product when the design has none),
      * or nowhere, with a reason, when that would take a guess.
      */
-    const stockTargetInput = transform({ run, input, partnerLocation }, (data) => ({
+    const stockTargetInput = transform({ run, input, partnerLocation, lockResult }, (data) => ({
       production_run_id: data.input.production_run_id,
       location_id: (data.partnerLocation as any)?.location_id ?? null,
       good_quantity: runGoodQuantity({
         produced_quantity: data.input.produced_quantity,
-        rejected_quantity: data.input.rejected_quantity,
+        rejected_quantity: (data.lockResult as any)?.rejected_quantity,
         quantity: (data.run as any).quantity,
       }),
     }))
@@ -718,13 +754,13 @@ export const completeProductionRunWorkflow = createWorkflow(
 
     // Stock finished goods
     const stockInput = transform(
-      { run, input, partnerLocation, stockTarget, soldQuantity },
+      { run, input, partnerLocation, stockTarget, soldQuantity, lockResult },
       (data) => {
         const r = data.run as any
         const banking = bankAfterSales({
           good_quantity: runGoodQuantity({
             produced_quantity: data.input.produced_quantity,
-            rejected_quantity: data.input.rejected_quantity,
+            rejected_quantity: (data.lockResult as any)?.rejected_quantity,
             quantity: r.quantity,
           }),
           sold_quantity: data.soldQuantity as number,
@@ -785,7 +821,7 @@ export const completeProductionRunWorkflow = createWorkflow(
     cascadeParentCompletionStep({ production_run_id: input.production_run_id })
 
     // Emit event
-    const eventInput = transform({ run, input }, (data) => {
+    const eventInput = transform({ run, input, lockResult }, (data) => {
       const r = data.run as any
       return {
         event_name: "production_run.completed",
@@ -796,7 +832,7 @@ export const completeProductionRunWorkflow = createWorkflow(
           action: "completed",
           notes: data.input.notes,
           produced_quantity: data.input.produced_quantity ?? r.quantity ?? 0,
-          rejected_quantity: data.input.rejected_quantity ?? 0,
+          rejected_quantity: (data.lockResult as any)?.rejected_quantity ?? 0,
         },
       }
     })

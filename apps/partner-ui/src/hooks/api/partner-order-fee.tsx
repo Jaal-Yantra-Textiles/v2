@@ -66,7 +66,7 @@ export type PartnerOrderFeeDisplay = {
 /** What JYT pays for the order, from the payout's own calculation. INR. */
 export type OrderPayout = {
   currency_code: string
-  state: "awaiting_delivery" | "return_window" | "payable" | "seller_collected" | "cancelled"
+  state: "awaiting_delivery" | "return_window" | "payable" | "seller_collected" | "check_payment" | "cancelled"
   goods: number
   maker_pay: number
   refunded: number
@@ -86,6 +86,8 @@ export type PartnerOrderFeeResponse = {
   display: PartnerOrderFeeDisplay | null
   /** Null when the order is not a sale JYT pays out; absent on older servers. */
   payout?: OrderPayout | null
+  /** Why `payout` is null. Absent on older servers. */
+  no_payout?: "not_store_sale" | "unavailable" | null
 }
 
 export const PARTNER_ORDER_FEE_KEY = "partner-order-fee"

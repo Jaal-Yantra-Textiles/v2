@@ -53,12 +53,12 @@ export type PartnerOwedInput = {
    * #2732 — `listPayableDropshipShipments(...)`: drop-ship orders this
    * supplier shipped and is still owed for (INR). Absent = none.
    */
-  dropship?: Array<{ payable: number; shipped_at?: string | null }>
+  dropship?: Array<{ payable: number; shipped_at?: string | null; collected_by?: string; amount?: number }>
   /**
    * `listStoreSaleSettlements(...)`: sales on this seller's own store that
    * JYT collected and that are past the return window (INR). Absent = none.
    */
-  storeSales?: Array<{ payable: number; delivered_at?: string | null }>
+  storeSales?: Array<{ payable: number; delivered_at?: string | null; status?: string; amount?: number }>
 }
 
 export type PartnerOwedRow = {
@@ -93,7 +93,10 @@ export type PartnerOwedRow = {
   unpaid_payout_count: number
   /** Money recorded against what an unpaid payout bills — a double-pay hint. */
   recorded_against_open: number
-  /** Runs whose billing history cannot be verified. NOT in `total_owed`. */
+  /**
+   * Runs whose billing history cannot be verified, and pickup sales nobody has
+   * said who holds the cash of. NOT in `total_owed`.
+   */
   check_first_count: number
   check_first_amount: number
   /** Work done that carries no figure yet. NOT in `total_owed`. */
@@ -209,6 +212,11 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
   let unbilledDropship = 0
   let unbilledDropshipCount = 0
   for (const row of dropship || []) {
+    if (row?.collected_by === "unsure") {
+      checkFirstCount += 1
+      checkFirstAmount += num(row.amount)
+      continue
+    }
     const amount = num(row?.payable)
     if (amount < OWED_DUST) continue
     unbilledDropship += amount
@@ -220,6 +228,11 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
   let unbilledStoreSales = 0
   let unbilledStoreSalesCount = 0
   for (const row of storeSales || []) {
+    if (row?.status === "check_payment") {
+      checkFirstCount += 1
+      checkFirstAmount += num(row.amount)
+      continue
+    }
     const amount = num(row?.payable)
     if (amount < OWED_DUST) continue
     unbilledStoreSales += amount

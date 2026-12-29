@@ -12,7 +12,8 @@ import { listStoreSaleSettlements } from "../../../../lib/seller-store-settlemen
  *
  * `include_pending=true` adds sales still awaiting delivery, inside the return
  * window, or paid into the seller's own account; `include_paid=true` adds
- * fully paid ones.
+ * fully paid ones. A `check_payment` sale (cash at the seller's pickup point
+ * that nobody has placed) is always listed: see POST /admin/orders/:id/cash-holder.
  */
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const q: any = { ...(req.query as any), ...((req.validatedQuery as any) || {}) }

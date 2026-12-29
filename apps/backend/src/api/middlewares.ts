@@ -401,6 +401,7 @@ import {
 import { CreatePartnerCreditSchema } from "./admin/partners/[id]/credits/validators";
 import { GrantPartnerBillingOfferSchema } from "./admin/partners/[id]/billing-offers/validators";
 import { AdminClaudeBudgetSchema } from "./admin/ai/claude/validators"
+import { AdminOrderCashHolderSchema } from "./admin/orders/[id]/cash-holder/validators"
 import {
   AdminPartnerAiAssistantSchema,
   AdminPartnerClaudeKeySchema,
@@ -7156,6 +7157,11 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/ai-assistant",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminPartnerAiAssistantSchema))],
+    },
+    {
+      matcher: "/admin/orders/:id/cash-holder",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminOrderCashHolderSchema))],
     },
     {
       matcher: "/admin/partners/:id/ai-assistant/key",

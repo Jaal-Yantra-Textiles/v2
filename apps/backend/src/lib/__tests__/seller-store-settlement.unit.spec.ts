@@ -76,6 +76,11 @@ describe("settleStoreSale", () => {
     expect(r.releasable_at).toBeNull()
   })
 
+  it("nobody can say who has the cash: kept in sight with its amount, never written off", () => {
+    const r = settleStoreSale(order(), { fxRate: 1, makerPay: new Map(), now: NOW, collectedBy: "unsure" })
+    expect(r).toMatchObject({ status: "check_payment", collected_by: "unsure", amount: 12500 })
+  })
+
   it("paid into the seller's own account: seller_collected", () => {
     const own = order({ payment_collections: [{ payments: [{ data: { partner_merchant_key: "k" } }] }] })
     expect(settle(own).status).toBe("seller_collected")
