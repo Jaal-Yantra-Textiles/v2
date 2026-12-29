@@ -391,6 +391,13 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   "partner:capture_payment",
   "partner:refund_payment",
   "partner:request_order_edit",
+  /**
+   * The routes bind core's AdminCreateCampaign / AdminUpdateCampaign, which are
+   * `WithAdditionalData(...)` functions, not zod objects, so this file cannot
+   * read their fields. The tools forward exactly core's keys for each.
+   */
+  "partner:create_campaign",
+  "partner:update_campaign",
   "partner:create_return",
   "partner:set_inventory_level",
   "partner:set_inventory_levels_batch",
@@ -701,6 +708,25 @@ const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
     data: "provider-specific blob, never assistant-written",
     shipping_profile_id:
       "#1983: accepted for old clients and IGNORED — the server always puts a partner's option on the partner shipping profile",
+  },
+  "partner:update_order_edit_item": {
+    compare_at_unit_price: "a struck-out price is a listing matter, not an order edit",
+    metadata: "partner tools do not expose raw metadata writes",
+  },
+  "partner:add_order_edit_shipping": {
+    description: "core stores it on the action only; internal_note says the same",
+    metadata: "partner tools do not expose raw metadata writes",
+  },
+  "partner:update_order_edit_shipping": {
+    metadata: "partner tools do not expose raw metadata writes",
+  },
+  "partner:update_draft_order_edit_item": {
+    compare_at_unit_price: "as update_order_edit_item",
+    metadata: "partner tools do not expose raw metadata writes",
+  },
+  "partner:add_draft_order_edit_shipping": {
+    description: "as add_order_edit_shipping",
+    metadata: "partner tools do not expose raw metadata writes",
   },
   "partner:create_payment_submission": {
     documents: "invoices are uploaded files; attach them on the claim's own screen",

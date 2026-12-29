@@ -50,6 +50,7 @@ export const PARTNER_OPEN_WORLD_TOOLS: ReadonlySet<string> = new Set([
   "cancel_order",
   "transfer_order",
   "confirm_order_edit",
+  "convert_draft_order",
   "capture_payment",
   "refund_payment",
   "mark_payment_collection_paid",
@@ -60,6 +61,9 @@ export const PARTNER_OPEN_WORLD_TOOLS: ReadonlySet<string> = new Set([
   "production_pay_bill",
   "submit_inventory_order_payment",
   // The public shop
+  "update_campaign",
+  "delete_campaign",
+  "set_campaign_coupons",
   "publish_storefront_shell",
   "create_storefront_page",
   "update_storefront_page",

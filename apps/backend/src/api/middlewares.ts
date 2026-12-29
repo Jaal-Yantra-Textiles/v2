@@ -502,6 +502,7 @@ import {
 import { AdminDecidePartnerPriceReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
 import { ListInventoryCatalogQuerySchema } from "./admin/inventory-items/catalog/validators";
 import { BulkImportSchema } from "./admin/inventory-items/bulk-import/validators";
+import { partnerAdminParityRoutes } from "./partners/admin-parity-middlewares";
 import { PartnerCreateStoreReq } from "./partners/stores/validators";
 import { CreatePartnerWarehouseReq } from "./partners/warehouses/validators";
 import { PartnerCreateProductReq, PartnerArtisanProductDetailReq, PartnerProductSpecReq, PartnerStoreCreateProductReq, PartnerQuickCreateProductReq } from "./partners/products/validators";
@@ -10551,6 +10552,8 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
       ],
     },
+    // Campaigns, draft order edits, order edit shipping: admin's routes, scoped.
+    ...partnerAdminParityRoutes(createCorsPartnerMiddleware),
     // Partner Order Edit endpoints
     {
       matcher: "/partners/order-edits",

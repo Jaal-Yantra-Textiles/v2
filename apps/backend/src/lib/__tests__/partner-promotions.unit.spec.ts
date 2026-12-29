@@ -63,13 +63,16 @@ describe("a partner's coupon is fenced to their own store", () => {
     ).toThrow("is not available")
   })
 
-  it("refuses campaigns, and a store with no sales channel", () => {
-    expect(() => fencePromotionCreate({ ...base, campaign_id: "camp_1" }, CHANNEL, OWN)).toThrow("Campaigns")
-    expect(() => fencePromotionCreate({ ...base, campaign: { name: "x" } }, CHANNEL, OWN)).toThrow("Campaigns")
+  it("joins only the partner's own campaign, and refuses a store with no sales channel", () => {
+    const mine = new Set(["camp_mine"])
+    expect(() => fencePromotionCreate({ ...base, campaign_id: "camp_1" }, CHANNEL, OWN, mine)).toThrow("was not found")
+    expect(() => fencePromotionCreate({ ...base, campaign_id: "camp_1" }, CHANNEL, OWN)).toThrow("was not found")
+    expect(fencePromotionCreate({ ...base, campaign_id: "camp_mine" }, CHANNEL, OWN, mine)).toMatchObject({ campaign_id: "camp_mine" })
+    expect(fencePromotionCreate({ ...base, campaign: { name: "x" } }, CHANNEL, OWN)).toMatchObject({ campaign: { name: "x" } })
     expect(() => fencePromotionCreate(base, "", OWN)).toThrow("no sales channel")
   })
 
-  it("an edit cannot rewrite rules or join a campaign; plain fields pass", () => {
+  it("an edit cannot rewrite rules or join a foreign campaign; plain fields pass", () => {
     expect(fencePromotionUpdate({ code: "NEW", status: "active", application_method: { value: 15 } })).toEqual({
       code: "NEW",
       status: "active",
@@ -77,9 +80,10 @@ describe("a partner's coupon is fenced to their own store", () => {
     })
     expect(() => fencePromotionUpdate({ rules: [] })).toThrow("Rules section")
     expect(() => fencePromotionUpdate({ application_method: { target_rules: [] } })).toThrow("Rules section")
-    expect(() => fencePromotionUpdate({ campaign_id: "camp_1" })).toThrow("Campaigns")
-    // Detaching (null) is harmless.
-    expect(fencePromotionUpdate({ campaign_id: null, code: "X" })).toEqual({ code: "X" })
+    expect(() => fencePromotionUpdate({ campaign_id: "camp_1" }, new Set(["camp_mine"]))).toThrow("was not found")
+    expect(fencePromotionUpdate({ campaign_id: "camp_mine" }, new Set(["camp_mine"]))).toEqual({ campaign_id: "camp_mine" })
+    // null takes it out of its campaign, as on the admin route.
+    expect(fencePromotionUpdate({ campaign_id: null, code: "X" })).toEqual({ campaign_id: null, code: "X" })
   })
 
   it("the fence cannot be updated or deleted through the rule routes", () => {
@@ -103,6 +107,10 @@ describe("a partner's coupon is fenced to their own store", () => {
     expect(hideFence(rules).map((r) => r.id)).toEqual(["b"])
     expect(presentPromotion({ id: "p", rules }).rules.map((r: any) => r.id)).toEqual(["b"])
     expect(presentPromotion({ id: "p" })).toEqual({ id: "p" })
+    // A campaign that is not theirs stays out of sight; their own shows.
+    const mine = new Set(["camp_mine"])
+    expect(presentPromotion({ id: "p", campaign_id: "camp_1", campaign: { id: "camp_1" } }, mine)).toEqual({ id: "p", campaign_id: null, campaign: null })
+    expect(presentPromotion({ id: "p", campaign: { id: "camp_mine" } }, mine).campaign).toEqual({ id: "camp_mine" })
     expect(hideFence(null)).toEqual([])
   })
 })

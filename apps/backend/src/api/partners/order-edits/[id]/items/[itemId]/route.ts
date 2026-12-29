@@ -4,6 +4,7 @@ import {
   removeItemOrderEditActionWorkflow,
   updateOrderEditAddItemWorkflow,
 } from "@medusajs/medusa/core-flows"
+import { assertEditNumbers } from "../../../../../../lib/partner-order-edits"
 import { assertNotWorkOrder } from "../../../../helpers"
 import { resolvePartnerOrderEditOrderId } from "../../resolve-order-edit-order"
 import { planOrderEditItemUpdate } from "./plan-item-update"
@@ -25,6 +26,7 @@ export const POST = async (
 
   // Workflow input is built from scratch (never a body spread), so a body
   // `order_id` cannot redirect the edit to an order that was never checked.
+  assertEditNumbers(req.body as any, 0)
   const plan = planOrderEditItemUpdate(req.params.itemId, req.body)
   const { result } =
     plan.kind === "original_item"

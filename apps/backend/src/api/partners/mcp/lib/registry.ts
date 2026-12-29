@@ -4038,7 +4038,423 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    inputSchema: obj({ id: STR("Order edit id to confirm.") }, ["id"]),
+    inputSchema: obj({ id: STR("Order id (or the order edit id) to confirm.") }, ["id"]),
+  },
+  {
+    name: "update_order_edit_item",
+    description:
+      "Change the quantity or price of a line that was already on the order, inside an open order edit. Staged until confirm_order_edit.",
+    method: "POST",
+    path: "/partners/order-edits/:id/items/item/:item_id",
+    pathParams: ["id", "item_id"],
+    write: true,
+    bodyParams: ["quantity", "unit_price", "internal_note"],
+    inputSchema: obj(
+      {
+        id: STR("Order id."),
+        item_id: STR("Line item id (ordli_...)."),
+        quantity: NUM("New quantity. 0 removes the line."),
+        unit_price: NUM("New unit price in major units."),
+        internal_note: STR("Note for staff."),
+      },
+      ["id", "item_id", "quantity"]
+    ),
+  },
+  {
+    name: "add_order_edit_shipping",
+    description:
+      "Add a shipping method to an open order edit. Refused on an order paid in a deposit and a balance. Staged until confirm_order_edit.",
+    method: "POST",
+    path: "/partners/order-edits/:id/shipping-method",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["shipping_option_id", "custom_amount", "internal_note"],
+    inputSchema: obj(
+      {
+        id: STR("Order id."),
+        shipping_option_id: STR("One of this store's own shipping options (list_store_shipping_options)."),
+        custom_amount: NUM("Shipping charge in major units, 0 or more. Leave out to use the option price."),
+        internal_note: STR("Note for staff."),
+      },
+      ["id", "shipping_option_id"]
+    ),
+  },
+  {
+    name: "update_order_edit_shipping",
+    description:
+      "Change the charge of a shipping method added in this open order edit.",
+    method: "POST",
+    path: "/partners/order-edits/:id/shipping-method/:action_id",
+    pathParams: ["id", "action_id"],
+    write: true,
+    bodyParams: ["custom_amount", "internal_note"],
+    inputSchema: obj(
+      {
+        id: STR("Order id."),
+        action_id: STR("The SHIPPING_ADD action id from get_order_preview."),
+        custom_amount: NUM("Shipping charge in major units, 0 or more. Leave out to use the option price."),
+        internal_note: STR("Note for staff."),
+      },
+      ["id", "action_id", "custom_amount"]
+    ),
+  },
+  {
+    name: "remove_order_edit_shipping",
+    description:
+      "Undo a shipping method added in this open order edit.",
+    method: "DELETE",
+    path: "/partners/order-edits/:id/shipping-method/:action_id",
+    pathParams: ["id", "action_id"],
+    write: true,
+    inputSchema: obj(
+      {
+        id: STR("Order id."),
+        action_id: STR("The SHIPPING_ADD action id from get_order_preview."),
+      },
+      ["id", "action_id"]
+    ),
+  },
+  // ---- draft orders: list, edit (begin -> change -> confirm), convert ----
+  {
+    name: "list_draft_orders",
+    description:
+      "List draft orders of this store (orders written up for a buyer, not placed yet).",
+    method: "GET",
+    path: "/partners/draft-orders",
+    queryParams: ["limit", "offset", "q"],
+    inputSchema: obj(
+      {
+        ...PAGINATION,
+      }
+    ),
+  },
+  {
+    name: "get_draft_order",
+    description:
+      "One draft order with its lines, shipping and totals.",
+    method: "GET",
+    path: "/partners/draft-orders/:id",
+    pathParams: ["id"],
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "begin_draft_order_edit",
+    description:
+      "Open an edit on a draft order. Do this before any other draft edit tool.",
+    method: "POST",
+    path: "/partners/draft-orders/:id/edit",
+    pathParams: ["id"],
+    write: true,
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "add_draft_order_edit_items",
+    description:
+      "Add lines to a draft inside its open edit: a product variant of this store, or a custom line with a title and unit_price.",
+    method: "POST",
+    path: "/partners/draft-orders/:id/edit/items",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["items"],
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+        items: {
+          type: "array",
+          description: "Lines to add.",
+          items: obj(
+            {
+              variant_id: STR("Variant sold in this store."),
+              title: STR("For a custom line with no variant."),
+              quantity: NUM("More than 0."),
+              unit_price: NUM("Major units. Needed for a custom line."),
+            },
+            ["quantity"]
+          ),
+        },
+      },
+      ["id", "items"]
+    ),
+  },
+  {
+    name: "update_draft_order_edit_item",
+    description:
+      "Change the quantity or price of a line already on a draft, inside its open edit.",
+    method: "POST",
+    path: "/partners/draft-orders/:id/edit/items/item/:item_id",
+    pathParams: ["id", "item_id"],
+    write: true,
+    bodyParams: ["quantity", "unit_price", "internal_note"],
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+        item_id: STR("Line item id (ordli_...)."),
+        quantity: NUM("New quantity. 0 removes the line."),
+        unit_price: NUM("New unit price in major units."),
+        internal_note: STR("Note for staff."),
+      },
+      ["id", "item_id", "quantity"]
+    ),
+  },
+  {
+    name: "add_draft_order_edit_coupons",
+    description:
+      "Add this store's own coupons to a draft inside its open edit.",
+    method: "POST",
+    path: "/partners/draft-orders/:id/edit/promotions",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["promo_codes"],
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+        promo_codes: { type: "array", items: { type: "string" }, description: "Coupon codes, exactly as written." },
+      },
+      ["id", "promo_codes"]
+    ),
+  },
+  {
+    name: "remove_draft_order_edit_coupons",
+    description:
+      "Take coupons off a draft inside its open edit.",
+    method: "DELETE",
+    path: "/partners/draft-orders/:id/edit/promotions",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["promo_codes"],
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+        promo_codes: { type: "array", items: { type: "string" }, description: "Coupon codes, exactly as written." },
+      },
+      ["id", "promo_codes"]
+    ),
+  },
+  {
+    name: "add_draft_order_edit_shipping",
+    description:
+      "Add a shipping method to a draft inside its open edit.",
+    method: "POST",
+    path: "/partners/draft-orders/:id/edit/shipping-methods",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["shipping_option_id", "custom_amount", "internal_note"],
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+        shipping_option_id: STR("One of this store's own shipping options (list_store_shipping_options)."),
+        custom_amount: NUM("Shipping charge in major units, 0 or more. Leave out to use the option price."),
+        internal_note: STR("Note for staff."),
+      },
+      ["id", "shipping_option_id"]
+    ),
+  },
+  {
+    name: "update_draft_order_edit_shipping",
+    description:
+      "Change the option or charge of a shipping method already on a draft, inside its open edit.",
+    method: "POST",
+    path: "/partners/draft-orders/:id/edit/shipping-methods/method/:method_id",
+    pathParams: ["id", "method_id"],
+    write: true,
+    bodyParams: ["shipping_option_id", "custom_amount", "internal_note"],
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+        method_id: STR("Shipping method id (ordsm_...)."),
+        shipping_option_id: STR("One of this store's own shipping options (list_store_shipping_options)."),
+        custom_amount: NUM("Shipping charge in major units, 0 or more. Leave out to use the option price."),
+        internal_note: STR("Note for staff."),
+      },
+      ["id", "method_id"]
+    ),
+  },
+  {
+    name: "remove_draft_order_edit_shipping",
+    description:
+      "Take a shipping method off a draft inside its open edit.",
+    method: "DELETE",
+    path: "/partners/draft-orders/:id/edit/shipping-methods/method/:method_id",
+    pathParams: ["id", "method_id"],
+    write: true,
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+        method_id: STR("Shipping method id (ordsm_...)."),
+      },
+      ["id", "method_id"]
+    ),
+  },
+  {
+    name: "confirm_draft_order_edit",
+    description:
+      "Apply the open edit to the draft. Sensitive: changes what the buyer will be asked to pay.",
+    method: "POST",
+    path: "/partners/draft-orders/:id/edit/confirm",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "cancel_draft_order_edit",
+    description:
+      "Throw away the open edit on a draft. The draft stays as it was.",
+    method: "DELETE",
+    path: "/partners/draft-orders/:id/edit",
+    pathParams: ["id"],
+    write: true,
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "convert_draft_order",
+    description:
+      "Turn a draft into a real order. Sensitive: cannot be undone.",
+    method: "POST",
+    path: "/partners/draft-orders/:id/convert-to-order",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Draft order id."),
+      },
+      ["id"]
+    ),
+  },
+  // ---- campaigns: a budget and dates shared by several coupons ----
+  {
+    name: "list_campaigns",
+    description:
+      "List the coupon campaigns of this store with their budget and dates.",
+    method: "GET",
+    path: "/partners/campaigns",
+    queryParams: ["limit", "offset", "q"],
+    inputSchema: obj(
+      {
+        ...PAGINATION,
+      }
+    ),
+  },
+  {
+    name: "get_campaign",
+    description:
+      "One coupon campaign, with the coupons in it.",
+    method: "GET",
+    path: "/partners/campaigns/:id",
+    pathParams: ["id"],
+    inputSchema: obj(
+      {
+        id: STR("Campaign id."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "create_campaign",
+    description:
+      "Create a coupon campaign: a name, dates and an optional budget shared by the coupons in it.",
+    method: "POST",
+    path: "/partners/campaigns",
+    write: true,
+    bodyParams: ["name", "campaign_identifier", "description", "budget", "starts_at", "ends_at"],
+    inputSchema: obj(
+      {
+        name: STR("Campaign name."),
+        campaign_identifier: STR("Short unique code, e.g. DIWALI-26."),
+        description: STR("What it is for."),
+        budget: {
+          type: "object",
+          description: "Cap on use. type usage counts uses; type spend adds up money and needs currency_code.",
+          properties: {
+            type: { type: "string", enum: ["usage", "spend"] },
+            limit: NUM("The cap."),
+            currency_code: STR("For spend only, e.g. inr."),
+          },
+          required: ["type"],
+        },
+        starts_at: STR("ISO date it starts."),
+        ends_at: STR("ISO date it ends."),
+      },
+      ["name", "campaign_identifier"]
+    ),
+  },
+  {
+    name: "update_campaign",
+    description:
+      "Change the name, dates or budget limit of a campaign. Sensitive: a new limit or date can stop or restart live coupons.",
+    method: "POST",
+    path: "/partners/campaigns/:id",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["name", "campaign_identifier", "description", "budget", "starts_at", "ends_at"],
+    inputSchema: obj(
+      {
+        id: STR("Campaign id."),
+        name: STR("Campaign name."),
+        campaign_identifier: STR("Short unique code, e.g. DIWALI-26."),
+        description: STR("What it is for."),
+        budget: { type: "object", properties: { limit: NUM("The new cap.") } },
+        starts_at: STR("ISO date it starts."),
+        ends_at: STR("ISO date it ends."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "delete_campaign",
+    description:
+      "Delete a campaign. Its coupons are not deleted.",
+    method: "DELETE",
+    path: "/partners/campaigns/:id",
+    pathParams: ["id"],
+    write: true,
+    inputSchema: obj(
+      {
+        id: STR("Campaign id."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "set_campaign_coupons",
+    description:
+      "Put this store's coupons into a campaign, or take them out. Sensitive: the campaign's dates and budget then apply to them.",
+    method: "POST",
+    path: "/partners/campaigns/:id/promotions",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["add", "remove"],
+    inputSchema: obj(
+      {
+        id: STR("Campaign id."),
+        add: { type: "array", items: { type: "string" }, description: "Coupon (promotion) ids to add." },
+        remove: { type: "array", items: { type: "string" }, description: "Coupon (promotion) ids to take out." },
+      },
+      ["id"]
+    ),
   },
   {
     name: "accept_task",
